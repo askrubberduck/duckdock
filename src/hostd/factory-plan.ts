@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts'
 import type { FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
+import { planOf } from './factory-steps.ts'
 import { subtasksOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -62,9 +63,18 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     })
   async function planStep(r: ItemRow, c: FactoryConfig) {
     let s = plannerOf(r)
-    if (s && (!settled(s.status) || sessions.limitOf(s.id))) return // its turn's end comes back here: its latest plan wins
-    if (r.plan) return planned(r)
-    if (r.wait_until! > Date.now()) return
+    // read: its planner chat and its plan; decide: planOf (a turn under way comes back here at its end: its latest
+    // plan wins); apply it.
+    const act = planOf(
+      {
+        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        plan: !!r.plan,
+        waitUntil: r.wait_until,
+      },
+      Date.now(),
+    )
+    if (act === 'wait') return
+    if (act === 'planned') return planned(r)
     // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
     if (!(await sessions.workspaceRevive(r.workspace!))) {
       if (!apply(r)) return
@@ -73,7 +83,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
       return void setTimeout(mods().tick)
     }
     if (!apply(r)) return
-    if (!s || (s.status === 'error' && !r.wait_until)) {
+    if (act === 'chat') {
       const p = await planPick(r, c)
       if (!apply(r)) return
       if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
@@ -94,7 +104,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
       bindings.bind(r, 'planner', 0, s.id)
       if (!apply(r)) return
     }
-    await bindings.ask(bindings.side(r, 'planner'), s, {
+    await bindings.ask(bindings.side(r, 'planner'), s!, {
       answered: false,
       brief: () => planBrief(r),
       remind: REMIND_PLAN,

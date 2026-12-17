@@ -1,0 +1,379 @@
+import {
+  AGENTS,
+  because,
+  otherAgent,
+  pickOrWait,
+  whyText,
+  settled,
+  FACTORY_PROTECTED,
+  type AgentConfig,
+  type AgentKind,
+  type FactoryVerdict,
+  type FactoryWhy,
+  type Params,
+  type Result,
+  type Session,
+  reviewerOrder,
+  builderModels,
+  taskPick,
+  type SessionId,
+} from '../protocol.ts'
+import { acceptanceOf } from '../tickets.ts'
+import {
+  checkCriteria,
+  divergeOf,
+  gist,
+  seatsOf,
+  settleOf,
+  isDoc,
+  type FactoryConfig,
+  criteriaOf,
+} from './factory-policy.ts'
+import { createPrompt, REMIND } from './factory-prompt.ts'
+import { claimOf, failOf, reviewOf } from './factory-steps.ts'
+import { alreadyOf, chainOf, droppedOf, type ChainStep, type ItemRow } from './factory-store.ts'
+import type { Ctx, Deps } from './factory.ts'
+
+// The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
+// reviewer chat asked for its verdict, the round's verdict settled (a pass to its PR or delivery, a fail back to the
+// builder), a review loop that diverged handed to the next builder, and the reviewer's own tool (factory_verdict).
+export function createReview(cx: Deps, mods: () => Ctx) {
+  const {
+    bindings,
+    chat,
+    config,
+    db,
+    gone,
+    halted,
+    kindsOf,
+    log,
+    transition,
+    must,
+    hold,
+    raw,
+    send,
+    sessions,
+    patch,
+    settings,
+    apply,
+    store,
+    verdictOf,
+  } = cx
+  const { briefOf, reworkText } = createPrompt(cx, mods)
+  // The item's reviewer chat of its seat, only while it is the one the line started.
+  const reviewerOf = (r: ItemRow) => bindings.chatOf(r, 'reviewer')
+  // read: its worktree, the protected paths, the risk; decide: claimOf; apply: the human's hold, its PR, or its first
+  // review round.
+  async function claimStep(r: ItemRow, c: FactoryConfig) {
+    const direct = !seatsOf(r, c, isDoc(r))
+    const st = await sessions.workspaceStatus({ id: r.workspace! })
+    if (!apply(r)) return
+    // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
+    // human here, a reviewed item after its pass (settle)
+    const hit = isDoc(r)
+      ? null
+      : await mods().touched(r, st.baseSha ?? st.baseBranch, r.sha, c.protected ?? FACTORY_PROTECTED)
+    if (!apply(r)) return
+    if (hit) mods().raiseClass(r)
+    // done already, unreviewed: the human's (no PR of no commits). Only a clean tree is reviewed: HEAD then names its
+    // content, which a count of dirty paths never would. A document is its own content: its tree may be anything.
+    const o = claimOf({ direct, hit, already: alreadyOf(r), dirty: st.dirty ?? 0, doc: isDoc(r) })
+    if (o.to === 'hold') return hold(r, o.why)
+    if (o.to === 'pr') return mods().pr(r)
+    const risk = await mods().riskOf(r, c, st, r.sha, hit)
+    if (!apply(r)) return
+    const fresh = !!r.seat
+    raw.transaction(
+      () => transition(r, 'reviewing', null, { ...roundOf(r, c, st), ...risk }) && bindings.round(r, fresh),
+    )()
+    mods().viewsAt(r, 'accept')
+    return mods().again(r)
+  }
+  // read: the check's state, the review pool, its seat's chat, verdict and limit (the provider only when a settled
+  // chat without a verdict could move); decide: reviewOf; apply it.
+  async function reviewStep(r: ItemRow, c: FactoryConfig) {
+    const s = reviewerOf(r),
+      v = verdictOf(r, r.round, r.seat)
+    // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
+    // out by itself); with none in, it waits. The seat's turns stay counted: both chats share its budget, so
+    // providers out by turns never make a round endless.
+    const canReplace = (s: Session) => {
+      const wait = sessions.limitOf(s.id)
+      return !wait?.resuming && !wait?.uncertain
+    }
+    const check = !!c.check?.length && !isDoc(r) && r.check_out === null,
+      pool = !!reviewerOrder(c, 'claude').length
+    const out =
+      !check
+      && pool
+      && !!s
+      && settled(s.status)
+      && !v
+      && canReplace(s)
+      && !!(await mods().outFor(s.agent, r.project, s.id))
+    const act = reviewOf(
+      {
+        check,
+        pool,
+        out,
+        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        verdict: !!v,
+        waitUntil: r.wait_until,
+      },
+      Date.now(),
+    )
+    if (act === 'check') return mods().check(r, c.check!)
+    if (act === 'poolOff') return hold(r, because('poolOff', {})) // out ones wait; off ones never come back
+    if (act === 'replace') {
+      const e = await mods().seat(r, c)
+      if (!e || !apply(r) || !canReplace(s!)) return
+      const b = bindings.of(r, 'reviewer')
+      patch(r, { wait_until: null })
+      bindings.put(r, 'reviewer', r.seat, { session: null, agent: null, fallback: null, sent: b?.turns ?? 0 })
+      sessions.clearLimit(s!.id)
+      log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
+      return mods().again(r)
+    }
+    if (act === 'chat') {
+      // the seat's first chat, or the one before failed: a new one, of the pool entry the seat takes now
+      const b = chat(r),
+        e = await mods().seat(r, c)
+      if (!e || !apply(r)) return
+      const n = await sessions.create(
+        {
+          workspace: r.workspace!,
+          agent: e.agent,
+          permission: 'bypass',
+          plan: false,
+          ...(e.model && { model: e.model }),
+          ...(e.effort && { effort: e.effort }),
+          ...(e.fast && { fast: true }),
+        },
+        undefined,
+        {
+          factory: true,
+          factoryKey: r.race ?? r.key,
+          reviewer: true,
+          ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
+        },
+      )
+      bindings.bind(r, 'reviewer', r.seat, n.id, { agent: e.agent, fallback: e.fallback })
+      return mods().again(r)
+    }
+    // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
+    // one with its verdict waits for nothing.
+    if (act === 'wait') return
+    // a new chat (a fallback's) gets the brief
+    const answered = await bindings.ask(bindings.side(r, 'reviewer'), s!, {
+      answered: !!v,
+      brief: () => briefOf(r),
+      remind: REMIND,
+      note: 'review',
+      hold: (why) => hold(r, why),
+      sending: () => patch(r, { wait_until: null }),
+    })
+    if (!answered) return
+    if (r.wait_until) patch(r, { wait_until: null })
+    if (!v!.pass || r.seat + 1 >= seatsOf(r, c, isDoc(r))) return settle(r, v!)
+    // passed with a seat left: the next reviewer, the same round, in a binding of its own
+    const k = r.seat + 1
+    patch(r, { seat: k })
+    log(r, r.state, r.state, `reviewer ${k} passed, reviewer ${k + 1} next`)
+    return mods().again(r)
+  }
+  // A new review round's fields, on the worktree as st has it.
+  const roundOf = (r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>) => ({
+    round: r.round + 1,
+    sha: st.head?.sha ?? null,
+    dirty: st.dirty ?? 0,
+    base: st.baseSha ?? st.baseBranch,
+    criteria: JSON.stringify(
+      criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r)).filter(
+        (x) => !droppedOf(r.dropped_criteria).includes(x.text),
+      ),
+    ),
+    seat: 0, // its reviewers' counts from none, seat 0's chat new unless it was the seat (bindings.round)
+    check_out: null,
+  }) // the human's drops out
+
+  // The round's verdict, its turn over and counted: void if the worktree moved since the review began (a
+  // document's: it cannot change, only a working builder hands one in); a pass gets the PR (a document: delivered), a
+  // fail goes back to the builder with what failed.
+  async function settle(r: ItemRow, v: FactoryVerdict) {
+    const st = await sessions.workspaceStatus({ id: r.workspace! })
+    if (!apply(r)) return
+    const o = settleOf(r, v, st)
+    if (o.to === 'park') return hold(r, o.reason)
+    if (o.to === 'deliver') return mods().deliver(r)
+    if (o.to === 'pr') {
+      // a protected path: reviewed, then the human's (resolve to pr carries this verdict)
+      const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
+      if (!apply(r)) return
+      if (hit) return hold(r, hit)
+      const w = mods().raced(r)
+      if (w && w !== r)
+        return void mods().serial(w, async () => (alreadyOf(w) ? mods().doneAlready(w) : await mods().pr(w, v)))
+      if (!w) return
+      return alreadyOf(r) ? mods().doneAlready(r) : mods().pr(r, v)
+    }
+    const { failed, what } = o
+    // Its lesson from the item as it failed, asked once: a diverge that a halt drops (false) settles this verdict
+    // again, and asks then.
+    const was = { ...r },
+      lesson = () =>
+        void mods().lessonFrom(
+          was,
+          whyText(what),
+          `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
+          isDoc(was)
+            ? null
+            : { dir: db.workspace(was.workspace!)?.dir, args: ['diff', '--shortstat', `${was.base}...${v.sha}`] },
+        )
+    patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
+    const chain = chainOf(r),
+      d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
+    if (d) return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
+    lesson()
+    if (failOf(r) === 'hold') return hold(r, what)
+    const s = chat(r)
+    if (!s) return gone(r)
+    transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+    await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
+  }
+  // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
+  // human, 2026-12-16), of another family than the builder's when the row says other; an empty row: of the item's
+  // builder row, the other family first. A new chat on the same branch, told the failures (not the history), with
+  // retries of its own; every fit out: the first, which waits for its provider. None left, or every entry off: the human's. The old builder's chat is archived: no post wakes it, the human may restore it.
+  // The old reviewer is stopped; a reviewer off its round is retired already (boardHold). The chain's limits (overOf)
+  // hold for it whole.
+  const diverge = async (
+    r: ItemRow,
+    c: FactoryConfig,
+    chain: ChainStep[],
+    d: NonNullable<ReturnType<typeof divergeOf>>,
+    what: FactoryWhy,
+  ) => {
+    // the last window's builder is the one at work now (a mark names none): the item's own, else its chat's agent
+    const now = r.builder_agent ?? chat(r)?.agent,
+      steps = now
+        ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: now, model: r.builder_model ?? r.builder_asked }]
+        : chain,
+      real = steps.flatMap((u) => (u.agent ? [{ agent: u.agent, model: u.model ?? null }] : [])),
+      opinion = c.tasks?.opinion,
+      row = opinion?.models?.length ? opinion.models : builderModels(c, r.class),
+      // a model as its builder reported it; a step's unknown (its agent's default ran) rules out that agent's default
+      // entry only
+      seen = (a: AgentKind, m: string | null | undefined) => (m ? mods().reportedOf(r.project, a, m) : null),
+      used = real.map((u) => ({ agent: u.agent, model: seen(u.agent, u.model) })),
+      left = (row?.length ? row : AGENTS.map((agent): AgentConfig => ({ agent }))).filter(
+        (e) =>
+          settings.agentOn(e.agent)
+          && !used.some((u) => u.agent === e.agent && (!e.model || seen(e.agent, e.model) === u.model)),
+      ),
+      own = row === opinion?.models,
+      other = now && otherAgent(now),
+      // the human's own order in the opinion row (taskPick decides); the builder row: the other family first
+      order = own ? left : [...left.filter((e) => e.agent === other), ...left.filter((e) => e.agent !== other)],
+      author = real.at(-1),
+      // the builder row: none out, as before (its start waits for its provider)
+      out = own
+        ? await mods().outsOf(
+            c,
+            r.project,
+            order.map((e) => e.agent),
+          )
+        : new Set<AgentKind>(),
+      p = pickOrWait(
+        (o) =>
+          taskPick(
+            { models: order, ...(own && author && opinion.other && { other: true }) },
+            {
+              bounds: settings.spawnOf(r.project),
+              on: AGENTS,
+              out: o,
+              // no author: no other, the author is moot
+              author: { agent: author?.agent ?? 'claude', ...(author?.model && { model: author.model }) },
+            },
+          ),
+        out,
+      ),
+      next = order.length > 0 && 'pick' in p && p.pick
+    const models = (xs: { agent: string; model?: string | null }[]) =>
+      [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
+    // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
+    // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
+    // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
+    if (!apply(r)) return !halted(r.project)
+    if (!row || !next)
+      return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
+    // stopped while the item holds them: a turn cut short charges the item still
+    const rev = bindings.of(r, 'reviewer')?.session,
+      was = bindings.of(r, 'builder')?.session
+    if (rev) await sessions.interrupt({ session: rev }).catch(() => {})
+    if (was) await sessions.archive({ session: was }).catch(() => {})
+    if (must(r.project, r.key).ver !== r.ver) return true // moved meanwhile (the human's stop, say)
+    const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
+    raw.transaction(() => {
+      if (
+        !transition(r, 'working', what, {
+          attempts: 0,
+          stall: 0,
+          builder_agent: next.agent,
+          builder_model: next.model ?? null,
+          builder_asked: null,
+          chain: JSON.stringify([
+            ...steps,
+            { agent: next.agent, model: next.model ?? null, round: r.round, why } satisfies ChainStep,
+          ]),
+        })
+      )
+        return
+      bindings.unbind(r, 'builder')
+      bindings.round(r, true) // its next round's seat takes the other family of the new builder
+    })()
+    log(r, 'working', 'working', `diverged on ${d.id}: to ${models([next])}`)
+    setTimeout(mods().tick) // its new chat (start)
+    return true
+  }
+  // The reviewing item whose reviewer of its seat the chat is.
+  const byReviewer = (id: SessionId) => {
+    const at = bindings.bindingOf(id)
+    return at?.b.role === 'reviewer' && at.r?.state === 'reviewing' ? at.r : null
+  }
+  const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
+  return {
+    api: {
+      // The reviewer's answer: only its own item's, while reviewing, once a round. Checked whole before it is
+      // stored; an error goes back to the tool, which may call again.
+      async verdict(p: Params<'factory.verdict'>) {
+        const id = sessions.caller(p.token)
+        const r = byReviewer(id)
+        if (!r) throw new Error('factory_verdict: this chat reviews no item now')
+        if (verdictOf(r, r.round, r.seat)) throw new Error('factory_verdict: this round already has its verdict')
+        // Only within a turn this round sent it: a call held from an earlier round, or after its turn, judges nothing.
+        const b = bindings.of(r, 'reviewer')
+        if (!b || b.turns >= b.sent) throw new Error('factory_verdict: no review turn of this round is under way')
+        const criteria = checkCriteria(JSON.parse(r.criteria ?? '[]'), p, (x) =>
+          settings.redact(x, sessions.secrets(id)),
+        )
+        const s = reviewerOf(r)! // byReviewer found it so
+        store.putVerdict(
+          r,
+          criteria.every((x) => x.pass) ? 1 : 0,
+          JSON.stringify(criteria),
+          settings.redact(p.notes ?? '', sessions.secrets(id)),
+          {
+            agent: s.agent,
+            model: db.lastEvent(id, 'turn_end')?.model ?? mods().reportedOf(r.project, s.agent, s.model ?? null),
+          },
+        )
+        return {} // acted on once its turn ends and is counted (step)
+      },
+    },
+    byReviewer,
+    claimStep,
+    reviewStep,
+    reviewerOf,
+    roundOf,
+  }
+}

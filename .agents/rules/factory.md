@@ -20,7 +20,8 @@ paths:
 - A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes `now` and its
   other inputs as parameters, never calls `Date.now()` itself, and returns the decision. The closure does the
   effects. Test the policy in `factory-policy.test.ts`, without a hostd: one structural table per decision, not one test
-  per threshold.
+  per threshold. A stage's decide (what its item does next) follows the same rule in `factory-steps.ts`, tested in
+  `factory-steps.test.ts`.
 - A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
   (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
   `[factory]`.

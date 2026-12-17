@@ -1,4 +1,4 @@
-// The factory line from enqueue to a PR and its end (factory.ts, factory-line.ts): a working chat and its limits, the
+// The factory line from enqueue to a PR and its end (factory.ts, factory-engine.ts, factory-stage-*.ts): a working chat and its limits, the
 // claim, the PR, merged, closed or merged outside, the key free again; the host's places, the class, races, a lost
 // workspace. Scripted agents, a fake gh, the tracker as a relaying client has it (hostd-harness tracker).
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
@@ -978,7 +978,7 @@ describe('the factory notification', () => {
   })
 })
 
-// factory.list's slots: the host's wip cap and the places held by project, over all its projects (factory-line held).
+// factory.list's slots: the host's wip cap and the places held by project, over all its projects (factory-engine held).
 describe("the host's places", () => {
   test("two projects under the host's wip 2: held is what tick started, by project, even listed for one", async () => {
     const { c, p, enqueue, reach, list, tk } = await line('hang', { wip: 2 })
@@ -1000,7 +1000,7 @@ describe("the host's places", () => {
   }, 30_000)
 })
 
-// An item queued again after its worktree's dir was deleted by hand (factory-line.ts start, sessions workspaceRevive):
+// An item queued again after its worktree's dir was deleted by hand (factory-stage-build.ts start, sessions workspaceRevive):
 // the worktree comes back on its branch, else (the branch gone too) a fresh workspace; never a loop of
 // "workspace dir missing".
 describe('a lost workspace queued again', () => {

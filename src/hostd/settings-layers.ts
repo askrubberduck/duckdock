@@ -160,7 +160,7 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: '',
 }
 
-// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, factory-line.ts
+// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, factory-engine.ts
 // tick); the line runs where factory.on says so, else where the project's own layers have a [factory]. No factory in the
 // result: no line.
 const hostFactory = (host: HostSettings) => {

@@ -1,4 +1,4 @@
-// The factory line's review (factory-line.ts check, review, settle, verdict): the check script, a reviewer of the other
+// The factory line's review (factory-stage-check.ts, factory-stage-review.ts: check, review, settle, verdict): the check script, a reviewer of the other
 // family in the builder's worktree, rework, the pass and its push, protected paths, a moved PR head, a task done
 // already, and the talk on the board. Scripted agents (the reviewer held, the test answers for it), a fake gh.
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -958,7 +958,7 @@ describe("a reviewer's verdict", () => {
   })
 })
 
-// The factory line's check ([factory] check: [scripts.run] names, factory-line.ts check): run in the worktree as a code item enters reviewing,
+// The factory line's check ([factory] check: [scripts.run] names, factory-stage-check.ts): run in the worktree as a code item enters reviewing,
 // before the reviewer. Scripted agents (the reviewer held) and a fake gh.
 describe('the check script', () => {
   // The line with check as the project's two run scripts, run in order: "a" (true), then "b" (command).

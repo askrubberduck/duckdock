@@ -1,0 +1,123 @@
+// The stages' decides (factory-steps.ts), each on its inputs alone: no hostd, no git, no clock.
+import { describe, expect, test } from 'bun:test'
+
+import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { because } from '../protocol.ts'
+import { claimOf, judgeOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
+
+describe('stage decide', () => {
+  const NOW = 1_000_000
+  test("the scheduler's act on an item at a tick", () => {
+    const item: Parameters<typeof tickOf>[0] = {
+      state: 'working',
+      workspace: asWorkspaceId('w1'),
+      session: asSessionId('s1'),
+      asking: null,
+      dispute: null,
+      wait_until: null,
+      file: 0,
+    }
+    const cases: [string, Partial<typeof item>, boolean, ReturnType<typeof tickOf>][] = [
+      ['claimed steps', { state: 'claimed' }, false, 'step'],
+      ['reviewing steps', { state: 'reviewing' }, false, 'step'],
+      ['planning with its worktree steps', { state: 'planning' }, false, 'step'],
+      ['planning before its worktree starts', { state: 'planning', workspace: null }, false, 'start'],
+      ['working with no chat starts (a restart between worktree and chat)', { session: null }, true, 'start'],
+      ['working, owed a judgment', {}, true, 'judge'],
+      ['working, owed nothing', {}, false, null],
+      ['working, asking: its roles', { asking: '{}' }, true, 'role'],
+      ['working, disputing: its roles', { dispute: '{}' }, true, 'role'],
+      ['working, its outage wait over', { wait_until: NOW }, true, 'resume'],
+      ['working, its outage wait on', { wait_until: NOW + 1 }, true, null],
+      ['queued write batch files', { state: 'queued', file: 1 }, false, 'file'],
+      ['queued: picks starts it', { state: 'queued' }, false, null],
+      ['pr: the PR poll', { state: 'pr' }, false, null],
+    ]
+    for (const [name, x, owed, want] of cases)
+      expect([name, tickOf({ ...item, ...x }, () => owed, NOW)]).toEqual([name, want])
+    let read = 0
+    tickOf({ ...item, asking: '{}' }, () => !!++read, NOW)
+    expect(read).toBe(0) // owed is read only for a working item with nothing else open
+  })
+  test("a planning item's step", () => {
+    const idle = { settled: true, error: false, limited: false }
+    const cases: [string, Parameters<typeof planOf>[0], ReturnType<typeof planOf>][] = [
+      ['no chat: a new one', { chat: null, plan: false, waitUntil: null }, 'chat'],
+      ['a turn under way', { chat: { ...idle, settled: false }, plan: true, waitUntil: null }, 'wait'],
+      ['a limit', { chat: { ...idle, limited: true }, plan: false, waitUntil: null }, 'wait'],
+      ['its plan in', { chat: idle, plan: true, waitUntil: null }, 'planned'],
+      ['an outage wait on', { chat: idle, plan: false, waitUntil: NOW + 1 }, 'wait'],
+      ['a failed chat: a new one', { chat: { ...idle, error: true }, plan: false, waitUntil: null }, 'chat'],
+      [
+        'a failed chat past its wait: asked again',
+        { chat: { ...idle, error: true }, plan: false, waitUntil: NOW },
+        'ask',
+      ],
+      ['an idle chat: asked', { chat: idle, plan: false, waitUntil: null }, 'ask'],
+    ]
+    for (const [name, x, want] of cases) expect([name, planOf(x, NOW)]).toEqual([name, want])
+  })
+  test("a builder's idle turn judged", () => {
+    const base: Parameters<typeof judgeOf>[0] = {
+      defect: 'no commits on the branch',
+      bg: false,
+      judged: false,
+      retryLeft: true,
+      halted: false,
+    }
+    const cases: [string, Partial<typeof base>, ReturnType<typeof judgeOf>][] = [
+      ['no defect: claimed', { defect: null }, 'claim'],
+      ['no defect, halted, tasks running: claimed', { defect: null, bg: true, halted: true }, 'claim'],
+      ['background tasks: their end judges', { bg: true }, 'waitBg'],
+      ['a retry', {}, 'retry'],
+      ['no retry left: the human', { retryLeft: false }, 'hold'],
+      ['halted: the human', { halted: true }, 'hold'],
+      ['judged, its message never went: sent again', { judged: true, retryLeft: false }, 'resend'],
+      ['judged and halted: nothing', { judged: true, halted: true }, 'none'],
+    ]
+    for (const [name, x, want] of cases) expect([name, judgeOf({ ...base, ...x })]).toEqual([name, want])
+  })
+  test("a claimed item's step", () => {
+    const hit = because('protected', { paths: '.github/x.yml' })
+    const base: Parameters<typeof claimOf>[0] = { direct: false, hit: null, already: null, dirty: 0, doc: false }
+    const cases: [string, Partial<typeof base>, ReturnType<typeof claimOf>][] = [
+      ['reviewed', {}, { to: 'review' }],
+      ['reviewed, a protected path: its pass goes to the human', { hit }, { to: 'review' }],
+      ['a dirty tree: the human', { dirty: 2 }, { to: 'hold', why: because('dirty', { n: 2 }) }],
+      ['a dirty document: reviewed', { dirty: 2, doc: true }, { to: 'review' }],
+      ['unreviewed: its PR', { direct: true, dirty: 2 }, { to: 'pr' }],
+      ['unreviewed, a protected path: the human', { direct: true, hit }, { to: 'hold', why: hit }],
+      [
+        'unreviewed, done already: the human',
+        { direct: true, already: { ref: '#1' } },
+        { to: 'hold', why: because('already', { ref: '#1' }) },
+      ],
+    ]
+    for (const [name, x, want] of cases) expect([name, claimOf({ ...base, ...x })]).toEqual([name, want])
+  })
+  test("a reviewing item's seat step", () => {
+    const idle = { settled: true, error: false, limited: false }
+    const base = {
+      check: false,
+      pool: true,
+      out: false,
+      chat: idle as typeof idle | null,
+      verdict: false,
+      waitUntil: null as number | null,
+    }
+    const cases: [string, Partial<typeof base>, ReturnType<typeof reviewOf>][] = [
+      ['its check first', { check: true, pool: false }, 'check'],
+      ['no review entry on: the human', { pool: false }, 'poolOff'],
+      ['its provider out: another entry', { out: true }, 'replace'],
+      ['no chat: a new one', { chat: null }, 'chat'],
+      ['a failed chat: a new one', { chat: { ...idle, error: true } }, 'chat'],
+      ['a failed chat in an outage wait: wait', { chat: { ...idle, error: true }, waitUntil: NOW + 1 }, 'wait'],
+      ['a turn under way: wait', { chat: { ...idle, settled: false }, verdict: true }, 'wait'],
+      ['no verdict over a limit: wait', { chat: { ...idle, limited: true } }, 'wait'],
+      ['no verdict in an outage wait: wait', { waitUntil: NOW + 1 }, 'wait'],
+      ['a verdict in an outage wait: asked (acted on)', { verdict: true, waitUntil: NOW + 1 }, 'ask'],
+      ['idle: asked', {}, 'ask'],
+    ]
+    for (const [name, x, want] of cases) expect([name, reviewOf({ ...base, ...x }, NOW)]).toEqual([name, want])
+  })
+})

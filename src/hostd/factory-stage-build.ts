@@ -1,0 +1,353 @@
+import {
+  because,
+  settled,
+  LIVE,
+  type AgentConfig,
+  type AgentKind,
+  type Params,
+  type Result,
+  builderModels,
+  noBuilder,
+  linePick,
+  spawnPick,
+  type FactoryState,
+  type SessionId,
+  type ProjectId,
+  titleOf,
+} from '../protocol.ts'
+import { lessonIds } from './factory-lessons.ts'
+import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
+import { createPrompt } from './factory-prompt.ts'
+import { judgeOf } from './factory-steps.ts'
+import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
+import type { Ctx, Deps } from './factory.ts'
+import { gitLimits } from './git.ts'
+import { runFile } from './proc.ts'
+
+// The build stage: a run's start (its worktree, its builder chat, a plan or a race at its first start), its builder's
+// turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
+// tools (factory_result, factory_already).
+export function createBuild(cx: Deps, mods: () => Ctx) {
+  const {
+    bindings,
+    chat,
+    config,
+    db,
+    gone,
+    halted,
+    log,
+    transition,
+    must,
+    hold,
+    judge,
+    raw,
+    resultOf,
+    send,
+    sessions,
+    patch,
+    settings,
+    store,
+  } = cx
+  const { blocksOf, planBlock, promptVer } = createPrompt(cx, mods)
+  // A new builder chat's: the router's best for the kind (why: its log note; one with FACTORY_ROUTE.minN finished runs)
+  // when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
+  const builderOf = (
+    r: Pick<ItemRow, 'project' | 'kind' | 'class'>,
+    c: FactoryConfig,
+    out?: ReadonlySet<AgentKind>,
+  ): (AgentConfig & { why?: string }) | null => {
+    const bounds = settings.spawnOf(r.project),
+      row = builderModels(c, r.class)
+    const b = mods()
+      .routeOf(r.project)
+      .kinds.find((x) => x.kind === r.kind)?.best
+    const fit =
+      b
+      && row
+      && (!row.length || row.some((e) => e.agent === b.agent && (e.model ?? null) === (b.model ?? null)))
+      && spawnPick(bounds, { agent: b.agent, ...(b.model && { model: b.model }) })
+    if (b && fit)
+      return {
+        ...fit,
+        why: `model by route: ${b.agent} ${b.model ?? 'default'} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)`,
+      }
+    return linePick(c, r.class, { bounds, on: (a) => settings.agentOn(a), ...(out && { out }) })
+  }
+  // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
+  const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
+    store.reportedModel(project, agent, asked) ?? asked
+  // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
+  // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
+  // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
+  // last chat's and its fast too (was; ponytail: a chat gone from the db takes none, a builder_effort column if that
+  // matters).
+  const builderAgentOf = (r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>) => {
+    const [agent, model] = r.builder_agent
+      ? ([r.builder_agent, r.builder_model] as const)
+      : ([r.pick_agent, r.pick_model] as const)
+    // effort and fast: its last chat's (start)
+    return agent
+      ? { agent, ...(model && { model }), effort: undefined, fast: undefined, why: undefined }
+      : builderOf(r, c, out)
+  }
+  const start = (r: ItemRow) =>
+    mods().serial(r, async () => {
+      const c = config(r.project)
+      if (!c || halted(r.project)) return
+      const outs = await mods().outsOf(c, r.project),
+        b = builderAgentOf(r, c, outs)
+      if (!b) return hold(r, noBuilder(c, r.class)) // linePick's null
+      const a = b.agent
+      if (!settings.agentOn(a)) return hold(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
+      if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
+      if (r.state === 'queued') {
+        // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
+        const again = store.startedRun(r)
+        if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
+        if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
+        const p = r.plan || store.movedSince(r, 'working', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
+        if (p && 'why' in p) log(r, r.state, r.state, `no plan: ${p.why}`)
+        // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
+        if (
+          !transition(
+            r,
+            p && 'pick' in p ? 'planning' : 'working',
+            whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
+          )
+        )
+          return
+        store.setChats(r, 'planner', { sent: 0, turns: 0 }) // a plan again (back from the human): its counts from none
+        store.setChats(r, 'builder', { judged: 0 }) // back from the human: its chat judged again as it stands
+        if (!again) mods().ticket(r, 'started')
+        if (!again && !r.race && !(p && 'pick' in p)) mods().race(r, c, b, outs) // a deep item plans, never races
+      }
+      const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
+      if (over) return hold(r, over)
+      const was = chat(r)
+      if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r, 'builder') // failed or gone: a new chat, in the same worktree
+      // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
+      const state = r.state,
+        on = () => must(r.project, r.key).state === state
+      // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
+      // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
+      if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
+        const s = chat(r)
+        if (s) await sessions.interrupt({ session: s.id }).catch(() => {}) // its chat stays where it was
+        patch(r, { workspace: null })
+        bindings.unbind(r, 'builder')
+        if (!on()) return
+      }
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.race ?? r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
+      if (!r.workspace) {
+        const w = await sessions.workspaceCreate({
+          project: r.project,
+          mode: 'worktree',
+          ...(r.ticket_tracker && { ticket: { key: r.race ?? r.key, tracker: r.ticket_tracker } }), // a twin's: its item's ticket
+          name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
+          ...(label && { label }),
+        }) // a run's own branch: an earlier run's may live on
+        patch(r, { workspace: w.id })
+        if (!on()) return
+      }
+      if (state === 'planning') return mods().plan(r, c) // the worktree its builder takes over
+      if (!bindings.of(r, 'builder')?.session) {
+        const { effort, fast } = r.builder_agent ? (was ?? {}) : b
+        const s = await sessions.create(
+          {
+            workspace: r.workspace!,
+            agent: b.agent,
+            permission: 'bypass',
+            plan: false,
+            ...(b.model && { model: b.model }),
+            ...(effort && { effort }),
+            ...(fast && { fast: true }),
+          },
+          undefined,
+          { factory: true, factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
+        )
+        const asked = s.model ?? null
+        bindings.bind(r, 'builder', 0, s.id)
+        patch(r, {
+          builder_agent: s.agent,
+          builder_asked: asked,
+          builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
+        })
+        if (b.why) log(r, r.state, r.state, b.why)
+        if (!on()) return
+      }
+      await judgeNow(r) // a new chat, back from waiting-human, or a restart: its chat is idle with whatever it left
+    })
+  // read: the builder chat's last turn, its worktree and its commits' messages; decide: judgeOf; apply: the claim, the
+  // human's hold, or a rework, each with the turn's judged mark (I4).
+  async function judgeNow(r: ItemRow): Promise<void> {
+    const s = chat(r)
+    if (!s) return gone(r)
+    // A queued message runs: its turn_end judges; a wait, over or not: resume's; a question or dispute open: its answer's.
+    if (s.status !== 'idle' || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return
+    // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
+    if (!db.lastEvent(s.id, 'user')) {
+      if (halted(r.project) || (await mods().gated(r, s))) return
+      const b = blocksOf(r),
+        moved = chainOf(must(r.project, r.key)).at(-1)!.why
+      patch(r, { prompt_ver: promptVer(b) })
+      const before = moved
+        ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
+        : ''
+      return void (await send(
+        r,
+        s.id,
+        b.lessons + b.instruction + b.kind + b.why + planBlock(must(r.project, r.key)) + before + r.prompt + b.similar,
+        'task',
+      ))
+    }
+    const turn = db.lastEvent(s.id, 'turn_start')?.seq,
+      seq = bindings.lastTurn(s.id), // the turns this judgment judges (I4): its mark commits with its act
+      mark = bindings.of(r, 'builder')?.judged ?? 0,
+      bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
+    if (seq <= mark && (db.lastEvent(s.id, 'user')?.seq ?? 0) > mark) return // judged, its answer sent: a second trigger
+    const st = await sessions.workspaceStatus({ id: r.workspace! }),
+      dir = db.workspace(r.workspace!)?.dir
+    // The candidate's commit messages, for the lessons its builder named: read before the claim, stored with it.
+    const msgs =
+      !isDoc(r) && st.ahead && dir
+        ? (
+            await runFile(['git', 'log', '--format=%B', `${st.baseSha}..${st.head?.sha}`], {
+              cwd: dir,
+              timeoutMs: gitLimits.shortMs,
+            })
+          ).stdout
+        : ''
+    // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
+    const now = chat(r),
+      at = must(r.project, r.key)
+    if (!now || at.state !== 'working' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
+    if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
+    const c = config(r.project)
+    if (!c) return void hold(r, because('noSettings', {}))
+    const defect = defectOf(at, st)
+    // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
+    // judges one that never comes (onSession). A candidate goes on.
+    // ponytail: a task that never ends (a dev server) and no commits keep the item working until the human acts.
+    const judged = seq <= mark, // seq judged already: a retry whose message never went, the tree since done by hand
+      act = judgeOf({
+        defect,
+        bg: defect !== null && !!(bg || sessions.bgOf(now.id)),
+        judged,
+        retryLeft: retryLeft(r),
+        halted: halted(r.project),
+      })
+    if (act === 'waitBg') return void mods().waitBg(now.id)
+    if (act === 'claim') {
+      // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
+      // commits, a document's in its last message (or the document).
+      // done already (factory_already, no commits): the base is the candidate; commits made it a usual one
+      const already = !isDoc(at) && !st.ahead ? alreadyOf(at) : null
+      const why = already
+        ? because('already', { ref: already.ref })
+        : isDoc(at) || !st.head?.sha
+          ? null
+          : because('candidate', { sha: st.head.sha })
+      const claim = () =>
+        transition(r, 'claimed', why, {
+          sha: st.head?.sha ?? null,
+          ...(at.already && !already && { already: null }),
+          lessons: JSON.stringify(
+            lessonIds(
+              isDoc(at) ? `${db.lastEvent(now.id, 'assistant_text')?.text ?? ''}\n${resultOf(at) ?? ''}` : msgs,
+            ),
+          ),
+        })
+      return (judged ? claim() : judge(r, seq, claim)) ? mods().step(r) : undefined
+    }
+    if (act === 'none') return
+    const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
+    if (act === 'hold')
+      return void judge(r, seq, () => {
+        const ver = must(r.project, r.key).ver // as stored: a stale r's hold moves nothing
+        hold(r, because('defect', { text: defect! }))
+        return must(r.project, r.key).ver !== ver // a hold that moved nothing marks nothing
+      })
+    if (await mods().gated(r, s)) return
+    // Its retry judged, the message never went (hostd stopped between): it goes once the line runs and the provider is
+    // in, the retry not counted again.
+    if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
+    const retry = said(because('retry', { text: defect! }))
+    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...retry }), true))) return
+    log(r, r.state, r.state, retry.reason)
+    await send(r, s.id, rework, 'rework')
+  }
+  // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send
+  // to a failed chat starts its agent again); a turn still running ends and is judged as usual.
+  const resume = (r: ItemRow) =>
+    mods().serial(r, async () => {
+      const s = chat(r)
+      if (!s) return gone(r)
+      if (
+        !settled(s.status)
+        || sessions.limitOf(s.id)
+        || must(r.project, r.key).state !== 'working'
+        || halted(r.project)
+      )
+        return
+      const o = await mods().outFor(s.agent, r.project, s.id)
+      if (o) return void patch(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
+      // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
+      const why = whyOf(r.why),
+        out = why?.code === 'outage' ? why.args.err : undefined
+      patch(r, { wait_until: null, ...(out !== undefined && said(null)) })
+      if (out === undefined) return judgeNow(r)
+      await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`, 'notice')
+    })
+  // The item whose chat (role) it is now (bindings.bindingOf), in one of states.
+  const boundIn = (id: SessionId, role: ChatRole, states: readonly FactoryState[]) => {
+    const at = bindings.bindingOf(id)
+    return at?.b.role === role && at.r && states.includes(at.r.state) ? at.r : null
+  }
+  // The working item whose builder the chat is.
+  const bySession = (id: SessionId) => boundIn(id, 'builder', ['working'])
+  // The item whose builder the chat is, in any live state (LIVE): a line chat's tracker writes and proposals.
+  const byChat = (id: SessionId) => boundIn(id, 'builder', LIVE)
+  return {
+    api: {
+      documents: (session: SessionId) => ((r) => !!r && isDoc(r))(bySession(session)), // a builder whose result is a document: its MCP server lists factory_result
+      // A document kind's builder hands in its result: only a working item's own chat. The text is untrusted: stored to
+      // be judged and read, never run. The latest one of the stint is what its turn's end judges.
+      result(p: Params<'factory.result'>): Result<'factory.result'> {
+        const id = sessions.caller(p.token),
+          r = bySession(id)
+        if (!r) throw new Error('factory_result: this chat builds no item now')
+        if (!isDoc(r)) throw new Error(`factory_result: ${r.key} is a code task: commit your work instead`)
+        const text = settings.redact(p.text, sessions.secrets(id)) // as the chat's events are: it is shown and sent out
+        raw.transaction(() =>
+          patch(r, {
+            doc: store.putResult(r, text),
+          }),
+        )()
+        return {}
+      },
+      // A code builder's claim that the base does its task already (no commits): its turn's end claims the base, a
+      // reviewer checks it. ref and evidence are untrusted: stored redacted, shown and sent to the reviewer as data.
+      already(p: Params<'factory.already'>): Result<'factory.already'> {
+        const id = sessions.caller(p.token),
+          r = bySession(id)
+        if (!r) throw new Error('factory_already: this chat builds no item now')
+        if (isDoc(r))
+          throw new Error(`factory_already: ${r.key} is a document task: hand in its result with factory_result`)
+        const red = (x: string) => settings.redact(x, sessions.secrets(id))
+        patch(r, {
+          already: JSON.stringify({ ref: red(p.ref.replace(/\s+/g, ' ').trim()), evidence: red(p.evidence) }),
+        }) // ref: one line, it goes into the why
+        return {}
+      },
+    },
+    blocksOf,
+    builderOf,
+    builderAgentOf,
+    reportedOf,
+    start,
+    judgeNow,
+    resume,
+    byChat,
+    bySession,
+  }
+}

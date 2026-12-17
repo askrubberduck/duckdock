@@ -233,5 +233,17 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     }
     return rs.map((r) => view(r, light, by.get(`${r.project}\n${r.key}`) ?? []))
   }
-  return { view, listView, viewRun, viewOpen, viewsAt, gateViews, dropDir }
+  return {
+    api: {
+      // protocol.ts view.run and view.open, on an item.
+      viewRun: (p: { project: ProjectId; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
+      viewOpen,
+    },
+    view: (r: ItemRow) => view(r), // one argument: a map's index is no light
+    lightView: (r: ItemRow) => view(r, true),
+    listView,
+    viewsAt,
+    gateViews,
+    dropDir,
+  }
 }

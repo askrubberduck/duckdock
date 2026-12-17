@@ -232,7 +232,7 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     review: lineModels({ factory: f, tasks }, 'review'),
     routine: lineModels({ factory: f, tasks }, 'routine'),
     plan: rowOf(taskRows(tasks).plan!), // plannerPick's
-    opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-line.ts diverge)
+    opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-stage-review.ts diverge)
   },
 })
 // The models a builder of an item of class cls comes from, not off: light the routine row's, any other the code row's.
@@ -448,7 +448,7 @@ export const SYNCED = statesIn('synced')
 export const RUNNING = statesIn('running')
 // A run's start: its first move to one of these (its ticket goes to started then).
 export const BEGUN = statesIn('begun')
-// Past its claim: the line steps the item alone (factory-line step).
+// Past its claim: the line steps the item alone (factory-engine step).
 export const STEPPED = statesIn('stepped')
 // The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
 export const TREE_HELD = statesIn('treeHeld')
