@@ -59,7 +59,7 @@ const toolText = (content: unknown) =>
 const toolFailed = (meta: Record<string, unknown> | null | undefined) => (meta?.exit ?? 0) !== 0 || meta?.error === true
 
 // To the model that event billed: a turn may switch models (a compaction runs its own).
-function spent(
+export function spent(
   st: OpencodeState,
   d: {
     cost?: number | null

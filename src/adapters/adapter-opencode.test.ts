@@ -8,7 +8,14 @@ import { join } from 'node:path'
 import { stepOf } from '../client/steps.ts'
 import { oc as OC } from '../external-opencode-schema.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import { type AdapterEvent, type ApprovalDecision, isV1, NEEDS_V2, type SessionEvent } from '../protocol.ts'
+import {
+  type AdapterEvent,
+  type AdapterStart,
+  type ApprovalDecision,
+  isV1,
+  NEEDS_V2,
+  type SessionEvent,
+} from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { COMPACTION_LOOP, mapOpencodeEvent, newState } from './opencode-events.ts'
@@ -1328,4 +1335,85 @@ describe('todos', () => {
       },
     ])
   })
+})
+
+// The next-message suggestion: a /generate after a completed turn, its tokens on the next turn's usage.
+async function suggesting(o: Partial<AdapterStart>, env: Record<string, string> = {}) {
+  const spawn = Bun.spawn
+  const logFile = join(await temp(), 'log')
+  const fake = spyOn(Bun, 'spawn').mockImplementation(((argv: string[], so: any) =>
+    argv[0] === 'sh'
+      ? spawn(argv, so)
+      : spawn([process.execPath, join(import.meta.dir, 'fixtures/fake-opencode.ts')], {
+          ...so,
+          env: { ...so.env, ...env, FAKE_OPENCODE_LOG: logFile },
+        })) as any)
+  const log: AdapterEvent[] = []
+  try {
+    const a = await opencode({
+      cwd: tmpdir(),
+      binary: await fakeBin(),
+      permission: 'bypass',
+      emit: (e) => void log.push(e),
+      beforeTool: async () => {},
+      ...o,
+    })
+    const paths = async () =>
+      (await Bun.file(logFile).text())
+        .trim()
+        .split('\n')
+        .map((l) => (JSON.parse(l) as { path: string }).path)
+    const ends = (n: number) => until(() => log.filter((e) => e.type === 'turn_complete').length === n)
+    return { a, log, paths, ends }
+  } finally {
+    fake.mockRestore()
+  }
+}
+
+test('opencode suggests the next message after a completed turn; the next turn bills its tokens', async () => {
+  const { a, log, ends } = await suggesting({ suggest: () => true })
+  try {
+    void a.send('hi')
+    await ends(1)
+    expect(await until(() => log.find((e) => e.type === 'suggestion'))).toEqual({
+      type: 'suggestion',
+      text: 'Run the tests',
+    })
+    const first = log.find((e) => e.type === 'turn_complete') as Extract<AdapterEvent, { type: 'turn_complete' }>
+    const m = first.usage!.at(-1)!
+    void a.send('hang')
+    await Bun.sleep(100)
+    await a.interrupt()
+    await ends(2)
+    expect((log.filter((e) => e.type === 'turn_complete')[1] as typeof first).usage).toEqual([
+      { model: m.model, tokens: { in: 20, out: 5, cacheRead: 80, cacheWrite: 0 }, costUsd: 0.01 },
+    ])
+  } finally {
+    await a.stop()
+  }
+})
+
+test('opencode: a send drops a running suggestion; the switch off or a read-only chat asks for none', async () => {
+  const slow = await suggesting({ suggest: () => true }, { FAKE_OPENCODE_GENERATE_MS: '2000' })
+  try {
+    void slow.a.send('hi')
+    await slow.ends(1)
+    await until(async () => (await slow.paths()).some((p) => p.endsWith('/generate')))
+    void slow.a.send('hang')
+    await Bun.sleep(2500)
+    expect(slow.log.some((e) => e.type === 'suggestion')).toBe(false)
+  } finally {
+    await slow.a.stop()
+  }
+  for (const o of [{ suggest: () => false }, { suggest: () => true, readOnly: true }]) {
+    const { a, paths, ends } = await suggesting(o)
+    try {
+      void a.send('hi')
+      await ends(1)
+      await Bun.sleep(100)
+      expect((await paths()).some((p) => p.endsWith('/generate'))).toBe(false)
+    } finally {
+      await a.stop()
+    }
+  }
 })

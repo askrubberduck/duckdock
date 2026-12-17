@@ -133,6 +133,8 @@ export const oc = {
   agents: obj({ data: list(ocAgent).nullish() }),
   commands: obj({ data: list(ocCommand) }),
   created: obj({ data: obj({ id: s }) }),
+  // POST /api/session/:id/generate: one answer on the session's context, its history untouched
+  generate: obj({ data: obj({ text: s.nullish(), ...ocSpent }) }),
   // GET /api/shell/:id/output?cursor=: what the shell wrote from that byte on, and the cursor after it
   shellOutput: obj({ data: obj({ output: s, cursor: n }) }),
   // null: an empty answer

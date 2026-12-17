@@ -51,8 +51,10 @@ import {
   opencodeSteps,
   ours,
   sessionOf,
+  spent,
 } from './opencode-events.ts'
 import { fieldContent, fieldQuestion, type Field } from './questions.ts'
+import { SUGGEST, suggestionOf } from './suggest.ts'
 import { limitOrError } from './usage-limit.ts'
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
@@ -371,11 +373,12 @@ async function serve(o: {
     stderr: [] as string[], // the last lines, for start errors
     auth: { authorization: `Basic ${btoa(`opencode:${password}`)}` },
     loc: `location%5Bdirectory%5D=${encodeURIComponent(o.cwd)}`, // for the location-scoped GETs
-    api: async (method: string, path: string, body?: unknown): Promise<unknown> => {
+    api: async (method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> => {
       const r = await fetch(`${s.url}${path}`, {
         method,
         headers: { ...s.auth, 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
       })
       if (!r.ok) throw new OpenCodeHttpError(`${method} ${path.split('?')[0]}: ${r.status} ${await r.text()}`, r.status) // whole: hostd cuts it once redacted
       const t = await r.text()
@@ -558,11 +561,38 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const shell = ev.data.metadata?.shellID
       if (typeof shell === 'string' && st.shells?.has(shell)) void tail(shell, ev.data.id)
     }
+    let ended = false
     for (const e of mapped(ev, st)) {
       opts.emit(e)
+      if (e.type === 'turn_started') unsample() // a turn no send began (a background shell's end woke the agent)
+      if (e.type === 'turn_complete') ended = true
       if (e.type === 'error' && e.message === COMPACTION_LOOP)
         api('POST', `/api/session/${st.sid}/interrupt`).catch(fail)
     }
+    // the chat's own turn (a sub-agent's ends as a task), none begun since: a queued send's starts as it ends
+    if (ended && ev.type === 'session.execution.succeeded' && !st.busy) suggest()
+  }
+
+  // The next-message suggestion (opts.suggest): one /generate after a completed turn, on the session's context and its
+  // provider's cache; opencode runs no tool there. A turn that begins drops it (opencode has no cancel for it but the
+  // request's). Its tokens go on the next turn's usage. ponytail: a dropped one's tokens, and those of a chat stopped
+  // before its next turn, are lost.
+  let sampling: AbortController | undefined
+  const unsample = () => (sampling?.abort(), (sampling = undefined))
+  function suggest() {
+    if (opts.readOnly || agent === 'plan' || !opts.suggest?.()) return
+    const mine = (sampling = new AbortController())
+    api('POST', `/api/session/${st.sid}/generate`, { prompt: SUGGEST }, mine.signal).then(
+      (r) => {
+        const d = parse(OC.generate, r, 'opencode generate').data
+        spent(st, d)
+        if (sampling !== mine) return
+        sampling = undefined
+        const text = suggestionOf(d.text)
+        if (text && !st.busy) opts.emit({ type: 'suggestion', text })
+      },
+      () => void (sampling === mine && (sampling = undefined)),
+    )
   }
 
   // A shell's output as it writes it, read from serve while the shell runs (no event carries it), as its call's output;
@@ -743,6 +773,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       return st.sid
     },
     send(text, images) {
+      unsample()
       const signal = cancel.signal
       // took: the prompt posted; an interrupt before it sends nothing
       const took = (p: Promise<unknown>) =>
@@ -829,6 +860,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     async stop() {
       stopped = true
       cancel.abort()
+      unsample()
       // SIGTERM alone orphans a running shell tool (own process group); an interrupt ends it.
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`).catch(() => {})
       p.kill()
