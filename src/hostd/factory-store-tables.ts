@@ -44,7 +44,9 @@ export function factoryTables(raw: Database) {
   // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
-  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's; planner: the chat that makes it.
+  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's; planner: the chat that makes it;
+  // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
+  // split: 1 on an item a plan's split made (it may plan, never split again).
   table(
     raw,
     `
@@ -148,6 +150,8 @@ export function factoryTables(raw: Database) {
       chain TEXT,
       plan TEXT,
       planner TEXT,
+      subtasks TEXT,
+      split INTEGER,
       PRIMARY KEY (project, key)
     )
   `,

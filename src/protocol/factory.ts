@@ -361,7 +361,7 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
   queued: ['working', 'planning', 'waiting-human', 'dropped', 'applied', 'proposed', 'merged'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start; planning: a deep item's start (plannerPick)
-  planning: ['working', 'waiting-human', 'merged'], // working: its plan is in, or its planner gone with none to take its place
+  planning: ['working', 'waiting-human', 'merged', 'dropped'], // working: its plan is in, or its planner gone with none to take its place; dropped: its plan split it into subtasks
   applied: [],
   already: [],
   working: ['claimed', 'waiting-human', 'merged'],
@@ -500,6 +500,7 @@ export interface FactoryWrite {
 export type FactoryKind = string
 export const FACTORY_KINDS = ['code', 'research', 'analytics', 'experiment', 'plan'] as const // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000 // a document's characters
+export const MAX_SUBTASKS = 6 // a plan's subtasks (factory.plan)
 // One criterion's answer; text: the criterion, as hostd put it to the reviewer.
 export interface FactoryCriterion {
   id: string

@@ -1134,4 +1134,48 @@ describe('the class at go', () => {
     )
     expect(a.planners).toHaveLength(1)
   }, 30_000)
+
+  test("A8 (the human's plan, 2026-12-16): a deep item's plan splits it into subtasks at the gate, each blocked by the one before; the item drops as an epic's split; a subtask plans but never splits; a killed one's next goes to the human", async () => {
+    ghReset()
+    const { c, p, a, reach, list, item, enqueue } = await line('commit', { class: 'deep', tracker: false })
+    await enqueue('ENG-2', 'the body', { title: 'rework it' })
+    const pl = await until(() => (a.planners[0]?.sends[0] ? a.planners[0] : null), 10_000, 'the planner brief')
+    const plan = (token: string, subtasks?: { title: string; body?: string }[]) =>
+      c.call('factory.plan', { token, plan: '## Plan\n- steps', ...(subtasks && { subtasks }) })
+    await expect(plan(pl.token, [{ title: 'a' }, { title: 'a' }])).rejects.toThrow(
+      'factory_plan: two subtasks are the same',
+    )
+    const [title = '', ...body] = (await item('ENG-2')).prompt.split('\n\n')
+    await expect(plan(pl.token, [{ title, body: body.join('\n\n') }, { title: 'b' }])).rejects.toThrow(
+      'factory_plan: a subtask repeats the item itself',
+    )
+    await plan(pl.token, [{ title: 'the store', body: 'add it' }, { title: 'the tool' }, { title: 'the docs' }])
+    pl.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
+    expect((await reach('ENG-2', 'dropped')).reason).toBe('its plan split it into FP-1, FP-2, FP-3')
+    expect(a.sends).toHaveLength(0) // no builder for the split item
+    const sessions = () => c.call<Session[]>('session.list')
+    await until(async () => (await sessions()).find((x) => x.role === 'planner' && x.archivedAt), 10_000, 'archived')
+    const sub = (await list()).items.filter((x) => x.spawnedFrom === 'ENG-2')
+    expect(sub.map((x) => [x.key, x.state, x.prompt, x.blockedBy])).toEqual([
+      ['FP-1', 'proposed', 'the store\n\nadd it', []],
+      ['FP-2', 'proposed', 'the tool', ['FP-1']],
+      ['FP-3', 'proposed', 'the docs', ['FP-2']],
+    ])
+
+    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' }) // deep, as the project's default
+    const pl2 = await until(() => (a.planners[1]?.sends[0] ? a.planners[1] : null), 10_000, "FP-1's planner brief")
+    expect(pl2.sends[0]).toContain('This task came from a split: give no subtasks.')
+    await expect(plan(pl2.token, [{ title: 'x' }, { title: 'y' }])).rejects.toThrow(
+      'factory_plan: FP-1 came from a split: it is not split again',
+    )
+    await plan(pl2.token)
+    pl2.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
+    await reach('FP-1', 'pr')
+
+    await c.call('factory.gate', { project: p.id, key: 'FP-2', verdict: 'kill' })
+    await c.call('factory.gate', { project: p.id, key: 'FP-3', verdict: 'go', class: 'standard' })
+    expect((await reach('FP-3', 'waiting-human')).reason).toBe(
+      'blocker FP-2 dropped with no ticket: it never lands, so this task needs the human',
+    )
+  }, 30_000)
 })

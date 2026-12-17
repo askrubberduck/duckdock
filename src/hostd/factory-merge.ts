@@ -3,7 +3,6 @@ import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import { because, whyText, FACTORY_PROTECTED, mergeQueueOf, type FactoryMerge, type FactoryWhy } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
-import { FP } from './factory-gate.ts'
 import {
   mergeBlockers,
   mergeFirstWait,
@@ -13,6 +12,7 @@ import {
   shownWait,
   specOf,
   waitCode,
+  FP,
 } from './factory-policy.ts'
 import { detached, gitRun, type Fetched } from './factory-release.ts'
 import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'

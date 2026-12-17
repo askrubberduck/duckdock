@@ -1035,6 +1035,11 @@ describe('the gate read', () => {
     )
     expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
     expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
+    // an FP-<n> off the line has no ticket: dead at once, never a tracker read (a killed subtask's next)
+    expect(dead(blockerWhy('FP-2', b('dropped')))).toBe(
+      'blocker FP-2 dropped with no ticket: it never lands, so this task needs the human',
+    )
+    expect(blockerWhy('FP-2', b('pr'))).toEqual({ wait: 'pr' })
     // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
     expect(blockerWhy('ENG-1', b('pr'))).toEqual({ wait: 'pr' })
     expect(blockerWhy('ENG-1', b('delivered', 'document'))).toEqual({ wait: 'delivered' })

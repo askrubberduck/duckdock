@@ -571,9 +571,9 @@ const TOOLS = [
     name: 'factory_plan',
     for: 'planner',
     method: 'factory.plan',
-    description: `Hand in your plan for the task: one markdown text, up to ${MAX_FACTORY_RESULT} characters. The builder gets it with its task. Then stop.`,
+    description: `Hand in your plan for the task: one markdown text, up to ${MAX_FACTORY_RESULT} characters. The builder gets it with its task. If the task is too big for one PR, add subtasks instead: each goes to the gate as a new task, and this task ends. Then stop.`,
     args: PARAMS['factory.plan'].omit(noToken),
-    send: (a, token) => ({ token, plan: a.plan }),
+    send: (a, token) => ({ token, plan: a.plan, ...(a.subtasks && { subtasks: a.subtasks }) }),
     text: () => 'Plan recorded. Stop here.',
   }),
   // Only in a role's chat (DUCKDOCK_MCP_ROLE): its verdict as a document's acceptor, as factory.accept_verdict; accept is the tool's to ask.

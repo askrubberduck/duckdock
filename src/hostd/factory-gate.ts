@@ -46,11 +46,11 @@ import {
   readOf,
   unready,
   unreadUntil,
+  FP,
 } from './factory-policy.ts'
-import { keysOf, said, whyOf, type By, type ItemRow } from './factory-store.ts'
+import { keysOf, said, subtasksOf, whyOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
 
 // What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
@@ -167,6 +167,66 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       } else set(now, { file: 0 })
       setTimeout(mods().tick)
     })
+  // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
+  // transaction. Then the owner's rules (autopass), once the caller's writes are done.
+  const putFp = (
+    from: ItemRow,
+    prompt: string,
+    kind: string,
+    done: string,
+    by: string,
+    f: Record<string, SQLQueryBindings> = {},
+  ) => {
+    const key = fpKey(from.project)
+    store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now(), f)
+    log({ project: from.project, key, run: 1 }, null, 'proposed', by)
+    return key
+  }
+  // A plan's subtasks (factory.plan) as tasks: each its prompt; refused (why) when two are the same, or one is a task on
+  // the line already.
+  type Subtasks = NonNullable<ReturnType<typeof subtasksOf>>
+  const promptsOf = (tasks: Subtasks) =>
+    tasks.map((t) => `${t.title.trim()}${t.body?.trim() ? `\n\n${t.body.trim()}` : ''}`)
+  const subtasksWhy = (r: ItemRow, tasks: Subtasks) => {
+    const prompts = promptsOf(tasks).map(norm),
+      same = prompts.map((x) => sameAs(r.project, x, r.key)).find(Boolean)
+    if (r.split) return `${r.key} came from a split: it is not split again`
+    if (new Set(prompts).size < prompts.length) return 'two subtasks are the same'
+    if (prompts.includes(norm(r.prompt))) return 'a subtask repeats the item itself'
+    return same ? `a subtask is the same task as ${same.key} (${same.state})` : null
+  }
+  // A planning item's plan split it: each subtask a new task at the gate, as a builder's proposal, blocked by the one
+  // before (the first by none), in one write; the item dropped, as an epic's split. Refused (subtasksWhy, a task put on
+  // since the plan came in): none is put, and why is returned.
+  const splitPlan = (r: ItemRow, tasks: Subtasks) => {
+    const why = subtasksWhy(r, tasks)
+    if (why) return why
+    const prompts = promptsOf(tasks)
+    const keys = raw.transaction(() => {
+      const ks: string[] = []
+      for (const x of prompts) {
+        const before = ks.at(-1),
+          b = before ? JSON.stringify([before]) : null
+        ks.push(
+          putFp(r, x, r.kind, r.done, `plan of ${r.key} run ${r.run}`, {
+            split: 1,
+            ...(b && { blocked_by: b, gate_by: b, blocked: 1 }),
+          }),
+        )
+      }
+      move(r, 'dropped', because('planSplit', { keys: ks.join(', ') }))
+      return ks
+    })()
+    mods().status(r.project, r.key) // its status comment names the subtasks (its why)
+    for (const k of keys)
+      try {
+        autopass(must(r.project, k))
+      } catch (e) {
+        const s = must(r.project, k) // still proposed: the human's gate has it
+        log(s, s.state, s.state, `autopass: ${(e as Error)?.message ?? e}`)
+      }
+    return null
+  }
   // FP-<n>: the project's next, never one given before; within the caller's transaction.
   const fpKey = (project: ProjectId) => {
     let n = (store.seq(project) ?? 0) + 1
@@ -809,14 +869,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`,
           same = sameAs(from.project, prompt)
         if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`)
-        const key = raw.transaction(() => {
-          // one write: the run's count of proposals (the log row) never misses an item
-          const key = fpKey(from.project),
-            now = Date.now()
-          store.putProposal(from.project, key, prompt, from.key, kind.kind, kind.done, now)
-          log({ project: from.project, key, run: 1 }, null, 'proposed', by)
-          return key
-        })()
+        // one write: the run's count of proposals (the log row) never misses an item
+        const key = raw.transaction(() => putFp(from, prompt, kind.kind, kind.done, by))()
         autopass(must(from.project, key))
         return { key }
       },
@@ -913,5 +967,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     recheck,
     sync,
     fpKey,
+    splitPlan,
+    subtasksWhy,
   }
 }
