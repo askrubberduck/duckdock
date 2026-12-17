@@ -91,7 +91,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory move table (`canMove`),
   the state sets (`GATE`, `RUNNING`, `OFF_LINE`, `HELD`…), `landed`, the session predicates `midTurn` and `settled`. Keep
   `src/protocol/**` free of zod and node imports, because the app bundles it.
-- A factory item changes state only through hostd's `move()`, which checks `canMove`. Add a new state or edge to the
+- A factory item changes state only through hostd's `transition()` (`factory-machine.ts`), which checks `canMove`. Add a new state or edge to the
   table first. Never write a state list inline, in TypeScript or SQL. Use the exported set (`sqlIn` builds an SQL
   `IN` from a constant).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`, chat state

@@ -13,7 +13,9 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes fifteen: `factory-line.ts` (tick, admission, a run's start, the
+- `createFactory` (`src/hostd/factory.ts`) composes sixteen: `factory-machine.ts` (the only writer of an item's
+  state and `ver`: `transition`, `hold`, `patch`, the check before an act after an await (`apply`), the log, and the
+  listeners that act on a write), `factory-line.ts` (tick, admission, a run's start, the
   builder's judgment, the review's steps and settle, views), `factory-chats.ts` (the line chats' events, a turn's charge,
   outages, a removed chat, the watchdog, a limit's resume), `factory-race.ts` (the twin, the race's win and loser),
   `factory-plan.ts` (a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
@@ -24,7 +26,8 @@ hostd's factory and sessions are context modules that a root composes:
   model), `factory-release.ts` (PR, status comment, held windows, cut), `factory-merge.ts` (`[factory.merge]`'s facts,
   the merge queue, the merge), `factory-lessons.ts`,
   `factory-metrics.ts`.
-  `factory.ts` keeps the item's core (`set`, `move()`, `log`, config) and the startup.
+  `factory.ts` keeps config, the machine's own listeners (status, chat rows, board wakes) and the startup. The
+  machine is part of `Deps`; a module registers its own listener (`on`) as it is created.
 - `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published

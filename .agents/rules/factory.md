@@ -14,8 +14,8 @@ paths:
 
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`) and its parts `src/hostd/factory-store-*.ts`, the one place that holds factory SQL. They own the schema, the row
   types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). The factory
-  modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. `move()`
-  stays in `factory.ts`.
+  modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. Only
+  `factory-machine.ts` calls `moveItem`.
 - A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes `now` and its
   other inputs as parameters, never calls `Date.now()` itself, and returns the decision. The closure does the
   effects. Test the policy in `factory-policy.test.ts`, without a hostd: one structural table per decision, not one test

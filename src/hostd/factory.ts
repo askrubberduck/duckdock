@@ -1,9 +1,9 @@
-import type { Changes, SQLQueryBindings } from 'bun:sqlite'
+import type { Changes } from 'bun:sqlite'
 
 // The factory line (protocol.ts factory.*): a human enqueues a ticket by key (or its tracker status brings it in,
 // [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only this file moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
+// Only factory-machine.ts moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
 // factory_ask, and a role's factory_answer, are checked like any input. A proposal waits in the gate (proposed) for the
 // human's go, or the owner's rule's. A document kind's done is its builder's factory_result (stored, judged by the
 // reviewer, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
@@ -21,10 +21,7 @@ import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
   because,
-  whyText,
   type Disputed,
-  canMove,
-  ENDS,
   needsHuman,
   TREE_HELD,
   factoryOf,
@@ -43,7 +40,6 @@ import {
   type FactoryNote,
   type FactoryRole,
   type FactoryRoute,
-  type FactoryState,
   type FactorySubject,
   type FactoryVerdict,
   type FactoryMerge,
@@ -67,11 +63,12 @@ import { createGate } from './factory-gate.ts'
 import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
+import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
-import { askShown, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { askShown, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
@@ -81,10 +78,10 @@ import {
   askingOf,
   askOf,
   createFactoryStore,
-  said,
   viewStates,
   type DecisionRow,
   type By,
+  type ItemPatch,
   type ItemRow,
   type LessonRow,
   type Out,
@@ -106,7 +103,7 @@ export const pulses = new Set<{ ticks: number; polls: number }>()
 export type Deps = {
   db: Db
   raw: Db['raw']
-  store: ReturnType<typeof createFactoryStore>
+  store: Omit<ReturnType<typeof createFactoryStore>, 'moveItem'> // its moveItem: the machine's alone
   settings: Settings
   sessions: Sessions
   views: Views
@@ -124,13 +121,10 @@ export type Deps = {
   probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>>
   member: Pick<HubMember, 'claim' | 'drop' | 'epoch' | 'hubbed'> // this host's hub (hub-member.ts): a tracker key's claim before its put
   down: boolean // hostd stopping: the db closes under work in flight
-  // The item as stored, its one write (set) and its one state change (move), the log, and what every module reads.
+  // The item as stored, and what every module reads. Its writes, the log and their listeners: the machine's (Machine).
   get(project: ProjectId, key: string): ItemRow | null
   must(project: ProjectId, key: string): ItemRow
   resultOf(r: ItemRow): string | null
-  log(r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null, w?: By): void
-  set(r: ItemRow, f: Record<string, SQLQueryBindings>): void
-  move(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Record<string, SQLQueryBindings>, w?: By): void
   heldDaysOf(project: ProjectId): number
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
@@ -140,8 +134,6 @@ export type Deps = {
   config(project: ProjectId): FactoryConfig | null
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
   rolesOf(project: ProjectId): Record<string, FactoryRole>
-  still(r: ItemRow, state: FactoryState): boolean
-  park(r: ItemRow, why: FactoryWhy): undefined
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): Record<string, string>
   send(
@@ -158,7 +150,7 @@ export type Deps = {
   ): Session | null
   chat(r: ItemRow): Session | null
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
-}
+} & Machine
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: number }
 type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
@@ -230,7 +222,7 @@ export type Ctx = Deps & {
     why: string
     similar: string
   }
-  roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): Record<string, SQLQueryBindings>
+  roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): ItemPatch
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
@@ -368,7 +360,7 @@ export function createFactory({
   held = false,
 }: FactoryArgs) {
   const raw = db.raw
-  const store = createFactoryStore(raw),
+  const { moveItem, ...store } = createFactoryStore(raw),
     { get, must } = store
   // A builder's board wakes wait while the line judges or lands its commit (move lets them go).
   sessions.boardHold((id) =>
@@ -380,22 +372,10 @@ export function createFactory({
   )
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
-  // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
-  const log = (
-    r: Pick<ItemRow, 'project' | 'key' | 'run'>,
-    from: string | null,
-    to: string,
-    reason: string | null,
-    w?: By,
-  ) => {
-    store.log(r, from, to, reason, w)
-    if (from !== to)
-      setTimeout(() => {
-        if (cx.down) return // stopped since: its database is closed
-        cx.status(r.project, r.key)
-        gateViews(r.project, r.key, from, to)
-      })
-  }
+  // Called only once cx is built below (a call before it throws: cx not yet initialised).
+  const mods = (): Ctx => cx
+  const machine = createMachine({ store, settings, moveItem }, mods),
+    { log, patch, hold } = machine
   // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
   // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.
   for (const r of store.withAsk()) {
@@ -410,49 +390,6 @@ export function createFactory({
       v.state === 'building' ? { ...v, state: 'failed' as const, log: 'hostd restarted during its build' } : v,
     )
     store.setViews(r.project, r.key, vs)
-  }
-  const CHAT_COLS = ['state', 'asking', 'answer', 'session', 'dispute', 'ask', 'acceptor', 'report', 'watch']
-  const set = (r: ItemRow, f: Record<string, SQLQueryBindings>) => {
-    store.setItem(r, f)
-    const was = r.session
-    Object.assign(r, f)
-    // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
-    // sent again, after the caller's transaction; a chat it leaves too, both gone from it
-    if (CHAT_COLS.some((c) => c in f))
-      queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)))
-  }
-  const move = (
-    r: ItemRow,
-    to: FactoryState,
-    why: FactoryWhy | null,
-    f: Record<string, SQLQueryBindings> = {},
-    w?: By,
-  ) => {
-    const now = must(r.project, r.key)
-    r.state = now.state // as stored: a turn_end may have parked it while r's holder awaited
-    if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`)
-    // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
-    if (now.ask) log(r, r.state, r.state, `question dropped (${to})`)
-    if (now.asking) log(r, r.state, r.state, `ask closed (${to})`) // its answer, if one comes, moves nothing
-    if (now.dispute) log(r, r.state, r.state, `dispute closed (${to})`) // a drop already made stands
-    const { reason } = said(why)
-    log(r, r.state, to, reason, w)
-    if (ENDS.includes(to)) cx.indexEnd(r, to, reason)
-    set(r, {
-      ...f,
-      state: to,
-      ...said(why),
-      ...(now.ask && { ask: null }),
-      ...(now.asking && { asking: null, answer: null, role_sent: 0, role_turns: 0 }),
-      ...(now.dispute && { dispute: null }),
-      ...(to === 'working' && now.already && { already: null }), // a claim of done already holds one working stint
-    })
-    const s = r.session
-    // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
-    if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
-      queueMicrotask(() => sessions.boardWake(s))
-    const rev = now.reviewer // its review over: what waits for its reviewer is dropped, or goes
-    if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
   }
   const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // A project's value read once per synchronous pass (a microtask clears it): a tick and factory.list ask for every
@@ -492,29 +429,6 @@ export function createFactory({
     ),
   )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
-  // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
-  // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
-  const still = (r: ItemRow, state: FactoryState) => {
-    const now = must(r.project, r.key)
-    if (now.state !== state || halted(r.project)) return false
-    const over = overOf(now, config(r.project))
-    return over ? (park(r, over), false) : true
-  }
-  // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
-  const brokenOr = (project: ProjectId, why: FactoryWhy) => {
-    if (why.code !== 'noSettings') return why
-    try {
-      settings.effective(project)
-      return why
-    } catch (e) {
-      return because('badSettings', { error: settings.errorText(project, e) })
-    }
-  }
-  // A race's twin never waits for the human: it drops, and its item builds on alone (factory-race.ts lose).
-  const park = (r: ItemRow, why: FactoryWhy) =>
-    void (r.race && canMove(must(r.project, r.key).state, 'dropped')
-      ? cx.lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
-      : canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', brokenOr(r.project, why)))
   const gitEnv = (h = settings.hostEnv()) => netEnv(h.env)
   // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
@@ -566,8 +480,8 @@ export function createFactory({
   }
   // The ref goes with its chat: kept, start would judge a chat that is no more, and its id may come back as another.
   const gone = (r: ItemRow) => {
-    set(r, { session: null })
-    park(r, because('chatRemoved', {}))
+    patch(r, { session: null })
+    hold(r, because('chatRemoved', {}))
   }
   const rolesOf = (project: ProjectId): Record<string, FactoryRole> => effectiveOr(project, (s) => s.roles ?? {}, {})
   {
@@ -605,9 +519,7 @@ export function createFactory({
     get,
     must,
     resultOf,
-    log,
-    set,
-    move,
+    ...machine,
     heldDaysOf,
     switches,
     flip,
@@ -617,8 +529,6 @@ export function createFactory({
     config,
     kindsOf,
     rolesOf,
-    still,
-    park,
     gone,
     gitEnv,
     send,
@@ -626,8 +536,6 @@ export function createFactory({
     chat,
     verdictOf,
   } satisfies Deps
-  // Called only once cx is built below (a call before it throws: cx not yet initialised).
-  const mods = (): Ctx => cx
   const { api: line, gateViews, ...l } = createLine(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
   const rc = createRace(deps, mods)
@@ -661,6 +569,24 @@ export function createFactory({
     ...m,
   }
   const cx: Ctx = Object.assign(deps, helpers)
+  // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
+  // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
+  const CHAT_COLS = ['state', 'asking', 'answer', 'session', 'dispute', 'ask', 'acceptor', 'report', 'watch']
+  machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
+  machine.on('patch', (r, f, was) => {
+    // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
+    // sent again, after the caller's transaction; a chat it leaves too, both gone from it
+    if (CHAT_COLS.some((c) => c in f))
+      queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)))
+  })
+  machine.on('move', (r, now, to) => {
+    const s = r.session
+    // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
+    if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
+      queueMicrotask(() => sessions.boardWake(s))
+    const rev = now.reviewer // its review over: what waits for its reviewer is dropped, or goes
+    if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
+  })
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) human.halt({ project: p.id, on: true })
   const life = lifetime()

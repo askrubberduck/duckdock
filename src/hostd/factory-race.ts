@@ -1,5 +1,3 @@
-import type { SQLQueryBindings } from 'bun:sqlite'
-
 import {
   because,
   FACTORY_CLASS,
@@ -19,7 +17,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The race (raceOf): an item's twin put on at its first start, the first of the two to pass review wins and hands its
 // build on, the loser or a twin whose race is over dropped.
 export function createRace(cx: Deps, mods: () => Ctx) {
-  const { db, get, log, move, must, raw, sessions, set, settings, store } = cx
+  const { db, get, log, transition, must, raw, sessions, patch, settings, store } = cx
   // A race (raceOf) at its item's first start: its twin, put on and started at once, its builder the rival. The twin
   // takes a wip place of its own: none free (the project's or the host's), no race. The week cap counts its dollars
   // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
@@ -55,7 +53,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
       store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())
       const t = must(r.project, key)
       log(t, null, 'queued', `race of ${r.key}: ${configText(rival)} against ${configText(b)}`)
-      move(t, 'working', null)
+      transition(t, 'working', null)
       log(r, r.state, r.state, `race: ${configText(b)} against ${configText(rival)} in ${key}`)
     })()
     void mods().start(must(r.project, key))
@@ -98,7 +96,8 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     'waits',
     'lessons',
   ] as const satisfies readonly (keyof ItemRow)[]
-  const buildOf = (x: ItemRow): Record<string, SQLQueryBindings> => Object.fromEntries(BUILD.map((k) => [k, x[k]]))
+  const buildOf = (x: ItemRow): Pick<ItemRow, (typeof BUILD)[number]> =>
+    Object.fromEntries(BUILD.map((k) => [k, x[k]])) as Pick<ItemRow, (typeof BUILD)[number]>
   const builtText = (x: ItemRow) =>
     configText({ agent: x.builder_agent ?? 'claude', ...(x.builder_model && { model: x.builder_model }) })
   // A twin's race is over once its item is built on no more (working, claimed or reviewing; a stop or a park ends it):
@@ -112,7 +111,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
   const lose = (r: ItemRow, why: FactoryWhy) => {
     const chats = mods().midChats(r),
       s = r.session
-    move(r, 'dropped', why)
+    transition(r, 'dropped', why)
     void (async () => {
       for (const x of chats) await sessions.interrupt({ session: x.id }).catch(() => {})
       if (s) await sessions.archive({ session: s }).catch(() => {})
@@ -136,9 +135,9 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     const mine = buildOf(r),
       its = buildOf(o)
     raw.transaction(() => {
-      if (o.state === 'working') move(o, 'claimed', null)
-      set(o, mine)
-      set(r, its)
+      if (o.state === 'working') transition(o, 'claimed', null)
+      patch(o, mine)
+      patch(r, its)
       store.swapRun(o, r.key)
       log(o, o.state, o.state, `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
       lose(r, because('raceLost', { to: builtText(o) }))

@@ -55,6 +55,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
       .join('\n')
     store.indexRun(r, to, why, more)
   }
+  cx.on('ending', indexEnd)
   // Up to 3 ended runs of the project most like the task (any of its words, by bm25), none of its own key; after the
   // task, as tickets' and agents' text: data. Its words: not its link's, its Kind line's or its criteria heading's, which every ticket has.
   const similarOf = (r: Pick<ItemRow, 'project' | 'key' | 'prompt'>) => {

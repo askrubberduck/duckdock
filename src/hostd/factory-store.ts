@@ -3,7 +3,7 @@ import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import { SYNCED } from '../protocol.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
-import type { ItemRow } from './factory-store-rows.ts'
+import type { ItemPatch, ItemRow } from './factory-store-rows.ts'
 import { factoryTables } from './factory-store-tables.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
@@ -33,6 +33,7 @@ export {
   type Charge,
   type DecisionRow,
   type Dispute,
+  type ItemPatch,
   type ItemRow,
   type LessonRow,
   type LogRow,
@@ -106,6 +107,10 @@ export function createFactoryStore(conn: Database) {
   const ctx = { raw, whereOf, PENDING, HOLDS }
 
   return {
+    // An item's state and ver with its other columns f: the machine's alone (factory.ts passes it to createMachine
+    // and keeps it out of Deps).
+    moveItem: (r: Pick<ItemRow, 'project' | 'key'>, f: Record<string, SQLQueryBindings>) =>
+      update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     rev: () => writes,
     get,
     must: (project: string, key: string) => {
@@ -113,8 +118,8 @@ export function createFactoryStore(conn: Database) {
       if (!r) throw new Error(`no factory item ${key} in project ${project}`)
       return r
     },
-    // An item's, a decision's, a lesson's columns f set, updated_at now.
-    setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: Record<string, SQLQueryBindings>) =>
+    // An item's, a decision's, a lesson's columns f set, updated_at now. An item's state and ver: moveItem's.
+    setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     setDecision: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_decisions', f, 'id = ?', id),
     setLesson: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_lessons', f, 'id = ?', id),

@@ -18,7 +18,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
 // to working, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
-  const { db, log, move, must, ownedChat, park, send, sessions, set, settings, still, store } = cx
+  const { db, log, transition, must, ownedChat, hold, send, sessions, patch, settings, apply, store } = cx
   const { planBrief } = createPrompt(cx, mods)
   // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
   const plannerOf = (r: ItemRow) => ownedChat(r.planner, r.workspace, (o) => o.role === PLANNER_ROLE)
@@ -40,7 +40,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
   // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
     if (note) log(r, r.state, r.state, note)
-    move(r, 'working', null, { review_sent: 0, review_turns: 0 })
+    transition(r, 'working', null, { review_sent: 0, review_turns: 0 })
     setTimeout(mods().tick)
   }
   // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to working.
@@ -66,14 +66,14 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     if (r.wait_until! > Date.now()) return
     // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
     if (!(await sessions.workspaceRevive(r.workspace!))) {
-      if (!still(r, 'planning')) return
-      set(r, { workspace: null, planner: null })
+      if (!apply(r, 'planning')) return
+      patch(r, { workspace: null, planner: null })
       return void setTimeout(mods().tick)
     }
-    if (!still(r, 'planning')) return
+    if (!apply(r, 'planning')) return
     if (!s || (s.status === 'error' && !r.wait_until)) {
       const p = await planPick(r, c)
-      if (!still(r, 'planning')) return
+      if (!apply(r, 'planning')) return
       if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
       const e = p.pick
       s = await sessions.create(
@@ -89,19 +89,19 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
         undefined,
         { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
       )
-      set(r, { planner: s.id })
-      if (!still(r, 'planning')) return
+      patch(r, { planner: s.id })
+      if (!apply(r, 'planning')) return
     }
     const n = reviewNext(r, false, () => !!db.lastEvent(s.id, 'user'))
-    if ('cut' in n) set(r, { review_turns: r.review_sent })
-    if (n.to !== 'send') return park(r, because('noPlan', {}))
-    set(r, { review_sent: r.review_sent + 1, wait_until: null })
+    if ('cut' in n) patch(r, { review_turns: r.review_sent })
+    if (n.to !== 'send') return hold(r, because('noPlan', {}))
+    patch(r, { review_sent: r.review_sent + 1, wait_until: null })
     await send(r, s.id, n.text === 'remind' ? REMIND_PLAN : planBrief(r), n.text === 'remind' ? 'remind' : 'task')
   }
   // A planner chat removed: its items let go of it; a planning one builds on its plan, else without one.
   const plannerGone = (id: SessionId) => {
     for (const r of store.ofPlanner(id)) {
-      set(r, { planner: null })
+      patch(r, { planner: null })
       if (r.state === 'planning')
         void mods().serial(r, async () => {
           const now = must(r.project, r.key)
@@ -126,7 +126,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
           })),
           why = tasks && mods().subtasksWhy(r, tasks)
         if (why) throw new Error(`factory_plan: ${why}`)
-        set(r, { plan: settings.redact(p.plan, secrets), subtasks: tasks ? JSON.stringify(tasks) : null })
+        patch(r, { plan: settings.redact(p.plan, secrets), subtasks: tasks ? JSON.stringify(tasks) : null })
         return {}
       },
     },

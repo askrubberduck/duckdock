@@ -1,5 +1,3 @@
-import type { SQLQueryBindings } from 'bun:sqlite'
-
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
 import { because, FACTORY_WATCH, type Session, type SessionEvent, type SessionId } from '../protocol.ts'
 import {
@@ -16,35 +14,35 @@ import {
   watchNote,
   type Act,
 } from './factory-policy.ts'
-import { askingOf, askOf, said, type Charge, type ItemRow } from './factory-store.ts'
+import { askingOf, askOf, said, type Charge, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
 // The line's chats as they run: each event of a chat the line started (its acts, questions, a turn's charge and where
 // its end goes), a provider's outage, a chat's status and its removal, the watchdog's notes, and a limit's resume.
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { chat, config, db, gone, halted, log, must, park, sessions, set, store, verdictOf } = cx
+  const { chat, config, db, gone, halted, log, must, hold, sessions, patch, store, verdictOf } = cx
   const bgWait = new Set<SessionId>() // builder chats whose judgment waits for their background tasks (judgeNow)
   // The provider's error that ended this turn (cost: its charge) or the chat (error status, NONE), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
-  const outage = (r: ItemRow, id: SessionId, cost: Charge, f: Record<string, SQLQueryBindings> = {}) => {
+  const outage = (r: ItemRow, id: SessionId, cost: Charge, f: ItemPatch = {}) => {
     const limit = sessions.limitOf(id)
     if (limit?.uncertain) {
-      set(r, paid(r, cost))
+      patch(r, paid(r, cost))
       return true
     }
     const marked = limit && db.lastEvent(id, 'usage_limit')
     const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
     if (!err || (!limit && !failedAtProvider(err))) return false
     const why = said(because('outage', { err: err.slice(0, 300) }))
-    set(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
+    patch(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
     log(r, r.state, r.state, why.reason)
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
       .catch(() => {})
     const over = overOf(r, config(r.project))
-    if (over) park(r, over)
+    if (over) hold(r, over)
     return true
   }
 
@@ -58,13 +56,13 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // outage's turn is sent again (review_sent back by one), once the wait is over.
   function onReviewerTurn(r: ItemRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (owes(r) && outage(r, e.session, chargeOf(e), rewound(r))) return
-    set(r, {
+    patch(r, {
       turns: r.turns + 1,
       ...paid(r, chargeOf(e)),
       ...((r.state === 'reviewing' || r.state === 'planning') && { review_turns: r.review_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
-    if (over) return park(r, over)
+    if (over) return hold(r, over)
     mods().again(r) // after the turn's own end: hostd sets the chat idle right after this event
   }
 
@@ -80,7 +78,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // a working item's turn counts beyond them.
   const charge = (id: string, c: Charge) => {
     const r = own(id)[0]
-    if (r) return set(r, paid(r, c))
+    if (r) return patch(r, paid(r, c))
     store.chargeRun(id, c)
   }
 
@@ -90,9 +88,9 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       o = q ? null : mods().byRole(e.session),
       r = q ?? o?.r ?? mods().bySession(e.session)
     if (!r) return charge(e.session, c)
-    set(r, paid(r, c))
+    patch(r, paid(r, c))
     const over = overOf(r, config(r.project))
-    if (over) return park(r, over)
+    if (over) return hold(r, over)
     if (q) return mods().again(q)
     if (o) return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     if (!r.asking && !r.dispute) setTimeout(() => void mods().serial(r, () => mods().judgeNow(must(r.project, r.key)))) // as stored then
@@ -128,7 +126,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       for (const r of mine) store.setBuilderModel(r.project, r.key, e.model) // no updated_at: the item did not move
       if (!mine.length) store.setRunModel(e.session, e.model)
     }
-    for (const r of mine) if (r.ask) (log(r, r.state, r.state, 'question dropped (turn ended)'), set(r, { ask: null })) // its waits end with it
+    for (const r of mine)
+      if (r.ask) (log(r, r.state, r.state, 'question dropped (turn ended)'), patch(r, { ask: null })) // its waits end with it
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e)
@@ -144,20 +143,20 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
-      set(r, paid(r, chargeOf(e)))
+      patch(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
-      return void (over ? park(r, over) : setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))) // an answer in already goes now
+      return void (over ? hold(r, over) : setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))) // an answer in already goes now
     }
     if (outage(r, e.session, chargeOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) || r.already ? 0 : r.stall + 1 // a document's turn need change no file, nor a claim of done already
-    set(r, {
+    patch(r, {
       turns: r.turns + 1,
       ...paid(r, chargeOf(e)),
       stall,
       wait_until: null,
     })
     const over = overOf(r, config(r.project), stall)
-    if (over) return park(r, over)
+    if (over) return hold(r, over)
     // After the turn's own end: hostd sets the chat idle right after this event.
     setTimeout(() => void mods().serial(r, () => mods().judgeNow(r)))
   }
@@ -183,7 +182,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (w && was !== first?.[0]) {
       // gone with no answer event (its agent stopped): the wait's end, for metrics
       if (was && acts.get(s.id)?.asked.delete(was)) log(w, w.state, w.state, 'question dropped (agent stopped)')
-      set(w, {
+      patch(w, {
         ask: first
           ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() })
           : null,
@@ -191,13 +190,13 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     }
     if (s.status !== 'error' && s.status !== 'needs-approval') return
     if (w && (s.status === 'error' ? !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
-      park(w, because('chat', { status: s.status }))
+      hold(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     mods().onProductSession(s)
     // A reviewer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
     const q = mods().byReviewer(s.id) ?? mods().byPlanner(s.id, true)
     if (q && !(s.status === 'error' && owes(q) && (q.wait_until || outage(q, s.id, NONE, rewound(q)))))
-      park(q, because(q.state === 'planning' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
+      hold(q, because(q.state === 'planning' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
   }
 
   // Only a working item needs the human; any other lets go of the ref (start makes a new chat).
@@ -209,11 +208,11 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     store.dropProductChat(id)
     for (const r of store.ofChat(id)) {
       if (r.state === 'working') gone(r)
-      else set(r, { session: null })
+      else patch(r, { session: null })
     }
     for (const r of store.ofReviewer(id)) {
-      set(r, NO_REVIEWER)
-      if (r.state === 'reviewing') park(r, because('reviewerRemoved', {}))
+      patch(r, NO_REVIEWER)
+      if (r.state === 'reviewing') hold(r, because('reviewerRemoved', {}))
     }
     mods().plannerGone(id)
     setTimeout(mods().tick) // a wip place may be free

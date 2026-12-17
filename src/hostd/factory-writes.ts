@@ -135,7 +135,7 @@ const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.titl
 // A line chat's tracker writes: the [[factory.writes]] rules, the write batch at the gate and its apply, and the line's
 // own writes kept apart from another's (mine).
 export function createWrites(cx: Deps, mods: () => Ctx) {
-  const { chat, config, get, log, move, must, raw, send, set, store, ticketOf, writeOf } = cx
+  const { chat, config, get, log, transition, must, raw, send, patch, store, ticketOf, writeOf } = cx
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
   // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
@@ -158,7 +158,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
         const ws = writesOf(x.writes)!,
           hit = ws.filter((w) => !w.done && w.args.key === k && w.was?.at === v0.ticket.updatedAt)
         for (const w of hit) w.was = wasOf(v1)
-        if (hit.length) set(x, { writes: JSON.stringify(ws) })
+        if (hit.length) patch(x, { writes: JSON.stringify(ws) })
       }
     })
     return out
@@ -196,13 +196,13 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
   }
   // A write batch let go (file): its checked rows in order, the item then applied (or dropped at a tracker error).
   async function applyBatch(r: ItemRow) {
-    set(r, { file: 2 })
+    patch(r, { file: 2 })
     const ran: string[] = [],
       rowsOf = () => writesOf(get(r.project, r.key)?.writes ?? r.writes)!
-    const patch = (n: number, f: Partial<FactoryWrite>) => {
+    const setRow = (n: number, f: Partial<FactoryWrite>) => {
       const ws = rowsOf()
       Object.assign(ws[n]!, f)
-      set(r, { writes: JSON.stringify(ws) })
+      patch(r, { writes: JSON.stringify(ws) })
     }
     let error: string | null = null,
       stale = false
@@ -214,7 +214,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
         base = w.was
       const v = base ? await ticketOf(r.project, k!).catch(() => null) : null
       if (base && v?.ticket.updatedAt !== base.at) {
-        patch(n, { changed: true })
+        setRow(n, { changed: true })
         ;((error = `row ${n + 1} (${k}) changed in the tracker since the proposal`), (stale = true))
         break
       }
@@ -233,7 +233,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       const out: { done?: string; error?: string } = await mine(r.project, touched, () =>
         applyWrite(r.project, w),
       ).catch((e) => ({ error: String((e as Error)?.message ?? e) }))
-      if (out.done) (ran.push(out.done), patch(n, { done: out.done }))
+      if (out.done) (ran.push(out.done), setRow(n, { done: out.done }))
       if (out.error) {
         error = out.error
         break
@@ -242,7 +242,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
     const now = get(r.project, r.key)
     if (cx.down || !now || now.run !== r.run || now.state !== 'queued') return
     const did = ran.join(', ') || 'nothing'
-    move(
+    transition(
       now,
       error ? 'dropped' : 'applied',
       error
@@ -304,9 +304,9 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       fresh.length && `${named(fresh)}: its ticket changed; its diff is fresh, look at it again`,
       idle.length && `${named(idle)}: changes nothing in its ticket now`,
     ].filter(Boolean)
-    if (JSON.stringify(ws) !== r.writes) set(now, { writes: JSON.stringify(ws) })
+    if (JSON.stringify(ws) !== r.writes) patch(now, { writes: JSON.stringify(ws) })
     if (refusal.length) throw new Error(refusal.join('; '))
-    set(now, { rows: JSON.stringify([...rows].sort((a, b) => a - b)) })
+    patch(now, { rows: JSON.stringify([...rows].sort((a, b) => a - b)) })
   }
   return {
     api: {
@@ -369,7 +369,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
           const ws = [...(open ? writesOf(open.writes)! : []), w]
           if (ws.length > MAX_WRITES)
             throw new Error(`ticket_${op}: ${open!.key} holds ${MAX_WRITES} writes already; wait for the gate`)
-          if (open) return (set(open, { writes: JSON.stringify(ws), prompt: writesText(ws) }), open.key as string)
+          if (open) return (patch(open, { writes: JSON.stringify(ws), prompt: writesText(ws) }), open.key as string)
           const k = mods().fpKey(now.project),
             t = Date.now()
           store.putBatch(now.project, k, writesText(ws), now.key, ws, t)

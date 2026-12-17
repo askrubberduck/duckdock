@@ -1,0 +1,131 @@
+import type { SQLQueryBindings } from 'bun:sqlite'
+
+import {
+  because,
+  canMove,
+  ENDS,
+  whyText,
+  type FactoryState,
+  type FactoryWhy,
+  type ProjectId,
+  type SessionId,
+} from '../protocol.ts'
+import { overOf } from './factory-policy.ts'
+import { said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import type { Ctx, Deps } from './factory.ts'
+
+type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
+// A patch whose columns the type names: a Record (an index signature) could carry state or ver past ItemPatch.
+type Named<F> = string extends keyof F ? never : F
+// What acts after the machine's writes, registered by the module that owns the act (on).
+type Listeners = {
+  // a logged move (from is not to) of an item or a run, after this call's writes; not once hostd stops
+  log: (r: Run, from: string | null, to: string) => void
+  // any write of the item's columns, a transition's too; was: its builder chat before the write
+  patch: (r: ItemRow, f: Record<string, SQLQueryBindings>, was: SessionId | null) => void
+  // an item's end, before its row is written: its run as it ended
+  ending: (r: ItemRow, to: FactoryState, reason: string | null) => void
+  // a transition, its row written; from: the row as stored before it
+  move: (r: ItemRow, from: ItemRow, to: FactoryState, reason: string | null) => void
+}
+
+// The item's state machine: the only writer of its state and its ver (moveItem, which only createMachine gets). transition takes an edge of
+// the table (canMove) and adds one to ver; patch writes any other column; hold gives the item to the human; apply is
+// the check before an act that follows an await. The acts on a write (the lessons index of an end, the chat rows, the
+// board wakes, the ticket's status) are listeners, not calls of the machine.
+export type Machine = {
+  on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
+  log(r: Run, from: string | null, to: string, reason: string | null, w?: By): void
+  patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
+  transition<F extends ItemPatch>(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Named<F>, w?: By): void
+  hold(r: ItemRow, why: FactoryWhy): undefined
+  apply(r: ItemRow, state: FactoryState): boolean
+}
+// moveItem: the store's write of a row's state and ver (factory-store.ts), kept out of Deps.
+export function createMachine(
+  cx: Pick<Deps, 'store' | 'settings'> & { moveItem: (r: Run, f: Record<string, SQLQueryBindings>) => void },
+  mods: () => Ctx,
+): Machine {
+  const { store, settings, moveItem } = cx,
+    { must } = store
+  const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], patch: [], ending: [], move: [] }
+  const on = <K extends keyof Listeners>(k: K, f: Listeners[K]) => void ls[k].push(f)
+  const log = (r: Run, from: string | null, to: string, reason: string | null, w?: By) => {
+    store.log(r, from, to, reason, w)
+    if (from !== to)
+      setTimeout(() => {
+        if (mods().down) return // stopped since: its database is closed
+        for (const f of ls.log) f(r, from, to)
+      })
+  }
+  const write = (
+    r: ItemRow,
+    f: Record<string, SQLQueryBindings>,
+    put: (f: Record<string, SQLQueryBindings>) => void,
+  ) => {
+    put(f)
+    const was = r.session
+    Object.assign(r, f)
+    for (const l of ls.patch) l(r, f, was)
+  }
+  const patch = <F extends ItemPatch>(r: ItemRow, f: Named<F>) => write(r, f, (f) => store.setItem(r, f))
+  const transition = <F extends ItemPatch>(
+    r: ItemRow,
+    to: FactoryState,
+    why: FactoryWhy | null,
+    f?: Named<F>,
+    w?: By,
+  ) => {
+    const now = must(r.project, r.key)
+    r.state = now.state // as stored: a turn_end may have parked it while r's holder awaited
+    if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`)
+    // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
+    if (now.ask) log(r, r.state, r.state, `question dropped (${to})`)
+    if (now.asking) log(r, r.state, r.state, `ask closed (${to})`) // its answer, if one comes, moves nothing
+    if (now.dispute) log(r, r.state, r.state, `dispute closed (${to})`) // a drop already made stands
+    const { reason } = said(why)
+    log(r, r.state, to, reason, w)
+    if (ENDS.includes(to)) for (const l of ls.ending) l(r, to, reason)
+    write(
+      r,
+      {
+        ...f,
+        state: to,
+        ver: now.ver + 1,
+        ...said(why),
+        ...(now.ask && { ask: null }),
+        ...(now.asking && { asking: null, answer: null, role_sent: 0, role_turns: 0 }),
+        ...(now.dispute && { dispute: null }),
+        ...(to === 'working' && now.already && { already: null }), // a claim of done already holds one working stint
+      },
+      (f) => moveItem(r, f),
+    )
+    for (const l of ls.move) l(r, now, to, reason)
+  }
+  // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
+  const brokenOr = (project: ProjectId, why: FactoryWhy) => {
+    if (why.code !== 'noSettings') return why
+    try {
+      settings.effective(project)
+      return why
+    } catch (e) {
+      return because('badSettings', { error: settings.errorText(project, e) })
+    }
+  }
+  // The human's: the item waits for them. A race's twin never waits for the human: it drops, and its item builds on
+  // alone (factory-race.ts lose).
+  const hold = (r: ItemRow, why: FactoryWhy) =>
+    void (r.race && canMove(must(r.project, r.key).state, 'dropped')
+      ? mods().lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
+      : canMove(must(r.project, r.key).state, 'waiting-human')
+        && transition(r, 'waiting-human', brokenOr(r.project, why)))
+  // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
+  // later step sees it); over a limit: held. An act already under way is not called back (protocol.ts factory.halt).
+  const apply = (r: ItemRow, state: FactoryState) => {
+    const now = must(r.project, r.key)
+    if (now.state !== state || mods().halted(r.project)) return false
+    const over = overOf(now, mods().config(r.project))
+    return over ? (hold(r, over), false) : true
+  }
+  return { on, log, patch, transition, hold, apply }
+}
