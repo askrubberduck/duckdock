@@ -411,12 +411,12 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/)
   expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`)
   expect(html()).toContain('reviewer chat')
-  // merged and released: the release station done, with its version
+  // merged and released: at the release station, held (D4), with its version
   ;((it = item({ state: 'merged', asking: null, release: 'v0.2.95' })),
     (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'merged', reason: 'a'.repeat(40) }]))
   push({ type: 'factory', host: 'local', project: it.project }) // its host's push: the page reads its list again
   await until(async () => (await frame(), /v0\.2\.95/.test(html())), 5000, "the page's next factory.list")
-  expect(stations().filter((x) => x.startsWith('release'))).toEqual(['release:d'])
+  expect(stations().filter((x) => x.startsWith('release'))).toEqual(['release:h'])
   expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/)
   s.renderer.destroy()
   setLinks({ labs: [] })

@@ -9,6 +9,7 @@ import {
   factOf,
   type AgentKind,
   type AskOption,
+  DEAD,
   DECIDE_QUESTIONS,
   type DecideQuestion,
   ENDS,
@@ -37,6 +38,9 @@ import {
   BEGUN,
   RUNNING,
   STARTED,
+  STATES,
+  STATIONS,
+  type LineStation,
   type CountedItem,
   type FactoryCounted,
   type GateVerdict,
@@ -53,37 +57,24 @@ import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
-// The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
+// A pip for each of the line's stations (STATIONS): d done, c current, w current and waiting for you, x failed, h held
 // (its window open), "" ahead.
-export const STAGES = ['in', 'build', 'check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const
 export type Pip = 'd' | 'c' | 'w' | 'x' | 'h' | ''
-// Where each state stands: the station it is at (c), the ones before it done; null: all done.
-const AT: Partial<Record<FactoryItem['state'], number>> = {
-  proposed: 0,
-  deferred: 0,
-  queued: 1,
-  planning: 1,
-  working: 1,
-  'waiting-human': 1,
-  claimed: 2,
-  reviewing: 3,
-  delivered: 4,
-  pr: 5,
-  closed: 5,
-  merged: 7,
-  escaped: 7,
-}
+const at = (s: LineStation) => STATIONS.indexOf(s)
+// Its state's station (STATES); a newer hostd's state: at build, under way.
+const stationOf = (s: FactoryState): LineStation => STATES[s]?.station ?? 'build'
 export function pipsOf(i: FactoryItem): Pip[] {
-  if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STAGES.map(() => '')
-  const at =
-    i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' || i.state === 'already'
-      ? STAGES.length
-      : (AT[i.state] ?? 1) // a newer hostd's state: at build, under way
-  const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
-  if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
-  if (i.state === 'merged') ps[at] = 'h'
-  if (i.state === 'closed' || i.state === 'escaped') ps[at] = 'x'
-  if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
+  if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STATIONS.map(() => '')
+  // a run that ended with its work kept: all done; queued: past in, not at build yet
+  const n =
+    ENDS.includes(i.state) && !DEAD.includes(i.state)
+      ? STATIONS.length
+      : at(stationOf(i.state)) + (i.state === 'queued' ? 1 : 0)
+  const ps = STATIONS.map((_, k): Pip => (k < n ? 'd' : k === n && i.state !== 'queued' ? 'c' : ''))
+  if (ps[n] === 'c' && needsHuman(i)) ps[n] = 'w'
+  if (i.state === 'merged') ps[n] = 'h'
+  if (i.state === 'closed' || i.state === 'escaped') ps[n] = 'x'
+  if (i.verdict && !i.verdict.pass && n < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
 }
 // Their glyphs, every client's.
@@ -435,34 +426,10 @@ export const unowned = (i: FactoryItem) =>
 
 // A ticket the line has no item for: its pips by its tracker category.
 const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
-  const n = x?.category === 'done' ? STAGES.length : x?.category === 'started' ? 1 : -1
-  return STAGES.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
+  const n = x?.category === 'done' ? STATIONS.length : x?.category === 'started' ? 1 : -1
+  return STATIONS.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
 }
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
-type Stage = (typeof STAGES)[number]
-const STAGE_OF: Record<FactoryState, Stage> = {
-  proposed: 'in',
-  deferred: 'in',
-  queued: 'in',
-  dropped: 'in',
-  planning: 'build',
-  working: 'build',
-  'waiting-human': 'build',
-  claimed: 'check',
-  reviewing: 'reviewers',
-  delivered: 'review',
-  pr: 'pr',
-  closed: 'pr',
-  merged: 'merge',
-  kept: 'release',
-  escaped: 'release',
-  accepted: 'release',
-  applied: 'release',
-  already: 'release',
-}
-const at = (s: Stage) => STAGES.indexOf(s)
-// a newer hostd's state: at build, under way
-const stageOf = (s: FactoryState): Stage => STAGE_OF[s] ?? 'build'
 
 // What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
 export type Need =
@@ -634,17 +601,11 @@ export const stationLabel = (s: Station) =>
       : s.kind === 'ws'
         ? (s.ws!.ws.branch ?? s.ws!.ws.name)
         : t(`page.st.${s.kind}`)
-const KIND: Partial<Record<FactoryState, StationKind>> = {
-  claimed: 'check',
-  reviewing: 'reviewers',
-  delivered: 'review',
-  pr: 'pr',
-  merged: 'merge',
-  kept: 'release',
-  escaped: 'release',
-  accepted: 'release',
-  applied: 'release',
-  'waiting-human': 'human',
+// A journal move's step on the rail: its state's station (STATES) past build (in and the run have their own steps);
+// waiting-human: the human's, a park, not a station.
+const stepOf = (s: FactoryState): StationKind | undefined => {
+  const x = stationOf(s)
+  return s === 'waiting-human' ? 'human' : x === 'in' || x === 'build' ? undefined : x
 }
 
 // The classes in order (FACTORY_CLASSES); the human's class change: an item on the line (hostd refuses the rest);
@@ -827,22 +788,36 @@ export function railOf(
         const last = st.at(-1) ?? head
         return void ((last.mark = 'x'), (last.reason ??= r.reason))
       }
-      const kind = KIND[r.to]
+      const kind = stepOf(r.to),
+        prev = st.at(-1)
       if (!kind) return
+      // its held window ends (merged → kept or escaped, accepted → escaped): the same release step
+      if (r.from && HELD.includes(r.from) && prev?.kind === kind && stationOf(r.from) === stationOf(r.to))
+        return void Object.assign(prev, { ts: r.ts, reason: r.reason, mark: r.to === 'escaped' ? 'x' : 'd' })
       const s: Station = { kind, run, ts: r.ts, reason: r.reason, mark: r.to === 'escaped' ? 'x' : 'd' }
       if (kind === 'reviewers' && (next?.to === 'working' || next?.to === 'waiting-human'))
         ((s.mark = 'x'), (s.reason = next.reason))
-      if (kind === 'pr' || kind === 'merge') {
+      // merged: its PR merged (the merge step, its SHA), then at release, its held window
+      const m: Station | undefined =
+        r.to === 'merged' ? { kind: 'merge', run, ts: r.ts, reason: r.reason, mark: 'd' } : undefined
+      if (m) s.reason = null
+      const ps = kind === 'pr' ? s : m
+      if (ps) {
         const p = prOf(kind === 'pr' ? r.reason : moves.find((x) => x.to === 'pr')?.reason)
-        if (p) ((s.pr = p), usedPr.add(p))
+        if (p) ((ps.pr = p), usedPr.add(p))
       }
-      st.push(s)
+      st.push(...(m ? [m] : []), s)
     })
     if (cur) {
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
       const last = st.at(-1),
         now = needsHuman(i) ? 'w' : 'c'
-      if (last && !BEGUN.includes(i.state) && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : now
+      // merged: held at release, though its journal has not said it yet (its last row went to pr)
+      if (i.state === 'merged') {
+        const rel = st.find((s) => s.kind === 'release')
+        if (rel) rel.mark = 'h'
+        else st.push({ kind: 'release', run, mark: 'h', ts: rs.at(-1)!.ts })
+      } else if (last && !BEGUN.includes(i.state) && !ENDS.includes(i.state)) last.mark = now
       else if (BEGUN.includes(i.state)) head.mark = now
       // the reviewers' station: the round under way (FactoryItem.review), else the run's latest verdict
       const revs = st.filter((s) => s.kind === 'reviewers').at(-1)
@@ -926,7 +901,7 @@ function aheadOf(c: Pick<Card, 'prs'>, i?: FactoryItem): StationKind[] {
         : ['pr', 'merge']
   if (ENDS.includes(i.state) || GATE.includes(i.state)) return []
   const doc = i.kind !== 'code' // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
-  const n = at(stageOf(i.state))
+  const n = at(stationOf(i.state))
   return (['check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const).filter(
     (k) =>
       at(k) > n
@@ -1091,19 +1066,9 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
 // Where it stands, as both screens draw its path: its origin always first, its end (kept, escaped, accepted, applied)
 // last, and its current station when the journal has not said it yet (a run not started in it, say): its builder or
 // its reviewer on it, w while it waits for the human.
-const NOW_KIND: Partial<Record<FactoryState, StationKind>> = {
-  planning: 'run',
-  working: 'run',
-  claimed: 'check',
-  reviewing: 'reviewers',
-  delivered: 'review',
-  pr: 'pr',
-  merged: 'merge',
-  'waiting-human': 'human',
-}
 export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const path = pathOf(i, log),
-    kind = NOW_KIND[i.state]
+    kind = ENDS.includes(i.state) ? undefined : BEGUN.includes(i.state) ? 'run' : stepOf(i.state)
   if (path[0]?.kind !== 'in') path.unshift({ kind: 'in', mark: 'd' })
   if (
     ENDS.includes(i.state)
@@ -1112,10 +1077,10 @@ export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     && !path.some((s) => s.kind === 'release')
   )
     path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
-  if (kind && !path.some(isCurrent))
+  if (kind && !path.some((s) => isCurrent(s) || s.mark === 'h'))
     path.push({
       kind,
-      mark: needsHuman(i) ? 'w' : 'c',
+      mark: i.state === 'merged' ? 'h' : needsHuman(i) ? 'w' : 'c',
       run: i.run,
       agent: nowOf(i, 0)?.agent ?? undefined,
     })

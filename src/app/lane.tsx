@@ -18,7 +18,6 @@ import {
   resolveActs,
   resolveLabel,
   reworkOk,
-  STAGES,
   roundLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
@@ -35,6 +34,7 @@ import {
   type SessionEvent,
   type SessionId,
   prNumber,
+  STATIONS,
 } from '../protocol.ts'
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
@@ -80,7 +80,7 @@ export function useLane(
 export const Pips = ({ ps }: { ps: Pip[] }) => (
   <span
     className="pips"
-    title={STAGES.map((x) => t(`lane.st.${x}`)).join(' · ')}
+    title={STATIONS.map((x) => t(`lane.st.${x}`)).join(' · ')}
     data-pips={ps.map((p) => p || '-').join('')}
   >
     {ps.map((p, n) => (

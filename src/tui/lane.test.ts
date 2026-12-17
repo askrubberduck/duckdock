@@ -92,7 +92,7 @@ test("DD-68: the run's review rounds on the rail, each with its sha, its finding
     }),
     99,
   ).map(text)
-  expect(rel.find((l) => l.startsWith('● Release'))).toContain('v0.2.95')
+  expect(rel.find((l) => l.startsWith('◐ Release'))).toContain('v0.2.95') // held at release (D4)
   expect(rel.some((l) => l.startsWith('◌ Release'))).toBe(false)
 })
 

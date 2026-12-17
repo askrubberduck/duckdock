@@ -421,12 +421,37 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
     'merge:f:',
     'release:f:',
   ])
-  // released: the release station with its version, none ahead
-  const r4 = railOf(card, pageItem({ state: 'merged', asking: null, release: 'v1.2.3' }), [
+  // merged: its PR merged, it stands at release in its held window (D4, the human, 2026-12-17), none ahead
+  const merged = [
     ...prLog,
-    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr', to: 'merged', reason: 'a'.repeat(40) },
+    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr' as const, to: 'merged' as const, reason: 'a'.repeat(40) },
+  ]
+  const held = railOf(card, pageItem({ state: 'merged', asking: null }), merged)
+  expect(held.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['merge:d', 'release:h'])
+  // released: the release station with its version, still held, none ahead
+  const r4 = railOf(card, pageItem({ state: 'merged', asking: null, release: 'v1.2.3' }), merged)
+  expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['h:v1.2.3'])
+  // merged, its journal behind (its last row went to pr): held at release all the same
+  const behind = railOf(card, pageItem({ state: 'merged', asking: null }), prLog)
+  expect(behind.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:d', 'release:h'])
+  // parked twice in one run: two human steps, not one
+  const T = log.at(-1)!.ts,
+    mv = (n: number, from: FactoryState, to: FactoryState) => ({
+      ...log[0]!,
+      run: 3,
+      ts: T + n,
+      from,
+      to,
+      reason: null,
+    })
+  const parked = railOf(card, pageItem({ state: 'waiting-human', run: 3, asking: null }), [
+    ...log,
+    mv(1, 'queued', 'working'),
+    mv(2, 'working', 'waiting-human'),
+    mv(3, 'waiting-human', 'working'),
+    mv(4, 'working', 'waiting-human'),
   ])
-  expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['d:v1.2.3'])
+  expect(parked.filter((s) => s.run === 3 && s.kind === 'human').map((s) => s.mark)).toEqual(['d', 'w'])
 })
 
 test("one state machine: deliver only from reviewing; landed by the item's done", () => {
