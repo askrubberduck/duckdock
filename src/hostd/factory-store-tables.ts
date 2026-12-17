@@ -44,6 +44,7 @@ export function factoryTables(raw: Database) {
   // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
+  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's; planner: the chat that makes it.
   table(
     raw,
     `
@@ -145,6 +146,8 @@ export function factoryTables(raw: Database) {
       tokens_out INTEGER,
       cache_read INTEGER,
       chain TEXT,
+      plan TEXT,
+      planner TEXT,
       PRIMARY KEY (project, key)
     )
   `,
@@ -225,7 +228,8 @@ export function factoryTables(raw: Database) {
       prompt_ver TEXT,
       tokens_in INTEGER,
       tokens_out INTEGER,
-      cache_read INTEGER
+      cache_read INTEGER,
+      planner TEXT
     )
   `,
   )

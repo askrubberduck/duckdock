@@ -164,6 +164,7 @@ export type Ctx = Deps & {
   held(): Record<ProjectId, number>
   next(): FactoryNext
   reviewerOf(r: ItemRow): Session | null
+  plannerOf(r: ItemRow): Session | null
   again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
@@ -172,7 +173,7 @@ export type Ctx = Deps & {
   byChat(id: string): ItemRow | null
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
-  outsOf(c: FactoryConfig, project: ProjectId): Promise<Set<AgentKind>>
+  outsOf(c: FactoryConfig, project: ProjectId, agents?: readonly AgentKind[]): Promise<Set<AgentKind>>
   outFor(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Out | null>
   outNow(agent: AgentKind, project: ProjectId): boolean
   markOut(id: SessionId, project: ProjectId, err: string, resetAt?: number | null): Promise<void>

@@ -33,6 +33,7 @@ import {
   type ProjectId,
   type PullRequest,
   queueOf,
+  BEGUN,
   RUNNING,
   STARTED,
   type CountedItem,
@@ -60,6 +61,7 @@ const AT: Partial<Record<FactoryItem['state'], number>> = {
   proposed: 0,
   deferred: 0,
   queued: 1,
+  planning: 1,
   working: 1,
   'waiting-human': 1,
   claimed: 2,
@@ -75,7 +77,7 @@ export function pipsOf(i: FactoryItem): Pip[] {
   const at =
     i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' || i.state === 'already'
       ? STAGES.length
-      : (AT[i.state] ?? 1) // a newer hostd's state (0.10.0 adds planning): at build, under way
+      : (AT[i.state] ?? 1) // a newer hostd's state: at build, under way
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
   if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
   if (i.state === 'merged') ps[at] = 'h'
@@ -442,6 +444,7 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   deferred: 'in',
   queued: 'in',
   dropped: 'in',
+  planning: 'build',
   working: 'build',
   'waiting-human': 'build',
   claimed: 'check',
@@ -457,7 +460,7 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   already: 'release',
 }
 const at = (s: Stage) => STAGES.indexOf(s)
-// a newer hostd's state (0.10.0 adds planning): at build, under way
+// a newer hostd's state: at build, under way
 const stageOf = (s: FactoryState): Stage => STAGE_OF[s] ?? 'build'
 
 // What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
@@ -813,7 +816,7 @@ export function railOf(
       kind: 'run',
       run,
       mark: 'd',
-      ts: (moves.find((r) => r.to === 'working') ?? rs[0]!).ts,
+      ts: (moves.find((r) => BEGUN.includes(r.to)) ?? rs[0]!).ts,
       end: rs.at(-1)!.ts,
     }
     const st: Station[] = []
@@ -838,8 +841,8 @@ export function railOf(
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
       const last = st.at(-1),
         now = needsHuman(i) ? 'w' : 'c'
-      if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : now
-      else if (i.state === 'working') head.mark = now
+      if (last && !BEGUN.includes(i.state) && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : now
+      else if (BEGUN.includes(i.state)) head.mark = now
       // the reviewers' station: the round under way (FactoryItem.review), else the run's latest verdict
       const revs = st.filter((s) => s.kind === 'reviewers').at(-1)
       // the current station only: the run's last move went to reviewing (a broadcast can come ahead of its log row)
@@ -1044,7 +1047,7 @@ export function verdictOf(r: FactoryLog): GateVerdict | undefined {
 // railOf's current.
 export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const rows = log.filter((l) => l.key === i.key && l.project === i.project).sort((a, b) => a.ts - b.ts)
-  const started = new Set(rows.filter((r) => r.to === 'working').map((r) => r.run))
+  const started = new Set(rows.filter((r) => BEGUN.includes(r.to)).map((r) => r.run))
   const steps = rows.flatMap((r): Station[] => {
     const by = byText(r.by, r.p),
       who = { run: r.run, ts: r.ts, reason: r.reason, ...(by && { by }) }
@@ -1084,6 +1087,7 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
 // last, and its current station when the journal has not said it yet (a run not started in it, say): its builder or
 // its reviewer on it, w while it waits for the human.
 const NOW_KIND: Partial<Record<FactoryState, StationKind>> = {
+  planning: 'run',
   working: 'run',
   claimed: 'check',
   reviewing: 'reviewers',
@@ -1108,7 +1112,7 @@ export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
       kind,
       mark: needsHuman(i) ? 'w' : 'c',
       run: i.run,
-      agent: (i.state === 'working' ? i.agent : i.state === 'reviewing' ? i.reviewerAgent : null) ?? undefined,
+      agent: nowOf(i, 0)?.agent ?? undefined,
     })
   return path
 }
@@ -1132,7 +1136,7 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
   (s.kind === 'gate' ? [label(s), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls] : [label(s), s.by])
     .filter(Boolean)
     .join(' · ')
-// The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
+// The step a running item is at, the same on both screens: planning, its planner and wait; building, its builder and wait (its last turn failed at the
 // provider, till waitUntil) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
 // and the entry that was out.
 export const nowOf = (
@@ -1144,7 +1148,9 @@ export const nowOf = (
     ? { agent: i.agent, ...(wait || ((i.asking?.to === 'human' || i.ask) && { mark: 'ask' as const })) }
     : i.state === 'reviewing'
       ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
-      : null
+      : i.state === 'planning'
+        ? { agent: i.plannerAgent ?? null, ...wait }
+        : null
 }
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (mergeWhy,

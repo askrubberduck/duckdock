@@ -1,6 +1,7 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   AGENTS,
   because,
@@ -8,6 +9,7 @@ import {
   whyText,
   settled,
   midTurn,
+  FACTORY_CLASS,
   FACTORY_WATCH,
   OFF_LINE,
   RUNNING,
@@ -30,6 +32,8 @@ import {
   builderModels,
   noBuilder,
   linePick,
+  plannerPick,
+  PLANNER_ROLE,
   spawnPick,
   taskPick,
   type SessionId,
@@ -65,7 +69,7 @@ import {
   type Act,
   type FactoryConfig,
 } from './factory-policy.ts'
-import { createPrompt, REMIND } from './factory-prompt.ts'
+import { createPrompt, REMIND, REMIND_PLAN } from './factory-prompt.ts'
 import {
   alreadyOf,
   askingOf,
@@ -202,9 +206,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   } = cx
   // The item's reviewer chat, only while it is the one the line started.
   const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
-  // The item's chats mid-turn (builder, reviewer, roles): what a stop interrupts.
+  // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
+  const plannerOf = (r: ItemRow) => ownedChat(r.planner, r.workspace, (o) => o.role === PLANNER_ROLE)
+  // The item's chats mid-turn (builder, reviewer, planner, roles): what a stop interrupts.
   const midChats = (r: ItemRow) =>
-    [chat(r), reviewerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
+    [chat(r), reviewerOf(r), plannerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
       (s): s is Session => !!s && midTurn(s.status),
     )
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
@@ -262,7 +268,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The user's To PR under way, by project/key: a repeat click gets the same call (push and gh pr create once).
   const toPr = new Map<string, Promise<FactoryItem>>()
   const { view, viewRun, viewOpen, viewsAt, gateViews, dropDir } = createViews(cx, mods, toPr)
-  const { blocksOf, briefOf, promptVer, reworkText } = createPrompt(cx, mods)
+  const { blocksOf, briefOf, planBlock, planBrief, promptVer, reworkText } = createPrompt(cx, mods)
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
   // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
@@ -300,7 +306,17 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        move(r, 'working', whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null)
+        const p = r.plan || store.movedSince(r, 'working', 0) ? null : await planPick(r, c) // planned once a run, before it builds
+        if (p && 'why' in p) log(r, r.state, r.state, `no plan: ${p.why}`)
+        move(
+          r,
+          p && 'pick' in p ? 'planning' : 'working',
+          whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
+          {
+            review_sent: 0,
+            review_turns: 0,
+          },
+        )
         if (!again) mods().ticket(r, 'started')
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
@@ -308,7 +324,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const was = chat(r)
       if (r.session && (!was || was.status === 'error')) set(r, { session: null }) // failed or gone: a new chat, in the same worktree
       // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
-      const on = () => must(r.project, r.key).state === 'working'
+      const state = r.state,
+        on = () => must(r.project, r.key).state === state
       // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
       // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
       if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
@@ -328,6 +345,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         set(r, { workspace: w.id })
         if (!on()) return
       }
+      if (state === 'planning') return plan(r, c) // the worktree its builder takes over
       if (!r.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
         const s = await sessions.create(
@@ -372,7 +390,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       return void (await send(
         r,
         s.id,
-        b.lessons + b.instruction + b.kind + b.why + before + r.prompt + b.similar,
+        b.lessons + b.instruction + b.kind + b.why + planBlock(must(r.project, r.key)) + before + r.prompt + b.similar,
         'task',
       ))
     }
@@ -439,11 +457,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // by still(). What changed meanwhile is the next call's to see.
   async function step(at: ItemRow) {
     const r = get(at.project, at.key)
-    if (!r || !STEPPED.includes(r.state)) return
+    if (!r || (!STEPPED.includes(r.state) && r.state !== 'planning')) return
     const c = config(r.project)
     const over = overOf(r, c)
     if (over) return park(r, over)
-    if (halted(r.project)) return // claimed and reviewing wait for the halt to end
+    if (halted(r.project)) return // planning, claimed and reviewing wait for the halt to end
+    if (r.state === 'planning') return plan(r, c!)
     if (r.state === 'claimed') {
       const direct = !seatsOf(r, c!, isDoc(r))
       const st = await sessions.workspaceStatus({ id: r.workspace! })
@@ -528,6 +547,71 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const text = n.text === 'remind' ? REMIND : briefOf(r)
     set(r, { review_sent: r.review_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text, n.text === 'remind' ? 'remind' : 'review')
+  }
+  // The planner of a queued or planning item (plannerPick): its class's, its builder the author.
+  const planPick = async (r: ItemRow, c: FactoryConfig) =>
+    plannerPick(c, r.class ?? c.class ?? FACTORY_CLASS, {
+      bounds: settings.spawnOf(r.project),
+      on: (a) => !off(a),
+      out: await mods().outsOf(
+        c,
+        r.project,
+        AGENTS.filter((a) => AGENT_TRAITS[a].roles),
+      ),
+      author: builderAgentOf(r, c) ?? { agent: 'claude' },
+    })
+  // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
+  const toBuild = (r: ItemRow, note: string | null) => {
+    if (note) log(r, r.state, r.state, note)
+    move(r, 'working', null, { review_sent: 0, review_turns: 0 })
+    setTimeout(tick)
+  }
+  // A planning item's next (step): a new planner chat, read-only in plan mode, for none or a failed one; then the brief,
+  // a reminder, two turns without a plan the human's, as a reviewer's (reviewNext, its counts review_sent and
+  // review_turns). Its plan in, at its turn's end: to working. No planner left (plannerPick): built without a plan.
+  // A failure once it left planning (stopped, its planner removed) is not its: that move holds it.
+  const plan = (r: ItemRow, c: FactoryConfig) =>
+    planStep(r, c).catch((e: unknown) => {
+      if (must(r.project, r.key).state === 'planning') throw e
+    })
+  async function planStep(r: ItemRow, c: FactoryConfig) {
+    let s = plannerOf(r)
+    if (s && (!settled(s.status) || sessions.limitOf(s.id))) return // its turn's end comes back here: its latest plan wins
+    if (r.plan) return toBuild(r, null)
+    if (r.wait_until! > Date.now()) return
+    // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
+    if (!(await sessions.workspaceRevive(r.workspace!))) {
+      if (!still(r, 'planning')) return
+      set(r, { workspace: null, planner: null })
+      return void setTimeout(tick)
+    }
+    if (!still(r, 'planning')) return
+    if (!s || (s.status === 'error' && !r.wait_until)) {
+      const p = await planPick(r, c)
+      if (!still(r, 'planning')) return
+      if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
+      const e = p.pick
+      s = await sessions.create(
+        {
+          workspace: r.workspace!,
+          agent: e.agent,
+          permission: 'ask',
+          plan: true,
+          ...(e.model && { model: e.model }),
+          ...(e.effort && { effort: e.effort }),
+          ...(e.fast && { fast: true }),
+        },
+        undefined,
+        { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
+      )
+      set(r, { planner: s.id })
+      if (!still(r, 'planning')) return
+    }
+    const n = reviewNext(r, false, () => !!db.lastEvent(s.id, 'user'))
+    if ('cut' in n) set(r, { review_turns: r.review_sent })
+    if (n.to !== 'send') return park(r, because('noPlan', {}))
+    set(r, { review_sent: r.review_sent + 1, wait_until: null })
+    await send(r, s.id, n.text === 'remind' ? REMIND_PLAN : planBrief(r), n.text === 'remind' ? 'remind' : 'task')
   }
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
@@ -758,6 +842,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       set(r, NO_REVIEWER)
       if (r.state === 'reviewing') park(r, because('reviewerRemoved', {}))
     }
+    for (const r of store.ofPlanner(id)) {
+      set(r, { planner: null })
+      if (r.state === 'planning')
+        void serial(r, async () => {
+          if (must(r.project, r.key).state === 'planning') toBuild(r, 'planner chat removed: built without a plan')
+        })
+    }
     setTimeout(tick) // a wip place may be free
   }
 
@@ -770,6 +861,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // all: whatever its state (its turns count on the item even after it moved on).
   const byReviewer = (id: string, all = false) =>
     (all ? store.ofReviewer(id) : store.reviewingWith(id)).find((r) => reviewerOf(r)) ?? null
+  // planning: only while it plans.
+  const byPlanner = (id: string, planning = false) =>
+    store.ofPlanner(id).find((r) => (!planning || r.state === 'planning') && plannerOf(r)) ?? null
   // An agent the human turned off on this host: no builder starts on it, a review seat skips it.
   const off = (a: AgentKind) => !settings.agentOn(a)
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
@@ -806,17 +900,20 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return true
   }
 
-  // A reviewer's turn an outage cut short: sent again, review_sent back by one (never below the turns counted).
+  // A reviewer's or planner's turn an outage cut short: sent again, review_sent back by one (never below the turns
+  // counted).
   const rewound = (r: ItemRow) => ({ review_sent: Math.max(r.review_sent - 1, r.review_turns) })
-  // The reviewer's turn, counted on the item (not for stalls); then step acts on what it left. An outage's turn
-  // is sent again (review_sent back by one), once the wait is over.
+  // Its item waits on the chat's answer: a reviewing one's verdict of its round, a planning one's plan.
+  const owes = (r: ItemRow) =>
+    r.state === 'reviewing' ? !verdictOf(r, r.round, r.seat) : r.state === 'planning' && !r.plan
+  // The reviewer's or planner's turn, counted on the item (not for stalls); then step acts on what it left. An
+  // outage's turn is sent again (review_sent back by one), once the wait is over.
   function onReviewerTurn(r: ItemRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    if (r.state === 'reviewing' && !verdictOf(r, r.round, r.seat) && outage(r, e.session, chargeOf(e), rewound(r)))
-      return
+    if (owes(r) && outage(r, e.session, chargeOf(e), rewound(r))) return
     set(r, {
       turns: r.turns + 1,
       ...paid(r, chargeOf(e)),
-      ...(r.state === 'reviewing' && { review_turns: r.review_turns + 1 }),
+      ...((r.state === 'reviewing' || r.state === 'planning') && { review_turns: r.review_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
     if (over) return park(r, over)
@@ -841,7 +938,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
 
   function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>) {
     const c = chargeOf(e),
-      q = byReviewer(e.session, true),
+      q = byReviewer(e.session, true) ?? byPlanner(e.session),
       o = q ? null : mods().byRole(e.session),
       r = q ?? o?.r ?? bySession(e.session)
     if (!r) return charge(e.session, c)
@@ -887,7 +984,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e)
-    const q = byReviewer(e.session, true)
+    const q = byReviewer(e.session, true) ?? byPlanner(e.session)
     if (q) return onReviewerTurn(q, e)
     if (store.reviewedRun(e.session)) return charge(e.session, chargeOf(e)) // a reviewer its key was enqueued again over
     const pp = mods().byProduct(e.session)
@@ -950,21 +1047,23 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     mods().onRoleSession(s)
     mods().onProductSession(s)
     // A reviewer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
-    const q = byReviewer(s.id)
-    if (
-      q
-      && !(
-        s.status === 'error'
-        && !verdictOf(q, q.round, q.seat)
-        && (q.wait_until || outage(q, s.id, NONE, rewound(q)))
-      )
-    )
-      park(q, because('reviewerChat', { status: s.status }))
+    const q = byReviewer(s.id) ?? byPlanner(s.id, true)
+    if (q && !(s.status === 'error' && owes(q) && (q.wait_until || outage(q, s.id, NONE, rewound(q)))))
+      park(q, because(q.state === 'planning' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
   }
 
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
   const watchOf = (r: ItemRow) => {
-    const s = r.state === 'working' ? (r.asking ? null : chat(r)) : r.state === 'reviewing' ? reviewerOf(r) : null,
+    const s =
+        r.state === 'working'
+          ? r.asking
+            ? null
+            : chat(r)
+          : r.state === 'reviewing'
+            ? reviewerOf(r)
+            : r.state === 'planning'
+              ? plannerOf(r)
+              : null,
       a = s && acts.get(s.id),
       c = config(r.project) // asking: its quiet is the wait
     if (!s || s.status !== 'working' || !a || !c) return null
@@ -1009,8 +1108,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (w.log) log(r, r.state, r.state, w.log)
         store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
       }
-      if (STEPPED.includes(r.state)) void serial(r, () => step(r))
-      else if (r.state === 'working' && !r.session) void start(r) // a restart between worktree and chat
+      if (STEPPED.includes(r.state) || (r.state === 'planning' && r.workspace)) void serial(r, () => step(r))
+      else if ((r.state === 'working' && !r.session) || r.state === 'planning') void start(r) // a restart between worktree and chat
       else if (r.state === 'working' && (r.asking || r.dispute)) void serial(r, () => mods().roleStep(r))
       else if (r.state === 'working' && r.wait_until && r.wait_until <= Date.now()) void resume(r)
       else if (r.state === 'queued' && r.file) void mods().file(r)
@@ -1052,14 +1151,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     api: {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A chat an item on the line works or reviews with: session.archive refuses it.
-      onLine: (session: SessionId) => !!byChat(session) || !!byReviewer(session),
+      onLine: (session: SessionId) => !!byChat(session) || !!byReviewer(session) || !!byPlanner(session, true),
+      plans: (session: SessionId) => !!byPlanner(session), // a planner chat: its MCP server lists factory_plan alone
       limitCanResume(s: Session) {
         if (!db.sessionOpts(s.id).factory) return true
         if (halted(s.workspace.projectId)) return false
         const r = bySession(s.id)
         if (r) return r.state === 'working'
-        const q = byReviewer(s.id)
-        if (q) return q.state === 'reviewing' && !verdictOf(q, q.round, q.seat)
+        const q = byReviewer(s.id) ?? byPlanner(s.id)
+        if (q) return owes(q)
         const role = mods().byRole(s.id)
         if (role)
           return (
@@ -1244,6 +1344,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         )()
         return {}
       },
+      // A planner's plan: only its planning item's, within a turn the line sent it; the latest before its turn's end goes
+      // to the builder. The text is untrusted: stored redacted, framed as another agent's in the builder's prompt.
+      plan(p: Params<'factory.plan'>): Result<'factory.plan'> {
+        const id = sessions.caller(p.token),
+          r = byPlanner(id, true)
+        if (!r) throw new Error('factory_plan: this chat plans no item now')
+        if (r.review_turns >= r.review_sent) throw new Error('factory_plan: no plan turn is under way')
+        set(r, { plan: settings.redact(p.plan, sessions.secrets(id)) })
+        return {}
+      },
       async providerResume(p: Params<'factory.providerResume'>) {
         if (!store.providerOut(p.key)) throw new Error(`no provider ${p.key.slice(0, 100)} out`)
         await mods().clearOut(p.key, 'the human')
@@ -1265,7 +1375,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       async stopItem(p: Params<'factory.stop'>): Promise<FactoryItem> {
         const r = must(p.project, p.key.toUpperCase())
         if (!RUNNING.includes(r.state))
-          throw new Error(`${r.key} is ${r.state}; only a working, claimed or reviewing item is stopped`)
+          throw new Error(`${r.key} is ${r.state}; only a planning, working, claimed or reviewing item is stopped`)
         const chats = midChats(r)
         move(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
         for (const s of chats) await sessions.interrupt({ session: s.id })
@@ -1311,6 +1421,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
     reviewerOf,
+    plannerOf,
     dropDir,
     again,
     roundOf,

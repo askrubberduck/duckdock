@@ -123,6 +123,8 @@ export const FACTORY_PARAMS = {
     evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
   }),
   'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
+  // an object: more fields may come (a plan's subtasks), each optional
+  'factory.plan': P({ ...token, plan: result.describe('The plan, markdown') }),
   'factory.answer': P({ ...rid, ...item, text: filled }),
   'factory.dispute_open': P({
     ...token,

@@ -1,7 +1,14 @@
 // The factory line: its rules, states, the move table, the config and the queue order. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
-import type { AgentConfig, DecisionSettings, FactorySettings, GateConfig, HostSettings } from '../settings-schema.ts'
+import type {
+  AgentConfig,
+  DecisionSettings,
+  FactorySettings,
+  GateConfig,
+  HostSettings,
+  TaskRow,
+} from '../settings-schema.ts'
 import { AGENTS, type AgentKind } from './base.ts'
 import { taskPick, taskRows, type SpawnBounds } from './board.ts'
 import { because } from './factory-why.ts'
@@ -9,6 +16,10 @@ import type { Params } from './rpc.ts'
 import type { EffectiveSettings } from './settings.ts'
 
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
+// A deep item's planner chat's mark (its opts.role): read-only as a role's, never one of [roles]. It hands in its plan
+// with factory_plan, never claude's ExitPlanMode (an approval no one on the line answers).
+export const PLANNER_ROLE = 'planner',
+  PLANNER_DENIED_TOOLS = [...ROLE_DENIED_TOOLS, 'ExitPlanMode']
 export const MAX_ROLE_BRIEF = 4000,
   MAX_ASK = 4000,
   MAX_ASKS = 3,
@@ -201,7 +212,7 @@ export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: L
   return k === 'review' ? FACTORY_REVIEWERS : k === 'routine' ? lineModels(s, 'code') : []
 }
 // A factory with its tasks resolved (lineConfig): what the line reads.
-export type LineConfig = Pick<FactorySettings, 'tasks'> & { tasks?: { routine?: LineModel[] } }
+export type LineConfig = Pick<FactorySettings, 'tasks'> & { tasks?: { routine?: LineModel[]; plan?: TaskRow } }
 // A project's factory with its tasks resolved so: what the line reads.
 export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
   ...f,
@@ -209,6 +220,7 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     code: lineModels({ factory: f, tasks }, 'code'),
     review: lineModels({ factory: f, tasks }, 'review'),
     routine: lineModels({ factory: f, tasks }, 'routine'),
+    plan: ((r) => ({ models: r.models ?? [], ...(r.other && { other: true }) }))(taskRows(tasks).plan!), // plannerPick's
   },
 })
 // The models a builder of an item of class cls comes from, not off: light the routine row's, any other the code row's.
@@ -238,6 +250,27 @@ export const linePick = (
   const w = pick(new Set())
   if ('pick' in w) return w.pick
   return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
+}
+// The planner of a run of class cls, before its builder (the human, 2026-12-16): only a deep one plans (null: none,
+// no plan stage). taskPick over the matrix row plan's models (none: any agent), only those that enforce read-only
+// (AGENT_TRAITS roles: plan mode and denied write tools), in the human's spawn bounds, of another family than the
+// builder (author) when the row says other; one not out (out), else the first (it waits for its provider). why: none
+// fits, the item is built without a plan.
+export const plannerPick = (
+  c: LineConfig | null | undefined,
+  cls: string | null,
+  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
+): { pick: AgentConfig } | { why: string } | null => {
+  if (cls !== 'deep') return null
+  const row = c?.tasks?.plan ?? {},
+    models = (row.models?.length ? row.models : AGENTS.map((agent) => ({ agent }))).filter(
+      (e) => AGENT_TRAITS[e.agent].roles,
+    )
+  if (!models.length) return { why: 'no model of the plan row can be held read-only' }
+  const pick = (out: ReadonlySet<AgentKind>) =>
+    taskPick({ ...row, models }, { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author })
+  const p = pick(x.out ?? new Set())
+  return 'pick' in p || !x.out?.size ? p : pick(new Set())
 }
 // Why linePick gave none: every entry off, else none in the human's bounds.
 export const noBuilder = (c: LineConfig | null | undefined, cls: string | null) =>
@@ -290,7 +323,7 @@ export const FACTORY_WATCH = {
   admitN: 10,
 }
 export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
-// queued → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
+// queued → (planning: a deep item's read-only plan, plannerPick) → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
 // moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped, pr, already, claimed: the human's review again of its work, or working: a rework), and a pr item may be dropped by it.
@@ -307,6 +340,7 @@ export type FactoryState =
   | 'proposed'
   | 'deferred'
   | 'queued'
+  | 'planning'
   | 'working'
   | 'claimed'
   | 'reviewing'
@@ -326,7 +360,8 @@ export type FactoryState =
 const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed', 'merged'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
+  queued: ['working', 'planning', 'waiting-human', 'dropped', 'applied', 'proposed', 'merged'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start; planning: a deep item's start (plannerPick)
+  planning: ['working', 'waiting-human', 'merged'], // working: its plan is in, or its planner gone with none to take its place
   applied: [],
   already: [],
   working: ['claimed', 'waiting-human', 'merged'],
@@ -365,13 +400,15 @@ export const DEAD: readonly FactoryState[] = ['escaped', 'closed', 'dropped'] //
 export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
 // Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
 export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']
-export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
+export const RUNNING: readonly FactoryState[] = ['planning', 'working', 'claimed', 'reviewing']
+// A run's start: its first move to one of these (its ticket goes to started then).
+export const BEGUN: readonly FactoryState[] = ['planning', 'working']
 // Past its claim: the line steps the item alone (factory-line step).
 export const STEPPED: readonly FactoryState[] = ['claimed', 'reviewing']
 // The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
 export const TREE_HELD: readonly FactoryState[] = ['claimed', 'reviewing', 'pr']
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
-export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'reviewing', 'pr', 'waiting-human']
+export const LIVE: readonly FactoryState[] = ['planning', 'working', 'claimed', 'reviewing', 'pr', 'waiting-human']
 export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start
 export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
 export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait

@@ -532,9 +532,14 @@ export function claudeOptions(
       // and a factory role's answer and acceptance verdict, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
       if (
         opts.mcp
-        && [...MCP_UNASKED, 'factory_answer', 'factory_accept_verdict', 'factory_decide', 'factory_revise'].some(
-          (t) => tool === `mcp__duckdock__${t}`,
-        )
+        && [
+          ...MCP_UNASKED,
+          'factory_answer',
+          'factory_accept_verdict',
+          'factory_plan',
+          'factory_decide',
+          'factory_revise',
+        ].some((t) => tool === `mcp__duckdock__${t}`)
       )
         return { behavior: 'allow', updatedInput: toolInput }
       const id = toolUseID ?? crypto.randomUUID()

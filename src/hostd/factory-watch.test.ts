@@ -214,7 +214,7 @@ describe('the watchdog', () => {
     })
     expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'waiting-human'])
     await expect(c.call('factory.stop', { project: p.id, key: 'ENG-1' })).rejects.toThrow(
-      'only a working, claimed or reviewing item is stopped',
+      'only a planning, working, claimed or reviewing item is stopped',
     )
   }, 20_000)
 

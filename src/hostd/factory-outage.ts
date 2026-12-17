@@ -30,10 +30,14 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     return store.providersOut().find((x) => covers(x, agent, a.id)) ?? null
   }
   // The agents of the line's builder lists (code and routine) that are out for a new chat.
-  const outsOf = async (c: FactoryConfig, project: ProjectId) => {
+  // agents: those to ask (the builder rows' unless given).
+  const outsOf = async (
+    c: FactoryConfig,
+    project: ProjectId,
+    agents: readonly AgentKind[] = [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent),
+  ) => {
     const out = new Set<AgentKind>()
-    for (const a of new Set([...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent)))
-      if (await outFor(a, project)) out.add(a)
+    for (const a of new Set(agents)) if (await outFor(a, project)) out.add(a)
     return out
   }
   // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
@@ -47,7 +51,19 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     }
     return maybeOut(store.providersOut(), agent, a?.id)
   }
-  // Items whose chat runs on the provider: a working one's builder, a reviewing one's reviewer till its verdict.
+  // The chat an item runs on now: a working one's builder, a reviewing one's reviewer till its verdict, a planning
+  // one's planner till its plan.
+  const runsOn = (r: ItemRow) =>
+    r.state === 'working'
+      ? chat(r)
+      : r.state === 'reviewing'
+        ? verdictOf(r, r.round, r.seat)
+          ? null
+          : mods().reviewerOf(r)
+        : r.state === 'planning' && !r.plan
+          ? mods().plannerOf(r)
+          : null
+  // Items whose chat runs on the provider (runsOn).
   // A chat with no live account yet is looked up once per agent and project.
   const riding = async (e: Out) => {
     const memo = new Map<string, Promise<Account>>()
@@ -58,12 +74,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     }
     const hit = await Promise.all(
       store.running().map(async (r) => {
-        const s =
-          r.state === 'working'
-            ? chat(r)
-            : r.state === 'reviewing' && !verdictOf(r, r.round, r.seat)
-              ? mods().reviewerOf(r)
-              : null
+        const s = runsOn(r)
         return s && covers(e, s.agent, (await acc(s, r.project)).id) ? { r, s } : null
       }),
     )
@@ -75,7 +86,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     for (const { r, s } of await riding(e)) {
       // As it is now: riding's lookups took a while (its turn may have ended, the item moved on).
       const now = !cx.down && get(r.project, r.key),
-        c = now && now.state === r.state && (now.state === 'working' ? chat(now) : mods().reviewerOf(now))
+        c = now && now.state === r.state && runsOn(now)
       if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
       if (!now.wait_until) log(now, now.state, now.state, `provider ${e.key} out`)
       set(now, { wait_until: e.until })

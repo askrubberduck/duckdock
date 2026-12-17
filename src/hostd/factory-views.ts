@@ -168,7 +168,14 @@ export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string,
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
-    const active = i.state === 'reviewing' ? i.reviewer : i.state === 'working' ? i.session : null
+    const active =
+      i.state === 'reviewing'
+        ? i.reviewer
+        : i.state === 'working'
+          ? i.session
+          : i.state === 'planning'
+            ? r.planner
+            : null
     const role =
       i.asking && !i.asking.answered && !i.asking.product
         ? i.asking.to
@@ -205,6 +212,7 @@ export function createViews(cx: Deps, mods: () => Ctx, toPr: ReadonlyMap<string,
           ...(r.answer != null && { answered: true }),
         },
       }),
+      ...(i.state === 'planning' && { plannerAgent: mods().plannerOf(r)?.agent }),
       ...(i.dispute && {
         dispute: {
           ...i.dispute,

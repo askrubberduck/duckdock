@@ -993,8 +993,8 @@ test("a factory card's acts (actsFor): one row a case", () => {
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
 })
 
-test("a newer hostd's state (0.10.0 adds planning) renders under way at build, not a crash", () => {
-  const s = 'planning' as FactoryState, // a state this client's union lacks
+test("a newer hostd's state renders under way at build, not a crash", () => {
+  const s = 'pausing' as FactoryState, // a state this client's union lacks
     i = item('P1', s)
   expect(lookOf(s)).toEqual({ glyph: '◌', role: 'muted' })
   expect(pipsOf(i).join(',')).toBe('d,c,,,,,,')
