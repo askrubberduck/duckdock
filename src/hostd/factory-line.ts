@@ -494,16 +494,23 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       return alreadyOf(r) ? mods().doneAlready(r) : mods().pr(r, v)
     }
     const { failed, what } = o
-    void mods().lessonFrom(
-      r,
-      whyText(what),
-      `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
-      isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
-    )
+    // Its lesson from the item as it failed, asked once: a diverge that a halt drops (false) settles this verdict
+    // again, and asks then.
+    const was = { ...r },
+      lesson = () =>
+        void mods().lessonFrom(
+          was,
+          whyText(what),
+          `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
+          isDoc(was)
+            ? null
+            : { dir: db.workspace(was.workspace!)?.dir, args: ['diff', '--shortstat', `${was.base}...${v.sha}`] },
+        )
     patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
     const chain = chainOf(r),
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
-    if (d) return await diverge(r, config(r.project)!, chain, d, what)
+    if (d) return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
+    lesson()
     if (!retryLeft(r)) return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
@@ -569,11 +576,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       next = order.length > 0 && 'pick' in p && p.pick
     const models = (xs: { agent: string; model?: string | null }[]) =>
       [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
-    if (!row || !next) return hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) }))
+    // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
+    // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
+    // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
+    if (!apply(r, 'reviewing')) return !halted(r.project)
+    if (!row || !next)
+      return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
     // stopped while the item holds them: a turn cut short charges the item still
     if (r.reviewer) await sessions.interrupt({ session: r.reviewer }).catch(() => {})
     if (r.session) await sessions.archive({ session: r.session }).catch(() => {})
-    if (must(r.project, r.key).state !== r.state) return // moved meanwhile (the human's stop, say)
+    if (must(r.project, r.key).state !== r.state) return true // moved meanwhile (the human's stop, say)
     const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
     transition(r, 'working', what, {
       attempts: 0,
@@ -590,6 +602,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     })
     log(r, 'working', 'working', `diverged on ${d.id}: to ${models([next])}`)
     setTimeout(tick) // its new chat (start)
+    return true
   }
 
   // Only the item whose chat it is: a stale row can hold the same id.

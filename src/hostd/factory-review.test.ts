@@ -15,9 +15,11 @@ import {
   type Post,
   type Session,
   type SessionEvent,
+  type SessionId,
   type Workspace,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
+import { accountProbe, resetAccounts } from './accounts.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-policy.ts'
@@ -33,6 +35,7 @@ import {
   ids,
   line,
   polls,
+  putOut,
   type Reviewer,
   seats,
   start,
@@ -464,6 +467,74 @@ describe("a reviewer's verdict", () => {
       'diverged on c2: to codex o-m',
     ])
   }, 30_000)
+
+  // I3: a halt that came while a diverge looked at the providers did not stop it: the old chats were stopped and the
+  // item moved to its next builder under the halt.
+  test("a halt during a diverge's provider look holds it; it goes on once the halt ends", async () => {
+    const starts: string[] = [],
+      status = accountProbe.claudeStatus
+    let asked = false,
+      go = () => {}
+    try {
+      const { home, c, p, a, item, list, enqueue } = await line(
+        'commit',
+        { ...ON, tasks: { code: [{ agent: 'claude', model: 'c-m' }] } },
+        undefined,
+        (f) => async (o) => (!o.mcp?.env.DUCKDOCK_MCP_REVIEWER && starts.push(o.model!), f(o)),
+      )
+      await c.call('settings.setLocal', {
+        project: p.id,
+        patch: { tasks: { opinion: { models: [{ agent: 'claude', model: 'q-m' }], other: false } } }, // a claude after a claude
+      })
+      await enqueue('ENG-9', BODY)
+      let builder: SessionId | null = null
+      for (const n of [1, 2, 3]) {
+        const it = await reviewing(item, 'ENG-9')
+        builder = it.session
+        const i = await until(
+          () => (a.revs.reduce((k, x) => k + x.sends.length, 0) >= n ? a.revs.at(-1)! : null),
+          10_000,
+          `round ${n}'s brief`,
+        )
+        if (n === 3) {
+          // another claude account out: the diverge looks up this host's login, and the lookup waits here
+          putOut(home, p.id, { key: 'claude:other@example.com', account: 'other@example.com' })
+          const gate = new Promise<void>((f) => (go = f))
+          accountProbe.claudeStatus = async () => (
+            (asked = true),
+            await gate,
+            { loggedIn: true, authMethod: 'claude.ai', email: 'me@example.com' }
+          )
+          resetAccounts()
+        }
+        await c.call('factory.verdict', {
+          token: i.token,
+          criteria: ids(i.sends.at(-1)!).map((id) => ({
+            id,
+            pass: id !== 'c2',
+            evidence: `no test in src/file${n}.ts`,
+          })),
+        })
+        end(i)
+      }
+      await until(() => (asked ? true : null), 10_000, 'the login lookup')
+      await c.call('factory.halt', { project: p.id, on: true })
+      go()
+      await aTick() // a tick past it
+      const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
+      expect([(await item('ENG-9')).state, starts, was?.archivedAt ?? null]).toEqual(['reviewing', ['c-m'], null])
+      await c.call('factory.halt', { project: p.id, on: false })
+      await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
+      expect(starts).toEqual(['c-m', 'q-m'])
+      expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
+        'diverged on c2: to claude q-m',
+      ])
+    } finally {
+      go()
+      accountProbe.claudeStatus = status
+      resetAccounts()
+    }
+  }, 40_000)
 
   test("A10: a sampled item races a builder of the other family; the first pass wins its PR, the loser drops; the item's stop ends a race, which counts for no model", async () => {
     ghReset()
