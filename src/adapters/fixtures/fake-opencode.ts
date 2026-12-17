@@ -6,7 +6,8 @@
 // (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo; "edit": a ticket_edit call and its ask; "withdraw": two asks and a form that opencode itself closes (one ask allowed) (permission.replied,
 // form.cancelled: its own TUI's answer, an interrupt's rejection), shapes as 2.3.2 sends them. Each request is appended to $FAKE_OPENCODE_LOG.
 // A session update with a title echoes session.renamed. "hang": a turn that only an interrupt ends; "die": the serve
-// exits with 3 mid-turn; "bad": a malformed event, then the bypass turn.
+// exits with 3 mid-turn; "bad": a malformed event, then the bypass turn. /generate answers a two-line text after
+// $FAKE_OPENCODE_GENERATE_MS.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
 import { appendFileSync } from "node:fs";
@@ -135,6 +136,11 @@ const server = Bun.serve({
         for (let i = 0; i < 5; i++) event("session.compaction.started", { reason: "auto" });
       } else setTimeout(() => replay(body.text === "question" ? turns.question : turns[mode]), 10);
       return Response.json({ data: { id: "msg_fake", type: "user" } });
+    }
+    // a two-line answer and its spend, after $FAKE_OPENCODE_GENERATE_MS (default 0)
+    if (pathname === `/api/session/${SID}/generate`) {
+      await Bun.sleep(Number(process.env.FAKE_OPENCODE_GENERATE_MS ?? 0));
+      return Response.json({ data: { text: " Run the tests\nthen push", cost: 0.01, tokens: { input: 20, output: 5, reasoning: 0, cache: { read: 80, write: 0 } } } });
     }
     if (pathname === `/api/session/${SID}/compact`) {
       setTimeout(() => replay(turns.compact), 10);
