@@ -269,7 +269,7 @@ describe('the merge facts', () => {
       'back to the builder',
     )
     expect((await list()).log.find((l) => l.from === 'pr' && l.to === 'working')?.reason).toBe(
-      'the PR conflicts with main: the builder merges it',
+      'the PR conflicts with main',
     )
     expect(a.sends.at(-1)).toContain('merge origin/main into this branch')
   }, 30_000)
@@ -300,22 +300,96 @@ describe('the merge facts', () => {
     expect((await list()).log.some((l) => l.from === 'pr' && l.to === 'reviewing')).toBe(false)
   }, 30_000)
 
-  test("test: the project's scripts on the head's sha, after the setup; a failure holds it (M3), an edited script runs again on the same sha, and its pass merges the head", async () => {
-    const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
-    const script = (command: string) =>
-      c.call('settings.setLocal', {
-        project: p.id,
-        patch: { scripts: { setup: 'touch .set-up', run: { t: { command } } } },
-      })
-    await script('test -e .set-up && exit 4')
+  test("test: the project's scripts on the head's sha, after the setup; a failure that fails again on its rerun goes back to the builder with its output", async () => {
+    const { c, p, view, merges, sha, list, a } = await atPr({ test: ['t'] })
+    // t fails as bun test does on src/x.test.ts, a file that fails alone too and marks each run of it
+    const t = await temp()
+    writeFileSync(
+      join(t, 'x.test.ts'),
+      `import { test } from 'bun:test'\nimport { appendFileSync } from 'node:fs'\ntest('x', () => {\n  appendFileSync(${JSON.stringify(join(t, 'ran'))}, 'x')\n  throw new Error('boom')\n})\n`,
+    )
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: {
+        scripts: {
+          setup: 'touch .set-up',
+          run: {
+            t: {
+              command: `test -e .set-up && mkdir -p src && cp ${t}/x.test.ts src/ && printf 'src/x.test.ts:\\n(fail) x [1ms]\\n\\n 1 fail\\n'; exit 1`,
+            },
+          },
+        },
+      },
+    })
     view()
-    await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
+    const back = await until(
+      async () => (await list()).log.find((l) => l.from === 'pr' && l.to === 'working') ?? null,
+      15_000,
+      'back to the builder',
+    )
+    expect(back.reason).toBe(`M3: the test on the base failed at ${sha.slice(0, 12)}: t: exit 1`)
+    expect(readFileSync(join(t, 'ran'), 'utf8')).toBe('x') // one rerun of the failed file
+    expect(a.sends.at(-1)).toContain(`the merge test failed on your PR at ${sha.slice(0, 12)} (t: exit 1)`)
+    expect(a.sends.at(-1)).toContain('src/x.test.ts:\n(fail) x [1ms]\n\n 1 fail')
     expect(merges()).toEqual([])
-    // A test's result is kept by all its run executes: the same sha with another command runs again.
-    await script('test -e .set-up')
+  }, 30_000)
+
+  test('a failed base test with no builder chat stays in pr, stuck: the PR behind it merges first', async () => {
+    const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, {}, false)
+    const script = (command: string) =>
+      c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
+    await script('exit 4')
+    // ENG-0 ranks first, has its reviewer's pass and no builder chat; ENG-1 waits for its pass (M1)
+    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, session = NULL, reason = 'https://github.com/o/r/pull/8', why = ?", [
+      JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
+    ])
+    db.run('INSERT INTO factory_items SELECT * FROM t')
+    const pass = (key: string) =>
+      db
+        .query(
+          "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, ?, 1, '[]', 0 FROM factory_items WHERE key = ?",
+        )
+        .run(sha, key)
+    pass('ENG-0')
     view()
-    await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
-    expect(merges().at(-1)).toBe(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+    const stuck = { state: 'pr', mergeWhy: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }
+    await until(async () => ((await item('ENG-0')).mergeWhy?.code === 'M3test' ? true : null), 15_000, 'ENG-0 stuck')
+    await fresh() // off the head, it stays stuck: no flip back to the queue
+    expect(await item('ENG-0')).toMatchObject(stuck)
+    await script('true')
+    pass('ENG-1')
+    await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 15_000, 'ENG-1 merged')
+    expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+    expect(await item('ENG-0')).toMatchObject(stuck)
+  }, 30_000)
+
+  test('a head waiting on pending checks past its deadline yields: the PR behind it merges first', async () => {
+    const { view, merges, sha, db, item, fresh } = await atPr({})
+    // ENG-0 ranks first; its M1 is never met: it heads the queue and holds ENG-1
+    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
+      JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
+    ])
+    db.run('INSERT INTO factory_items SELECT * FROM t')
+    await fresh()
+    view()
+    await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, 'the queue')
+    expect(merges()).toEqual([])
+    // ENG-0 has waited for M1 over 30 min: its step began then
+    await until(
+      () => {
+        db.run("UPDATE factory_items SET merge_step = json_set(merge_step, '$.since', 0) WHERE key = 'ENG-0'")
+        return merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null
+      },
+      10_000,
+      'ENG-1 merged',
+    )
+    expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+    expect(await item('ENG-0')).toMatchObject({
+      state: 'pr',
+      mergeWhy: { code: 'headHeld', args: { wait: 'pending' } },
+    })
   }, 30_000)
 })
 

@@ -118,16 +118,17 @@ export async function runNamed(
 // A factory check: runNamed; a step that exits non-zero, whose own output names failed test files beyond doubt
 // (failedFiles), has those files alone run once more by `bun test` in its cwd and env, then the names after it, all in
 // what is left of the one cap ms. That pass is a flake: flaky, the files and their first run's `(fail)` lines. Else, a
-// rerun that fails or no time left: the first run's failure.
+// rerun that fails or no time left: the first run's failure. fresh: runNamed's.
 export async function runCheck(
   settings: Settings,
   project: ProjectId,
   names: readonly string[],
   dir: string,
   ms: number,
+  fresh = false,
 ): Promise<{ tail: string; failed?: { name: string; how: string }; flaky?: { file: string; fails: string[] }[] }> {
   const end = Date.now() + ms,
-    o = await runNamed(settings, project, names, dir, ms),
+    o = await runNamed(settings, project, names, dir, ms, fresh),
     at = o.failed ? names.indexOf(o.failed.name) : -1,
     step = at >= 0 ? namedRun(settings, project, [names[at]!]).steps[0] : undefined,
     files = step && o.failed!.how.startsWith('exit ') ? failedFiles(o.failed!.out) : []

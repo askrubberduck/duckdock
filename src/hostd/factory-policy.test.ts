@@ -5,6 +5,7 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import {
   because,
   FACTORY_DEFAULTS,
+  FACTORY_HEAD,
   FACTORY_WATCH,
   lineConfig,
   linePick,
@@ -71,10 +72,12 @@ import {
   type FactoryConfig,
   type Kinds,
   mergeBlockers,
+  headHeldOf,
   mergeHead,
+  mergeStepOf,
   serialHolds,
 } from './factory-policy.ts'
-import type { Out, WatchEvalRow } from './factory-store.ts'
+import type { MergeStep, Out, WatchEvalRow } from './factory-store.ts'
 
 const DAY = 86_400_000
 const c: FactoryConfig = { ...FACTORY_DEFAULTS }
@@ -1170,16 +1173,100 @@ test('serialHolds: only a code item, only with serial on, only while a PR is ope
   expect(serialHolds(undefined, false, 1)).toBe(false)
 })
 
-test("mergeHead: the first PR not stuck on red CI, the human's or a blocker; all stuck, the first", () => {
+test("mergeHead: the first PR not stuck on red CI, the human's or a blocker, nor held; all so, the first", () => {
   const w: Record<string, FactoryWhy | null> = {
-    a: because('M6', { sha: 'x' }),
-    b: because('M3', { sha: 'x', failing: 1, pending: 0 }),
-    c: because('M3', { sha: 'x', failing: 0, pending: 2 }),
-    d: null,
+    human: because('M6', { sha: 'x' }),
+    red: because('M3', { sha: 'x', failing: 1, pending: 0 }),
+    held: because('headHeld', { wait: 'pending' }),
+    pending: because('M3', { sha: 'x', failing: 0, pending: 2 }),
+    met: null,
   }
-  expect(mergeHead(['a', 'b', 'c', 'd'], (k) => w[k]!)).toBe('c')
-  expect(mergeHead(['a', 'b', 'd'], (k) => w[k]!)).toBe('d')
-  expect(mergeHead(['a', 'b'], (k) => w[k]!)).toBe('a')
+  expect(mergeHead(['human', 'red', 'held', 'pending', 'met'], (k) => w[k]!)).toBe('pending')
+  expect(mergeHead(['human', 'red', 'held', 'met'], (k) => w[k]!)).toBe('met')
+  expect(mergeHead(['red', 'held'], (k) => w[k]!)).toBe('red')
+})
+
+test('headHeldOf: the queue head waits past its deadline, gh fails 3 times in a row, or no builder takes its own wait', () => {
+  const H = FACTORY_HEAD
+  const rows: [FactoryWhy | null, number, number, boolean][] = [
+    [because('M1', { sha: 'x' }), H.pendingMs, 0, true],
+    [because('M2', { head: 'y', sha: 'x' }), H.pendingMs - 1, 0, false],
+    [because('M3none', { sha: 'x' }), H.pendingMs, 0, true],
+    [because('M3', { sha: 'x', failing: 0, pending: 1 }), H.pendingMs, 0, true],
+    [because('M3', { sha: 'x', failing: 1, pending: 0 }), H.pendingMs, 0, false], // stuck instead
+    [because('M9', { state: 'blocked' }), H.blockedMs, 0, true],
+    [because('M9', { state: 'blocked' }), H.blockedMs - 1, 0, false],
+    [because('M9', { state: 'conflicting' }), H.pendingMs, 0, false], // to the builder, else conflict
+    [because('updating', { base: 'main' }), H.updatingMs, 0, true],
+    [because('updating', { base: 'main' }), H.updatingMs - 1, 0, false],
+    [because('ghWait', { text: 'e' }), 0, H.ghFails, true],
+    [because('ghFailed', { text: 'e' }), H.pendingMs, H.ghFails - 1, false],
+    [because('M3test', { sha: 'x', how: 't: exit 1' }), 0, 0, true], // no chat or no attempt left
+    [because('conflict', { base: 'main' }), 0, 0, true],
+    [because('behind', { base: 'main' }), 0, 0, true],
+    [because('M6', { sha: 'x' }), H.pendingMs, 0, false],
+    [because('mergeQueue', { key: 'k' }), H.pendingMs, 0, false],
+    [null, H.pendingMs, 0, false],
+  ]
+  expect(rows.map(([w, waited, fails]) => headHeldOf(w, 1000, fails, 1000 + waited))).toEqual(rows.map((r) => r[3]))
+})
+
+test('mergeStepOf: pending is one step counted from the head; a hold stays off the head till another fact; a gh step resumes with its fails', () => {
+  const H = FACTORY_HEAD,
+    M = 60_000,
+    T = 10 * H.pendingMs,
+    gh = because('ghWait', { text: 'e' }),
+    queue = because('mergeQueue', { key: 'k' })
+  // [sha, its wait, it heads the queue, now] → [step code, since, fails, held], each poll on the last one's step
+  const walk = (polls: [string, FactoryWhy | null, boolean, number][]) => {
+    let s: MergeStep | null = null
+    return polls.map(([sha, w, head, now]) => {
+      s = mergeStepOf(s, sha, w, head, now)
+      return [s.code, s.since, s.fails, s.held]
+    })
+  }
+  expect(
+    walk([
+      ['a', because('M1', { sha: 'a' }), false, 0],
+      ['a', because('M3', { sha: 'a', failing: 0, pending: 1 }), true, M], // becomes the head: since now
+      ['a', because('M2', { head: 'b', sha: 'a' }), true, M + H.pendingMs], // M1–M3 share one budget
+      ['a', because('M1', { sha: 'a' }), false, M + H.pendingMs + M], // off the head: still held
+      ['a', queue, false, M + H.pendingMs + 2 * M],
+      ['a', because('M6', { sha: 'a' }), false, M + H.pendingMs + 3 * M], // another fact: released
+    ]),
+  ).toEqual([
+    ['pending', 0, 0, false],
+    ['pending', M, 0, false],
+    ['pending', M, 0, true],
+    ['pending', M, 0, true],
+    ['pending', M, 0, true],
+    ['M6', M + H.pendingMs + 3 * M, 0, false],
+  ])
+  expect(
+    walk([
+      ['a', gh, true, T],
+      ['a', gh, true, T + M],
+      ['a', because('updating', { base: 'main' }), true, T + 2 * M],
+      ['a', because('ghFailed', { text: 'e' }), true, T + 3 * M], // back within sameMs: its since and fails
+      ['a', queue, false, T + 4 * M], // the merge's failure is the head's own: off the head it holds
+      ['a', null, false, T + 5 * M],
+      ['b', because('M1', { sha: 'b' }), false, T + 6 * M], // a new sha begins anew
+      ['b', because('M1', { sha: 'b' }), false, T + 6 * M + H.sameMs],
+      ['b', because('M9', { state: 'blocked' }), false, T + 7 * M + H.sameMs],
+      ['b', because('M1', { sha: 'b' }), false, T + 8 * M + 2 * H.sameMs], // back too late: anew
+    ]),
+  ).toEqual([
+    ['gh', T, 1, false],
+    ['gh', T, 2, false],
+    ['updating', T + 2 * M, 0, false],
+    ['gh', T, 3, true],
+    ['gh', T, 3, true],
+    ['gh', T, 3, true],
+    ['pending', T + 6 * M, 0, false],
+    ['pending', T + 6 * M, 0, false],
+    ['blocked', T + 7 * M + H.sameMs, 0, false],
+    ['pending', T + 8 * M + 2 * H.sameMs, 0, false],
+  ])
 })
 
 test.each([

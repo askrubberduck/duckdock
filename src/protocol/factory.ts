@@ -170,6 +170,16 @@ export const FACTORY_DEFAULTS = {
   heldDays: 7,
   weekUsd: 20 as number | false,
 }
+// The merge queue's head yields to the next PR past these (factory-policy.ts headHeldOf): others' checks or GitHub's
+// review pending, GitHub's merge blocked (not a conflict), the PR's update, gh failures in a row. same: a wait seen
+// again within it continues its step.
+export const FACTORY_HEAD = {
+  pendingMs: 30 * 60_000,
+  blockedMs: 10 * 60_000,
+  updatingMs: 15 * 60_000,
+  ghFails: 3,
+  sameMs: 10 * 60_000,
+}
 export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
 // FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
 export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {

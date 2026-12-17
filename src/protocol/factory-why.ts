@@ -101,6 +101,7 @@ export const FACTORY_WHY = {
   M8: [],
   M9: ['state'],
   mergeQueue: ['key'],
+  headHeld: ['wait'],
   conflict: ['base'],
   behind: ['base'],
   updating: ['base'],
@@ -130,6 +131,15 @@ export const because = <C extends FactoryWhyCode>(
 export const factOf = (w: FactoryWhy | null | undefined) =>
   w && /^[MR]\d/.test(w.code) ? w.code.slice(0, 2) : undefined
 const waitsFor = (s: string) => `waits for ${s}`
+// headHeld's wait (the step a merge queue head waited in, MergeStep.code) in words; the clients' factory.why.held.<wait>.
+const HELD_WAIT = {
+  pending: 'checks or a review',
+  blocked: "GitHub's merge block to lift",
+  updating: 'the branch update',
+  gh: 'GitHub to answer',
+}
+export const isHeldWait = (x: unknown): x is keyof typeof HELD_WAIT =>
+  typeof x === 'string' && Object.hasOwn(HELD_WAIT, x)
 const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => string> = {
   other: (a) => `${a.text}`,
   unreadable: (a) => `ticket unreadable: ${a.text}`,
@@ -219,7 +229,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
     waitsFor(
       `M3 (CI: ${[a.failing && `${a.failing} failing`, a.pending && `${a.pending} pending`].filter(Boolean).join(', ')} on ${a.sha})`,
     ),
-  M3test: (a) => waitsFor(`M3 (the test on the base failed at ${a.sha}: ${a.how})`),
+  M3test: (a) => `M3: the test on the base failed at ${a.sha}: ${a.how}`,
   M4: (a) => waitsFor(`M4 (${a.n} unresolved review thread${a.n === 1 ? '' : 's'})`),
   M4changes: (a) => waitsFor(`M4 (changes requested on ${a.sha})`),
   M4unread: (a) => waitsFor(`M4 (review unreadable: ${a.text})`),
@@ -234,8 +244,10 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   M8: () => waitsFor('M8 (the ticket is canceled)'),
   M9: (a) => waitsFor(`M9 (GitHub: ${a.state})`),
   mergeQueue: (a) => waitsFor(`${a.key} (merge queue)`),
-  conflict: (a) => `the PR conflicts with ${a.base}: the builder merges it`,
-  behind: (a) => `the PR is behind ${a.base}, and its forge cannot update it: the builder merges it`,
+  headHeld: (a) =>
+    `waited too long for ${isHeldWait(a.wait) ? HELD_WAIT[a.wait] : a.wait} at the head of the merge queue: the next PR goes first`,
+  conflict: (a) => `the PR conflicts with ${a.base}`,
+  behind: (a) => `the PR is behind ${a.base}, and its forge cannot update it`,
   updating: (a) => waitsFor(`the PR's update from ${a.base}`),
   carried: (a) => `updated from the base, same patch: the review holds at ${a.sha}`,
   ghWait: (a) => `waits: ${a.text}`,
