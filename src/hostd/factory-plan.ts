@@ -40,8 +40,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
   // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
     if (note) log(r, r.state, r.state, note)
-    transition(r, 'working', null, { review_sent: 0, review_turns: 0 })
-    setTimeout(mods().tick)
+    if (transition(r, 'working', null, { review_sent: 0, review_turns: 0 })) setTimeout(mods().tick)
   }
   // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to working.
   const planned = (r: ItemRow) => {
@@ -66,14 +65,14 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     if (r.wait_until! > Date.now()) return
     // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
     if (!(await sessions.workspaceRevive(r.workspace!))) {
-      if (!apply(r, 'planning')) return
+      if (!apply(r)) return
       patch(r, { workspace: null, planner: null })
       return void setTimeout(mods().tick)
     }
-    if (!apply(r, 'planning')) return
+    if (!apply(r)) return
     if (!s || (s.status === 'error' && !r.wait_until)) {
       const p = await planPick(r, c)
-      if (!apply(r, 'planning')) return
+      if (!apply(r)) return
       if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
       const e = p.pick
       s = await sessions.create(
@@ -90,7 +89,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
         { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
       )
       patch(r, { planner: s.id })
-      if (!apply(r, 'planning')) return
+      if (!apply(r)) return
     }
     const n = reviewNext(r, false, () => !!db.lastEvent(s.id, 'user'))
     if ('cut' in n) patch(r, { review_turns: r.review_sent })

@@ -172,7 +172,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     await toRole(
       itemSide(r, q.to),
       q.to,
-      () => apply(r, 'working') && must(r.project, r.key).asking === r.asking,
+      () => apply(r) && must(r.project, r.key).asking === r.asking,
       (why) => toHuman(r, why),
       async () => (await roleBrief(r, q.to, role!)) + `\n\n${questionOf(q)}`,
       next,

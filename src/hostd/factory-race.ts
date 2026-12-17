@@ -111,7 +111,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
   const lose = (r: ItemRow, why: FactoryWhy) => {
     const chats = mods().midChats(r),
       s = r.session
-    transition(r, 'dropped', why)
+    if (!transition(r, 'dropped', why)) return // moved meanwhile: its chats stay
     void (async () => {
       for (const x of chats) await sessions.interrupt({ session: x.id }).catch(() => {})
       if (s) await sessions.archive({ session: s }).catch(() => {})

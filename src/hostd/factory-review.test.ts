@@ -827,6 +827,26 @@ describe("a reviewer's verdict", () => {
     await until(() => (prs().some((l) => l.startsWith('pr comment')) ? true : null), 10_000, 'the comment')
   }, 40_000)
 
+  // Regression (L2 review, engine v2 I3): a stop while gh made the PR was undone by the PR's move, because the table lets
+  // waiting-human go to pr for the human's own To PR.
+  test("the human's stop while the PR is made holds: the item waits for the human, not in pr", async () => {
+    ghReset()
+    const { c, p, a, item, list } = await line('commit', ON)
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
+    await reviewing(item, 'ENG-16')
+    const i = await reviewer(a.revs)
+    const create = holdPush('gh', 'pr create')
+    await answer(c, i)
+    end(i)
+    await create.pushing()
+    await c.call('factory.stop', { project: p.id, key: 'ENG-16' })
+    create.release()
+    await until(() => (prs().some((l) => l.startsWith('pr create')) ? true : null), 10_000, 'the PR')
+    await aTick() // a tick past it
+    expect((await item('ENG-16')).state).toBe('waiting-human')
+    expect((await list()).log.filter((l) => l.key === 'ENG-16').map((l) => l.to)).not.toContain('pr')
+  }, 20_000)
+
   test('a reviewer chat removed during the push: the item waits for the human, and no PR is made', async () => {
     ghReset()
     const { c, p, a, reach, item, src } = await line('commit', ON)

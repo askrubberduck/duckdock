@@ -378,7 +378,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], pinned)
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
-    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !apply(r, from)) return // the human's: no limit holds it
+    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !apply(r)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
     const had = store.prOf(r),
       { cx } = settings.forge(r.project, w.dir, h.env, true)
@@ -389,9 +389,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         .create(cx, w.branch)
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     const url = out?.trim().split('\n').findLast(Boolean)
-    transition(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
-      comment: v ? tableOf(v) : null,
-    })
+    // Moved while the PR was made (the human's stop, say): the item stays where it went; its next pr() adopts the PR.
+    // The human's To PR is told so.
+    if (
+      !transition(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
+        comment: v ? tableOf(v) : null,
+      })
+    ) {
+      if (from === 'waiting-human') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
+      return
+    }
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
   // The reviewer's table on a pr item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
@@ -832,12 +839,15 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = ok()
     if (!now) return
     const chats = mods().midChats(now)
-    transition(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
-      merged_at: l.at,
-      held_until: l.at + heldDaysOf(r.project) * 86_400_000,
-      held_days: heldDaysOf(r.project),
-      pr_base: l.base,
-    })
+    if (
+      !transition(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
+        merged_at: l.at,
+        held_until: l.at + heldDaysOf(r.project) * 86_400_000,
+        held_days: heldDaysOf(r.project),
+        pr_base: l.base,
+      })
+    )
+      return
     ticket(now, 'done')
     for (const s of chats) await sessions.interrupt({ session: s.id }).catch(() => {})
   }
@@ -913,8 +923,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
               held_until: at + heldDaysOf(r.project) * 86_400_000,
               held_days: heldDaysOf(r.project),
               pr_base: v.base || null,
-            }),
-            ticket(r, 'done')
+            }) && ticket(r, 'done')
           )
         if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
         // git's origin off the approved one: no landing read, no merge, said as its wait till the human confirms

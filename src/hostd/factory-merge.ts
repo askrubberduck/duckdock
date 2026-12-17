@@ -173,12 +173,13 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   async function rework(r: ItemRow, why: FactoryWhy, text: string, head?: string, attempt = false) {
     const s = mods().chat(r)
     if (!s || (attempt && !retryLeft(r))) return setWait(r, why, head)
-    transition(r, 'working', why, {
+    const moved = transition(r, 'working', why, {
       merge_wait: null,
       merge_why: null,
       merge_step: null,
       ...(attempt && { attempts: r.attempts + 1, stall: 0 }),
     })
+    if (!moved) return // moved during the merge's reads: its builder is not told
     await mods().send(r, s.id, text, 'rework')
   }
   // Its PR conflicts with the base: its builder merges the base in (forward only: the PR's branch is pushed without
