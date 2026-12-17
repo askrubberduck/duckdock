@@ -57,7 +57,18 @@ import {
   type FactoryConfig,
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
-import { alreadyOf, askingOf, askOf, droppedOf, rolesIn, said, whyOf, type By, type ItemRow } from './factory-store.ts'
+import {
+  alreadyOf,
+  askingOf,
+  askOf,
+  droppedOf,
+  rolesIn,
+  said,
+  whyOf,
+  type By,
+  type Charge,
+  type ItemRow,
+} from './factory-store.ts'
 import { createViews } from './factory-views.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { git, gitLimits, tryGit } from './git.ts'
@@ -69,12 +80,30 @@ import { runNamed } from './scripts.ts'
 // An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
 const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
-export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
+const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
-// A turn's dollars charged on its item: the item's and its run's.
-export const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({
-  cost_usd: r.cost_usd + usd,
-  spent: r.spent + usd,
+const NONE: Charge = { usd: 0, in: 0, out: 0, cacheRead: 0 }
+// A turn's charge: its dollars and its tokens, summed over its usage rows.
+export const chargeOf = (e: Extract<SessionEvent, { type: 'turn_end' }>): Charge =>
+  (e.usage ?? []).reduce(
+    (c, u) => ({
+      ...c,
+      in: c.in + u.tokens.in,
+      out: c.out + u.tokens.out,
+      cacheRead: c.cacheRead + u.tokens.cacheRead,
+    }),
+    { ...NONE, usd: costOf(e) },
+  )
+// A turn's charge on its item: the item's dollars, and its run's dollars and tokens.
+export const paid = (
+  r: Pick<ItemRow, 'cost_usd' | 'spent' | 'tokens_in' | 'tokens_out' | 'cache_read'>,
+  c: Charge,
+) => ({
+  cost_usd: r.cost_usd + c.usd,
+  spent: r.spent + c.usd,
+  tokens_in: (r.tokens_in ?? 0) + c.in,
+  tokens_out: (r.tokens_out ?? 0) + c.out,
+  cache_read: (r.cache_read ?? 0) + c.cacheRead,
 })
 // What the reviewer judges: the task's own criteria (else the task itself), its kind's own ([factory.kinds]), and two
 // that always hold for its done (doc: a document). ids c1, c2, ...
@@ -217,7 +246,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The user's To PR under way, by project/key: a repeat click gets the same call (push and gh pr create once).
   const toPr = new Map<string, Promise<FactoryItem>>()
   const { view, viewRun, viewOpen, viewsAt, gateViews, dropDir } = createViews(cx, mods, toPr)
-  const { blocksOf, briefOf, reworkText } = createPrompt(cx, mods)
+  const { blocksOf, briefOf, promptVer, reworkText } = createPrompt(cx, mods)
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
   // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
@@ -319,6 +348,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (!db.lastEvent(s.id, 'user')) {
       if (halted(r.project) || (await mods().gated(r, s))) return
       const b = blocksOf(r)
+      set(r, { prompt_ver: promptVer(b) })
       return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar, 'task'))
     }
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
@@ -641,10 +671,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return !!b && mods().outNow(b.agent, r.project)
   }
 
-  // The provider's error that ended this turn (cost: its dollars) or the chat (error status, cost 0), if that is what
+  // The provider's error that ended this turn (cost: its charge) or the chat (error status, NONE), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
-  const outage = (r: ItemRow, id: SessionId, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
+  const outage = (r: ItemRow, id: SessionId, cost: Charge, f: Record<string, SQLQueryBindings> = {}) => {
     const limit = sessions.limitOf(id)
     if (limit?.uncertain) {
       set(r, paid(r, cost))
@@ -669,10 +699,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The reviewer's turn, counted on the item (not for stalls); then step acts on what it left. An outage's turn
   // is sent again (review_sent back by one), once the wait is over.
   function onReviewerTurn(r: ItemRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    if (r.state === 'reviewing' && !verdictOf(r, r.round, r.seat) && outage(r, e.session, costOf(e), rewound(r))) return
+    if (r.state === 'reviewing' && !verdictOf(r, r.round, r.seat) && outage(r, e.session, chargeOf(e), rewound(r)))
+      return
     set(r, {
       turns: r.turns + 1,
-      ...paid(r, costOf(e)),
+      ...paid(r, chargeOf(e)),
       ...(r.state === 'reviewing' && { review_turns: r.review_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
@@ -690,19 +721,19 @@ export function createLine(cx: Deps, mods: () => Ctx) {
 
   // A turn's dollars go to the run whose chat it is, whatever it does now (stopped, dropped, enqueued again over); only
   // a working item's turn counts beyond them.
-  const charge = (id: string, usd: number) => {
+  const charge = (id: string, c: Charge) => {
     const r = own(id)[0]
-    if (r) return set(r, paid(r, usd))
-    store.chargeRun(id, usd)
+    if (r) return set(r, paid(r, c))
+    store.chargeRun(id, c)
   }
 
   function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    const usd = costOf(e),
+    const c = chargeOf(e),
       q = byReviewer(e.session, true),
       o = q ? null : mods().byRole(e.session),
       r = q ?? o?.r ?? bySession(e.session)
-    if (!r) return charge(e.session, usd)
-    set(r, paid(r, usd))
+    if (!r) return charge(e.session, c)
+    set(r, paid(r, c))
     const over = overOf(r, config(r.project))
     if (over) return park(r, over)
     if (q) return again(q)
@@ -746,25 +777,25 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e)
     const q = byReviewer(e.session, true)
     if (q) return onReviewerTurn(q, e)
-    if (store.reviewedRun(e.session)) return charge(e.session, costOf(e)) // a reviewer its key was enqueued again over
+    if (store.reviewedRun(e.session)) return charge(e.session, chargeOf(e)) // a reviewer its key was enqueued again over
     const pp = mods().byProduct(e.session)
     if (pp) return mods().onProductTurn(pp, e)
     const o = mods().byRole(e.session)
     if (o) return mods().onRoleTurn(o.r, o.name, e)
     const r = bySession(e.session)
-    if (!r) return charge(e.session, costOf(e))
-    if (sessions.limitOf(e.session) && outage(r, e.session, costOf(e))) return
+    if (!r) return charge(e.session, chargeOf(e))
+    if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
-      set(r, paid(r, costOf(e)))
+      set(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
       return void (over ? park(r, over) : setTimeout(() => void serial(r, () => mods().roleStep(r)))) // an answer in already goes now
     }
-    if (outage(r, e.session, costOf(e))) return
+    if (outage(r, e.session, chargeOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) || r.already ? 0 : r.stall + 1 // a document's turn need change no file, nor a claim of done already
     set(r, {
       turns: r.turns + 1,
-      ...paid(r, costOf(e)),
+      ...paid(r, chargeOf(e)),
       stall,
       wait_until: null,
     })
@@ -802,7 +833,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
     }
     if (s.status !== 'error' && s.status !== 'needs-approval') return
-    if (w && (s.status === 'error' ? !outage(w, s.id, 0) : pending.some(([, qs]) => !qs)))
+    if (w && (s.status === 'error' ? !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
       park(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     mods().onProductSession(s)
@@ -810,7 +841,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const q = byReviewer(s.id)
     if (
       q
-      && !(s.status === 'error' && !verdictOf(q, q.round, q.seat) && (q.wait_until || outage(q, s.id, 0, rewound(q))))
+      && !(
+        s.status === 'error'
+        && !verdictOf(q, q.round, q.seat)
+        && (q.wait_until || outage(q, s.id, NONE, rewound(q)))
+      )
     )
       park(q, because('reviewerChat', { status: s.status }))
   }
@@ -1097,11 +1132,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const criteria = checkCriteria(JSON.parse(r.criteria ?? '[]'), p, (x) =>
           settings.redact(x, sessions.secrets(id)),
         )
+        const s = reviewerOf(r)! // byReviewer found it so
         store.putVerdict(
           r,
           criteria.every((x) => x.pass) ? 1 : 0,
           JSON.stringify(criteria),
           settings.redact(p.notes ?? '', sessions.secrets(id)),
+          {
+            agent: s.agent,
+            model: db.lastEvent(id, 'turn_end')?.model ?? reportedOf(r.project, s.agent, s.model ?? null),
+          },
         )
         return {} // acted on once its turn ends and is counted (step)
       },

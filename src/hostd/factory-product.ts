@@ -33,7 +33,7 @@ import {
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv, UNCLEAR, type Question } from './decide.ts'
 import { FP } from './factory-gate.ts'
-import { costOf, data, fixedCriterion, paid } from './factory-line.ts'
+import { chargeOf, data, fixedCriterion, paid } from './factory-line.ts'
 import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import {
@@ -269,11 +269,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   }
   function onProductTurn(project: ProjectId, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     const d = store.decision(store.product(project)?.decision ?? 0),
-      usd = costOf(e)
+      c = chargeOf(e)
     if (d) {
       const r = get(d.project, d.key)
-      if (r && r.run === d.run) set(r, paid(r, usd))
-      else store.chargeRunOf(d, usd)
+      if (r && r.run === d.run) set(r, paid(r, c))
+      else store.chargeRunOf(d, c)
       if (d.outcome === 'asked' && !sessions.limitOf(e.session)) setD(d, { turns: d.turns + 1 })
       const over = r?.state === 'working' ? overOf(r, config(r.project)) : null
       if (over) park(r!, over)
