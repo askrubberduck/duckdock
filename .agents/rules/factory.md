@@ -28,6 +28,11 @@ paths:
   from `taskPick` through `linePick` (the human, 2026-12-16): a `light` item takes the row `routine` (empty: `code`'s),
   any other class `code`, in the human's spawn bounds. The router's best counts only when it is one of the row's models.
   `reviewerOrder` takes `review`. Of these rows the line reads only their models.
+- A diverged review loop takes its next builder from the matrix row `opinion` (the human, 2026-12-16): through
+  `lineConfig` and `taskPick`, in the row's order, a model the chain has not used, of another family than the chain's
+  last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
+  row: the builder's row, the other family first. A dispute has no seat of its own for `opinion`: its chain stays
+  `decide.model`, then the product, then the human.
 - A `deep` item plans before it is built (the human, 2026-12-16): `planning` between `queued` and `working`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
   None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
