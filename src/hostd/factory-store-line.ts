@@ -3,6 +3,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import {
   GATE,
   HELD,
+  BEGUN,
   LIVE,
   OFF_LINE,
   RUNNING,
@@ -131,6 +132,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     running: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE state IN (${sqlIn(RUNNING)})`).all(),
     // An item's chats: its builder's (any state), a working one's, a live one's, its reviewer's, its roles'.
     ofChat: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE session = ?').all(id),
+    ofPlanner: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE planner = ?').all(id),
     workingOn: (id: string) =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id),
     liveOn: (id: string) =>
@@ -439,6 +441,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             SELECT rowid FROM factory_runs
             WHERE session = ?5
               OR reviewer = ?5
+              OR planner = ?5
               OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?5)
             ORDER BY ts DESC
             LIMIT 1
@@ -469,9 +472,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           INSERT INTO factory_runs (
             project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until,
             session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent,
-            builder_model, builder_asked, ticket_at, spec, held_days, prompt_ver, tokens_in, tokens_out, cache_read
+            builder_model, builder_asked, ticket_at, spec, held_days, prompt_ver, tokens_in, tokens_out, cache_read,
+            planner
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -503,6 +507,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.tokens_in,
           old.tokens_out,
           old.cache_read,
+          old.planner,
         ),
 
     // factory_log: each move and note of an item's run.
@@ -533,12 +538,13 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
-    // The run's first move to working: when it started (null: never).
+    // The run's first move to one of BEGUN: when it started (null: never).
     runStart: (r: Run) =>
       raw
         .query<Pick<LogRow, 'ts'>, Bind>(`
           SELECT ts FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state = 'working' AND from_state IS NOT to_state
+          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${sqlIn(BEGUN)})
+            AND from_state IS NOT to_state
           ORDER BY rowid
           LIMIT 1
         `)
@@ -571,7 +577,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .get(r.project, r.key)!.n,
     startedRun: (r: Run) =>
       raw
-        .query("SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'working'")
+        .query(`
+          SELECT 1 FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${sqlIn(BEGUN)})
+        `)
         .get(r.project, r.key, r.run),
     movedSince: (r: Run, to: FactoryState, ts: number) =>
       !!raw

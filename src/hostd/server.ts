@@ -324,7 +324,8 @@ export async function startServer(
 
     builder: (id) => chatKind(db.sessionOpts(id)) === 'builder',
     doc: (id) => !!line?.documents(id),
-    role: (id) => chatKind(db.sessionOpts(id)) === 'role',
+    role: (id) => chatKind(db.sessionOpts(id)) === 'role' && !line?.plans(id),
+    planner: (id) => !!line?.plans(id),
     product: (id) => chatKind(db.sessionOpts(id)) === 'product',
     once,
   })

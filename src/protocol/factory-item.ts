@@ -39,6 +39,7 @@ export interface FactoryItem {
   agent: AgentKind | null
   reviewerAgent: AgentKind | null
   fallback: AgentKind | null
+  plannerAgent?: AgentKind // planning: its planner chat's
   verdict?: FactoryVerdict // this run's latest
   // The round under way, while reviewing: its number, the seats passed (one reviewer at a time, the next once one
   // passes) and how many it has. Absent: not reviewing.

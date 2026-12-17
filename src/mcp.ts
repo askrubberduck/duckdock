@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -101,7 +101,7 @@ type Rpc = ReturnType<typeof hostd>
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
-type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'product'
+type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'planner' | 'product'
 function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   name: string
   for: For
@@ -566,6 +566,16 @@ const TOOLS = [
     send: (a, token) => ({ token, text: a.text }),
     text: () => 'Answer sent to the builder. Stop here.',
   }),
+  // Only in a planner chat (DUCKDOCK_MCP_PLANNER): its plan for the builder, as factory.plan.
+  tool({
+    name: 'factory_plan',
+    for: 'planner',
+    method: 'factory.plan',
+    description: `Hand in your plan for the task: one markdown text, up to ${MAX_FACTORY_RESULT} characters. The builder gets it with its task. Then stop.`,
+    args: PARAMS['factory.plan'].omit(noToken),
+    send: (a, token) => ({ token, plan: a.plan }),
+    text: () => 'Plan recorded. Stop here.',
+  }),
   // Only in a role's chat (DUCKDOCK_MCP_ROLE): its verdict as a document's acceptor, as factory.accept_verdict; accept is the tool's to ask.
   tool({
     name: 'factory_accept_verdict',
@@ -634,8 +644,9 @@ export const listed = (
   // the Labs' subagents (DUCKDOCK_MCP_SUBAGENTS): off, none of session_start's history and as; wait: session_wait too,
   // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
   subagents: false | 'start' | 'wait' = false,
+  planner = false, // a deep item's planner chat (DUCKDOCK_MCP_PLANNER): factory_plan alone
 ) => {
-  const line = reviewer || builder || role || product // a line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls)
+  const line = reviewer || builder || role || product || planner // a line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls)
   const on: Record<For, boolean> = {
     ticket: tickets,
     chat: true,
@@ -644,6 +655,7 @@ export const listed = (
     doc: builder && doc,
     code: builder && !doc,
     role,
+    planner,
     product,
   }
   return TOOLS.filter(
@@ -876,6 +888,7 @@ export async function main() {
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
     product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
+    planner = process.env.DUCKDOCK_MCP_PLANNER === '1',
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
     labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
     subagents = labs === 'wait' || labs === 'start' ? labs : false,
@@ -920,17 +933,37 @@ export async function main() {
         return ok({})
       case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
         return ok({
-          tools: listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts, subagents).map(
-            ({ args, run: _, ...t }) => ({
-              ...t,
-              inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
-            }),
-          ),
+          tools: listed(
+            write,
+            tickets,
+            reviewer,
+            builder,
+            doc,
+            role,
+            product,
+            board,
+            artifacts,
+            subagents,
+            planner,
+          ).map(({ args, run: _, ...t }) => ({
+            ...t,
+            inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
+          })),
         })
       case 'tools/call': {
-        const t = listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts, subagents).find(
-          (x) => x.name === m.params?.name,
-        )
+        const t = listed(
+          write,
+          tickets,
+          reviewer,
+          builder,
+          doc,
+          role,
+          product,
+          board,
+          artifacts,
+          subagents,
+          planner,
+        ).find((x) => x.name === m.params?.name)
         if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })
         // Some agents (codex, opencode) send null for an optional argument: it means unset.
         const raw = Object.fromEntries(Object.entries(m.params?.arguments ?? {}).filter(([, v]) => v !== null))

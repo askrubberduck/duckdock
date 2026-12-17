@@ -472,7 +472,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         const same = FP.test(r.key) && mods().sameAs(r.project, r.prompt, r.key) // a ticket's duplicate is by key
         return same ? `the same task is ${same.key} (${same.state})` : r
       }
-      if (v === 'kill' && d0.verdict === 'go' && r.state === 'queued' && r.file !== 2 && !since('working')) return r
+      if (v === 'kill' && d0.verdict === 'go' && r.state === 'queued' && r.file !== 2 && !store.startedRun(r)) return r
       return `a gate's kill or defer is revised to go, its go to kill before the task starts (${r.key} is ${r.state}, decided ${d0.verdict})`
     }
     const c = d0.subject === 'dispute' ? critOf(d0) : null

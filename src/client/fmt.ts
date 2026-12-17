@@ -85,6 +85,7 @@ const PHASE: Record<FactoryState, Phase> = {
   proposed: 'GATE',
   deferred: 'GATE',
   queued: 'QUEUE',
+  planning: 'BUILD',
   working: 'BUILD',
   'waiting-human': 'BUILD',
   claimed: 'CHECK',
@@ -111,7 +112,7 @@ const phaseOf = (i: FactoryItem, c?: FactorySettings): Phase =>
         ? 'INSPECT' // its review failed past its retries
         : i.state === 'dropped' && i.notReady
           ? 'BACKLOG' // back to its author
-          : (PHASE[i.state] ?? 'BUILD') // a newer hostd's state (0.10.0 adds planning): under way
+          : (PHASE[i.state] ?? 'BUILD') // a newer hostd's state: under way
 
 // A span as a board code: 40s, 3m, 2h, 5d.
 const dur = (ms: number) => {

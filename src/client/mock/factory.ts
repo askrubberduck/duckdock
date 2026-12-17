@@ -30,6 +30,7 @@ import {
   spawnBounds,
   agentOn,
   lineConfig,
+  BEGUN,
   RUNNING,
   SYNCED,
   HostError,
@@ -435,11 +436,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       if (!i) throw new Error(`no factory item ${p.key}`)
       if (i.state === 'dropped' && i.why?.code === 'moved') return i
-      // hostd's startedRun: this run went to working once (queued again after it started); the seed's items carry
+      // hostd's startedRun: this run began once (BEGUN) (queued again after it started); the seed's items carry
       // no full log: a run with a worktree started.
       const started =
         !!i.workspace
-        || fLog.some((l) => l.project === i.project && l.key === i.key && l.run === i.run && l.to === 'working')
+        || fLog.some((l) => l.project === i.project && l.key === i.key && l.run === i.run && BEGUN.includes(l.to))
       if (!SYNCED.includes(i.state) || started)
         throw new HostError(
           'started',
@@ -557,6 +558,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       throw new Error('no line agents in the demo')
     },
     'factory.role_answer': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.plan': () => {
       throw new Error('no line agents in the demo')
     },
     'factory.answer': (host, p) => {

@@ -600,7 +600,7 @@ export function fakeGh() {
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
 // held hands the test its emit, to end the turn or ask. A reviewer chat (its MCP env says so) is always held, apart:
 // revs has one entry per reviewer agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE),
-// products per product chat's (DUCKDOCK_MCP_PRODUCT).
+// products per product chat's (DUCKDOCK_MCP_PRODUCT), planners per deep item's planner chat's (DUCKDOCK_MCP_PLANNER).
 // answers, interrupts: what the builder was told.
 export type Mode = 'commit' | 'dirty' | 'noop' | 'hang' | 'held'
 export type Reviewer = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] }
@@ -612,11 +612,22 @@ export function agent(mode: Mode) {
   let interrupts = 0
   const revs: Reviewer[] = [],
     roles: Reviewer[] = [],
-    products: Reviewer[] = []
+    products: Reviewer[] = [],
+    planners: Reviewer[] = []
   const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) =>
-    mcp?.env.DUCKDOCK_MCP_REVIEWER || mcp?.env.DUCKDOCK_MCP_ROLE || mcp?.env.DUCKDOCK_MCP_PRODUCT
+    mcp?.env.DUCKDOCK_MCP_REVIEWER
+    || mcp?.env.DUCKDOCK_MCP_ROLE
+    || mcp?.env.DUCKDOCK_MCP_PRODUCT
+    || mcp?.env.DUCKDOCK_MCP_PLANNER
       ? ((me: Reviewer) => (
-          (mcp.env.DUCKDOCK_MCP_PRODUCT ? products : mcp.env.DUCKDOCK_MCP_ROLE ? roles : revs).push(me),
+          (mcp.env.DUCKDOCK_MCP_PRODUCT
+            ? products
+            : mcp.env.DUCKDOCK_MCP_ROLE
+              ? roles
+              : mcp.env.DUCKDOCK_MCP_PLANNER
+                ? planners
+                : revs
+          ).push(me),
           {
             agentSessionId: resume ?? 'i1',
             send: (text: string) => void (me.sends.push(text), me.emits.push(emit)),
@@ -649,7 +660,7 @@ export function agent(mode: Mode) {
           answer: (id, a) => void answers.push([id, a]),
           stop: async () => {},
         })
-  return { factory, sends, tokens, emits, revs, roles, products, answers, interrupts: () => interrupts }
+  return { factory, sends, tokens, emits, revs, roles, products, planners, answers, interrupts: () => interrupts }
 }
 
 // The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its

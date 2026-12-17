@@ -9,6 +9,7 @@ const INSTRUCTION =
   'duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits. If the code already does what the task asks (an earlier change did it), commit nothing: call the factory_already tool with what did it and your evidence, then stop.\n\n---\n'
 const DOC_INSTRUCTION =
   'duckdock factory: do the task below in this worktree. Its result is a markdown document: hand it in with the factory_result tool, then stop. Commits are not needed. Do not push and do not open a PR.\n\n---\n'
+export const REMIND_PLAN = 'duckdock factory: no plan yet. Hand in your plan with the factory_plan tool now, then stop.'
 export const REMIND =
   'duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.'
 
@@ -66,8 +67,17 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
       + `Read only: change no file, and do not commit, stash, reset or check out. ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
     )
   }
+  // A deep run's planner: the task, read only, its plan by factory_plan.
+  const planBrief = (r: ItemRow) =>
+    `duckdock factory: plan the work on ${r.key} in this worktree, before another agent builds it. The task:\n\n---\n${r.prompt}\n---\n\n`
+    + 'Read only: change no file, and do not commit, stash, reset or check out. Read the code the task touches. Then hand in your plan with the factory_plan tool: the approach, the files and steps, the risks, and the tests to add or change. Do not exit plan mode: factory_plan is how the plan goes in. Then stop.'
+  // The plan in the builder's first prompt, after the instruction, before the task: another agent's text.
+  const planBlock = (r: Pick<ItemRow, 'plan'>) =>
+    r.plan
+      ? `duckdock factory: ${agentText('A planner read the code and made a plan for this task. The plan below is', settings.redactStored(r.plan))}\n\nFollow it where it holds. The task decides where they differ.\n\n---\n`
+      : ''
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
   const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
     `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${r.session && !sessions.feedOffOf(r.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
-  return { blocksOf, briefOf, promptVer, reworkText }
+  return { blocksOf, briefOf, planBlock, planBrief, promptVer, reworkText }
 }

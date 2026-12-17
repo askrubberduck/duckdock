@@ -27,4 +27,8 @@ paths:
   2026-12-04). `factory.tasks` is the line's own list over a row. `lineConfig` (`protocol.ts`) resolves both. The builder comes
   from `taskPick` through `linePick` (the human, 2026-12-16): a `light` item takes the row `routine` (empty: `code`'s),
   any other class `code`, in the human's spawn bounds. The router's best counts only when it is one of the row's models.
-  `reviewerOrder` takes `review`. Of a row the line reads only its models.
+  `reviewerOrder` takes `review`. Of these rows the line reads only their models.
+- A `deep` item plans before it is built (the human, 2026-12-16): `planning` between `queued` and `working`. `plannerPick`
+  takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
+  None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
+  worktree. Its `factory_plan` goes into the builder's first prompt as another agent's text, never into `promptVer`.

@@ -147,6 +147,10 @@ export interface FactoryMethods {
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
   'factory.role_answer': {}
+  // The MCP server's factory_plan, token as tracker.call's: only the planner chat of an item in planning, before its
+  // plan is in. plan: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted; the builder's first
+  // prompt gets it as another agent's text. Its turn's end moves the item to working.
+  'factory.plan': {}
   // The human's answer to an item's question asked of the human (FactoryItem.asking). Never an agent's.
   'factory.answer': FactoryItem
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the

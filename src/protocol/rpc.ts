@@ -68,6 +68,7 @@ export const AGENT_METHODS = [
   'factory.ask',
   'factory.already',
   'factory.role_answer',
+  'factory.plan',
   'factory.dispute_open',
   'factory.accept_verdict',
   'factory.decide',
