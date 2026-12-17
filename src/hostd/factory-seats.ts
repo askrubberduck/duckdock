@@ -1,13 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import {
-  because,
-  configText,
-  FACTORY_PROTECTED,
-  linePick,
-  reviewerOrder,
-  type FactoryWhy,
-  type Result,
-} from '../protocol.ts'
+import { because, configText, FACTORY_PROTECTED, reviewerOrder, type FactoryWhy, type Result } from '../protocol.ts'
 import { fallbackOf, isDoc, RISK, risksOf, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
 import { chainOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -16,7 +8,7 @@ import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 // The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
 // seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
-  const { chat, db, log, must, settings, store } = cx
+  const { db, log, must, settings, store } = cx
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
     r: ItemRow,
@@ -97,12 +89,8 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     log(r, r.state, r.state, `seats: ${base + risk} (class ${base}${why})`)
     return risk > now.risk ? { risk } : {}
   }
-  // The item's builder's agent: its chat's, else the one it took, else the one the line would pick.
-  const builtBy = (r: ItemRow, c: FactoryConfig) =>
-    chat(r)?.agent
-    ?? r.builder_agent
-    ?? linePick(c, r.class, { bounds: settings.spawnOf(r.project), on: (a) => settings.agentOn(a) })?.agent
-    ?? 'claude'
+  // The agent that wrote the item's work (authorOf wrote): a seat takes its other family.
+  const builtBy = (r: ItemRow, c: FactoryConfig) => mods().author(r, 'wrote', c)?.agent ?? 'claude'
   // The review entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {

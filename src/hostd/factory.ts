@@ -178,7 +178,12 @@ export type Ctx = Deps & {
   resume(r: ItemRow): Promise<void>
   bySession(id: SessionId): ItemRow | null
   byChat(id: SessionId): ItemRow | null
-  builderAgentOf(r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>): (AgentConfig & { why?: string }) | null
+  author(
+    r: ItemRow,
+    rule: 'picked' | 'wrote',
+    c: FactoryConfig,
+    out?: ReadonlySet<AgentKind>,
+  ): (AgentConfig & { why?: string }) | null
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>

@@ -18,7 +18,7 @@ import {
 import { lessonIds } from './factory-lessons.ts'
 import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
-import { judgeOf } from './factory-steps.ts'
+import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
@@ -76,26 +76,26 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
   const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
     store.reportedModel(project, agent, asked) ?? asked
+  // The item's builder by a stage's rule (authorOf): picked, what a new builder chat takes; wrote, who wrote its work;
+  // neither known, the line's pick (builderOf).
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
   // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
   // last chat's and its fast too (was; ponytail: a chat gone from the db takes none, a builder_effort column if that
   // matters).
-  const builderAgentOf = (r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>) => {
-    const [agent, model] = r.builder_agent
-      ? ([r.builder_agent, r.builder_model] as const)
-      : ([r.pick_agent, r.pick_model] as const)
-    // effort and fast: its last chat's (start)
-    return agent
-      ? { agent, ...(model && { model }), effort: undefined, fast: undefined, why: undefined }
-      : builderOf(r, c, out)
-  }
+  const author = (
+    r: ItemRow,
+    rule: 'picked' | 'wrote',
+    c: FactoryConfig,
+    out?: ReadonlySet<AgentKind>,
+  ): (AgentConfig & { why?: string }) | null =>
+    authorOf(r, rule, rule === 'wrote' ? chat(r) : null) ?? builderOf(r, c, out)
   const start = (r: ItemRow) =>
     mods().serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
       const outs = await mods().outsOf(c, r.project),
-        b = builderAgentOf(r, c, outs)
+        b = author(r, 'picked', c, outs)
       if (!b) return hold(r, noBuilder(c, r.class)) // linePick's null
       const a = b.agent
       if (!settings.agentOn(a)) return hold(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
@@ -342,7 +342,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     },
     blocksOf,
     builderOf,
-    builderAgentOf,
+    author,
     reportedOf,
     start,
     judgeNow,

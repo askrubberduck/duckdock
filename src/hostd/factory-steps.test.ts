@@ -2,10 +2,68 @@
 import { describe, expect, test } from 'bun:test'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import { because } from '../protocol.ts'
-import { claimOf, judgeOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
+import { because, type AgentKind } from '../protocol.ts'
+import { authorOf, claimOf, judgeOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
 
 describe('stage decide', () => {
+  test('the builder identity a stage reads: picked for a new chat, wrote for the work under review', () => {
+    const none: Parameters<typeof authorOf>[0] = {
+      builder_agent: null,
+      builder_model: null,
+      builder_asked: null,
+      pick_agent: null,
+      pick_model: null,
+    }
+    const cases: [
+      string,
+      Partial<typeof none>,
+      'picked' | 'wrote',
+      { agent: AgentKind } | null,
+      ReturnType<typeof authorOf>,
+    ][] = [
+      [
+        "picked: the run's builder",
+        { builder_agent: 'codex', builder_model: 'm1', pick_agent: 'claude' },
+        'picked',
+        null,
+        { agent: 'codex', model: 'm1' },
+      ],
+      [
+        "picked: the human's pick",
+        { pick_agent: 'codex', pick_model: 'm2' },
+        'picked',
+        null,
+        { agent: 'codex', model: 'm2' },
+      ],
+      ["picked: none, the line's", {}, 'picked', null, null],
+      ['picked: its chat does not count', {}, 'picked', { agent: 'codex' }, null],
+      [
+        'wrote: its chat, the model as reported',
+        { builder_agent: 'codex', builder_model: 'm3', builder_asked: 'm' },
+        'wrote',
+        { agent: 'codex' },
+        { agent: 'codex', model: 'm3' },
+      ],
+      [
+        'wrote: the model as asked, none reported',
+        { builder_agent: 'codex', builder_asked: 'm' },
+        'wrote',
+        { agent: 'codex' },
+        { agent: 'codex', model: 'm' },
+      ],
+      [
+        "wrote: no chat, the run's builder",
+        { builder_agent: 'codex', pick_agent: 'claude' },
+        'wrote',
+        null,
+        { agent: 'codex' },
+      ],
+      ["wrote: no chat, no builder, the human's pick", { pick_agent: 'codex' }, 'wrote', null, { agent: 'codex' }],
+      ["wrote: nothing, the line's", {}, 'wrote', null, null],
+    ]
+    for (const [name, r, rule, chat, want] of cases)
+      expect([name, authorOf({ ...none, ...r }, rule, chat)]).toEqual([name, want])
+  })
   const NOW = 1_000_000
   test("the scheduler's act on an item at a tick", () => {
     const item: Parameters<typeof tickOf>[0] = {

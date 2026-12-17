@@ -1,7 +1,7 @@
 // The stages' decides (engine v2): what an item's stage does next on the facts its read gathered. Each is pure, takes
 // now as a parameter, and returns the step; factory-engine.ts and the factory-stage-*.ts modules read the facts and
 // apply the step through the machine.
-import { because, STEPPED, type FactoryWhy, type SessionId } from '../protocol.ts'
+import { because, STEPPED, type AgentConfig, type AgentKind, type FactoryWhy, type SessionId } from '../protocol.ts'
 import { retryLeft } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 
@@ -117,3 +117,22 @@ export const reviewOf = (
           : !x.chat.settled || (!x.verdict && (x.chat.limited || x.waitUntil! > now))
             ? 'wait'
             : 'ask'
+
+// The builder identity a stage reads (engine v2, the human, 2026-12-17; one resolver, R4). picked: the builder a new
+// chat of the run takes, the run's builder, else the human's pick at enqueue. wrote: the agent that wrote the work, its
+// chat's, else the run's builder, its model as its builder reported it (else as asked), else picked. null: none of
+// these, the line's pick (factory-stage-build.ts builderOf). A review seat and a dispute's opinion take the other family
+// of wrote, the diverge's chain ends with it; the planner and a race's rival take the other family of picked.
+export const authorOf = (
+  r: Pick<ItemRow, 'builder_agent' | 'builder_model' | 'builder_asked' | 'pick_agent' | 'pick_model'>,
+  rule: 'picked' | 'wrote',
+  chat: { agent: AgentKind } | null,
+): AgentConfig | null => {
+  if (rule === 'wrote' && (chat || r.builder_agent)) {
+    const model = r.builder_model ?? r.builder_asked
+    return { agent: chat?.agent ?? r.builder_agent!, ...(model && { model }) }
+  }
+  const [agent, model] = r.builder_agent ? [r.builder_agent, r.builder_model] : [r.pick_agent, r.pick_model]
+  // effort and fast: its last chat's (factory-stage-build.ts start)
+  return agent ? { agent, ...(model && { model }) } : null
+}

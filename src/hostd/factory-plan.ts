@@ -38,7 +38,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
         r.project,
         AGENTS.filter((a) => AGENT_TRAITS[a].roles),
       ),
-      author: mods().builderAgentOf(r, c) ?? { agent: 'claude' },
+      author: mods().author(r, 'picked', c) ?? { agent: 'claude' },
     })
   // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
