@@ -8,7 +8,7 @@ import { roundLine } from '../client/lane.ts'
 import { createMockClient } from '../client/mock.ts'
 import { chatLane } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryReview, Session } from '../protocol.ts'
+import { because, type FactoryReview, type Session } from '../protocol.ts'
 import { CardLine, KindRow } from './lane.tsx'
 
 const review = (findings: FactoryReview['findings'], verdict: FactoryReview['verdict']): FactoryReview => ({
@@ -118,7 +118,9 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   expect(n.captureCharFrame().trimEnd()).toEndWith('Checked by: reviewer 2 · review r1')
   await n.mockMouse.click(48, 0)
   n.renderer.destroy()
-  const p = await frame(k.builder, 130, { need: { k: 'resolve', why: 'tests fail' } })
+  const p = await frame(k.builder, 130, {
+    need: { kind: 'hold', by: 'human', id: '1', why: because('other', { text: 'tests fail' }) },
+  })
   expect(p.captureCharFrame()).toContain('needs you: tests fail  ^a')
   p.renderer.destroy()
   expect(opened.splice(0)).toEqual(['c1', 'c1'])

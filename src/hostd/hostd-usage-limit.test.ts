@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { Result, Session } from '../protocol.ts'
+import { type Result, type Session, waitOf } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { agent, chat, cleanup, client, fakeGh, line, repo, start, temp, until } from './hostd-harness.ts'
 
@@ -100,13 +100,13 @@ test('a factory limit waits without judgment and respects a halted line', async 
   const paused = await until(
     async () => {
       const current = await item('ENG-1')
-      return current?.costUsd === 0.5 ? current.usageLimit : undefined
+      return current?.costUsd === 0.5 ? waitOf(current, 'outage') : undefined
     },
     5000,
     'factory wait and charge',
   )
   expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 0, turns: 0, costUsd: 0.5 })
-  const request = { session: paused.session, seq: paused.seq }
+  const request = { session: paused.session!, seq: paused.limit!.seq }
   await c.call('factory.halt', { project: p.id, on: true })
   await expect(c.call('session.resumeLimit', request)).rejects.toMatchObject({ kind: 'busy' })
   await c.call('factory.halt', { project: p.id, on: false })

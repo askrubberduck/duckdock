@@ -5,12 +5,23 @@ import {
   FACTORY_DEFAULTS as DEFAULTS,
   GATE,
   titleOf,
+  type FactoryDecision,
   type FactoryItem,
   type ProjectId,
   type ViewState,
 } from '../protocol.ts'
 import { askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
-import { toItem, viewStates, type ChatRow, type ItemRow } from './factory-store.ts'
+import {
+  askingOf,
+  askOf,
+  toItem,
+  viewStates,
+  whyOf,
+  type ChatRow,
+  type Dispute,
+  type ItemRow,
+} from './factory-store.ts'
+import { waitsOf, type WaitFacts } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
@@ -161,15 +172,22 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ),
     }
   }
+  // The run's latest product decision that the list shows (factory.list's decisions).
+  const ruledOf = (r: ItemRow): WaitFacts['decision'] => {
+    const d = store.decisionsOn(r).find(mods().openOf)
+    return d ? mods().decisionOf(d) : null
+  }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
-  // light: no verdict and no document result, a query each (factory.counts reads neither: lightView).
-  const view = (r: ItemRow, light = false, cs = store.chatsOf(r)): FactoryItem => {
+  // light: no verdict and no document result, a query each (factory.counts reads neither).
+  const view = (r: ItemRow, light = false, cs = store.chatsOf(r), decision = ruledOf(r)): FactoryItem => {
     const i = toItem(
       { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
       cs,
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
+    const q = askingOf(r.asking),
+      d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
     const active =
       i.state === 'reviewing'
         ? i.reviewer
@@ -179,17 +197,13 @@ export function createViews(cx: Deps, mods: () => Ctx) {
             ? bindings.of(r, 'planner')?.session
             : null
     const role =
-      i.asking && !i.asking.answered && !i.asking.product
-        ? i.asking.to
-        : i.state === 'delivered'
-          ? roleAcceptor(i.acceptor)?.name
-          : undefined
-    const product = i.asking?.product || i.dispute?.product ? store.product(i.project) : null
-    const decision = product && store.decision(product.decision ?? 0)
-    const waiting = [
+      q && r.answer == null && !q.product ? q.to : i.state === 'delivered' ? roleAcceptor(i.acceptor)?.name : undefined
+    const product = q?.product || d?.product ? store.product(i.project) : null
+    const asked = product && store.decision(product.decision ?? 0)
+    const limit = [
       active,
       role && mods().roleOf(r, role)?.id,
-      decision?.outcome === 'asked' && decision.key === i.key && product?.session,
+      asked?.outcome === 'asked' && asked.key === i.key && product?.session,
     ].flatMap((id) => {
       const limit = id && sessions.limitOf(id)
       const s = limit && id ? db.get(id) : null
@@ -197,7 +211,23 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     })[0]
     return {
       ...i,
-      ...(waiting && { usageLimit: waiting }),
+      waits: waitsOf({
+        ...i,
+        ver: r.ver,
+        busy: mods().prGoing(r),
+        asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },
+        dispute: d && { ...d, why: settings.redactStored(d.why), evidence: settings.redactStored(d.evidence) },
+        ask: askOf(r.ask),
+        watch: r.watch,
+        report: !!r.report,
+        blocked: !!r.blocked,
+        waitUntil: r.wait_until,
+        limit: limit ?? null,
+        mergeWhy: whyOf(r.merge_why),
+        releaseWhy: whyOf(r.release_why),
+        signoff: mods().signoffOf(r.project) || null,
+        decision,
+      }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
         ...limitsOf(r, config(r.project) ?? DEFAULTS),
@@ -207,31 +237,20 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         review: { round: r.round, seat: r.seat, seats: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)) },
       }),
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
-      ...(mods().prGoing(r) && { busy: 'pr' as const }),
-      ...(i.asking && {
-        asking: {
-          ...askShown(i.asking, settings.redactStored),
-          ...(r.answer != null && { answered: true }),
-        },
-      }),
       ...(i.state === 'planning' && { plannerAgent: mods().plannerOf(r)?.agent }),
-      ...(i.dispute && {
-        dispute: {
-          ...i.dispute,
-          why: settings.redactStored(i.dispute.why),
-          evidence: settings.redactStored(i.dispute.evidence),
-        },
-      }),
     }
   }
-  // A list's items, of one project or all: their bindings read in one query.
-  const listView = (rs: ItemRow[], project?: ProjectId, light = false) => {
+  // A list's items, of one project or all: their bindings read in one query, their rulings in ds (the list's decisions).
+  const listView = (rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light = false) => {
+    const ruled = new Map(ds.filter((d) => !d.question).map((d) => [`${d.project}\n${d.key}\n${d.run}`, d])) // by id: the latest stays
     const by = new Map<string, ChatRow[]>()
     for (const b of store.chatsIn(project)) {
       const k = `${b.project}\n${b.key}`
       by.set(k, [...(by.get(k) ?? []), b])
     }
-    return rs.map((r) => view(r, light, by.get(`${r.project}\n${r.key}`) ?? []))
+    return rs.map((r) =>
+      view(r, light, by.get(`${r.project}\n${r.key}`) ?? [], ruled.get(`${r.project}\n${r.key}\n${r.run}`) ?? null),
+    )
   }
   return {
     api: {
@@ -240,7 +259,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       viewOpen,
     },
     view: (r: ItemRow) => view(r), // one argument: a map's index is no light
-    lightView: (r: ItemRow) => view(r, true),
+    lightView: (r: ItemRow) => view(r, true, store.chatsOf(r), null),
     listView,
     viewsAt,
     gateViews,

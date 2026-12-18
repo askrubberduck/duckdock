@@ -13,6 +13,7 @@ import {
   type ProjectId,
   type Result,
   type WorkspaceId,
+  type WaitOf,
 } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 import { C } from '../views.tsx'
@@ -183,8 +184,8 @@ export type Pop = { up?: Pop } & (
       note?: string
       title?: string
       card?: string
-      ask?: FactoryItem['asking']
-      dispute?: FactoryItem['dispute']
+      ask?: WaitOf<'question'>
+      dispute?: WaitOf<'dispute'>
       verdict?: FactoryItem['verdict']
       verdictBy?: string
       lane?: LaneData

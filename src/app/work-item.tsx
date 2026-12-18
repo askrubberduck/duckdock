@@ -9,13 +9,13 @@ import {
   classTip,
   critsOf,
   itemOf,
-  needKind,
   pagePips,
   railOf,
   RESOLVE_TO,
   dropAsk,
   resolveActs,
   resolveLabel,
+  shownNeed,
   reviewLine,
   runsOf,
   type Station,
@@ -137,7 +137,7 @@ export function Item({
   const reviews = useReviews(client, host, i, hasPr(i, log))?.v
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
-    need = i && needKind(i),
+    need = i && shownNeed(i),
     asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
@@ -350,17 +350,17 @@ export function Item({
           {i && need && (
             <div
               className="needs"
-              data-need={need}
+              data-need={need.kind}
             >
               <span className="badge line accent">{t('page.needsYou')}</span>
               <div className="w">
-                {need === 'asking' ? (
+                {need.kind === 'question' ? (
                   <LineQuestion
-                    key={i.asking!.ts}
+                    key={need.id}
                     to="human"
-                    question={i.asking!.question}
-                    options={i.asking!.options}
-                    unanswered={i.asking!.unanswered}
+                    question={need.text}
+                    options={need.options}
+                    unanswered={need.unanswered}
                     live
                     answer={(x) => {
                       const a = client.call(host, 'factory.answer', { project: i.project, key: i.key, text: x })
@@ -368,12 +368,12 @@ export function Item({
                       return a
                     }}
                   />
-                ) : need === 'dispute' ? (
+                ) : need.kind === 'dispute' ? (
                   <Dispute
-                    criterion={i.dispute!.criterion}
-                    text={i.dispute!.text}
-                    why={i.dispute!.why}
-                    evidence={i.dispute!.evidence}
+                    criterion={need.criterion}
+                    text={need.text}
+                    why={need.why}
+                    evidence={need.evidence}
                     live
                     foot={(['drop', 'keep'] as const).map((x) => (
                       <button
@@ -387,12 +387,12 @@ export function Item({
                       </button>
                     ))}
                   />
-                ) : need === 'delivered' || need === 'report' ? (
+                ) : need.kind === 'step' || need.kind === 'report' ? (
                   <DocCard
-                    head={t(`page.need.${need}`)}
+                    head={t(`page.need.${need.kind}`)}
                     doc={i.result}
                     foot={
-                      need === 'delivered' ? (
+                      need.kind === 'step' ? (
                         (['reject', 'accept'] as const).map((x) => (
                           <button
                             key={x}
@@ -420,10 +420,10 @@ export function Item({
                   />
                 ) : (
                   <AskCard
-                    head={t(`page.need.${need}`)}
+                    head={t(`page.need.${need.kind}`)}
                     foot={
                       <>
-                        {need === 'waiting'
+                        {need.kind === 'hold'
                           && resolveActs(i).map((x, k) => {
                             const go = () =>
                               act(
@@ -443,7 +443,7 @@ export function Item({
                               </button>
                             )
                           })}
-                        {need === 'waiting' && asking && (
+                        {need.kind === 'hold' && asking && (
                           <ConfirmDialog
                             text={asking.text}
                             label={asking.label}
@@ -451,7 +451,7 @@ export function Item({
                             close={asks.close}
                           />
                         )}
-                        {(need === 'ask' || need === 'watch') && chatOf(i.session) && (
+                        {(need.kind === 'approval' || need.kind === 'watch') && chatOf(i.session) && (
                           <button
                             className="btn sm solid"
                             onClick={() => openChat(host, chatOf(i.session)!)}
@@ -462,12 +462,12 @@ export function Item({
                       </>
                     }
                   >
-                    {need === 'ask' ? (
-                      <span>{i.ask!.questions[0]?.text}</span>
-                    ) : need === 'watch' ? (
-                      <span>{i.watch}</span>
-                    ) : need === 'waiting' && i.why ? (
-                      <span>{whyLine(i.why)}</span>
+                    {need.kind === 'approval' ? (
+                      <span>{need.questions[0]?.text}</span>
+                    ) : need.kind === 'watch' ? (
+                      <span>{need.note}</span>
+                    ) : need.kind === 'hold' && need.why ? (
+                      <span>{whyLine(need.why)}</span>
                     ) : null}
                   </AskCard>
                 )}

@@ -1,4 +1,4 @@
-import { blockersOf, itemOf, needKind, resolveActs, stoppable } from '../../client/lane.ts'
+import { blockersOf, itemOf, shownNeed, resolveActs, stoppable } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { notify } from '../../client/notices.ts'
 import { labOn, peekLists } from '../../client/scope.ts'
@@ -81,40 +81,40 @@ export function lanePop(
   const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
   const go = (p: Promise<unknown>) => p.then(again)
-  const need = i && needKind(i),
+  const need = i && shownNeed(i),
     q = i && { project: i.project, key: i.key }
   const answers: Record<string, () => unknown> =
     !q || !need
       ? {}
       : {
           // the answer typed in a line; the page read again once it is in
-          ...(need === 'asking' && {
+          ...(need.kind === 'question' && {
             a: () =>
               setPop({
                 k: 'rename',
-                text: `${t('factory.question')} ${i!.asking!.question.replace(/\s+/g, ' ')}${i!.asking!.options ? ` ${i!.asking!.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
+                text: `${t('factory.question')} ${need.text.replace(/\s+/g, ' ')}${need.options ? ` ${need.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
                 q: '',
                 save: (text) =>
                   text.trim()
-                    ? call(host, 'factory.answer', { ...q, text: askAnswer(text, i!.asking!.options) }).then(
+                    ? call(host, 'factory.answer', { ...q, text: askAnswer(text, need.options) }).then(
                         () => void setTimeout(again),
                       )
                     : Promise.resolve(),
               }),
           }),
-          ...(need === 'dispute' && {
+          ...(need.kind === 'dispute' && {
             k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
             d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
             ...(stoppable(i!) && {
               s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), () => go(call(host, 'factory.stop', q))),
             }),
           }),
-          ...(need === 'delivered' && {
+          ...(need.kind === 'step' && {
             a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),
             r: () => go(call(host, 'factory.accept', { ...q, verdict: 'reject' })),
           }),
-          ...(need === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
-          ...(need === 'waiting'
+          ...(need.kind === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
+          ...(need.kind === 'hold'
             && resolveOpts(i!, resolveActs(i!), {
               host,
               setPop,

@@ -5,7 +5,7 @@
 import { ttlCache } from '../cache.ts'
 import { asProjectId } from '../ids.ts'
 import type { FactoryItem, Result } from '../protocol.ts'
-import { RUNNING } from '../protocol.ts'
+import { RUNNING, waitOf } from '../protocol.ts'
 import { eventId, logId } from './factory-log.ts'
 import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } from './lane.ts'
 
@@ -34,17 +34,20 @@ const flashOn = (o: FactoryItem, i: FactoryItem) =>
   (!!i.verdict && (o.verdict?.run !== i.verdict.run || o.verdict.round !== i.verdict.round))
   || (!!i.acceptedBy && !o.acceptedBy)
   || (!!i.signed && i.signed !== o.signed)
-  || (!!i.asking && !o.asking)
+  || (!!waitOf(i, 'question') && !waitOf(o, 'question'))
   || (RUNNING.includes(o.state) && i.state === 'waiting-human')
 // the scale its current station shows: the review's criteria, the merge's facts, the release's
-const scaleOf = (i: FactoryItem): string[] =>
-  i.state === 'reviewing'
+const scaleOf = (i: FactoryItem): string[] => {
+  const merge = waitOf(i, 'merge'),
+    release = i.state === 'merged' && waitOf(i, 'release')
+  return i.state === 'reviewing'
     ? critsOf(i.prompt, i.verdict).map((c) => c.mark)
-    : i.state === 'pr' && i.mergeWhy
-      ? factsOf(i.mergeWhy, MERGE_FACTS).map((f) => f.mark)
-      : i.state === 'merged' && i.releaseWhy
-        ? factsOf(i.releaseWhy, RELEASE_FACTS).map((f) => f.mark)
+    : merge
+      ? factsOf(merge.why, MERGE_FACTS).map((f) => f.mark)
+      : release
+        ? factsOf(release.why, RELEASE_FACTS).map((f) => f.mark)
         : []
+}
 
 type List = Pick<Result<'factory.list'>, 'items' | 'projects' | 'decisions' | 'providers'>
   & Partial<Pick<Result<'factory.list'>, 'log' | 'events'>>

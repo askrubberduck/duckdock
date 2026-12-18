@@ -16,6 +16,7 @@ import {
   type SessionId,
   type WorkspaceId,
   type ProjectId,
+  waitOf,
 } from '../protocol.ts'
 import type { Tally } from './factory-bindings.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
@@ -691,11 +692,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       },
       // The human's answer to a question asked of the human (answerBy), journaled.
       answer(p: Params<'factory.answer'>): FactoryItem {
-        const i = answerBy(p, 'the human')
+        const i = answerBy(p, 'the human'),
+          q = waitOf(i, 'question')!
         store.journalHuman(
           must(i.project, i.key),
           'question',
-          askText(i.asking!),
+          askText({ ...q, question: q.text }),
           'answer',
           null,
           p.text.trim(),
@@ -706,15 +708,16 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       },
       // The human's verdict on the open dispute (disputeBy), journaled.
       dispute(p: Params<'factory.dispute'>): FactoryItem {
-        const i = disputeBy(p, 'the human')
+        const i = disputeBy(p, 'the human'),
+          d = waitOf(i, 'dispute')!
         store.journalHuman(
           must(i.project, i.key),
           'dispute',
-          `${i.dispute!.criterion}: ${i.dispute!.text}`,
+          `${d.criterion}: ${d.text}`,
           p.verdict,
           p.note?.trim() || null,
           null,
-          i.dispute!.criterion,
+          d.criterion,
           Date.now(),
         )
         return i

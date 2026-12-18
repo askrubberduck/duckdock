@@ -109,7 +109,11 @@ test("cards: only this chat's run; another run's events are not shown", () => {
   // a chat on the branch that is not the builder's, its reviewer's too: no cards, not its lane
   expect(chatLane(chat('other', 'dd-29'), { items: [i], log: l }, null)!.cards).toEqual([])
   // the builder's question to the human: its need, the builder's; the reviewer sees the task as the run read it
-  const asked = { ...i, reviewer: asSessionId('r9'), asking: { to: 'human' as const, question: '?', ts: 1 } }
+  const asked: FactoryItem = {
+    ...i,
+    reviewer: asSessionId('r9'),
+    waits: [{ kind: 'question', by: 'human', id: '1', since: 1, text: '?' }],
+  }
   const tracker = { title: 'renamed since', body: 'edited since', read: 999 }
   expect(chatLane(chat('s2', 'dd-29'), { items: [asked], log: l }, tracker)!.pin.need).not.toBeNull()
   const rv = chatLane(chat('r9', 'dd-29'), { items: [asked], log: l }, tracker)!

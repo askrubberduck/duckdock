@@ -18,7 +18,6 @@ import {
   itemWorkspace,
   limitsOf,
   linkOf,
-  needOf,
   pathText,
   rankBefore,
   short,
@@ -44,6 +43,7 @@ import {
   type Result,
   type ViewState,
   type WorkspaceId,
+  waitOf,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { writesDoc } from '../lane.ts'
@@ -301,8 +301,11 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
     id,
     left: x.i.key,
     right: '',
-    run: () =>
-      x.i.usageLimit ? (a.setPop(null), a.tabTo(key(x.p.host, x.i.usageLimit.session))) : a.setPop(cardOf(x, a, m.now)),
+    run: () => {
+      const out = waitOf(x.i, 'outage')
+      if (out?.limit && out.session) return (a.setPop(null), a.tabTo(key(x.p.host, out.session)))
+      a.setPop(cardOf(x, a, m.now))
+    },
     view: () =>
       a.run(
         a.showTicket(x.i.key, a.findProject(x.p.host, x.p.id)?.approvedOrigin ?? undefined, undefined, {
@@ -368,13 +371,14 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       run(call(host, m, { ...base, ...p } as Params<M>))
   const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session)
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
-  const need = needOf({ ...i, busy: undefined })
+  const q = waitOf(i, 'question'),
+    dispute = waitOf(i, 'dispute')
   const d = stagesOf(r.decisions ?? [], i).product, // fmt's: this run's
     ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
   let doc: string | undefined, card: string | undefined
   // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
   // as the agent wrote them (shown, never rendered)
-  if ((i.state === 'delivered' && i.acceptor === 'human') || i.report) ((doc = i.result ?? ''), (card = titleOf(i)))
+  if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report')) ((doc = i.result ?? ''), (card = titleOf(i)))
   if (ruling)
     ((card = ruling.matter),
       (doc = [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n')))
@@ -389,11 +393,11 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     answer: () => [
       'a',
       t('factory.answer'),
-      asked(need?.k === 'answer' ? need.question.replace(/\s+/g, ' ') : '', (text) =>
+      asked(q?.text.replace(/\s+/g, ' ') ?? '', (text) =>
         text.trim()
           ? call(host, 'factory.answer', {
               ...base,
-              text: askAnswer(text, need?.k === 'answer' ? need.options : undefined),
+              text: askAnswer(text, q?.options),
             }).then(reload(a, host))
           : Promise.reject(new Error(t('factory.answerField'))),
       ),
@@ -471,7 +475,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     toPr: () => [
       'p',
       t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-      () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
+      () => (notify(`${i.key}: ${t('lane.need.push')}`), send('factory.resolve', { to: 'pr' })()),
     ],
     drop: () => [
       'd',
@@ -610,8 +614,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       ...condCells(x.f),
       ...(deciding ? [[`  ${deciding}`, C.faint] satisfies Cell] : []),
     ],
-    ...(i.asking && !i.dispute && { ask: i.asking }),
-    ...(i.dispute && { dispute: i.dispute }),
+    ...(q && !dispute && { ask: q }),
+    ...(dispute && { dispute }),
     ...(i.verdict && { verdict: i.verdict }),
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),

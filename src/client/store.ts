@@ -412,7 +412,7 @@ const unreadOf = (k: Key, s?: Session) => !!s?.pending || (s?.replySeq ?? 0) > (
 export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
 // A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
 // an approval does.
-export const asksHuman = (s: Session) => s.asking?.to === 'human' && !s.asking.product && !s.asking.answered
+export const asksHuman = (s: Session) => s.asking?.by === 'human'
 // Waiting for the human (chatMark's input): an approval or question of its own, or its factory item's need of the human
 // (Session.owes, a question to the human among them).
 export const waits = (s: Session) => s.status === 'needs-approval' || !!s.owes

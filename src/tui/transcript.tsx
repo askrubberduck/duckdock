@@ -73,7 +73,7 @@ export type StepLive = {
 }
 export const StepsLive = createContext<StepLive | undefined>(undefined)
 // The open chat's factory item (its lane's): where a dispute stands (disputeState).
-export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
+export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(undefined)
 // The Labs' artifacts, as App read them on the last prefs change: a context, so a memo'd entry follows a toggle.
 export const ArtifactsLab = createContext(false)
 
@@ -328,18 +328,18 @@ export const Entry = memo(
       const line = lineAsk(i)
       if (line) {
         const o = i.reply ? undefined : ask,
-          human = o?.to === 'human' && !o.product
+          human = !!o && !o.who && !o.product
         // answered by the product: it was the human's question (the product answers no other), the product on the answer
         return (
           <LineQuestion
-            to={o?.to ?? (i.reply ? (i.reply.product ? 'human' : i.reply.by) : line.to)}
+            to={o ? (o.who ?? 'human') : i.reply ? (i.reply.product ? 'human' : i.reply.by) : line.to}
             question={line.question}
             options={line.options}
             unanswered={o?.unanswered}
             product={o?.product}
-            live={!!o && !o.answered}
-            prompt={human && !o.answered}
-            sent={human && !!o.answered}
+            live={!!o && o.by !== 'line'}
+            prompt={o?.by === 'human'}
+            sent={human && o.by === 'line'}
             reply={i.reply}
           />
         )

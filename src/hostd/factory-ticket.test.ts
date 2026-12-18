@@ -5,9 +5,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type FactoryReady, type Project, type Result } from '../protocol.ts'
+import { type FactoryReady, type Project, type Result, waitOf } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, polls, temp, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, polls, temp, until, worded } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -133,7 +133,7 @@ describe('the ticket read at each start', () => {
     await c.call('factory.halt', { project: p.id, on: false })
     const one = await why('ENG-1', "ticket unreadable: not in the repo's mapped tracker here")
     expect(one).toMatchObject({ state: 'queued', attempts: 0, workspace: null })
-    expect(one.waitUntil! - Date.now()).toBeGreaterThan(50_000)
+    expect(waitOf(one, 'outage')!.until! - Date.now()).toBeGreaterThan(50_000)
     await reach('ENG-2', 'working') // the first one holds no place while it waits
     await c.call('factory.stop', { project: p.id, key: 'ENG-2' }) // its place free
     tk.views.set('ENG-1', body)
@@ -142,26 +142,26 @@ describe('the ticket read at each start', () => {
       waited = () => db.run("UPDATE factory_items SET wait_until = 0 WHERE key = 'ENG-1'")
     waited()
     const two = await why('ENG-1', 'ticket unreadable: jira: 503')
-    expect(two.waitUntil! - Date.now()).toBeGreaterThan(110_000) // doubled
+    expect(waitOf(two, 'outage')!.until! - Date.now()).toBeGreaterThan(110_000) // doubled
     tk.fail = null
     await c.call('tracker.offer', { on: false })
     waited()
     await why('ENG-1', "ticket unreadable: not in the repo's mapped tracker here")
     await c.call('tracker.offer', { on: true })
     waited()
-    expect(await reach('ENG-1', 'working')).toMatchObject({ reason: null, waitUntil: null, attempts: 0 })
+    expect(await reach('ENG-1', 'working')).toMatchObject({ reason: null, waits: [], attempts: 0 })
   }, 30_000)
 
   test('a blocker reopened before the start holds it: every link is checked again', async () => {
     const { c, p, enqueue, tk, item, why, notes } = await rig()
     await c.call('factory.halt', { project: p.id, on: true })
     await enqueue('ENG-2', 'x', { blockedBy: [{ key: 'ENG-9', category: 'done', state: 'Done' }] })
-    await until(async () => !(await item('ENG-2')).blocked || null, 10_000, 'cleared by the poll')
+    await until(async () => !waitOf(await item('ENG-2'), 'blockers') || null, 10_000, 'cleared by the poll')
     tk.put('ENG-2', 'x', { blockedBy: [{ key: 'ENG-9', category: 'todo', state: 'Todo' }] }) // reopened
     await c.call('factory.halt', { project: p.id, on: false })
     expect(await why('ENG-2', 'waits for ENG-9 (Todo in the tracker)')).toMatchObject({
       state: 'queued',
-      blocked: true,
+      waits: [{ kind: 'blockers' }],
       workspace: null,
     })
     expect(await notes('ENG-2')).toContain('blockers at start: ENG-9')
@@ -185,7 +185,7 @@ describe('the ticket read at each start', () => {
           ['ENG-3', 'ENG-4'].map((k) =>
             c
               .call<Result<'factory.list'>>('factory.list', { project: p.id })
-              .then((r) => r.items.find((i) => i.key === k)!),
+              .then((r) => worded(r.items.find((i) => i.key === k)!)),
           ),
         )
         return xs.find((x) => x.state === 'waiting-human') ?? null
@@ -214,7 +214,7 @@ describe('the ticket read at each start', () => {
       { created: [{ ref: 'p', key: 'ENG-42', url: 'https://tracker.test/ENG-42' }] }
     )
     await c.call('factory.gate', { project: p.id, key, verdict: 'go', blockedBy: ['ENG-9'] })
-    expect(await reach('ENG-42', 'working')).toMatchObject({ blocked: false, blockedBy: ['ENG-9'] })
+    expect(await reach('ENG-42', 'working')).toMatchObject({ waits: [], blockedBy: ['ENG-9'] })
     expect(await notes('ENG-42')).not.toContain('blockers at start: ENG-9')
     // a line blocker merged, linked after enqueue: not cleared by the start, blocks checks its landed SHA
     await c.call('factory.halt', { project: p.id, on: true })
@@ -224,7 +224,7 @@ describe('the ticket read at each start', () => {
     await c.call('factory.halt', { project: p.id, on: false })
     expect(await why('ENG-2', 'waits for ENG-1 (merged, no landed SHA)')).toMatchObject({
       state: 'queued',
-      blocked: true,
+      waits: [{ kind: 'blockers' }],
     })
     expect(await notes('ENG-2')).toContain('blockers at start: ENG-1')
     void item
@@ -273,7 +273,7 @@ describe('the ticket read at each start', () => {
       ['ENG-11', 'queued'],
       ['ENG-13', 'proposed'],
     ])
-    expect(r.items[1]!.reason).toStartWith("not ready: kind: ENG-13's Kind must be one of code, research")
+    expect(worded(r.items[1]!).reason).toStartWith("not ready: kind: ENG-13's Kind must be one of code, research")
     expect(r.skipped.map((x) => x.key)).toEqual(['ENG-14', 'ENG-15'])
     expect(r.skipped[0]!.reason).toStartWith("ENG-14 is no ticket of this repo's mapped tracker")
     expect(r.skipped[1]!.reason).toBe('ENG-15 is an epic itself: enqueue it on its own')
@@ -449,7 +449,7 @@ describe('the readiness card', () => {
       key: 'ENG-1',
       rid: 'r-enq',
     })
-    expect(again.items).toEqual([first]) // the first call's answer, run 1
+    expect(again.items.map(worded)).toEqual([first]) // the first call's answer, run 1
     await aTick()
     expect([(await l.item('ENG-1')).state, l.a.tokens.length]).toEqual(['dropped', 1])
     // An epic's: a retry while its children go on joins that run, never a part of them.
@@ -477,11 +477,11 @@ describe('a ticket done outside', () => {
     await enqueue('ENG-1')
     await enqueue('ENG-2', 'x', { blockedBy: ['ENG-1'] })
     await enqueue('ENG-3', 'No kind.', { kind: null }) // not ready: proposed
-    expect([(await item('ENG-1')).state, (await item('ENG-2')).blocked, (await item('ENG-3')).state]).toEqual([
-      'queued',
-      true,
-      'proposed',
-    ])
+    expect([
+      (await item('ENG-1')).state,
+      !!waitOf(await item('ENG-2'), 'blockers'),
+      (await item('ENG-3')).state,
+    ]).toEqual(['queued', true, 'proposed'])
     tk.put('ENG-1', 'x', { category: 'done', state: 'Done' })
     tk.put('ENG-2', 'x', { blockedBy: [{ key: 'ENG-1', state: 'Done', category: 'done' }] })
     tk.put('ENG-3', 'No kind.', { kind: null, category: 'canceled', state: 'Canceled' })
@@ -493,7 +493,7 @@ describe('a ticket done outside', () => {
       )
     await left('ENG-1', 'done outside')
     await left('ENG-3', 'canceled outside')
-    await until(async () => ((await item('ENG-2')).blocked === false ? true : null), 10_000, 'ENG-2 unblocked')
+    await until(async () => (waitOf(await item('ENG-2'), 'blockers') ? null : true), 10_000, 'ENG-2 unblocked')
     expect((await item('ENG-0')).state).toBe('working') // started: the line's, not the tracker's
     expect((await list()).log.some((x) => x.key === 'ENG-2' && x.reason === 'blockers cleared: ENG-1')).toBe(true)
   }, 30_000)

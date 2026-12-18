@@ -187,7 +187,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   expect((await item('ENG-1')).state).toBe('proposed')
   expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-1', verdict: 'go' })).toMatchObject({
     state: 'queued',
-    blocked: true,
+    waits: [{ kind: 'blockers' }],
   })
   await expect(c.call('factory.submit', { token, key: 'ENG-5' })).rejects.toThrow(
     'ENG-5 has been on the line (working)',

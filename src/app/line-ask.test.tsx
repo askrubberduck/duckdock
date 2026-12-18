@@ -38,9 +38,11 @@ const reply = (text: string, by = 'human'): AgentEvent[] => [
 const open = (to = 'human', o: object = {}): NonNullable<Session['asking']> => ({
   project: asProjectId('p1'),
   key: 'ENG-1',
-  to,
-  question: 'Keep the v1 columns?',
-  ts: 3000,
+  kind: 'question',
+  id: '3000',
+  ...(to === 'human' ? { by: 'human' } : { by: 'role', who: to }),
+  text: 'Keep the v1 columns?',
+  since: 3000,
   ...o,
 })
 const chat = (events: SessionEvent[], asking?: Session['asking']) =>
@@ -78,7 +80,7 @@ test('answered (from the chat or Needs you): the card shows the answer, not a bu
   expect(h).toContain('Keep them.')
   expect(h).not.toContain('duckdock factory: the human&#x27;s answer')
   expect(h).not.toContain('<input')
-  const sent = chat(evs(...asked('human', 'Keep the v1 columns?')), open('human', { answered: true })) // in, not delivered yet
+  const sent = chat(evs(...asked('human', 'Keep the v1 columns?')), open('human', { by: 'line' })) // in, not delivered yet
   expect(sent).not.toContain('<input')
   expect(sent).toContain('answer sent')
 })

@@ -27,6 +27,7 @@ import {
   type SessionEvent,
   type SettingsView,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { REMIND_PLAN } from './factory-prompt.ts'
@@ -46,6 +47,7 @@ import {
   temp,
   tracker,
   until,
+  worded,
 } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
@@ -336,7 +338,7 @@ describe('enqueue to a PR and its end', () => {
       10_000,
       'ENG-11 parked',
     )
-    expect(it.reason).toBe('its chat was removed')
+    expect(worded(it).reason).toBe('its chat was removed')
     expect([openDb(home).sessionOpts(id).factory, a.sends.length]).toEqual([undefined, sent])
     // put back on: a new chat in its worktree, never the user's
     await c2.call('factory.resolve', { project: p.id, key: 'ENG-11', to: 'queued' })
@@ -801,7 +803,8 @@ describe('enqueue to a PR and its end', () => {
     const { c, p, reach, list } = await line('dirty', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
     const it = await reach('ENG-23', 'waiting-human')
-    const to = () => c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-23', to: 'pr' })
+    const to = async () =>
+      worded(await c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-23', to: 'pr' }))
     // its chat is told at once: it owes nothing while the To PR runs, and owes again once it fails
     const owes: unknown[] = []
     c.on((m) => void (m.method === 'session' && m.params.id === it.session && owes.push(m.params.owes)))
@@ -820,10 +823,10 @@ describe('enqueue to a PR and its end', () => {
     // builder chat owes the human nothing meanwhile (O2: a busy item needs nothing; hostd's owes as the mock's)
     expect((await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.owes).toBe(true)
     const [done, again, mid, chats] = await Promise.all([to(), to(), list(), c.call<Session[]>('session.list')])
-    expect(mid.items.find((x) => x.key === 'ENG-23')!.busy).toBe('pr')
+    expect(mid.items.find((x) => x.key === 'ENG-23')!.waits).toMatchObject([{ kind: 'push' }])
     expect(chats.find((s) => s.id === it.session)!.owes).toBeUndefined()
     expect(again).toEqual(done)
-    expect([done.state, done.reason, done.busy]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
+    expect([done.state, done.reason, waitOf(done, 'push')]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
     expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-23'])
     expect((await list()).log.filter((l) => l.reason === 'to PR by the human')).toHaveLength(1)
     await expect(to()).rejects.toThrow('ENG-23 is pr')
@@ -1131,10 +1134,14 @@ describe('an act after an await', () => {
     await until(() => (existsSync(join(bin, 'hit')) ? true : null), 10_000, "the judgment's look")
     await c.call('session.send', { session: it.session, text: 'one more thing' })
     a.emits[1]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
-    await until(async () => ((await item('ENG-1')).ask ? true : null), 10_000, 'the ask')
+    await until(async () => (waitOf(await item('ENG-1'), 'approval') ? true : null), 10_000, 'the ask')
     rmSync(join(bin, 'block'))
     await aTick()
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 0, ask: { id: 'q1' } })
+    expect(await item('ENG-1')).toMatchObject({
+      state: 'working',
+      attempts: 0,
+      waits: [{ kind: 'approval', ask: 'q1' }],
+    })
   }, 20_000)
 
   test("a stop while a retry's send waits on a trust restart: the send is dropped, the chat stays idle", async () => {

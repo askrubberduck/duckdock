@@ -45,6 +45,7 @@ import {
   tracker,
   until,
   seats,
+  worded,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -90,8 +91,15 @@ describe('a document kind', () => {
     const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `turn ${n + 1}`)
     const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: 'turn_complete', costUsd })
     const hand = (text: string, t = token) => l.c.call('factory.result', { token: t, text })
-    const accept = (verdict: string, note?: string) =>
-      l.c.call<FactoryItem>('factory.accept', { project: l.p.id, key: 'ENG-1', verdict, ...(note && { note }) })
+    const accept = async (verdict: string, note?: string) =>
+      worded(
+        await l.c.call<FactoryItem>('factory.accept', {
+          project: l.p.id,
+          key: 'ENG-1',
+          verdict,
+          ...(note && { note }),
+        }),
+      )
     // The reviewer's verdict on its round-th brief (one reviewer chat, kept across rounds), its turn then ended.
     const judge = async (round: number, pass = true) => {
       const i = await until(
@@ -153,7 +161,7 @@ describe('a document kind', () => {
       'ENG-2 working',
     )
     expect(
-      await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'eng-1', verdict: 'accept' }),
+      worded(await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'eng-1', verdict: 'accept' })),
     ).toMatchObject({ state: 'accepted', result: DOC, reason: 'by the human' })
     const { log } = await c2.call<{ log: { key: string; to: string }[] }>('factory.list', {})
     expect(log.filter((l) => l.key === 'ENG-1').map((l) => l.to)).toEqual([
@@ -278,8 +286,8 @@ describe('a document kind', () => {
       prompt: 'do it\n\n## Acceptance criteria\n- the router no longer reads cookies',
       kind: 'plan',
     })
-    const gate = (key: string, verdict: string, o: object = {}) =>
-      l.c.call<FactoryItem>('factory.gate', { project: l.p.id, key, verdict, ...o })
+    const gate = async (key: string, verdict: string, o: object = {}) =>
+      worded(await l.c.call<FactoryItem>('factory.gate', { project: l.p.id, key, verdict, ...o }))
     await expect(gate('FP-1', 'research', { kind: 'code' })).rejects.toThrow(
       'kind goes with go, clarify or defer, not research',
     )

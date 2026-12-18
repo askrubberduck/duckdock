@@ -5,7 +5,7 @@
 import { t } from '../i18n/index.ts'
 import type { Session, SessionId } from '../protocol.ts'
 import { checkOf, checkTitle } from './children.ts'
-import { roundLine, type Need } from './lane.ts'
+import { roundLine, type Shown } from './lane.ts'
 import { lookOf, type Role } from './look.ts'
 import type { LaneData } from './ticket-lane.ts'
 
@@ -18,7 +18,7 @@ export interface KindLine {
   state?: { text: string; role: Role }
   of?: ChatRef & { how: 'checks' | 'asks' } // the chat it checks; a role's: the builder asking it
   by: ChatRef[] // the chats that check it, archived ones too
-  need?: Need | null // a line chat's: its pin's needs-you (lane.pin.need)
+  need?: Shown | null // a line chat's: its pin's needs-you (lane.pin.need)
 }
 
 // null: nothing to say (the human's chat no one checks). ss: the host's chats; lane: the chat's (ticket-lane.ts).
@@ -61,7 +61,7 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
     }
   if (s.kind === 'role') {
     const asker = ss.find(
-      (x) => !!x.asking && x.asking.to === s.role && !x.asking.answered && x.asking.project === s.workspace.projectId,
+      (x) => x.asking?.by === 'role' && x.asking.who === s.role && x.asking.project === s.workspace.projectId,
     )
     return {
       glyph: '⚙',

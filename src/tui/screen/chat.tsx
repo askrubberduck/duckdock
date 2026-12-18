@@ -454,7 +454,7 @@ export function transcriptView(m: TranscriptViewModel) {
           </LineItem.Provider>
         </TicketsSeen>
         {cards(turns.length, 0)}
-        {lane?.pin.need && lane.pin.need.k !== 'ask' && (
+        {lane?.pin.need && lane.pin.need.kind !== 'approval' && (
           <text
             height={1}
             flexShrink={0}
@@ -463,7 +463,7 @@ export function transcriptView(m: TranscriptViewModel) {
           >
             {cut(`▌${needText(lane.pin.need)}`, mainW - 14)}
             <span fg={C.dim}>
-              {lane.pin.need.k === 'watch' || lane.pin.need.k === 'busy' ? '' : `  ^a ${t('lane.answer')}`}
+              {lane.pin.need.kind === 'watch' || lane.pin.need.kind === 'push' ? '' : `  ^a ${t('lane.answer')}`}
             </span>
           </text>
         )}

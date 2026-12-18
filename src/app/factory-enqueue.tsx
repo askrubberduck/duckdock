@@ -8,7 +8,7 @@ import { briefParts, fixesOf, fixLine, judgmentText, lineTags, position } from '
 import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
-import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
+import { type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryWrite, waitOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
@@ -78,7 +78,8 @@ export function EnqueueForm({
         await client
           .call(o!.h, 'factory.enqueue', { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
           .then(
-            (x) => x.items.forEach((i) => i.notReady && failed.push(`${i.key}: ${whyLine(i.why)}`)),
+            (x) =>
+              x.items.forEach((i) => waitOf(i, 'go')?.by === 'ticket' && failed.push(`${i.key}: ${whyLine(i.why)}`)),
             (e) => failed.push(`${r.key}: ${refusalText(r.key, e)}`),
           )
       if (asked.current === at) await check()

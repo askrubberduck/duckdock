@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite'
 // The factory line's rows (factory-store.ts): their types and the decoders of their JSON columns.
 import {
   type AgentKind,
+  type AskOption,
   type DecideQuestion,
   type FactoryAcceptor,
   type FactoryClassBy,
@@ -16,13 +17,14 @@ import {
   type FactoryWrite,
   type Params,
   type ProviderOut,
+  type Question,
   type ViewState,
   type SessionId,
   type WorkspaceId,
   type ProjectId,
   whyText,
 } from '../protocol.ts'
-import { isDoc, notReady } from './factory-policy.ts'
+import { isDoc } from './factory-policy.ts'
 
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
@@ -295,13 +297,33 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
   until: until!,
 })
 // factory_items' asking and dispute as written; dispute with the human's verdict on it (factory.dispute).
-export type Asking = NonNullable<FactoryItem['asking']> & { by?: string }
-export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' | 'drop'; note?: string; by?: string }
+// asking's to: a role's name or 'human'; unanswered: the role that gave no answer; product: with the product first.
+export type Asking = {
+  to: string
+  question: string
+  options?: AskOption[]
+  ts: number
+  unanswered?: string
+  product?: boolean
+  by?: string
+}
+export type Dispute = {
+  criterion: string
+  text: string
+  why: string
+  evidence: string
+  ts: number
+  product?: boolean
+  verdict?: 'keep' | 'drop'
+  note?: string
+  by?: string
+}
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
 export const alreadyOf = (r: Pick<ItemRow, 'already'>) =>
   r.already ? (JSON.parse(r.already) as { ref: string; evidence: string }) : null
-export const askOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as NonNullable<FactoryItem['ask']>) : null)
+export const askOf = (s: string | null | undefined) =>
+  s ? (JSON.parse(s) as { id: string; questions: Question[]; ts: number }) : null
 // An item's why (why, merge_why, release_why: JSON); said: its columns, reason (the text) and why, as set writes them.
 export const whyOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWhy) : null)
 // A pr item's merge wait as the queue head's deadline reads it (mergeStepOf): at sha, its step's code since when (as
@@ -334,7 +356,7 @@ export const toItem = (
   cs: ChatRow[],
   verdict?: FactoryVerdict,
   result: string | null = null,
-): Omit<FactoryItem, 'limits'> => {
+): Omit<FactoryItem, 'limits' | 'waits'> => {
   const b = cs.find((c) => c.role === 'builder'),
     v = cs.find((c) => c.role === 'reviewer' && c.seat === r.seat)
   return {
@@ -358,30 +380,19 @@ export const toItem = (
     reviewerAgent: v?.agent ?? null,
     fallback: v?.fallback ?? null,
     ...(verdict && { verdict }),
-    reason: r.reason,
     why: whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
-    ...(notReady(whyOf(r.why)) && { notReady: true as const }),
     run: r.run,
-    watch: r.watch ?? null,
-    ask: askOf(r.ask),
-    asking: askingOf(r.asking),
-    dispute: r.dispute ? JSON.parse(r.dispute) : null,
-    waitUntil: r.wait_until ?? null,
     heldUntil: r.held_until ?? null,
     sha: r.sha ?? null,
     signed: r.signed ?? null,
-    mergeWhy: whyOf(r.merge_why),
-    releaseWhy: whyOf(r.release_why),
     release: r.release ?? null,
     source: r.source,
     spawnedFrom: r.spawned_from ?? null,
     parent: r.parent ?? null,
     parentTitle: r.parent_title ?? null,
     blockedBy: keysOf(r.blocked_by),
-    blocked: !!r.blocked,
     acceptor: r.acceptor,
     acceptedBy: r.accepted_by ?? null,
-    report: !!r.report,
     maxUsd: r.max_usd ?? null,
     maxTurns: r.max_turns ?? null,
     class: r.class ?? null,

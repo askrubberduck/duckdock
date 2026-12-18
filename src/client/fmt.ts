@@ -1,6 +1,6 @@
 import {
   factOf,
-  needsHuman,
+  needOf,
   type FactoryDecision,
   type FactoryItem,
   type FactoryReleases,
@@ -8,20 +8,9 @@ import {
   type FactoryState,
   type ProviderOut,
   rankable,
+  waitOf,
 } from '../protocol.ts'
-import {
-  awaitsGo,
-  decidingOf,
-  heldWindow,
-  needOf,
-  openBlockers,
-  owesYou,
-  prOfItem,
-  queueIn,
-  roleName,
-  signsMerge,
-  stagesOf,
-} from './lane.ts'
+import { decidingOf, heldWindow, openBlockers, prOfItem, queueIn, roleName, stagesOf } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
 // projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
@@ -106,11 +95,11 @@ const phaseOf = (i: FactoryItem, c?: FactorySettings): Phase =>
     ? c?.merge
       ? 'MERGE'
       : 'REVIEW'
-    : (i.state === 'merged' || i.state === 'kept') && i.releaseWhy && !i.release
+    : (i.state === 'merged' || i.state === 'kept') && waitOf(i, 'release') && !i.release
       ? 'RELEASE'
       : i.state === 'waiting-human' && i.verdict && !i.verdict.pass
         ? 'INSPECT' // its review failed past its retries
-        : i.state === 'dropped' && i.notReady
+        : i.state === 'dropped' && waitOf(i, 'go')?.by === 'ticket'
           ? 'BACKLOG' // back to its author
           : (PHASE[i.state] ?? 'BUILD') // a newer hostd's state: under way
 
@@ -130,44 +119,47 @@ const prN = (i: FactoryItem) => {
   return n ? `#${n}` : 'PR'
 }
 
-// The YOU an item owes the human (lane.ts owesYou): its action, as the board says it; null: none.
+// The YOU an item owes the human (needsHuman): its action, as the board says it; null: none.
 function youOf(i: FactoryItem, x: FmtCtx): string | null {
-  if (!owesYou(i, x.decisions ?? [], x.signoff)) return null
-  const n = needsHuman(i) && needOf(i)
+  const n = needOf(i)
   if (n)
-    return n.k === 'answer' || n.k === 'ask'
+    return n.kind === 'question' || n.kind === 'approval'
       ? 'answer'
-      : n.k === 'dispute'
+      : n.kind === 'dispute'
         ? `keep ${n.criterion}?`
-        : n.k === 'accept'
+        : n.kind === 'step'
           ? `accept ${i.kind}`
-          : n.k === 'seen'
+          : n.kind === 'report'
             ? `seen ${i.kind}`
-            : n.k === 'watch'
+            : n.kind === 'watch'
               ? `watch ${n.note}`
-              : n.k === 'resolve' && n.paths
+              : n.why?.code === 'protected'
                 ? 'protected paths'
                 : 'resolve'
-  if (decidingOf(stagesOf(x.decisions ?? [], i)) === 'you') return 'confirm'
-  if (awaitsGo(i, x.decisions ?? [])) return 'put on line?'
-  if (signsMerge(i)) return `merge ${prN(i)}?`
-  return `sign off ${x.release?.next ?? 'release'}`
+  const w = i.waits.find((w) => w.by === 'human')
+  return !w
+    ? null
+    : w.kind === 'ruling'
+      ? 'confirm'
+      : w.kind === 'go'
+        ? 'put on line?'
+        : w.kind === 'merge'
+          ? `merge ${prN(i)}?`
+          : `sign off ${x.release?.next ?? 'release'}`
 }
 
 // A WAIT's object and fact; null: it waits on nothing.
-function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
-  if (i.busy) return { obj: 'PR', detail: 'to PR' }
-  if (i.usageLimit) return { obj: i.usageLimit.agent, detail: usageLimitText(i.usageLimit) }
+function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
+  if (waitOf(i, 'push')) return { obj: 'PR', detail: 'to PR' }
+  const o = waitOf(i, 'outage'),
+    until = o?.until && o.until > now ? o.until : null
+  if (o?.limit) return { obj: o.agent ?? 'agent', detail: usageLimitText(o.limit) }
   // its ticket unreadable: the tracker's, read again at its retry (not its agent's)
-  if (i.why?.code === 'unreadable')
-    return {
-      obj: 'tracker',
-      detail: i.waitUntil && i.waitUntil > now ? `retry ${clock(i.waitUntil)}` : 'ticket unreadable',
-    }
-  if (i.waitUntil && i.waitUntil > now) {
-    const agent = (i.state === 'reviewing' ? i.reviewerAgent : i.agent) ?? 'agent',
+  if (o?.by === 'ticket') return { obj: 'tracker', detail: until ? `retry ${clock(until)}` : 'ticket unreadable' }
+  if (o && until) {
+    const agent = o.agent ?? 'agent',
       out = x.providers?.find((p) => p.agent === agent)
-    return { obj: agent, detail: out ? `probe ${clock(out.until)}` : `retry ${clock(i.waitUntil)}` }
+    return { obj: agent, detail: out ? `probe ${clock(out.until)}` : `retry ${clock(until)}` }
   }
   const s = stagesOf(x.decisions ?? [], i),
     deciding = decidingOf(s)
@@ -175,19 +167,21 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     const d = s.product ?? s.fast.at(-1)
     return { obj: deciding, detail: [d?.subject, d?.question ?? d?.verdict].filter(Boolean).join(' ') || 'matter' }
   }
-  if (i.asking && (i.asking.to !== 'human' || i.asking.product) && !i.asking.answered)
-    return { obj: i.asking.product ? 'product' : roleName(i.asking.to), detail: `question ${dur(now - i.asking.ts)}` }
-  if (i.dispute?.product) return { obj: 'product', detail: `dispute ${i.dispute.criterion}` }
-  if (i.state === 'queued' && i.blocked) {
+  const q = waitOf(i, 'question'),
+    dispute = waitOf(i, 'dispute')
+  if (q?.by === 'product' || q?.by === 'role')
+    return { obj: q.by === 'product' ? 'product' : (q.who ?? ''), detail: `question ${dur(now - q.since)}` }
+  if (dispute?.by === 'product') return { obj: 'product', detail: `dispute ${dispute.criterion}` }
+  if (i.state === 'queued' && !rankable(i)) {
     const open = openBlockers(i, x.items ?? [])
     return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
   }
-  if (i.notReady || phase === 'BACKLOG') {
+  if (waitOf(i, 'go')?.by === 'ticket' || phase === 'BACKLOG') {
     const fact = i.why?.code === 'notReady' ? i.why.args.fact : undefined
     return { obj: 'author', detail: fact ? `${fact} not ready` : 'not ready' }
   }
   if (i.state === 'pr') {
-    const w = i.mergeWhy,
+    const w = waitOf(i, 'merge')?.why,
       a = w?.args ?? {},
       f = factOf(w)
     if (f === 'M1') return { obj: 'review', detail: 'M1 verdict' }
@@ -206,7 +200,7 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     if (at > 0) return { obj: 'merge queue', detail: `#${at + 1} in queue` }
   }
   if (phase === 'RELEASE') {
-    const w = i.releaseWhy,
+    const w = waitOf(i, 'release')?.why,
       f = factOf(w)
     if (w?.code === 'R2') return { obj: String(w.args.key), detail: 'R2 settle' }
     if (f === 'R3') return { obj: 'git', detail: 'R3 tree' }
@@ -220,10 +214,10 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
 export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const now = x.now ?? Date.now(),
     phase = phaseOf(i, x.config),
-    tag = x.release?.next ?? 'release'
+    tag = x.release?.next ?? 'release',
+    release = waitOf(i, 'release')?.why.code
   if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: i.state === 'escaped' ? 'reverted' : 'PR closed' }
-  if (phase === 'RELEASE' && i.releaseWhy?.code === 'recipeFailed')
-    return { phase, cond: 'FAIL', detail: 'recipe failed' }
+  if (phase === 'RELEASE' && release === 'recipeFailed') return { phase, cond: 'FAIL', detail: 'recipe failed' }
   const you = youOf(i, x)
   if (you) return { phase, cond: 'YOU', detail: you }
   if (x.halted && (rankable(i) || (i.state === 'pr' && !!x.config?.merge) || phase === 'RELEASE'))
@@ -237,7 +231,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
             ? tag
             : 'merge',
     }
-  const w = waitOf(i, x, phase, now)
+  const w = heldOf(i, x, phase, now)
   if (w) return { phase, cond: 'WAIT', obj: w.obj, detail: w.detail }
   const since = dur(now - i.updatedAt)
   const detail = (() => {
@@ -263,7 +257,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return h ? `${Math.ceil(h.left / 86_400_000)}d left` : 'held'
       }
       case 'RELEASE':
-        return i.releaseWhy?.code === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`
+        return release === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`
       case 'KEPT':
         return i.release ?? (prOfItem(i) ? prN(i) : 'kept')
       default: // DONE

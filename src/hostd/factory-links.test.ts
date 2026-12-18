@@ -12,6 +12,7 @@ import {
   type Project,
   type TicketDraft,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { type Ticket } from '../tickets.ts'
 import { openDb } from './db.ts'
@@ -63,7 +64,7 @@ describe('blockers and cycles', () => {
     expect(await enqueue('ENG-2', ['ENG-1'], undefined, 'eng-9')).toMatchObject({
       state: 'queued',
       blockedBy: ['ENG-1'],
-      blocked: true,
+      waits: [{ kind: 'blockers' }],
       parent: 'ENG-9',
     }) // its epic, as its ticket names it
     await reach('ENG-1', 'pr')
@@ -77,7 +78,7 @@ describe('blockers and cycles', () => {
     await polls(3) // polls past it
     expect((await item('ENG-2')).state).toBe('queued')
     await git(src, ['push', '-q', 'origin', `${sha}:refs/heads/${base}`])
-    expect((await left('ENG-2')).blocked).toBe(false)
+    expect(waitOf(await left('ENG-2'), 'blockers')).toBeUndefined()
     await cleared('ENG-2', 'ENG-1')
   }, 30_000)
 
@@ -149,7 +150,7 @@ describe('blockers and cycles', () => {
     tk.put('ENG-2', 'x', { blockedBy: ['ENG-7'] })
     await c.call('factory.halt', { project: p.id, on: false })
     await why('ENG-2', 'waits for ENG-7 (Todo in the tracker)')
-    expect(await item('ENG-2')).toMatchObject({ blocked: true, blockedBy: ['ENG-7'], workspace: null })
+    expect(await item('ENG-2')).toMatchObject({ waits: [{ kind: 'blockers', keys: ['ENG-7'] }], workspace: null })
     tk.put('ENG-2', 'x')
     await left('ENG-2')
   }, 30_000)
@@ -160,14 +161,14 @@ describe('blockers and cycles', () => {
     expect(await enqueue('ENG-2', ['ENG-3'])).toMatchObject({
       state: 'proposed',
       reason: 'not ready: blockers: blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2',
-      notReady: true,
+      waits: [{ kind: 'go', by: 'ticket' }],
     })
     expect(await enqueue('ENG-4', ['ENG-4'])).toMatchObject({
       state: 'proposed',
       reason: 'not ready: blockers: blockedBy makes a cycle: ENG-4 → ENG-4',
-      notReady: true,
+      waits: [{ kind: 'go', by: 'ticket' }],
     })
-    expect((await item('ENG-3')).notReady).toBeUndefined()
+    expect(waitOf(await item('ENG-3'), 'go')).toBeUndefined()
     await enqueue('ENG-1')
     await reach('ENG-1', 'working')
     const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -254,7 +255,7 @@ describe('blockers and cycles', () => {
     expect(await new Response(ok.stdout).text()).toStartWith('ENG-2\tqueued\tcode')
     expect(
       (await c.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items.find((i) => i.key === 'ENG-2'),
-    ).toMatchObject({ blockedBy: ['ENG-1'], blocked: true })
+    ).toMatchObject({ waits: [{ kind: 'blockers', keys: ['ENG-1'] }] })
     expect(await cli('enqueue', '--after', 'ENG-1', p.id, 'ENG-3').exited).toBe(2) // the usage
   }, 30_000)
 })

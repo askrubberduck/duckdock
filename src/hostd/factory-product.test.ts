@@ -14,6 +14,7 @@ import {
   type Result,
   type SettingsView,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -33,6 +34,7 @@ import {
   watchReply,
   watchUser,
   seats,
+  worded,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -247,7 +249,9 @@ describe("the product's decisions", () => {
     expect((await list()).projects[p.id]?.paused).toBe(true)
     expect((await reasons()).some((x) => x === 'autopass paused: 3 decisions blocked in a row')).toBe(true)
     // the human's own: a go and an enqueue
-    expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })).toMatchObject({
+    expect(
+      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })),
+    ).toMatchObject({
       state: 'queued',
       reason: 'by the human',
     })
@@ -335,7 +339,7 @@ describe("the product's decisions", () => {
   test("5: a builder's question to the human goes to the product first: its answer reaches the builder, framed; escalate leaves it to the human", async () => {
     const { c, p, pm, decide, item, list, reasons, turn, sent, token } = await product()
     await c.call('factory.ask', { token, to: 'human', question: 'Keep the old /login route?' })
-    expect((await item('ENG-1')).asking).toMatchObject({ to: 'human', product: true })
+    expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ by: 'product' })
     const m = await pm()
     expect(m.sends[0]).toContain('Keep the old /login route?')
     await decide(m, 'ENG-1', 'answer', 'the goal says safe', 'Keep it one release as a 301.')
@@ -349,8 +353,12 @@ describe("the product's decisions", () => {
     // escalated: the human's, and the human's answer goes as before
     await c.call('factory.ask', { token, to: 'nobody', question: 'Drop legacy_id?' })
     await decide(await pm(2), 'ENG-1', 'escalate', "a data question: the owner's")
-    await until(async () => ((await item('ENG-1')).asking?.product ? null : true), 10_000, "the human's")
-    expect((await item('ENG-1')).asking).toMatchObject({ to: 'human', question: 'Drop legacy_id?' })
+    await until(
+      async () => (waitOf(await item('ENG-1'), 'question')?.by === 'product' ? null : true),
+      10_000,
+      "the human's",
+    )
+    expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ by: 'human', text: 'Drop legacy_id?' })
     expect((await list()).decisions[0]).toMatchObject({ outcome: 'escalated', pending: true })
     expect(await reasons()).toContain("to human: product escalated: a data question: the owner's")
     ;(await turn(1))({ type: 'turn_complete' })
@@ -378,7 +386,7 @@ describe("the product's decisions", () => {
     i.emits.at(-1)!({ type: 'turn_complete' })
     await sent(1)
     await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'the redirect is done in the proxy' })
-    expect((await item('ENG-1')).dispute).toMatchObject({ criterion: 'c1', product: true })
+    expect(waitOf(await item('ENG-1'), 'dispute')).toMatchObject({ criterion: 'c1', by: 'product' })
     const m = await pm()
     expect(m.sends[0]).toContain('criterion c1: ok')
     await decide(m, 'ENG-1', 'drop', 'the goal needs no app change here')
@@ -399,7 +407,7 @@ describe("the product's decisions", () => {
     )
     await decide(await pm(2), 'ENG-1', 'drop', 'drop it too')
     await until(async () => ((await decisions())[0]?.outcome === 'unsure' ? true : null), 10_000, 'refused')
-    expect((await item('ENG-1')).dispute).toMatchObject({ criterion: 'c2' })
+    expect(waitOf(await item('ENG-1'), 'dispute')).toMatchObject({ criterion: 'c2' })
     expect((await reasons()).some((x) => x.startsWith('to human: product drop refused: c2 always holds'))).toBe(true)
     expect(
       (db.query("SELECT dropped_criteria FROM factory_items WHERE key = 'ENG-1'").get() as { dropped_criteria: string })

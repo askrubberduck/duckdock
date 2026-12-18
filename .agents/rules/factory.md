@@ -77,3 +77,5 @@ paths:
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges a working item whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
+- A new reason to wait is a row in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
+  (`src/hostd/factory-waits.ts`), never a new item field.

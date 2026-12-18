@@ -6,6 +6,7 @@ import { act, type ReactNode } from 'react'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
+import { waitOf } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, settle } from './factory-harness.tsx'
 import { Select } from './ui/menu.tsx'
@@ -56,7 +57,10 @@ test('an epic lists its open tickets, each with its facts; one button puts the r
   const items = (await mock.call('local', 'factory.list', { project: asProjectId('p1') })).items
   expect([
     items.find((i) => i.key === 'ENG-142')?.parent,
-    items.find((i) => i.key === 'ENG-151')?.blocked,
+    !!waitOf(
+      items.find((i) => i.key === 'ENG-151')!,
+      'blockers',
+    ),
     finished,
   ]).toEqual(['ENG-150', true, 1])
   expect(rows()).toEqual(['ENG-142 false', 'ENG-151 false']) // read again: ENG-142 is on the line

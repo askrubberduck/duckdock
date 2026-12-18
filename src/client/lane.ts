@@ -8,7 +8,6 @@ import {
   because,
   factOf,
   type AgentKind,
-  type AskOption,
   DEAD,
   DECIDE_QUESTIONS,
   type DecideQuestion,
@@ -30,11 +29,14 @@ import {
   isKind,
   HELD,
   landed,
+  type Need,
+  needOf,
   needsHuman,
   OFF_LINE,
   type ProjectId,
   type PullRequest,
   queueOf,
+  rankable,
   BEGUN,
   RUNNING,
   STARTED,
@@ -46,6 +48,9 @@ import {
   type GateVerdict,
   type Session,
   type Result,
+  type WaitKind,
+  type WaitOf,
+  waitOf,
   type TodoItem,
   whyText,
   prNumber,
@@ -64,14 +69,14 @@ const at = (s: LineStation) => STATIONS.indexOf(s)
 // Its state's station (STATES); a newer hostd's state: at build, under way.
 const stationOf = (s: FactoryState): LineStation => STATES[s]?.station ?? 'build'
 export function pipsOf(i: FactoryItem): Pip[] {
-  if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STATIONS.map(() => '')
+  if (i.state === 'dropped' || (i.state === 'queued' && !rankable(i))) return STATIONS.map(() => '')
   // a run that ended with its work kept: all done; queued: past in, not at build yet
   const n =
     ENDS.includes(i.state) && !DEAD.includes(i.state) && !heldNow(i)
       ? STATIONS.length
       : at(stationOf(i.state)) + (i.state === 'queued' ? 1 : 0)
   const ps = STATIONS.map((_, k): Pip => (k < n ? 'd' : k === n && i.state !== 'queued' ? 'c' : ''))
-  if (ps[n] === 'c' && needsHuman(i)) ps[n] = 'w'
+  if (ps[n] === 'c' && needOf(i)) ps[n] = 'w'
   if (heldNow(i)) ps[n] = 'h'
   if (i.state === 'closed' || i.state === 'escaped') ps[n] = 'x'
   if (i.verdict && !i.verdict.pass && n < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
@@ -106,47 +111,17 @@ export const titleOf = (i: FactoryItem) => {
   return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l
 }
 
-// Waits at the gate for the human's go: proposed, ready (not its author's to fix), and no product or watch deciding it.
-// Decide's answers alone, sure or not, leave the go to the human; a product decision pending the human counts as
-// itself (owesYou's "confirm").
-export const awaitsGo = (
-  i: Pick<FactoryItem, 'state' | 'notReady' | 'project' | 'key' | 'run'>,
-  ds: readonly FactoryDecision[],
-) => i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
-// Its PR waits for the human's merge sign: the rule's M5 or M6 on its sha (a merge wait is never R5), not signed yet.
-export const signsMerge = (i: Pick<FactoryItem, 'state' | 'mergeWhy' | 'sha' | 'signed'>) => {
-  const m = factOf(i.mergeWhy)
-  return i.state === 'pr' && !!m && HUMAN_FACTS.includes(m) && !!i.sha && i.signed !== i.sha
-}
-// What the human owes an item (fmt.ts youOf says it): its need (needsHuman), its product decision pending the human,
-// the gate's go (awaitsGo), its merge sign, or its project's release sign-off (R5; signoff: the project's candidate).
-// Never while busy.
-export const owesYou = (
-  i: Pick<
-    FactoryItem,
-    keyof Parameters<typeof needsHuman>[0] | 'notReady' | 'project' | 'key' | 'run' | 'mergeWhy' | 'sha' | 'signed'
-  >
-    & Pick<FactoryItem, 'releaseWhy'>,
-  ds: readonly FactoryDecision[],
-  signoff?: string,
-) =>
-  !i.busy
-  && (needsHuman(i)
-    || decidingOf(stagesOf(ds, i)) === 'you'
-    || awaitsGo(i, ds)
-    || signsMerge(i)
-    || (factOf(i.releaseWhy) === 'R5' && !!signoff))
 // What needs you on a host, one count for the app's badge, serve's push, the open Factory and the TUI's board (the
 // human's, 2026-11-22 and 2026-11-23): lost admissions, proposed lessons, pending decisions of no item, items the
-// human owes (owesYou), a release's sign-off once a project, its chats waiting for an approval, and a project whose
+// human owes (needsHuman), a release's sign-off once a project, its chats waiting for an approval, and a project whose
 // settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
   const ds = r.decisions,
     ps = Object.values(r.projects)
-  const owed = r.items.filter((i) => owesYou(i, ds, r.projects[i.project]?.signoff)),
-    signing = owed.filter((i) => !owesYou(i, ds)) // the release's sign-off alone: one a project
+  const owed = r.items.filter(needsHuman),
+    signing = owed.filter((i) => i.waits.every((w) => w.by !== 'human' || w.kind === 'release')) // the release's sign-off alone: one a project
   // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
   // and its chats, unless its entry is the release's sign-off alone (a chat's approval is its own act then)
   const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
@@ -200,7 +175,7 @@ const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]
 // An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
 // window; a kept one is past it (hostd factory.ts escape).
-export const escapable = (i: FactoryItem, now = Date.now()) =>
+export const escapable = (i: Pick<FactoryItem, 'state' | 'heldUntil'>, now = Date.now()) =>
   HELD.includes(i.state) && !!i.heldUntil && i.heldUntil > now
 // Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
 const heldNow = (i: FactoryItem) => i.state === 'merged' || escapable(i)
@@ -228,17 +203,18 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 // document (FactoryItem.doc, fixed as it was put on the line: a kind's new done takes effect at its next run).
 export const toPrOk = (i: FactoryItem) => !!i.workspace && !i.doc
 // A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
-export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.why?.code === 'already'
+export const alreadyOk = (i: Pick<FactoryItem, 'state' | 'why'>) =>
+  i.state === 'waiting-human' && i.why?.code === 'already'
 // A waiting-human item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
 export const failedReview = (i: FactoryItem) =>
   i.state === 'waiting-human' && i.why?.code === 'reviewFailed' && !!i.session && !!i.verdict && !i.verdict.pass
 // A waiting-human item's Rework (factory.resolve rework): its builder chat still there, not failed for good (its park
 // says so), gets the human's note.
-export const reworkOk = (i: FactoryItem) =>
+export const reworkOk = (i: Pick<FactoryItem, 'state' | 'session' | 'why'>) =>
   i.state === 'waiting-human' && !!i.session && !(i.why?.code === 'chat' && i.why.args.status === 'error')
 // A waiting-human item's Review again (factory.resolve reviewing): in its workspace, its document handed in, or its
 // branch's commits (sha: its last claim's; hostd checks the branch); not a done-already claim (its sha is the base's).
-export const reviewAgainOk = (i: FactoryItem) =>
+export const reviewAgainOk = (i: Pick<FactoryItem, 'state' | 'why' | 'workspace' | 'doc' | 'result' | 'sha'>) =>
   i.state === 'waiting-human' && !!i.workspace && (i.doc ? !!i.result : !!i.sha) && !alreadyOk(i)
 // An item factory.stop takes (hostd's stopItem): a working, claimed or reviewing one.
 export const stoppable = (i: FactoryItem) => RUNNING.includes(i.state)
@@ -259,7 +235,7 @@ const refinePrompt = (i: FactoryItem) =>
   ].join('\n\n')
 export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
   startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
-// A why (FactoryItem.why, mergeWhy, releaseWhy) as the screens say it: its code's phrase with its args, those hostd
+// A why (FactoryItem.why, a wait's) as the screens say it: its code's phrase with its args, those hostd
 // words by a fixed set in the language too (by the human, how done or canceled, headHeld's wait).
 export const whyLine = (w: FactoryWhy | null | undefined) =>
   w
@@ -271,17 +247,20 @@ export const whyLine = (w: FactoryWhy | null | undefined) =>
       })
     : ''
 // The merge's, the release's wait, after where it stands.
-const waits = (i: FactoryItem) =>
-  [
-    i.state === 'pr' && i.mergeWhy && t('factory.lane.mergeWait', { wait: whyLine(i.mergeWhy) }),
+const waits = (i: FactoryItem) => {
+  const merge = waitOf(i, 'merge'),
+    release = AFTER_MERGE.includes(i.state) && waitOf(i, 'release')
+  return [
+    merge && t('factory.lane.mergeWait', { wait: whyLine(merge.why) }),
     i.state === 'pr' && i.sha && i.signed === i.sha && t('factory.acceptedAt', { sha: short(i.sha) }),
-    AFTER_MERGE.includes(i.state) && i.releaseWhy && t('factory.lane.releaseWait', { wait: whyLine(i.releaseWhy) }),
+    release && t('factory.lane.releaseWait', { wait: whyLine(release.why) }),
   ].filter(Boolean)
+}
 
 function laneOf(i: FactoryItem): Lane {
-  if (needsHuman(i)) return 'needs'
+  if (needOf(i)) return 'needs'
   if (RUNNING.includes(i.state)) return 'running'
-  if (i.state === 'queued') return i.blocked ? 'blocked' : 'queued'
+  if (i.state === 'queued') return rankable(i) ? 'queued' : 'blocked'
   if (GATE.includes(i.state)) return 'queued'
   if (i.state === 'pr' || i.state === 'delivered' || i.state === 'merged') return 'held'
   return 'done'
@@ -333,22 +312,25 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
 // human "you".
 export const roleName = (a: string) => a.replace(/^role(\+report)?:/, '')
 export const acceptorText = (a: string) => (a === 'human' ? t('factory.human') : roleName(a))
-const askee = (i: FactoryItem) => (i.asking?.to === 'human' ? t('factory.human') : (i.asking?.to ?? ''))
 // Why it waits for the human now, in a few words.
-const whyNow = (i: FactoryItem, now = Date.now()) =>
-  [
-    i.ask && t('factory.asks', { ago: ago(now - i.ask.ts) }),
-    i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
-    i.asking && `${t('factory.asksTo', { to: askee(i) })} · ${ago(now - i.asking.ts)}`,
-    i.watch,
+const whyNow = (i: FactoryItem, now = Date.now()) => {
+  const ask = waitOf(i, 'approval'),
+    dispute = waitOf(i, 'dispute'),
+    q = waitOf(i, 'question')
+  return [
+    ask && t('factory.asks', { ago: ago(now - ask.since) }),
+    dispute && t('factory.disputes', { id: dispute.criterion }),
+    q && `${t('factory.asksTo', { to: q.who ?? t('factory.human') })} · ${ago(now - q.since)}`,
+    waitOf(i, 'watch')?.note,
     i.state === 'waiting-human' && whyLine(i.why),
   ]
     .filter(Boolean)
     .join(' · ')
+}
 export const needWhy = (i: FactoryItem, now = Date.now()) =>
-  i.state === 'delivered' && i.acceptor === 'human'
+  waitOf(i, 'step')?.by === 'human'
     ? t('factory.delivered')
-    : i.report
+    : waitOf(i, 'report')
       ? t('factory.report', { role: roleName(i.acceptedBy ?? '') })
       : whyNow(i, now)
 
@@ -431,55 +413,11 @@ const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
 }
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
 
-// What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
-export type Need =
-  | { k: 'resolve'; why: string; paths?: string } // waiting-human; paths: a protected-path park
-  | { k: 'answer'; question: string; options?: AskOption[]; unanswered?: string } // the builder's factory.ask to the human
-  | { k: 'dispute'; criterion: string; text: string; why: string }
-  | { k: 'accept' } // a delivered document, the human its acceptor
-  | { k: 'seen' } // a role's role+report accept
-  | { k: 'ask' } // the builder's own question in its chat (session.answer)
-  | { k: 'watch'; note: string }
-  | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails; shown, never counted
-// What it needs of the human, as needsHuman says it does (busy aside: shown, no need).
-export function needOf(i: FactoryItem): Need | null {
-  if (i.busy) return { k: 'busy' }
-  if (!needsHuman(i)) return null
-  if (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
-    return {
-      k: 'answer',
-      question: i.asking.question,
-      ...(i.asking.options && { options: i.asking.options }),
-      ...(i.asking.unanswered && { unanswered: i.asking.unanswered }),
-    }
-  if (i.dispute && !i.dispute.product)
-    return { k: 'dispute', criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why }
-  if (i.ask) return { k: 'ask' }
-  if (i.state === 'delivered' && i.acceptor === 'human') return { k: 'accept' }
-  if (i.report) return { k: 'seen' }
-  if (i.state === 'waiting-human') {
-    const why = whyLine(i.why)
-    return { k: 'resolve', why, ...(i.why?.code === 'protected' && { paths: String(i.why.args.paths) }) }
-  }
-  if (i.watch) return { k: 'watch', note: i.watch }
-  return null
-}
-// The same need by the Factory screen's name for it (its page.need.* words and answer keys).
-const NEED_KIND = {
-  busy: 'busy',
-  answer: 'asking',
-  dispute: 'dispute',
-  ask: 'ask',
-  accept: 'delivered',
-  seen: 'report',
-  resolve: 'waiting',
-  watch: 'watch',
-} as const
-export type NeedKind = (typeof NEED_KIND)[Need['k']]
-export const needKind = (i: FactoryItem): NeedKind | undefined => {
-  const n = needOf(i)
-  return n ? NEED_KIND[n.k] : undefined
-}
+// What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
+export type Shown = Need | WaitOf<'push'>
+// A To PR that a screen has sent, before the item's list says it.
+export const PUSH: WaitOf<'push'> = { kind: 'push', by: 'line', id: '' }
+export const shownNeed = (i: FactoryItem): Shown | undefined => waitOf(i, 'push') ?? needOf(i)
 
 // A criterion of the ticket (its Acceptance criteria) with the latest review's answer; then the line's own (its
 // kind's and the two fixed ones) as that review put them. evidence: the reviewer's, untrusted.
@@ -530,7 +468,7 @@ interface Blocker {
 }
 export function blockersOf(
   v?: Pick<TicketView, 'blockedBy'>,
-  i?: Pick<FactoryItem, 'blockedBy' | 'blocked' | 'state'>,
+  i?: Pick<FactoryItem, 'blockedBy' | 'waits' | 'state'>,
 ): { list: Blocker[]; holds?: 'start' | 'merge' } {
   const keys = [...new Set([...(v?.blockedBy ?? []).map((x) => x.key), ...(i?.blockedBy ?? [])])]
   const list = keys.map((key): Blocker => {
@@ -538,7 +476,7 @@ export function blockersOf(
     return {
       key,
       ...(x && { ticket: x }),
-      open: x ? x.category !== 'done' && x.category !== 'canceled' : !!i?.blocked,
+      open: x ? x.category !== 'done' && x.category !== 'canceled' : !!i && !!waitOf(i, 'blockers'),
     }
   })
   return {
@@ -665,18 +603,18 @@ export type CardAct =
   | 'settle'
   | 'escape'
   | 'class'
-// A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (busy),
+// A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (push),
 // nothing to resolve till it lands; no drop during a dispute (the human, 2026-12-07).
 export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'>
 export function resolveActs(i: FactoryItem): ResolveAct[] {
-  if (i.state !== 'waiting-human' || i.busy) return []
+  if (i.state !== 'waiting-human' || waitOf(i, 'push')) return []
   const acts: ResolveAct[] = []
   if (reworkOk(i)) acts.push('rework')
   if (alreadyOk(i)) acts.push('already')
   if (reviewAgainOk(i)) acts.push('reviewAgain')
   acts.push('requeue')
   if (toPrOk(i) && !alreadyOk(i)) acts.push('toPr')
-  if (!i.dispute) acts.push('drop')
+  if (!waitOf(i, 'dispute')) acts.push('drop')
   return acts
 }
 // Each one's factory.resolve to and its word.
@@ -702,10 +640,11 @@ export function actsFor(
   now: number,
 ): CardAct[] {
   const acts: CardAct[] = []
-  if (needOf({ ...i, busy: undefined })?.k === 'answer') acts.push('answer')
-  if (i.dispute && !i.dispute.product) acts.push('keep', 'dropCriterion')
-  if (i.state === 'delivered' && i.acceptor === 'human') acts.push('accept', 'reject')
-  else if (i.report) acts.push('seen')
+  const human = (k: WaitKind) => waitOf(i, k)?.by === 'human'
+  if (human('question')) acts.push('answer')
+  if (human('dispute')) acts.push('keep', 'dropCriterion')
+  if (human('step')) acts.push('accept', 'reject')
+  else if (human('report')) acts.push('seen')
   if (ruling) acts.push('confirm', 'rejectDecision')
   if (GATE.includes(i.state)) {
     if (!i.writes || i.writes.some((w) => !w.changed)) acts.push('go')
@@ -811,7 +750,7 @@ export function railOf(
     if (cur) {
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
       const last = st.at(-1),
-        now = needsHuman(i) ? 'w' : 'c'
+        now = needOf(i) ? 'w' : 'c'
       // held (merged, or accepted in its window): at release, though its journal has not said it yet
       if (heldNow(i)) {
         const rel = st.find((s) => s.kind === 'release')
@@ -1039,7 +978,7 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const now: Station[] = GATE.includes(i.state)
     ? [{ kind: 'gate', mark: 'c', run: i.run }]
     : i.state === 'queued'
-      ? [{ kind: 'queue', mark: i.blocked ? 'x' : 'c', run: i.run }]
+      ? [{ kind: 'queue', mark: rankable(i) ? 'c' : 'x', run: i.run }]
       : []
   const rail = railOf({ key: i.key, workspaces: [], prs: [] }, i, log).filter(
     (s) => s.kind !== 'in' && s.mark !== 'f' && !(s.kind === 'run' && !started.has(s.run!)),
@@ -1080,7 +1019,7 @@ export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   if (kind && !path.some((s) => isCurrent(s) || s.mark === 'h'))
     path.push({
       kind,
-      mark: i.state === 'merged' ? 'h' : needsHuman(i) ? 'w' : 'c',
+      mark: i.state === 'merged' ? 'h' : needOf(i) ? 'w' : 'c',
       run: i.run,
       agent: nowOf(i, 0)?.agent ?? undefined,
     })
@@ -1107,15 +1046,17 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
     .filter(Boolean)
     .join(' · ')
 // The step a running item is at, the same on both screens: planning, its planner and wait; building, its builder and wait (its last turn failed at the
-// provider, till waitUntil) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
+// provider, till the outage's until) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
 // and the entry that was out.
 export const nowOf = (
   i: FactoryItem,
   now: number,
 ): { agent: AgentKind | null; mark?: 'wait' | 'ask'; fallback?: AgentKind | null } | null => {
-  const wait = (!!i.usageLimit || (!!i.waitUntil && i.waitUntil > now)) && { mark: 'wait' as const }
+  const out = waitOf(i, 'outage'),
+    q = waitOf(i, 'question'),
+    wait = out && (out.limit || (out.until ?? 0) > now) && { mark: 'wait' as const }
   return i.state === 'working'
-    ? { agent: i.agent, ...(wait || ((i.asking?.to === 'human' || i.ask) && { mark: 'ask' as const })) }
+    ? { agent: i.agent, ...(wait || (((q && !q.who) || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
     : i.state === 'reviewing'
       ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
       : i.state === 'planning'
@@ -1123,8 +1064,8 @@ export const nowOf = (
         : null
 }
 
-// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (mergeWhy,
-// releaseWhy, its fact: factOf): those before it met (d), it the current (c), the rest ahead; no wait, or one of no
+// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (merge,
+// release, its fact: factOf): those before it met (d), it the current (c), the rest ahead; no wait, or one of no
 // fact (ready at …): all met.
 export const MERGE_FACTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9'] as const
 export const RELEASE_FACTS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const
@@ -1142,10 +1083,13 @@ export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
 export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'muted'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
-export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWhy)
+export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && waitOf(i, 'release'))
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
 export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
-  factsOf(runs[0]?.releaseWhy ?? (signoff ? because('R5', { sha: short(signoff) }) : null), RELEASE_FACTS)
+  factsOf(
+    (runs[0] && waitOf(runs[0], 'release')?.why) ?? (signoff ? because('R5', { sha: short(signoff) }) : null),
+    RELEASE_FACTS,
+  )
 // The candidate's line after its facts: hold when all hold and the recipe runs in this tick (recipeRunning), else its
 // runs' wait, or null.
 export const releaseLine = (wait: FactoryWhy | null | undefined) =>

@@ -27,6 +27,8 @@ import {
   refine,
   failedReview,
   short,
+  PUSH,
+  shownNeed,
   stagesOf,
   whyLine,
 } from '../client/lane.ts'
@@ -46,7 +48,7 @@ import {
   type ProjectId,
   type Result,
   type Session,
-  needsHuman,
+  waitOf,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
@@ -251,7 +253,8 @@ export function Factory({
   const live = asks.live()
   const openUsageChat = (k: string) => {
     const tok = toks.find((x) => x.k === k)
-    const chat = tok?.i.usageLimit && chatOf(tok.p.host, tok.i, tok.i.usageLimit.session)
+    const out = tok && waitOf(tok.i, 'outage'),
+      chat = out?.limit && chatOf(tok!.p.host, tok!.i, out.session)
     if (tok && chat) openChat(tok.p.host, chat)
     else setOpen(k)
   }
@@ -273,7 +276,7 @@ export function Factory({
       client,
       notes,
       going,
-      needs: toks.filter((x) => needsHuman(x.i) || x.i.busy).map(({ p, i, k }) => ({ p, i, k })),
+      needs: toks.filter((x) => shownNeed(x.i)).map(({ p, i, k }) => ({ p, i, k })),
       ruling: projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d }))),
       lost: projects.filter((p) => p.admission?.lost),
       proposed: projects.flatMap((p) =>
@@ -439,7 +442,7 @@ export function Factory({
     }
     // a To PR under way here is busy before its list says so
     const acts = actsFor(
-      { ...i, busy: going === x.k ? 'pr' : i.busy },
+      going === x.k ? { ...i, waits: [PUSH] } : i,
       { config: p.config, ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
       Date.now(),
     )
@@ -503,7 +506,7 @@ export function Factory({
           key="merge"
           className="vstack items-start"
         >
-          <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</div>
+          <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })}</div>
           <button
             className="btn sm solid"
             onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
@@ -579,7 +582,7 @@ export function Factory({
               act: () =>
                 act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
             }
-          : i.state === 'proposed' && !i.writes && !i.notReady
+          : i.state === 'proposed' && !i.writes && waitOf(i, 'go')?.by !== 'ticket'
             ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
             : i.state === 'pr' && acceptable(i, p.config)
               ? {
@@ -592,7 +595,7 @@ export function Factory({
                     act: () =>
                       act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
                   }
-                : i.report
+                : waitOf(i, 'report')
                   ? { label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }) }
                   : answer(x.k)
       return {

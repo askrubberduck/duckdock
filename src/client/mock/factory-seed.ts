@@ -5,17 +5,16 @@ import type {
   FactoryAdmission,
   FactoryDecision,
   FactoryEvent,
-  FactoryItem,
   FactoryLesson,
   FactoryLog,
   FactoryState,
   FactoryVerdict,
 } from '../../protocol.ts'
-import { factoryItem } from '../lane-fixture.ts'
+import { lineItem, type LineItem } from '../lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
 
 export function seedFactory(
-  fItems: FactoryItem[],
+  fItems: LineItem[],
   fLog: FactoryLog[],
   fEvents: FactoryEvent[],
   fDecisions: FactoryDecision[],
@@ -23,8 +22,8 @@ export function seedFactory(
   fLessons: FactoryLesson[],
 ) {
   const at = Date.now() - 40 * 60_000,
-    item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      factoryItem(asProjectId('p1'), key, state, at, {
+    item = (key: string, state: FactoryState, o: Partial<LineItem> = {}): LineItem =>
+      lineItem(asProjectId('p1'), key, state, at, {
         url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
         ...(!GATE.includes(state) && state !== 'queued' && { agent: 'claude' }), // built: its builder chat's, as hostd's
         ...o,
@@ -238,7 +237,7 @@ export function seedFactory(
       ts: at,
       from: null,
       to: i.state,
-      reason: i.reason,
+      reason: i.why && whyText(i.why),
       by: null,
       p: null,
     })

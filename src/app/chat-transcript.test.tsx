@@ -13,7 +13,7 @@ import { keptAnswer } from '../client/scope.ts'
 import { rowKey } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import type { AgentEvent, BgTask, FactoryItem, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, BgTask, SessionEvent, Wait } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { QuestionCard } from './chat-composer.tsx'
 import { ChatHistory } from './chat-history.tsx'
@@ -356,11 +356,11 @@ test("a chat retry resends the failed send's rid and makes one user message", as
 })
 
 // A rendered chat with its line item (LineItem) and the lane's cards, as the app's chat pane gives them.
-const page = (es: AgentEvent[], o: { dispute?: object | null; cards?: [number, string][] } = {}) =>
+const page = (es: AgentEvent[], o: { waits?: Wait[]; cards?: [number, string][] } = {}) =>
   renderToString(
     createElement(
       LineItem.Provider,
-      { value: { dispute: o.dispute ?? null } as Pick<FactoryItem, 'dispute'> },
+      { value: { waits: o.waits ?? [] } },
       createElement(Chat, {
         k: 'h/s',
         agent: 'claude',
@@ -396,7 +396,20 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { type: 'tool_result', id: 'r', output: 'ok', isError: false },
     { type: 'turn_end', turn: 1 },
   ]
-  const waits = page(line, { dispute: { criterion: 'c2', text: 'x', why: 'An owner step.', evidence: '', ts: 1 } })
+  const waits = page(line, {
+    waits: [
+      {
+        kind: 'dispute',
+        by: 'human',
+        id: '1',
+        since: 1,
+        criterion: 'c2',
+        text: 'x',
+        why: 'An owner step.',
+        evidence: '',
+      },
+    ],
+  })
   expect(waits).toContain('pill warn')
   expect(waits).toContain('waits')
   expect(page(line)).not.toContain('pill')

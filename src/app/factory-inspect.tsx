@@ -8,7 +8,7 @@ import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../client
 import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryItem } from '../protocol.ts'
+import { type FactoryItem, waitOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
@@ -188,7 +188,7 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
   const runs = candidateOf(p.items),
     rl = p.releases,
     sha = rl?.sha ?? p.signoff,
-    line = releaseLine(runs[0]?.releaseWhy)
+    line = releaseLine(runs[0] && waitOf(runs[0], 'release')?.why)
   return (
     <Panel
       label={`${t('factory.insp.title')} · ${rl?.next ?? t('factory.rel.candidate')}`}

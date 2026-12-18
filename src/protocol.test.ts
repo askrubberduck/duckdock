@@ -11,7 +11,6 @@ import {
   hubJoins,
   hubLeaves,
   knownForge,
-  needsHuman,
   plainSecrets,
   prNumber,
   REFS_MAX,
@@ -91,43 +90,6 @@ test('repoKey, ghShorthand and dirName over their accepted and refused inputs', 
     expect(ghShorthand(s)).toBeNull()
   for (const s of ['app', 'my.app-2', '.config', 'a'.repeat(100)]) expect(dirName(s)).toBe(true)
   for (const s of ['', '.', '..', '../x', 'a/b', 'a b', 'a'.repeat(101)]) expect(dirName(s)).toBe(false)
-})
-
-// needsHuman (the chat's waiting mark, Session.owes, and the line's YOU): each case the human owes an answer, and the
-// asks that are not the human's (a role's, the product's, an answered one), or anything of a busy item.
-test('needsHuman over each thing an item can ask, and what it does not owe the human', () => {
-  const asking = (o: object = {}) => ({ to: 'human', question: 'q', ts: 0, ...o })
-  const i = (o: object) =>
-    needsHuman({
-      state: 'working',
-      asking: null,
-      dispute: null,
-      ask: null,
-      acceptor: 'human',
-      report: false,
-      watch: null,
-      ...o,
-    } as Parameters<typeof needsHuman>[0])
-  const dispute = { criterion: 'c2', text: 't', why: 'w', ts: 0 }
-  const cases: Record<string, [object, boolean]> = {
-    'nothing asked': [{}, false],
-    'a question to the human': [{ asking: asking() }, true],
-    'an answered question': [{ asking: asking({ answered: true }) }, false],
-    'a question to a role': [{ asking: asking({ to: 'architect' }) }, false],
-    'a question the product answers': [{ asking: asking({ product: true }) }, false],
-    'a dispute': [{ dispute }, true],
-    'a dispute the product decides': [{ dispute: { ...dispute, product: true } }, false],
-    "its chat's question": [{ ask: { id: 'q1', ts: 0, questions: [] } }, true],
-    'a document for the human to accept': [{ state: 'delivered' }, true],
-    'a document a role accepts': [{ state: 'delivered', acceptor: 'role:architect' }, false],
-    "a role's report to see": [{ report: true }, true],
-    'waiting for the human': [{ state: 'waiting-human' }, true],
-    "the watch's ask": [{ watch: { at: 0 } }, true],
-    'a busy item': [{ state: 'waiting-human', asking: asking(), busy: 'pr' }, false],
-  }
-  const of = (f: (c: [object, boolean]) => unknown) =>
-    Object.fromEntries(Object.entries(cases).map(([k, c]) => [k, f(c)]))
-  expect(of(([o]) => i(o))).toEqual(of(([, want]) => want))
 })
 
 // The one rule of what a chat's message references (hostd snapshots it, the composers mark it, the sent message links

@@ -11,6 +11,7 @@ import {
   type FactoryMetrics,
   type SessionEvent,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -110,12 +111,12 @@ describe("a dispute and a role's acceptance", () => {
     await expect(dispute('c3', 'tests are fine')).rejects.toThrow('c3 always holds for this kind of task')
     await dispute('c2', "speed is ENG-150's, not this task's (tok-s3cr3t-8812)")
     await expect(dispute('c2', 'again')).rejects.toThrow('a dispute is open already')
-    expect((await item('ENG-1')).dispute).toMatchObject({
+    expect(waitOf(await item('ENG-1'), 'dispute')).toMatchObject({
       criterion: 'c2',
       text: 'the export runs under 1 s for 10k rows',
       evidence: 'checked c2',
     })
-    expect((await item('ENG-1')).dispute!.why).not.toContain('tok-s3cr3t-8812') // the agent's text, redacted
+    expect(waitOf(await item('ENG-1'), 'dispute')!.why).not.toContain('tok-s3cr3t-8812') // the agent's text, redacted
     const turns = (await item('ENG-1')).turns
     await end(1) // disputing: no defect, no turn, no retry
     await aTick()
@@ -123,7 +124,7 @@ describe("a dispute and a role's acceptance", () => {
     expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 1, turns })
     await decide('drop')
     expect(await sent(2)).toContain('dropped criterion c2')
-    expect((await item('ENG-1')).dispute).toBeNull()
+    expect(waitOf(await item('ENG-1'), 'dispute')).toBeUndefined()
     // the verdict rides on the builder's user event, for its chat's dispute bubble (DD-172)
     const builder = (await item('ENG-1')).session!
     expect(
@@ -170,11 +171,15 @@ describe("a dispute and a role's acceptance", () => {
     const c2 = await client((await start(home, b.factory)).path)
     const it = async () => await c2.call<{ items: FactoryItem[]; log: { reason: string | null }[] }>('factory.list', {})
     await aTick()
-    expect((await it()).items[0]).toMatchObject({ state: 'working', attempts: 1, dispute: { criterion: 'c2' } })
+    expect((await it()).items[0]).toMatchObject({
+      state: 'working',
+      attempts: 1,
+      waits: [{ kind: 'dispute', criterion: 'c2' }],
+    })
     expect(b.sends).toHaveLength(0) // not judged: no defect sent
     await c2.call('factory.stop', { project: p.id, key: 'ENG-1' })
     expect((await it()).log.map((x) => x.reason)).toContain('dispute closed (waiting-human)')
-    expect((await it()).items[0]!.dispute).toBeNull()
+    expect(waitOf((await it()).items[0]!, 'dispute')).toBeUndefined()
     await expect(c2.call('factory.dispute', { project: p.id, key: 'ENG-1', verdict: 'drop' })).rejects.toThrow(
       'has no open dispute',
     )
@@ -215,7 +220,7 @@ describe("a dispute and a role's acceptance", () => {
     await verdict(r.token, { accept: true, note: 'sourced now' })
     r.emits.at(-1)!({ type: 'turn_complete' })
     const a = await item('ENG-1')
-    expect(a).toMatchObject({ state: 'accepted', acceptedBy: 'role:architect', report: false })
+    expect(a).toMatchObject({ state: 'accepted', acceptedBy: 'role:architect', waits: [] })
     expect(a.heldUntil! - Date.now()).toBeGreaterThan(6 * 86_400_000)
     expect(await reasons()).toContain('accepted by role:architect: sourced now')
     await verdict(r.token, { revert: true, note: 'the p95 was a cache hit' })
@@ -247,14 +252,14 @@ describe("a dispute and a role's acceptance", () => {
       state: 'accepted',
       acceptedBy: 'role:architect',
       acceptor: 'role+report:architect',
-      report: true,
+      waits: [{ kind: 'report', by: 'human' }],
     })
     await expect(c2.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).rejects.toThrow(
       'only a delivered item',
     )
     expect(
-      (await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'seen' })).report,
-    ).toBe(false)
+      (await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'seen' })).waits,
+    ).toEqual([])
     expect(
       (await c2.call<{ log: { reason: string | null }[] }>('factory.list', {})).log.map((x) => x.reason),
     ).toContain('seen by the human')
@@ -413,12 +418,12 @@ describe("a dispute and a role's acceptance", () => {
     await deliver(0, 1)
     const r = await role()
     await verdict(r.token, { accept: true })
-    expect((await item('ENG-1')).report).toBe(true)
+    expect(waitOf(await item('ENG-1'), 'report')).toBeDefined()
     await expect(enqueueText('ENG-1', 'ENG-1: plan it again', { kind: 'plan' })).rejects.toThrow(
       'ENG-1 waits for you to see its acceptance by architect',
     )
     await c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'the plan skips the migration' })
-    expect(await item('ENG-1')).toMatchObject({ state: 'escaped', report: false })
+    expect(await item('ENG-1')).toMatchObject({ state: 'escaped', waits: [] })
     expect(await reasons()).toContain('report closed (escaped)')
     await enqueueText('ENG-1', 'ENG-1: plan it again', { kind: 'plan' })
   }, 30_000)

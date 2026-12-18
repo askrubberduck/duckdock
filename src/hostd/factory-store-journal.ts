@@ -419,6 +419,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         `)
         .all(...w[1])
     },
+    // The product's decisions on the run that listDecisions gives, the latest first.
+    decisionsOn: (r: Run) =>
+      raw
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND question IS NULL
+            AND (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}))
+          ORDER BY id DESC
+        `)
+        .all(r.project, r.key, r.run),
     decisionsOf: (project: string | undefined) => {
       const w = whereOf(project)
       return raw.query<DecisionRow, Bind>(`SELECT * FROM factory_decisions ${w[0]} ORDER BY id DESC`).all(...w[1])

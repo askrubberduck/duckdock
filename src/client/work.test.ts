@@ -99,7 +99,7 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
   // a factory builder's turn asking the human (factory_ask) waits for you as an approval does (hostd's Session.owes, store.ts waits)
   const build = {
     ...chat('h', wBuild, 'working'),
-    asking: { to: 'human', project: 'p1', key: 'ENG-10' },
+    asking: { kind: 'question', by: 'human', id: '1', since: 1, text: 'q', project: asProjectId('p1'), key: 'ENG-10' },
     owes: true,
   } as Session
   const hosts = [

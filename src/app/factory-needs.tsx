@@ -5,14 +5,15 @@ import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
 import {
   chainOf,
-  type Need,
-  needOf,
   needWhy,
+  PUSH,
   refinable,
   refine,
   failedReview,
   reviewAgainOk,
   reworkOk,
+  type Shown,
+  shownNeed,
   titleOf,
   toPrOk,
 } from '../client/lane.ts'
@@ -162,7 +163,7 @@ export const inboxOf = (
     why: needWhy(i),
     body: () => {
       const chat = chatOf(p.host, i),
-        n: Need | null = going === k ? { k: 'busy' } : needOf(i) // its one form: what it owes (lane.ts needOf)
+        n: Shown | undefined = going === k ? PUSH : shownNeed(i) // its one form: what it owes (lane.ts shownNeed)
       return (
         <>
           <div
@@ -171,7 +172,7 @@ export const inboxOf = (
           >
             {t('factory.chain', { chain: chainOf(i, p.config?.product?.goal) })}
           </div>
-          {n?.k === 'accept' && (
+          {n?.kind === 'step' && (
             <DocCard
               head={titleOf(i)}
               doc={i.result}
@@ -210,7 +211,7 @@ export const inboxOf = (
               }
             />
           )}
-          {n?.k === 'seen' && (
+          {n?.kind === 'report' && (
             <DocCard
               head={titleOf(i)}
               doc={i.result}
@@ -226,12 +227,12 @@ export const inboxOf = (
               }
             />
           )}
-          {i.dispute && n?.k === 'dispute' && (
+          {n?.kind === 'dispute' && (
             <Dispute
-              criterion={i.dispute.criterion}
-              text={i.dispute.text}
-              why={i.dispute.why}
-              evidence={i.dispute.evidence}
+              criterion={n.criterion}
+              text={n.text}
+              why={n.why}
+              evidence={n.evidence}
               live
               foot={
                 <>
@@ -268,26 +269,21 @@ export const inboxOf = (
               }
             />
           )}
-          {i.asking && n?.k === 'answer' && (
+          {n?.kind === 'question' && (
             <LineQuestion
-              key={`${k}/${i.asking.ts}`}
+              key={`${k}/${n.id}`}
               to="human"
-              question={i.asking.question}
-              options={i.asking.options}
-              unanswered={i.asking.unanswered}
-              live={!i.asking.answered}
-              sent={i.asking.answered}
+              question={n.text}
+              options={n.options}
+              unanswered={n.unanswered}
+              live
               prim={prim}
-              answer={
-                i.asking.answered
-                  ? undefined
-                  : (text) => {
-                      // the card's the call itself (refused: its text stays), the error shown aside
-                      const a = client.call(p.host, 'factory.answer', { project: p.id, key: i.key, text })
-                      void act(p.host, a)
-                      return a
-                    }
-              }
+              answer={(text) => {
+                // the card's the call itself (refused: its text stays), the error shown aside
+                const a = client.call(p.host, 'factory.answer', { project: p.id, key: i.key, text })
+                void act(p.host, a)
+                return a
+              }}
             />
           )}
           {i.verdict && (
@@ -297,25 +293,25 @@ export const inboxOf = (
               open
             />
           )}
-          {i.ask && i.session && n?.k === 'ask' && (
+          {i.session && n?.kind === 'approval' && (
             <QuestionCard
-              key={`${i.session}/${i.ask.id}`}
+              key={`${i.session}/${n.ask}`}
               q={{
                 type: 'question',
-                id: i.ask.id,
-                questions: i.ask.questions,
+                id: n.ask,
+                questions: n.questions,
                 session: i.session,
                 seq: 0,
-                ts: i.ask.ts,
+                ts: n.since,
               }}
               answer={(answers) =>
-                act(p.host, client.call(p.host, 'session.answer', { session: i.session!, id: i.ask!.id, answers }))
+                act(p.host, client.call(p.host, 'session.answer', { session: i.session!, id: n.ask, answers }))
               }
             />
           )}
           <div className="hrow flex-wrap gap-1">
-            {n?.k === 'busy' ? (
-              <span className="muted">{t('page.need.busy')}</span>
+            {n?.kind === 'push' ? (
+              <span className="muted">{t('page.need.push')}</span>
             ) : (
               // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
               i.state === 'waiting-human' && (

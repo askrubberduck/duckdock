@@ -24,6 +24,7 @@ import {
   ticketAt,
   until,
   seats,
+  worded,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -149,8 +150,8 @@ describe('a proposal through the gate', () => {
       'FP-1 is already on the line (proposed)',
     )
     for (const x of ['b', 'c']) await propose(x)
-    const gate = (key: string, verdict: string, note?: string) =>
-      c.call<FactoryItem>('factory.gate', { project: p.id, key, verdict, ...(note && { note }) })
+    const gate = async (key: string, verdict: string, note?: string) =>
+      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key, verdict, ...(note && { note }) }))
     expect(await gate('fp-1', 'go')).toMatchObject({ key: 'FP-1', state: 'queued', reason: 'by the human' })
     await expect(gate('FP-1', 'go')).rejects.toThrow('FP-1 is queued; only a proposed or deferred item is at the gate')
     await expect(gate('FP-2', 'clarify')).rejects.toThrow('clarify needs a note')
@@ -374,7 +375,7 @@ describe('a proposal through the gate', () => {
     expect(a.sends).toEqual([])
   }, 30_000)
 
-  const reachState = (item: (k: string) => Promise<FactoryItem>, key: string, state: string) =>
+  const reachState = <T extends FactoryItem>(item: (k: string) => Promise<T>, key: string, state: string) =>
     until(async () => ((x) => (x?.state === state ? x : null))(await item(key)), 10_000, `${key} ${state}`)
 })
 
@@ -438,7 +439,7 @@ describe('the intake', () => {
     )
     expect(await why('ENG-7', 'no auto rule matches')).toMatchObject({
       state: 'proposed',
-      blocked: true,
+      waits: [{ kind: 'go' }, { kind: 'blockers' }],
       blockedBy: ['ENG-70'],
     }) // open blockers only: taken in
     await until(
@@ -472,11 +473,11 @@ describe('the intake', () => {
       prompt: expect.stringContaining('Now with criteria.'),
     }) // a rule for agents, none for the tracker
     expect((await list()).log.some((l) => l.key === 'ENG-1' && l.reason === 'ready: back to the gate')).toBe(true)
-    const r = await c.call<{ items: { state: string; reason: string }[] }>('factory.enqueue', {
+    const r = await c.call<Result<'factory.enqueue'>>('factory.enqueue', {
       project: p.id,
       key: 'ENG-2',
     })
-    expect(r.items[0]).toMatchObject({
+    expect(worded(r.items[0]!)).toMatchObject({
       state: 'proposed',
       reason: expect.stringMatching(/^not ready: kind: ENG-2 has no "Kind: <name>" line/),
     })
@@ -555,7 +556,9 @@ describe('the intake', () => {
     tk.put('ENG-50', 'A child.', { category: 'started', state: 'In Progress' }) // outside the intake status: the epic's go alone puts it on
     tk.put('ENG-5', 'An epic.', { ...READY, children: ['ENG-50'] })
     await why('ENG-5', 'not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own')
-    expect(await c.call('factory.gate', { project: p.id, key: 'ENG-5', verdict: 'go' })).toMatchObject({
+    expect(
+      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-5', verdict: 'go' })),
+    ).toMatchObject({
       state: 'dropped',
       reason: 'split into its tickets: ENG-50',
     })

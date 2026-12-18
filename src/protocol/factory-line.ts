@@ -4,6 +4,7 @@ import type { FactorySettings } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 import type { FactoryAdmission } from './factory-decisions.ts'
 import type { FactoryState } from './factory-stages.ts'
+import { type Wait, waitOf } from './factory-waits.ts'
 
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
 // A deep item's planner chat's mark (its opts.role): read-only as a role's, never one of [roles]. It hands in its plan
@@ -49,11 +50,11 @@ const rankThen =
   (a: T, b: T) =>
     a.rank - b.rank || at(a) - at(b)
 // An item in its project's queue: queued and not blocked. Only such an item moves in it (factory.rank).
-export const rankable = (x: { state: FactoryState; blocked: unknown }) => x.state === 'queued' && !x.blocked
-export const queueOf = <T extends { state: FactoryState; blocked: unknown; rank: number }>(
-  items: readonly T[],
-  at: (x: T) => number,
-) => items.filter(rankable).sort(rankThen(at))
+// hostd's row says blocked, an item on the wire its wait.
+type Ranked = { state: FactoryState } & ({ blocked: unknown } | { waits: readonly Wait[] })
+export const rankable = (x: Ranked) => x.state === 'queued' && !('blocked' in x ? x.blocked : waitOf(x, 'blockers'))
+export const queueOf = <T extends Ranked & { rank: number }>(items: readonly T[], at: (x: T) => number) =>
+  items.filter(rankable).sort(rankThen(at))
 // The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's pr
 // keys, by rank, then as put on (at, as queueOf's).
 export const mergeQueueOf = <T extends { project: ProjectId; key: string; state: FactoryState; rank: number }>(
