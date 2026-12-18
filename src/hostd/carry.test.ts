@@ -1004,6 +1004,8 @@ describe('restore', () => {
           // A's hub for its folders, and one open there: the human let A, not B. Written past A's hostd, which would dial it.
           const kept = openDb(home)
           kept.setSettings('folderHub', { alias: 'hub' })
+          kept.setSettings('folderHosts', { hosts: [{ host: 'box' }] })
+          kept.setSettings('folderSync', { here: ['x'] })
           kept.setSettings('folders', {
             open: [{ group: asGroupId(crypto.randomUUID()), folder: 'src', path: '~/src' }],
           })
@@ -1065,7 +1067,7 @@ describe('restore', () => {
           expect(await done).toEqual({ skipped: ['notes/n.md'] })
           expect((await b2.call<{ restored?: string }>('host.info', {})).restored).toMatch(/^\d+$/)
           const took = openDb(home)
-          expect(took.settings('folderHub')).toEqual({})
+          for (const k of ['folderHub', 'folderHosts', 'folderSync'] as const) expect(took.settings(k)).toEqual({})
           expect(took.settings('folders')).toEqual({})
           took.close()
           const chats = await b2.call<Session[]>('session.list', {})

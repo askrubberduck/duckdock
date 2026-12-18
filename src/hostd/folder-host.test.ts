@@ -123,7 +123,9 @@ async function machine() {
   const list = async () => (await c.call<Result<'folders.allowed'>>('folders.allowed')).folders
   const errorOf = async (folder: string) => (await list()).find((f) => f.folder === folder)?.error
   // The center's stream to a folder: ask sends the agent one line and gives its answer.
-  async function pipe(folder: string) {
+  const openingOf = async (folder: string) => (await list()).find((f) => f.folder === folder)?.id ?? 'none'
+  async function pipe(folder: string, opening?: string) {
+    opening ??= await openingOf(folder)
     let got = '',
       closed = false
     const sock = await Bun.connect({
@@ -137,14 +139,16 @@ async function machine() {
       return got.trimEnd()
     }
     const r = JSON.parse(
-      await ask(JSON.stringify({ id: 1, method: 'folders.pipe', params: { machine: id, group: GROUP, folder } })),
+      await ask(
+        JSON.stringify({ id: 1, method: 'folders.pipe', params: { machine: id, group: GROUP, folder, opening } }),
+      ),
     )
     if (r.error) throw new Error(r.error.message)
     const [, pid, root] = /^(\d+) (.*)$/.exec(await ask('i '))!
     return { ask, pid: Number(pid), root, closed: () => closed }
   }
   const installed = () => until(async () => (await list()).every((f) => !f.error), 10_000, 'the install')
-  return { s, c, id, allow, list, errorOf, pipe, installed }
+  return { s, c, id, allow, list, errorOf, openingOf, pipe, installed }
 }
 
 test('a folder opens at its real path alone: never over a link to a closed place, duckdock or another open folder', async () => {
@@ -226,10 +230,16 @@ test('a folder has one agent, which ends as a newer one starts, and as its folde
     a = await m.pipe('src'),
     b = await m.pipe('src')
   await ended(a)
+  const first = await m.openingOf('src')
   await m.allow('src', join(user, 'src').replace(user, '~')) // the same: it goes on
+  expect(await m.openingOf('src')).toBe(first)
   expect(await b.ask(`w ${user}/src/f`)).toBe('ok')
   await m.allow('src', '~/moved')
   await ended(b)
+  // a center with the history of the first one is refused, and ends no agent of the new one
+  const moved = await m.pipe('src')
+  await expect(m.pipe('src', first)).rejects.toThrow('was opened anew')
+  expect(await moved.ask(`w ${user}/moved/f`)).toBe('ok')
   const c = await m.pipe('src')
   expect(c.root).toBe(join(user, 'moved'))
   await m.allow('src', null)
@@ -240,10 +250,15 @@ test('a folder has one agent, which ends as a newer one starts, and as its folde
   expect(await notes.ask(`w ${user}/notes/f`)).toBe('ok')
 
   // A client that asks twice on one connection, or goes while its call waits, leaves no agent.
-  const two = ['src', 'notes'].map((folder) =>
-    JSON.stringify({ id: 1, method: 'folders.pipe', params: { machine: m.id, group: GROUP, folder } }),
-  )
   await m.allow('src', '~/src')
+  const opening = { src: await m.openingOf('src'), notes: await m.openingOf('notes') }
+  const two = (['src', 'notes'] as const).map((folder) =>
+    JSON.stringify({
+      id: 1,
+      method: 'folders.pipe',
+      params: { machine: m.id, group: GROUP, folder, opening: opening[folder] },
+    }),
+  )
   for (const lines of [two, [two[1], two[1]], [two[1], 'x']]) {
     const before = await m.pipe('notes') // each call waits for its end
     let closed = false
@@ -265,7 +280,11 @@ test('a folder has one agent, which ends as a newer one starts, and as its folde
   rmSync(join(user, 'link'))
   symlinkSync('y', join(user, 'link'))
   await expect(m.allow('late', '~/x')).rejects.toThrow('meets the folder src')
+  expect(await m.errorOf('src')).toBe('~/link leads to another place now: allow it again')
+  const before = await m.openingOf('src')
+  await expect(m.pipe('src')).rejects.toThrow('leads to another place now')
   await m.allow('src', '~/link') // its place now
+  expect(await m.openingOf('src')).not.toBe(before)
   expect(alive(d.pid)).toBe(false)
   await m.allow('late', '~/x')
   // Each newer agent waits for the one before it, also as several come at one time.
@@ -293,7 +312,7 @@ test('an install that fails says why, waits before it tries again, and leaves no
     const m = await machine()
     await m.allow('src', '~/src')
     expect(await m.errorOf('src')).toBe('installing mutagen on this machine')
-    await expect(m.pipe('src')).rejects.toThrow('installing mutagen')
+    await expect(m.pipe('src')).rejects.toThrow('install')
     await until(async () => (await m.errorOf('src'))?.includes("sha256 is not the release's"), 10_000, 'the failure')
     for (let i = 0; i < 20; i++) await m.list()
     expect(asks).toBe(1)

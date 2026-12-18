@@ -26,8 +26,12 @@ export function lineBuffer(max = Infinity) {
 
 const MAX_HEAD = 8 << 20 // what may come before that answer: the other side may be hostile
 // A hostd connection whose call, id 1, makes it a raw stream (term.attach, folders.pipe). First one chunk, maybe empty, once
-// hostd answered, then the bytes after the answer. A refusal throws; a connection that closes before it ends with no chunk.
-export async function* afterAnswer(read: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array, void, undefined> {
+// hostd answered, then the bytes after the answer. A refusal throws; a connection that closes before it ends with no chunk. answered gets the
+// call's result.
+export async function* afterAnswer(
+  read: AsyncIterable<Uint8Array>,
+  answered?: (result: unknown) => void,
+): AsyncGenerator<Uint8Array, void, undefined> {
   let head = new Uint8Array(0),
     seen = 0,
     open = false
@@ -49,6 +53,7 @@ export async function* afterAnswer(read: AsyncIterable<Uint8Array>): AsyncGenera
       if (m && m.id !== 1) continue
       if (!m) throw new HostError('disconnected', 'unreadable answer from the host')
       if (m.error) throw rpcError(m.error)
+      answered?.(m.result)
       open = true
       yield head
     }

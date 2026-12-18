@@ -8,10 +8,19 @@ import { join } from 'node:path'
 
 import { afterAnswer, lineBuffer, rpcLine } from '../lines.ts'
 import { folderAsk, type FolderOpen, folderOpen } from '../params-folders-schema.ts'
-import { ALIVE, HostError, isKind, type MachineId, type Notifications, type Params } from '../protocol.ts'
+import {
+  ALIVE,
+  HostError,
+  isKind,
+  type MachineId,
+  type Method,
+  type Notifications,
+  type Params,
+  type Result,
+} from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { limits } from './limits.ts'
-import { exitOf } from './proc.ts'
+import { exitOf, within } from './proc.ts'
 import { type End, type Program, programEnd, splice } from './splice.ts'
 
 const MAX_LINE = 1 << 16 // a hub's, and the engine's
@@ -29,11 +38,15 @@ export type FolderEnds = {
   // hostile: the names only select from what this machine's own human allowed here. Nothing else may come from the ask.
   // Its stderr is not read here.
   start(p: Omit<FolderOpen, 'n'>): Program | Promise<Program>
-  // The ssh alias, here, of a machine that this hostd calls itself. None: unknown, or one that joins.
-  host(machine: MachineId): string | undefined
+  // The center: the other side of a pair that the sync approved, or a throw. Any other pair gets no stream, whatever
+  // the engine still tries.
+  pair(id: string): PairEnd | Promise<PairEnd>
+  approved(id: string): boolean // the same of a stream that is open
 }
+// host: the ssh alias, here, of a machine that this hostd calls itself. None: one that joins.
+export type PairEnd = Params<'folders.pipe'> & { host?: string }
 
-const TOO_OLD = 'update duckdock there: its version cannot sync folders'
+export const TOO_OLD = 'update duckdock there: its version cannot sync folders'
 
 export function createFolderLink<S>(
   o: FolderEnds & {
@@ -42,6 +55,10 @@ export function createFolderLink<S>(
     isHub: () => boolean
     member: () => boolean // of a hub: that one calls this machine
     way: (host: string) => Way
+    self: () => Promise<Params<'folders.join'>> // this machine as the hub that it joins sees it
+    joined: (p: Params<'folders.join'>) => void // to this hub
+    known: (machine: MachineId) => string | undefined // the host that this hub knows by that id
+    left: () => void // a machine's connection ended
     hub: { get: () => string | undefined; set: (alias: string | undefined) => void } // the one this machine joins, kept
     raw: (s: S) => End // a connection once its answer is written: no RPC any more
     send: (s: S, n: { method: 'folders.open'; params: Notifications['folders.open'] }) => void
@@ -66,12 +83,12 @@ export function createFolderLink<S>(
   const reach = new Map<MachineId, Reach>()
 
   // A connection of its own to another hostd, raw from the answer to its one call on. stop ends it, opened or not.
-  async function dial<M extends 'folders.pipe' | 'folders.join' | 'folders.dial'>(
+  async function dial<M extends Method>(
     way: Way,
     method: M,
     params: Params<M>,
     stop?: AbortSignal,
-  ): Promise<End> {
+  ): Promise<End & { result: Result<M> }> {
     if (stop?.aborted) throw new HostError('disconnected', 'no longer wanted')
     let p
     try {
@@ -79,12 +96,13 @@ export function createFolderLink<S>(
     } catch (e) {
       throw new HostError('disconnected', (e as Error).message)
     }
+    let result: unknown
     const c = program(p, stop),
       why = lastLine(p.stderr),
-      bytes = afterAnswer(c.read)
+      bytes = afterAnswer(c.read, (r) => (result = r))
     try {
       void c.write(new TextEncoder().encode(rpcLine({ id: 1, method, params })))
-      const first = await Promise.race([bytes.next(), Bun.sleep(limits.folderDialMs).then(() => null)])
+      const first = await within<IteratorResult<Uint8Array> | null>(bytes.next(), limits.folderDialMs, () => null)
       if (!first) {
         way.forget?.()
         throw new HostError('disconnected', `no answer in ${limits.folderDialMs / 1000} s`)
@@ -97,7 +115,7 @@ export function createFolderLink<S>(
         yield first.value
         yield* bytes
       }
-      return { ...c, read: read() }
+      return { ...c, read: read(), result: result as Result<M> }
     } catch (e) {
       c.kill()
       throw isKind(e, 'unknown_method') ? new HostError('unknown_method', TOO_OLD) : e
@@ -110,7 +128,7 @@ export function createFolderLink<S>(
     string,
     { machine: MachineId; ok: (e: End) => void; no: (e: Error) => void; drop: (why: string) => void; timer: Timer }
   >()
-  const fromJoined = (s: S, { machine, group, folder }: Params<'folders.pipe'>, stop: AbortSignal) =>
+  const fromJoined = (s: S, { machine, ...p }: Params<'folders.pipe'>, stop: AbortSignal) =>
     new Promise<End>((ok, no) => {
       const n = randomBytes(16).toString('hex')
       const drop = (why: string) => {
@@ -121,14 +139,16 @@ export function createFolderLink<S>(
         timer = setTimeout(() => drop(`no answer in ${ms / 1000} s`), ms)
       stop.addEventListener('abort', () => drop('no longer wanted'))
       asked.set(n, { machine, ok, no, drop, timer })
-      o.send(s, { method: 'folders.open', params: { n, group, folder } })
+      o.send(s, { method: 'folders.open', params: { n, ...p } })
     })
-  async function stream(p: Params<'folders.pipe'>, stop: AbortSignal): Promise<End> {
+  async function stream({ host, ...p }: PairEnd, stop: AbortSignal): Promise<End> {
     if (stop.aborted) throw new HostError('disconnected', 'no longer wanted')
-    const s = joined.get(p.machine)
-    if (s) return fromJoined(s, p, stop)
-    const host = o.host(p.machine)
-    if (!host) throw new HostError('disconnected', `machine ${p.machine} is unknown or not connected`)
+    // By the pair alone: a machine that joined may claim, or have copied, the id of a host.
+    if (!host) {
+      const s = joined.get(p.machine)
+      if (!s) throw new HostError('disconnected', `machine ${p.machine} is not connected`)
+      return fromJoined(s, p, stop)
+    }
     try {
       const e = await dial(o.way(host), 'folders.pipe', p, stop)
       reach.set(p.machine, { up: true })
@@ -181,9 +201,12 @@ export function createFolderLink<S>(
         line += Buffer.from(b.value).toString()
       }
       clearTimeout(late)
-      const { token: t, ...p } = parse(folderAsk, JSON.parse(line), '')
+      const { token: t, pair: id } = parse(folderAsk, JSON.parse(line), '')
       if (!isToken(t)) throw new Error('wrong token')
-      const far = await stream(p, quit.signal)
+      const other = await o.pair(id)
+      engines.set(e, id)
+      void closed.then(() => engines.delete(e))
+      const far = await stream(other, quit.signal)
       opening = false
       x.write(rpcLine({ id: 1, result: {} }))
       pair(e, far)
@@ -192,6 +215,11 @@ export function createFolderLink<S>(
     } finally {
       clearTimeout(late)
     }
+  }
+  // The stream of a pair that is approved no more ends at once, opened or not.
+  const engines = new Map<End, string>()
+  const cut = () => {
+    for (const [e, id] of engines) if (!o.approved(id)) e.kill()
   }
   let server: Promise<Server> | undefined
   const listen = () =>
@@ -222,8 +250,22 @@ export function createFolderLink<S>(
       if (!stop.aborted) o.log(`folder stream: ${(e as Error).message}`)
     }
   }
+  let why: string | undefined, // the last try to join the hub failed
+    tell = () => {} // the hub, what is open here, if it changed
   async function attend(way: Way, stop: AbortSignal, alive: () => void) {
-    const c = await dial(way, 'folders.join', { machine: o.machine() }, stop)
+    const self = await o.self(),
+      c = await dial(way, 'folders.join', self, stop)
+    why = undefined
+    let told = JSON.stringify(self)
+    const say = (params: Params<'folders.join'>) => {
+      const now = JSON.stringify(params)
+      if (now === told || tell !== mine) return
+      told = now
+      void c.write(new TextEncoder().encode(rpcLine({ id: 3, method: 'folders.join', params })))
+    }
+    const mine = () => void o.self().then(say, () => {})
+    tell = mine
+    mine() // it may have changed meanwhile
     const silence = setTimeout(() => (way.forget?.(), c.kill()), ALIVE.deadMs)
     try {
       const buf = lineBuffer(MAX_LINE),
@@ -235,10 +277,12 @@ export function createFolderLink<S>(
           if (m.method === 'folders.open') void open(way, parse(folderOpen, m.params, ''), stop)
           if (m.method !== 'ping') continue
           alive()
+          mine() // a link, a disk or an install can change it at any time
           void c.write(new TextEncoder().encode(rpcLine({ id: 2, method: 'pong', params: m.params })))
         }
       }
     } finally {
+      if (tell === mine) tell = () => {}
       clearTimeout(silence)
       c.kill()
     }
@@ -247,6 +291,7 @@ export function createFolderLink<S>(
     standing.abort()
     const { signal } = (standing = new AbortController())
     let said = ''
+    why = undefined
     for (let wait = limits.folderRetryMs; ; wait = Math.min(wait * 2, MAX_WAIT_MS)) {
       const hub = signal.aborted || o.isHub() || o.member() ? undefined : o.hub.get()
       if (!hub) return
@@ -256,8 +301,9 @@ export function createFolderLink<S>(
           said = ''
         })
       } catch (e) {
-        const why = `folders: the hub ${hub}: ${(e as Error).message}`
-        if (!signal.aborted && why !== said) o.log((said = why))
+        if (signal.aborted) return
+        why = `the hub ${hub}: ${(e as Error).message}`
+        if (why !== said) o.log(`folders: ${(said = why)}`)
       }
       if (signal.aborted) return
       await Bun.sleep(wait)
@@ -275,17 +321,25 @@ export function createFolderLink<S>(
       'folders.pipe': async (p: Params<'folders.pipe'>, s: S) => {
         if (p.machine !== o.machine())
           throw new HostError('stale', 'this host is another machine than the one asked for')
-        const mine = program(await o.start({ group: p.group, folder: p.folder }))
+        const mine = program(await o.start({ group: p.group, folder: p.folder, opening: p.opening }))
         pair(o.raw(s), mine)
         return {}
       },
-      'folders.join': ({ machine }: Params<'folders.join'>, s: S) => {
+      'folders.join': (p: Params<'folders.join'>, s: S) => {
+        const { machine } = p
         if (!o.isHub()) throw new HostError('hub', 'this host is no hub')
         if (machine === o.machine()) throw new HostError('refused', 'a hub does not join itself')
+        const host = o.known(machine)
+        if (host)
+          throw new HostError(
+            'refused',
+            `this machine has the id of the host ${host}: it is that host, or a copy of it`,
+          )
         const old = joined.get(machine)
         joined.set(machine, s)
         reach.set(machine, { up: true })
         if (old && old !== s) o.drop(old)
+        o.joined(p)
         return {}
       },
       'folders.dial': (p: Params<'folders.dial'>, s: S) => {
@@ -316,11 +370,22 @@ export function createFolderLink<S>(
           joined.delete(machine)
           for (const a of asked.values()) if (a.machine === machine) a.drop('the machine went away')
           reach.set(machine, { up: false, error: new HostError('disconnected', 'not connected') })
+          o.left()
         }
     },
+    // One call to another hostd, on a connection of its own.
+    call: async <M extends Method>(way: Way, method: M, params: Params<M>) => {
+      const c = await dial(way, method, params)
+      c.kill()
+      return c.result
+    },
+    // Why this machine is not joined to its hub, for its human.
+    hubError: () => (o.hub.get() ? why : undefined),
+    tell: () => tell(),
+    cut,
     // undefined: never called, never joined.
     reach: (machine: MachineId) => reach.get(machine),
-    // The environment of the sync engine, with which it may run `duckdock hostd --folder <machine> <group> <folder>`.
+    // The environment of the sync engine, with which it may run `duckdock hostd --folder <pair>`.
     env: async () => {
       await listen()
       return { DUCKDOCK_LINK: path, DUCKDOCK_LINK_TOKEN: token.toString('hex') }

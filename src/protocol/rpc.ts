@@ -191,6 +191,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'folders.hub',
   'folders.allow',
   'folders.allowed',
+  'folders.hosts',
 ])
 export type Params<M extends Method> = ParamsOf[M]
 export type Result<M extends Method> = Methods[M]

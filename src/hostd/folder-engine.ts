@@ -1,0 +1,31 @@
+// The engine that keeps two folders equal, as the center of a folder sync (folder-sync.ts) uses it. It knows pairs, not
+// groups, hubs or machines. One implementation: mutagen.ts.
+export type PairId = string // lowercase hex, at most 63 characters
+
+// A folder here, by its real path, and the one that `hostd --folder <id>` leads to (folder-link.ts).
+export type Pair = { id: PairId; root: string; ignore: string[] }
+
+export type PairState = {
+  id: PairId
+  paused: boolean
+  connected: boolean
+  // ok: equal as far as it knows. halted: one side lost its folder or all of its files, so the engine stopped the pair by
+  // itself, and deleted nothing. It may never resume: one new file there, and the others count as deleted.
+  status: 'ok' | 'busy' | 'halted'
+  error?: string
+  problems: number // files that could not sync
+  conflicts: number // files that both sides changed: each side keeps its own
+}
+
+export interface FolderEngine {
+  version: string
+  used(): boolean // it has data on this disk: pairs of an earlier run may be there
+  ready(): Promise<void> // starts the engine, and its install first. A throw says what it waits for
+  list(): Promise<PairState[]> // starts nothing. A throw: nothing is known
+  // Each settles once it is done, and throws if it is not.
+  keep(pair: Pair): Promise<void> // a new pair, with no history: nothing counts as deleted
+  pause(id: PairId): Promise<void>
+  resume(id: PairId): Promise<void> // a paused pair, or one to connect again now
+  end(id: PairId): Promise<void> // with its history
+  stop(): void
+}

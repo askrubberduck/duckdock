@@ -9,7 +9,7 @@ import { ttlCache } from '../cache.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 
-const VERSION = '0.18.1'
+export const VERSION = '0.18.1'
 const PLATFORM = `${process.platform}_${process.arch === 'x64' ? 'amd64' : process.arch}`
 // The release's SHA256SUMS. Tests put a server and a sum of their own here.
 export const mutagenRelease: { url: string; sha256: Record<string, string> } = {
@@ -24,7 +24,9 @@ export const mutagenRelease: { url: string; sha256: Record<string, string> } = {
 const DOWNLOAD_MS = 15 * 60_000, // about 100 MB
   MAX_BYTES = 256 << 20
 
-export function createMutagenFiles(home: string, log: (s: string) => void) {
+export type MutagenFiles = ReturnType<typeof createMutagenFiles>
+// installed: the files are there now.
+export function createMutagenFiles(home: string, log: (s: string) => void, installed: () => void) {
   // There only whole: it moves into place as the last step. mutagen finds mutagen-agents.tar.gz beside itself.
   const dir = join(home, 'mutagen', VERSION),
     files = { agent: join(dir, 'mutagen-agent'), mutagen: join(dir, 'mutagen') },
@@ -83,7 +85,10 @@ export function createMutagenFiles(home: string, log: (s: string) => void) {
       void tries.once('', false, async () => {
         failed = undefined
         await install().then(
-          () => tries.delete(''), // a file lost later comes back at once
+          () => {
+            tries.delete('') // a file lost later comes back at once
+            installed()
+          },
           (e: Error) => {
             failed = e.message || String(e)
             if (!quit.signal.aborted) log(`mutagen did not install: ${failed}`)

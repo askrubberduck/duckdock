@@ -57,6 +57,8 @@ export function createHub(
   board: (p: Params<'board.relay'>) => void,
   // The shared settings a client sent here last, for the members (Settings.copy).
   copy: Settings['copy'],
+  // A member joined, or its group or kits changed (folder-sync.ts).
+  memberChanged: () => void,
 ) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
@@ -122,6 +124,7 @@ export function createHub(
       void relay(name)
       kits?.connected(name)
       kits?.sync(name)
+      memberChanged()
     },
   })
   const alias = () =>
@@ -237,7 +240,7 @@ export function createHub(
       })
       const up = new Set<string>()
       unKits = c.on((u) => {
-        if (u.type === 'kits' && !u.library) return kits?.sync(u.host)
+        if (u.type === 'kits' && !u.library) return (memberChanged(), kits?.sync(u.host))
         if (u.type !== 'hosts') return
         for (const h of c.hosts()) {
           if (!h.connected && up.delete(h.name)) line.left(h.name)
@@ -372,6 +375,13 @@ export function createHub(
         ?.hosts()
         .filter((h) => !leaving().includes(h.name))
         .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    // The members that folders sync with, and a call to one. up: it took the join, so it takes the hub's calls.
+    folderHosts: () =>
+      (client?.hosts() ?? [])
+        .filter((h) => !out(h.name))
+        .map((h) => ({ host: h.name, up: h.connected && line.isJoined(h.name) })),
+    call: <M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>> =>
+      client ? client.call(host, method, params) : Promise.reject(new HostError('disconnected', 'this host is no hub')),
     // The argv of a connection of its own to a member.
     bridge: (host: string) => {
       if (out(host) || !members().includes(host))

@@ -63,6 +63,9 @@ Object.assign(limits, {
   prPollMs: 200,
   termEndMs: 1000,
   folderRetryMs: 50,
+  folderPassMs: 300,
+  folderCheckMs: 100,
+  folderProbeMs: 1000,
   eofMs: 500,
 })
 

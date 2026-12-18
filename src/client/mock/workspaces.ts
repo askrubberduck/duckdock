@@ -8,7 +8,9 @@ import {
   AGENTS,
   agentOn,
   byteType,
+  centerRow,
   folderPathOk,
+  foldersOn,
   nested,
   chatKind,
   cleanName,
@@ -34,6 +36,9 @@ import {
 import type {
   AgentKind,
   AllowedFolder,
+  GroupId,
+  FolderSync,
+  Params,
   ForgeKind,
   ProgramStatus,
   Method,
@@ -91,7 +96,95 @@ const noFolders = (): never => {
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
   const openFolders = new Map<string, AllowedFolder[]>(), // by host
-    foldersOf = (host: string) => openFolders.get(host) ?? []
+    foldersOf = (host: string) => openFolders.get(host) ?? [],
+    folderHosts = new Map<string, Params<'folders.hosts'>['hosts']>(), // by center
+    opened = new Map<string, Map<string, { host: string; group: GroupId; folder: string; error?: string }>>() // by center
+  // As hostd's folder-host.ts: the same refusals for each opening, and the same place keeps its own.
+  const openFolder = (host: string, name: Pick<AllowedFolder, 'group' | 'folder'>, path: string | null) => {
+    const same = (x: AllowedFolder) => x.group === name.group && x.folder === name.folder,
+      was = foldersOf(host).find(same),
+      rest = foldersOf(host).filter((x) => !same(x))
+    if (path === null) return void openFolders.set(host, rest)
+    if (!folderPathOk(path) || rest.some((x) => nested(expand(host, x.path), expand(host, path))))
+      throw new HostError('refused', `${path} may not sync on this machine`)
+    if (was?.path !== path)
+      openFolders.set(host, [...rest, { ...name, path, id: crypto.randomUUID(), real: expand(host, path), dir: '1' }])
+  }
+  const selfOf = (host: string) => ({
+    machine: cx.call(host, 'library.state', {}).id,
+    group: mods().hostOf(host)?.group,
+  })
+  // As hostd's folder-sync.ts: each folder on the center and on each of its hosts that takes part. No Mac joins a mock
+  // hub. A hub's member is no center, nor is a library that moves or moved.
+  const partsOf = (center: string) => {
+    const lib = cx.call(center, 'library.state', {})
+    if (lib.pending || lib.wiped) return null
+    try {
+      mods().fromHub(center)
+    } catch {
+      return null
+    }
+    const g = cx.call(center, 'group.list', {}),
+      sent = folderHosts.get(center) ?? [],
+      members = mods().hubMembers(center),
+      hosts = members.length ? members : sent.map((h) => h.host)
+    return [center, ...hosts.filter((h) => h !== center && H(h))].flatMap((host) => {
+      const { machine, group } = selfOf(host),
+        off = host !== center && sent.some((h) => h.host === host && h.off)
+      return foldersOn(g, machine, group).map((x) => ({ ...x, machine, host, off, center: host === center }))
+    })
+  }
+  const partKey = (x: { host: string; group: GroupId; folder: string }) => `${x.host}/${x.group}/${x.folder}`
+  const rowsOf = (hub: string) => {
+    const errorOf = (host: string, x: Pick<FolderSync, 'group' | 'folder'>) => {
+      const error = opened.get(hub)?.get(partKey({ host, group: x.group, folder: x.folder }))?.error
+      return error && `${host === hub ? 'the center' : host}: ${error}`
+    }
+    const rows = (partsOf(hub) ?? []).map(({ group, folder, machine, host, off, center }): FolderSync => {
+      const error = errorOf(host, { group, folder }) ?? errorOf(hub, { group, folder })
+      return {
+        group,
+        folder,
+        machine,
+        ...(center ? { center: true } : { host }),
+        conflicts: 0,
+        ...(error && { error }),
+        state: error
+          ? 'error'
+          : off
+            ? 'paused'
+            : !center && !H(host).connected
+              ? 'offline'
+              : foldersOf(host).some((x) => x.group === group && x.folder === folder)
+                ? 'synced'
+                : 'syncing',
+      }
+    })
+    for (const r of rows)
+      if (r.center && r.state !== 'error')
+        Object.assign(r, centerRow(rows.filter((x) => !x.center && x.group === r.group && x.folder === r.folder)))
+    return rows
+  }
+  // The center's pass: it closes each folder that it opened and wants no more, and opens each one that is wanted.
+  const syncFolders = (center: string) => {
+    const parts = partsOf(center)
+    if (!parts) return
+    const mine = opened.get(center) ?? opened.set(center, new Map()).get(center)!,
+      want = new Set(parts.map(partKey)),
+      up = (x: { host: string }) => H(x.host)?.connected
+    for (const [k, x] of mine) if (!want.has(k) && up(x)) (openFolder(x.host, x, null), mine.delete(k))
+    for (const { host, group, folder, path, off } of parts) {
+      if (off || !up({ host })) continue
+      const x = { host, group, folder },
+        k = partKey(x)
+      try {
+        openFolder(host, x, path)
+        mine.set(k, x)
+      } catch (e) {
+        mine.set(k, { ...x, error: (e as Error).message })
+      }
+    }
+  }
   // as a port without the cap: the call refused, kind forge
   const can = (host: string, project: ProjectId, m: Method) => {
     const f = proj(host, project).forge
@@ -1045,13 +1138,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'folders.hub': noFolders,
     'folders.allow': (host, { path, ...name }) => {
       mods().fromHub(host)
-      const rest = foldersOf(host).filter((x) => x.group !== name.group || x.folder !== name.folder)
-      if (path !== null && (!folderPathOk(path) || rest.some((x) => nested(expand(host, x.path), expand(host, path)))))
-        throw new HostError('refused', `${path} may not sync on this machine`)
-      openFolders.set(host, path === null ? rest : [...rest, { ...name, path }])
+      openFolder(host, name, path)
       return {}
     },
-    'folders.allowed': (host) => ({ folders: foldersOf(host) }),
+    'folders.allowed': (host) => {
+      const { machine, group } = selfOf(host)
+      return { machine, ...(group && { group }), folders: foldersOf(host) }
+    },
+    'folders.hosts': (host, { hosts }) => (folderHosts.set(host, hosts), syncFolders(host), {}),
+    'folders.status': (host) => ({
+      engine: { version: 'mock' },
+      rows: rowsOf(host),
+    }),
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)
@@ -1331,5 +1429,5 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     writeFileSync(blob(token), buf)
     return token
   }
-  return { api, blobReader, blobHold }
+  return { api, blobReader, blobHold, syncFolders }
 }

@@ -95,6 +95,12 @@ export function pipeWrite(p: { stdin: Bun.FileSink }, b: string | Uint8Array): P
   } catch {} // gone: its stdout ends too
 }
 
+// p, or what late gives once ms have passed. No timer stays behind.
+export const within = <T>(p: Promise<T>, ms: number, late: () => T): Promise<T> => {
+  let t: Timer
+  const timeout = new Promise<void>((r) => (t = setTimeout(r, Math.max(0, ms)))).then(late)
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t))
+}
 // A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
 export const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 
