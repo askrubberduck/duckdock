@@ -16,7 +16,6 @@ import {
   mergeBlockers,
   mergeFirstWait,
   mergeStepOf,
-  retryLeft,
   seatsOf,
   shownWait,
   specOf,
@@ -31,7 +30,7 @@ import { namedRun, runCheck } from './scripts.ts'
 
 // The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, gitEnv, halted, log, transition, must, settings, store, ticketOf, verdictOf } = cx
+  const { advance, config, db, get, gitEnv, halted, leads, log, must, settings, store, ticketOf, verdictOf } = cx
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -120,10 +119,10 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       if (t)
         return rework(
           now,
+          'fail',
           because('M3test', { sha: r.sha!.slice(0, 12), how: t.how }),
           `duckdock factory: the merge test failed on your PR at ${r.sha!.slice(0, 12)} (${t.how}). Its output's end:\n\n---\n${t.tail || '(no output)'}\n---\n\nFix it on this branch, commit, leave the tree clean, then stop.`,
           head,
-          true,
         )
     }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
@@ -181,17 +180,23 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if ((await mods().fetchOf(dir, o, fetched, g)).code !== 0) return false
     return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
-  // Back to its builder with text (a conflict, a failed merge test), then the line checks and reviews it again;
-  // attempt: it counts one (retries). No builder chat or no attempt left: it stays with its PR and why, a stuck wait the
+  // Back to its builder with text (a conflict, a failed merge test: an attempt; behind: free), then the line checks and
+  // reviews it again. No builder chat or no attempt left: it stays with its PR and why, a stuck wait the
   // human sees, and the next PR goes first (head: its project's queue head).
-  async function rework(r: ItemRow, why: FactoryWhy, text: string, head?: string, attempt = false) {
+  async function rework(
+    r: ItemRow,
+    outcome: 'conflict' | 'behind' | 'fail',
+    why: FactoryWhy,
+    text: string,
+    head?: string,
+  ) {
     const s = mods().chat(r)
-    if (!s || (attempt && !retryLeft(r))) return setWait(r, why, head)
-    const moved = transition(r, 'build', why, {
+    if (!s || leads(r, outcome) === 'hold') return setWait(r, why, head)
+    const moved = advance(r, outcome, why, {
       merge_wait: null,
       merge_why: null,
       merge_step: null,
-      ...(attempt && { attempts: r.attempts + 1, stall: 0 }),
+      ...(outcome !== 'behind' && { stall: 0 }),
     })
     if (!moved) return // moved during the merge's reads: its builder is not told
     await mods().send(r, s.id, text, 'rework')
@@ -202,6 +207,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const o = settings.remote(r.project)
     return rework(
       r,
+      behind ? 'behind' : 'conflict',
       because(behind ? 'behind' : 'conflict', { base }),
       behind
         ? `duckdock factory: your PR is behind ${o}/${base}, and its forge cannot update it. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve any conflicts, run the checks, commit, leave the tree clean, then stop.`

@@ -76,6 +76,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     kindsOf,
     listOf,
     log,
+    advance,
     transition,
     must,
     hold,
@@ -219,7 +220,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           }),
         )
       }
-      transition(r, 'dropped', because('planSplit', { keys: ks.join(', ') }))
+      advance(r, 'split', because('planSplit', { keys: ks.join(', ') }))
       return ks
     })()
     mods().status(r.project, r.key) // its status comment names the subtasks (its why)

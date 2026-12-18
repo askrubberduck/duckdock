@@ -1,15 +1,14 @@
 import { because, placeOf } from '../protocol.ts'
-import { failOf } from './factory-steps.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 import { runCheck } from './scripts.ts'
 
-// The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers.
+// The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers, or
+// before the PR of an item with none.
 export function createCheck(cx: Deps, mods: () => Ctx) {
-  const { chat, db, gone, log, transition, hold, raw, send, patch, settings, apply, store } = cx
-  // A pass goes to the reviewer (its tail in the brief), a failure or the cap back to the builder, an attempt as a claim
-  // with no commits is. A restart mid-run runs it again. A flake (runCheck) passes, its files recorded.
+  const { advance, chat, db, gone, leads, log, hold, raw, send, patch, settings, apply, store } = cx
+  // A pass goes on (its tail in the reviewer's brief), a failure or the cap back to the builder. A restart mid-run runs it again. A flake (runCheck) passes, its files recorded.
   async function check(r: ItemRow, names: string[]) {
     const dir = db.workspace(r.workspace!)?.dir
     if (!dir) return hold(r, because('workspaceGone', {}))
@@ -32,10 +31,10 @@ export function createCheck(cx: Deps, mods: () => Ctx) {
     }
     const how = `${out.failed.name}: ${out.failed.how}`,
       what = because('checkFailed', { how })
-    if (failOf(r) === 'hold') return hold(r, what)
+    if (leads(r, 'fail') === 'hold') return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 })
+    advance(r, 'fail', what, { stall: 0 })
     await send(
       r,
       s.id,

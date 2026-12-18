@@ -9,6 +9,7 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
+  type LineFacts,
   type Place,
   type ItemChat,
   type LineProject,
@@ -113,6 +114,13 @@ export type LineItem = Omit<FactoryItem, 'steps' | 'waits' | 'chats' | 'pick' | 
 // Its place as a row's fields, for a lineItem's o. step: where a held one stands.
 export const stand = (p: Place, step: StepId = 'build'): Standing & { hold: 0 | 1 } =>
   p === 'hold' ? { ...standingAt(step), hold: 1 } : { ...standingAt(p), hold: 0 }
+// hostd's lineFacts of it, its project's rules from its settings.
+export const factsIn = (i: LineItem, rules: { check: boolean; merge: boolean }): LineFacts => ({
+  doc: !!i.doc,
+  plan: i.step === 'plan' || !!FACTORY_CLASSES[i.class ?? '']?.plan,
+  reviewers: i.limits.reviewers,
+  ...rules,
+})
 // It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them. check: its
 // project has one.
 export const shownItem = (
@@ -162,11 +170,7 @@ export const shownItem = (
   return {
     ...rest,
     steps: stepsOf(i, {
-      doc: !!i.doc,
-      plan: i.step === 'plan' || !!FACTORY_CLASSES[i.class ?? '']?.plan,
-      reviewers: i.limits.reviewers,
-      check,
-      merge: o.merges ?? i.merges,
+      ...factsIn(i, { check, merge: o.merges ?? i.merges }),
       verdict: i.verdict?.pass ?? null,
       checkFailed: i.why?.code === 'checkFailed',
     }),

@@ -27,6 +27,7 @@ import {
   type Dispute,
   type ItemRow,
   type ShownChat,
+  stepsIn,
 } from './factory-store.ts'
 import { waitsOf, type WaitFacts } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -205,11 +206,15 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
-    const steps = stepsOf(r, {
-      ...lineFacts(r, c),
-      verdict: shown.verdict?.pass ?? null,
-      checkFailed: shown.why?.code === 'checkFailed',
-    })
+    const steps = stepsOf(
+      r,
+      {
+        ...lineFacts(r, c),
+        verdict: shown.verdict?.pass ?? null,
+        checkFailed: shown.why?.code === 'checkFailed',
+      },
+      stepsIn(r),
+    )
     const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null

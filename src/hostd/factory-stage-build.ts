@@ -1,5 +1,6 @@
 import {
   because,
+  whyText,
   settled,
   type AgentConfig,
   type AgentKind,
@@ -15,10 +16,9 @@ import {
   titleOf,
   placeOf,
   isLive,
-  firstJudge,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { defectOf, overOf, retryLeft, isDoc, lineFacts, type FactoryConfig, FP } from './factory-policy.ts'
+import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
@@ -38,6 +38,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     gone,
     halted,
     log,
+    advance,
+    leads,
     transition,
     must,
     hold,
@@ -207,6 +209,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       mark = bindings.of(r, 'builder')?.judged ?? 0,
       bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
     if (seq <= mark && (db.lastEvent(s.id, 'user')?.seq ?? 0) > mark) return // judged, its answer sent: a second trigger
+    if (seq <= mark && halted(r.project)) return // judged: what is left of it waits for the halt to end
     const st = await sessions.workspaceStatus({ id: r.workspace! }),
       dir = db.workspace(r.workspace!)?.dir
     // The candidate's commit messages, for the lessons its builder named: read before the claim, stored with it.
@@ -249,18 +252,28 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         : isDoc(at) || !st.head?.sha
           ? null
           : because('candidate', { sha: st.head.sha })
-      const claim = () =>
-        transition(r, firstJudge(lineFacts(at, c)), why, {
+      const outcome = already ? 'already' : 'pass',
+        f = {
           sha: st.head?.sha ?? null,
           criteria: null, // its round opens there (openRound)
+          check_out: null,
           ...(at.already && !already && { already: null }),
           lessons: JSON.stringify(
             lessonIds(
               isDoc(at) ? `${db.lastEvent(now.id, 'assistant_text')?.text ?? ''}\n${resultOf(at) ?? ''}` : msgs,
             ),
           ),
-        })
-      return (judged ? claim() : judge(r, seq, claim)) ? mods().step(r) : undefined
+        }
+      // No step judges it: it goes from its build to its PR. Cut short (a restart, a halt), the turn is judged but the
+      // item still builds: the tick judges it again (owed).
+      const direct = leads(r, outcome) === 'pr'
+      const claim = () =>
+        direct
+          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why && whyText(why)), true)
+          : advance(r, outcome, why, f)
+      if (!(judged ? claim() : judge(r, seq, claim))) return
+      if (!direct) return mods().step(r)
+      return (await mods().unreviewed(r, c, false)) ? mods().pr(r) : undefined
     }
     if (act === 'none') return
     const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`

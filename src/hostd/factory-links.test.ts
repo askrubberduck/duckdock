@@ -71,7 +71,7 @@ describe('blockers and cycles', () => {
     }) // its epic, as its ticket names it
     await reach('ENG-1', 'pr')
     await why('ENG-2', 'waits for ENG-1 (pr)')
-    const sha = (await list()).log.find((x) => x.key === 'ENG-1' && x.to === 'review')!.reason! // its candidate, pushed to its branch only
+    const sha = (await list()).log.find((x) => x.key === 'ENG-1' && x.from === 'build')!.reason! // its candidate, pushed to its branch only
     prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
     await reach('ENG-1', 'window')
     const base = (await git(src, ['symbolic-ref', '--short', 'HEAD'])).trim()

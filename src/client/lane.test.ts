@@ -4,7 +4,6 @@ import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   because,
-  canMove,
   HostError,
   landed,
   mergeQueueOf,
@@ -454,8 +453,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
   expect(parked.filter((s) => s.run === 3 && s.kind === 'human').map((s) => s.mark)).toEqual(['d', 'w'])
 })
 
-test("one state machine: a document goes to its acceptor only from review; landed by the item's done", () => {
-  expect([canMove('review', 'accept'), canMove('check', 'accept')]).toEqual([true, false])
+test('landed, by the place and the done of an item; an accepted document blocks no more', () => {
   expect([landed('window', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
   expect([landed('accepted', true), landed('window', true)]).toEqual([true, false])
   const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })

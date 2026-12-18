@@ -3935,6 +3935,7 @@ export const en = {
   'factory.why.reviewerRemoved': 'its reviewer chat was removed',
   'factory.why.outage': 'provider out: {err}',
   'factory.why.chat': 'chat {status}',
+  'factory.why.stuck': 'its work stopped: no agent runs, and no answer is due',
   'factory.why.reviewerChat': 'reviewer chat {status}',
   'factory.why.plannerChat': 'planner chat {status}',
   'factory.why.stopped': 'stopped by you',

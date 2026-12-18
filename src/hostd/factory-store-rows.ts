@@ -18,6 +18,8 @@ import {
   placesWhere,
   type Standing,
   type StepId,
+  type StepRow,
+  LINE,
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
@@ -37,6 +39,9 @@ import { sqlIn } from './schema.ts'
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
+// The steps of an item's line: its own from its run's start, else the line as it is now.
+export const stepsIn = (r: Pick<ItemRow, 'line'>): readonly StepRow[] => (r.line ? JSON.parse(r.line) : LINE)
+
 // A row's place (protocol.ts placeOf) in SQL: an item's, t its alias; a run's, which no one parks. STANDING: its columns.
 export const placeSql = (t = '') => `CASE WHEN ${t}hold = 1 THEN 'hold' ELSE coalesce(${t}step, ${t}end, ${t}phase) END`
 export const RUN_PLACE = 'coalesce(step, end, phase)'
@@ -44,7 +49,7 @@ export const STANDING = 'phase, step, end, hold'
 export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
 
 // An item's columns to write but where it stands and its ver: only the machine's transition writes those (factory-machine.ts).
-export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver'>>
+export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver' | 'line'>>
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   ver: number
@@ -56,6 +61,7 @@ export type ItemRow = {
   step: StepId | null
   end: EndId | null
   hold: number
+  line: string | null // StepRow[] as JSON: its line as its run started (stepsIn)
   prompt: string
   attempts: number
   turns: number

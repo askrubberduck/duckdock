@@ -192,7 +192,6 @@ test('a tracker failure is a log note on the Factory screen; the item goes on to
     'proposed',
     'queued',
     'build',
-    'review',
     'pr',
   ])
 }, 30_000)

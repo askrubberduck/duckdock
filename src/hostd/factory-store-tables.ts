@@ -22,6 +22,7 @@ export function factoryTables(raw: Database) {
   // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
   // acceptor: the delivered document's (acceptorOf then); accepted_by: FactoryItem's acceptedBy; report: the human
   // has yet to see it.
+  // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
   // url, acceptance: its ticket's link and criteria (the description's, JSON; none: an FP-<n>'s, read from its prompt),
@@ -63,6 +64,7 @@ export function factoryTables(raw: Database) {
       step TEXT,
       end TEXT,
       hold INTEGER NOT NULL DEFAULT 0,
+      line TEXT,
       prompt TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0,
       turns INTEGER NOT NULL DEFAULT 0,

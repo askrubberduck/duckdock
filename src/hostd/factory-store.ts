@@ -45,6 +45,7 @@ export {
   type RunRow,
   type TicketRow,
   type WatchEvalRow,
+  stepsIn,
 } from './factory-store-rows.ts'
 
 export type { ChatPatch, ShownChat } from './factory-store-chats.ts'

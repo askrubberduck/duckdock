@@ -1,6 +1,7 @@
 import {
   AGENTS,
   because,
+  HostError,
   otherAgent,
   pickOrWait,
   whyText,
@@ -32,7 +33,7 @@ import {
   criteriaOf,
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
-import { claimOf, failOf, reviewOf } from './factory-steps.ts'
+import { claimOf, reviewOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -46,10 +47,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     config,
     db,
     gone,
+    advance,
+    leads,
     halted,
     kindsOf,
     log,
-    transition,
     must,
     hold,
     raw,
@@ -64,24 +66,44 @@ export function createReview(cx: Deps, mods: () => Ctx) {
   const { briefOf, reworkText } = createPrompt(cx, mods)
   // The item's reviewer chat of its seat, only while it is the one the line started.
   const reviewerOf = (r: ItemRow) => bindings.chatOf(r, 'reviewer')
-  // A claimed item's round opened, at its first judging step. read: its worktree, the protected paths, the risk; decide:
-  // claimOf; apply: the human's hold, its PR, or the round's facts.
-  async function openRound(r: ItemRow, c: FactoryConfig) {
-    const direct = !seatsOf(r, c, isDoc(r))
+  // What a claim is judged on before any step: its worktree and the protected paths that it changes. null: the item
+  // moved meanwhile, its line is halted or it is over a limit (apply).
+  async function claimed(r: ItemRow, c: FactoryConfig) {
     const st = await sessions.workspaceStatus({ id: r.workspace! })
-    if (!apply(r)) return
+    if (!apply(r)) return null
     // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
     // human here, a reviewed item after its pass (settle)
     const hit = isDoc(r)
       ? null
       : await mods().touched(r, st.baseSha ?? st.baseBranch, r.sha, c.protected ?? FACTORY_PROTECTED)
-    if (!apply(r)) return
+    if (!apply(r)) return null
     if (hit) mods().raiseClass(r)
-    // done already, unreviewed: the human's (no PR of no commits). Only a clean tree is reviewed: HEAD then names its
-    // content, which a count of dirty paths never would. A document is its own content: its tree may be anything.
-    const o = claimOf({ direct, hit, already: alreadyOf(r), dirty: st.dirty ?? 0, doc: isDoc(r) })
-    if (o.to === 'hold') return hold(r, o.why)
-    if (o.to === 'pr') return mods().pr(r)
+    return { st, hit }
+  }
+  // Whether the claim of an item with no reviewer goes on to its check (check: it runs now) and its PR; not: the
+  // human's, or the item moved meanwhile. refuse: a human's act on a parked item asks, told why it does not.
+  async function unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse = false) {
+    const x = await claimed(r, c)
+    if (!x) return false
+    const why = claimOf({
+      direct: true,
+      hit: x.hit,
+      already: alreadyOf(r),
+      dirty: check ? (x.st.dirty ?? 0) : 0,
+      doc: isDoc(r),
+    })
+    if (why && refuse) throw new HostError('refused', whyText(why))
+    if (why) hold(r, why)
+    return !why
+  }
+  // A claimed item's round opened, at its first judging step. read: claimed, the risk; decide: claimOf; apply: the human's
+  // hold, or the round's facts.
+  async function openRound(r: ItemRow, c: FactoryConfig) {
+    const x = await claimed(r, c)
+    if (!x) return
+    const { st, hit } = x
+    const why = claimOf({ direct: false, hit, already: null, dirty: st.dirty ?? 0, doc: isDoc(r) })
+    if (why) return hold(r, why)
     const risk = await mods().riskOf(r, c, st, r.sha, hit)
     if (!apply(r)) return
     const fresh = !!r.seat
@@ -229,10 +251,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
     if (d) return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
     lesson()
-    if (failOf(r) === 'hold') return hold(r, what)
+    if (leads(r, 'fail') === 'hold') return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 })
+    advance(r, 'fail', what, { stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
   // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
@@ -309,7 +331,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
     raw.transaction(() => {
       if (
-        !transition(r, 'build', what, {
+        !advance(r, 'diverge', what, {
           attempts: 0,
           stall: 0,
           builder_agent: next.agent,
@@ -366,6 +388,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     },
     byReviewer,
     openRound,
+    unreviewed,
     reviewStep,
     reviewerOf,
     roundOf,

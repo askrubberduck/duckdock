@@ -3,6 +3,10 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import {
   because,
   canMove,
+  isStep,
+  nextOf,
+  reaches,
+  type StepId,
   whyText,
   type Place,
   type FactoryWhy,
@@ -11,8 +15,8 @@ import {
   isEnd,
   standingAt,
 } from '../protocol.ts'
-import { overOf } from './factory-policy.ts'
-import { askingOf, said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { lineFacts, overOf, retryLeft } from './factory-policy.ts'
+import { askingOf, said, stepsIn, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
@@ -31,16 +35,20 @@ type Listeners = {
 }
 
 // The item's state machine: the only writer of its state and its ver (moveItem, which only createMachine gets).
-// transition takes an edge of the table (canMove) and adds one to ver; patch writes any other column; hold gives the
-// item to the human; apply is the compare-and-set before an act that follows an await. A decision made on a row of
-// another ver is dropped, by apply and by transition: the next step decides again on the row as stored (the human's
-// engine v2 design, 2026-12-17, I3); judge commits a chat's judged mark with its act (I4). The acts on a write (the lessons index of an end, the chat rows, the
-// board wakes, the ticket's status) are listeners, not calls of the machine.
+// transition takes a fixed move (canMove) or one that an outcome of the item's step makes (nextOf), and adds one to ver.
+// leads is where an outcome goes, on the facts as they are now; advance goes there and counts the attempt it spends.
+// patch writes any other column; hold gives the item to the human; apply is the compare-and-set before an act that
+// follows an await. A decision made on a row of another ver is dropped, by apply and by transition: the next step
+// decides again on the row as stored (the human's engine v2 design, 2026-12-17, I3); judge commits a chat's judged mark
+// with its act (I4). The acts on a write (the lessons index of an end, the chat rows, the board wakes, the ticket's
+// status) are listeners, not calls of the machine.
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
   log(r: Run, from: Place | null, to: Place, reason: string | null, w?: By): void
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
   transition<F extends ItemPatch>(r: ItemRow, to: Place, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
+  leads(r: ItemRow, outcome: string, step?: StepId): Place
+  advance<F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   hold(r: ItemRow, why: FactoryWhy): undefined
   apply(r: ItemRow): boolean
   judge(r: ItemRow, seq: number, act: () => boolean): boolean
@@ -72,10 +80,13 @@ export function createMachine(
     for (const l of ls.patch) l(r, f)
   }
   const patch = <F extends ItemPatch>(r: ItemRow, f: Named<F>) => write(r, f, (f) => store.setItem(r, f))
+  const factsOf = (r: ItemRow) => ({ ...lineFacts(r, mods().config(r.project)), retryLeft: retryLeft(r) })
+  const goalOf = (r: ItemRow, outcome: string, step = r.step!) => nextOf(stepsIn(r), step, outcome, factsOf(r))
   const transition = <F extends ItemPatch>(r: ItemRow, to: Place, why: FactoryWhy | null, f?: Named<F>, w?: By) => {
     const now = must(r.project, r.key)
     if (now.ver !== r.ver) return false // moved since r was read (the human's stop while a PR was made, say): dropped
-    if (!canMove(placeOf(r), to)) throw new Error(`factory item ${r.key} cannot go from ${placeOf(r)} to ${to}`)
+    if (!reaches(stepsIn(r), placeOf(r), to, factsOf(r)))
+      throw new Error(`factory item ${r.key} cannot go from ${placeOf(r)} to ${to}`)
     // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
     if (now.ask) log(r, placeOf(r), placeOf(r), `question dropped (${to})`)
     if (now.asking) log(r, placeOf(r), placeOf(r), `ask closed (${to})`) // its answer, if one comes, moves nothing
@@ -89,6 +100,7 @@ export function createMachine(
         ...f,
         ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
         ver: now.ver + 1,
+        ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn(now)) }),
         ...said(why),
         ...(now.ask && { ask: null }),
         ...(now.asking && { asking: null, answer: null }),
@@ -104,6 +116,11 @@ export function createMachine(
     )
     for (const l of ls.move) l(r, now, to, reason)
     return true
+  }
+  const leads = (r: ItemRow, outcome: string, step?: StepId) => goalOf(r, outcome, step).to
+  const advance = <F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By) => {
+    const { to, spends } = goalOf(r, outcome)
+    return transition(r, to, why, { ...f, ...(spends && { attempts: r.attempts + 1 }) }, w)
   }
   // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
   const brokenOr = (project: ProjectId, why: FactoryWhy) => {
@@ -139,5 +156,5 @@ export function createMachine(
       store.putChat(r, 'builder', 0, { judged: seq })
       return true
     })()
-  return { on, log, patch, transition, hold, apply, judge }
+  return { on, log, patch, transition, leads, advance, hold, apply, judge }
 }

@@ -210,9 +210,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             n = (s: string) => ended.filter((x) => x.end!.to_state === s)
           const kept = n('kept'),
             escaped = n('escaped')
-          // Its commits taken to be judged: each entry to the judging steps from outside them, one a round.
-          const inspections = (x: (typeof all)[number]) =>
-            x.real.filter((l) => isJudging(l.to_state) && !(l.from_state && isJudging(l.from_state)))
+          // Its commits taken to its review, one a round; a run that no one reviews has none.
+          const inspections = (x: (typeof all)[number]) => x.real.filter((l) => l.to_state === 'review')
           const clean = (x: (typeof all)[number]) =>
             !x.ls.some((l) => l.reason?.startsWith('retry:')) // a defect sent back: a note
             && !x.real.some(
