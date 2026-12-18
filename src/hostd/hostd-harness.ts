@@ -536,7 +536,11 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
       }
     },
     async stop() {
-      send('host.shutdown', { force: true })
+      try {
+        send('host.shutdown', { force: true })
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EPIPE') throw e // the bridge ended with its hostd: none to shut down
+      }
       void p.stdin.end()
       await p.exited
       await Bun.sleep(300) // without it a hostd still stopping leaves files in dir after the rm
