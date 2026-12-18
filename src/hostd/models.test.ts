@@ -458,6 +458,35 @@ test("agent.usage: a live update with no percentage right after start keeps the 
   h.close()
 })
 
+test('agent.usage: live updates with no percentage that come during a read take what it read', async () => {
+  const read = Promise.withResolvers<void>()
+  const h = await hostd(fakeModels, undefined, fake, async (o) => (await read.promise, fakeUsage(o)))
+  const s = await chat(h)
+  await turn(h, s, '!usage?') // starts the read
+  await turn(h, s, '!usage?')
+  read.resolve()
+  const note = await until(() => h.notes.find((n) => n.method === 'usage' && n.params.usage.windows.length === 2))
+  expect(note.params.usage).toMatchObject({
+    live: true,
+    windows: [
+      { label: 'week', usedPercent: 20 },
+      { label: '5h', usedPercent: 10, status: 'ok' },
+    ],
+  })
+  h.close()
+})
+
+test('agent.usage: a failed read keeps the windows of a live update', async () => {
+  const h = await hostd(fakeModels, undefined, fake, () => Promise.reject(new Error('denied')))
+  await turn(h, await chat(h), '!usage')
+  const note = await until(() => h.notes.find((n) => n.method === 'usage' && n.params.usage.error))
+  expect(note.params.usage).toMatchObject({ windows: [{ label: '5h', usedPercent: 90 }], error: 'denied' })
+  expect(
+    (await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })).windows, // failed again
+  ).toMatchObject([{ usedPercent: 90 }])
+  h.close()
+})
+
 test('fast mode: session.create and session.configure carry it to the adapter; refused where the listing has none', async () => {
   const h = await hostd()
   const s = await chat(h, { fast: true })
