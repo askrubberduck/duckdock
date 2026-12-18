@@ -179,11 +179,19 @@ export function createAgentCatalog(o: {
   // An API key's spend, read fresh each time: never in usageCache.
   const withSpent = (agent: AgentKind, u: AgentUsage): AgentUsage =>
     u.account?.kind === 'apiKey' && u.account.id ? { ...u, spent: spentOf(db.raw, agent, u.account.id, Date.now()) } : u
+  // Windows with what others say of them by label: a percentage that they lack, and the windows that they lack.
+  const filled = (windows: UsageWindow[], from: UsageWindow[]) => [
+    ...from.filter((w) => !windows.some((x) => x.label === w.label)),
+    ...windows.map((x) => ({
+      ...x,
+      usedPercent: x.usedPercent ?? from.find((w) => w.label === x.label)?.usedPercent ?? null,
+    })),
+  ]
   const probe = (agent: AgentKind) =>
     usageRuns.run(agent, () => {
       const { env, binary, secrets } = settings.listEnv(agent)
       const who = hostAccount(agent).catch(() => null)
-      const started = Date.now()
+      const before = usageCache.peek(agent)
       return timed(agent, (signal) => usager(agent)({ binary, env, cwd: home, signal }))
         .then(
           (u) => redact(u, secrets),
@@ -191,10 +199,17 @@ export function createAgentCatalog(o: {
         )
         .then(async (u: Omit<AgentUsage, 'fetchedAt'>) => withAccount(u, await who))
         .then((u) => {
-          // A live update that came while it read is newer than the read: it stays.
-          const now = usageCache.peek(agent)
-          if (now?.live && now.fetchedAt >= started) return now
-          const r = shown({ ...u, fetchedAt: Date.now() })
+          // A live update that came while it read is newer than the read: it stays, and the read fills what it lacks.
+          // Not told by the time: the update that asked for this read (liveUsage) may be of the same millisecond.
+          const now = usageCache.peek(agent),
+            live = now?.live && now !== before && now
+          const { error, ...read } = u
+          const r = shown(
+            live
+              ? { ...read, ...live, windows: filled(live.windows, u.windows) }
+              : // A failed read says nothing new of the windows that a live update told.
+                { ...u, ...(error && before?.live && { windows: before.windows, live: true }), fetchedAt: Date.now() },
+          )
           usageCache.set(agent, r)
           return r
         })
@@ -277,15 +292,10 @@ export function createAgentCatalog(o: {
     const cached = usageCache.peek(agent),
       old = cached ?? { windows: [], fetchedAt: 0 }
     if (!cached && !usageRuns.has(agent)) behind(agent)
-    const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null
-    const windows = [
-      ...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)),
-      ...e.windows.map((x) => ({ ...x, usedPercent: known(x) })),
-    ]
     const { error: _, ...rest } = old
     const usage = shown({
       ...rest,
-      windows,
+      windows: filled(e.windows, old.windows),
       ...(e.credits && { credits: e.credits }), // blank ones replace the old too, then go
       fetchedAt: Date.now(),
       live: true,
