@@ -28,15 +28,9 @@ export type FolderEnds = {
   // This machine's own program for a folder, or a throw that says why it opens none. A center asks, and may be
   // hostile: the names only select from what this machine's own human allowed here. Nothing else may come from the ask.
   // Its stderr is not read here.
-  start(p: Omit<FolderOpen, 'n'>): Program
+  start(p: Omit<FolderOpen, 'n'>): Program | Promise<Program>
   // The ssh alias, here, of a machine that this hostd calls itself. None: unknown, or one that joins.
   host(machine: MachineId): string | undefined
-}
-export const NO_FOLDERS: FolderEnds = {
-  start: () => {
-    throw new HostError('refused', 'this host syncs no folders')
-  },
-  host: () => undefined,
 }
 
 const TOO_OLD = 'update duckdock there: its version cannot sync folders'
@@ -215,7 +209,7 @@ export function createFolderLink<S>(
     if (stop.aborted) return
     let mine: End | undefined, error: string | undefined
     try {
-      mine = program(o.start(p), stop)
+      mine = program(await o.start(p), stop)
     } catch (e) {
       error = (e as Error).message.trim().slice(0, 2000) || 'refused'
     }
@@ -225,7 +219,7 @@ export function createFolderLink<S>(
       else hub.kill()
     } catch (e) {
       mine?.kill()
-      o.log(`folder stream: ${(e as Error).message}`)
+      if (!stop.aborted) o.log(`folder stream: ${(e as Error).message}`)
     }
   }
   async function attend(way: Way, stop: AbortSignal, alive: () => void) {
@@ -278,10 +272,10 @@ export function createFolderLink<S>(
 
   return {
     handlers: {
-      'folders.pipe': (p: Params<'folders.pipe'>, s: S) => {
+      'folders.pipe': async (p: Params<'folders.pipe'>, s: S) => {
         if (p.machine !== o.machine())
           throw new HostError('stale', 'this host is another machine than the one asked for')
-        const mine = program(o.start({ group: p.group, folder: p.folder }))
+        const mine = program(await o.start({ group: p.group, folder: p.folder }))
         pair(o.raw(s), mine)
         return {}
       },

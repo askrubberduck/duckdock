@@ -189,7 +189,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // As hostd's server.ts fromHub: the mock's client is no hub.
   const fromHub = (host: string) => {
     if (hostSettings.get(host)?.hub?.name && !mods().hubMembers(host).length)
-      throw new HostError('hub', "this host's kits, secrets and shared settings come from its hub; refused")
+      throw new HostError('hub', "this host's kits, secrets, folders and shared settings come from its hub; refused")
   }
   const setLabs = (host: string, board: boolean) => (labs.set(host, board), mods().refeed(host))
   const setDock = (host: string, d: DockSettings) => {

@@ -21,7 +21,7 @@ import { fakeForks } from '../adapters/fake.ts'
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
 import { type Call, copyChat, moveLimits, moveWorkspace } from '../client/move.ts'
-import { asWorkspaceId } from '../ids.ts'
+import { asGroupId, asWorkspaceId } from '../ids.ts'
 import {
   ARCHIVE_BLOCK,
   type ArchiveFile,
@@ -1001,9 +1001,12 @@ describe('restore', () => {
           )
           mkdirSync(join(user, '.claude/projects/-x'), { recursive: true })
           writeFileSync(join(user, '.claude/projects/-x/t.jsonl'), '{"a":1}\n')
-          // A's hub for its folders: the human let A join it, not B. Written past A's hostd, which would dial it.
+          // A's hub for its folders, and one open there: the human let A, not B. Written past A's hostd, which would dial it.
           const kept = openDb(home)
           kept.setSettings('folderHub', { alias: 'hub' })
+          kept.setSettings('folders', {
+            open: [{ group: asGroupId(crypto.randomUUID()), folder: 'src', path: '~/src' }],
+          })
           kept.close()
           // codex in a home of A's own: only A's state.db names it, and B's fresh one does not.
           await a.call('settings.setHost', { patch: { env: { CODEX_HOME: join(user, 'codex-alt') } } })
@@ -1063,6 +1066,7 @@ describe('restore', () => {
           expect((await b2.call<{ restored?: string }>('host.info', {})).restored).toMatch(/^\d+$/)
           const took = openDb(home)
           expect(took.settings('folderHub')).toEqual({})
+          expect(took.settings('folders')).toEqual({})
           took.close()
           const chats = await b2.call<Session[]>('session.list', {})
           expect(chats.map((s) => [s.id, s.status])).toEqual([[chat.id, 'idle']])
