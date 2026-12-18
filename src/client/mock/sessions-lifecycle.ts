@@ -45,6 +45,19 @@ export function createLifecycle(
   const { modelNow } = t
   const { send } = s
   const { push } = later
+  // As hostd's notInTui: the chat or a subchat of it, open in its agent's own TUI.
+  const notInTui = (host: string, s: Session, to: 'archive' | 'remove') => {
+    const open = (x: Session): boolean =>
+      cx.natives.some((y) => y.host === host && y.session === x.id) || subchatsOf(host, x.id).some(open)
+    if (open(s))
+      throw new HostError('busy', `chat ${s.title} is open in the agent's terminal; pass force to ${to} anyway`)
+  }
+  // As hostd's: the chat's TUI and its subchats' end, those archived before it too; they are idle then.
+  const endTui = (host: string, s: Session) => {
+    cx.endNatives(host, [s.id])
+    if (s.status === 'released') push(host, s.id, { type: 'status', status: 'idle' })
+    for (const c of subchatsOf(host, s.id)) endTui(host, c)
+  }
   const gone: Session[] = [] // removed chats: workspace.history offers them back
   const api = {
     'session.create': (host, p) => {
@@ -321,21 +334,22 @@ export function createLifecycle(
     },
     'session.release': (host, p) => {
       const { s } = find(host, p.session)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
       push(host, p.session, { type: 'status', status: 'released' })
       return { agentSessionId: s.agentSessionId, dir: s.workspace.dir }
     },
     'session.reclaim': (host, p) => {
-      find(host, p.session)
-      // as hostd: its own TUI ends
-      const mine = (y: (typeof cx.natives)[number]) => y.host === host && y.session === p.session
-      for (const y of cx.natives.filter(mine)) y.end?.()
-      cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !mine(y)))
+      const { s } = find(host, p.session)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+      cx.endNatives(host, [p.session]) // as hostd: its own TUI ends
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
     },
     'session.archive': (host, p) => {
       const { s } = find(host, p.session)
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
+      if (!p.force) notInTui(host, s, 'archive')
       if (mods().onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
       mods().halt(s.id)
       clearQueue(host, s) // before the idle below: it drains nothing
@@ -346,7 +360,9 @@ export function createLifecycle(
       s.archivedAt = Date.now()
       boardChat(host, s, 'gone')
       emit(row(host, s))
-      for (const c of subchatsOf(host, s.id)) if (!c.archivedAt) cx.call(host, 'session.archive', { session: c.id })
+      for (const c of subchatsOf(host, s.id))
+        if (!c.archivedAt) cx.call(host, 'session.archive', { session: c.id, force: true })
+      endTui(host, s)
       return s
     },
     'session.restore': (host, p) => {
@@ -361,8 +377,10 @@ export function createLifecycle(
       return s
     },
     'session.remove': (host, p) => {
-      for (const c of subchatsOf(host, p.session)) cx.call(host, 'session.remove', { session: c.id }) // as hostd
       const { h, s } = find(host, p.session)
+      if (!p.force) notInTui(host, s, 'remove')
+      for (const c of subchatsOf(host, p.session)) cx.call(host, 'session.remove', { session: c.id, force: true }) // as hostd
+      cx.endNatives(host, [s.id])
       gone.push(s) // workspace.history lists it again
       if (!s.archivedAt) boardChat(host, s, 'gone')
       h.sessions = h.sessions.filter((s) => s.id !== p.session)

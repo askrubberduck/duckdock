@@ -38,6 +38,7 @@ export type Deps = {
   hosts: HostState[]
   terms: (WorkspaceTerm & { host: string })[] // the terminals that run
   natives: { host: string; session: SessionId; end?: () => void }[] // the chats' ones; end: its open terminal's
+  endNatives(host: string, chats: readonly SessionId[]): void // as hostd's kill: their open terminals end
   H(host: string): HostState
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
@@ -119,6 +120,12 @@ export function createMockClient(
     hosts,
     terms: [],
     natives: [],
+    endNatives: (host, chats) => {
+      const mine = (y: Deps['natives'][number]) => y.host === host && chats.includes(y.session)
+      const ends = cx.natives.filter(mine)
+      cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !mine(y)))
+      for (const y of ends) y.end?.()
+    },
     H,
     ws: (host, id) => {
       const w = H(host).workspaces.find((x) => x.id === id)

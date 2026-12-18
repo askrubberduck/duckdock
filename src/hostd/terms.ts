@@ -29,7 +29,8 @@ import {
   tmuxPipe,
 } from '../tmux.ts'
 import { self } from './bridge.ts'
-import { runFile } from './proc.ts'
+import { limits } from './limits.ts'
+import { killGroup, runFile } from './proc.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
 // Any other failure of tmux is one: a list read as empty would close every client's tabs.
@@ -92,6 +93,10 @@ async function running() {
   })
 }
 
+// Whether a program runs in each terminal: one of its own, or one its shell has in front.
+const busyIn = (rows: { pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
+  rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
+
 async function workspaceTerms(
   all: Awaited<ReturnType<typeof running>>,
   workspaces: ReadonlySet<WorkspaceId>,
@@ -105,7 +110,7 @@ async function workspaceTerms(
   for (const x of rows)
     if (!x.piped) void run(tmuxPipe(x.session, [...self(), 'hostd', '--osc', x.session].map(quote).join(' ')))
   const front = await inFront(rows.map((x) => x.pid))
-  const busy = rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
+  const busy = busyIn(rows, front)
   const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
   const args = await argsOf(leaders.filter((x) => Number(x) > 0))
   return rows
@@ -146,6 +151,67 @@ export async function termKill(p: Params<'term.kill'>) {
 export async function killNative(id: SessionId) {
   const r = await run(tmuxKill(nativeName(id)))
   if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
+}
+
+// What an archive or a remove would end: the chats' own TUIs and the workspace's terminals. It never throws: a host
+// whose tmux fails must still archive and remove.
+// why: what of it runs (a shell at its prompt does not), or null. A list that failed is one: only force goes on.
+// end: ends what runs by then, and waits till the programs are gone: one that still runs writes its files into a dir
+// removed after. One that outlives limits.termEndMs is killed; a job that its shell put in the background is not waited
+// for. Its result: why a terminal may still run, or null.
+export async function openTerms(chats: ReadonlySet<SessionId>, workspace?: WorkspaceId) {
+  const list = async () => {
+    const all = await running()
+    return {
+      natives: all.filter((x) => chats.has(nativeOf(x.session)!)),
+      shells: workspace === undefined ? [] : all.filter((x) => termOf(x.session)?.workspace === workspace),
+    }
+  }
+  const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  const read = async () => {
+    const { natives, shells } = await list()
+    const busy = busyIn(shells, await inFront(shells.map((x) => x.pid))).filter(Boolean).length
+    const why = [
+      natives.length && `${natives.length} chat(s) open in the agent's terminal`,
+      busy && `${busy} terminal(s) running a program`,
+    ].filter(Boolean)
+    return why.length ? why.join(', ') : null
+  }
+  return {
+    why: await read().catch((e: unknown) => `terminals not read (${said(e)})`),
+    async end(): Promise<string | null> {
+      try {
+        const { natives, shells } = await list()
+        const mine = [...natives, ...shells]
+        if (!mine.length) return null
+        const front = await inFront(mine.map((x) => x.pid))
+        // the terminal's own group and the one its shell has in front: the shell may go first
+        const groups = new Set(mine.flatMap((x) => [x.pid, front.get(x.pid)?.leader]).map(Number))
+        let failure: string | null = null
+        for (const x of mine) {
+          const r = await run(tmuxKill(x.session))
+          if (r.code === 0 || noTerms(r.code, r.stderr)) continue
+          failure = failed(r).message
+          // it was not told to end: not waited for, nor killed
+          for (const g of [x.pid, front.get(x.pid)?.leader]) groups.delete(Number(g))
+        }
+        const left = () => [...groups].filter((g) => g > 1 && alive(g))
+        for (const until = Date.now() + limits.termEndMs; Date.now() < until && left().length;) await Bun.sleep(50)
+        for (const g of left()) killGroup(g, 'SIGKILL')
+        return failure
+      } catch (e) {
+        return said(e)
+      }
+    },
+  }
+}
+// Whether a process of the group runs.
+const alive = (group: number) => {
+  try {
+    return process.kill(-group, 0)
+  } catch {
+    return false
+  }
 }
 
 // The first terminal's start makes tmux's server, with its environment for all later ones: the login's, not hostd's own.

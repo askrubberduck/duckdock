@@ -5,6 +5,7 @@ import { readBack, takenBack, uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
 import { archiveFinished, type ChildRow } from '../../client/child-list.ts'
 import { runningSubs } from '../../client/children.ts'
+import { unlessBusy } from '../../client/force.ts'
 import { type Handoff, handoffOf, handoffWs, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import type { Placed } from '../../client/new-ws.ts'
@@ -232,9 +233,16 @@ export function chatActs(deps: ChatDeps) {
     deps.setOverlay({
       k: 'confirm',
       text: t('confirm.removeChat', { id: s.id, title: s.title }),
-      act: () => deps.call(host.name, 'session.remove', { session: s.id }),
+      act: () =>
+        unlessInTerm(
+          (force) => deps.call(host.name, 'session.remove', { session: s.id, ...(force && { force }) }),
+          t('confirm.removeChatTerm', { title: s.title }),
+          t('confirm.removeWsForce'),
+        ),
     })
   }
+  const unlessInTerm = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
+    unlessBusy(go, (act) => deps.setOverlay({ k: 'confirm', text, label, act }))
   // At once, its agent stopped; Undo in its toast restores it. With subchats at work it asks first: they stop too.
   const archiveChat = (h: HostState, s: Session) => {
     const n = runningSubs(h, s.id).length
@@ -248,9 +256,14 @@ export function chatActs(deps: ChatDeps) {
   }
   const archiveNow = (h: HostState, s: Session) =>
     run(
-      deps
-        .call(h.name, 'session.archive', { session: s.id })
-        .then(() => undoable(t('toast.archived', { name: s.title }), () => restoreChat(h, s))),
+      unlessInTerm(
+        (force) =>
+          deps
+            .call(h.name, 'session.archive', { session: s.id, ...(force && { force }) })
+            .then(() => undoable(t('toast.archived', { name: s.title }), () => restoreChat(h, s))),
+        t('confirm.archiveChatTerm', { title: s.title }),
+        t('confirm.archiveForce'),
+      ),
     )
   // Archive finished (the children list, client archiveFinished): one toast's Undo restores the chats and shows the
   // subagents again; a failed archive's error shows, the ones before it archived.

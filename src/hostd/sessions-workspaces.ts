@@ -42,6 +42,7 @@ import {
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
+import { openTerms } from './terms.ts'
 import { repoDir } from './views.ts'
 
 // Workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
@@ -482,14 +483,23 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const chatsIn = (ws: WorkspaceId) => db.inWorkspace(ws)
   // Why the workspace's tree can't change under it now, or null.
   // Background tasks and shell runs count too: they write to the tree after the turn.
-  function busyWhy(ws: WorkspaceId) {
+  // terms: what runs in its terminals (termsIn), for an archive, a remove or a move, which end them.
+  function busyWhy(ws: WorkspaceId, terms: string | null = null) {
     const ids = chatsIn(ws)
     const chats = ids.filter((s) => midTurn(s.status)).length
     const tasks = ids.reduce((n, s) => n + mods().bgOf(s.id), 0)
     const shells = ids.reduce((n, s) => n + mods().shellsOf(s.id), 0)
     const runs = scripts.runningIn(ws)
-    if (!chats && !tasks && !shells && !runs) return null
-    return `workspace busy: ${[chats && `${chats} chat(s) working`, tasks && `${tasks} background task(s) running`, shells && `${shells} shell run(s) going`, runs && `${runs} script(s) running`].filter(Boolean).join(', ')}`
+    if (!chats && !tasks && !shells && !runs && !terms) return null
+    return `workspace busy: ${[chats && `${chats} chat(s) working`, tasks && `${tasks} background task(s) running`, shells && `${shells} shell run(s) going`, runs && `${runs} script(s) running`, terms].filter(Boolean).join(', ')}`
+  }
+  const termsIn = (ws: WorkspaceId) => openTerms(new Set(chatsIn(ws).map((s) => s.id)), ws)
+  // Whether they ended. Its client starts a terminal by itself, not through hostd: an archive or a remove ends them
+  // first (they write to the tree) and again right before the worktree goes.
+  async function endTerms(w: Workspace, open: Awaited<ReturnType<typeof termsIn>>) {
+    const failed = await open.end()
+    if (failed) broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: a terminal may still run: ${failed}` })
+    return !failed
   }
   const dirty = async (dir: string) => (await git(dir, ['status', '--porcelain'])).trim() !== ''
   // The next send starts each chat's agent afresh, in the tree as it is then.
@@ -528,7 +538,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       if (branch !== undefined && (await checkedOut(w.dir)) !== branch)
         throw new Error(`${branch} is no longer checked out`)
-      const why = busyWhy(w.id)
+      const open = await termsIn(w.id),
+        why = busyWhy(w.id, open.why)
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       const there = existsSync(w.dir)
       if (there) await notBusy(w.dir, w.dir)
@@ -540,11 +551,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (p.expectSeqs !== undefined && chatsIn(w.id).some((s) => !(s.lastSeq <= (p.expectSeqs![s.id] ?? -1)))) {
         throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`)
       }
+      await endTerms(w, open)
       await stopChats(w.id, 'workspace archived', 'archived')
       for (const s of chatsIn(w.id)) if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // out of its channels
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
       await scripts.teardown(w)
+      const ended = await endTerms(w, open)
       await dropWorktree(w.repoPath, w.dir, w.branch, false)
       let drop = false
       try {
@@ -561,6 +574,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       }
       await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env, settings.remote(w.projectId)) // its archive checkpoint keeps the work
       db.setArchived(w.id, Date.now())
+      // as a chat's archive (endTui); wsChanged sends them
+      if (ended) for (const s of chatsIn(w.id)) if (s.status === 'released') db.setStatus(s.id, 'idle')
       db.setPort(w.id, null)
       if (to) db.setMovedTo(w.id, { host: to.host, workspace: to.workspace })
       return wsChanged(w.id)
@@ -707,7 +722,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       serial(id, async () => {
         const w = mustWs(id)
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
-        const why = !w.archivedAt && busyWhy(w.id)
+        const open = await termsIn(id), // an archived one's too: an older hostd left them running
+          why = w.archivedAt ? open.why : busyWhy(id, open.why)
         if (why && !force) throw new HostError('busy', `${why}; pass force to remove anyway`)
         // liveWs refuses new chats from here on; the second pass is a safety net before the row goes. One read for each
         // pass of the loop: a chat that a parent's remove took (its subchat) is skipped.
@@ -715,6 +731,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           for (let cs; (cs = chatsIn(id)).length;)
             for (const s of cs) if (db.has(s.id)) await mods().api.remove({ session: s.id })
         }
+        await endTerms(w, open)
         await dropChats()
         // The work as the user left it, as archive saves it; kept after the workspace is gone. A move's rollback
         // skips it: the work is still on the host it came from.
@@ -728,6 +745,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             tryGit(w.repoPath, ['rev-parse', '-q', '--verify', tipRef(id)]),
             w.branch ? tryGit(w.repoPath, ['rev-parse', '-q', '--verify', `refs/heads/${w.branch}`]) : null,
           ])
+          if (!w.archivedAt) await endTerms(w, open)
           await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id) && (!tip || head === tip))
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', tipRef(id)]).catch(() => {})
@@ -817,6 +835,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       )
     },
     workspaceSwitch: switchWorkspace,
+    workspaceTerm: liveWs, // where term.attach starts a terminal
     autoArchive,
     // script.run under the workspace's exclusion: never during an archive, switch or revert; one queued after it
     // sees the script running.
@@ -1025,6 +1044,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     createWorkspace,
     chatsIn,
     busyWhy,
+    termsIn,
     notBusy,
     stopChats,
     wsChanged,

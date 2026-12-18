@@ -3,6 +3,7 @@ import { renamed } from '../ducks.ts'
 import { nativeCmd } from '../native-cmd.ts'
 import {
   cleanName,
+  HostError,
   type AgentEvent,
   type Params,
   type Session,
@@ -18,7 +19,7 @@ import type { createMessageQueue } from './sessions-queue.ts'
 import type { createShells } from './sessions-shell.ts'
 import type { createSessionTitles } from './sessions-titles.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { killNative } from './terms.ts'
+import { killNative, openTerms } from './terms.ts'
 
 // What a chat's lifecycle needs of createTurns' own closure: its live chats, the removals under way, and its calls.
 type Port = Pick<
@@ -55,6 +56,27 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
   const nativeAt = (s: Session) => {
     const exe = settings.exe(s.agent)
     return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
+  }
+  // The chat and its subchats, theirs too, that may run in their agent's own TUI: a released chat's alone starts.
+  const inTui = (s: Session): SessionId[] => [
+    ...(s.status === 'released' ? [s.id] : []),
+    ...db.subchats(s.id).flatMap(inTui),
+  ]
+  // Ends them. Such a chat is idle then, so a client that opens it starts no TUI; one whose end failed stays released, so
+  // no send starts the agent beside it.
+  const endTui = async (s: Session) => {
+    const ids = inTui(s)
+    if (!ids.length) return
+    const failed = await (await openTerms(new Set(ids))).end()
+    if (failed)
+      return broadcast('notice', {
+        workspace: s.workspace.id,
+        text: `✕ ${s.title}: the agent's terminal may still run: ${failed}`,
+      })
+    for (const id of ids) {
+      db.setStatus(id, 'idle') // not setStatus: no turn ended
+      broadcast('session', must(id))
+    }
   }
   const reclaiming = new Set<SessionId>() // native() starts no TUI while its chat is taken back
   const api = {
@@ -95,12 +117,21 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       return must(s.id)
     },
     async release(p: Params<'session.release'>) {
-      await stopAdapter(must(p.session).id, 'released')
-      setStatus(p.session, 'released')
-      const s = must(p.session),
+      // again after each await: archived meanwhile, it or its workspace, no TUI starts
+      const open = () => {
+        const s = liveSession(p.session)
+        mods().liveWs(s.workspace.id)
+        return s
+      }
+      open()
+      await stopAdapter(p.session, 'released')
+      const s = open(),
         at = nativeAt(s)
+      setStatus(s.id, 'released')
       if (!at.agentSessionId) return at // the client takes it back
-      return { ...at, cmd: nativeCmd(s.agent, at.agentSessionId, at.exe, await nativeMcp(s)) }
+      const servers = await nativeMcp(s)
+      open()
+      return { ...at, cmd: nativeCmd(s.agent, at.agentSessionId, at.exe, servers) }
     },
     // Its agent's own TUI, for term.attach to start: a released chat's alone.
     native(id: SessionId) {
@@ -129,6 +160,14 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       return {}
     },
 
+    // Refuses an archive or a remove (to) that the human did not force while the chat runs in its agent's own TUI: hostd
+    // cannot see whether that agent works.
+    async notInTui(id: SessionId, to: 'archive' | 'remove') {
+      const s = must(id),
+        ids = inTui(s)
+      if (ids.length && (await openTerms(new Set(ids))).why)
+        throw new HostError('busy', `chat ${s.title} is open in the agent's terminal; pass force to ${to} anyway`)
+    },
     // A chat's subchats go with it, archive and restore too.
     remove(p: Params<'session.remove'>) {
       return removingSessions.run(p.session, async () => {
@@ -137,6 +176,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
         cancelTitle(s.id)
         stopShells(s.id)
         msgQueue.clear(s.id, false)
+        await endTui(must(s.id))
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
@@ -168,6 +208,7 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
       mcp?.drop(s.id) // a released chat's TUI token
       cutShort(must(s.id), 'stopped: chat archived')
       for (const c of db.subchats(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
+      await endTui(must(s.id)) // its subchats' too, those archived before it
       return changed(s.id)
     },
     // Its next send resumes the agent session it had.

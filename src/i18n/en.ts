@@ -214,6 +214,8 @@ export const en = {
   'toast.matchNotReached': 'Could not load the messages up to the match',
 
   'confirm.removeChat': 'Remove chat {id} ({title})?',
+  'confirm.removeChatTerm': "{title}: the agent's terminal is open. Stop it and remove the chat?",
+  'confirm.archiveChatTerm': "{title}: the agent's terminal is open. Stop it and archive the chat?",
   'confirm.removeHost':
     'Remove host {name}? If it is connected, the shared secrets on it are erased. Its own secrets and files stay. If it is a member of the hub, it leaves. If the hub is connected, the tickets of this host are free for the other members. Chats on it may still work on them.',
   'confirm.removeHostOff':
@@ -1432,7 +1434,8 @@ export const en = {
   'tui.add.githubFailed': 'The project is made, the {forge} repo is not: {error}',
   'tui.dirty': '{n} changed',
   'tui.base': 'base',
-  'tui.removeBusy': '{name}: an agent is working — stop it and remove? Uncommitted changes are saved to a checkpoint.',
+  'tui.removeBusy':
+    '{name}: an agent or a terminal is running — stop it and remove? Uncommitted changes are saved to a checkpoint.',
   'tui.ask.run': '{agent} wants to run: {what}',
   'tui.ask.use': '{agent} wants to use {tool}: {what}',
   'tui.ask.yes': 'yes',
@@ -1561,10 +1564,10 @@ export const en = {
   'cmd.notices': 'Recent notices',
   'notices.empty': 'No notices yet',
   'confirm.removeWsBusy':
-    '{name}: an agent is working — stop it and remove? Uncommitted changes are saved to a checkpoint.',
+    '{name}: an agent or a terminal is running — stop it and remove? Uncommitted changes are saved to a checkpoint.',
   'confirm.removeWsForce': 'Stop and remove',
   'confirm.archiveBusy':
-    '{name}: an agent is working — stop it and archive? Uncommitted changes are saved to a checkpoint.',
+    '{name}: an agent or a terminal is running — stop it and archive? Uncommitted changes are saved to a checkpoint.',
   'confirm.archiveForce': 'Stop and archive',
   'toast.copied': 'copied {text}',
   'side.newWsTip': 'New workspace…',
@@ -3200,7 +3203,7 @@ export const en = {
   'work.pend.archive': 'Archiving…',
   'work.noPrHost': 'No connected host lists #{n}',
   'work.archiveBusyN':
-    '{names}: agents are working — stop them and archive? Uncommitted changes are saved to checkpoints.',
+    '{names}: agents or terminals are running — stop them and archive? Uncommitted changes are saved to checkpoints.',
   'work.openChat': 'Open chat',
   'work.noWorkspaces': "No workspace yet. Start work makes one with this ticket's branch.",
   'work.spent': 'spent',

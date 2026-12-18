@@ -111,7 +111,29 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   // Each host's own folders: fs.mkdir and project.create add to them.
   const trees = new Map<string, Record<string, string[]>>()
   const treeOf = (host: string) => trees.get(host) ?? trees.set(host, structuredClone(TREE)).get(host)!
+  // As hostd's: the chats in their agent's own TUI and the workspace's terminals hold an archive or a remove, which end
+  // them.
+  const busyWhy = (host: string, id: string, working: number) => {
+    const open = nativesIn(host, id).length,
+      busy = cx.terms.filter((x) => x.host === host && x.workspace === id && x.busy).length
+    return [
+      working && `${working} chat(s) working`,
+      open && `${open} chat(s) open in the agent's terminal`,
+      busy && `${busy} terminal(s) running a program`,
+    ]
+      .filter(Boolean)
+      .join(', ')
+  }
+  const nativesIn = (host: string, id: string) => {
+    const chats = new Set(H(host).sessions.flatMap((s) => (s.workspace.id === id ? [s.id] : [])))
+    return cx.natives.flatMap((x) => (x.host === host && chats.has(x.session) ? [x.session] : []))
+  }
+  const endTerms = (host: string, id: string) => {
+    cx.endNatives(host, nativesIn(host, id))
+    cx.terms.splice(0, Infinity, ...cx.terms.filter((x) => !(x.host === host && x.workspace === id)))
+  }
   const dropWorkspace = (host: string, id: string) => {
+    endTerms(host, id)
     const h = H(host)
     for (const s of h.sessions) if (s.workspace.id === id) mods().forget(s.id)
     h.sessions = h.sessions.filter((s) => s.workspace.id !== id)
@@ -433,9 +455,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
     'workspace.remove': (host, p) => {
       const w = ws(host, p.id)
-      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
-      if (busy && !p.force)
-        throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
+      const busy = w.archivedAt
+        ? 0
+        : H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
+      const why = busyWhy(host, w.id, busy)
+      if (why && !p.force) throw new HostError('busy', `workspace busy: ${why}; pass force to remove anyway`)
       dropWorkspace(host, p.id)
       emit({ type: 'hosts', host }) // its chats go with it
       return {}
@@ -446,16 +470,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
       const busy = chats.filter((s) => midTurn(s.status)).length
-      if (busy && !p.force)
-        throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
+      const why = busyWhy(host, w.id, busy)
+      if (why && !p.force) throw new HostError('busy', `workspace busy: ${why}; pass force to archive anyway`)
+      endTerms(host, w.id)
       for (const s of chats) {
         if (!s.archivedAt) mods().boardChat(host, s, 'gone') // as hostd's archive: out of its channels too
         mods().halt(s.id)
         mods().clearQueue(host, s)
         if (midTurn(s.status)) {
           mods().push(host, s.id, { type: 'error', message: 'stopped: workspace archived' })
-          mods().push(host, s.id, { type: 'status', status: 'idle' })
         }
+        if (midTurn(s.status) || s.status === 'released') mods().push(host, s.id, { type: 'status', status: 'idle' })
       }
       RUN.forEach((r) => stopScript(host, w.id, r.name))
       w.archivedAt = Date.now()
@@ -1076,7 +1101,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = src ? [src] : H(host).sessions.filter((s) => s.workspace.id === w.id)
       const busy = src ? 0 : chats.filter((s) => midTurn(s.status)).length
-      if (busy) throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
+      const why = src ? '' : busyWhy(host, w.id, busy)
+      if (why) throw new HostError('busy', `workspace busy: ${why}`)
       const copied =
         src
         && mods()

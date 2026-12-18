@@ -34,7 +34,7 @@ import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
 import { type TermPane } from './hooks/use-term-pane.ts'
 import { copyAt, hostPick } from './host-pick.ts'
-import { sure, type Item, type TurnsHow } from './items/pop.ts'
+import { forced, sure, type Item, type TurnsHow } from './items/pop.ts'
 import { subsItems, subsOn } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { run } from './nav.ts'
@@ -388,7 +388,17 @@ export function chatActs(m: ChatActsModel) {
       setPop({
         k: 'choose',
         text: t('confirm.removeChat', { id: s.id, title: s.title }),
-        opts: { y: () => (next && pickChat(next), call(host.name, 'session.remove', { session: s.id })) },
+        opts: {
+          y: () =>
+            forced(
+              setPop,
+              (force) => (
+                next && pickChat(next),
+                call(host.name, 'session.remove', { session: s.id, ...(force && { force }) })
+              ),
+              t('confirm.removeChatTerm', { title: s.title }),
+            ),
+        },
         at: Date.now(),
       })
     },

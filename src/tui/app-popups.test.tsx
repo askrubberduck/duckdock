@@ -2,6 +2,9 @@ import { expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { createMockClient } from '../client/mock.ts'
+import { asSessionId } from '../ids.ts'
+import { nativeName, tmuxNew } from '../tmux.ts'
 import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // The TUI's popups in-process (app-harness.tsx): the palette's stack, questions, tasks, tickets, devices, a ticket page.
@@ -87,6 +90,28 @@ test('remove chat asks y: esc and n cancel, y removes', async () => {
   await h.keys('y')
   await h.until('the chat removed', (s) => !s.includes('Remove chat') && !s.includes('add request logging │'))
   expect(h.calls.filter(([, m]) => m === 'session.remove')).toHaveLength(1)
+})
+
+test("remove chat open in its agent's terminal asks again, then ends that terminal", async () => {
+  const client = createMockClient()
+  const h = await appHarness({ client })
+  await h.until('the chat', (s) => s.includes('add request logging │'))
+  await client.call('local', 'session.release', { session: asSessionId('a3f9') })
+  const argv = tmuxNew(nativeName(asSessionId('a3f9')), '/')
+  const o = { cols: 80, rows: 24, by: 'mac', env: {}, data() {}, size() {}, room: () => true, exit() {} }
+  client.terminal!({ ...o, host: 'local', argv })
+  await h.keys('C-k')
+  await h.type('remove chat')
+  await h.keys('Enter')
+  await h.until('the question', (s) => s.includes('Remove chat a3f9 (add request logging)?'))
+  h.later(400)
+  await h.keys('y')
+  await h.until('the second question', (s) => s.includes("the agent's terminal is open") && s.includes('y yes'))
+  expect((await client.call('local', 'host.terms', {})).sessions).toEqual([asSessionId('a3f9')])
+  h.later(400)
+  await h.keys('y')
+  await h.until('the chat removed', (s) => !s.includes('terminal is open') && !s.includes('add request logging │'))
+  expect((await client.call('local', 'host.terms', {})).sessions).toEqual([])
 })
 
 // What runs in the open chat is one line above its composer, counted by kind (the demo's background shell and agent,

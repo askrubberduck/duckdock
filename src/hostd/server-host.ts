@@ -213,10 +213,8 @@ export function hostHandlers(d: HostDeps) {
         termPipe(s, termProcess(p, p.open ? sessions.native(p.session) : undefined))
         return {}
       }
-      const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
       // one that runs is attached whatever became of its workspace, and tmux says if it is gone
-      if (p.open && !w) throw new Error(`no workspace ${p.workspace}`)
-      termPipe(s, termProcess(p, w))
+      termPipe(s, termProcess(p, p.open ? sessions.workspaceTerm(p.workspace) : undefined))
       return {}
     },
     'term.kill': (p) => {

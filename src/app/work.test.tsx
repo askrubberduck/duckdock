@@ -586,7 +586,7 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   await frame()
   const both = all(el).filter((e) => e.props.label === 'Archive anyway')
   expect(both.length).toBe(1)
-  expect(both[0]!.props.text).toContain('agents are working')
+  expect(both[0]!.props.text).toContain('agents or terminals are running')
   await act(async () => (both[0]!.props.close(), both[0]!.props.act()))
   await frame()
   expect(archived).toEqual(['b004', 'f00d', 'f00d2'])

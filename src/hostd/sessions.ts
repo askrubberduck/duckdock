@@ -39,6 +39,7 @@ import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
 import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
+import type { openTerms } from './terms.ts'
 import type { createTrackers } from './trackers.ts'
 
 type Mcp = {
@@ -176,7 +177,8 @@ export type Ctx = Deps & {
     fork?: { at: string; baseBranch: string | null; avoid?: string },
   ): Promise<Workspace>
   chatsIn(ws: WorkspaceId): Session[]
-  busyWhy(ws: WorkspaceId): string | null
+  busyWhy(ws: WorkspaceId, terms?: string | null): string | null
+  termsIn(ws: WorkspaceId): ReturnType<typeof openTerms>
   notBusy(dir: string, shown: string): Promise<void>
   stopChats(ws: WorkspaceId, why: string, reason: StopReason): Promise<void>
   wsChanged(id: WorkspaceId): Workspace

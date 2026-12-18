@@ -1,17 +1,18 @@
 import type { BoardFilter } from '../../client/board.ts'
+import { unlessBusy } from '../../client/force.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
-import type {
-  AgentConfig,
-  AgentKind,
-  FactoryItem,
-  ForgeKind,
-  GateConfig,
-  PostId,
-  ProjectId,
-  Result,
-  WorkspaceId,
+import {
+  type AgentConfig,
+  type AgentKind,
+  type FactoryItem,
+  type ForgeKind,
+  type GateConfig,
+  type PostId,
+  type ProjectId,
+  type Result,
+  type WorkspaceId,
 } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 import { C } from '../views.tsx'
@@ -30,6 +31,10 @@ export const sure = (setPop: SetPop, text: string, act: () => unknown) =>
     opts: { y: () => (setPop((q) => q?.up?.up ?? null), act()) },
     ...(p && { up: p }),
   }))
+
+// unlessBusy's second confirm: it says what force does.
+export const forced = (setPop: SetPop, go: (force: boolean) => Promise<unknown>, ask: string) =>
+  unlessBusy(go, (y) => setPop({ k: 'choose', text: ask, opts: { y }, at: Date.now() }))
 
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
 // The factory settings' agent pick (modelPick, as the chat's model menu): head, choices that are no agent's model (a

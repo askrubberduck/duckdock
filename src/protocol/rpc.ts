@@ -275,7 +275,8 @@ export type RpcResponse = {
 
 // What an error is, for code that acts on it; its message is for the human only. hostd throws a HostError, the wire
 // carries its kind (RpcResponse, serve's FromServe), each transport rejects with a HostError again.
-// busy: the workspace's tree is in use (a turn, task, shell or script); force goes ahead anyway.
+// busy: the workspace's tree is in use (a turn, task, shell, script or terminal), or the chat is in its agent's own
+// TUI; force goes ahead anyway.
 // dirty: workspace.switch found uncommitted changes; force checkpoints them.
 // bundle: workspace.import's bundle builds on commits the host lacks; a full export goes through.
 // diverged: workspace.import's branch has commits the moved one lacks; onDiverged decides.
