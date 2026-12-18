@@ -13,7 +13,7 @@ const ev = (what: FactoryEvent['what'], text: string | null = null, by: string |
   by,
 })
 test('journal: rows and events by time, an event no key', () => {
-  const late = logRow(1, 9, 'working', 'claimed'),
+  const late = logRow(1, 9, 'build', 'check'),
     early = logRow(1, 1, null, 'queued'),
     mid = { ...ev('halt'), ts: logRow(1, 5, null, 'queued').ts }
   expect(journal([late, early], [mid]).map((l) => [l.at, l.key])).toEqual([

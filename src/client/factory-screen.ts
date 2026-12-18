@@ -4,14 +4,15 @@
 // the sidebar's counts. The frontends only render it.
 import { t } from '../i18n/index.ts'
 import {
-  GATE,
-  RUNNING,
   type FactoryItem,
   type Project,
   type ProjectId,
   type Result,
   type Session,
   waitOf,
+  placeOf,
+  atGate,
+  takesWip,
 } from '../protocol.ts'
 import { board, fmt, oneSignoff, type Fmt, type FmtCtx } from './fmt.ts'
 import { factoryCounts, lineProjects, needsYou, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
@@ -58,13 +59,13 @@ export const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
 
 // A YOU entry waits for you on a failure: a failed review, a dispute, a run back from its limits.
 export const failing = (i: FactoryItem) =>
-  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || i.state === 'waiting-human'
+  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || placeOf(i) === 'hold'
 
 // The question a YOU entry asks, in a line; why: its form's own words (factory-needs), else the item's reason or title.
 export function questionOf({ p, i, f }: ScreenTok, why?: string) {
   const q = waitOf(i, 'question'),
     dispute = waitOf(i, 'dispute')
-  return GATE.includes(i.state)
+  return atGate(placeOf(i))
     ? t('factory.q.gate', { title: titleOf(i) })
     : waitOf(i, 'merge')?.sign
       ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })
@@ -74,7 +75,7 @@ export function questionOf({ p, i, f }: ScreenTok, why?: string) {
           ? q.text
           : dispute
             ? `${dispute.criterion}: ${dispute.text}`
-            : i.state === 'delivered'
+            : placeOf(i) === 'accept'
               ? t('factory.q.accept', { title: titleOf(i) })
               : (why ?? (whyLine(i.why) || titleOf(i)))
 }
@@ -99,7 +100,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       q = queueIn(p.items, p.id),
       rank = (y: ScreenTok) => (q.includes(y.i) ? q.indexOf(y.i) : q.length)
     const ts = p.items
-      .filter((i) => i.state !== 'dropped' || waitOf(i, 'go')?.by === 'ticket')
+      .filter((i) => placeOf(i) !== 'dropped' || waitOf(i, 'go')?.by === 'ticket')
       .map((i): ScreenTok => ({ p, i, f: fmt(i, x), k: `${p.host}/${p.id}/${i.key}` }))
     return [
       ...ts.filter((y) => y.f.phase !== 'QUEUE'),
@@ -136,7 +137,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   const outs = hostsShown.flatMap((host) => lists[host]!.providers.map((x) => ({ ...x, host })))
   const stopped = !!projects.length && projects.every((p) => p.halted)
   const slots = {
-    work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
+    work: toks.filter((x) => takesWip(placeOf(x.i))).length,
     wip: wipMax(hostsShown.map((host) => lists[host]!)),
   }
   const cells = board(

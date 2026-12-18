@@ -13,7 +13,7 @@ import type {
   FactoryRoute,
 } from './factory-item.ts'
 import type { FactoryEvent, FactoryNext, LineProject, PlaceNote, ProviderOut } from './factory-line.ts'
-import type { FactoryState } from './factory-stages.ts'
+import type { Place } from './factory-steps.ts'
 
 export interface FactoryMethods {
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
@@ -73,8 +73,8 @@ export interface FactoryMethods {
   //   answer: to the builder's question. keep, dropCriterion: on its dispute; keep tells the builder, with the note;
   //   dropCriterion takes the criterion out of this run's reviews from the next round on.
   //   choose: an outcome of a delivered document (the wait's outcomes). accept: to accepted (its ticket, with the tracker
-  //   on, gets the document as a comment and goes to done). reject: back to working in the same chat with the note, an
-  //   attempt (past retries: waiting-human). Refused while the line is halted. seen: a role's acceptance seen.
+  //   on, gets the document as a comment and goes to done). reject: back to its build in the same chat with the note, an
+  //   attempt (past retries: a hold). Refused while the line is halted. seen: a role's acceptance seen.
   //   At the gate: go queues it (an agent's FP-<n> gets a ticket in the repo's mapped tracker first, and its key; none
   //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
   //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
@@ -85,12 +85,12 @@ export interface FactoryMethods {
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
   //   since its proposal refuses the go (marked changed).
   //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M5, M6); nothing moves.
-  //   A waiting-human item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
+  //   A held item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
   //   chat, with what failed and the note. reviewAgain: a new round on its work as it stands. already: its builder's
   //   claim taken. toPr: a code item only, its branch with commits ahead and a clean tree, the line not halted: its HEAD
   //   pushed and a draft PR opened as the line does, over the reviewer's verdict; a repeat joins the one under way. drop:
   //   to dropped, a pr item too.
-  //   stop: a running item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window
+  //   stop: a running item to a hold, its chats interrupted. escape: the key's newest run still in its held window
   //   to escaped (the human saw it reverted or broken; it may be one the key was enqueued again over).
   //   settle: the key's newest escaped run settled (it no longer blocks a release). class: the human's class of an item
   //   not done, its limits from the next check. rank: a queued item's order within its project's queue (rerank): before
@@ -106,14 +106,14 @@ export interface FactoryMethods {
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
   'factory.verdict': {}
   // The MCP server's factory_propose, token as tracker.call's: only the builder chat of an item in a live state
-  // (working, claimed, reviewing, pr, waiting-human), at most 3 a run; a new item FP-<n> in proposed (or queued by an
+  // (isLive), at most 3 a run; a new item FP-<n> in proposed (or queued by an
   // auto rule), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
   'factory.propose': { key: string }
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
   // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
-  'factory.submit': { key: string; state: FactoryState; reason: string | null; notReady?: true } // notReady: its go waits for its ticket
+  'factory.submit': { key: string; at: Place; reason: string | null; notReady?: true } // notReady: its go waits for its ticket
 
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
@@ -131,9 +131,9 @@ export interface FactoryMethods {
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
   'factory.role_answer': {}
-  // The MCP server's factory_plan, token as tracker.call's: only the planner chat of an item in planning, before its
+  // The MCP server's factory_plan, token as tracker.call's: only the planner chat of an item at its plan, before its
   // plan is in. plan: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted; the builder's first
-  // prompt gets it as another agent's text. Its turn's end moves the item to working. subtasks (2 to MAX_SUBTASKS, in
+  // prompt gets it as another agent's text. Its turn's end moves the item to its build. subtasks (2 to MAX_SUBTASKS, in
   // order; refused when one repeats a task on the line): the task is too big for one PR. Its turn's end then puts each on the
   // gate as an FP-<n>, each blocked by the one before, and drops the item (why planSplit), as an epic's split.
   'factory.plan': {}

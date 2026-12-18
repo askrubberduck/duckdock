@@ -356,9 +356,9 @@ const TOOLS = [
     text: (r) =>
       r.notReady
         ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
-        : r.state === 'proposed'
+        : r.at === 'proposed'
           ? `${r.key} is proposed: it waits at the gate for the human's go.`
-          : `${r.key} is ${r.state}: a rule the human set let it go.`,
+          : `${r.key} is ${r.at}: a rule the human set let it go.`,
   }),
   tool({
     name: 'review_request',

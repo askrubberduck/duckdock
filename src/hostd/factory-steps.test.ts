@@ -1,6 +1,7 @@
-// The stages' decides (factory-steps.ts), each on its inputs alone: no hostd, no git, no clock.
 import { describe, expect, test } from 'bun:test'
 
+// The stages' decides (factory-steps.ts), each on its inputs alone: no hostd, no git, no clock.
+import { stand } from '../client/lane-fixture.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type AgentKind } from '../protocol.ts'
 import { authorOf, claimOf, judgeOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
@@ -67,7 +68,7 @@ describe('stage decide', () => {
   const NOW = 1_000_000
   test("the scheduler's act on an item at a tick", () => {
     const item: Parameters<typeof tickOf>[0] = {
-      state: 'working',
+      ...stand('build'),
       workspace: asWorkspaceId('w1'),
       session: asSessionId('s1'),
       asking: null,
@@ -76,28 +77,28 @@ describe('stage decide', () => {
       file: 0,
     }
     const cases: [string, Partial<typeof item>, boolean, ReturnType<typeof tickOf>][] = [
-      ['claimed steps', { state: 'claimed' }, false, 'step'],
-      ['reviewing steps', { state: 'reviewing' }, false, 'step'],
-      ['planning with its worktree steps', { state: 'planning' }, false, 'step'],
-      ['planning before its worktree starts', { state: 'planning', workspace: null }, false, 'start'],
-      ['working with no chat starts (a restart between worktree and chat)', { session: null }, true, 'start'],
-      ['working, owed a judgment', {}, true, 'judge'],
-      ['working, owed nothing', {}, false, null],
-      ['working, asking: its roles', { asking: '{}' }, true, 'role'],
-      ['working, disputing: its roles', { dispute: '{}' }, true, 'role'],
-      ['working, its outage wait over', { wait_until: NOW }, true, 'resume'],
-      ['working, its outage wait on', { wait_until: NOW + 1 }, true, null],
-      ['queued write batch files', { state: 'queued', file: 1 }, false, 'file'],
-      ['queued: picks starts it', { state: 'queued' }, false, null],
-      ['pr: the PR poll', { state: 'pr' }, false, null],
+      ['its check steps', { ...stand('check') }, false, 'step'],
+      ['its review steps', { ...stand('review') }, false, 'step'],
+      ['its plan with its worktree steps', { ...stand('plan') }, false, 'step'],
+      ['its plan before its worktree starts', { ...stand('plan'), workspace: null }, false, 'start'],
+      ['building with no chat starts (a restart between worktree and chat)', { session: null }, true, 'start'],
+      ['building, owed a judgment', {}, true, 'judge'],
+      ['building, owed nothing', {}, false, null],
+      ['building, asking: its roles', { asking: '{}' }, true, 'role'],
+      ['building, disputing: its roles', { dispute: '{}' }, true, 'role'],
+      ['building, its outage wait over', { wait_until: NOW }, true, 'resume'],
+      ['building, its outage wait on', { wait_until: NOW + 1 }, true, null],
+      ['queued write batch files', { ...stand('queued'), file: 1 }, false, 'file'],
+      ['queued: picks starts it', { ...stand('queued') }, false, null],
+      ['pr: the PR poll', { ...stand('pr') }, false, null],
     ]
     for (const [name, x, owed, want] of cases)
       expect([name, tickOf({ ...item, ...x }, () => owed, NOW)]).toEqual([name, want])
     let read = 0
     tickOf({ ...item, asking: '{}' }, () => !!++read, NOW)
-    expect(read).toBe(0) // owed is read only for a working item with nothing else open
+    expect(read).toBe(0) // owed is read only for a building item with nothing else open
   })
-  test("a planning item's step", () => {
+  test("an item's step at its plan", () => {
     const idle = { settled: true, error: false, limited: false }
     const cases: [string, Parameters<typeof planOf>[0], ReturnType<typeof planOf>][] = [
       ['no chat: a new one', { chat: null, plan: false, waitUntil: null }, 'chat'],
@@ -135,7 +136,7 @@ describe('stage decide', () => {
     ]
     for (const [name, x, want] of cases) expect([name, judgeOf({ ...base, ...x })]).toEqual([name, want])
   })
-  test("a claimed item's step", () => {
+  test('the first step of a commit judged', () => {
     const hit = because('protected', { paths: '.github/x.yml' })
     const base: Parameters<typeof claimOf>[0] = { direct: false, hit: null, already: null, dirty: 0, doc: false }
     const cases: [string, Partial<typeof base>, ReturnType<typeof claimOf>][] = [
@@ -153,10 +154,9 @@ describe('stage decide', () => {
     ]
     for (const [name, x, want] of cases) expect([name, claimOf({ ...base, ...x })]).toEqual([name, want])
   })
-  test("a reviewing item's seat step", () => {
+  test("a seat's step at its review", () => {
     const idle = { settled: true, error: false, limited: false }
     const base = {
-      check: false,
       pool: true,
       out: false,
       chat: idle as typeof idle | null,
@@ -164,7 +164,6 @@ describe('stage decide', () => {
       waitUntil: null as number | null,
     }
     const cases: [string, Partial<typeof base>, ReturnType<typeof reviewOf>][] = [
-      ['its check first', { check: true, pool: false }, 'check'],
       ['no review entry on: the human', { pool: false }, 'poolOff'],
       ['its provider out: another entry', { out: true }, 'replace'],
       ['no chat: a new one', { chat: null }, 'chat'],

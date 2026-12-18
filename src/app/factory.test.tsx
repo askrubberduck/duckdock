@@ -4,14 +4,14 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { bindHosts } from '../client/host-domain.ts'
-import { decision, factoryItem, lineProject, unsureClass } from '../client/lane-fixture.ts'
+import { decision, factoryItem, lineProject, unsureClass, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { scope } from '../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { because, type ActId, type FactoryDecision, type Result, waitIdOf } from '../protocol.ts'
+import { because, type ActId, type FactoryDecision, type Result, waitIdOf, placeOf } from '../protocol.ts'
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
@@ -61,10 +61,10 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
       EnqueueForm({ client, pre: { host: 'local', project: 'p1', key: 'ENG-142' }, lists: {}, setUp() {}, done() {} }),
   })
   expect(['ENG-160', 'ENG-161', 'ENG-162', 'ENG-169', 'FP-1'].map(m.stateOf)).toEqual([
-    'pr',
-    'waiting-human',
+    'merge',
+    'hold',
     'queued',
-    'reviewing',
+    'review',
     'proposed',
   ])
   expect(['ENG-160', 'ENG-162', 'ENG-169', 'FP-1'].map((k) => stationOf(m.v.el, k))).toEqual([
@@ -82,7 +82,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   expect(html(m.card('ENG-162'))).toContain('>#1<')
 
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
-  expect(m.stateOf('ENG-160')).toBe('pr') // asked first
+  expect(m.stateOf('ENG-160')).toBe('merge') // asked first
   await m.sure()
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the line
 
@@ -190,7 +190,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   await act(async () => m.v.redraw())
   await m.settle()
   expect(all(form()).find((e) => e.type === Select)!.props.value).toBe('local/p1')
-  expect([on?.state, on?.prompt.includes('deep link')]).toEqual(['queued', true])
+  expect([on && placeOf(on), on?.prompt.includes('deep link')]).toEqual(['queued', true])
   m.done()
 })
 
@@ -329,7 +329,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.sure()
       expect(sent('session.answer')).toEqual([{ session: 'a3f9', id: 'q1', answers: [['Yes']] }])
       expect(did('stop')).toEqual([{ project: 'p1', key: 'ENG-163', act: { do: 'stop' } }])
-      expect(m.stateOf('ENG-163')).toBe('waiting-human')
+      expect(m.stateOf('ENG-163')).toBe('hold')
       yous = await m.you()
       expect(yous).toContain('ENG-163') // stopped: it waits for you again
     })
@@ -411,7 +411,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
           act: { do: 'choose', outcome: 'reject', note: 'cite the profile' },
         },
       ])
-      expect(m.stateOf('ENG-164')).toBe('working')
+      expect(m.stateOf('ENG-164')).toBe('build')
       await gone('ENG-164')
     })
 
@@ -571,7 +571,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
     await step('where they went', async () => {
       const states = async (...ks: string[]) => {
         const { items } = await mock.call('local', 'factory.list', {})
-        return ks.map((k) => items.find((i) => i.key === k)?.state)
+        return ks.map((k) => items.filter((i) => i.key === k).map(placeOf)[0])
       }
       expect(await states('FP-1', 'FP-2')).toEqual(['queued', 'queued'])
       await m.view('board')
@@ -630,7 +630,10 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
       ['factory.act', { project: 'p1', key: 'ENG-167', wait: expect.any(String), act: { do: 'dropCriterion' } }],
     ])
     const { items } = await mock.call('local', 'factory.list', {})
-    expect(['ENG-164', 'ENG-167'].map((k) => items.find((i) => i.key === k)?.state)).toEqual(['accepted', 'working'])
+    expect(['ENG-164', 'ENG-167'].map((k) => items.filter((i) => i.key === k).map(placeOf)[0])).toEqual([
+      'accepted',
+      'build',
+    ])
     expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-164']))
     expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-167']))
     await m.open('ENG-166')
@@ -732,7 +735,7 @@ test('no settings apply: the line names the projects whose items run without the
   expect(btn().length).toBe(1)
   btn()[0]!.props.onClick()
   expect(setUps).toEqual(['local/p1'])
-  expect(unset.stateOf('ENG-160')).toBe('pr')
+  expect(unset.stateOf('ENG-160')).toBe('merge')
   unset.done()
   state.hosts = mock.hosts()
 
@@ -1001,7 +1004,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
         ? {
             ...x,
             items: x.items.map((i: any) =>
-              i.key === 'ENG-162' ? { ...i, state: 'dropped', why: because('outside', { how: 'done' }) } : i,
+              i.key === 'ENG-162' ? { ...i, ...stand('dropped'), why: because('outside', { how: 'done' }) } : i,
             ),
           }
         : x,
@@ -1220,7 +1223,7 @@ test("the page's count for the sidebar: needsYou's number", async () => {
     const l = r as Result<'factory.list'>
     return {
       ...l,
-      items: [factoryItem(p1, 'DD-1', 'waiting-human', 0)],
+      items: [factoryItem(p1, 'DD-1', 'hold', 0)],
       projects: { [p1]: lineProject({ admission: { lost: true } as never }) },
       lessons: [],
       decisions: [],
@@ -1260,7 +1263,7 @@ test('a note begun before its item moved is not sent on the new wait: refused on
   await go()
   const its = (await mock.call('local', 'factory.list', {})).items
   expect(its.find((x) => x.key === 'FP-1')).toMatchObject({
-    state: 'queued',
+    phase: 'queued',
     why: { args: { text: 'as it reads now' } },
   })
 })

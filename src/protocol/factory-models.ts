@@ -9,7 +9,7 @@ import type { EffectiveSettings } from './settings.ts'
 
 export const FACTORY_ROUTE = { minN: 5, days: 30 }
 // The built-in classes, in order (a raise goes up it): an item's budget (maxUsd, maxTurns; none: the project's) and
-// its reviewers, how many pass it in turn (0: none, claimed goes straight to pr; a document always gets one). The gate
+// its reviewers, how many pass it in turn (0: none, a built commit goes straight to its PR; a document always gets one). The gate
 // sets an item's class once (decide's class question, else FACTORY_CLASS); a branch touching a protected path raises
 // it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: plan, a plan stage before
 // the build (plannerPick); race, a share of its items races (raceOf); rows.build, the matrix row its builder comes from

@@ -328,12 +328,12 @@ const acceptor = rule<FactoryAcceptor>(
 // row's, spawn.tasks on or off (protocol.ts lineConfig). A layer's list replaces the lower one's whole. code: a new
 // builder takes the first whose agent is on and not out. review: each of the item's class's reviewers in turn is a chat
 // in its worktree, an entry of the builder's other family first; one out (DD-103) gives its seat to the next entry, none
-// left: the item waits in reviewing.
-// check: [scripts.run] names (scriptNames), run in the worktree in order as a code item enters reviewing;
+// left: the item waits at its review.
+// check: [scripts.run] names (scriptNames), run in the worktree in order at a code item's check step;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
-// protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
-// one goes to the human (waiting-human, the paths in its reason) before any reviewer or PR. [] guards none.
+// protected: globs over the repo's paths; a built code item whose branch (git diff --name-only <merge-base>..HEAD) touches
+// one goes to the human (held, the paths in its reason) before any reviewer or PR. [] guards none.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
 // decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
@@ -597,7 +597,7 @@ const runScript = z.strictObject(
 // (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
 // the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
 // host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
-// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering reviewing, in its
+// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering its review, in its
 // worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
 // with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
 // by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
@@ -653,8 +653,8 @@ export const projectSettings = table({
   subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
   feed: bool, // Project.feed: false, its chats are out of the feed (Session.feedOff 'project'); unset, on
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns and maxUsd
-  // send an item to waiting-human.
+  // editing its limits stops the line), or local settings (outside the repo). wip: items running before their PR or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns and maxUsd
+  // hold an item.
   factory: factorySettings,
   // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
   // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode

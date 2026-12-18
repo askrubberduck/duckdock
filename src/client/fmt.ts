@@ -7,14 +7,16 @@ import {
   type FactoryItem,
   type FactoryReleases,
   type FactorySettings,
-  type FactoryState,
+  type Place,
   type ProviderOut,
   rankable,
   waitOf,
+  placeOf,
+  hasPr,
 } from '../protocol.ts'
 import { decidingOf, heldWindow, openBlockers, queueIn, roleName, stagesOf } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
-// projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
+// projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
 // not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import { clock, usageLimitText } from './look.ts'
@@ -72,18 +74,18 @@ export interface FmtCtx {
   now?: number
 }
 
-const PHASE: Record<FactoryState, Phase> = {
+const PHASE: Record<Exclude<Place, 'hold'>, Phase> = {
   proposed: 'GATE',
   deferred: 'GATE',
   queued: 'QUEUE',
-  planning: 'BUILD',
-  working: 'BUILD',
-  'waiting-human': 'BUILD',
-  claimed: 'CHECK',
-  reviewing: 'INSPECT',
-  delivered: 'REVIEW',
+  plan: 'BUILD',
+  build: 'BUILD',
+  check: 'CHECK',
+  review: 'INSPECT',
+  accept: 'REVIEW',
   pr: 'REVIEW',
-  merged: 'HELD',
+  merge: 'MERGE',
+  window: 'HELD',
   kept: 'KEPT',
   accepted: 'DONE',
   applied: 'DONE',
@@ -92,18 +94,12 @@ const PHASE: Record<FactoryState, Phase> = {
   closed: 'FAILED',
   dropped: 'DONE',
 }
-const phaseOf = (i: FactoryItem, c?: FactorySettings): Phase =>
-  i.state === 'pr'
-    ? c?.merge
-      ? 'MERGE'
-      : 'REVIEW'
-    : (i.state === 'merged' || i.state === 'kept') && waitOf(i, 'release') && !i.release
-      ? 'RELEASE'
-      : i.state === 'waiting-human' && i.verdict && !i.verdict.pass
-        ? 'INSPECT' // its review failed past its retries
-        : i.state === 'dropped' && waitOf(i, 'go')?.by === 'ticket'
-          ? 'BACKLOG' // back to its author
-          : (PHASE[i.state] ?? 'BUILD') // a newer hostd's state: under way
+const phaseOf = (i: FactoryItem): Phase =>
+  (placeOf(i) === 'window' || placeOf(i) === 'kept') && waitOf(i, 'release') && !i.release
+    ? 'RELEASE'
+    : placeOf(i) === 'dropped' && waitOf(i, 'go')?.by === 'ticket'
+      ? 'BACKLOG' // back to its author
+      : PHASE[placeOf({ phase: i.phase, step: i.step, end: i.end }) as Exclude<Place, 'hold'>] // a held one's: its step's
 
 // A span as a board code: 40s, 3m, 2h, 5d.
 const dur = (ms: number) => {
@@ -174,7 +170,7 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
   if (q?.by === 'product' || q?.by === 'role')
     return { obj: q.by === 'product' ? 'product' : (q.who ?? ''), detail: `question ${dur(now - q.since)}` }
   if (dispute?.by === 'product') return { obj: 'product', detail: `dispute ${dispute.criterion}` }
-  if (i.state === 'queued' && !rankable(i)) {
+  if (placeOf(i) === 'queued' && !rankable(i)) {
     const open = openBlockers(i, x.items ?? [])
     return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
   }
@@ -182,7 +178,7 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     const fact = i.why?.code === 'notReady' ? i.why.args.fact : undefined
     return { obj: 'author', detail: fact ? `${fact} not ready` : 'not ready' }
   }
-  if (i.state === 'pr') {
+  if (hasPr(placeOf(i))) {
     const w = waitOf(i, 'merge')?.why,
       a = w?.args ?? {},
       f = factOf(w)
@@ -197,7 +193,7 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     if (f === 'M7' || f === 'M8') return { obj: 'tracker', detail: f === 'M7' ? 'M7 ticket' : 'M8 canceled' }
     if (f === 'M9') return { obj: 'PR', detail: `M9 ${a.state}` }
     if (w?.code === 'ghWait' || w?.code === 'ghFailed') return { obj: 'PR', detail: 'gh error' }
-    if (!x.config?.merge) return { obj: 'review', detail: prN(i) }
+    if (placeOf(i) === 'pr') return { obj: 'review', detail: prN(i) }
     const at = x.mergeQueue?.indexOf(i.key) ?? -1
     if (at > 0) return { obj: 'merge queue', detail: `#${at + 1} in queue` }
   }
@@ -215,19 +211,19 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
 
 export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const now = x.now ?? Date.now(),
-    phase = phaseOf(i, x.config),
+    phase = phaseOf(i),
     tag = x.release?.next ?? 'release',
     release = waitOf(i, 'release')?.why.code
-  if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: i.state === 'escaped' ? 'reverted' : 'PR closed' }
+  if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: placeOf(i) === 'escaped' ? 'reverted' : 'PR closed' }
   if (phase === 'RELEASE' && release === 'recipeFailed') return { phase, cond: 'FAIL', detail: 'recipe failed' }
   const you = youOf(i, x)
   if (you) return { phase, cond: 'YOU', detail: you }
-  if (x.halted && (rankable(i) || (i.state === 'pr' && !!x.config?.merge) || phase === 'RELEASE'))
+  if (x.halted && (rankable(i) || placeOf(i) === 'merge' || phase === 'RELEASE'))
     return {
       phase,
       cond: 'STOP',
       detail:
-        i.state === 'queued'
+        placeOf(i) === 'queued'
           ? `#${queueIn(x.items ?? [i], i.project).indexOf(i) + 1} in queue`
           : phase === 'RELEASE'
             ? tag
@@ -239,7 +235,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const detail = (() => {
     switch (phase) {
       case 'GATE':
-        return i.why?.code === 'after' ? `after ${i.why.args.key}` : i.state
+        return i.why?.code === 'after' ? `after ${i.why.args.key}` : placeOf(i)
       case 'QUEUE': {
         const n = queueIn(x.items ?? [i], i.project).indexOf(i)
         return n < 0 ? 'queued' : `#${n + 1} in queue`
@@ -263,11 +259,11 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
       case 'KEPT':
         return i.release ?? (i.pr ? prN(i) : 'kept')
       default: // DONE
-        return i.state === 'accepted'
+        return placeOf(i) === 'accepted'
           ? `by ${i.acceptedBy === 'human' ? 'you' : roleName(i.acceptedBy ?? 'human')}`
-          : i.state === 'applied'
+          : placeOf(i) === 'applied'
             ? 'applied'
-            : i.state === 'already'
+            : placeOf(i) === 'already'
               ? 'done already'
               : i.why?.code === 'outside'
                 ? `${i.why.args.how} outside`

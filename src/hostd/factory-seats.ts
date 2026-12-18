@@ -1,5 +1,13 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import { because, configText, FACTORY_PROTECTED, reviewerOrder, type FactoryWhy, type Result } from '../protocol.ts'
+import {
+  because,
+  configText,
+  FACTORY_PROTECTED,
+  reviewerOrder,
+  type FactoryWhy,
+  type Result,
+  placeOf,
+} from '../protocol.ts'
 import { fallbackOf, isDoc, RISK, risksOf, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
 import { chainOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -37,7 +45,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
       ? `${settings.remote(r.project)}/${base}`
       : base
-  // A new review round's risk (risksOf) on its diff from st's base to sha, for its move to reviewing: a seat a signal, no
+  // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,
   // when the caller has it. The paths of an escape of the last RISK.escapeMs: its landed commit's against its first
   // parent. ponytail: a git diff per recent escape a round; cache by SHA if escapes pile up.
@@ -86,7 +94,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       base = seatsOf({ ...now, risk: 0 }, c, false)
     if (risks.length <= now.risk) return {}
     const why = `${kept.length ? ` + ${kept.join(' + ')}` : ''}${capped.length ? `; capped: ${capped.join(', ')}` : ''}`
-    log(r, r.state, r.state, `seats: ${base + risk} (class ${base}${why})`)
+    log(r, placeOf(r), placeOf(r), `seats: ${base + risk} (class ${base}${why})`)
     return risk > now.risk ? { risk } : {}
   }
   // The agent that wrote the item's work (authorOf wrote): a seat takes its other family.

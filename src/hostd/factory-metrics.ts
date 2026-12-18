@@ -1,8 +1,6 @@
 import {
   counted,
   DECIDE_QUESTIONS,
-  ENDS,
-  OFF_LINE,
   originKey,
   type FactoryCounted,
   type LineProject,
@@ -14,6 +12,10 @@ import {
   type Result,
   type ProjectId,
   linePick,
+  placeOf,
+  isEnd,
+  isOffLine,
+  isJudging,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
@@ -106,9 +108,9 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 intake: c?.intake?.status ?? null,
                 wip: c?.wip ?? 0,
                 held: held[x.id] ?? 0,
-                queued: items.filter((r) => r.state === 'queued').length,
+                queued: items.filter((r) => placeOf(r) === 'queued').length,
                 halted: halted(x.id),
-                keys: items.filter((r) => !OFF_LINE.includes(r.state) && !r.race).map((r) => r.key), // a twin's is no ticket
+                keys: items.filter((r) => !isOffLine(placeOf(r)) && !r.race).map((r) => r.key), // a twin's is no ticket
                 builder: { agent, account: account === 'unknown' ? null : account },
               },
             ]
@@ -199,7 +201,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                     real,
                     kind: (rows.get(k)?.kind ?? 'code') as FactoryKind,
                     doc: rows.get(k)?.done === 'document',
-                    end: real.findLast((l) => ENDS.includes(l.to_state)),
+                    end: real.findLast((l) => isEnd(l.to_state)),
                   },
                 ]
           })
@@ -208,16 +210,19 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             n = (s: string) => ended.filter((x) => x.end!.to_state === s)
           const kept = n('kept'),
             escaped = n('escaped')
+          // Its commits taken to be judged: each entry to the judging steps from outside them, one a round.
+          const inspections = (x: (typeof all)[number]) =>
+            x.real.filter((l) => isJudging(l.to_state) && !(l.from_state && isJudging(l.from_state)))
           const clean = (x: (typeof all)[number]) =>
             !x.ls.some((l) => l.reason?.startsWith('retry:')) // a defect sent back: a note
             && !x.real.some(
               (l) =>
-                l.to_state === 'waiting-human'
+                l.to_state === 'hold'
                 || l.to_state === 'escaped'
-                || (l.from_state === 'reviewing' && l.to_state === 'working'),
+                || (!!l.from_state && isJudging(l.from_state) && l.to_state === 'build'),
             )
-            && x.real.filter((l) => l.to_state === 'reviewing').length <= 1
-          const merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && l.ts >= since)),
+            && inspections(x).length <= 1
+          const merged = all.filter((x) => x.real.some((l) => l.to_state === 'window' && l.ts >= since)),
             moved = all.filter((x) => x.real.some((l) => l.ts >= since))
           // The minutes runs waited for the human within [from, until), pending ones up to now.
           const humanIn = (from: number, until: number) => {
@@ -240,8 +245,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               real.forEach(
                 (l, i) =>
                   void (
-                    l.to_state === 'waiting-human'
-                    && (humanMin += within(l.ts, real[i + 1]?.ts ?? (current?.state === 'waiting-human' ? now : l.ts)))
+                    l.to_state === 'hold'
+                    && (humanMin += within(
+                      l.ts,
+                      real[i + 1]?.ts ?? ((current && placeOf(current)) === 'hold' ? now : l.ts),
+                    ))
                   ),
               )
               if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
@@ -258,7 +266,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               b = d === Math.ceil(days) - 1 ? Infinity : a + 86_400_000,
               at = (ts: number) => ts >= a && ts < b
             const end = all.filter((x) => x.end && at(x.end.ts)),
-              merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && at(l.ts)))
+              merged = all.filter((x) => x.real.some((l) => l.to_state === 'window' && at(l.ts)))
             return {
               kept: end.filter((x) => x.end!.to_state === 'kept').length,
               usd: end.reduce((t, x) => t + spent(x), 0),
@@ -267,7 +275,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             }
           })
           const [lo, hi] = wilson(kept.length, kept.length + escaped.length)
-          // A reject: any move out of delivered but to accepted.
+          // A reject: any move out of accept but to accepted.
           const kinds = [...new Set(runsOf.filter((x) => x.doc).map((x) => x.kind))].sort(byKind).flatMap((kind) => {
             const of = runsOf.filter((x) => x.doc && x.kind === kind),
               done = of.filter((x) => x.end && x.end.ts >= since)
@@ -282,7 +290,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 rejected: of.reduce(
                   (t, x) =>
                     t
-                    + x.real.filter((l) => l.from_state === 'delivered' && l.to_state !== 'accepted' && l.ts >= since)
+                    + x.real.filter((l) => l.from_state === 'accept' && l.to_state !== 'accepted' && l.ts >= since)
                       .length,
                   0,
                 ),
@@ -307,18 +315,17 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             usdPerKept: kept.length ? ended.reduce((t, x) => t + spent(x), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
             limited: {
-              k: moved.filter((x) => x.real.some((l) => l.to_state === 'waiting-human' && overReason(l.reason ?? '')))
-                .length,
+              k: moved.filter((x) => x.real.some((l) => l.to_state === 'hold' && overReason(l.reason ?? ''))).length,
               n: moved.length,
             },
             humanMin: Math.round(humanMin),
-            inWindow: [...rows.values()].filter((r) => r.state === 'merged').length,
+            inWindow: [...rows.values()].filter((r) => placeOf(r) === 'window').length,
             daily,
             ...(kinds.length && { kinds }),
             ...(watchUsd > 0 && { watchUsd }),
             released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.reason?.startsWith('released in '))).length,
-            reinspects: all.reduce((t, x) => t + at(x, 'reviewing').filter((l, i) => i > 0 && l.ts >= since).length, 0),
-            rounds: { prs: prs.length, n: prs.reduce((t, x) => t + at(x, 'reviewing').length, 0) },
+            reinspects: all.reduce((t, x) => t + inspections(x).filter((l, i) => i > 0 && l.ts >= since).length, 0),
+            rounds: { prs: prs.length, n: prs.reduce((t, x) => t + inspections(x).length, 0) },
             decisions: store.journalSince(project, since),
             ...(dc && {
               decide: {

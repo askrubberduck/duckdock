@@ -105,7 +105,7 @@ test('a factory limit waits without judgment and respects a halted line', async 
     5000,
     'factory wait and charge',
   )
-  expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 0, turns: 0, costUsd: 0.5 })
+  expect(await item('ENG-1')).toMatchObject({ state: 'build', attempts: 0, turns: 0, costUsd: 0.5 })
   const request = { session: paused.session!, seq: paused.limit!.seq }
   await c.call('factory.halt', { project: p.id, on: true })
   await expect(c.call('session.resumeLimit', request)).rejects.toMatchObject({ kind: 'busy' })

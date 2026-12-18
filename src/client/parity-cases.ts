@@ -13,6 +13,8 @@ import {
   waitOf,
   whyText,
   type Workspace,
+  type Place,
+  placeOf,
 } from '../protocol.ts'
 
 export interface Side {
@@ -28,7 +30,7 @@ export interface Side {
     epic(): Promise<string>
   }>
   // a line's project with an item blocked by an open ticket and one at pr; call: its host's (a line that builds)
-  offQueue(): Promise<{ call: Side['call']; project: ProjectId; blocked: string; pr: string }>
+  offQueue(): Promise<{ call: Side['call']; project: ProjectId; blocked: string; pr: string; at: Place }>
   stop(): Promise<void>
 }
 
@@ -107,7 +109,7 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await l.ticket('API-88', 'Kind: code\n\n## Acceptance criteria\n- ok')
     const order = async () =>
       (await s.call('factory.list', { project })).items
-        .filter((i) => i.state === 'queued' && ['ENG-142', 'API-88'].includes(i.key))
+        .filter((i) => placeOf(i) === 'queued' && ['ENG-142', 'API-88'].includes(i.key))
         .sort((a, b) => a.rank - b.rank)
         .map((i) => i.key)
     expect(await refusal(s.call('factory.enqueue', { project, key: 'ENG-142', before: 'ENG-999' }))).toBe(
@@ -143,7 +145,7 @@ export function parityCases(name: string, make: () => Promise<Side>) {
   const gated = async (s: Side, project: ProjectId, key: string, fact: RegExp) => {
     const { items } = await s.call('factory.enqueue', { project, key })
     const i = (await s.call('factory.list', { project })).items.find((x) => x.key === key)
-    expect([items[0]?.state, items[0]?.why?.code, text(items[0]), text(i)]).toEqual([
+    expect([items[0] && placeOf(items[0]), items[0]?.why?.code, text(items[0]), text(i)]).toEqual([
       'proposed',
       'notReady',
       expect.stringMatching(fact),
@@ -176,7 +178,8 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       const none = await gated(s, project, 'ENG-142', /^not ready: criteria: /)
       expect(await rows(s, project, 'ENG-142')).toEqual([null, kind, none])
       await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok')
-      expect((await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]?.state).toBe('queued')
+      const { items } = await s.call('factory.enqueue', { project, key: 'ENG-142' })
+      expect(items.map(placeOf)).toEqual(['queued'])
     },
   )
 
@@ -186,7 +189,7 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok', ['API-88'])
     await l.ticket('API-88', 'Kind: code\n\n## Acceptance criteria\n- ok', ['ENG-142'])
     const b = (await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]
-    expect([b?.state, b && waitOf(b, 'blockers')?.keys, b?.why]).toEqual([
+    expect([b && placeOf(b), b && waitOf(b, 'blockers')?.keys, b?.why]).toEqual([
       'queued',
       ['API-88'],
       { code: 'blockers', args: { keys: 'API-88' } },
@@ -203,21 +206,24 @@ export function parityCases(name: string, make: () => Promise<Side>) {
   })
 
   on('rank orders only a queued item: a blocked one and one at pr are refused by state', async (s) => {
-    const { call, project, blocked, pr } = await s.offQueue()
+    const { call, project, blocked, pr, at } = await s.offQueue()
     expect([
       await refusal(call('factory.act', { project, key: blocked, act: { do: 'rank', before: null } })),
       await refusal(call('factory.act', { project, key: pr, act: { do: 'rank', before: null } })),
-    ]).toEqual([`${blocked} is blocked: only a queued item is ordered`, `${pr} is pr: only a queued item is ordered`])
+    ]).toEqual([
+      `${blocked} is blocked: only a queued item is ordered`,
+      `${pr} is at ${at}: only a queued item is ordered`,
+    ])
   })
 
   on('an act on a wait that is closed is refused as stale', async (s) => {
-    const { call, project, pr } = await s.offQueue()
+    const { call, project, pr, at } = await s.offQueue()
     const e = await call('factory.act', { project, key: pr, wait: '1', act: { do: 'requeue' } }).catch(
       (x: unknown) => x,
     )
     expect([isKind(e, 'stale'), (e as Error).message]).toEqual([
       true,
-      `${pr} is pr: what this answers is closed or has changed`,
+      `${pr} is at ${at}: what this answers is closed or has changed`,
     ])
   })
 }

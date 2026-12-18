@@ -109,7 +109,7 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
 test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {
   const did: unknown[][] = []
   const id = asProjectId('p1'),
-    run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 })
+    run = factoryItem(id, 'ENG-1', 'build', 0, { costUsd: 2 })
   const r = await mock.call('local', 'factory.list', {})
   const [p] = projectsIn({
     ...r,
@@ -164,7 +164,7 @@ test("a backlog chip's menu: last in the queue of each project of its tracker", 
 test("a queued ticket's menu moves it in its project's queue without a drag; an end disables its own", () => {
   const id = asProjectId('p1'),
     items = ['Q1', 'Q2', 'Q3'].map((k, n) => factoryItem(id, k, 'queued', n)),
-    run = factoryItem(id, 'W1', 'working', 0)
+    run = factoryItem(id, 'W1', 'build', 0)
   const [q1, q2, q3] = items as [FactoryItem, FactoryItem, FactoryItem]
   const cases: [FactoryItem, (string | null)[], (boolean | undefined)[]][] = [
     [q1, [null, 'Q3', null], [true, false, true]],

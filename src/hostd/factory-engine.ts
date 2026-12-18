@@ -1,7 +1,17 @@
-import { because, midTurn, OFF_LINE, STEPPED, type ProjectId, type Session, type SessionId } from '../protocol.ts'
+import {
+  because,
+  midTurn,
+  type ProjectId,
+  type Session,
+  type SessionId,
+  placeOf,
+  isJudging,
+  isOffLine,
+  hasPr,
+} from '../protocol.ts'
 import { holds, isDoc, nextStart, overOf, picks, roomOf, serialHolds, type FactoryConfig } from './factory-policy.ts'
 import { tickOf } from './factory-steps.ts'
-import type { ItemRow } from './factory-store.ts'
+import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
@@ -9,7 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 // factory-steps.ts, and applies it through the machine. A run's start and its builder's judgment are
 // factory-stage-build.ts's, the project's check factory-stage-check.ts's.
 export function createEngine(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, get, halted, hold, sessions, store } = cx
+  const { bindings, chat, config, db, get, halted, hold, sessions, store, transition } = cx
   // The item's chats mid-turn (builder, its seat's reviewer, planner, roles): what a stop interrupts.
   const midChats = (r: ItemRow) =>
     store
@@ -29,7 +39,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       if (cx.down) return
       const now = get(r.project, r.key)
       // A wait set meanwhile (a send whose agent failed to start at the provider, outage): the wait stands.
-      if (now && now.state !== 'pr' && !OFF_LINE.includes(now.state) && !(now.wait_until! > Date.now()))
+      if (now && !hasPr(placeOf(now)) && !isOffLine(placeOf(now)) && !(now.wait_until! > Date.now()))
         hold(now, because('factory', { text: String((e as Error)?.message ?? e) }))
     } finally {
       busy.delete(k)
@@ -38,16 +48,20 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // Past its claim the line acts here alone (tick, each turn_end and a halt's end call it). Each call reads the item as
   // stored now, its limits and the halt, and hands it to its stage, which acts on that; every act after an await is
   // preceded by apply(). What changed meanwhile is the next call's to see.
-  async function step(at: ItemRow) {
+  async function step(at: ItemRow): Promise<void> {
     const r = get(at.project, at.key)
-    if (!r || (!STEPPED.includes(r.state) && r.state !== 'planning')) return
+    if (!r || (!isJudging(placeOf(r)) && placeOf(r) !== 'plan')) return
     const c = config(r.project)
     const over = overOf(r, c)
     if (over) return hold(r, over)
-    if (halted(r.project)) return // planning, claimed and reviewing wait for the halt to end
-    if (r.state === 'planning') return mods().plan(r, c!)
-    if (r.state === 'claimed') return mods().claimStep(r, c!)
-    return mods().reviewStep(r, c!)
+    if (halted(r.project)) return // its plan, its check and its review wait for the halt to end
+    if (placeOf(r) === 'plan') return mods().plan(r, c!)
+    if (r.criteria === null) return mods().openRound(r, c!) // built, its round not open yet
+    // The project's check first, once a round; passed, or gone from the settings meanwhile: the reviewers.
+    const check = !!c!.check?.length && !isDoc(r) && r.check_out === null,
+      to = check ? 'check' : 'review'
+    if (placeOf(r) !== to) return transition(r, to, whyOf(r.why)) ? step(r) : undefined
+    return check ? mods().check(r, c!.check!) : mods().reviewStep(r, c!)
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
@@ -71,7 +85,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: its answer never went
   }
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
-  // the last to get a place); claimed and reviewing ones step (after a halt, a restart).
+  // the last to get a place); those judged step (after a halt, a restart).
   let after: ProjectId | null = null
   function tick() {
     if (cx.down) return
@@ -134,7 +148,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       plans: (session: SessionId) => !!mods().byPlanner(session), // a planner chat: its MCP server lists factory_plan alone
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
-      busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
+      busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !isOffLine(placeOf(r))),
     },
     midChats,
     tick,

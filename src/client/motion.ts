@@ -5,7 +5,7 @@
 import { ttlCache } from '../cache.ts'
 import { asProjectId } from '../ids.ts'
 import type { FactoryItem, Result } from '../protocol.ts'
-import { RUNNING, waitOf } from '../protocol.ts'
+import { waitOf, placeOf, takesWip } from '../protocol.ts'
 import { eventId, logId } from './factory-log.ts'
 import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } from './lane.ts'
 
@@ -35,12 +35,12 @@ const flashOn = (o: FactoryItem, i: FactoryItem) =>
   || (!!i.acceptedBy && !o.acceptedBy)
   || (!!i.signed && i.signed !== o.signed)
   || (!!waitOf(i, 'question') && !waitOf(o, 'question'))
-  || (RUNNING.includes(o.state) && i.state === 'waiting-human')
+  || (takesWip(placeOf(o)) && placeOf(i) === 'hold')
 // the scale its current station shows: the review's criteria, the merge's facts, the release's
 const scaleOf = (i: FactoryItem): string[] => {
   const merge = waitOf(i, 'merge'),
-    release = i.state === 'merged' && waitOf(i, 'release')
-  return i.state === 'reviewing'
+    release = placeOf(i) === 'window' && waitOf(i, 'release')
+  return placeOf(i) === 'review'
     ? critsOf(i.prompt, i.verdict).map((c) => c.mark)
     : merge?.why
       ? factsOf(merge.why, MERGE_FACTS).map((f) => f.mark)
@@ -70,10 +70,10 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
       if (known.has(i.project)) note('arrive', k)
       continue
     }
-    if (o.state !== i.state || o.run !== i.run) note('step', k)
+    if (placeOf(o) !== placeOf(i) || o.run !== i.run) note('step', k)
     if (flashOn(o, i)) note('flash', k)
-    if (i.state === 'dropped' && o.state !== 'dropped') note('drop', k)
-    if (i.state === o.state) {
+    if (placeOf(i) === 'dropped' && placeOf(o) !== 'dropped') note('drop', k)
+    if (placeOf(i) === placeOf(o)) {
       const a = scaleOf(o),
         b = scaleOf(i),
         lit = b.flatMap((m, n) => (m !== a[n] ? [n] : []))

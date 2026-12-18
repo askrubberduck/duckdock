@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { stand } from '../client/lane-fixture.ts'
 import { needsYou } from '../client/lane.ts'
 import { createMockClient } from '../client/mock.ts'
 import { key as chatKey } from '../client/types.ts'
@@ -52,7 +53,7 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
       {
         key: 'DD-77',
         title: 'Secret plan for acme',
-        state: 'waiting-human',
+        ...stand('hold'),
         project: 'p1',
         chats: [],
         waits: [{ kind: 'question', by: 'human', text: 'Drop the prod DB?' }],
@@ -60,12 +61,12 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
       {
         key: 'DD-78',
         title: 'Another title',
-        state: 'proposed',
+        ...stand('proposed'),
         project: 'p1',
         chats: [],
         waits: [{ kind: 'go', by: 'human' }],
       },
-      { key: 'DD-79', title: 'Running one', state: 'working', project: 'p1', chats: [], waits: [] },
+      { key: 'DD-79', title: 'Running one', ...stand('build'), project: 'p1', chats: [], waits: [] },
     ],
     decisions: [{ id: 'd1', pending: true, matter: 'Which vendor?' }],
     lessons: [],

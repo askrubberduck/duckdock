@@ -33,7 +33,7 @@ import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
-import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem } from '../protocol.ts'
+import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
@@ -86,7 +86,7 @@ export function Item({
   const lists = useFactoryLists(client, up, lab('factory'))
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState(false)
-  const asks = useAsk<ReturnType<typeof dropAsk>>(() => i && `${i.key}/${i.state}`) // a Drop, asked first
+  const asks = useAsk<ReturnType<typeof dropAsk>>(() => i && `${i.key}/${placeOf(i)}`) // a Drop, asked first
   // E: Edit, outside a field
   useEffect(() => {
     if (!v || editing) return
@@ -207,10 +207,10 @@ export function Item({
         .filter(Boolean)
         .join(' · ')
     if (s.round) return roundLine(s.round)
-    if (s.kind === 'reviewers' && s.verdict)
+    if (s.kind === 'review' && s.verdict)
       return t('page.verdict', { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length })
     if (s.review) return `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
-    if (s.kind === 'review' && s.pr?.review) return t(`pr.review.${s.pr.review}`)
+    if (s.kind === 'prReview' && s.pr?.review) return t(`pr.review.${s.pr.review}`)
     if (s.kind === 'merge' && s.reason && /^[0-9a-f]{40}$/.test(s.reason)) return s.reason.slice(0, 12)
     if (s.kind === 'ws') return s.ws!.host.name
     if (s.mark === 'f') return ''
@@ -313,8 +313,11 @@ export function Item({
             </div>
             <h1>{v?.ticket.title ?? title}</h1>
             <div className="wi-sum">
-              <Pips ps={pips} />
-              {i && <StatePip state={i.state} />}
+              <Pips
+                ps={pips}
+                i={i}
+              />
+              {i && <StatePip state={placeOf(i)} />}
               {i?.review && <span>{roundLine(i.review)}</span>}
               {i && chatOf(builderOf(i)?.session) && (
                 <button
@@ -661,8 +664,11 @@ export function Item({
                           >
                             <b className="mono">{x.key}</b>
                             <span className="t trunc">{x.title}</span>
-                            <Pips ps={pagePips(o, x)} />
-                            {o ? <StatePip state={o.state} /> : <span className="badge">{x.state}</span>}
+                            <Pips
+                              ps={pagePips(o, x)}
+                              i={o}
+                            />
+                            {o ? <StatePip state={placeOf(o)} /> : <span className="badge">{x.state}</span>}
                           </button>
                         )
                       })}

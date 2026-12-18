@@ -1,13 +1,13 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions, lessons and admission as it starts.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { because, GATE, whyText } from '../../protocol.ts'
+import { because, whyText, atGate, hasPr, placeOf } from '../../protocol.ts'
 import type {
   FactoryAdmission,
   FactoryDecision,
   FactoryEvent,
   FactoryLesson,
   FactoryLog,
-  FactoryState,
+  Place,
   FactoryVerdict,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
@@ -22,10 +22,10 @@ export function seedFactory(
   fLessons: FactoryLesson[],
 ) {
   const at = Date.now() - 40 * 60_000,
-    item = (key: string, state: FactoryState, o: Partial<LineItem> = {}): LineItem =>
+    item = (key: string, state: Place, o: Partial<LineItem> = {}): LineItem =>
       lineItem(asProjectId('p1'), key, state, at, {
         url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
-        ...(!GATE.includes(state) && state !== 'queued' && { agent: 'claude' }), // built: its builder chat's, as hostd's
+        ...(!atGate(state) && state !== 'queued' && { agent: 'claude' }), // built: its builder chat's, as hostd's
         ...o,
       })
   // A review: the task's criteria and the two fixed ones, one failed.
@@ -65,7 +65,7 @@ export function seedFactory(
     ],
   })
   fItems.push(
-    item('ENG-160', 'pr', {
+    item('ENG-160', 'merge', {
       views: [
         { name: 'floorplan', state: 'ready', stage: 'accept' },
         { name: 'graphify', state: 'building', stage: 'accept' },
@@ -77,7 +77,8 @@ export function seedFactory(
       signed: null,
       mergeWhy: because('M6', { sha: '7c41d0e2a9b8' }),
     }),
-    item('ENG-161', 'waiting-human', {
+    item('ENG-161', 'review', {
+      hold: 1, // its second round failed
       workspace: asWorkspaceId('w-eng-161'),
       turns: 12,
       costUsd: 3.1,
@@ -88,7 +89,7 @@ export function seedFactory(
       verdict: verdict(2, false),
     }),
     item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
-    item('ENG-158', 'merged', {
+    item('ENG-158', 'window', {
       turns: 9,
       costUsd: 2.4,
       run: 2,
@@ -96,7 +97,7 @@ export function seedFactory(
       heldUntil: at + 7 * 86_400_000,
       releaseWhy: because('R5', { sha: CANDIDATE.slice(0, 12) }),
     }),
-    item('ENG-163', 'working', {
+    item('ENG-163', 'build', {
       turns: 3,
       costUsd: 0.6,
       session: asSessionId('a3f9'),
@@ -130,7 +131,7 @@ export function seedFactory(
         'Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies',
     }),
     // a research item's document, waiting for the human's acceptance
-    item('ENG-164', 'delivered', {
+    item('ENG-164', 'accept', {
       kind: 'research',
       doc: true,
       turns: 2,
@@ -147,7 +148,7 @@ export function seedFactory(
     }),
     // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
     // chat's ticket lane: pin, task card, the answer)
-    item('ENG-166', 'working', {
+    item('ENG-166', 'build', {
       turns: 4,
       costUsd: 0.8,
       session: asSessionId('f00e'),
@@ -160,7 +161,7 @@ export function seedFactory(
     }),
     // a builder's dispute of a criterion its review failed (factory_dispute), for the human's keep or drop; its
     // builder: chat f00f (the chat's ^a gives /factory's dispute block)
-    item('ENG-167', 'working', {
+    item('ENG-167', 'build', {
       turns: 5,
       costUsd: 1.1,
       attempts: 1,
@@ -206,7 +207,7 @@ export function seedFactory(
       prompt: 'Cache the session lookup\n\nLogins look up the session twice.',
     }),
     // its second review under way; the first one's verdict stands meanwhile
-    item('ENG-169', 'reviewing', {
+    item('ENG-169', 'review', {
       review: { round: 2, seat: 1, seats: 2 }, // reviewer 1 passed, reviewer 2 at it
       views: [
         {
@@ -236,7 +237,7 @@ export function seedFactory(
       run: 1,
       ts: at,
       from: null,
-      to: i.state,
+      to: hasPr(placeOf(i)) ? 'pr' : placeOf(i),
       reason: i.why && whyText(i.why),
       by: null,
       p: null,
@@ -244,17 +245,19 @@ export function seedFactory(
   // hostd's journal of what the demo starts with: its merge waits (setWait's notes), the candidate and its wait (cut)
   for (const i of fItems)
     if (i.mergeWhy)
-      fLog.push({
-        project: i.project,
-        key: i.key,
-        run: i.run,
-        ts: at,
-        from: 'pr',
-        to: 'pr',
-        reason: whyText(i.mergeWhy),
-        by: null,
-        p: null,
-      })
+      fLog.push(
+        ...[null, i.mergeWhy].map((why) => ({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: at,
+          from: why ? ('merge' as const) : ('pr' as const),
+          to: 'merge' as const,
+          reason: why && whyText(why),
+          by: null,
+          p: null,
+        })),
+      )
   fEvents.push(
     { project: asProjectId('p1'), ts: at, what: 'candidate', text: CANDIDATE.slice(0, 12), by: null },
     {
@@ -388,8 +391,8 @@ export function seedFactory(
       key: 'ENG-163',
       run: 1,
       ts: at + (n + 1) * 3 * 60_000,
-      from: 'working' as const,
-      to: 'working' as const,
+      from: 'build' as const,
+      to: 'build' as const,
       reason,
       by: n ? 'role:architect' : null,
       p: null,
@@ -400,8 +403,8 @@ export function seedFactory(
         key: 'ENG-166',
         run: 1,
         ts: at + (n + 1) * 15 * 60_000,
-        from: 'working' as const,
-        to: 'working' as const,
+        from: 'build' as const,
+        to: 'build' as const,
         reason,
         by: null,
         p: null,

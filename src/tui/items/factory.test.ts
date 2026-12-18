@@ -54,7 +54,7 @@ const asking = (q: string): Partial<LineItem> => ({
 
 const line = () =>
   list([
-    factoryItem(p1, 'DD-1', 'working', 0, { agent: 'claude', updatedAt: 0 }),
+    factoryItem(p1, 'DD-1', 'build', 0, { agent: 'claude', updatedAt: 0 }),
     ...[2, 3, 4, 5, 6].map((n) => factoryItem(p1, `DD-${n}`, 'queued', n)),
     factoryItem(p1, 'DD-9', 'kept', 0, { release: 'v1.2.0' }),
     factoryItem(p1, 'DD-8', 'closed', 0),
@@ -73,7 +73,7 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
 // awaiting an approval too, though no card shows them.
 test("the board's YOU: Needs you whole, the card-less ones too", () => {
   const fac = {
-    box: list([factoryItem(p1, 'DD-1', 'waiting-human', 0)], {
+    box: list([factoryItem(p1, 'DD-1', 'hold', 0)], {
       projects: { [p1]: lineProject({ config: {}, admission: { lost: true } as never }) },
       lessons: [{ id: 1 }] as never,
     }),
@@ -104,12 +104,12 @@ const pick = async (c: Extract<Pop, { k: 'choose' }>, k: string) => {
   await c.opts[k]!()
 }
 test("the card's answer: a typed one, to the question that the card shows, not one asked meanwhile", async () => {
-  const { c, pops, calls, fac } = card(factoryItem(p1, 'DD-1', 'working', 0, asking('keep it?')))
+  const { c, pops, calls, fac } = card(factoryItem(p1, 'DD-1', 'build', 0, asking('keep it?')))
   await pick(c, 'a')
   const r = pops.at(-1)!
   expect(r.k).toBe('rename')
   const next = { to: 'human', question: 'drop it?', ts: 9 }
-  fac.box = list([factoryItem(p1, 'DD-1', 'working', 0, { asking: next })])
+  fac.box = list([factoryItem(p1, 'DD-1', 'build', 0, { asking: next })])
   if (r.k === 'rename') await r.save('keep them')
   expect(calls[0]).toEqual([
     'box',
@@ -118,7 +118,7 @@ test("the card's answer: a typed one, to the question that the card shows, not o
   ])
 })
 test("the card's document: accept or reject", async () => {
-  const { c, calls } = card(factoryItem(p1, 'DD-1', 'delivered', 0, { kind: 'research', result: '# doc' }))
+  const { c, calls } = card(factoryItem(p1, 'DD-1', 'accept', 0, { kind: 'research', result: '# doc' }))
   expect(c.doc).toBe('# doc')
   await pick(c, 'r')
   expect(calls[0]).toEqual([
@@ -171,8 +171,8 @@ test("the card's gate: the app's verdict keys k d c r, c's note asked; its class
   // kill, drop and stop ask first: no call goes out on the key alone
   for (const [st, k, ask] of [
     ['proposed', 'k', 'factory.killAsk'],
-    ['waiting-human', 'd', 'factory.dropAsk'],
-    ['working', 'x', 'factory.stopAsk'],
+    ['hold', 'd', 'factory.dropAsk'],
+    ['build', 'x', 'factory.stopAsk'],
   ] as const) {
     const x = card(factoryItem(p1, 'DD-1', st, 0))
     await pick(x.c, k)
@@ -183,7 +183,7 @@ test("the card's gate: the app's verdict keys k d c r, c's note asked; its class
 test("the card's D: its workspace's changes, by workspace, only while its host lists it unarchived (M17)", () => {
   const ws = asWorkspaceId('w9'),
     was = state.hosts
-  const i = factoryItem(p1, 'DD-1', 'working', 0, { workspace: ws })
+  const i = factoryItem(p1, 'DD-1', 'build', 0, { workspace: ws })
   state.hosts = [{ name: 'box', sessions: [], workspaces: [{ id: ws }] }] as never
   const opened: unknown[] = []
   const x = card(i)
@@ -202,7 +202,7 @@ test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async (
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-1', wait: 'abc1234', act: { do: 'sign' } }])
   const r = card(
-    factoryItem(p1, 'DD-1', 'merged', 0, { releaseWhy: because('R5', { sha: 'def5678' }), signoff: 'def5678' }),
+    factoryItem(p1, 'DD-1', 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }), signoff: 'def5678' }),
     {
       projects: {
         [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
@@ -214,20 +214,18 @@ test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async (
   expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
 })
 test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
-  const { c, calls } = card(
-    factoryItem(p1, 'DD-132', 'waiting-human', 0, { why: because('unfit', { text: 'no criteria' }) }),
-  )
+  const { c, calls } = card(factoryItem(p1, 'DD-132', 'hold', 0, { why: because('unfit', { text: 'no criteria' }) }))
   await pick(c, 'f')
   expect(calls.map((x) => x[1])).toEqual(['workspace.list', 'workspace.create', 'session.create'])
   expect(calls[1]![2]).toEqual({ project: p1, mode: 'folder' })
   const s = calls[2]![2] as { workspace: string; prompt: string }
   expect(s.workspace).toBe('w1')
   expect(s.prompt).toContain('DD-132: ticket not ready: no criteria')
-  expect(Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0)).c.opts)).not.toContain('f')
+  expect(Object.keys(card(factoryItem(p1, 'DD-1', 'hold', 0)).c.opts)).not.toContain('f')
 })
 test("the card's dispute: keep or drop the criterion", async () => {
   const { c, calls } = card(
-    factoryItem(p1, 'DD-1', 'working', 0, {
+    factoryItem(p1, 'DD-1', 'build', 0, {
       dispute: { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '', ts: 0 },
     }),
   )
@@ -281,14 +279,14 @@ test('the card: seen and settle on keys of their own', async () => {
 })
 test('the card: a waiting one going to PR offers no requeue, PR or drop', () => {
   const { c } = card(
-    factoryItem(p1, 'DD-1', 'waiting-human', 0, {
+    factoryItem(p1, 'DD-1', 'hold', 0, {
       why: because('defect', { text: 'no commits' }),
       busy: true,
       workspace: asWorkspaceId('w'),
     }),
   )
   for (const k of ['q', 'p', 'd']) expect(Object.keys(c.opts)).not.toContain(k)
-  const w = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { why: because('defect', { text: 'no commits' }) }))
+  const w = card(factoryItem(p1, 'DD-1', 'hold', 0, { why: because('defect', { text: 'no commits' }) }))
   expect(Object.keys(w.c.opts)).toEqual(expect.arrayContaining(['q', 'd']))
 })
 test('the card: r reworks a parked item with its builder chat, the note with it', async () => {
@@ -305,7 +303,7 @@ test('the card: r reworks a parked item with its builder chat, the note with it'
       criteria: [{ id: 'c2', text: 'a test covers it', pass: false, evidence: 'none' }],
     },
   }
-  const { c, pops, calls } = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, failed))
+  const { c, pops, calls } = card(factoryItem(p1, 'DD-1', 'hold', 0, failed))
   await pick(c, 'r')
   const r = pops.at(-1)!
   expect(r.k).toBe('rename')
@@ -315,9 +313,7 @@ test('the card: r reworks a parked item with its builder chat, the note with it'
     'factory.act',
     { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'rework', note: 'mind the edge' } },
   ])
-  expect(
-    Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { ...failed, session: null })).c.opts),
-  ).not.toContain('r')
+  expect(Object.keys(card(factoryItem(p1, 'DD-1', 'hold', 0, { ...failed, session: null })).c.opts)).not.toContain('r')
 })
 test('the card: h halts its project, or resumes it', async () => {
   const run = card(factoryItem(p1, 'DD-1', 'queued', 0))

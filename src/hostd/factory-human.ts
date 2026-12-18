@@ -1,6 +1,6 @@
-import { because, whyText, midTurn, queueOf, rerank, HostError, type Params } from '../protocol.ts'
+import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf, firstJudge } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { isDoc } from './factory-policy.ts'
+import { lineFacts, isDoc } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { alreadyOf, chainOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -64,7 +64,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       )
       .then(
         () => !cx.down && mods().ticket(at, 'done'),
-        (e) => void (!cx.down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)),
+        (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
       )
   }
   return {
@@ -116,7 +116,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           // The human's accept on the sha that the card showed ([factory.merge] M5, M6); a later commit opens unsigned.
           const head = st.head?.sha ?? null
           patch(r, { sha: head, signed: head === r.sha ? head : null })
-          log(r, r.state, r.state, 'to PR by the human', BY)
+          log(r, placeOf(r), placeOf(r), 'to PR by the human', BY)
           const verdict = verdictOf(r)
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
         })().finally(() => (toPr.delete(k), s && sessions.touch(s)))
@@ -124,10 +124,11 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         if (s) sessions.touch(s) // its chat owes nothing while busy (Session.owes), and again after
         return v
       },
-      // The human's review again of a parked item's work as it stands: claimed again on its HEAD, so the claim's
-      // checks (step) hold for it; a new round, its builder chat not told.
+      // The human's review again of a parked item's work as it stands: judged again on its HEAD, so a claim's
+      // checks (openRound) hold for it; a new round, its builder chat not told.
       async reviewAgain(r) {
-        if (!config(r.project)) throw new Error(`${r.key}'s project has no factory settings`)
+        const c = config(r.project)
+        if (!c) throw new Error(`${r.key}'s project has no factory settings`)
         if (isDoc(r) && !r.doc) throw new Error(`${r.key} has no document handed in: queue it again`)
         const w = r.workspace ? db.workspace(r.workspace) : null
         if (!w || !(await sessions.workspaceRevive(w.id)))
@@ -138,9 +139,17 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const now = parked(r)
         transition(
           now,
-          'claimed',
+          firstJudge(lineFacts(now, c)),
           HUMAN,
-          { sha: st.head?.sha ?? null, turns: 0, cost_usd: 0, wait_until: null, stall: 0, chain: chainMark(now) },
+          {
+            sha: st.head?.sha ?? null,
+            criteria: null,
+            turns: 0,
+            cost_usd: 0,
+            wait_until: null,
+            stall: 0,
+            chain: chainMark(now),
+          },
           BY,
         )
         mods().again(now)
@@ -159,7 +168,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const now = parked(r),
           s = live(now)
         if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
-        transition(now, 'working', HUMAN, { stall: 0, turns: 0, cost_usd: 0 }, BY)
+        transition(now, 'build', HUMAN, { stall: 0, turns: 0, cost_usd: 0 }, BY)
         const text = failed
           ? reworkText(
               now,
@@ -170,7 +179,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
         // not delivered: parked again as it was, so the human can rework again
         await send(now, s.id, text, 'rework').catch((e) => {
-          if (must(r.project, r.key).state === 'working') hold(now, why)
+          if (placeOf(must(r.project, r.key)) === 'build') hold(now, why)
           throw e
         })
       },
@@ -178,7 +187,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       async stop(r) {
         if (r.race) return mods().lose(r, because('raceOff', { text: 'stopped by the human' }))
         const chats = mods().midChats(r)
-        transition(r, 'waiting-human', because('stopped', {}), { wait_until: null }, BY)
+        transition(r, 'hold', because('stopped', {}), { wait_until: null }, BY)
         for (const s of chats) await sessions.interrupt({ session: s.id })
       },
       // The human's order of a queued item in its project's queue (protocol.ts rerank).

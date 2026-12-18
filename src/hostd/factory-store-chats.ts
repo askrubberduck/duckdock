@@ -1,8 +1,8 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
-import { OFF_LINE, type AgentKind, type ProjectId, type SessionId } from '../protocol.ts'
-import type { ChatRole, ChatRow, Run, StoreCtx } from './factory-store-rows.ts'
-import { type Bind, sqlIn } from './schema.ts'
+import { isOffLine, type AgentKind, type ProjectId, type SessionId } from '../protocol.ts'
+import { type ChatRole, type ChatRow, inPlaces, placeSql, type Run, type StoreCtx } from './factory-store-rows.ts'
+import type { Bind } from './schema.ts'
 
 // A run's binding as its list shows it. own: its chat's agent, null once the chat is gone.
 export type ShownChat = ChatRow & { own: AgentKind | null }
@@ -74,7 +74,7 @@ export function chatStore({ raw }: StoreCtx) {
         .query(`
           SELECT 1 FROM factory_chats c
           JOIN factory_items i ON i.project = c.project AND i.key = c.key AND i.run = c.run
-          WHERE c.session = ?1 AND i.state NOT IN (${sqlIn(OFF_LINE)})
+          WHERE c.session = ?1 AND ${placeSql('i.')} NOT IN (${inPlaces(isOffLine)})
           UNION ALL SELECT 1 FROM factory_product WHERE session = ?1
         `)
         .get(id),

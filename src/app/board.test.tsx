@@ -5,6 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { boardPost } from '../client/board-fixture.ts'
+import { stand } from '../client/lane-fixture.ts'
 import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
@@ -73,7 +74,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, parent: p.parent ?? null })
       if (m === 'factory.list')
         return {
-          items: [{ key: 'DD-148', state: 'working', chats: [], prompt: 'DD-148: split' }],
+          items: [{ key: 'DD-148', ...stand('build'), chats: [], prompt: 'DD-148: split' }],
           projects: {},
           decisions: [],
           lessons: [],
@@ -159,7 +160,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(text(post('b'))).toContain('router split')
   expect(text(post('b'))).toContain(t('board.muted'))
   expect(button(t('board.unmute'), post('b'))).toBeDefined()
-  expect(all(post('a')).find((e) => e.props.k === 'DD-148')?.props.state).toBe('working')
+  expect(all(post('a')).find((e) => e.props.k === 'DD-148')?.props.state).toBe('build')
   expect(text(post('f'))).toContain(t('board.me'))
   expect(text(post('f'))).toContain(t('board.stopped'))
   // a reply by the same author moments after goes on without its head
@@ -173,7 +174,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
 
   await view('DD-148')
   expect(shown()).toEqual(['a', 'c'])
-  expect(text(els().find((e) => e.props.className === 'toolbar xs')!)).toContain(t('factory.state.working'))
+  expect(text(els().find((e) => e.props.className === 'toolbar xs')!)).toContain(t('factory.at.build'))
   expect(text(els().find((e) => e.props.className === 'chip on hstack gap-1')!)).toContain('#DD-148')
   await view(t('board.you'))
   expect(shown()).toEqual(['e', 'o'])

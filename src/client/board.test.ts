@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
-import type { AgentEvent, FactoryState, Post, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, Place, Post, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   foldQuiet,
@@ -100,15 +100,15 @@ test('sideOf: labels in work by freshness, muted last, landed ones done; unread 
     author: { kind: 'chat' as const, id: asSessionId('s1'), title: 'x' },
   })
   const posts = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-2')), p('c', 3, tk('DD-3')), p('d', 4, tk('DD-1')), p('e', 5)]
-  const item = (key: string, state: FactoryState) => factoryItem(asProjectId('p1'), key, state, 0)
+  const item = (key: string, at: Place) => factoryItem(asProjectId('p1'), key, at, 0)
   const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const, agent: 'claude' as const }]
-  const side = sideOf(posts, [item('DD-3', 'merged'), item('DD-2', 'working')], chats, {
+  const side = sideOf(posts, [item('DD-3', 'window'), item('DD-2', 'build')], chats, {
     read: { 't:DD-1': 1 },
     muted: ['DD-2'],
   })
-  expect(side.labels.map((l) => [l.key, l.unread, l.muted, l.state])).toEqual([
+  expect(side.labels.map((l) => [l.key, l.unread, l.muted, l.at])).toEqual([
     ['DD-1', 1, false, undefined],
-    ['DD-2', 1, true, 'working'],
+    ['DD-2', 1, true, 'build'],
   ])
   expect(side.done.map((l) => l.key)).toEqual(['DD-3'])
   expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 4]])

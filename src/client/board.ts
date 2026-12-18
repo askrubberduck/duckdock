@@ -11,7 +11,6 @@ import {
   type Params,
   type ChannelId,
   factoryBody,
-  OFF_LINE,
   type FactoryItem,
   type FactoryNote,
   type Post,
@@ -29,6 +28,9 @@ import {
   type FeedOff,
   type Project,
   type Workspace,
+  placeOf,
+  isOffLine,
+  type Place,
 } from '../protocol.ts'
 import { type BoardMarks, type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
@@ -423,12 +425,12 @@ export const chatViewName = (c: { id: string; title: string; handle?: string }) 
 }
 
 // The board's list beside its feed: For you's open count, the labels in work (the newest post first, muted ones last)
-// and done (off the line: landed or ended), each with its item's state and title, and the project's chats (unread
+// and done (off the line: landed or ended), each with its item's place and title, and the project's chats (unread
 // first, then the latest post, silent last).
 export type BoardLabel = {
   key: string
   title?: string
-  state?: FactoryItem['state']
+  at?: Place
   unread: number
   muted: boolean
 }
@@ -452,12 +454,12 @@ export function sideOf(
       const i = items.find((x) => x.key === key)
       return {
         key,
-        ...(i && { title: titleOf(i), state: i.state }),
+        ...(i && { title: titleOf(i), at: placeOf(i) }),
         unread: unreadIn(posts, { k: 'ticket', key }, m),
         muted: m.muted.includes(key),
       }
     })
-  const done = (l: BoardLabel) => !!l.state && OFF_LINE.includes(l.state)
+  const done = (l: BoardLabel) => !!l.at && isOffLine(l.at)
   return {
     you: posts.filter((p) => youOpen(p, posts)).length,
     labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),

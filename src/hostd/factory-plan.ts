@@ -9,6 +9,7 @@ import {
   type Params,
   type Result,
   type SessionId,
+  placeOf,
 } from '../protocol.ts'
 import type { FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
@@ -17,7 +18,7 @@ import { subtasksOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
-// to working, or split by its subtasks (splitPlan).
+// to its build, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
   const { bindings, log, transition, must, hold, sessions, patch, settings, apply } = cx
   const { planBrief } = createPrompt(cx, mods)
@@ -26,7 +27,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
   // planning: only while it plans.
   const byPlanner = (id: SessionId, planning = false) => {
     const at = bindings.bindingOf(id)
-    return at?.b.role === 'planner' && at.r && (!planning || at.r.state === 'planning') ? at.r : null
+    return at?.b.role === 'planner' && at.r && (!planning || placeOf(at.r) === 'plan') ? at.r : null
   }
   // The planner of a queued or planning item (plannerPick): its class's, its builder the author.
   const planPick = async (r: ItemRow, c: FactoryConfig) =>
@@ -40,12 +41,12 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
       ),
       author: mods().author(r, 'picked', c) ?? { agent: 'claude' },
     })
-  // Its plan in, or none to come: to working, its builder starts in its worktree (tick's start).
+  // Its plan in, or none to come: to its build, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
-    if (note) log(r, r.state, r.state, note)
-    if (transition(r, 'working', null)) setTimeout(mods().tick)
+    if (note) log(r, placeOf(r), placeOf(r), note)
+    if (transition(r, 'build', null)) setTimeout(mods().tick)
   }
-  // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to working.
+  // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to its build.
   const planned = (r: ItemRow) => {
     const tasks = subtasksOf(r.subtasks),
       not = tasks && mods().splitPlan(r, tasks)
@@ -55,11 +56,11 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     setTimeout(mods().tick)
   }
   // A planning item's next (step): a new planner chat, read-only in plan mode, for none or a failed one; then the brief,
-  // a reminder, two turns without a plan the human's, as a reviewer's (bindings.ask, its binding's counts). Its plan in, at its turn's end: to working. No planner left (plannerPick): built without a plan.
+  // a reminder, two turns without a plan the human's, as a reviewer's (bindings.ask, its binding's counts). Its plan in, at its turn's end: to its build. No planner left (plannerPick): built without a plan.
   // A failure once it left planning (stopped, its planner removed) is not its: that move holds it.
   const plan = (r: ItemRow, c: FactoryConfig) =>
     planStep(r, c).catch((e: unknown) => {
-      if (must(r.project, r.key).state === 'planning') throw e
+      if (placeOf(must(r.project, r.key)) === 'plan') throw e
     })
   async function planStep(r: ItemRow, c: FactoryConfig) {
     let s = plannerOf(r)
@@ -75,7 +76,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     )
     if (act === 'wait') return
     if (act === 'planned') return planned(r)
-    // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one (planning, no workspace).
+    // Its worktree's dir deleted by hand: put back on its branch, else start makes a fresh one.
     if (!(await sessions.workspaceRevive(r.workspace!))) {
       if (!apply(r)) return
       patch(r, { workspace: null })
@@ -115,10 +116,10 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
   }
   // Its planner chat removed (its binding let go of it already): a planning one builds on its plan, else without one.
   const plannerGone = (r: ItemRow) => {
-    if (r.state === 'planning')
+    if (placeOf(r) === 'plan')
       void mods().serial(r, async () => {
         const now = must(r.project, r.key)
-        if (now.state === 'planning')
+        if (placeOf(now) === 'plan')
           now.plan ? planned(now) : toBuild(now, 'planner chat removed: built without a plan')
       })
   }

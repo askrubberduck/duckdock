@@ -1,4 +1,5 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
+import type { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, onTestFinished } from 'bun:test'
 import {
   chmodSync,
@@ -38,6 +39,9 @@ import type {
 } from '../protocol.ts'
 import {
   type ActId,
+  type Place,
+  placeOf,
+  standingAt,
   waitIdOf,
   builderOf,
   reviewerOf,
@@ -56,7 +60,7 @@ import { pulses } from './factory.ts'
 import { git } from './git.ts'
 import { limits } from './limits.ts'
 import { startServer } from './server.ts'
-// Every built-in class's reviewers: n (0: no review, claimed goes straight to pr).
+// Every built-in class's reviewers: n (0: no review, a built commit goes straight to pr).
 export const seats = (n: number) => ({
   classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
 })
@@ -799,9 +803,10 @@ export async function tracker(c: Client) {
 }
 
 // An item with its why as hostd's English text (reason), which the journal has too.
-// An item as the tests read it: its why in words, its builder's and its reviewer's chats.
+// An item as the tests read it: its place (state) and its why in words, its builder's and its reviewer's chats.
 export const worded = (i: FactoryItem) => ({
   ...i,
+  state: placeOf(i),
   reason: i.why && whyText(i.why),
   session: builderOf(i)?.session ?? null,
   reviewer: reviewerOf(i)?.session ?? null,
@@ -817,8 +822,17 @@ export async function act(
   const { items } = await c.call<Result<'factory.list'>>('factory.list', { project }),
     i = items.find((x) => x.key === key.toUpperCase()),
     wait = i && waitIdOf(i, a.do)
-  return c.call<FactoryItem>('factory.act', { project, key, ...(wait !== undefined && { wait }), act: a })
+  return worded(await c.call<FactoryItem>('factory.act', { project, key, ...(wait !== undefined && { wait }), act: a }))
 }
+
+// A place as the columns phase, step, end of a test's own row.
+export const stood = (p: Exclude<Place, 'hold'>) => {
+  const s = standingAt(p)
+  return [s.phase, s.step, s.end] as const
+}
+// Puts the items at a place past the machine.
+export const putAt = (raw: Database, p: Exclude<Place, 'hold'>, where = 'TRUE') =>
+  raw.query(`UPDATE factory_items SET phase = ?, step = ?, end = ?, hold = 0 WHERE ${where}`).run(...stood(p))
 
 // wrap: the test's hand on the agent (a slow stop, a failing start); usage: as start's. tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its
@@ -856,7 +870,7 @@ export async function line(
     return { ...r, items: r.items.map(worded) }
   }
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
-  const reach = (key: string, state: string) =>
+  const reach = (key: string, state: Place) =>
     until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`)
   const tk = await tracker(c)
   const enqueue = async (key: string, body?: string, o?: TicketOpts, extra: object = {}) => (

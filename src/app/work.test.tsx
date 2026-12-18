@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { item, log, view } from '../client/lane-fixture.ts'
+import { item, log, view, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../client/store.ts'
@@ -271,7 +271,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
     all(el)
       .filter((e) => e.type === Pips)
       .map((e) => e.props.ps.map((x: string) => x || '-').join('')),
-  ).toEqual(['dw-x----', 'dc------', 'dddddddd']) // the item asks you: w
+  ).toEqual(['w-x--', 'c----', 'ddddd']) // the item asks you: w
   expect(by('data-checklist')[0]!.props['data-checklist']).toBe('2/3')
   // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
   expect(by('data-station').map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)).toEqual([
@@ -279,13 +279,11 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
     'run:x',
     'run:w', // it asks you
     'check:d',
-    'reviewers:x',
+    'review:x',
     'check:f',
-    'reviewers:f',
     'review:f',
     'pr:f',
-    'merge:f',
-    'release:f',
+    'window:f',
   ])
   expect(html().indexOf('wi-rail')).toBeLessThan(html().indexOf('wi-task'))
   // needs you: the builder's question, answered in place; gone on the next read
@@ -344,11 +342,11 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
       ...log[0]!,
       run: 2,
       ts: at + 60_000,
-      from: 'reviewing' as const,
+      from: 'review' as const,
       to: 'pr' as const,
       reason: 'https://github.com/me/x/pull/7',
     }
-  let it = item({ state: 'pr', asking: null }),
+  let it = item({ ...stand('pr'), asking: null }),
     rows = [...log, pr]
   const round = {
     round: 1,
@@ -399,7 +397,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
     all(el)
       .filter((e) => e.props['data-station'] !== undefined)
       .map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)
-  expect(stations().slice(-4)).toEqual(['pr:c', 'review:x', 'merge:f', 'release:f'])
+  expect(stations().slice(-3)).toEqual(['pr:c', 'prReview:x', 'window:f'])
   expect(html()).toContain('Review r1')
   expect(html()).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
   expect(html()).toMatch(
@@ -408,13 +406,13 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/)
   expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`)
   expect(html()).toContain('reviewer chat')
-  // merged and released: at the release station, held (D4), with its version
-  ;((it = item({ state: 'merged', asking: null, release: 'v0.2.95' })),
-    (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'merged', reason: 'a'.repeat(40) }]))
+  // merged and released: in its window, held (D4), with its version
+  ;((it = item({ ...stand('window'), asking: null, release: 'v0.2.95' })),
+    (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'window', reason: 'a'.repeat(40) }]))
   push({ type: 'factory', host: 'local', project: it.project }) // its host's push: the page reads its list again
   await until(async () => (await frame(), /v0\.2\.95/.test(html())), 5000, "the page's next factory.list")
-  expect(stations().filter((x) => x.startsWith('release'))).toEqual(['release:h'])
-  expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/)
+  expect(stations().filter((x) => x.startsWith('window'))).toEqual(['window:h'])
+  expect(html()).toMatch(/data-station="window"[^>]*>.*?v0\.2\.95/)
   s.renderer.destroy()
   setLinks({ labs: [] })
 }, 15_000)
@@ -645,7 +643,7 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
   await scope.emit('lists.reset')
   await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x')
   const it = item({
-    state: 'delivered',
+    ...stand('accept'),
     acceptor: 'human',
     asking: null,
     dispute: null,

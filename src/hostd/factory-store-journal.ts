@@ -1,4 +1,4 @@
-import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, OFF_LINE, OPEN_LESSON } from '../protocol.ts'
+import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, isOffLine, OPEN_LESSON } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
@@ -10,7 +10,9 @@ import {
   type SeqRow,
   type Run,
   type StoreCtx,
+  inPlaces,
   MATTER,
+  placeSql,
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
@@ -409,7 +411,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       const fastLive = `question IS NOT NULL AND EXISTS (
             SELECT 1 FROM factory_items i
             WHERE i.project = factory_decisions.project AND i.key = factory_decisions.key
-              AND i.run = factory_decisions.run AND i.state NOT IN (${sqlIn(OFF_LINE)})
+              AND i.run = factory_decisions.run AND ${placeSql('i.')} NOT IN (${inPlaces(isOffLine)})
           )`
       return raw
         .query<DecisionRow, Bind>(`

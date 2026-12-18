@@ -1,14 +1,15 @@
 import {
   because,
   FACTORY_CLASS,
-  OFF_LINE,
-  RUNNING,
   builderModels,
   configText,
   spawnPick,
   type AgentConfig,
   type AgentKind,
   type FactoryWhy,
+  placeOf,
+  takesWip,
+  isOffLine,
 } from '../protocol.ts'
 import { isDoc, limitsOf, raceOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
@@ -44,13 +45,13 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     if (!rival || get(r.project, key)) return
     const room = mods().wipLeft()
     if (room.project(r.project) <= 0 || room.host <= 0)
-      return log(r, r.state, r.state, `no race: no free wip place for ${configText(rival)}`)
+      return log(r, placeOf(r), placeOf(r), `no race: no free wip place for ${configText(rival)}`)
     raw.transaction(() => {
       store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())
       const t = must(r.project, key)
       log(t, null, 'queued', `race of ${r.key}: ${configText(rival)} against ${configText(b)}`)
-      transition(t, 'working', null)
-      log(r, r.state, r.state, `race: ${configText(b)} against ${configText(rival)} in ${key}`)
+      transition(t, 'build', null)
+      log(r, placeOf(r), placeOf(r), `race: ${configText(b)} against ${configText(rival)} in ${key}`)
     })()
     void mods().start(must(r.project, key))
   }
@@ -90,11 +91,11 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     Object.fromEntries(BUILD.map((k) => [k, x[k]])) as Pick<ItemRow, (typeof BUILD)[number]>
   const builtText = (x: ItemRow) =>
     configText({ agent: x.builder_agent ?? 'claude', ...(x.builder_model && { model: x.builder_model }) })
-  // A twin's race is over once its item is built on no more (working, claimed or reviewing; a stop or a park ends it):
+  // A twin's race is over once its item is built on no more (a stop or a park ends it):
   // why, else null.
   const raceGone = (t: ItemRow) => {
     const o = get(t.project, t.race!)
-    return !o || o.run !== t.run ? `${t.race} is gone` : RUNNING.includes(o.state) ? null : `${t.race} is ${o.state}`
+    return !o || o.run !== t.run ? `${t.race} is gone` : takesWip(placeOf(o)) ? null : `${t.race} is at ${placeOf(o)}`
   }
   // A race's loser, or a twin whose race is over: dropped, its chats stopped, its builder archived as a diverged one's;
   // its worktree stays, as any drop's. Its run counts for its builder as one that kept nothing (routeFrom).
@@ -108,14 +109,14 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     })()
   }
   // A pass in a race: the first of the item and its twin to pass wins, the other drops. The item's own pass goes on.
-  // A twin's hands its build to the item (the build's columns, verdicts and flakes trade places; a working item is
-  // claimed first, so the pass goes on from there), and the twin, now with the item's old build, drops. The item that
+  // A twin's hands its build to the item (the build's columns, verdicts and flakes trade places; an item not at its review
+  // goes there first, so the pass goes on from there), and the twin, now with the item's old build, drops. The item that
   // goes on, else null: none yet (the item's own act under way: the next step settles again), or the twin dropped (its
   // item stopped, parked or gone: never moved on by a twin).
   const raced = (r: ItemRow): ItemRow | null => {
     if (!r.race) {
       const t = get(r.project, `${r.key}-RACE${r.run}`)
-      if (t?.race === r.key && !OFF_LINE.includes(t.state)) lose(t, because('raceLost', { to: builtText(r) }))
+      if (t?.race === r.key && !isOffLine(placeOf(t))) lose(t, because('raceLost', { to: builtText(r) }))
       return r
     }
     const gone = raceGone(r),
@@ -125,11 +126,11 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     const mine = buildOf(r),
       its = buildOf(o)
     raw.transaction(() => {
-      if (o.state === 'working') transition(o, 'claimed', null)
+      if (placeOf(o) !== 'review') transition(o, 'review', null)
       patch(o, mine)
       patch(r, its)
       store.swapRun(o, r.key)
-      log(o, o.state, o.state, `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
+      log(o, placeOf(o), placeOf(o), `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
       lose(r, because('raceLost', { to: builtText(o) }))
     })()
     return o
@@ -139,7 +140,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     if (!raceGone(r)) return false
     void mods().serial(r, async () => {
       const t = get(r.project, r.key),
-        gone = t && !OFF_LINE.includes(t.state) && raceGone(t)
+        gone = t && !isOffLine(placeOf(t)) && raceGone(t)
       if (gone) lose(t, because('raceOff', { text: gone }))
     })
     return true

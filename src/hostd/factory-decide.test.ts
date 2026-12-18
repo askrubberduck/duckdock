@@ -91,7 +91,7 @@ describe('fast decisions', () => {
         [l.p.id, PINNED, Date.now(), q],
       )
     await l.enqueue('ENG-1', 'x', { title: 'fix the login redirect' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const propose = (title: string) =>
       l.c.call<{ key: string }>('factory.propose', { token, title, prompt: `do ${title}` })
@@ -585,7 +585,7 @@ describe("a line chat's tracker writes", () => {
 
   test("from working and waiting-human a chat's writes are rows of one FP-<n>; a finished item's chat is refused", async () => {
     const { c, p, reach, item, write, token } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     expect(await write('comment', { key: 'ENG-1', text: 'Waiting on M2.' })).toEqual({
       proposed: 'FP-1',
       why: 'no [[factory.writes]] rule',
@@ -594,7 +594,7 @@ describe("a line chat's tracker writes", () => {
       (await write('edit', { key: 'ENG-2', body: 'Kind: research\n\nx\n\n## Acceptance criteria\n- ok' })).proposed,
     ).toBe('FP-1')
     await act(c, p.id, 'ENG-1', { do: 'stop' })
-    await reach('ENG-1', 'waiting-human')
+    await reach('ENG-1', 'hold')
     expect((await write('link', { key: 'ENG-1', relates: ['ENG-2'] })).proposed).toBe('FP-1')
     const fp = await item('FP-1')
     expect(fp).toMatchObject({ state: 'proposed', spawnedFrom: 'ENG-1', source: 'agent' })
@@ -623,7 +623,7 @@ describe("a line chat's tracker writes", () => {
 
   test("from reviewing and from pr a chat's write goes to the gate, and so does its proposal", async () => {
     const i = await builder('commit', { ...seats(1) })
-    await i.reach('ENG-1', 'reviewing')
+    await i.reach('ENG-1', 'review')
     expect((await i.write('move', { key: 'ENG-1', state: 'done' })).why).toBe('a move is never auto')
     expect(
       (await i.c.call<{ key: string }>('factory.propose', { token: i.token, title: 'after', prompt: 'do after' })).key,
@@ -640,7 +640,7 @@ describe("a line chat's tracker writes", () => {
 
   test('the go writes the checked rows in order, the edit held to its ticket as proposed; applied with what ran, one note to the chat', async () => {
     const { a, c, p, reach, item, write, gate, wrote, list } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     await write('comment', { key: 'ENG-1', text: 'one' })
     const seen = waitIdOf(await item('FP-1'), 'go')
     await write('comment', { key: 'ENG-3', text: 'skipped' })
@@ -673,12 +673,12 @@ describe("a line chat's tracker writes", () => {
     ])
     // the next write opens a new batch: FP-1 waits no more
     expect((await write('comment', { key: 'ENG-1', text: 'two' })).proposed).toBe('FP-2')
-    expect((await item('ENG-1')).state).toBe('working')
+    expect((await item('ENG-1')).state).toBe('build')
   }, 30_000)
 
   test('a tracker error stops the rest, dropped naming what ran; a row whose ticket changed since refuses the go', async () => {
     const { tk, reach, item, write, gate, wrote } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     await write('comment', { key: 'ENG-1', text: 'one' })
     await write('link', { key: 'ENG-1', blockedBy: ['ENG-2'] })
     await write('comment', { key: 'ENG-1', text: 'never' })
@@ -705,7 +705,7 @@ describe("a line chat's tracker writes", () => {
 
   test('a changed row checked again goes on its ticket as it is now; an edit shows its fresh diff first', async () => {
     const { tk, reach, item, write, gate, wrote } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     await write('edit', { key: 'ENG-4', body: 'new' })
     await write('comment', { key: 'ENG-1', text: 'fine' })
     tk.put('ENG-4', 'changed by someone')
@@ -729,7 +729,7 @@ describe("a line chat's tracker writes", () => {
       { ops: ['edit'], parts: ['kind', 'criteria'], on: 'own' },
     ]
     const { c, p, tk, reach, item, write, wrote } = await builder('hang', { writes: rules })
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     tk.put('ENG-5', 'x', { parent: 'ENG-1' }) // a subtask: its own too
     expect(await write<unknown>('comment', { key: 'ENG-1', text: 'seen' })).toEqual({ id: 'c1' })
     expect(await write<unknown>('comment', { key: 'ENG-5', text: 'sub' })).toEqual({ id: 'c1' })
@@ -766,7 +766,7 @@ describe("a line chat's tracker writes", () => {
 
   test('a create applied files every ticket; fewer than asked drops it; a row changed while the go waited in the queue stops there', async () => {
     const { c, p, tk, reach, item, write, gate, wrote } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     const items = [
       { ref: 'a', title: 'A', body: '' },
       { ref: 'b', title: 'B', body: '', parent: 'a' },
@@ -795,7 +795,7 @@ describe("a line chat's tracker writes", () => {
 
   test('two edits of one ticket in a go: the second held to the ticket as the first left it; a change by another mid-batch stops the rest', async () => {
     const { tk, reach, write, gate, wrote } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     const rec = tk.write!
     tk.write = (op, x) => {
       // a tracker: an edit lands, refused when the ticket is not as its was says
@@ -830,7 +830,7 @@ describe("a line chat's tracker writes", () => {
 
   test("the line's own writes to a ticket (its status comment, a link of this batch) are no change since; another's, any field, is", async () => {
     const { c, p, tk, reach, write, gate, wrote } = await builder()
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     const rec = tk.write!
     tk.write = (op, x) => {
       // a tracker: every write moves the tickets it touches on
@@ -845,7 +845,7 @@ describe("a line chat's tracker writes", () => {
     await write('comment', { key: 'ENG-2', text: 'after the link' })
     await write('comment', { key: 'ENG-1', text: 'after its status' })
     await act(c, p.id, 'ENG-1', { do: 'stop' }) // its status comment rewritten
-    await reach('ENG-1', 'waiting-human')
+    await reach('ENG-1', 'hold')
     await aTick()
     await gate('FP-1', 'go')
     expect((await reach('FP-1', 'applied')).reason).toBe('linked ENG-1, commented ENG-2, commented ENG-1')

@@ -74,7 +74,7 @@ describe("a chat's provider out", () => {
     await until(() => (a.sends.length ? true : null), 10_000, 'the carry-on')
     expect(a.sends).toEqual([CARRY_ON])
     expect((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]).toMatchObject({
-      state: 'working',
+      step: 'build',
       waits: [],
       attempts: 0,
     })
@@ -84,12 +84,12 @@ describe("a chat's provider out", () => {
     const { a, c, item, home } = await held({ retries: 0 })
     a.emits[0]!({ type: 'exit', message: OVERLOADED })
     const w = await waiting(item)
-    expect([w.state, w.turns, w.costUsd, w.reason]).toEqual(['working', 0, 0, `provider: ${OVERLOADED}; waiting`])
+    expect([w.state, w.turns, w.costUsd, w.reason]).toEqual(['build', 0, 0, `provider: ${OVERLOADED}; waiting`])
     over(home)
     await until(() => (a.sends.length > 1 ? true : null), 10_000, 'the carry-on')
     expect(a.sends[1]).toBe(CARRY_ON)
     expect((await c.call<Session[]>('session.list')).map((s) => s.id)).toEqual([w.session!])
-    expect((await item('ENG-1')).state).toBe('working')
+    expect((await item('ENG-1')).state).toBe('build')
   }, 20_000)
 
   test('a carry-on whose agent fails to start at the provider waits again, not parked', async () => {
@@ -114,7 +114,7 @@ describe("a chat's provider out", () => {
     )
     await aTick() // the rejected send's catch has run
     expect(await item()).toMatchObject({
-      state: 'working',
+      state: 'build',
       waits: [{ kind: 'outage', until: outUntil(w) }],
       reason: `provider: agent start failed: ${OVERLOADED}; waiting`,
     })
@@ -137,7 +137,7 @@ describe("a chat's provider out", () => {
     const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
     await until(async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()), 10_000, 'the second wait')
     await aTick() // the rejected send's catch has run
-    expect(await item()).toMatchObject({ state: 'working' })
+    expect(await item()).toMatchObject({ state: 'build' })
     expect((await item()).reason).toContain('a1: 503 overloaded')
   }, 30_000)
 
@@ -149,13 +149,13 @@ describe("a chat's provider out", () => {
     const id = (await item('ENG-1')).reviewer
     i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
     const w = await waiting(item)
-    expect([w.state, w.reviewer, w.reason]).toEqual(['reviewing', id, 'provider: codex: 503 overloaded; waiting'])
+    expect([w.state, w.reviewer, w.reason]).toEqual(['review', id, 'provider: codex: 503 overloaded; waiting'])
     await aTick()
-    expect([a.revs.length, (await item('ENG-1')).state]).toEqual([1, 'reviewing'])
+    expect([a.revs.length, (await item('ENG-1')).state]).toEqual([1, 'review'])
     over(home)
     const j = await until(() => (a.revs[1]?.sends.length ? a.revs[1] : null), 10_000, 'the prompt again')
     expect(j.sends[0]).toBe(i.sends[0]!)
-    expect(await item('ENG-1')).toMatchObject({ state: 'reviewing', reviewer: id, waits: [] })
+    expect(await item('ENG-1')).toMatchObject({ state: 'review', reviewer: id, waits: [] })
   }, 20_000)
 
   test('a provider error the agent went on past is no outage: the turn is judged', async () => {
@@ -176,7 +176,7 @@ describe("a chat's provider out", () => {
     const { a, item } = await held({ retries: 0 })
     a.emits[0]!({ type: 'exit', message: 'antigravity: billing quota configuration is missing for this project' })
     const w = await until(
-      async () => ((x) => (x.state !== 'working' ? x : null))(await item('ENG-1')),
+      async () => ((x) => (x.state !== 'build' ? x : null))(await item('ENG-1')),
       10_000,
       'a judgment',
     )
@@ -198,7 +198,7 @@ describe("a chat's provider out", () => {
       '---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok',
     ) // the task after the instruction (P10)
     expect(worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)).toMatchObject({
-      state: 'working',
+      state: 'build',
       session: id,
       attempts: 0,
     })
@@ -257,7 +257,7 @@ describe('a provider out for the host', () => {
     )
     await aTick()
     expect(await l.item('ENG-2')).toMatchObject({
-      state: 'working',
+      state: 'build',
       turns: 1,
       attempts: 0,
       waits: [{ until: p!.until }],
@@ -289,7 +289,7 @@ describe('a provider out for the host', () => {
     expect((await l.list()).providers).toEqual([])
     expect(l.a.sends.slice(2).filter((x) => x === CARRY_ON)).toHaveLength(1) // ENG-1's alone: its own turn failed
     expect(l.a.sends.slice(2).filter((x) => x.startsWith('duckdock factory: not done yet'))).toHaveLength(1)
-    expect((await l.item('ENG-3')).state).toBe('working')
+    expect((await l.item('ENG-3')).state).toBe('build')
   }, 40_000)
 
   test("the human's resume brings it back at once; a probe under way meanwhile changes nothing", async () => {
@@ -313,7 +313,7 @@ describe('a provider out for the host', () => {
     expect(l.a.sends[1]).toBe(CARRY_ON)
     await aTick()
     expect((await l.list()).providers).toEqual([])
-    expect(await l.item('ENG-1')).toMatchObject({ state: 'working', waits: [], reason: null })
+    expect(await l.item('ENG-1')).toMatchObject({ state: 'build', waits: [], reason: null })
     // out again within the hour: the backoff goes on from its waits
     l.a.emits[1]!({ type: 'exit', message: OVERLOADED })
     const [q] = await outOf(l)
@@ -330,7 +330,7 @@ describe('a provider out for the host', () => {
     await aTick()
     expect([(await l.item('ENG-1')).state, (await l.item('ENG-2')).state, l.a.sends.length]).toEqual([
       'queued',
-      'working',
+      'build',
       1,
     ])
   }, 20_000)
@@ -355,7 +355,7 @@ describe('a provider out for the host', () => {
     putOut(l.home, l.p.id, { key: 'codex:unknown', agent: 'codex' })
     expect((await l.c.call<FactoryRoom>('factory.room')).projects[0]!.builder.agent).toBe('claude')
     await l.enqueue('ENG-9')
-    await l.reach('ENG-9', 'working')
+    await l.reach('ENG-9', 'build')
     await until(() => (l.a.sends.length ? true : null), 10_000, 'its prompt')
     expect(agentOf(await l.item('ENG-9'))).toBe('claude')
   }, 20_000)
@@ -385,7 +385,7 @@ describe('a provider out for the host', () => {
       const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
       expect(j.sends[0]).toBe(i.sends[0]!)
       const now = await l.item('ENG-1')
-      expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
+      expect([now.state, now.reviewer === was]).toEqual(['review', false])
       expect([reviewerOf(now)?.agent, reviewerOf(now)?.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
       const chats = await l.c.call<Session[]>('session.list')
       expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')

@@ -7,7 +7,7 @@ import type { ViewState } from './board.ts'
 import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
 import type { FactoryKind, FactoryWrite, LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
-import type { FactoryState } from './factory-stages.ts'
+import type { LineStep, Place, Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
 import type { FactoryWhy } from './factory-why.ts'
 
@@ -21,10 +21,11 @@ export interface ItemChat {
   agent: AgentKind
   fallback?: AgentKind
 }
-export interface FactoryItem {
+// Where it stands: phase, step, end (Standing; placeOf in one word). steps: its own line, every client's pips.
+export interface FactoryItem extends Standing {
   project: ProjectId
   key: string // the ticket's; it names the workspace and branch
-  state: FactoryState
+  steps: LineStep[]
   kind: FactoryKind
   doc?: true // its kind is done by a document, fixed as it was put on the line; absent: by commits
   result: string | null // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
@@ -39,8 +40,8 @@ export interface FactoryItem {
   chats: ItemChat[] // this run's, each once a chat or an agent is known: builderOf, reviewerOf
   pick?: AgentKind // the builder set before the run: the human's at enqueue, or a won race's rival (agentOf); absent: none
   verdict?: FactoryVerdict // this run's latest
-  // The round under way, while reviewing: its number, the seats passed (one reviewer at a time, the next once one
-  // passes) and how many it has. Absent: not reviewing.
+  // The round under way, at its review: its number, the seats passed (one reviewer at a time, the next once one
+  // passes) and how many it has. Absent: none open.
   review?: { round: number; seat: number; seats: number }
   why: FactoryWhy | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   pr?: { url: string; n?: number } // its PR, while its why is the PR; n: its number, absent when its URL has none
@@ -68,7 +69,7 @@ export interface FactoryItem {
   // blockedBy: keys it waits for, its ticket's blocked-by links as last read (each check reads them again; an FP-<n>'s,
   // the gate's), each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
   // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
-  // one never clears (the item goes to waiting-human). Queued and not all cleared yet, it waits (blockers): it neither
+  // one never clears (the item is held). Queued and not all cleared yet, it waits (blockers): it neither
   // starts nor holds a wip place (checked with the PR poll).
   blockedBy: string[]
   acceptor: FactoryAcceptor
@@ -95,7 +96,7 @@ export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | nul
 // is one too.
 export type CountedItem = Pick<
   FactoryItem,
-  'project' | 'key' | 'run' | 'state' | 'waits' | 'chats' | 'review' | 'workspace' | 'views'
+  'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review' | 'workspace' | 'views'
 >
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'> & {
   admission?: Pick<FactoryAdmission, 'lost'>
@@ -117,7 +118,9 @@ export const counted = (r: {
     project: i.project,
     key: i.key,
     run: i.run,
-    state: i.state,
+    phase: i.phase,
+    step: i.step,
+    end: i.end,
     waits: i.waits,
     chats: i.chats,
     ...(i.review && { review: i.review }),
@@ -141,7 +144,7 @@ export const counted = (r: {
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
 // merged then, those kept with no defect sent back, no wait for the human and one review round; limited: of
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
-// waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now. All of these count
+// a hold or on their builder's questions, pending ones up to now; inWindow: at their window now. All of these count
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 // daily: a day each of the period, oldest first, the last up to now (the sparks): kept, the runs that ended then and
@@ -317,8 +320,8 @@ export interface FactoryLog {
   key: string
   run: number
   ts: number
-  from: FactoryState | null
-  to: FactoryState
+  from: Place | null
+  to: Place
   reason: string | null
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
   // "rule release": [factory.release]), "decide:<spec>", "opinion:<spec>", "product:<name>", "role:<name>"; null: the line's own.
@@ -333,7 +336,7 @@ export interface FactoryCriterion {
   pass: boolean
   evidence: string
 }
-// A review's answer for one round (each claimed → reviewing is one); sha: the HEAD it reviewed.
+// A review's answer for one round (each opening of it is one); sha: the HEAD it reviewed.
 export interface FactoryVerdict {
   run: number
   round: number

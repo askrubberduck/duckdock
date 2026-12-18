@@ -1,13 +1,15 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
+import { standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
 export function factoryTables(raw: Database) {
+  // phase, step, end, hold: where it stands (ItemRow).
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: the round (one per
-  // claimed → reviewing), dirty and base at its start, the criteria. Its chats (builder, reviewers, planner, roles):
-  // factory_chats.
+  // claim), dirty and base at its start, the criteria (null from a claim till its round opens). Its chats (builder,
+  // reviewers, planner, roles): factory_chats.
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
   // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
@@ -37,9 +39,9 @@ export function factoryTables(raw: Database) {
   // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
-  // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
+  // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts toGate).
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
-  // the base, a pass ends the item in already.
+  // the base, a pass ends the item already.
   // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
   // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
@@ -57,7 +59,10 @@ export function factoryTables(raw: Database) {
     CREATE TABLE IF NOT EXISTS factory_items (
       project TEXT NOT NULL,
       key TEXT NOT NULL,
-      state TEXT NOT NULL,
+      phase TEXT NOT NULL DEFAULT 'proposed',
+      step TEXT,
+      end TEXT,
+      hold INTEGER NOT NULL DEFAULT 0,
       prompt TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0,
       turns INTEGER NOT NULL DEFAULT 0,
@@ -195,7 +200,7 @@ export function factoryTables(raw: Database) {
   raw.run('CREATE INDEX IF NOT EXISTS factory_log_item ON factory_log (key, project, run)')
   raw.run('CREATE INDEX IF NOT EXISTS factory_verdicts_run ON factory_verdicts (project, key, run)')
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
-  // here (state, reason: its landed SHA, and the window's columns, as factory_items'). Its trail (prompt_ver, tokens)
+  // here (step, reason: its landed SHA, and the window's columns, as factory_items'). Its trail (prompt_ver, tokens)
   // as factory_items'; turns charged to it after are added to its tokens.
   table(
     raw,
@@ -204,7 +209,9 @@ export function factoryTables(raw: Database) {
       project TEXT NOT NULL,
       key TEXT NOT NULL,
       run INTEGER NOT NULL,
-      state TEXT NOT NULL,
+      phase TEXT NOT NULL DEFAULT 'ended',
+      step TEXT,
+      end TEXT,
       spent REAL NOT NULL,
       ts INTEGER NOT NULL,
       reason TEXT,
@@ -254,6 +261,7 @@ export function factoryTables(raw: Database) {
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_chats_session ON factory_chats (session)')
   chatsFromColumns(raw)
+  standingFromState(raw)
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   table(
     raw,

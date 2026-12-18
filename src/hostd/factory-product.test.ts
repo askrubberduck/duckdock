@@ -81,7 +81,7 @@ describe("the product's decisions", () => {
         [l.p.id, PINNED, Date.now()],
       ) // admitted (7b): it decides alone
     await l.enqueue('ENG-1', 'x', { title: 'fix the login redirect' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const propose = (title: string, t = token) =>
       l.c.call<{ key: string }>('factory.propose', { token: t, title, prompt: `do ${title}` })
@@ -192,7 +192,7 @@ describe("the product's decisions", () => {
     await until(
       async () =>
         (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items.find((x) => x.key === 'FP-1')
-          ?.state === 'queued'
+          ?.phase === 'queued'
           ? true
           : null,
       15_000,
@@ -255,8 +255,8 @@ describe("the product's decisions", () => {
       reason: 'by the human',
     })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-    await reach('ENG-2', 'working')
-    await reach('FP-1', 'working')
+    await reach('ENG-2', 'build')
+    await reach('FP-1', 'build')
     // paused: a rule lets nothing go, and the product's verdict waits for the human
     await c.call('settings.setLocal', {
       project: p.id,
@@ -554,7 +554,7 @@ describe("the product's decisions", () => {
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { weekUsd: 100 } } })
     await propose('b')
     await decide(await pm(2), 'FP-2', 'research', 'look first')
-    await until(async () => ((await item('FP-3'))?.state === 'queued' ? true : null), 10_000, 'the research queued')
+    await until(async () => ((await item('FP-3'))?.phase === 'queued' ? true : null), 10_000, 'the research queued')
     openDb(home).raw.run("UPDATE factory_items SET spent = 5 WHERE key = 'FP-3'")
     m.emits.at(-1)!({ type: 'turn_complete' })
     await propose('c')

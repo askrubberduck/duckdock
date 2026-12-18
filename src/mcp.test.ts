@@ -501,7 +501,7 @@ test("a builder's ticket writes stay tracker.call; one proposed at the gate says
   const l = await line('hang', {}, undefined, (f) => (o) => (o.mcp && envs.push(o.mcp), f(o)))
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-10')
-  await l.reach('ENG-10', 'working')
+  await l.reach('ENG-10', 'build')
   const asked = l.tk.asks.length
   const b = shim(await until(() => envs.find((e) => e.env.DUCKDOCK_MCP_BUILDER) ?? null, 10_000, 'the builder'))
   const edit = (await b.tools()).find((t) => t.name === 'ticket_edit')

@@ -1,6 +1,7 @@
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
-import { because, FACTORY_WATCH, type Session, type SessionEvent, type SessionId } from '../protocol.ts'
+import { because, FACTORY_WATCH, type Session, type SessionEvent, type SessionId, placeOf } from '../protocol.ts'
 import {
+  inRound,
   actAfter,
   backoff,
   chargeOf,
@@ -41,7 +42,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const why = said(because('outage', { err: err.slice(0, 300) }))
     if (!limit) rewind?.()
     patch(r, { ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
-    log(r, r.state, r.state, why.reason)
+    log(r, placeOf(r), placeOf(r), why.reason)
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
       .catch(() => {})
@@ -56,15 +57,13 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     bindings.put(r, b.role, b.seat, { sent: Math.max(b.sent - 1, b.turns) })
   // Its item waits on the chat's answer: a reviewing one's verdict of its round, a planning one's plan.
   const owes = (r: ItemRow, b: ChatRow) =>
-    b.role === 'reviewer'
-      ? r.state === 'reviewing' && !verdictOf(r, r.round, r.seat)
-      : r.state === 'planning' && !r.plan
+    b.role === 'reviewer' ? inRound(r) && !verdictOf(r, r.round, r.seat) : placeOf(r) === 'plan' && !r.plan
   // The reviewer's or planner's turn, counted on the item (not for stalls) and on its binding while the item waits on
   // it; then step acts on what it left. An outage's turn is sent again (its sent back by one), once the wait is over.
   function onReviewerTurn(r: ItemRow, b: ChatRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (owes(r, b) && outage(r, e.session, chargeOf(e), rewound(r, b))) return
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
-    if (r.state === (b.role === 'reviewer' ? 'reviewing' : 'planning'))
+    if (b.role === 'reviewer' ? inRound(r) : placeOf(r) === 'plan')
       bindings.put(r, b.role, b.seat, { turns: b.turns + 1 })
     const over = overOf(r, config(r.project))
     if (over) return hold(r, over)
@@ -90,7 +89,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>, at: At | null) {
     const c = chargeOf(e),
       r = at?.r
-    if (!at || !r || (at.b.role === 'builder' && r.state !== 'working')) return charge(at, c)
+    if (!at || !r || (at.b.role === 'builder' && placeOf(r) !== 'build')) return charge(at, c)
     patch(r, paid(r, c))
     const over = overOf(r, config(r.project))
     if (over) return hold(r, over)
@@ -109,15 +108,15 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (e.type === 'question') {
       a.asked.set(e.id, now)
       const r = builtBy(bindings.bindingOf(e.session))
-      if (r?.state === 'working') log(r, r.state, r.state, 'question asked') // the wait's start, for metrics
+      if (r && placeOf(r) === 'build') log(r, placeOf(r), placeOf(r), 'question asked') // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
       // a wait a move or the turn's end dropped already logged its end
       const r = builtBy(bindings.bindingOf(e.session))
       if (r?.ask)
         log(
           r,
-          r.state,
-          r.state,
+          placeOf(r),
+          placeOf(r),
           `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
         )
       a.asked.delete(e.id)
@@ -131,7 +130,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       if (mine) store.setBuilderModel(mine.project, mine.key, e.model) // no updated_at: the item did not move
       else store.setRunModel(at.b, e.model)
     }
-    if (mine?.ask) (log(mine, mine.state, mine.state, 'question dropped (turn ended)'), patch(mine, { ask: null })) // its waits end with it
+    if (mine?.ask)
+      (log(mine, placeOf(mine), placeOf(mine), 'question dropped (turn ended)'), patch(mine, { ask: null })) // its waits end with it
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e, at)
@@ -143,7 +143,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (!r) return charge(at, chargeOf(e)) // an earlier run's chat (its key enqueued again over), or a seat's before
     if (at.b.role === 'reviewer' || at.b.role === 'planner') return onReviewerTurn(r, at.b, e)
     if (at.b.role !== 'builder') return mods().onRoleTurn(r, at.b.role.slice('role:'.length), e)
-    if (r.state !== 'working') return charge(at, chargeOf(e))
+    if (placeOf(r) !== 'build') return charge(at, chargeOf(e))
     if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
@@ -189,7 +189,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       was = askOf(w?.ask)?.id
     if (w && was !== first?.[0]) {
       // gone with no answer event (its agent stopped): the wait's end, for metrics
-      if (was && acts.get(s.id)?.asked.delete(was)) log(w, w.state, w.state, 'question dropped (agent stopped)')
+      if (was && acts.get(s.id)?.asked.delete(was)) log(w, placeOf(w), placeOf(w), 'question dropped (agent stopped)')
       patch(w, {
         ask: first
           ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() })
@@ -206,9 +206,9 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       q = at?.r,
       b = at?.b
     if (!q || !b || (b.role !== 'reviewer' && b.role !== 'planner')) return
-    if (q.state !== (b.role === 'reviewer' ? 'reviewing' : 'planning')) return
+    if (!(b.role === 'reviewer' ? inRound(q) : placeOf(q) === 'plan')) return
     if (!(s.status === 'error' && owes(q, b) && (q.wait_until || outage(q, s.id, NONE, rewound(q, b)))))
-      hold(q, because(q.state === 'planning' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
+      hold(q, because(placeOf(q) === 'plan' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
   }
 
   // Each binding lets go of it (start, step make a new chat); only an item that waits on it needs the human: a working
@@ -222,8 +222,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const at = bindings.bindingOf(id, false)
     store.unbind(id)
     const r = at?.r
-    if (r && at.b.role === 'builder' && r.state === 'working') gone(r)
-    if (r && at.b.role === 'reviewer' && r.state === 'reviewing') hold(r, because('reviewerRemoved', {}))
+    if (r && at.b.role === 'builder' && placeOf(r) === 'build') gone(r)
+    if (r && at.b.role === 'reviewer' && inRound(r)) hold(r, because('reviewerRemoved', {}))
     if (r && at.b.role === 'planner') mods().plannerGone(r)
     setTimeout(mods().tick) // a wip place may be free
   }
@@ -231,13 +231,13 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
   const watchOf = (r: ItemRow) => {
     const s =
-        r.state === 'working'
+        placeOf(r) === 'build'
           ? r.asking
             ? null
             : chat(r)
-          : r.state === 'reviewing'
+          : inRound(r)
             ? mods().reviewerOf(r)
-            : r.state === 'planning'
+            : placeOf(r) === 'plan'
               ? mods().plannerOf(r)
               : null,
       a = s && acts.get(s.id),
@@ -250,7 +250,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const note = watchOf(r),
       w = watchLog(note, r.watch)
     if (w.set) {
-      if (w.log) log(r, r.state, r.state, w.log)
+      if (w.log) log(r, placeOf(r), placeOf(r), w.log)
       store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
     }
   }
@@ -266,12 +266,12 @@ export function createChats(cx: Deps, mods: () => Ctx) {
         if (at) {
           const { b, r } = at
           if (!r) return false
-          if (b.role === 'builder') return r.state === 'working'
+          if (b.role === 'builder') return placeOf(r) === 'build'
           if (b.role === 'reviewer' || b.role === 'planner') return owes(r, b)
           const name = b.role.slice('role:'.length)
           return (
-            (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null)
-            || (r.state === 'delivered' && roleAcceptor(r.acceptor)?.name === name)
+            (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null)
+            || (placeOf(r) === 'accept' && roleAcceptor(r.acceptor)?.name === name)
           )
         }
         const project = mods().byProduct(s.id)

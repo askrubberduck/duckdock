@@ -13,6 +13,7 @@ import {
   type Shown,
   type Pip,
   PIP_ROLE,
+  pipsTitle,
   reviewLine,
   dropAsk,
   resolveActs,
@@ -34,7 +35,7 @@ import {
   type SessionEvent,
   type SessionId,
   prNumber,
-  STATIONS,
+  placeOf,
 } from '../protocol.ts'
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
@@ -72,11 +73,11 @@ export function useLane(
   return { ...d, act, subtasks: view?.children ?? [], items: fl?.items ?? [] }
 }
 
-// The stage pips (lane.ts), the chat's pin, the Ticket tab and the Factory's queue alike.
-export const Pips = ({ ps }: { ps: Pip[] }) => (
+// The pips of the item's steps (lane.ts; i: none, a ticket off the line), the chat's pin, the Ticket tab and the Factory's queue alike.
+export const Pips = ({ ps, i }: { ps: Pip[]; i?: FactoryItem }) => (
   <span
     className="pips"
-    title={STATIONS.map((x) => t(`lane.st.${x}`)).join(' · ')}
+    title={pipsTitle(i)}
     data-pips={ps.map((p) => p || '-').join('')}
   >
     {ps.map((p, n) => (
@@ -433,7 +434,7 @@ export function EventCard({ c }: { c: Card }) {
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const [text, setText] = useState(''),
     [busy, setBusy] = useState(false),
-    asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${lane.item.state}`) // its Drop, asked first
+    asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${placeOf(lane.item)}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
   // what was typed for one wait is no answer to the next
@@ -645,7 +646,12 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
             {i.class}
           </span>
         )}
-        {lane.pin.pips && <Pips ps={lane.pin.pips} />}
+        {lane.pin.pips && (
+          <Pips
+            ps={lane.pin.pips}
+            i={lane.item}
+          />
+        )}
       </div>
       {lane.pin.title && <h3>{lane.pin.title}</h3>}
       <NeedCard
@@ -677,7 +683,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
               >
                 <b>{t('lane.run', { n: r })}</b>{' '}
                 <span className="muted">
-                  {t(`factory.state.${l.to}`)}
+                  {t(`factory.at.${l.to}`)}
                   {cur && lane.mine ? ` · ${t('lane.thisChat')}` : ''}
                 </span>
               </li>

@@ -1,34 +1,39 @@
 // The stages' decides (engine v2): what an item's stage does next on the facts its read gathered. Each is pure, takes
 // now as a parameter, and returns the step; factory-engine.ts and the factory-stage-*.ts modules read the facts and
 // apply the step through the machine.
-import { because, STEPPED, type AgentConfig, type AgentKind, type FactoryWhy, type SessionId } from '../protocol.ts'
+import {
+  because,
+  type AgentConfig,
+  type AgentKind,
+  type FactoryWhy,
+  type SessionId,
+  placeOf,
+  isJudging,
+  type Standing,
+} from '../protocol.ts'
 import { retryLeft } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 
-// The scheduler's act on an item at a tick (factory-engine.ts tick): claimed and reviewing ones, and a planning one with
-// its worktree, step; a working one with no chat, and a planning one, start (a restart between worktree and chat); a
+// The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and a planning one with
+// its worktree, step; a built one with no chat, and a planning one, start (a restart between worktree and chat); a
 // working one whose chat the line owes a judgment (owed, read only then) is judged; one asking or disputing goes to its
 // roles; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
 export const tickOf = (
-  r: Pick<ItemRow, 'state' | 'workspace' | 'asking' | 'dispute' | 'wait_until' | 'file'> & {
+  r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'dispute' | 'wait_until' | 'file'> & {
     session: SessionId | null
   },
   owed: () => boolean,
   now: number,
-): 'step' | 'start' | 'judge' | 'role' | 'resume' | 'file' | null =>
-  STEPPED.includes(r.state) || (r.state === 'planning' && r.workspace)
-    ? 'step'
-    : (r.state === 'working' && !r.session) || r.state === 'planning'
-      ? 'start'
-      : r.state === 'working' && !r.asking && !r.dispute && !r.wait_until && owed()
-        ? 'judge'
-        : r.state === 'working' && (r.asking || r.dispute)
-          ? 'role'
-          : r.state === 'working' && r.wait_until && r.wait_until <= now
-            ? 'resume'
-            : r.state === 'queued' && r.file
-              ? 'file'
-              : null
+): 'step' | 'start' | 'judge' | 'role' | 'resume' | 'file' | null => {
+  const at = placeOf(r)
+  if (isJudging(at) || (at === 'plan' && r.workspace)) return 'step'
+  if (at === 'plan' || (at === 'build' && !r.session)) return 'start'
+  if (at === 'queued') return r.file ? 'file' : null
+  if (at !== 'build') return null
+  if (r.asking || r.dispute) return 'role'
+  if (r.wait_until) return r.wait_until <= now ? 'resume' : null
+  return owed() ? 'judge' : null
+}
 
 // A planning item's step on its planner chat (factory-plan.ts): a turn under way or a limit, wait (its end comes back);
 // its plan in, planned; an outage's wait, wait; else its chat (none or failed: a new one) and its brief.
@@ -72,7 +77,7 @@ export const judgeOf = (x: {
 // retry left (rework), else the human's.
 export const failOf = (r: Pick<ItemRow, 'attempts'>): 'rework' | 'hold' => (retryLeft(r) ? 'rework' : 'hold')
 
-// A claimed item's step (factory-stage-review.ts claimStep): unreviewed (direct), a protected path or done already is
+// A claimed item's round (factory-stage-review.ts openRound): unreviewed (direct), a protected path or done already is
 // the human's, else its PR; a dirty code tree the human's; else its first review round.
 export const claimOf = (x: {
   direct: boolean
@@ -91,13 +96,11 @@ export const claimOf = (x: {
       ? { to: 'hold', why: because('dirty', { n: x.dirty }) }
       : { to: 'review' }
 
-// A reviewing item's step on its seat (factory-stage-review.ts reviewStep): the project's check first (check: its check
-// not run this round); no review entry on, the human's; the seat's chat settled with no verdict on an out provider
+// A reviewing item's step on its seat (factory-stage-review.ts reviewStep): no review entry on, the human's; the seat's chat settled with no verdict on an out provider
 // (out) with another entry, replaced; none or failed (no outage wait), a new one; a turn under way, or no verdict yet
 // over a limit or an outage's wait, wait; else ask it (brief, remind) and act on its verdict.
 export const reviewOf = (
   x: {
-    check: boolean
     pool: boolean
     out: boolean
     chat: { settled: boolean; error: boolean; limited: boolean } | null
@@ -105,18 +108,16 @@ export const reviewOf = (
     waitUntil: number | null
   },
   now: number,
-): 'check' | 'poolOff' | 'replace' | 'chat' | 'wait' | 'ask' =>
-  x.check
-    ? 'check'
-    : !x.pool
-      ? 'poolOff'
-      : x.out
-        ? 'replace'
-        : !x.chat || (x.chat.error && !x.waitUntil)
-          ? 'chat'
-          : !x.chat.settled || (!x.verdict && (x.chat.limited || x.waitUntil! > now))
-            ? 'wait'
-            : 'ask'
+): 'poolOff' | 'replace' | 'chat' | 'wait' | 'ask' =>
+  !x.pool
+    ? 'poolOff'
+    : x.out
+      ? 'replace'
+      : !x.chat || (x.chat.error && !x.waitUntil)
+        ? 'chat'
+        : !x.chat.settled || (!x.verdict && (x.chat.limited || x.waitUntil! > now))
+          ? 'wait'
+          : 'ask'
 
 // The builder identity a stage reads (engine v2, the human, 2026-12-17; one resolver, R4). picked: the builder a new
 // chat of the run takes, the run's builder, else the human's pick at enqueue. wrote: the agent that wrote the work, its

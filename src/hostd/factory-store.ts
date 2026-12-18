@@ -1,12 +1,12 @@
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 
-import { SYNCED } from '../protocol.ts'
+import { notStarted } from '../protocol.ts'
 import { chatStore } from './factory-store-chats.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
-import type { ItemPatch, ItemRow } from './factory-store-rows.ts'
+import { inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
 import { factoryTables } from './factory-store-tables.ts'
-import { type Bind, sqlIn } from './schema.ts'
+import type { Bind } from './schema.ts'
 
 // The factory line's tables (factory.ts): the facade. Callers import from here. Its parts: factory-store-rows (types and
 // decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
@@ -90,9 +90,9 @@ export function createFactoryStore(conn: Database) {
   const whereOf = (project: string | undefined) =>
     project === undefined ? (['', []] as const) : (['WHERE project = ?', [project]] as const)
   // The writes waiting at the gate or queued (mine's): their keys' versions move with the line's own writes.
-  const PENDING = sqlIn(SYNCED)
+  const PENDING = inPlaces(notStarted)
   // A run in its held window, where a revert still escapes it: merged code, or a document a role accepted (held_until set).
-  const HOLDS = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))"
+  const HOLDS = "(step = 'window' OR (end = 'accepted' AND held_until IS NOT NULL))"
 
   // A row's columns f set, updated_at now; where's ? bound to keys.
   const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: Bind) => {
@@ -111,7 +111,7 @@ export function createFactoryStore(conn: Database) {
   const ctx = { raw, whereOf, PENDING, HOLDS }
 
   return {
-    // An item's state and ver with its other columns f: the machine's alone (factory.ts passes it to createMachine
+    // Where an item stands and its ver, with its other columns f: the machine's alone (factory.ts passes it to createMachine
     // and keeps it out of Deps).
     moveItem: (r: Pick<ItemRow, 'project' | 'key'>, f: Record<string, SQLQueryBindings>) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
@@ -122,7 +122,7 @@ export function createFactoryStore(conn: Database) {
       if (!r) throw new Error(`no factory item ${key} in project ${project}`)
       return r
     },
-    // An item's, a decision's, a lesson's columns f set, updated_at now. An item's state and ver: moveItem's.
+    // An item's, a decision's, a lesson's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
     setDecision: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_decisions', f, 'id = ?', id),

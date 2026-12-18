@@ -23,7 +23,7 @@ import {
   rankBefore,
   short,
   stagesOf,
-  stepsOf,
+  trailOf,
   titleOf,
   whoOf,
   refine,
@@ -37,7 +37,6 @@ import { kindName, t } from '../../i18n/index.ts'
 import {
   builderOf,
   type FactoryAct,
-  GATE,
   rankable,
   type Params,
   type Project,
@@ -47,6 +46,8 @@ import {
   type ViewState,
   type WorkspaceId,
   waitOf,
+  placeOf,
+  atGate,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { writesDoc } from '../lane.ts'
@@ -328,7 +329,7 @@ const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFact
 
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
 function historyLines({ i, p }: Tok): Cell[][] {
-  return stepsOf(i, p.log).flatMap((s): Cell[][] => {
+  return trailOf(i, p.log).flatMap((s): Cell[][] => {
     const verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
       bad = verdict === 'fail' || verdict === 'kill'
     const now = s.mark === 'c' || s.mark === 'w'
@@ -378,7 +379,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (ruling)
     ((card = ruling.matter),
       (doc = [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n')))
-  if (GATE.includes(i.state) && i.writes) doc = writesDoc(i.writes, [])
+  if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
     setPop({ k: 'rename', text: `${i.key}: ${text}`, q: '', save })
@@ -483,7 +484,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ],
     // its class: a digit picks one (C at the gate, where c is clarify)
     class: () => [
-      GATE.includes(i.state) ? 'C' : 'c',
+      atGate(placeOf(i)) ? 'C' : 'c',
       t('factory.classSet', { cls: i.class ?? '—' }),
       () =>
         setPop({

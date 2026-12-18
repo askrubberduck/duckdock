@@ -3,12 +3,12 @@
 // (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who. A project's
 // events (FactoryEvent: halt, release, provider) read the same, no key; journal merges both by time for either client.
 import { t } from '../i18n/index.ts'
-import type { FactoryEvent, FactoryLog, FactoryState } from '../protocol.ts'
+import { type FactoryEvent, type FactoryLog, hasPr, type Place } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
-import { CRITERION_LOOK, FACTORY_LOOK, lookOf, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
+import { CRITERION_LOOK, FACTORY_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
 
 type Seg = [string, Role | 'text']
-const word = (s: FactoryState) => t(`factory.state.${s}`)
+const word = (s: Place) => t(`factory.at.${s}`)
 
 function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
   const by = byText(l.by, l.p),
@@ -26,10 +26,10 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if (!l.from && l.by === 'the human')
       return [
         [`${t('factory.by.human')} → `, 'muted'],
-        [word(l.to), lookOf(l.to).role],
+        [word(l.to), FACTORY_LOOK[l.to].role],
         ...(r ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
-    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), lookOf(l.to).role], ...tail()]
+    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
     if ((m = /^provider (.+) out$/.exec(r)))
       return [[`⚠ ${t('factory.journal.out', { who: m[1]! })}`, 'warn'], ...tail('')]
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
@@ -41,7 +41,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
         ...tail(''),
       ]
     // a merge wait (factory-release mergeStep): its fact, gh's merge failed, or its facts unread (a ticket, reviews)
-    if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
+    if (l.from && l.from === l.to && hasPr(l.to) && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
       return m[1] !== undefined
         ? [[`${WAIT_GLYPH} ${t('factory.journal.waitsFor', { what: m[1] })}`, 'warn'], ...tail('')]
         : [
@@ -54,11 +54,11 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if ((m = /^released in (\S+)/.exec(r)))
       return [[`● ${t('factory.journal.released', { tag: m[1]! })}`, 'gh-done'], ...tail('')]
     const sha =
-      /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1] ?? (l.to === 'merged' && l.from !== 'merged' ? r : null)
+      /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1] ?? (l.to === 'window' && l.from !== 'window' ? r : null)
     if (sha != null)
       return [
         [
-          `${FACTORY_LOOK.merged.glyph} ${sha ? t('factory.journal.merged', { sha: sha.slice(0, 12) }) : word('merged')}`,
+          `${FACTORY_LOOK.window.glyph} ${sha ? t('factory.journal.merged', { sha: sha.slice(0, 12) }) : word('window')}`,
           'gh-done',
         ],
         ...tail(''),
@@ -86,14 +86,14 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if (l.to === 'pr' && l.from !== 'pr' && /^https?:\/\//.test(r))
       return [[`${FACTORY_LOOK.pr.glyph} ${t('factory.journal.pr')}`, FACTORY_LOOK.pr.role], ...tail()]
     // it waits for the human: why
-    if (l.to === 'waiting-human' && l.from !== l.to)
+    if (l.to === 'hold' && l.from !== l.to)
       return [
         [`! ${t('factory.journal.needs')}${r ? ': ' : ''}`, 'accent'],
         ...(r ? [[r, 'accent'] satisfies Seg] : []),
       ]
     if (l.from === l.to)
       return [[`${word(l.to)} ·`, 'muted'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
-    return [[`${word(l.from)} → `, 'muted'], [word(l.to), lookOf(l.to).role], ...tail()]
+    return [[`${word(l.from)} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }

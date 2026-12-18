@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import type { ServerWebSocket } from 'bun'
 
-import { item } from '../client/lane-fixture.ts'
+import { item, stand } from '../client/lane-fixture.ts'
 import { notServing } from '../client/look.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
@@ -605,7 +605,7 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
 
 test('one host that never answers factory.counts does not stop pushes of the others', async () => {
   const host = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }) as HostState
-  const list = { items: [item({ state: 'proposed' })], decisions: [], lessons: [], projects: {} }
+  const list = { items: [item({ ...stand('proposed') })], decisions: [], lessons: [], projects: {} }
   const client = {
     hosts: () => [host('hung'), host('mac')],
     call: (h: string) =>

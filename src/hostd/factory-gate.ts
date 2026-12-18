@@ -6,8 +6,6 @@ import {
   HostError,
   whyText,
   FACTORY_DEFAULTS as DEFAULTS,
-  GATE,
-  OFF_LINE,
   FACTORY_JUDGMENTS,
   FACTORY_PROTECTED,
   FACTORY_CLASSES,
@@ -29,11 +27,14 @@ import {
   type PlaceNote,
   queueOf,
   rerank,
-  SYNCED,
   type ProjectId,
   originKey,
   rankable,
   titleOf,
+  placeOf,
+  notStarted,
+  isOffLine,
+  atGate,
 } from '../protocol.ts'
 import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
@@ -90,7 +91,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
     if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
     patch(r, { class: cls, class_by: by })
-    if (by !== 'default') log(r, r.state, r.state, `class ${cls} (${by})`) // the default's: no news
+    if (by !== 'default') log(r, placeOf(r), placeOf(r), `class ${cls} (${by})`) // the default's: no news
   }
   // An item's class, set once: decide's answer (one of the built-in classes), else the default.
   const fixClass = (r: ItemRow, answer?: string) => {
@@ -136,7 +137,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (must(r.project, r.key).file === 2) {
         if (r.writes) return (transition(r, 'dropped', because('writesCut', {}), { file: 0 }), setTimeout(mods().tick))
         const cut = because('interrupted', {})
-        log(r, r.state, r.state, said(cut).reason)
+        log(r, placeOf(r), placeOf(r), said(cut).reason)
         return (patch(r, { file: 0, ...said(cut) }), setTimeout(mods().tick))
       }
       if (r.writes) return mods().applyBatch(r)
@@ -160,8 +161,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
               },
             ]).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }))
       const now = get(r.project, r.key)
-      if (cx.down || !now || now.run !== r.run || now.state !== 'queued') return
-      if (out?.error) log(now, now.state, now.state, `tracker: ${out.error}`)
+      if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued') return
+      if (out?.error) log(now, placeOf(now), placeOf(now), `tracker: ${out.error}`)
       const key = out?.created[0]?.key?.toUpperCase()
       if (key && !get(r.project, key)) {
         raw.transaction(() => {
@@ -197,7 +198,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (r.split) return `${r.key} came from a split: it is not split again`
     if (new Set(prompts).size < prompts.length) return 'two subtasks are the same'
     if (prompts.includes(norm(r.prompt))) return 'a subtask repeats the item itself'
-    return same ? `a subtask is the same task as ${same.key} (${same.state})` : null
+    return same ? `a subtask is the same task as ${same.key} (${placeOf(same)})` : null
   }
   // A planning item's plan split it: each subtask a new task at the gate, as a builder's proposal, blocked by the one
   // before (the first by none), in one write; the item dropped, as an epic's split. Refused (subtasksWhy, a task put on
@@ -227,7 +228,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         autopass(must(r.project, k))
       } catch (e) {
         const s = must(r.project, k) // still proposed: the human's gate has it
-        log(s, s.state, s.state, `autopass: ${(e as Error)?.message ?? e}`)
+        log(s, placeOf(s), placeOf(s), `autopass: ${(e as Error)?.message ?? e}`)
       }
     return null
   }
@@ -263,7 +264,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       unread = settings.redact(String((e as Error)?.message ?? e)).slice(0, 200)
     }
     const now = get(r.project, r.key)
-    if (cx.down || !now || now.run !== r.run || now.state !== 'queued' || halted(r.project)) return false
+    if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued' || halted(r.project)) return false
     if (unread !== null) {
       const why = said(because('unreadable', { text: unread }))
       if (why.reason !== now.reason) log(now, 'queued', 'queued', why.reason)
@@ -344,16 +345,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         pick_model: p.model?.trim() ?? null,
         lowered: p.acceptor ? 1 : 0,
       }
-    const gated = !!old && !FP.test(key) && GATE.includes(old.state) // an FP-<n> has no ticket: the gate's
+    const gated = !!old && !FP.test(key) && atGate(placeOf(old)) // an FP-<n> has no ticket: the gate's
     if (!gated) {
-      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${key} is already on the line (${old.state})`)
+      if (old && !isOffLine(placeOf(old))) throw new Error(`${key} is already on the line (${placeOf(old)})`)
       if (old?.report)
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
         ) // its report is on the item alone
       const run = (old?.run ?? 0) + 1 // the earlier runs' log rows stay, under their run
       if (old) store.keepRun(old)
-      atGate(project, key, v, run, 'human', null, null, {
+      toGate(project, key, v, run, 'human', null, null, {
         ...mine,
         ...(old?.class && { class: old.class, class_by: old.class_by }), // one class an item, across its runs
       })
@@ -364,7 +365,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (why || gated)
       store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now()) // the product's matter on it, if any, void
     if (why) {
-      if (r.state === 'deferred') (transition(r, 'proposed', whyOf(r.why)), mods().status(project, key)) // its wait: recheck's
+      if (placeOf(r) === 'deferred') (transition(r, 'proposed', whyOf(r.why)), mods().status(project, key)) // its wait: recheck's
       return mods().view(must(project, key))
     }
     return toLine(r, because('by', { by: 'the human' }), { by: 'the human' })
@@ -401,7 +402,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         r = get(project, key)
       if (left) claiming.set(n, left)
       else claiming.delete(n)
-      if (!left && typeof e === 'number' && !(r && !OFF_LINE.includes(r.state)))
+      if (!left && typeof e === 'number' && !(r && !isOffLine(placeOf(r))))
         void cx.member.drop(origin, key, e).catch(() => {})
     }
   }
@@ -477,12 +478,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       why = whyText(w)
     }
     patch(r, { seen_at: v.ticket.updatedAt })
-    if (w && why !== r.reason) (log(r, r.state, r.state, why), patch(r, said(w)), mods().status(r.project, r.key))
+    if (w && why !== r.reason) (log(r, placeOf(r), placeOf(r), why), patch(r, said(w)), mods().status(r.project, r.key))
     return why
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest. Its rank: the row's it replaces (the human's
   // order outlives a run), else its ticket's (rankOf).
-  const atGate = (
+  const toGate = (
     project: ProjectId,
     key: string,
     v: TicketView,
@@ -507,7 +508,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any
   // source's; ready, the gate's (autopass), else it waits with why till its ticket changes.
   function intake(project: ProjectId, v: TicketView, status: string) {
-    const r = atGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
+    const r = toGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
     if (!regate(r, v)) autopass(r)
   }
   // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
@@ -544,7 +545,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
     const v = await ticketOf(r.project, r.key).catch(() => null),
       now = get(r.project, r.key)
-    if (cx.down || !v || !now || now.run !== r.run || !SYNCED.includes(now.state)) return
+    if (cx.down || !v || !now || now.run !== r.run || !notStarted(placeOf(now))) return
     if (blockerCleared(v.ticket))
       transition(now, 'dropped', because('outside', { how: v.ticket.category === 'done' ? 'done' : 'canceled' }))
     else if (whyOf(now.why)?.code === 'unreadable') patch(now, { ...said(null), wait_until: null, waits: 0 })
@@ -561,7 +562,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (regate(now, v)) return
     const human = store.humanGate(now)
     if (human?.verdict === 'go') return void toLine(now, because('readyHuman', {}), { by: 'the human' }) // the human's go, waiting for the ticket
-    log(now, now.state, now.state, 'ready: back to the gate')
+    log(now, placeOf(now), placeOf(now), 'ready: back to the gate')
     autopass(now)
   }
 
@@ -624,8 +625,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         : note
           ? because('other', { text: note })
           : because(code, { by: 'the human' })
-    if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
-      throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
+    if (!atGate(placeOf(r)) && !(revising && placeOf(r) === (p.verdict === 'go' ? 'dropped' : 'queued')))
+      throw new Error(`${r.key} is at ${placeOf(r)}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
     if (p.class !== undefined) classIn(p.class)
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
@@ -635,12 +636,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // a fact failed: the ticket read again first
       const v = await ticketOf(r.project, r.key)
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
-      if (v.children?.length && by === 'the human' && must(r.project, r.key).state === r.state) {
+      if (v.children?.length && by === 'the human' && placeOf(must(r.project, r.key)) === placeOf(r)) {
         // an epic at the gate: its open tickets go on, it leaves
         const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null)
         if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join('; '))
         const now = must(r.project, r.key)
-        if (GATE.includes(now.state))
+        if (atGate(placeOf(now)))
           transition(
             now,
             'dropped',
@@ -655,7 +656,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           )
         return mods().view(must(r.project, r.key))
       }
-      const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`
+      const why = placeOf(must(r.project, r.key)) === placeOf(r) ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
     }
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
@@ -681,25 +682,25 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           .map((l: string) => `> ${l}`)
           .join('\n')}`
       const same = sameAs(r.project, prompt)
-      if (same) throw new Error(`the same task is ${same.key} (${same.state})`)
+      if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
       raw.transaction(() => {
         const key = fpKey(r.project),
           now = Date.now()
         store.putResearch(r.project, key, prompt, r.key, now)
         log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}${agent ? ` by ${by}` : ''}`, w)
         const after = because('after', { key })
-        if (r.state === 'proposed') transition(r, 'deferred', after, {}, w)
-        else (log(r, r.state, r.state, said(after).reason, w), patch(r, said(after)))
+        if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
+        else (log(r, placeOf(r), placeOf(r), said(after).reason, w), patch(r, said(after)))
       })()
       setTimeout(mods().tick)
     } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred', 'deferredNote'), {}, w)
     else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed', 'killedNote'), {}, w)
     else {
       // clarify
-      if (r.state !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
+      if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
       if (!note) throw new Error('clarify needs a note: what to clarify')
       const what = agent ? because('clarifyBy', { by, note: gist(note) }) : because('clarify', { note })
-      log(r, r.state, r.state, said(what).reason, w)
+      log(r, placeOf(r), placeOf(r), said(what).reason, w)
       patch(r, said(what))
       mods().status(r.project, r.key)
     }
@@ -860,7 +861,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           },
         }
       },
-      // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most [factory] proposals a run (counted
+      // A builder's task for the gate: only its item's own chat in a live place (isLive), at most [factory] proposals a run (counted
       // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
       propose(p: Params<'factory.propose'>): Result<'factory.propose'> {
         const from = mods().byChat(sessions.caller(p.token))
@@ -877,7 +878,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const kind = kindIn(kindsOf(from.project), p.kind ?? 'code', 'factory_propose: kind')
         const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`,
           same = sameAs(from.project, prompt)
-        if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`)
+        if (same) throw new Error(`factory_propose: the same task is ${same.key} (${placeOf(same)})`)
         // one write: the run's count of proposals (the log row) never misses an item
         const key = raw.transaction(() => putFp(from, prompt, kind.kind, kind.done, by))()
         autopass(must(from.project, key))
@@ -900,15 +901,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
           const old = get(project, key)
           if (old)
-            throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the human enqueues it again`)
+            throw new Error(
+              `factory_enqueue: ${key} has been on the line (${placeOf(old)}); the human enqueues it again`,
+            )
           fence()
-          const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
+          const r = toGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
           if (!regate(r, v)) autopass(r)
         })
         const now = must(project, key)
         return {
           key,
-          state: now.state,
+          at: placeOf(now),
           reason: now.reason ?? null,
           ...(notReady(whyOf(now.why)) && { notReady: true as const }),
         }
@@ -921,11 +924,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // judgment running now (serial): busy, the hub asks again; started: refused for good.
       release(p: Params<'factory.release'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
-        if (r.state === 'dropped' && whyOf(r.why)?.code === 'moved') return mods().view(r)
-        if (!SYNCED.includes(r.state) || store.startedRun(r))
+        if (placeOf(r) === 'dropped' && whyOf(r.why)?.code === 'moved') return mods().view(r)
+        if (!notStarted(placeOf(r)) || store.startedRun(r))
           throw new HostError(
             'started',
-            `${r.key} is ${r.state}${store.startedRun(r) ? ', started' : ''}: only one not started moves`,
+            `${r.key} is at ${placeOf(r)}${store.startedRun(r) ? ', started' : ''}: only one not started moves`,
           )
         if (mods().serving(r)) throw new HostError('busy', `${r.key} is starting: asked again`)
         transition(r, 'dropped', because('moved', { to: p.to }))
@@ -937,7 +940,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         for (const p of db.projects())
           if (p.git && settings.approvedOrigin(p))
             for (const r of store.itemsIn(p.id))
-              if (SYNCED.includes(r.state) && !FP.test(r.key) && !store.startedRun(r) && !mods().serving(r)) {
+              if (notStarted(placeOf(r)) && !FP.test(r.key) && !store.startedRun(r) && !mods().serving(r)) {
                 transition(r, 'dropped', because('moved', { to }))
                 mods().status(r.project, r.key)
               }

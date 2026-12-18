@@ -3,6 +3,7 @@ import { notify } from '../client/notices.ts'
 // a project its tracker maps (the project's origin): factory.enqueue before a queued key, or last.
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { placeOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 // A project's tracker, as the screens map it (its origin's tickets in the lists domain).
@@ -35,4 +36,4 @@ export const enqueueAt = (
   )
 // The projects a chip may go to: its tracker's, its ticket not on their line.
 export const fitting = (projects: FactoryProject[], origin: string, key: string) =>
-  projects.filter((p) => originOf(p) === origin && !p.items.some((x) => x.key === key && x.state !== 'dropped'))
+  projects.filter((p) => originOf(p) === origin && !p.items.some((x) => x.key === key && placeOf(x) !== 'dropped'))

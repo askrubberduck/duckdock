@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { lineReplyOf } from '../client/tools.ts'
 import {
+  placeOf,
   type AdapterFactory,
   type AdapterStart,
   type FactoryMetrics,
@@ -29,7 +30,7 @@ describe("a builder's question", () => {
     const l = await line('held', factory)
     if (roles) await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles } })
     await l.enqueue('ENG-1', 'x', { title: 'split the router' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const id = (await l.item('ENG-1')).session!
     const chat = async () => (await l.c.call<Session[]>('session.list')).find((s) => s.id === id)!
@@ -125,7 +126,7 @@ describe("a builder's question", () => {
       if (leave === 'stop') await act(c, p.id, 'ENG-1', { do: 'stop' })
       else a.emits[0]!({ type: 'turn_complete', costUsd: 2 }) // over $1: parked
       await cleared()
-      await reach('ENG-1', 'waiting-human')
+      await reach('ENG-1', 'hold')
       await act(c, p.id, 'ENG-1', { do: 'drop' })
       await reach('ENG-1', 'dropped')
       expect((await chat()).asking).toBeUndefined()
@@ -153,7 +154,7 @@ describe("a role's answer", () => {
     )
     if (roles) await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles } })
     await l.enqueue('ENG-1', 'x', { title: 'split the router' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `builder turn ${n + 1}`)
     const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: 'turn_complete', costUsd })
@@ -181,7 +182,7 @@ describe("a role's answer", () => {
     await until(async () => (await item('ENG-1')).costUsd === 0.5 || null, 10_000, "the turn's $")
     await aTick() // nothing else comes of it
     expect(a.sends).toHaveLength(1)
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', turns: 0, attempts: 0, costUsd: 0.5 })
+    expect(await item('ENG-1')).toMatchObject({ state: 'build', turns: 0, attempts: 0, costUsd: 0.5 })
     await c.call('factory.role_answer', { token: r.token, text: 'Yes: src/store, behind tok-s3cr3t-5521.' })
     r.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.25 })
     const next = await sent(1)
@@ -190,7 +191,7 @@ describe("a role's answer", () => {
     expect(next).toContain('Yes: src/store')
     expect(next).not.toContain('tok-s3cr3t-5521') // the role's text, redacted
     await until(async () => ((await item('ENG-1')).turns === 1 ? true : null), 10_000, "the role's turn counted")
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', waits: [], turns: 1, costUsd: 0.75 })
+    expect(await item('ENG-1')).toMatchObject({ state: 'build', waits: [], turns: 1, costUsd: 0.75 })
     expect((openDb(home).raw.query('SELECT spent FROM factory_items').get() as { spent: number }).spent).toBe(0.75)
     const log = await reasons()
     expect(log.some((x) => x.startsWith('asked architect: Should the store'))).toBe(true)
@@ -225,8 +226,8 @@ describe("a role's answer", () => {
     await ask('architect', 'Which layer owns retries?')
     const r = await role()
     r.emits.at(-1)!({ type: 'turn_complete', costUsd: 2 })
-    expect((await reach('ENG-1', 'waiting-human')).reason).toBe('over $1')
-    expect(await reasons()).toContain('ask closed (waiting-human)')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('over $1')
+    expect(await reasons()).toContain('ask closed (hold)')
     await expect(c.call('factory.role_answer', { token: r.token, text: 'the client' })).rejects.toThrow(
       'no open question',
     )
@@ -401,9 +402,9 @@ describe("a role's answer", () => {
     await act(c2, p.id, 'ENG-1', { do: 'stop' })
     expect(
       (await c2.call<{ log: { reason: string | null }[] }>('factory.list', {})).log.map((x) => x.reason),
-    ).toContain('ask closed (waiting-human)')
+    ).toContain('ask closed (hold)')
     await expect(act(c2, p.id, 'ENG-1', { do: 'answer', text: 'x' })).rejects.toThrow('what this answers is closed')
-    expect([(await it()).state, waitOf(await it(), 'question')]).toEqual(['waiting-human', undefined])
+    expect([placeOf(await it()), waitOf(await it(), 'question')]).toEqual(['hold', undefined])
   }, 30_000)
 
   test('[roles]: a plan-mode agent and a brief of at most 4000 characters, under a name that is not human', async () => {
