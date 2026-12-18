@@ -996,7 +996,16 @@ test("a factory card's acts (actsFor): one row a case", () => {
       {},
       ['keep', 'dropCriterion', 'requeue', 'class'],
     ],
-    ['a document for you', i('accept', { acceptor: 'human' }), {}, ['accept', 'reject', 'class']],
+    ['a document for you', i('accept', { acceptor: 'human' }), {}, ['choose', 'class']],
+    [
+      "a project's step that asks you",
+      {
+        ...i('review', { step: 'review/design' }),
+        waits: [{ kind: 'step', by: 'human', id: '1', outcomes: ['ok', 'redo'], question: 'Fits?' }],
+      },
+      {},
+      ['choose', 'stop', 'class'],
+    ],
     ['a document for a role', i('accept', { acceptor: 'role+report:pm', report: true }), {}, ['seen', 'class']],
     ['held: its window open', i('window', { heldUntil: now + 1 }), {}, ['escape']],
     ['held: its window shut', i('window', { heldUntil: now - 1 }), {}, []],

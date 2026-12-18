@@ -44,6 +44,9 @@ import {
   isOffLine,
   hasWindow,
   takesWip,
+  isOwn,
+  nameOf,
+  wordsIn,
 } from '../../protocol.ts'
 import type {
   ActId,
@@ -94,7 +97,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const release = createRelease(cx, fItems, fEvents)
   const hostOf = (i: LineItem) => cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name // a project is on one host
   const settingsOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective
-  const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i), ['run']).line ?? LINE
+  const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i)).line ?? LINE
   const rulesOf = (i: LineItem) => {
     const c = settingsOf(hostOf(i), i).factory
     return { check: !!c?.check?.length, merge: !!c?.merge }
@@ -120,6 +123,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       ...(to === 'hold' ? { hold: 1 } : stand(to)),
       ...(fast ? { holdWhy: why } : { why, holdWhy: null }),
       ver: i.ver + 1,
+      asked: null,
       updatedAt: Date.now(),
     })
     if (to !== 'review') delete i.review // hostd's view has it only while its round is open
@@ -222,7 +226,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     choose: (_, i, a) => {
       if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
       const note = a.note?.trim() ?? ''
-      if (a.outcome === 'accept') {
+      const own = isOwn(i.step!) && nextOf(stepsIn(i), i.step!, a.outcome, factsOf(i))
+      if (own) {
+        said(i, `${nameOf(i.step!)}: ${a.outcome}${noteText(note)}`)
+        const back = own.spends || own.to === 'hold'
+        if (own.to === 'pr') openPr(i)
+        else
+          fMove(i, own.to, back ? because('stepFailed', { step: nameOf(i.step!), how: a.outcome }) : i.why, 'the human')
+        if (own.spends) i.attempts++
+      } else if (a.outcome === 'accept') {
         fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
         i.acceptedBy = 'human'
       } else {
@@ -287,7 +299,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
     rerun: (_, i) => fMove(i, i.step!, i.why, 'the human'),
-    skip: (_, i) => fMove(i, nextOf(stepsIn(i), i.step!, 'pass', factsOf(i)).to, i.why, 'the human'),
+    skip: (_, i) => {
+      // hostd's: its first outcome that goes forward
+      const line = stepsIn(i),
+        n = line.findIndex((s) => s.id === i.step)
+      const to = wordsIn(line[n]!)
+        .map((w) => nextOf(line, i.step!, w, factsOf(i)).to)
+        .find((x) => line.findIndex((s) => s.id === x) > n)
+      if (!to) throw new Error(`no outcome of the step ${nameOf(i.step!)} goes on`)
+      fMove(i, to, i.why, 'the human')
+    },
     rework: (_, i) => {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       fMove(i, 'build', HUMAN, 'the human')
@@ -743,7 +764,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.dispute_open': () => {
       throw new Error('no line agents in the demo')
     },
-    'factory.accept_verdict': () => {
+    'factory.outcome': () => {
       throw new Error('no line agents in the demo')
     },
     'factory.decide': () => {

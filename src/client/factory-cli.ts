@@ -27,7 +27,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
-       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen [note...]
+       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|OUTCOME [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
@@ -39,7 +39,8 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
        duckdock factory [--host H] route [project]
-       --wait ID, before <project>, is the wait that list showed. accept needs it. resolve, gate, dispute and answer
+       --wait ID, before <project>, is the wait that list showed. accept needs it. OUTCOME is a word
+       that list shows for the step. resolve, gate, dispute and answer
        take it too. Without it they answer the wait open now.`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
@@ -127,7 +128,12 @@ export async function main(argv: string[]) {
         q && `asks ${q.who ?? 'human'}${q.product ? ' (with the product)' : ''}`,
         waitOf(i, 'report') && `seen? ${i.acceptedBy}`,
         i.why && whyText(i.why),
-        ...i.waits.filter((w) => w.by === 'human').map((w) => `waits for you: ${w.kind} ${w.id}`),
+        ...i.waits
+          .filter((w) => w.by === 'human')
+          .map(
+            (w) =>
+              `waits for you: ${w.kind} ${w.id}${w.kind === 'step' ? ` (${w.question ? `${w.question} ` : ''}${w.outcomes.join('|')})` : ''}`,
+          ),
         merge?.sign && merge.by !== 'human' && `you may accept: merge ${merge.id}`,
       ]
         .filter(Boolean)
@@ -173,11 +179,13 @@ export async function main(argv: string[]) {
     const verdict = gateVerdict(rest[1]!)!
     await act(rest[0]!, { do: verdict, ...noted })
   } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
-  else if (cmd === 'accept' && rest.length >= 2 && (rest[1] === 'accept' || rest[1] === 'reject')) {
-    const outcome = rest[1]
+  else if (cmd === 'accept' && rest.length >= 2) {
+    const outcome = rest[1]!
     // an accept of one with its PR open signs its sha
     await act(rest[0]!, (i) =>
-      hasPr(placeOf(i)) && outcome === 'accept' ? { do: 'sign', ...noted } : { do: 'choose', outcome, ...noted },
+      hasPr(placeOf(i)) && !waitOf(i, 'step') && outcome === 'accept'
+        ? { do: 'sign', ...noted }
+        : { do: 'choose', outcome, ...noted },
     )
   } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop'))
     await act(rest[0]!, { do: rest[1] === 'keep' ? 'keep' : 'dropCriterion', ...noted })

@@ -1,5 +1,5 @@
 import { prOfWhy } from '../hostd/factory-policy.ts'
-import { waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
+import { asksOf, waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
@@ -106,7 +106,8 @@ export const log: FactoryLog[] = [
 // An item as the mock holds it: with the facts its waits and chats come of, as hostd's row. session, agent: its
 // builder's (agent alone: the human's pick); reviewer, reviewerAgent, fallback: its seat's reviewer's.
 export type LineItem = Omit<FactoryItem, 'steps' | 'waits' | 'chats' | 'pick' | 'pr'>
-  & Omit<WaitFacts, 'chats' | 'pick'> & {
+  & Omit<WaitFacts, 'chats' | 'pick' | 'asks'> & {
+    asked: string | null
     session: SessionId | null
     reviewer: SessionId | null
     agent: AgentKind | null
@@ -148,6 +149,7 @@ export const shownItem = (
   const {
     hold: _o,
     holdWhy: _y,
+    asked: _q,
     ver: _v,
     busy: _b,
     asking: _a,
@@ -200,7 +202,7 @@ export const shownItem = (
     chats,
     ...(pick && { pick }),
     ...(pr && { pr }),
-    waits: waitsOf({ ...i, ...o, chats, pick }),
+    waits: waitsOf({ ...i, ...o, asks: asksOf(i, line), chats, pick }),
   }
 }
 // A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest. factoryItem: on the wire.
@@ -216,6 +218,7 @@ export const lineItem = (
   key,
   ...stand(place),
   holdWhy: null,
+  asked: null,
   kind: 'code',
   result: null,
   writes: null,

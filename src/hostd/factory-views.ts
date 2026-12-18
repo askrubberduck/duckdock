@@ -16,7 +16,7 @@ import {
   type Place,
   stepsOf,
 } from '../protocol.ts'
-import { inRound, lineFacts, askShown, isDoc, limitsOf, roleAcceptor } from './factory-policy.ts'
+import { inRound, lineFacts, askShown, isDoc, limitsOf } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
   askingOf,
@@ -28,7 +28,7 @@ import {
   type ItemRow,
   type ShownChat,
 } from './factory-store.ts'
-import { waitsOf, type WaitFacts } from './factory-waits.ts'
+import { asksOf, waitsOf, type WaitFacts } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
@@ -224,9 +224,8 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         : placeOf(r) === 'plan'
           ? i.chats.find((c) => c.role === 'planner')?.session
           : null
-    const role =
-      q && r.answer == null && !q.product ? q.to : placeOf(r) === 'accept' ? roleAcceptor(i.acceptor)?.name : undefined
-    const product = q?.product || d?.product ? store.product(i.project) : null
+    const role = q && r.answer == null && !q.product ? q.to : mods().accepting(r)
+    const product = q?.product || d?.product || r.asked?.startsWith('product:') ? store.product(i.project) : null
     const asked = product && store.decision(product.decision ?? 0)
     const limit = [
       active,
@@ -243,6 +242,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         ...i,
         hold: r.hold,
         holdWhy: whyOf(r.hold_why),
+        asks: asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role),
         ver: r.ver,
         busy: !!mods().prGoing(r),
         asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },

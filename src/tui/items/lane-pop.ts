@@ -13,7 +13,7 @@ import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tick
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
-import { type LaneData } from '../lane.ts'
+import { type LaneData, stepKeys } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
 import { resolveOpts } from './lane-answer.ts'
 import { sure, type SetPop, type Run, type Pop } from './pop.ts'
@@ -109,10 +109,8 @@ export function lanePop(
             s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), send({ do: 'stop' })),
           }),
         }),
-        ...(need.kind === 'step' && {
-          a: send({ do: 'choose', outcome: 'accept' }),
-          r: send({ do: 'choose', outcome: 'reject' }),
-        }),
+        ...(need.kind === 'step'
+          && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
         ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
         ...(need.kind === 'hold'
           && resolveOpts(i!, resolveActs(i!), {

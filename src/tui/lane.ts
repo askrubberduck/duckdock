@@ -21,6 +21,7 @@ import {
   whyLine,
   roundLine,
   stationWord,
+  outcomeText,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
@@ -38,6 +39,7 @@ import {
   type FactoryReview,
   type FactoryWrite,
   type ProjectId,
+  type WaitOf,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
@@ -132,6 +134,13 @@ export const RESOLVE_KEYS: Record<ResolveAct, string> = {
 export const resolveKeys = (i: FactoryItem, acts: ResolveAct[]) =>
   acts.map((a) => `${RESOLVE_KEYS[a]} ${resolveLabel(i, a)}`).join(' · ')
 
+// A step's outcomes: the key, its word, the outcome. A document's a and r; a project's by number.
+export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string][] =>
+  (w?.outcomes ?? []).map((o, n) => [
+    !w!.question && o === 'accept' ? 'a' : !w!.question && o === 'reject' ? 'r' : String(n + 1),
+    outcomeText(o),
+    o,
+  ])
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
 const NEED_KEYS: Record<Shown['kind'], [string, string][]> = {
   question: [['a', 'factory.answer']],
@@ -140,10 +149,7 @@ const NEED_KEYS: Record<Shown['kind'], [string, string][]> = {
     ['d', 'factory.dropCriterion'],
   ],
   approval: [['c', 'work.openChat']],
-  step: [
-    ['a', 'factory.accept'],
-    ['r', 'factory.reject'],
-  ],
+  step: [], // stepKeys
   report: [['n', 'factory.seen']],
   hold: [], // resolveKeys
   watch: [['c', 'work.openChat']],
@@ -200,15 +206,22 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const keys =
       need.kind === 'hold'
         ? resolveKeys(i, resolveActs(i))
-        : [
-            ...NEED_KEYS[need.kind],
-            ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
-          ]
-            .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
-            .join(' · ')
+        : need.kind === 'step'
+          ? stepKeys(need)
+              .map(([k, w]) => `${k} ${w}`)
+              .join(' · ')
+          : [
+              ...NEED_KEYS[need.kind],
+              ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
+            ]
+              .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
+              .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
-      [`${t(`page.need.${need.kind}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],
+      [
+        `${(need.kind === 'step' && need.question) || t(`page.need.${need.kind}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`,
+        'warn',
+      ],
       [`   ${keys}`, 'muted'],
     ])
     if (need.kind === 'question')

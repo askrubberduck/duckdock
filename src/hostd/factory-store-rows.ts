@@ -22,6 +22,8 @@ import {
   type FactoryWhy,
   type FactoryWrite,
   type GateVerdict,
+  isOwn,
+  nameOf,
   type Params,
   type ProviderOut,
   type Question,
@@ -157,6 +159,7 @@ export type ItemRow = {
   went: string | null
   poll_at: number | null
   hold_why: string | null
+  asked: string | null
 }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
@@ -379,6 +382,9 @@ export const diffOf = (s: string | null | undefined) =>
 // wrote (redacted).
 export const wentOf = (s: string | null | undefined) =>
   JSON.parse(s ?? '{}') as Record<string, { outcome: string; facts?: Record<string, string> }>
+// The outcome of the project's step that the item stands at, while the item has yet to move on from it.
+export const answeredAs = (r: { step: StepId | null; went?: string | null }) =>
+  r.step && isOwn(r.step) ? wentOf(r.went)[nameOf(r.step)]?.outcome : undefined
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const subtasksOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null

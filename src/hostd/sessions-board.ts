@@ -55,7 +55,7 @@ export const BOARD_TOOLS: ReadonlySet<Method> = new Set<Method>([
   'factory.role_answer',
   'factory.plan',
   'factory.dispute_open',
-  'factory.accept_verdict',
+  'factory.outcome',
   'factory.decide',
   'factory.revise',
 ])

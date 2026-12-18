@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { lineItem } from '../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
-import { because, needOf, needsHuman, WAITS, type Place } from '../protocol.ts'
-import { waitsOf, type WaitFacts } from './factory-waits.ts'
+import { because, needOf, needsHuman, WAITS, type Place, LINE, type StepRow } from '../protocol.ts'
+import { waitsOf, type WaitFacts, asksOf } from './factory-waits.ts'
 
 const SHA = '7c41d0e2a9b8',
   asking = { to: 'human', question: 'which?', ts: 5 },
@@ -16,6 +16,7 @@ const SHA = '7c41d0e2a9b8',
 // Each fact a wait comes of, who holds it and the human's part in it. yours: needsHuman (the board, its counts). asks:
 // needOf (the pips, Session.owes), '' for none.
 type Row = [name: string, state: Place, facts: Partial<WaitFacts>, waits: string, yours: boolean, asks: string]
+const own: StepRow[] = [{ id: 'review/design', type: 'ask', outcomes: ['ok', 'redo'], ask: 'product' }]
 const rows: Row[] = [
   ['nothing', 'build', {}, '', false, ''],
   ['a To PR under way hides the rest', 'hold', { busy: true, asking }, 'push line 3', false, ''],
@@ -44,8 +45,31 @@ const rows: Row[] = [
   ['a question and a dispute', 'build', { asking, dispute }, 'question human 5, dispute human 6', true, 'question'],
   ["its chat's question", 'build', { ask }, 'approval human q1', true, 'approval'],
   ['a decision to confirm', 'build', { decision }, 'ruling human 9', true, ''],
-  ['a document', 'accept', {}, 'step human 3', true, 'step'],
-  ["a role's document", 'accept', { acceptor: 'role:architect' }, 'step role:architect 3', false, ''],
+  ['a document', 'accept', { asks: asksOf({ step: 'accept', acceptor: 'human' }, LINE) }, 'step human 3', true, 'step'],
+  [
+    "a role's document",
+    'accept',
+    { asks: asksOf({ step: 'accept', acceptor: 'role:architect' }, LINE) },
+    'step role:architect 3',
+    false,
+    '',
+  ],
+  [
+    "the product's step",
+    'review',
+    { asks: asksOf({ step: 'review/design', acceptor: 'human' }, own, 'pm') },
+    'step product:pm 3',
+    false,
+    '',
+  ],
+  [
+    'one given to the human',
+    'review',
+    { asks: asksOf({ step: 'review/design', acceptor: 'human', asked: 'human' }, own, 'pm') },
+    'step human 3',
+    true,
+    'step',
+  ],
   ["a role's report", 'accepted', { report: true }, 'report human 3', true, 'report'],
   ['a park', 'hold', { why: because('stopped', {}) }, 'hold human 3', true, 'hold'],
   ['a park of a commit', 'hold', { sha: SHA }, `hold human 3-${SHA}`, true, 'hold'],
@@ -115,6 +139,7 @@ const rows: Row[] = [
 const facts = (state: Place, o: Partial<WaitFacts>): WaitFacts => ({
   ...lineItem(asProjectId('p1'), 'DD-1', state, 0, { ver: 3 }),
   chats: [],
+  asks: null,
   ...o,
 })
 

@@ -50,7 +50,7 @@ import {
   atGate,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { writesDoc } from '../lane.ts'
+import { writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
@@ -375,7 +375,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   let doc: string | undefined, card: string | undefined
   // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
   // as the agent wrote them (shown, never rendered)
-  if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report')) ((doc = i.result ?? ''), (card = titleOf(i)))
+  if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
+    ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
   if (ruling)
     ((card = ruling.matter),
       (doc = [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n')))
@@ -386,7 +387,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const names = CLASS_NAMES
   const gateKey = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
   // each act (lane.ts actsFor), its key, label and call
-  const ACT: Record<CardAct, () => [string, string, () => unknown]> = {
+  const ACT: Record<Exclude<CardAct, 'choose'>, () => [string, string, () => unknown]> = {
     answer: () => [
       'a',
       t('factory.answer'),
@@ -398,8 +399,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ],
     keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
     dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
-    accept: () => ['a', t('factory.accept'), send({ do: 'choose', outcome: 'accept' })],
-    reject: () => ['r', t('factory.reject'), send({ do: 'choose', outcome: 'reject' })],
     seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
     confirm: () => [
       'y',
@@ -498,7 +497,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         }),
     ],
   }
-  for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now)) act(...ACT[k]())
+  for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
+    if (k !== 'choose') act(...ACT[k]())
+    else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
   // its views: v opens the one, or chooses among several
   const vns = a.viewsOf(host, project),
     vopen = (name: string) => a.openView(host, { ...base, name })

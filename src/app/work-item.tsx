@@ -23,6 +23,7 @@ import {
   whyLine,
   roundLine,
   stationWord,
+  outcomeText,
 } from '../client/lane.ts'
 import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -394,17 +395,17 @@ export function Item({
                   />
                 ) : need.kind === 'step' || need.kind === 'report' ? (
                   <DocCard
-                    head={t(`page.need.${need.kind}`)}
+                    head={(need.kind === 'step' && need.question) || t(`page.need.${need.kind}`)}
                     doc={i.result}
                     foot={
                       need.kind === 'step' ? (
-                        (['reject', 'accept'] as const).map((x) => (
+                        need.outcomes.toReversed().map((x) => (
                           <button
                             key={x}
-                            className={x === 'accept' ? 'btn sm solid' : 'btn sm'}
+                            className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
                             onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
                           >
-                            {t(`factory.${x}`)}
+                            {outcomeText(x)}
                           </button>
                         ))
                       ) : (

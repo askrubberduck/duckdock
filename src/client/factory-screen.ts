@@ -64,7 +64,9 @@ export const failing = (i: FactoryItem) =>
 // The question a YOU entry asks, in a line; why: its form's own words (factory-needs), else the item's reason or title.
 export function questionOf({ p, i, f }: ScreenTok, why?: string) {
   const q = waitOf(i, 'question'),
-    dispute = waitOf(i, 'dispute')
+    dispute = waitOf(i, 'dispute'),
+    step = waitOf(i, 'step')
+  if (step?.by === 'human' && step.question) return step.question
   return atGate(placeOf(i))
     ? t('factory.q.gate', { title: titleOf(i) })
     : waitOf(i, 'merge')?.sign

@@ -39,7 +39,7 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.role_answer': line.roleAnswer,
     'factory.plan': line.plan,
     'factory.dispute_open': line.disputeOpen,
-    'factory.accept_verdict': line.acceptVerdict,
+    'factory.outcome': line.outcome,
     'factory.decide': line.decide,
     'factory.confirm': line.confirm,
     'factory.decisions': line.decisions,

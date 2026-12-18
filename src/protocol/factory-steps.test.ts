@@ -173,7 +173,7 @@ const project = (steps: Steps) => ({
   scripts: { run: { scan: { command: 'scan' }, risk: { command: 'risk' } } },
   roles: { designer: { agent: 'claude' as const, brief: 'b' } },
 })
-const made = (steps: Steps) => lineOf(project(steps), ['run', 'ask'])
+const made = (steps: Steps) => lineOf(project(steps))
 const scan = { run: ['scan'] }
 
 test.each<[string, Steps, string]>([
@@ -223,6 +223,8 @@ test.each<[Steps, string]>([
   [{ pr: { off: true } }, 'pr.off must be left out: the line always has pr'],
   [{ check: { run: ['scan'] } }, 'check.run must be left out: check is a built-in step'],
   [{ review: { row: 'none' } }, 'review.row must be a row of the model matrix'],
+  [{ accept: { ask: 'role:boss' } }, 'accept.ask must be a role of [roles]'],
+  [{ accept: { outcomes: ['ok'] } }, 'accept.outcomes must be left out: accept is a built-in step'],
   // Z1: no merge of work that no one reviewed
   [{ review: { off: true } }, 'review.off must be false: [factory.merge] merges reviewed work alone'],
   [
@@ -251,6 +253,14 @@ test.each<[Steps, string]>([
     "d.when.steps.late must be left out: no earlier step of the project's has this name",
   ],
 ])('a line that cannot be: %j', (steps, want) => expect(made(steps).error).toBe(`factory.steps.${want}`))
+
+test('who accepts a document is set in one place', () => {
+  const s = project({ accept: { ask: 'role:designer' } })
+  expect(lineOf(s).line?.at(-1)).toMatchObject({ id: 'accept', ask: 'role:designer' })
+  expect(lineOf({ ...s, factory: { ...s.factory, accept: { default: 'human' } } }).error).toBe(
+    'factory.steps.accept must be left out while [factory.accept] is set',
+  )
+})
 
 test("a project's steps on the way: an outcome's goal, a step passed over, the attempts and the forge", () => {
   const { line } = made({

@@ -267,6 +267,12 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
       />,
     ),
   ).not.toContain('fac-doc"') // the Ticket tab's: its head alone
+  // a project's step: its question and its outcomes as its settings have them, plain text
+  const own: Need = { ...need, outcomes: ['ok', 'redo'], question: 'Does <b>it</b> fit?' }
+  const step = html(
+    <NeedCard lane={{ ...lane, item: { ...lane.item, result: null }, pin: { ...lane.pin, need: own } }} />,
+  )
+  for (const x of ['Does &lt;b&gt;it&lt;/b&gt; fit?', '>ok</button>', '>redo</button>']) expect(step).toContain(x)
   m.done()
 })
 

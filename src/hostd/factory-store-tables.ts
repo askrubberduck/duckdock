@@ -27,6 +27,7 @@ export function factoryTables(raw: Database) {
   // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
   // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
   // item stands at it or before it again. poll_at: not before it does its step's command run again (it said not yet).
+  // asked: who the project's step that asks was put to (human, role:<name>, product:<role>), null: not put yet.
   // hold_why: why the human has it at a step past the PR, where why stays its PR's or its merge's (standsFast).
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
@@ -167,6 +168,7 @@ export function factoryTables(raw: Database) {
       went TEXT,
       poll_at INTEGER,
       hold_why TEXT,
+      asked TEXT,
       ver INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )

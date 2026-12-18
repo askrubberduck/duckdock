@@ -20,6 +20,7 @@ import {
   resolveLabel,
   roundLine,
   whyLine,
+  outcomeText,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -529,20 +530,16 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       {n.kind === 'step' && (
         <>
           {field(t('factory.rejectNote'))}
-          <button
-            disabled={busy}
-            className="btn sm solid"
-            onClick={() => fire({ do: 'choose', outcome: 'accept', ...note })}
-          >
-            {t('factory.accept')}
-          </button>
-          <button
-            disabled={busy}
-            className="btn sm"
-            onClick={() => fire({ do: 'choose', outcome: 'reject', ...note })}
-          >
-            {t('factory.reject')}
-          </button>
+          {n.outcomes.map((outcome, k) => (
+            <button
+              key={outcome}
+              disabled={busy}
+              className={k ? 'btn sm' : 'btn sm solid'}
+              onClick={() => fire({ do: 'choose', outcome, ...note })}
+            >
+              {outcomeText(outcome)}
+            </button>
+          ))}
         </>
       )}
       {n.kind === 'report' && (

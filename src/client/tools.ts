@@ -111,7 +111,7 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   factory_propose: { act: 'say', glyph: '⚡' },
   factory_revise: { act: 'say', glyph: '⚡' },
   factory_already: { act: 'effect', glyph: '≡' },
-  factory_accept_verdict: { act: 'effect', glyph: '✓' },
+  factory_outcome: { act: 'effect', glyph: '✓' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
   factory_decide: { act: 'effect', glyph: '◇' },
   mcp_relay_put: { act: 'effect', glyph: '⚙' },
@@ -200,15 +200,17 @@ export function duckRow(
         verb: v('act.already', 'act.alreadyLive'),
         what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`),
       }
-    case 'factory_accept_verdict':
+    case 'factory_outcome':
       return {
         verb:
           o.revert === true
             ? v('act.revert', 'act.revertLive')
-            : o.accept === false
+            : o.outcome === 'reject'
               ? v('act.sendBack', 'act.sendBackLive')
-              : v('act.accept', 'act.acceptLive'),
-        what: firstLine(s('note')),
+              : o.outcome === 'accept'
+                ? v('act.accept', 'act.acceptLive')
+                : v('act.outcome', 'act.outcomeLive'),
+        what: at(o.outcome === 'accept' || o.outcome === 'reject' ? '' : s('outcome'), firstLine(s('note'))),
       }
     case 'factory_enqueue':
       return { verb: v('act.enqueue', 'act.enqueueLive'), what: key }

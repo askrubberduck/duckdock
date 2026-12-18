@@ -20,6 +20,7 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
   act,
+  aTick,
   agent,
   cleanup,
   client,
@@ -101,6 +102,59 @@ describe("the product's decisions", () => {
     const sent = (n: number) => until(() => l.a.sends[n] ?? null, 10_000, `builder message ${n + 1}`)
     return { ...l, token, propose, pm, decide, decisions, reasons, turn, sent }
   }
+
+  test('a step that asks the product: two items wait in its one chat, each answer reaches its own in any order, the journal has both', async () => {
+    const l = await product({ wip: 3 })
+    const design = { before: 'build', ask: 'product', question: 'Does it fit?', outcomes: ['ok', 'redo'] }
+    await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { steps: { design } } } })
+    says = (user) => ({ answer: 'ok', p: user.includes('of ENG-2. The matter') ? 0.5 : 1 })
+    await l.enqueue('ENG-2')
+    const p = await l.pm()
+    expect(p.sends[0]).toContain('Does it fit?\n\nOutcomes: ok, redo')
+    await l.enqueue('ENG-3')
+    await until(async () => waitOf(await l.item('ENG-3'), 'step') ?? null, 10_000, 'the second question')
+    const say = (key: string, text: string) => l.decide(p, key, 'answer', `${key} it is`, text)
+    await expect(say('ENG-3', 'redo')).rejects.toThrow('no matter on ENG-3')
+    await expect(say('ENG-2', 'no')).rejects.toThrow('must be one of ok, redo')
+    await say('ENG-2', 'ok')
+    p.emits.at(-1)!({ type: 'turn_complete' })
+    await l.pm(2)
+    await say('ENG-3', 'redo')
+    p.emits.at(-1)!({ type: 'turn_complete' })
+    // the watch is sure of the second one alone: that takes effect first, the first one waits for the human's yes
+    expect((await l.reach('ENG-3', 'hold')).why).toMatchObject({ code: 'stepFailed' })
+    const d = (await l.decisions()).find((x) => x.key === 'ENG-2')!
+    expect(d).toMatchObject({ outcome: 'unsure', pending: true })
+    const it = await l.item('ENG-2')
+    expect([waitOf(it, 'step')?.by, waitOf(it, 'ruling')?.decision]).toEqual(['human', d.id])
+    await l.c.call('factory.confirm', { project: l.p.id, decision: d.id, ok: true })
+    const on = await l.reach('ENG-2', 'build')
+    expect(on.steps.find((s) => s.id === 'plan/design')?.outcome).toBe('ok')
+    expect((await l.decisions()).map((x) => [x.key, x.subject, x.text, x.outcome])).toEqual([
+      ['ENG-3', 'step', 'redo', 'applied'],
+      ['ENG-2', 'step', 'ok', 'confirmed'],
+    ])
+    expect([l.a.products.length, l.a.roles.length]).toEqual([1, 0])
+  }, 60_000)
+
+  test("a halt while the watch checks a step's answer: it waits for the halt's end, then the watch decides", async () => {
+    const l = await product({ wip: 3 }),
+      set = (on: boolean) => l.c.call('factory.halt', { project: l.p.id, on })
+    const design = { before: 'build', ask: 'product', outcomes: ['ok', 'redo'] }
+    await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { steps: { design } } } })
+    let go = () => {}
+    held = new Promise<void>((r) => (go = r))
+    await l.enqueue('ENG-2')
+    await l.decide(await l.pm(), 'ENG-2', 'answer', 'it fits', 'ok')
+    await until(() => (bodies.length ? true : null), 10_000, 'the watch')
+    await set(true)
+    go()
+    await aTick()
+    expect((await l.decisions())[0]).toMatchObject({ outcome: 'watching', pending: false })
+    await set(false)
+    await l.reach('ENG-2', 'build')
+    expect((await l.decisions())[0]).toMatchObject({ outcome: 'applied' })
+  }, 60_000)
 
   test("1: a proposal no rule let pass gets the product's decision; the watch's ok puts it in effect, journaled (who, why, the watch); its $ on the item", async () => {
     const { c, p, home, token, pm, decide, decisions, item, reasons, list } = await product()
