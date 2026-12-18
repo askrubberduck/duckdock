@@ -185,10 +185,13 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   const ruled = factoryItem(p, 'DD-6', 'working', now, { decision: on({}) })
   expect(n([ruled], { decisions: [on({})] })).toBe(1)
   // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
+  const built = (id: string) => [
+    { role: 'builder' as const, seat: 0, session: asSessionId(id), agent: 'claude' as const },
+  ]
   const chat = [{ id: 'b6', status: 'needs-approval' }] as never
-  expect(
-    needsYou({ items: [{ ...merge, session: 'b6' as never }], decisions: [], lessons: [], projects: {} }, chat),
-  ).toBe(1)
+  expect(needsYou({ items: [{ ...merge, chats: built('b6') }], decisions: [], lessons: [], projects: {} }, chat)).toBe(
+    1,
+  )
   // ...but a release's sign-off is the project's one entry: its items' chats awaiting approval count each
   const chats2 = [
     { id: 'r2', status: 'needs-approval' },
@@ -196,8 +199,8 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   ] as never
   const projects = { [p]: { signoff: 'abc1234' } }
   const relChats = [
-    { ...rel[0]!, session: 'r2' as never },
-    { ...rel[1]!, session: 'r3' as never },
+    { ...rel[0]!, chats: built('r2') },
+    { ...rel[1]!, chats: built('r3') },
   ]
   expect(needsYou({ items: relChats, decisions: [], lessons: [], projects }, chats2)).toBe(3)
   // every pending product decision of an owed item's run is that item's entry, not only the latest

@@ -39,6 +39,7 @@ import { peekTickets, readSettings, useDomainValue } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
+  builderOf,
   GATE,
   OFF_LINE,
   type FactoryItem,
@@ -48,6 +49,7 @@ import {
   type ProjectId,
   type Result,
   type Session,
+  type SessionId,
   waitOf,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -258,7 +260,7 @@ export function Factory({
     if (tok && chat) openChat(tok.p.host, chat)
     else setOpen(k)
   }
-  const chatOf = (host: string, i: FactoryItem, id = i.session) =>
+  const chatOf = (host: string, i: FactoryItem, id: SessionId | null | undefined = builderOf(i)?.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
   // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item. A busy
@@ -1008,7 +1010,7 @@ export function Factory({
             f: cur.f,
             form: formOf(cur),
             acts: actsOf(cur, true),
-            chat: (id) => chatOf(cur.p.host, cur.i, id),
+            chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
             openChat: (s) => openChat(cur.p.host, s),
             close: () => setOpen(''),
             more,

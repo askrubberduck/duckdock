@@ -7,7 +7,7 @@ import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
-import { type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
+import { builderOf, type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -78,7 +78,7 @@ export function lanePop(
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
     cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
   }
-  const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
+  const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === builderOf(i)?.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
   const go = (p: Promise<unknown>) => p.then(again)
   const need = i && shownNeed(i),

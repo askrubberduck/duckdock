@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
 import {
+  agentOf,
   type AdapterFactory,
   AGENT_METHODS,
   type BoardChat,
@@ -71,7 +72,7 @@ describe("a reviewer's verdict", () => {
   // Ends the reviewer's latest turn: only then is its verdict acted on.
   const end = (i: Reviewer, e: object = {}) => i.emits.at(-1)!({ type: 'turn_complete', ...e })
   // In reviewing with its chat made (a step moves the item first, the next makes the chat).
-  const reviewing = (item: (key: string) => Promise<FactoryItem>, key: string) =>
+  const reviewing = (item: (key: string) => Promise<ReturnType<typeof worded>>, key: string) =>
     until(
       async () => ((x) => (x?.state === 'reviewing' && x.reviewer ? x : null))(await item(key)),
       10_000,
@@ -237,6 +238,11 @@ describe("a reviewer's verdict", () => {
       { round: 1, seat: 0, seats: 2 },
       { round: 1, seat: 1, seats: 2 },
     ])
+    expect(second.chats).toEqual([
+      { role: 'builder', seat: 0, agent: 'claude', session: second.session! },
+      { role: 'reviewer', seat: 0, agent: 'codex', session: first.reviewer! },
+      { role: 'reviewer', seat: 1, agent: 'claude', session: second.reviewer! },
+    ])
     await answer(c, i2, ['c2'])
     end(i2)
     await until(async () => ((await item('ENG-9')).attempts === 1 ? true : null), 10_000, 'the fail')
@@ -250,6 +256,8 @@ describe("a reviewer's verdict", () => {
     await answer(c, i4)
     end(i4)
     expect((await reach('ENG-9', 'pr')).review).toBeUndefined() // not reviewing: none
+    await c.call('session.remove', { session: second.session })
+    expect((await item('ENG-9')).chats[0]).toEqual({ role: 'builder', seat: 0, agent: 'claude' }) // its agent stays
     expect(a.revs).toHaveLength(4)
     expect((await list()).log.map((l) => l.reason).filter((x) => x?.includes('next'))).toEqual([
       'reviewer 1 passed, reviewer 2 next',
@@ -573,7 +581,7 @@ describe("a reviewer's verdict", () => {
     expect((await list()).items.map((x) => x.key)).toEqual(['ENG-8'])
     const chats = await c.call<Session[]>('session.list'),
       of = (id: string | null) => chats.find((x) => x.id === id)!
-    expect([o.agent, t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
+    expect([agentOf(o), t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
     expect([of(tBuilder).factoryKey, of(tBuilder).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
     // the twin's reviewer passes first: its build goes on as ENG-8's
     const i = await until(
@@ -585,7 +593,12 @@ describe("a reviewer's verdict", () => {
     end(i)
     const won = await reach('ENG-8', 'pr'),
       lost = await twin('ENG-8-RACE1', (x) => x?.state === 'dropped')
-    expect([won.agent, won.workspace, won.session, won.verdict?.pass]).toEqual(['codex', t.workspace, tBuilder, true])
+    expect([agentOf(won), won.workspace, won.session, won.verdict?.pass]).toEqual([
+      'codex',
+      t.workspace,
+      tBuilder,
+      true,
+    ])
     expect([lost.builder_agent, lost.workspace, lost.reason]).toEqual([
       'claude',
       o.workspace,
@@ -654,7 +667,7 @@ describe("a reviewer's verdict", () => {
     await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
     expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  checked c2')
     expect(a.sends.at(-1)).toContain("The human's note: mind the edge")
-    const es = await c.call<SessionEvent[]>('session.events', { session: w.session!, since: 0 })
+    const es = await c.call<SessionEvent[]>('session.events', { session: worded(w).session!, since: 0 })
     expect(es.findLast((e) => e.type === 'user')).toMatchObject({
       origin: { kind: 'factory', note: 'rework', ticket: 'ENG-6', bad: true },
     }) // a failure's report (DD-167)
@@ -712,7 +725,7 @@ describe("a reviewer's verdict", () => {
     const i = await reviewer(a.revs)
     expect(i.sends[0]).toContain('no verdict yet')
     const { items } = await c.call<{ items: FactoryItem[] }>('factory.list', {})
-    expect([items[0]!.state, items[0]!.reviewer]).toEqual(['reviewing', before.reviewer])
+    expect([items[0]!.state, worded(items[0]!).reviewer]).toEqual(['reviewing', before.reviewer])
     expect(await c.call<Session[]>('session.list')).toHaveLength(2)
     expect(a.sends).toHaveLength(0)
   }, 30_000)

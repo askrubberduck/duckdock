@@ -111,8 +111,11 @@ const rows: Row[] = [
     'question',
   ],
 ]
-const facts = (state: FactoryState, o: Partial<WaitFacts>) =>
-  lineItem(asProjectId('p1'), 'DD-1', state, 0, { ver: 3, ...o })
+const facts = (state: FactoryState, o: Partial<WaitFacts>): WaitFacts => ({
+  ...lineItem(asProjectId('p1'), 'DD-1', state, 0, { ver: 3 }),
+  chats: [],
+  ...o,
+})
 
 test('waitsOf: each fact, its wait, who holds it and its id; what counts as yours and what asks you', () => {
   const read = rows.map(([name, state, o]) => {

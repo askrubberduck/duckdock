@@ -1,16 +1,20 @@
+import { prOfWhy } from '../hostd/factory-policy.ts'
 import { waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import type {
+  AgentKind,
   FactoryDecision,
   FactoryItem,
   FactoryLog,
   FactoryState,
+  ItemChat,
   LineProject,
   Project,
   ProjectId,
   Session,
+  SessionId,
   Workspace,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
@@ -91,8 +95,16 @@ export const log: FactoryLog[] = [
   logRow(2, 91, 'working', 'working', 'asks human'),
 ]
 
-// An item as the mock holds it: with the facts its waits come of, as hostd's row.
-export type LineItem = Omit<FactoryItem, 'waits'> & WaitFacts
+// An item as the mock holds it: with the facts its waits and chats come of, as hostd's row. session, agent: its
+// builder's (agent alone: the human's pick); reviewer, reviewerAgent, fallback: its seat's reviewer's.
+export type LineItem = Omit<FactoryItem, 'waits' | 'chats' | 'pick' | 'pr'>
+  & Omit<WaitFacts, 'chats' | 'pick'> & {
+    session: SessionId | null
+    reviewer: SessionId | null
+    agent: AgentKind | null
+    reviewerAgent: AgentKind | null
+    fallback: AgentKind | null
+  }
 // It as the wire has it. signoff, decision: its project's and its run's, as the list holds them.
 export const shownItem = (i: LineItem, o: Partial<Pick<WaitFacts, 'signoff' | 'decision'>> = {}): FactoryItem => {
   const {
@@ -110,9 +122,36 @@ export const shownItem = (i: LineItem, o: Partial<Pick<WaitFacts, 'signoff' | 'd
     releaseWhy: _e,
     signoff: _s,
     decision: _c,
+    session,
+    reviewer,
+    agent,
+    reviewerAgent,
+    fallback,
     ...rest
   } = i
-  return { ...rest, waits: waitsOf({ ...i, ...o }) }
+  const chats: ItemChat[] = [
+    ...(session ? [{ role: 'builder' as const, seat: 0, session, agent: agent ?? 'claude' }] : []),
+    ...(reviewer || reviewerAgent
+      ? [
+          {
+            role: 'reviewer' as const,
+            seat: i.review?.seat ?? 0,
+            agent: reviewerAgent ?? 'codex',
+            ...(reviewer && { session: reviewer }),
+            ...(fallback && { fallback }),
+          },
+        ]
+      : []),
+  ]
+  const pick = session ? undefined : (agent ?? undefined),
+    pr = prOfWhy(i.why)
+  return {
+    ...rest,
+    chats,
+    ...(pick && { pick }),
+    ...(pr && { pr }),
+    waits: waitsOf({ ...i, ...o, chats, pick }),
+  }
 }
 // A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest. factoryItem: on the wire.
 export const factoryItem = (...p: Parameters<typeof lineItem>): FactoryItem => shownItem(lineItem(...p))

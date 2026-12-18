@@ -1,6 +1,8 @@
 // What an item waits for (FactoryItem.waits), from its facts: the one place that decides it. No I/O: the mock reads it too.
 import {
+  agentOf,
   factOf,
+  reviewerOf,
   type FactoryDecision,
   type FactoryItem,
   type Question,
@@ -20,7 +22,7 @@ import type { Asking, Dispute } from './factory-store-rows.ts'
 // The facts, as the item's row and its project hold them.
 export interface WaitFacts extends Pick<
   FactoryItem,
-  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'agent' | 'reviewerAgent'
+  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review'
 > {
   ver: number
   busy: boolean // its To PR under way
@@ -117,7 +119,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       by: unread ? 'ticket' : 'provider',
       id,
       ...(f.waitUntil !== null && { until: f.waitUntil }),
-      agent: f.state === 'reviewing' ? f.reviewerAgent : f.agent,
+      agent: f.state === 'reviewing' ? (reviewerOf(f)?.agent ?? null) : agentOf(f),
     }
   },
   blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },

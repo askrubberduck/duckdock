@@ -30,12 +30,13 @@ import {
   foldQuiet,
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
-import { prOfItem, titleOf } from '../client/lane.ts'
+import { titleOf } from '../client/lane.ts'
 import { AGENT_NAME, clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
+  builderOf,
   MAX_MESSAGE,
   liveIn,
   taggable,
@@ -280,8 +281,9 @@ export function Board({
 
   // The view's head: a label's ticket as the factory has it, a chat's state, All's factory switch.
   const item = f.k === 'ticket' ? items.find((x) => x.key === f.key) : undefined
-  const pr = item && prOfItem(item)
-  const builder = item?.session ? chat(item.session) : undefined
+  const pr = item?.pr
+  const built = item && builderOf(item)?.session,
+    builder = built && chat(built)
   const viewed = f.k === 'chat' ? chat(f.id) : undefined
   const fact = (k: 'board.state' | 'board.builder' | 'board.review' | 'board.pr', v: ReactNode) =>
     v && (
@@ -463,7 +465,7 @@ export function Board({
                       host={host}
                       className="no-ext"
                     >
-                      #{pr.n}
+                      {pr.n ? `#${pr.n}` : 'PR'}
                     </Link>
                   ),
                 )}

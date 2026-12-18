@@ -1,4 +1,6 @@
 import {
+  agentOf,
+  reviewerOf,
   factOf,
   needOf,
   type FactoryDecision,
@@ -10,7 +12,7 @@ import {
   rankable,
   waitOf,
 } from '../protocol.ts'
-import { decidingOf, heldWindow, openBlockers, prOfItem, queueIn, roleName, stagesOf } from './lane.ts'
+import { decidingOf, heldWindow, openBlockers, queueIn, roleName, stagesOf } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
 // projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
@@ -115,7 +117,7 @@ const dur = (ms: number) => {
         : `${Math.floor(s / 86_400)}d`
 }
 const prN = (i: FactoryItem) => {
-  const n = prOfItem(i)?.n
+  const n = i.pr?.n
   return n ? `#${n}` : 'PR'
 }
 
@@ -243,11 +245,11 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return n < 0 ? 'queued' : `#${n + 1} in queue`
       }
       case 'BUILD':
-        return `${i.agent ?? 'agent'} ${since}`
+        return `${agentOf(i) ?? 'agent'} ${since}`
       case 'CHECK':
         return `check ${since}`
       case 'INSPECT':
-        return `${i.reviewerAgent ?? 'reviewer'} ${since}`
+        return `${reviewerOf(i)?.agent ?? 'reviewer'} ${since}`
       case 'REVIEW':
         return `${roleName(i.acceptor)} ${since}`
       case 'MERGE':
@@ -259,7 +261,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
       case 'RELEASE':
         return release === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`
       case 'KEPT':
-        return i.release ?? (prOfItem(i) ? prN(i) : 'kept')
+        return i.release ?? (i.pr ? prN(i) : 'kept')
       default: // DONE
         return i.state === 'accepted'
           ? `by ${i.acceptedBy === 'human' ? 'you' : roleName(i.acceptedBy ?? 'human')}`

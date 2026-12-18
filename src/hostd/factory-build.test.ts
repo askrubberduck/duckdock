@@ -344,7 +344,7 @@ describe('enqueue to a PR and its end', () => {
     await c2.call('factory.resolve', { project: p.id, key: 'ENG-11', to: 'queued' })
     await until(() => a.sends.length > sent, 10_000, 'its new chat')
     const now = (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items[0]!
-    expect([now.state, now.workspace, now.session === id]).toEqual(['working', it.workspace, false])
+    expect([now.state, now.workspace, worded(now).session === id]).toEqual(['working', it.workspace, false])
     expect(openDb(home).sessionOpts(id).factory).toBeUndefined()
   })
 
@@ -532,7 +532,11 @@ describe('enqueue to a PR and its end', () => {
     await aTick()
     expect(a.sends).toHaveLength(1)
     const { items } = await c.call<{ items: FactoryItem[] }>('factory.list', {})
-    expect([items[0]!.session, items[0]!.workspace, items[0]!.attempts]).toEqual([before.session, before.workspace, 1])
+    expect([worded(items[0]!).session, items[0]!.workspace, items[0]!.attempts]).toEqual([
+      before.session,
+      before.workspace,
+      1,
+    ])
     expect(await c.call<Session[]>('session.list')).toHaveLength(1)
   }, 30_000)
 
@@ -1158,7 +1162,7 @@ describe('an act after an await', () => {
       await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the agent started untrusted: the next send restarts it
       a.emits[0]!({ type: 'turn_complete' }) // no commits: a retry
       await until(() => (stopping ? true : null), 10_000, "the retry's trust restart")
-      const it = await c.call<FactoryItem>('factory.stop', { project: p.id, key: 'ENG-1' })
+      const it = worded(await c.call<FactoryItem>('factory.stop', { project: p.id, key: 'ENG-1' }))
       expect([it.state, a.interrupts()]).toEqual(['waiting-human', 0])
       release()
       await aTick() // the dropped send would come by now
@@ -1256,7 +1260,10 @@ describe('the class at go', () => {
     expect(pl.sends[0]).toStartWith('duckdock factory: plan the work on ENG-2 in this worktree')
     const planner = (await c.call<Session[]>('session.list')).find((x) => x.role === 'planner')!
     expect([planner.kind, planner.permission, planner.plan, planner.agent]).toEqual(['role', 'ask', true, 'claude']) // read-only: plan mode, asking
-    expect(await reach('ENG-2', 'planning')).toMatchObject({ workspace: planner.workspace.id, plannerAgent: 'claude' }) // the worktree its builder takes
+    expect(await reach('ENG-2', 'planning')).toMatchObject({
+      workspace: planner.workspace.id,
+      chats: [{ role: 'planner', agent: 'claude' }],
+    }) // the worktree its builder takes
     expect(a.sends).toHaveLength(1) // no builder yet
     await c.call('factory.plan', { token: pl.token, plan: '## Plan\n- touch f.txt' })
     await aTick()

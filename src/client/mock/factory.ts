@@ -457,7 +457,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const refusal = resolveRefusal(i.key, i.state, p.to)
       if (refusal) throw new Error(refusal)
       if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
-      if (p.to === 'rework' && !reworkOk(i)) throw new Error(`${p.key}'s builder chat is gone: queue it again`)
+      if (p.to === 'rework' && !reworkOk(shown(i))) throw new Error(`${p.key}'s builder chat is gone: queue it again`)
       if (p.to === 'reviewing' && p.note) throw new Error(`${p.key}: a review again takes no note`)
       if (p.to === 'reviewing' && i.doc && !i.result)
         throw new Error(`${p.key} has no document handed in: queue it again`)

@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 // The factory line's rows (factory-store.ts): their types and the decoders of their JSON columns.
 import {
+  type ItemChat,
   type AgentKind,
   type AskOption,
   type DecideQuestion,
@@ -24,7 +25,7 @@ import {
   type ProjectId,
   whyText,
 } from '../protocol.ts'
-import { isDoc } from './factory-policy.ts'
+import { prOfWhy, isDoc } from './factory-policy.ts'
 
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
@@ -130,10 +131,10 @@ export type ItemRow = {
 }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
-// (FactoryItem's reviewerAgent, fallback). sent, turns: the messages the line sent it for the matter open now, and its
+// (ItemChat's). sent, turns: the messages the line sent it for the matter open now, and its
 // turns counted (fewer turns than messages: a turn a restart cut short). judged: a builder's, the seq of the chat's last
 // turn event the line judged (the human's engine v2 design, 2026-12-17, I4); other roles' answers are counted instead.
-export type ChatRole = 'builder' | 'reviewer' | 'planner' | `role:${string}`
+export type ChatRole = ItemChat['role']
 export type ChatRow = {
   project: ProjectId
   key: string
@@ -350,15 +351,15 @@ export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]'
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
-// cs: the run's chat bindings (chatsOf): its builder's and its current seat's reviewer's go on the wire.
+// chats: the run's as the wire has them (factory-views.ts chatsShown).
 export const toItem = (
   r: ItemRow,
-  cs: ChatRow[],
+  chats: ItemChat[],
   verdict?: FactoryVerdict,
   result: string | null = null,
 ): Omit<FactoryItem, 'limits' | 'waits'> => {
-  const b = cs.find((c) => c.role === 'builder'),
-    v = cs.find((c) => c.role === 'reviewer' && c.seat === r.seat)
+  const why: FactoryWhy | null = whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
+    pr = prOfWhy(why)
   return {
     project: r.project,
     key: r.key,
@@ -374,13 +375,11 @@ export const toItem = (
     stall: r.stall,
     costUsd: r.cost_usd,
     workspace: r.workspace,
-    session: b?.session ?? null,
-    reviewer: v?.session ?? null,
-    agent: r.builder_agent ?? r.pick_agent ?? null,
-    reviewerAgent: v?.agent ?? null,
-    fallback: v?.fallback ?? null,
+    chats,
+    ...(r.pick_agent && { pick: r.pick_agent }),
     ...(verdict && { verdict }),
-    why: whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
+    why,
+    ...(pr && { pr }),
     run: r.run,
     heldUntil: r.held_until ?? null,
     sha: r.sha ?? null,

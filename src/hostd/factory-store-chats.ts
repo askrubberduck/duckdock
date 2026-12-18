@@ -1,9 +1,11 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
-import { OFF_LINE, type ProjectId, type SessionId } from '../protocol.ts'
+import { OFF_LINE, type AgentKind, type ProjectId, type SessionId } from '../protocol.ts'
 import type { ChatRole, ChatRow, Run, StoreCtx } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
+// A run's binding as its list shows it. own: its chat's agent, null once the chat is gone.
+export type ShownChat = ChatRow & { own: AgentKind | null }
 // A binding's columns that a write sets (putChat); the key's are the binding's own.
 export type ChatPatch = Partial<Pick<ChatRow, 'session' | 'agent' | 'fallback' | 'sent' | 'turns' | 'judged'>>
 
@@ -18,14 +20,20 @@ export function chatStore({ raw }: StoreCtx) {
         .get(r.project, r.key, r.run, role, seat),
     chatsOf: (r: Run) =>
       raw
-        .query<ChatRow, Bind>('SELECT * FROM factory_chats WHERE project = ? AND key = ? AND run = ? ORDER BY rowid')
+        .query<ShownChat, Bind>(`
+          SELECT c.*, s.agent AS own FROM factory_chats c
+          LEFT JOIN sessions s ON s.id = c.session
+          WHERE c.project = ? AND c.key = ? AND c.run = ?
+          ORDER BY c.rowid
+        `)
         .all(r.project, r.key, r.run),
     // The bindings of each item's run now, of one project or all (a list's views).
     chatsIn: (project?: ProjectId) =>
       raw
-        .query<ChatRow, Bind>(`
-          SELECT c.* FROM factory_chats c
+        .query<ShownChat, Bind>(`
+          SELECT c.*, s.agent AS own FROM factory_chats c
           JOIN factory_items i ON i.project = c.project AND i.key = c.key AND i.run = c.run
+          LEFT JOIN sessions s ON s.id = c.session
           WHERE ?1 IS NULL OR c.project = ?1
           ORDER BY c.rowid
         `)

@@ -111,7 +111,7 @@ test("cards: only this chat's run; another run's events are not shown", () => {
   // the builder's question to the human: its need, the builder's; the reviewer sees the task as the run read it
   const asked: FactoryItem = {
     ...i,
-    reviewer: asSessionId('r9'),
+    chats: [...i.chats, { role: 'reviewer', seat: 0, session: asSessionId('r9'), agent: 'codex' }],
     waits: [{ kind: 'question', by: 'human', id: '1', since: 1, text: '?' }],
   }
   const tracker = { title: 'renamed since', body: 'edited since', read: 999 }

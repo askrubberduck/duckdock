@@ -33,7 +33,7 @@ import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
-import type { PullRequest, Session, TodoItem } from '../protocol.ts'
+import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
@@ -129,7 +129,7 @@ export function Item({
       .map(({ h, p }) => lists[h.name]?.projects[p.id]?.config)
       .find(Boolean),
   )
-  const chatOf = (id: string | null) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
+  const chatOf = (id: string | undefined) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
   const log = f?.log ?? []
   const pips = pagePips(i, c.ticket ?? v?.ticket)
   const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict),
@@ -141,7 +141,7 @@ export function Item({
     asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
-  const reviewer = i && chatOf(i.reviewer)
+  const reviewer = i && chatOf(reviewerOf(i)?.session)
   const firstChat = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ w, s })))[0]
   const when = (ms?: number) =>
     ms
@@ -200,7 +200,10 @@ export function Item({
   const detail = (s: Station): string => {
     if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✕' : '✓'} ${t(`page.st.${x.kind}`)}`).join(' · ')
     if (s.kind === 'run' && s.item)
-      return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)]
+      return [
+        s.ws && s.ws.sessions.find((x) => x.id === builderOf(s.item!)?.session)?.agent,
+        spent(s.item.turns, s.item.costUsd),
+      ]
         .filter(Boolean)
         .join(' · ')
     if (s.round) return roundLine(s.round)
@@ -313,10 +316,10 @@ export function Item({
               <Pips ps={pips} />
               {i && <StatePip state={i.state} />}
               {i?.review && <span>{roundLine(i.review)}</span>}
-              {i && chatOf(i.session) && (
+              {i && chatOf(builderOf(i)?.session) && (
                 <button
                   className="link"
-                  onClick={() => openChat(host, chatOf(i.session)!)}
+                  onClick={() => openChat(host, chatOf(builderOf(i)?.session)!)}
                 >
                   {t('page.inChat')} ›
                 </button>
@@ -451,10 +454,10 @@ export function Item({
                             close={asks.close}
                           />
                         )}
-                        {(need.kind === 'approval' || need.kind === 'watch') && chatOf(i.session) && (
+                        {(need.kind === 'approval' || need.kind === 'watch') && chatOf(builderOf(i)?.session) && (
                           <button
                             className="btn sm solid"
-                            onClick={() => openChat(host, chatOf(i.session)!)}
+                            onClick={() => openChat(host, chatOf(builderOf(i)?.session)!)}
                           >
                             {t('work.openChat')}
                           </button>

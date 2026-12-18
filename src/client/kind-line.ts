@@ -3,7 +3,7 @@
 // reviewOf), its ticket, its review round and state, the chat it checks or the builder whose question it must answer,
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
-import type { Session, SessionId } from '../protocol.ts'
+import { builderOf, type Session, type SessionId } from '../protocol.ts'
 import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
 import { lookOf, type Role } from './look.ts'
@@ -23,7 +23,7 @@ export interface KindLine {
 
 // null: nothing to say (the human's chat no one checks). ss: the host's chats; lane: the chat's (ticket-lane.ts).
 export function kindLine(s: Session, ss: readonly Session[], lane?: LaneData | null): KindLine | null {
-  const line = lineOf(s, ss, lane?.item?.session === s.id ? lane.item : undefined)
+  const line = lineOf(s, ss, lane?.item && builderOf(lane.item)?.session === s.id ? lane.item : undefined)
   return line?.glyph && lane ? { ...line, need: lane.pin.need } : line
 }
 
