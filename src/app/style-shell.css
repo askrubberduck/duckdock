@@ -5,14 +5,17 @@
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
-/* Limits at the rail foot: one row an agent, the 5-hour window then the week. The foot's top rule is the one divider. */
+/* Limits at the rail foot: a row of agents, each a glyph and two bars (5-hour over week). The foot's top rule is
+   the one divider. */
 .limits-bar {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--t-xs);
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  box-sizing: border-box;
+  min-height: var(--h-md);
+  padding: var(--sp-1) var(--sp-3);
   color: var(--fg-muted);
   cursor: pointer;
 }
@@ -24,25 +27,48 @@
   background: var(--active);
 }
 .lim-item {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--sp-2);
+  display: flex;
+  flex: 1 0 44px; /* four fit the default rail; a narrower one wraps, so a bar keeps a readable length */
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 96px;
+}
+.lim-bars {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
   min-width: 0;
 }
-.lim-head {
-  color: var(--fg-faint);
+.lim-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
 }
-.lim-head > span,
-.lim-win {
-  text-align: right;
+.lim-bar > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--fg-muted);
 }
-.lim-win {
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
+.lim-bar > .ahead {
+  background: var(--warn);
 }
-.lim-win.err {
-  color: var(--err);
+.lim-bar.done > i:first-child {
+  background: var(--err);
+}
+.lim-bar > .mark {
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+  box-shadow: 0 0 0 1px var(--surface-1);
+}
+.lim-bar.none {
+  opacity: 0.45;
 }
 
 .app {
@@ -964,8 +990,6 @@ input.rename {
 /* the rail's foot limits strip is a button: its reset yields to the kit's border and hover */
 :where(.limits-bar) {
   width: 100%;
-  min-height: var(--h-md);
-  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
 }
 .lim-ag {
   display: inline-flex;
