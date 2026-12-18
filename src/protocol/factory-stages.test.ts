@@ -12,7 +12,7 @@ import {
   STATES,
   STATIONS,
   SYNCED,
-} from './factory.ts'
+} from './factory-stages.ts'
 
 // The human's rule (2026-12-17): one table, each state at exactly one station of the line; merged at release (D4).
 test('each factory state stands at exactly one station of the line', () => {
