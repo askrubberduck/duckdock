@@ -133,6 +133,9 @@ export const authorOf = (
   return agent ? { agent, ...(model && { model }) } : null
 }
 
+// The minutes of a role or an agent at a project's step that sets none.
+export const STEP_MIN = 60
+
 // What a project's command wrote to $DUCKDOCK_OUT (factory-stage-run.ts): lines of outcome=<one of words> and
 // fact.<name>=<value>, each at most once, an empty one skipped. Untrusted: anything else is an error, never a guess.
 export const OUT_MAX = 4096

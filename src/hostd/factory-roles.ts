@@ -43,6 +43,8 @@ import {
   roleAcceptor,
   tableOf,
 } from './factory-policy.ts'
+import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
+import { STEP_MIN } from './factory-steps.ts'
 import { askingOf, droppedOf, answeredAs, type Dispute, type ItemRow, type RunRow } from './factory-store.ts'
 import { asksOf } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -53,9 +55,6 @@ const REMIND_ROLE =
   "duckdock factory: no answer yet. Answer the builder's question with the factory_answer tool now, then stop."
 const REMIND_ACCEPT =
   'duckdock factory: no verdict yet. Accept or reject the document with the factory_outcome tool now, then stop.'
-const REMIND_STEP = 'duckdock factory: no outcome yet. Answer the step with the factory_outcome tool now, then stop.'
-const READ_ONLY = 'Read only: change no file, and do not commit, stash, reset or check out.'
-const ASK_MIN = 60 // a role's time for a project's step that sets no minutes
 const DISPUTES = 2 // a run's at most
 // A builder's question with its options, as a role, the product or the decide model reads it.
 const askText = (q: { question: string; options?: AskOption[] }) =>
@@ -274,7 +273,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       if (role && !product) fresh(r, role)
     }
     const over = standsFast(at.id) || !own ? overOf(r, config(r.project)) : null, // the engine holds one before its PR
-      minutes = at.minutes ?? ASK_MIN
+      minutes = at.minutes ?? STEP_MIN
     if (askedNow(r)?.by === 'product')
       return mods().askProduct(r, nameOf(at.id), productMatter(r, at), minutes, over && whyText(over))
     const name = accepting(r)
@@ -733,13 +732,21 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         mods().escalate(r, 'dispute', ts, matter, c.id)
         return {}
       },
-      // A role's outcome of the step that asks it: only that role's chat of the item, once the question went to it.
+      // A role's outcome of the step that asks it: only that role's chat of the item, once the question went to it; or the
+      // outcome of the agent of a project's step (said).
       // revert: the document it accepted,
       // in its held window, escaped. The note is untrusted: stored redacted.
       async outcome(p: Params<'factory.outcome'>): Promise<Result<'factory.outcome'>> {
         const id = sessions.caller(p.token),
           o = byRole(id)
         const note = p.note?.trim() ? settings.redact(p.note.trim(), sessions.secrets(id)) : null
+        const wordOf = (at: StepRow) => {
+          const words = wordsIn(at)
+          if (!p.outcome || !words.includes(p.outcome))
+            throw new Error(`factory_outcome: outcome must be one of ${words.join(', ')}`)
+          return p.outcome
+        }
+        if (mods().byStep(id) && !p.revert) return (await mods().said(id, wordOf, note ?? ''), {})
         if (p.revert === true) {
           const h = o && placeOf(o.r) === 'accepted' && o.r.accepted_by === `role:${o.name}` ? o : acceptedRun(id)
           if (!h) throw new Error('factory_outcome: this chat accepted nothing to revert')
@@ -764,11 +771,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           || !bindings.of(o.r, `role:${o.name}`)?.sent
         )
           throw new Error('factory_outcome: this chat has no step to answer')
-        const words = wordsIn(at)
-        if (!p.outcome || !words.includes(p.outcome))
-          throw new Error(`factory_outcome: outcome must be one of ${words.join(', ')}`)
+        const outcome = wordOf(at)
         if (halted(o.r.project)) throw new Error('factory_outcome: the line is halted: answer again once it runs')
-        await answered(o.r, at, isOwn(at.id) ? o.r.asked! : `role:${o.name}`, p.outcome, note)
+        await answered(o.r, at, isOwn(at.id) ? o.r.asked! : `role:${o.name}`, outcome, note)
         return {}
       },
     },

@@ -387,12 +387,13 @@ const plainWhen = table({
 })
 const when = plainWhen.extend({ not: plainWhen.optional() })
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
-// a built-in step (LINE) set up, or the project's own, with one of run and ask. off: the line passes over it. minutes:
-// how long an item may stand there before it is the human's. skip, row: the review's: no race, no other builder for a
+// a built-in step (LINE) set up, or the project's own, with one of run, ask and agent (or row). off: the line passes over it. minutes:
+// how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no race, no other builder for a
 // diverged loop, the matrix row of its reviewers.
 // An own one's: title and question, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
 // between two asks of a command that says not yet (exit 75: the whole run list runs again). ask: who answers (accept's too, in place of [factory.accept]). outcomes: its words for how it went, on:
-// where each leads, a step's name, "hold" or "end".
+// where each leads, a step's name, "hold" or "end". agent: the model of its chat, or row, the matrix row it comes from;
+// instruction: what the chat does; write: it may commit (else it only reads).
 const STEP_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // What hides or turns text on a screen (\p{Cf}: a bidi override): no text of a project or an agent holds it.
 export const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
@@ -425,7 +426,9 @@ const factoryStep = table({
       && v.every((x) => isStr(x) && /^[a-z][a-z0-9-]{0,23}$/.test(x)),
   ),
   on: z.record(z.string(), str, TABLE),
-  agent: rule<never>('left out: no such step runs yet', () => false),
+  agent: agentConfig,
+  instruction: filled(MAX_KIND_INSTRUCTION),
+  write: bool,
 })
 const factorySettings = table({
   on: bool,

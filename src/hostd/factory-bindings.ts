@@ -23,11 +23,11 @@ const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) =>
       ? !!o.reviewer
       : role === 'planner'
         ? o.role === PLANNER_ROLE
-        : o.role === role.slice('role:'.length)
+        : o.role === (role.startsWith('role:') ? role.slice('role:'.length) : role)
 
 // The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
 // here, and found by its session (bindingOf: the turn router's one lookup). ask is the one brief, remind and hold
-// path of a chat that owes the line an answer (a reviewer, a planner, a role).
+// path of a chat that owes the line an answer (a reviewer, a planner, a role, a project's step's agent).
 export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat' | 'send'>) {
   const { db, store, sessions, get, ownedChat } = cx
   // A reviewer's binding is its seat's; every other role has one.

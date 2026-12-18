@@ -645,11 +645,17 @@ export function fakeGh() {
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
 // held hands the test its emit, to end the turn or ask. A reviewer chat (its MCP env says so) is always held, apart:
-// revs has one entry per reviewer agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE),
+// revs has one entry per reviewer agent started, in order; roles likewise, per role chat's agent and a project's step's (DUCKDOCK_MCP_ROLE),
 // products per product chat's (DUCKDOCK_MCP_PRODUCT), planners per deep item's planner chat's (DUCKDOCK_MCP_PLANNER).
 // answers, interrupts: what the builder was told.
 export type Mode = 'commit' | 'dirty' | 'noop' | 'hang' | 'held'
-export type Reviewer = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] }
+export type Reviewer = {
+  cwd: string
+  token: string
+  sends: string[]
+  emits: ((e: AdapterEvent) => void)[]
+  readOnly: boolean
+}
 export function agent(mode: Mode) {
   const sends: string[] = [],
     tokens: string[] = [],
@@ -660,7 +666,7 @@ export function agent(mode: Mode) {
     roles: Reviewer[] = [],
     products: Reviewer[] = [],
     planners: Reviewer[] = []
-  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) =>
+  const factory: AdapterFactory = async ({ cwd, emit, mcp, resume, readOnly }) =>
     mcp?.env.DUCKDOCK_MCP_REVIEWER
     || mcp?.env.DUCKDOCK_MCP_ROLE
     || mcp?.env.DUCKDOCK_MCP_PRODUCT
@@ -681,7 +687,7 @@ export function agent(mode: Mode) {
             approve: () => {},
             stop: async () => {},
           }
-        ))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [] })
+        ))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [], readOnly: !!readOnly })
       : (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!),
         {
           agentSessionId: 'a1',

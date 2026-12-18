@@ -8,7 +8,18 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 
 import type { Fmt } from '../client/fmt.ts'
-import { itemWorkspace, limitsOf, linkOf, pathText, trailOf, titleOf, whoOf, type Station } from '../client/lane.ts'
+import {
+  isCurrent,
+  itemWorkspace,
+  limitsOf,
+  linkOf,
+  pathText,
+  stepChatOf,
+  trailOf,
+  titleOf,
+  whoOf,
+  type Station,
+} from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { builderOf, reviewerOf, type FactoryItem, type Session, type SessionId, type WorkspaceId } from '../protocol.ts'
@@ -115,14 +126,16 @@ export function ticketCard({
   tab: CardTab
   setTab: (tab: CardTab) => void
 }) {
-  // the chat a step opens: its run's builder, its review's reviewer (the current run's; an earlier one's is gone)
+  // the chat a step opens: its run's builder, its review's reviewer, the agent of the project's step it stands at (the current run's; an earlier one's is gone)
   const chatOf = (s: Station) =>
     s.run === i.run
       ? s.kind === 'run'
         ? chat(builderOf(i)?.session)
         : s.kind === 'review'
           ? chat(reviewerOf(i)?.session)
-          : undefined
+          : isCurrent(s)
+            ? chat(stepChatOf(i)?.session)
+            : undefined
       : undefined
   const steps = trailOf(i, p.log),
     run = chat(builderOf(i)?.session) // its chat: one Open chat in the head

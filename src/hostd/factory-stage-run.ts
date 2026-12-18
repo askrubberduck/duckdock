@@ -5,38 +5,50 @@ import { join } from 'node:path'
 
 import { sha256 } from '../kit.ts'
 import {
+  AGENTS,
   baseOf,
   because,
   FACTORY_CLASS,
   hasPr,
   isEnd,
+  isOwn,
   isStep,
+  midTurn,
+  movedOf,
   nameOf,
   placeOf,
+  settled,
   standsFast,
+  stepPick,
   takesWip,
   wordsIn,
+  type OwnStep,
   type Place,
+  type SessionId,
   type StepRow,
 } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { gist, isDoc } from './factory-policy.ts'
+import { gist, isDoc, lineFacts, retryLeft } from './factory-policy.ts'
+import { createPrompt, REMIND_STEP } from './factory-prompt.ts'
 import { detached, type Fetched } from './factory-release.ts'
-import { OUT_MAX, outOf } from './factory-steps.ts'
-import { answeredAs, wentOf, whyOf, type By, type ItemRow } from './factory-store.ts'
+import { OUT_MAX, outOf, planOf } from './factory-steps.ts'
+import { alreadyOf, answeredAs, wentOf, whyOf, type By, type ItemRow, type StepOutcome } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { GIT_SHA } from './git.ts'
+import { GIT_SHA, gitLimits } from './git.ts'
 import { limits } from './limits.ts'
+import { runFile } from './proc.ts'
 import { runNamed } from './scripts.ts'
 
 const NOT_YET = 75 // a command's exit code: ask again later (EX_TEMPFAIL)
 const EVERY_S = 60
 const HUMAN = { by: 'the human' }
 
-// A project's own steps ([factory.steps.<name>]): its command (run) run, its question (ask) put, and where any step's outcome takes the item.
+// A project's own steps ([factory.steps.<name>]): its command (run) run, its question (ask) put, its
+// agent's chat asked, and where any step's outcome takes the item.
 export function createStepRun(cx: Deps, mods: () => Ctx) {
-  const { advance, apply, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
-  const { sessions, settings, stepsIn, store, transition } = cx
+  const { advance, apply, bindings, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
+  const { effectiveOr, sessions, settings, stepsIn, store, transition } = cx
+  const { agentBrief } = createPrompt(cx, mods)
   const indexIn = (r: ItemRow, p: Place) => stepsIn(r).findIndex((s) => s.id === p)
   const ahead = (r: ItemRow, at: StepRow, to: Place) => isStep(to) && indexIn(r, to) > indexIn(r, at.id)
   // $DUCKDOCK_OUT as its command left it: never past OUT_MAX; '' none, null no plain file (a link, a pipe that would
@@ -62,27 +74,31 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     if (to === 'build') setTimeout(mods().tick) // its builder starts
   }
   // A step's outcome recorded, and the item on from it: to the human, back with text to its builder or to a step that
-  // judges it again, off the line, or forward. The caller has checked that the item has not moved.
+  // judges it again, off the line, or forward. moved: its agent's new commit, so the first step that judged the one
+  // before judges again, before the line goes on. The caller has checked that the item has not moved.
   async function take(
     r: ItemRow,
     at: StepRow,
     outcome: string,
-    o: { facts?: Record<string, string>; how: string; text: string; by?: By },
+    o: { facts?: Record<string, string>; how: string; text: string; by?: By; moved?: boolean },
   ) {
     const name = nameOf(at.id),
       from = placeOf(r),
       human = o.by?.by === HUMAN.by,
+      tells = !!o.by || at.type === 'agent', // its text: a note
       said = human ? o.text : gist(o.text),
       why = because('stepFailed', { step: name, how: o.how })
     patch(r, {
       went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, ...(o.facts && { facts: o.facts }) } }),
     })
-    const to = leads(r, outcome),
+    const f = { ...lineFacts(r, config(r.project)), retryLeft: retryLeft(r) },
+      goal = o.moved ? movedOf(stepsIn(r), at.id, outcome, f) : { to: leads(r, outcome), back: false, spends: false },
+      { to, back } = goal,
       facts = Object.entries(o.facts ?? {}).map(([k, v]) => `${k}=${v}`)
-    if (outcome !== 'pass' || facts.length || o.by)
-      log(r, from, from, [`${name}: ${outcome}`, ...facts].join(', ') + (o.by && o.text ? `: ${said}` : ''), o.by) // what its line's when reads later
+    if (outcome !== 'pass' || facts.length || tells)
+      log(r, from, from, [`${name}: ${outcome}`, ...facts].join(', ') + (tells && o.text ? `: ${said}` : ''), o.by) // what its line's when reads later
     if (to === 'hold') {
-      if (o.text && !o.by) log(r, from, from, `${name}: ${o.how}\n${o.text}`)
+      if (o.text && !tells) log(r, from, from, `${name}: ${o.how}\n${o.text}`)
       return hold(r, why)
     }
     if (isEnd(to)) return void advance(r, outcome, why, {}, o.by)
@@ -92,13 +108,17 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     if (to !== 'build') {
       // a step that judges it, before its review or at it: a round of its own. One past its PR keeps the PR as its why.
       const again = indexIn(r, to) <= indexIn(r, 'review')
-      if (!o.by) log(r, from, from, `${name}: ${o.how}${o.text && `\n${o.text}`}`)
+      if (!tells) log(r, from, from, `${name}: ${o.how}${o.text && `\n${o.text}`}`)
       if (
         advance(
           r,
-          outcome,
-          hasPr(to) ? whyOf(r.why) : why,
-          { ...merge, ...(again && { criteria: null, check_out: null }) },
+          back ? 'moved' : outcome,
+          back && !goal.spends ? null : hasPr(to) ? whyOf(r.why) : why,
+          {
+            ...merge,
+            ...(again && { criteria: null, check_out: null }),
+            ...(back && goal.spends && { attempts: r.attempts + 1 }),
+          },
           o.by,
         )
       )
@@ -197,6 +217,133 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       rmSync(tmp, { recursive: true, force: true })
     }
   }
+  // Its agent's chat, only while the item stands at the step; and the item of such a chat.
+  const stepChat = (r: ItemRow) => ((p) => (isOwn(p) ? bindings.chatOf(r, p) : null))(placeOf(r))
+  const byStep = (id: SessionId) => {
+    const at = bindings.bindingOf(id)
+    return at?.r && !at.r.hold && placeOf(at.r) === at.b.role ? at.r : null
+  }
+  // As read, after an await: before its PR under the item's limits too.
+  const same = (r: ItemRow) =>
+    takesWip(placeOf(r)) ? apply(r) : !cx.down && get(r.project, r.key)?.ver === r.ver && !halted(r.project)
+  // The step's agent: a new chat for none or a failed one, then its brief, a reminder, two turns with no outcome the
+  // human's, as a planner's. What it answered (said) takes the item on once its turn is over. One that commits works
+  // alone in the tree, once for each build: its builder idle, and passed over where no commit is to be added.
+  async function agentStep(was: ItemRow, at: StepRow) {
+    const r = get(was.project, was.key) // as its chat is now: an answer may have come while the claim was read
+    if (!r || r.ver !== was.ver || r.hold) return
+    const name = nameOf(at.id),
+      role = at.id as OwnStep
+    const done = !at.write
+      ? undefined
+      : alreadyOf(r)
+        ? wordsIn(at).find((w) => ahead(r, at, leads(r, w)))
+        : wentOf(r.went)[name]?.outcome
+    if (done && ahead(r, at, leads(r, done))) return mods().onward(r, undefined, done)
+    let s = bindings.chatOf(r, role)
+    const act = planOf(
+      {
+        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        plan: !!r.outcome,
+        waitUntil: r.wait_until,
+      },
+      Date.now(),
+    )
+    if (act === 'wait') return
+    if (s && act !== 'chat') {
+      if (sessions.bgOf(s.id)) return mods().waitBg(s.id)
+      if (mods().bgWaits(s.id)) return // the turn that their end starts may not show yet
+    }
+    if (act === 'planned') return answered(r, at, JSON.parse(r.outcome!))
+    const c = config(r.project),
+      b = at.write ? chat(r) : null
+    if (b && (midTurn(b.status) || sessions.bgOf(b.id))) return // the next tick looks again
+    if (!c) return hold(r, because('noSettings', {}))
+    if (!r.workspace || !(await sessions.workspaceRevive(r.workspace))) return hold(r, because('workspaceGone', {}))
+    const st = await sessions.workspaceStatus({ id: r.workspace })
+    const asked = !!bindings.of(r, role)?.sent // what it left itself is judged by its outcome
+    if (!same(r)) return
+    if (!asked && takesWip(at.id) && !isDoc(r) && (st.dirty || (r.sha && st.head?.sha !== r.sha)))
+      return hold(r, because('stepTree', { step: name }))
+    if (act === 'chat') {
+      const p = stepPick(
+        at,
+        effectiveOr(r.project, (x) => x.tasks, undefined),
+        {
+          bounds: settings.spawnOf(r.project),
+          on: (a) => settings.agentOn(a),
+          out: await mods().outsOf(c, r.project, AGENTS),
+          author: mods().author(r, 'wrote', c) ?? { agent: 'claude' },
+        },
+      )
+      if (!same(r)) return
+      if ('why' in p) return hold(r, because('stepFailed', { step: name, how: p.why }))
+      const e = p.pick
+      s = await sessions.create(
+        {
+          workspace: r.workspace,
+          agent: e.agent,
+          permission: 'bypass',
+          plan: false,
+          ...(e.model && { model: e.model }),
+          ...(e.effort && { effort: e.effort }),
+          ...(e.fast && { fast: true }),
+        },
+        undefined,
+        {
+          factory: true,
+          factoryKey: r.race ?? r.key,
+          title: `${r.key} ${name}`,
+          role,
+          ...(at.write && { write: true }),
+        },
+      )
+      bindings.bind(r, role, 0, s.id)
+      if (!same(r)) return
+    }
+    if (await mods().gated(r, s!)) return
+    const from = st.baseSha ?? st.baseBranch
+    await bindings.ask(bindings.side(r, role), s!, {
+      answered: false,
+      brief: async () =>
+        agentBrief(
+          r,
+          at,
+          r.sha && from && !isDoc(r)
+            ? (
+                await runFile(['git', 'diff', '--stat=200', '--stat-count=200', `${from}...${r.sha}`], {
+                  cwd: db.workspace(r.workspace!)!.dir,
+                  timeoutMs: gitLimits.shortMs,
+                })
+              ).stdout.trim()
+            : '',
+        ),
+      remind: REMIND_STEP,
+      note: 'task',
+      hold: () => hold(r, because('stepSilent', { step: name })),
+      open: () => same(r),
+      sending: () => patch(r, { wait_until: null }),
+    })
+  }
+  // Its agent's outcome, its turn over: its commit is the item's, judged from here on as the builder's; a tree that it
+  // left otherwise is the human's.
+  async function answered(r: ItemRow, at: StepRow, x: StepOutcome) {
+    let moved = false
+    if (takesWip(at.id) && !isDoc(r)) {
+      const st = await sessions.workspaceStatus({ id: r.workspace! }),
+        sha = st.head?.sha ?? null
+      moved = !!r.sha && sha !== r.sha
+      const diff = moved && at.write ? await mods().diffAt(r, st, sha) : {}
+      if (!same(r)) return
+      if (st.dirty || (moved && !(at.write && st.ahead))) return hold(r, because('stepTree', { step: nameOf(at.id) }))
+      if (!diff) return hold(r, because('unlisted', {}))
+      if (moved) {
+        patch(r, { ...diff, sha, criteria: null, check_out: null })
+        log(r, at.id, at.id, `${nameOf(at.id)}: commit ${sha}`)
+      }
+    }
+    await take(r, at, x.outcome, { how: x.outcome, text: x.note, moved })
+  }
   const stepNow = (r: ItemRow) => stepsIn(r).find((s) => s.id === placeOf(r))!
   return {
     acts: {
@@ -214,7 +361,8 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     async runStep(r: ItemRow, at: StepRow) {
       try {
         const said = at.type === 'ask' && answeredAs(r)
-        await (said ? goOn(r, said) : at.type === 'ask' ? mods().roleStep(r) : runStep(r, at))
+        if (said) await goOn(r, said)
+        else await (at.type === 'ask' ? mods().roleStep(r) : at.type === 'agent' ? agentStep(r, at) : runStep(r, at))
       } catch (e) {
         const now = cx.down ? null : get(r.project, r.key)
         if (!now || !standsFast(placeOf(now))) throw e
@@ -222,5 +370,24 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       }
     },
     take,
+    stepChat,
+    byStep,
+    // factory_outcome of the step's agent: within a turn that the line sent it, the latest of it stands; one that commits
+    // has its tree clean. The note is untrusted: the caller redacts it, and it goes on as data.
+    async said(id: SessionId, wordOf: (at: StepRow) => string, note: string) {
+      const read = () => {
+        const r = byStep(id),
+          b = r && bindings.bindingOf(id)?.b
+        if (!r || !b || b.turns >= b.sent) throw new Error('factory_outcome: no turn of this step is under way')
+        return r
+      }
+      const at = stepNow(read()),
+        outcome = wordOf(at)
+      if (at.write) {
+        const { dirty } = await sessions.workspaceStatus({ id: read().workspace! })
+        if (dirty) throw new Error(`factory_outcome: ${dirty} uncommitted change(s): commit your work first`)
+      }
+      patch(read(), { outcome: JSON.stringify({ outcome, note } satisfies StepOutcome) })
+    },
   }
 }

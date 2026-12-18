@@ -46,6 +46,7 @@ export {
   type Out,
   type ProviderWas,
   type RunRow,
+  type StepOutcome,
   type TicketRow,
   type WatchEvalRow,
 } from './factory-store-rows.ts'

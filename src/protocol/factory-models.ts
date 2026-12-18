@@ -4,6 +4,7 @@ import type { AgentConfig, FactorySettings, TaskRow } from '../settings-schema.t
 import { AGENTS, type AgentKind } from './base.ts'
 import { taskPick, taskRows, type SpawnBounds } from './board.ts'
 import { FACTORY_DEFAULTS } from './factory-line.ts'
+import { stepModels, type StepRow } from './factory-steps.ts'
 import { because } from './factory-why.ts'
 import type { EffectiveSettings } from './settings.ts'
 
@@ -110,9 +111,24 @@ export const plannerPick = (
       (e) => AGENT_TRAITS[e.agent].roles,
     )
   if (!models.length) return { why: 'no model of the plan row can be held read-only' }
-  const pick = (out: ReadonlySet<AgentKind>) =>
-    taskPick({ ...row, models }, { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author })
-  return pickOrWait(pick, x.out)
+  return rowPick({ ...row, models }, x)
+}
+const rowPick = (
+  row: TaskRow,
+  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
+) => pickOrWait((out) => taskPick(row, { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author }), x.out)
+// The agent of a project's step (stepModels), picked as a planner is: in the human's spawn bounds, of another family
+// than the builder (author) when its row says other, one not out, else the first. why: none fits.
+export const stepPick = (
+  s: Pick<StepRow, 'agent' | 'row' | 'write'>,
+  tasks: EffectiveSettings['tasks'],
+  x: Parameters<typeof rowPick>[1],
+): { pick: AgentConfig } | { why: string } => {
+  const models = stepModels(s, tasks),
+    other = !s.agent && taskRows(tasks)[s.row ?? '']?.other
+  return models.length
+    ? rowPick({ models, ...(other && { other }) }, x)
+    : { why: 'none of its models can be held read-only' }
 }
 // Why linePick gave none: every entry off, else none in the human's bounds.
 export const noBuilder = (c: LineConfig | null | undefined, cls: string | null) =>

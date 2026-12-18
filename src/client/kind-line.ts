@@ -3,7 +3,7 @@
 // reviewOf), its ticket, its review round and state, the chat it checks or the builder whose question it must answer,
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
-import { builderOf, type Session, type SessionId, placeOf } from '../protocol.ts'
+import { builderOf, isOwn, nameOf, type Session, type SessionId, placeOf } from '../protocol.ts'
 import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
 import { itemWord, placeLook, type Role } from './look.ts'
@@ -65,7 +65,8 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
     )
     return {
       glyph: '⚙',
-      label: t('kind.role', { name: s.role ?? '' }),
+      label:
+        s.role && isOwn(s.role) ? t('kind.step', { name: nameOf(s.role) }) : t('kind.role', { name: s.role ?? '' }),
       ...(asker && { of: { ...ref(asker), how: 'asks' }, state: { text: t('kind.waits'), role: 'warn' } }),
       by,
     }

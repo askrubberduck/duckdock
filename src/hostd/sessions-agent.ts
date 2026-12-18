@@ -31,7 +31,7 @@ import {
 import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
-import { readsOnly } from './db.ts'
+import { readsOnly, sandboxed } from './db.ts'
 import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
@@ -201,7 +201,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
         ...(readsOnly(o) && { disallowedTools: o.role === PLANNER_ROLE ? PLANNER_DENIED_TOOLS : ROLE_DENIED_TOOLS }),
-        ...((o.reviewOf || o.readOnly) && { readOnly: true }),
+        ...(sandboxed(o) && { readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first

@@ -1025,9 +1025,11 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
   (s.kind === 'gate' ? [label(s), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls] : [label(s), s.by])
     .filter(Boolean)
     .join(' · ')
+// The chat of the project's step it stands at: its agent's.
+export const stepChatOf = (i: Pick<FactoryItem, 'chats' | 'step'>) => i.chats.find((c) => c.role === i.step)
 // The step a running item is at, the same on both screens: planning, its planner and wait; building, its builder and wait (its last turn failed at the
 // provider, till the outage's until) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
-// and the entry that was out.
+// and the entry that was out; a project's step, its agent and wait.
 export const nowOf = (
   i: FactoryItem,
   now: number,
@@ -1041,7 +1043,7 @@ export const nowOf = (
       ? { agent: reviewerOf(i)?.agent ?? null, ...wait, fallback: reviewerOf(i)?.fallback ?? null }
       : placeOf(i) === 'plan'
         ? { agent: i.chats.find((c) => c.role === 'planner')?.agent ?? null, ...wait }
-        : null
+        : ((c) => (c ? { agent: c.agent, ...wait } : null))(stepChatOf(i))
 }
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (merge,

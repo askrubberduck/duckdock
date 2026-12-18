@@ -27,7 +27,7 @@ import {
   serialHolds,
   type FactoryConfig,
 } from './factory-policy.ts'
-import { tickOf } from './factory-steps.ts'
+import { STEP_MIN, tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
@@ -86,8 +86,11 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (at.id === 'plan') return mods().plan(r, c!)
     const seats = seatsNow(r, c!),
       due = walks(r, 'check') && r.check_out === null // the project's check, once a round
-    if (r.criteria === null && seats) return mods().openRound(r, c!) // built, its round not open yet
-    if (r.criteria === null && !maybeReviewed(r) && !(await mods().unreviewed(r, c!, due))) return
+    // built, its round not open yet; an agent that commits works first: the round opens on its commit
+    if (r.criteria === null && !at.write) {
+      if (seats) return mods().openRound(r, c!)
+      if (!maybeReviewed(r) && !(await mods().unreviewed(r, c!, due))) return
+    }
     if (own) return mods().runStep(r, at)
     const go = (outcome: string) => (advance(r, outcome, whyOf(r.why)) ? step(r) : undefined)
     if (due) return at.id === 'check' ? mods().check(r, c!.check!) : go('unchecked')
@@ -107,7 +110,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   async function onward(r: ItemRow, v?: FactoryVerdict, outcome = 'pass'): Promise<void> {
     const to = leads(r, outcome, r.step ?? 'build')
     if (unjudged(r, to)) return
-    if ((to === 'pr' || to === 'accept') && r.criteria === null && maybeReviewed(r)) {
+    const wrote = stepsIn(r).find((s) => s.id === r.step)?.write // its claim not judged since (step)
+    if ((to === 'pr' || to === 'accept') && r.criteria === null && (wrote || maybeReviewed(r))) {
       const c = config(r.project)
       if (!c || !(await mods().unreviewed(r, c, false))) return // its review passed over after all
     }
@@ -126,15 +130,19 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // The reviewers its round takes: none where its line has no review.
   const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c, isDoc(r)) : 0)
   // Past its step's minutes: the human's, its chats stopped. A wait (the human's, a provider's) and a halt stop the
-  // clock: it starts again after them. The check has its minutes as its run's limit.
+  // clock: it starts again after them. A project's agent always has a limit. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
-    const at = stepsIn(r).find((s) => s.id === placeOf(r))
-    if (!at?.minutes || at.type !== 'use') return false // a command's and a question's: their own limits
-    const now = Date.now()
-    if (!r.step_at || halted(r.project) || mods().lightView(r).waits.length) return (store.setStepAt(r, now), false)
-    if (now - r.step_at < at.minutes * 60_000) return false
+    const at = stepsIn(r).find((s) => s.id === placeOf(r)),
+      minutes = at?.minutes ?? (at?.type === 'agent' ? STEP_MIN : 0)
+    if (!at || !minutes || at.type === 'run' || at.type === 'ask') return false // a command's and a question's: their own limits
+    const now = Date.now(),
+      s = mods().stepChat(r),
+      waits =
+        at.type === 'agent' ? r.wait_until! > now || (s && sessions.limitOf(s.id)) : mods().lightView(r).waits.length
+    if (!r.step_at || halted(r.project) || waits) return (store.setStepAt(r, now), false)
+    if (now - r.step_at < minutes * 60_000) return false
     const chats = midChats(r)
-    hold(r, because('late', { step: nameOf(at.id), n: at.minutes }))
+    hold(r, because('late', { step: nameOf(at.id), n: minutes }))
     for (const s of chats) void sessions.interrupt({ session: s.id }).catch(() => {})
     return true
   }
@@ -165,7 +173,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   let idle = new Map<string, { at: string; since: number }>()
   let ticked = 0
   const idles = (r: ItemRow) => {
-    const s = chat(r)
     return (
       takesWip(placeOf(r))
       && !busy.has(`${r.project}\n${r.key}`)
@@ -175,7 +182,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && !store.providersOut().length
       && !mods().midChats(r).length
       && !store.chatsOf(r).some((b) => bindings.chatOf(r, b.role, b.seat)?.status === 'released') // the human has it
-      && !(s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))
+      && ![chat(r), mods().stepChat(r)].some((s) => s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))
       && !mods().lightView(r).waits.length
     )
   }
@@ -204,7 +211,11 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
-    for (const r of store.pastPr()) void serial(r, () => step(r))
+    for (const r of store.pastPr()) {
+      if (late(r)) continue
+      mods().watch(r)
+      void serial(r, () => step(r))
+    }
     mods().productTick()
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue
@@ -258,7 +269,10 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A chat an item on the line works or reviews with: session.archive refuses it.
       onLine: (session: SessionId) =>
-        !!mods().byChat(session) || !!mods().byReviewer(session) || !!mods().byPlanner(session, true),
+        !!mods().byChat(session)
+        || !!mods().byReviewer(session)
+        || !!mods().byPlanner(session, true)
+        || !!mods().byStep(session),
       plans: (session: SessionId) => !!mods().byPlanner(session), // a planner chat: its MCP server lists factory_plan alone
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
       // A workspace an item still on the line works in: session.start never puts a user's chat there.

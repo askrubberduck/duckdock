@@ -7,15 +7,15 @@ import type { ViewState } from './board.ts'
 import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
 import type { FactoryKind, FactoryWrite, LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
-import type { LineStep, Place, Standing } from './factory-steps.ts'
+import type { LineStep, OwnStep, Place, Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
 import type { FactoryWhy } from './factory-why.ts'
 
-// A chat of an item's run, one a role and seat. seat: a reviewer's place in its round, from 0; every other role's is 0.
+// A chat of an item's run, one a role and seat. role: a project's step's word is its agent's. seat: a reviewer's place in its round, from 0; every other role's is 0.
 // session: absent, its chat is gone and only who it was is known. fallback: a reviewer's, the pool entry its seat takes
 // first, out when the chat was made, so it went to agent (absent: none was out).
 export interface ItemChat {
-  role: 'builder' | 'reviewer' | 'planner' | `role:${string}`
+  role: 'builder' | 'reviewer' | 'planner' | `role:${string}` | OwnStep
   seat: number
   session?: SessionId
   agent: AgentKind

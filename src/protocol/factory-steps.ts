@@ -1,6 +1,8 @@
 // The factory line as data: its steps in order, where an item stands, and what each place means. Free of zod and node
 // imports: the app bundles it.
-import type { FactorySettings } from '../settings-schema.ts'
+import { AGENT_TRAITS } from '../agents.ts'
+import type { AgentConfig, FactorySettings } from '../settings-schema.ts'
+import { AGENTS } from './base.ts'
 import { taskRows } from './board.ts'
 import { readsDiff, whenOf, type When, type WhenFacts } from './factory-when.ts'
 import type { EffectiveSettings } from './settings.ts'
@@ -17,8 +19,9 @@ export type BuiltIn = 'plan' | 'build' | 'check' | 'review' | 'pr' | 'merge' | '
 // word alone says what its place means, in hostd's SQL too.
 export type OwnStep = `${BuiltIn}/${string}`
 export type StepId = BuiltIn | OwnStep
-// use: a step of the line's own code; run: a command of the project; ask: a decision that a role or the human makes.
-type StepType = 'use' | 'run' | 'ask'
+// use: a step of the line's own code; run: a command of the project; ask: a decision that a role or the human makes;
+// agent: a chat of the project's own instruction.
+type StepType = 'use' | 'run' | 'ask' | 'agent'
 export interface StepRow {
   id: StepId
   type: StepType
@@ -36,13 +39,19 @@ export interface StepRow {
   off?: true
   minutes?: number
   skip?: readonly ('race' | 'diverge')[]
-  row?: string // the review's: the matrix row that its models come from
   // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
   // between two runs of one that says not yet. Its ask: who answers, and the question it puts (a built-in accept's too).
   run?: readonly string[]
   every?: number
   ask?: string
   question?: string
+  // Its agent: the model, or the matrix row it comes from (stepPick; the review's row too), and the human's instruction.
+  // It only reads, unless write: then its commit is the item's, and goes back to the first step that judged the one
+  // before (the outcome moved).
+  agent?: AgentConfig
+  row?: string
+  instruction?: string
+  write?: true
 }
 // plan: a deep item's read-only plan (plannerPick). build: its builder's turns. check: the project's check, before the
 // reviewers. review: the reviewers' factory_verdict. pr: its PR made, its merge the human's. merge: its PR merged by
@@ -162,11 +171,11 @@ export const standingAt = (p: Exclude<Place, 'hold'>): Standing =>
 
 // What a place means comes from its position on the line, never from a list of names: a step put into the line gets
 // these by where it stands.
-export const isOwn = (p: Place): p is OwnStep => p.includes('/')
+export const isOwn = (p: string): p is OwnStep => p.includes('/')
 export type BasePlace = Exclude<Place, OwnStep>
 export const baseOf = (p: Place) => (isOwn(p) ? p.slice(0, p.indexOf('/')) : p) as BasePlace
 // A step's name as [factory.steps] has it.
-export const nameOf = (p: Place) => p.slice(p.indexOf('/') + 1)
+export const nameOf = (p: string) => p.slice(p.indexOf('/') + 1)
 const pos = (p: Place) => LINE.findIndex((s) => s.id === baseOf(p))
 export const isStep = (p: Place): p is StepId => pos(p) >= 0
 const within = (p: Place, from: StepId | null, to: StepId) =>
@@ -276,6 +285,15 @@ export function nextOf(
   if (n < 0 || !to) throw new Error(`the line ends at ${step}: ${outcome} leads nowhere`)
   return spends && !f.retryLeft ? { to: 'hold', spends: false } : { to: to.id, spends }
 }
+// Where a step's agent that committed takes the item: where its outcome leads, or to the first step that judged the
+// commit before (back) if that one is earlier. A build is judged again anyway. The outcome spends its attempt either way.
+export function movedOf(line: readonly StepRow[], step: StepId, outcome: string, f: Parameters<typeof nextOf>[3]) {
+  const goal = nextOf(line, step, outcome, f)
+  if (!isStep(goal.to) || goal.to === 'build') return { ...goal, back: false }
+  const n = (p: Place) => line.findIndex((s) => s.id === p),
+    { to } = nextOf(line, step, 'moved', f)
+  return n(to) < Math.min(n(goal.to), n(step)) ? { to, spends: goal.spends, back: true } : { ...goal, back: false }
+}
 // Whether the item may go there: by the fixed moves, or by an outcome of its step (hostd's machine refuses any other: a
 // bug, not an input).
 export const reaches = (line: readonly StepRow[], from: Place, to: Place, f: Parameters<typeof nextOf>[3]) =>
@@ -297,9 +315,23 @@ const SETS: Record<string, readonly BuiltIn[]> = {
   question: ['accept'],
   use: LINE.map((s) => s.id),
 }
+// The key of each type of a project's step that no other type has.
+const OF = { every: 'run', question: 'ask', row: 'agent', instruction: 'agent', write: 'agent' } as const
+// The models of a project's agent: its own, or its matrix row's (none: any agent); without write, those that can be held
+// read-only, as a reviewer's.
+export const stepModels = (
+  s: { agent?: AgentConfig; row?: string; write?: boolean },
+  tasks: EffectiveSettings['tasks'],
+): AgentConfig[] => {
+  const own = s.agent ? [s.agent] : taskRows(tasks)[s.row ?? '']?.models
+  return (own?.length ? own : AGENTS.map((agent) => ({ agent }))).filter(
+    (e) => s.write || AGENT_TRAITS[e.agent].reviews,
+  )
+}
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
 // place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
-// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest.
+// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest; an agent
+// commits before the review alone.
 export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles' | 'tasks' | 'lineError'>): OwnLine {
   if (s.lineError) return { error: s.lineError }
   const f = s.factory,
@@ -330,12 +362,21 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
         if (s.ask !== undefined) asks(name, s.ask)
         continue
       }
-      const types = (['run', 'ask'] as const).filter((k) => s[k] !== undefined),
+      const types = (['run', 'ask', 'agent'] as const).filter(
+          (k) => s[k] !== undefined || (k === 'agent' && s.row !== undefined),
+        ),
         sides = (['after', 'before'] as const).filter((k) => s[k] !== undefined)
-      if (types.length !== 1) bad(name, '', 'a step with one of run and ask')
-      for (const k of types[0] === 'run' ? (['question'] as const) : (['every'] as const))
-        if (s[k] !== undefined) bad(name, k, `left out: a step with ${types[0]} has none`)
-      for (const k of ['skip', 'row'] as const) if (s[k] !== undefined) bad(name, k, 'left out: only review has it')
+      if (types.length !== 1) bad(name, '', 'a step with one of run, ask and agent')
+      for (const [k, type] of Object.entries(OF) as [keyof typeof OF, StepType][])
+        if (s[k] !== undefined && type !== types[0]) bad(name, k, `left out: a step with ${types[0]} has none`)
+      if (s.skip !== undefined) bad(name, 'skip', 'left out: only review has it')
+      if (types[0] === 'agent') {
+        if (s.agent && s.row !== undefined) bad(name, 'row', 'left out: agent names its model')
+        if (s.row !== undefined && !Object.hasOwn(taskRows(tasks), s.row)) bad(name, 'row', 'a row of the model matrix')
+        if (s.instruction === undefined) bad(name, 'instruction', 'what its agent does')
+        if (!s.write && !stepModels(s, tasks).length)
+          bad(name, s.agent ? 'agent' : 'row', 'an agent that can be held read-only, or the step one with write = true')
+      }
       if (sides.length !== 1) bad(name, '', 'a step with one of after and before')
       const side = sides[0]!,
         to = s[side]!
@@ -400,7 +441,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
     return { line }
 
     function wordsOf(s: NonNullable<FactorySettings['steps']>[string]) {
-      return [...new Set([...(s.run ? ['pass', 'fail'] : []), ...(s.outcomes ?? (s.ask ? ['pass', 'fail'] : []))])]
+      return [...new Set([...(s.run ? ['pass', 'fail'] : []), ...(s.outcomes ?? (s.run ? [] : ['pass', 'fail']))])]
     }
     function ownRow(name: string, i: number): StepRow {
       const s = steps[name]!,
@@ -411,6 +452,9 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
       if (s.run && (!s.run.length || s.run.some((x) => !scripts.includes(x))))
         bad(name, 'run', 'names of [scripts.run]')
       if (s.ask) asks(name, s.ask)
+      if (s.write && i < build) bad(name, 'write', 'left out before the build: the builder makes the first commit')
+      if (s.write && i > order.indexOf('review'))
+        bad(name, 'write', 'left out after the review: a new commit would void its verdict')
       const taken = words.find((w) => TAKEN.includes(w))
       if (taken) bad(name, 'outcomes', `without "${taken}": a word of the line's own`)
       const on: Record<string, { to: StepId | EndId | 'hold' }> = {}
@@ -433,18 +477,21 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
           on[word] = { to: ids.get(goal)! }
         }
       }
-      // What else does not go on: a command's fail, and each outcome of a question but its first. Back to the build, or
+      // What else does not go on: a command's fail, and each outcome of a question or an agent but its first. Back to the build, or
       // the human's where the builder has no commit yet or the work has landed.
       const back = { to: i < build || base === 'window' ? ('hold' as const) : ('build' as const) }
       for (const w of s.run ? ['fail'] : words.slice(1)) if (!Object.hasOwn(on, w)) on[w] = back
       const { off: toPr, closed } = built('merge')!.on!
+      // an agent's own commit: again the first step that judged the one before, never another agent that commits
+      const judged = s.write ? (order.slice(build + 1, i).find((x) => !steps[x]?.write) ?? name) : null
       return {
         id,
-        type: s.run ? 'run' : 'ask',
+        type: s.run ? 'run' : s.ask ? 'ask' : 'agent',
         ...(s.title && { title: s.title }),
-        outcomes: [...words, ...(base === 'pr' ? ['merged', 'moved', 'closed', 'off'] : [])],
+        outcomes: [...words, ...(base === 'pr' ? ['merged', 'moved', 'closed', 'off'] : judged ? ['moved'] : [])],
         on: {
           ...on,
+          ...(judged && { moved: { to: ids.get(judged)!, free: true as const } }),
           ...(base === 'pr' && {
             merged: { to: next('merge') },
             moved: { to: next('build'), free: true as const },
@@ -452,13 +499,19 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
             ...(toPr && { off: toPr }),
           }),
         },
-        ...((base === 'pr' || base === 'window') && { when: { kind: 'code' as const } }),
+        ...((base === 'pr' || base === 'window' || s.write) && { when: { kind: 'code' as const } }),
         ...(s.when && { only: s.when }),
         ...(s.off && { off: true as const }),
         ...(s.minutes !== undefined && { minutes: s.minutes }),
         ...(s.run
           ? { run: s.run, ...(s.every !== undefined && { every: s.every }) }
-          : { ask: s.ask!, ...(s.question && { question: s.question }) }),
+          : s.ask
+            ? { ask: s.ask, ...(s.question && { question: s.question }) }
+            : {
+                ...(s.agent ? { agent: s.agent } : { row: s.row }),
+                instruction: s.instruction,
+                ...(s.write && { write: true as const }),
+              }),
       }
     }
   } catch (e) {
