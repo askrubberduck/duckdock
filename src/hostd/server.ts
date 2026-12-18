@@ -6,6 +6,8 @@ import type { Socket } from 'bun'
 import { adapterOf, loginOf, modules } from '../adapters/index.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
+import { remoteBin } from '../client/hosts.ts'
+import { routeOf } from '../client/route.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
@@ -52,6 +54,7 @@ import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
+import { createFolderLink, type FolderEnds, NO_FOLDERS } from './folder-link.ts'
 import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
@@ -67,7 +70,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { pipeWrite, reloadPath, transcriptRoots, userHome, which } from './proc.ts'
+import { reloadPath, transcriptRoots, userHome, which } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
@@ -83,8 +86,8 @@ import { workspaceHandlers } from './server-workspace.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings } from './settings.ts'
+import type { End } from './splice.ts'
 import { sampleHist } from './system.ts'
-import type { termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { createUpdates, readChannel, versionNumber } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -101,12 +104,12 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
-  agent?: boolean // each method it called is an agent's (an agent's MCP server, src/mcp.ts): it gets no broadcast
+  agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
-  term?: ReturnType<typeof termProcess> // term.attach: its bytes are this process's, and no RPC
-  wake?: (closed?: boolean) => void // term.attach's pipe, waiting for its queue to fall: each flush and the close call it
+  raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe): its bytes are no RPC
+  wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
 }
-const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
+const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
 export { limits }
 export type Sock = Socket<Conn>
 // Bun's socket has its file descriptor at run time, but its types leave it out: ours() asks the kernel for its peer.
@@ -137,6 +140,7 @@ export async function startServer(
   commander: (a: AgentKind) => ListCommands = (a) => async (o) => (await modules[a]()).listCommands(o),
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
   loginer: (a: AgentKind) => AgentLogin | undefined = loginOf,
+  folderEnds: FolderEnds = NO_FOLDERS,
 ) {
   ensureHome(home)
   // First, before any side effect: two hostds started at once (two bridges) would each clean tmp and reap scripts.
@@ -212,44 +216,57 @@ export async function startServer(
     trackers.closed(s)
     relay.closed(s)
     member.closed(s)
+    folders.closed(s)
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
-  // Once the answer is written: s is term's, and takes no RPC, ping or broadcast. A client that does not keep up is not
-  // read for, so tmux pauses the terminal.
-  const termPipe = (s: Sock, term: ReturnType<typeof termProcess>) => {
-    s.data.term = term
-    queueMicrotask(async () => {
-      gone(s)
-      const err = new Response(term.stderr).text()
-      const put = (b: Uint8Array) => {
+  // s as one end of a raw stream once the answer is written: no RPC, ping or broadcast any more. A client that does not
+  // keep up makes the stream wait, so tmux pauses its terminal; a stream that does not, s.
+  const raw = (s: Sock): End => {
+    queueMicrotask(() => gone(s))
+    // resolves once the queue is at most max bytes, or the connection is closed
+    const below = (max: number) =>
+      new Promise<void>((r) => {
+        const d = s.data
+        d.wake = (closed) => void ((closed || d.outBytes <= max) && ((d.wake = undefined), r()))
+        d.wake(s.readyState <= 0)
+      })
+    const read = new ReadableStream<Uint8Array>(
+      {
+        start: (c) =>
+          void (s.data.raw = {
+            push: (b) => {
+              c.enqueue(b)
+              if (c.desiredSize! <= 0) s.pause()
+            },
+            close: () => c.close(),
+          }),
+        pull: () => void s.resume(),
+        cancel: () => void (s.data.raw = { push() {}, close() {} }),
+      },
+      new ByteLengthQueuingStrategy({ highWaterMark: RAW_QUEUE }),
+    )
+    return {
+      read,
+      write(b) {
+        if (s.readyState <= 0) return
         s.data.out.push(b)
         s.data.outBytes += b.length
         flush(s)
-      }
-      // resolves once the queue is at most max bytes, or the connection is closed
-      const below = (max: number) =>
-        new Promise<void>((r) => {
-          const d = s.data
-          d.wake = (closed) => void ((closed || d.outBytes <= max) && ((d.wake = undefined), r()))
-          d.wake(s.readyState <= 0)
-        })
-      for await (const b of term.stdout) {
-        put(b)
-        await below(TERM_OUT)
-        if (s.readyState <= 0) break
-      }
-      // why it died: a line of no block, which term-control.ts keeps
-      const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
-      if (why) put(new TextEncoder().encode(`\n${why.split('\n').at(-1)}\n`))
-      await below(0)
-      s.end()
-    })
+        if (s.data.outBytes > RAW_QUEUE) return below(RAW_QUEUE)
+      },
+      end: () => below(0).then(() => s.end()),
+      kill: () => s.terminate(),
+    }
   }
 
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
   let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
   const db = openDb(home)
-  if (restored) (db.setSettings('hold', { on: true }), db.setSettings('trees', { on: true }))
+  if (restored) {
+    db.setSettings('hold', { on: true })
+    db.setSettings('trees', { on: true })
+    db.deleteSettings('folderHub') // another machine's: its human let that one join, not this
+  }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
@@ -626,6 +643,28 @@ export async function startServer(
     (p) => sessions.boardRelay(p),
     settings.copy,
   )
+  // A hub calls its members alone, by its own ssh_config; any other hostd calls by the human's hosts.
+  const folders = createFolderLink<Sock>({
+    ...folderEnds,
+    home,
+    machine: () => library.state().id,
+    isHub: () => hub.members().length > 0,
+    member: () => member.hubbed(),
+    way: (host) => {
+      if (hub.members().length) return { argv: hub.bridge(host) }
+      const r = routeOf(host)
+      return { argv: r.bridge(host, remoteBin(host)), forget: () => r.forget?.(host) }
+    },
+    hub: {
+      get: () => db.settings('folderHub').alias,
+      set: (alias) => (alias ? db.setSettings('folderHub', { alias }) : db.deleteSettings('folderHub')),
+    },
+    raw,
+    send,
+    drop,
+    log: (s) => console.error(`duckdock hostd: ${s}`),
+  })
+  life.add(folders.stop)
   const kitAgent = createKitAgent({
     library,
     chat: (t) => db.get(sessions.chatCaller(t))!,
@@ -816,7 +855,7 @@ export async function startServer(
       stop: () => server.stop(),
       onShutdown,
       drop,
-      termPipe,
+      raw,
       updates,
       failure,
       kitsDir,
@@ -864,10 +903,12 @@ export async function startServer(
         setHost: (patch) => handlers['settings.setHost']({ patch }, NO_SOCK),
       }),
       trackers,
+      folders,
       broadcast,
       hubKeys,
     }),
     ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
+    ...folders.handlers,
   }
 
   // A hub's member takes kits, the vault and the shared settings from its hub alone: another client's would fight it.
@@ -921,7 +962,7 @@ export async function startServer(
       })
     if (req.method !== 'pong') {
       lastMethod = req.method
-      s.data.agent = isAgentMethod(req.method) && (s.data.agent ?? true)
+      s.data.agent = (isAgentMethod(req.method) || req.method === 'folders.join') && (s.data.agent ?? true)
     }
     // pong: anyone's, an agent's MCP server too; it does nothing.
     if (req.method !== 'pong' && !isAgentMethod(req.method) && (s.data.ours ??= ours(s.fd))) {
@@ -966,7 +1007,7 @@ export async function startServer(
         conns.add(s)
       },
       data(s, chunk) {
-        if (s.data.term) return pipeWrite(s.data.term, chunk)
+        if (s.data.raw) return s.data.raw.push(chunk)
         s.data.silence.refresh()
         const str = s.data.dec.decode(chunk, { stream: true })
         if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
@@ -980,12 +1021,12 @@ export async function startServer(
         s.data.buf = lines.pop()!
         for (const [i, l] of lines.entries()) {
           if (l.trim()) handle(s, l)
-          // a terminal's connection now: nothing may follow its request before the answer
-          if (s.data.term) return void ((i < lines.length - 1 || s.data.buf) && drop(s))
+          // a raw connection now: nothing may follow its request before the answer
+          if (s.data.raw) return void ((i < lines.length - 1 || s.data.buf) && drop(s))
         }
       },
       drain: flush,
-      close: (s) => (gone(s), s.data.term?.kill(), s.data.wake?.(true)),
+      close: (s) => (gone(s), s.data.raw?.close(), s.data.wake?.(true)),
     },
   })
 
@@ -1028,6 +1069,7 @@ export async function startServer(
   let stopped: Promise<void> | undefined
   const server = {
     path,
+    folders,
     // Idempotent: host.shutdown and a signal may both stop it.
     stop: () =>
       (stopped ??= (async () => {

@@ -82,6 +82,9 @@ const GH_REPOS = [
   { name: 'acme/api', private: true, updatedAt: '2026-11-15T10:00:00Z', description: 'Acme API' },
 ]
 
+const noFolders = (): never => {
+  throw new Error('a mock host syncs no folders')
+}
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
   // as a port without the cap: the call refused, kind forge
@@ -1031,6 +1034,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'term.attach': () => {
       throw new Error('no terminal on a mock host')
     },
+    'folders.pipe': noFolders,
+    'folders.join': noFolders,
+    'folders.dial': noFolders,
+    'folders.hub': noFolders,
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)

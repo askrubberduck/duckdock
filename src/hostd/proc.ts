@@ -86,11 +86,12 @@ export function freePort() {
   return port
 }
 
-// Write to a child's piped stdin; a gone child ends its stdout too.
-export function pipeWrite(p: { stdin: Bun.FileSink }, b: string | Uint8Array) {
+// Write to a child's piped stdin; a gone child ends its stdout too. The promise: once the child took it.
+const noop = () => {}
+export function pipeWrite(p: { stdin: Bun.FileSink }, b: string | Uint8Array): Promise<void> | undefined {
   try {
     void p.stdin.write(b)
-    void Promise.resolve(p.stdin.flush()).catch(() => {})
+    return Promise.resolve(p.stdin.flush()).then(noop, noop)
   } catch {} // gone: its stdout ends too
 }
 

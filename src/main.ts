@@ -36,6 +36,7 @@ switch (cmd) {
     break
   case 'hostd':
     if (rest[0] === '--osc') await (await import('./hostd/term-status.ts')).main(rest[1]!) // before hostd's own modules
+    else if (rest[0] === '--folder') await (await import('./hostd/folder-bridge.ts')).main(rest.slice(1))
     else await (await import('./hostd/main.ts')).main(rest)
     break
   case 'host':

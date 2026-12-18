@@ -13,6 +13,9 @@ paths:
   - "src/hostd/vault.ts"
   - "src/hostd/secrets.ts"
   - "src/hostd/hub*.ts"
+  - "src/hostd/folder-*.ts"
+  - "src/params-folders-schema.ts"
+  - "src/protocol/rpc-folders.ts"
   - "src/client/hub*.ts"
   - "src/client/kit-*.ts"
 ---
@@ -84,5 +87,10 @@ paths:
 - A group's folders (`src/protocol/folders.ts`) name a machine by `MachineId`, its hostd's `LibraryState.id`, never by
   a host's name. `folderPathOk` is closed: a path under `~` or a known root, any other is refused. Compare its names
   through `fold` alone, as a disk does. Never add the name of one program's folder to it.
+- A folder's stream between two hostds is `src/hostd/folder-link.ts`'s alone. A call names the group and the folder. The
+  machine chooses its program and its root itself, from what its own human allowed. Never take a path, a command or a
+  program from the center. Only the human's client sets the hub that a machine joins (`folders.hub`).
+- Every raw connection (a terminal, a folder) goes through `splice` (`src/hostd/splice.ts`): one owner of the
+  back-pressure and of the closing.
 - A member edits `authorized_keys` only from a hostd in the default `~/.duckdock`: tests run with the real HOME.
 - The vault and its files do not go into the archive (`hidden`, by device and inode).

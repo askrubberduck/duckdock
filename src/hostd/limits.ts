@@ -28,6 +28,9 @@ export const limits = {
   factoryHookMs: 60_000,
   askIdleMs: ASK_IDLE, // a kit run's output still this long, its last line not ended: a question (host-ops.ts execPty)
   askMs: ASK_MS, // how long it waits for the answer
+  folderDialMs: 20_000, // how long a machine has to open a folder's stream once asked (folder-link.ts)
+  folderRetryMs: 1000, // a machine's first wait to join its hub again; it doubles up to 30 s
+  eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
   termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit
 }
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter

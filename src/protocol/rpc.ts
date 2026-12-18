@@ -1,3 +1,4 @@
+import type { FolderOpen } from '../params-folders-schema.ts'
 // JSON-RPC: the methods and their results, notifications, the agent-callable set, error kinds. Free of zod and node imports: the app bundles it.
 import type {
   ParamsOf,
@@ -14,6 +15,7 @@ import type { AgentUsage, HostLoad, HostOp } from './host.ts'
 import type { HubEpoch } from './hub.ts'
 import type { BoardMethods } from './rpc-board.ts'
 import type { FactoryMethods } from './rpc-factory.ts'
+import type { FolderMethods } from './rpc-folders.ts'
 import type { HostMethods } from './rpc-host.ts'
 import type { HubMethods } from './rpc-hub.ts'
 import type { KitMethods } from './rpc-kits.ts'
@@ -26,7 +28,15 @@ import type { Project, Workspace } from './workspace.ts'
 
 // JSON-RPC methods: name -> result. Params are PARAMS' (params-schema.ts), as Params<M>.
 interface Methods
-  extends HostMethods, WorkspaceMethods, SessionMethods, BoardMethods, FactoryMethods, HubMethods, KitMethods {}
+  extends
+    HostMethods,
+    WorkspaceMethods,
+    SessionMethods,
+    BoardMethods,
+    FactoryMethods,
+    HubMethods,
+    KitMethods,
+    FolderMethods {}
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
@@ -173,6 +183,11 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'term.kill',
   'tool.terminal',
   'tool.terminalDone',
+  // A folder's stream, and the hub that gets it from this machine: between hostds, and the human's own client.
+  'folders.pipe',
+  'folders.join',
+  'folders.dial',
+  'folders.hub',
 ])
 export type Params<M extends Method> = ParamsOf[M]
 export type Result<M extends Method> = Methods[M]
@@ -245,6 +260,7 @@ export interface Notifications {
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
+  'folders.open': FolderOpen // to the connection that folders.join made a machine's: dial a stream (folders.dial)
   // To every connection each ALIVE.pingMs: answer with pong {n}.
   ping: { n: number }
   // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.

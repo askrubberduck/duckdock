@@ -1011,6 +1011,7 @@ type Scopes = {
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean; artifacts?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
+  folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
   channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>

@@ -121,7 +121,7 @@ const id = rule<string>('a library id', isStr)
 const move = rule<string>('a move id', isStr)
 const wipes = z.array(z.strictObject({ host, id, move }, TABLE), { error: 'a list of libraries' })
 // A hostd's lasting id, a uuid (library.json's own id).
-const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
+export const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
 export type MachineId = z.infer<typeof machineId>
 // <home>/library.json: the library's own id, made once, and its marks (hostd/library-marks.ts).
 export const libraryJson = z.strictObject(
@@ -188,7 +188,7 @@ const ignorePattern = rule<string>(
   (v) => isStr(v) && !!v.trim() && v.length <= 256 && !/[\x00-\x1f\x7f-\x9f]/.test(v),
 )
 // A key of groups.json's folders: no /, newline or __proto__ (zod drops that one without a word).
-const folderName = rule<string>(
+export const folderName = rule<string>(
   'a name of letters, digits, - and _, up to 64',
   (v) => isStr(v) && /^[A-Za-z0-9][\w-]{0,63}$/.test(v),
 )

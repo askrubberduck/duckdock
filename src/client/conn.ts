@@ -2,7 +2,6 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 
 import { ttlCache } from '../cache.ts'
 import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
@@ -39,12 +38,11 @@ import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
 import { interactiveLogin } from './hostlogin.ts'
-import { blocks, remoteBin } from './hosts.ts'
+import { remoteBin } from './hosts.ts'
 import { hubPlaced } from './kit-look.ts'
 import { sharedLabs } from './labs.ts'
 import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
-import { ALIVE_OPTS, mux, routeOf } from './route.ts'
-import { DEFAULT_BIN, extra } from './sshconfig.ts'
+import { ALIVE_OPTS, memberBridge, mux, routeOf } from './route.ts'
 import { hostTerm } from './terms.ts'
 import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
@@ -70,8 +68,6 @@ export type Via = {
     call(server: string, method: string, params: unknown, origin: string): Promise<unknown>
   }
 }
-const binOf = (host: string, via: Via) =>
-  extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN
 
 // Remote: onClose gets ssh's last stderr line, if any.
 async function open(
@@ -95,9 +91,7 @@ async function open(
     return { write: (l) => void s.write(l), close: () => s.destroy() }
   }
   const p = Bun.spawn(
-    via
-      ? [...ssh(via.config), ...ALIVE_OPTS, host, binOf(host, via), 'hostd', '--bridge']
-      : routeOf(host).bridge(host, remoteBin(host)),
+    via ? memberBridge(via.config, host) : routeOf(host).bridge(host, remoteBin(host)),
     { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, // stderr: kept as a tail, never printed (it would garble the TUI)
   )
   let closed = false,

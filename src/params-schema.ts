@@ -4,6 +4,7 @@ import type { z } from 'zod'
 
 import { BOARD_PARAMS } from './params-board-schema.ts'
 import { FACTORY_PARAMS } from './params-factory-schema.ts'
+import { FOLDER_PARAMS } from './params-folders-schema.ts'
 import { HOST_PARAMS } from './params-host-schema.ts'
 import { HUB_PARAMS } from './params-hub-schema.ts'
 import { KIT_PARAMS } from './params-kits-schema.ts'
@@ -51,5 +52,6 @@ export const PARAMS = {
   ...FACTORY_PARAMS,
   ...HUB_PARAMS,
   ...KIT_PARAMS,
+  ...FOLDER_PARAMS,
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }
