@@ -36,7 +36,7 @@ import type {
   TrackerArgs,
   Workspace,
 } from '../protocol.ts'
-import { FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError, whyText } from '../protocol.ts'
+import { builderOf, reviewerOf, FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError, whyText } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -789,7 +789,13 @@ export async function tracker(c: Client) {
 }
 
 // An item with its why as hostd's English text (reason), which the journal has too.
-export const worded = (i: FactoryItem) => ({ ...i, reason: i.why && whyText(i.why) })
+// An item as the tests read it: its why in words, its builder's and its reviewer's chats.
+export const worded = (i: FactoryItem) => ({
+  ...i,
+  reason: i.why && whyText(i.why),
+  session: builderOf(i)?.session ?? null,
+  reviewer: reviewerOf(i)?.session ?? null,
+})
 
 // wrap: the test's hand on the agent (a slow stop, a failing start); usage: as start's. tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its

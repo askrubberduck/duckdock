@@ -4,22 +4,26 @@ import { flights } from '../cache.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   GATE,
+  builderOf,
+  reviewerOf,
   titleOf,
   type FactoryDecision,
   type FactoryItem,
+  type ItemChat,
   type ProjectId,
   type ViewState,
 } from '../protocol.ts'
 import { askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
+import { authorOf } from './factory-steps.ts'
 import {
   askingOf,
   askOf,
   toItem,
   viewStates,
   whyOf,
-  type ChatRow,
   type Dispute,
   type ItemRow,
+  type ShownChat,
 } from './factory-store.ts'
 import { waitsOf, type WaitFacts } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -28,7 +32,6 @@ import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 // An item as shown (factory.view, list), and its views' builds and serves (views.ts).
 export function createViews(cx: Deps, mods: () => Ctx) {
   const {
-    bindings,
     config,
     db,
     effectiveOr,
@@ -177,24 +180,37 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     const d = store.decisionsOn(r).find(mods().openOf)
     return d ? mods().decisionOf(d) : null
   }
+  // The run's chats as the wire has them, from its bindings: a reviewer's agent is its binding's, the builder's the
+  // run's (authorOf), any other the chat's own. A builder whose chat is gone stays, by its agent alone.
+  const chatsShown = (r: ItemRow, cs: ShownChat[]): ItemChat[] => {
+    const gone = r.builder_agent && !cs.some((c) => c.role === 'builder'),
+      none = { role: 'builder', seat: 0, session: null, agent: null, own: null, fallback: null } as const
+    return [...(gone ? [none] : []), ...cs].flatMap(({ role, seat, session, agent, own, fallback }) => {
+      const ran = role === 'builder' && (session || r.builder_agent) ? authorOf(r, 'picked', null)?.agent : null,
+        who = agent ?? ran ?? own
+      return who ? [{ role, seat, agent: who, ...(session && { session }), ...(fallback && { fallback }) }] : []
+    })
+  }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
   const view = (r: ItemRow, light = false, cs = store.chatsOf(r), decision = ruledOf(r)): FactoryItem => {
-    const i = toItem(
+    const seats = seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r))
+    const shown = toItem(
       { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
-      cs,
+      chatsShown(r, cs),
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
+    const i = { ...shown, ...(r.state === 'reviewing' && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
     const active =
       i.state === 'reviewing'
-        ? i.reviewer
+        ? reviewerOf(i)?.session
         : i.state === 'working'
-          ? i.session
+          ? builderOf(i)?.session
           : i.state === 'planning'
-            ? bindings.of(r, 'planner')?.session
+            ? i.chats.find((c) => c.role === 'planner')?.session
             : null
     const role =
       q && r.answer == null && !q.product ? q.to : i.state === 'delivered' ? roleAcceptor(i.acceptor)?.name : undefined
@@ -231,19 +247,15 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
         ...limitsOf(r, config(r.project) ?? DEFAULTS),
-        reviewers: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)),
+        reviewers: seats,
       },
-      ...(r.state === 'reviewing' && {
-        review: { round: r.round, seat: r.seat, seats: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)) },
-      }),
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
-      ...(i.state === 'planning' && { plannerAgent: mods().plannerOf(r)?.agent }),
     }
   }
   // A list's items, of one project or all: their bindings read in one query, their rulings in ds (the list's decisions).
   const listView = (rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light = false) => {
     const ruled = new Map(ds.filter((d) => !d.question).map((d) => [`${d.project}\n${d.key}\n${d.run}`, d])) // by id: the latest stays
-    const by = new Map<string, ChatRow[]>()
+    const by = new Map<string, ShownChat[]>()
     for (const b of store.chatsIn(project)) {
       const k = `${b.project}\n${b.key}`
       by.set(k, [...(by.get(k) ?? []), b])

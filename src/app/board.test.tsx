@@ -73,7 +73,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, parent: p.parent ?? null })
       if (m === 'factory.list')
         return {
-          items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }],
+          items: [{ key: 'DD-148', state: 'working', chats: [], prompt: 'DD-148: split' }],
           projects: {},
           decisions: [],
           lessons: [],

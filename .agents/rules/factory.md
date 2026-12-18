@@ -71,8 +71,9 @@ paths:
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
   else `picked`). The run's start, the planner and the race read `picked`; the review and risk seats, the diverge's
-  chain and a dispute's opinion read `wrote`. The view's `agent` (the run's builder, else the human's pick) only shows
-  the item; no stage reads it.
+  chain and a dispute's opinion read `wrote`. The wire's `chats` gives each chat's agent
+  (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
+  only shows the item; no stage reads it.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges a working item whose idle builder chat

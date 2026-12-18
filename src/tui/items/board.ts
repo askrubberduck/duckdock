@@ -14,11 +14,10 @@ import {
   type FeedScope,
   type sideOf,
 } from '../../client/board.ts'
-import { prOfItem } from '../../client/lane.ts'
 import { clock, clockWidth, lookOf, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
+import { builderOf, type Channel, type FactoryItem, type Post, type Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C, SERIES } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
@@ -176,15 +175,16 @@ export function channelHead(c: Channel, sessions: readonly Session[]): Cell[] {
 // A label's head: its item as the factory has it (state, builder, review round, PR); null: no item.
 export function labelHead(item: FactoryItem | undefined, sessions: readonly Session[]): Cell[] | null {
   if (!item) return null
-  const pr = prOfItem(item),
-    b = item.session && sessions.find((s) => s.id === item.session)
+  const pr = item.pr,
+    run = builderOf(item)?.session,
+    b = run && sessions.find((s) => s.id === run)
   return [
     [`${lookOf(item.state).glyph} ${t(`factory.state.${item.state}`)}`, C.text],
     ...(b ? [[` · ${t('board.builder')} ${b.title || b.id}`, C.dim] satisfies Cell] : []),
     ...(item.review
       ? [[` · ${t('board.review')} ${t('board.round', { n: item.review.round })}`, C.dim] satisfies Cell]
       : []),
-    ...(pr ? [[` · PR #${pr.n}`, C.accent] satisfies Cell] : []),
+    ...(pr ? [[` · PR${pr.n ? ` #${pr.n}` : ''}`, C.accent] satisfies Cell] : []),
   ]
 }
 

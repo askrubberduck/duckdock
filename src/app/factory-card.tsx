@@ -11,7 +11,7 @@ import type { Fmt } from '../client/fmt.ts'
 import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, type Station } from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryItem, Session, SessionId, WorkspaceId } from '../protocol.ts'
+import { builderOf, reviewerOf, type FactoryItem, type Session, type SessionId, type WorkspaceId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { loadDiff, useChanges } from './changes.tsx'
 import { ann } from './factory-floor.tsx'
@@ -107,7 +107,7 @@ export function ticketCard({
   f: Fmt
   form: ReactNode // its answer form, while it waits for the human
   acts: InspectAct[]
-  chat: (id: SessionId | null) => Session | undefined
+  chat: (id: SessionId | undefined) => Session | undefined
   openChat: (s: Session) => void
   close: () => void
   more: boolean // its details open
@@ -119,13 +119,13 @@ export function ticketCard({
   const chatOf = (s: Station) =>
     s.run === i.run
       ? s.kind === 'run'
-        ? chat(i.session)
+        ? chat(builderOf(i)?.session)
         : s.kind === 'reviewers'
-          ? chat(i.reviewer)
+          ? chat(reviewerOf(i)?.session)
           : undefined
       : undefined
   const steps = stepsOf(i, p.log),
-    run = chat(i.session) // its chat: one Open chat in the head
+    run = chat(builderOf(i)?.session) // its chat: one Open chat in the head
   const ws = itemWorkspace(p.host, i)?.id,
     shown = ws ? tab : 'log'
   return drawer(
@@ -276,7 +276,7 @@ export function ticketCard({
                   client={client}
                   p={p}
                   i={i}
-                  model={chat(i.session)?.model}
+                  model={chat(builderOf(i)?.session)?.model}
                 />
                 <div className="output">
                   <div className="output-head">{t('factory.card.prompt')}</div>

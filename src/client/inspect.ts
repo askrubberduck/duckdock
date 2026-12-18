@@ -3,6 +3,8 @@
 // (M1–M9) and release (R1–R5); its path with its matter's rungs. Sections without data are left out.
 import { kindName, t } from '../i18n/index.ts'
 import {
+  agentOf,
+  reviewerOf,
   AFTER_MERGE,
   type AgentKind,
   type FactoryDecision,
@@ -28,7 +30,6 @@ import {
   nowOf,
   pathOf,
   pipText,
-  prOfItem,
   short,
   pathText,
   STATION_LOOK,
@@ -101,7 +102,9 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
     i.source === 'agent' || i.source === 'chat' || i.source === 'human'
       ? t(`factory.ways.${i.source}`)
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
-  const w = nowOf(i, d.now)
+  const w = nowOf(i, d.now),
+    agent = agentOf(i),
+    judge = reviewerOf(i)
   const here = [
     w?.mark === 'wait' && WAIT_GLYPH,
     w?.mark === 'ask' && `? ${t('factory.path.you')}`,
@@ -148,11 +151,11 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
     {
       id: 'agent',
       rows:
-        i.agent || i.turns || i.costUsd
+        agent || i.turns || i.costUsd
           ? [
               {
                 text: t('factory.insp.spend', { attempts: i.attempts }), // its $ and turns: the card's Limits
-                ...(i.agent && { agent: i.agent }),
+                ...(agent && { agent }),
               },
             ]
           : [],
@@ -167,12 +170,12 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
     },
     {
       id: 'reviewer',
-      rows: i.reviewerAgent
+      rows: judge
         ? [
             {
-              text: i.fallback ? t('factory.fallback', { agent: AGENT_NAME[i.fallback] }) : '',
-              agent: i.reviewerAgent,
-              ...(i.fallback && { tone: 'warn' as const }),
+              text: judge.fallback ? t('factory.fallback', { agent: AGENT_NAME[judge.fallback] }) : '',
+              agent: judge.agent,
+              ...(judge.fallback && { tone: 'warn' as const }),
             },
           ]
         : [],
@@ -260,7 +263,9 @@ export function inspectHead(
     .filter((x) => !x.off)
     .map((x) => [AGENT_NAME[x.agent], x.model].filter(Boolean).join(' '))
   const bl = blockersOf(undefined, i).list
-  const pr = prOfItem(i)?.url,
+  const pr = i.pr?.url,
+    agent = agentOf(i),
+    judge = reviewerOf(i),
     releaseWhy = waitOf(i, 'release')?.why
   const kv: (InspectRow | false)[] = [
     { label: t('factory.insp.now'), text: st.text, ...(st.tone && { tone: st.tone === 'need' ? 'accent' : 'err' }) },
@@ -269,21 +274,21 @@ export function inspectHead(
       text: i.class ? classTip(i) : t('factory.insp.noClass'),
       ...(!i.class && { tone: 'muted' }),
     },
-    !!i.agent && { label: t('factory.insp.agent'), text: d.model ?? '', agent: i.agent },
-    !!i.reviewerAgent && {
+    !!agent && { label: t('factory.insp.agent'), text: d.model ?? '', agent },
+    !!judge && {
       label: t('factory.insp.inspector'),
       text: t('factory.insp.readOnly'),
-      agent: i.reviewerAgent,
+      agent: judge.agent,
     },
-    (pool.length > 0 || !!i.fallback) && {
+    (pool.length > 0 || !!judge?.fallback) && {
       label: t('factory.insp.reviewer'),
       text: [
         pool.length && t('factory.insp.pool', { pool: pool.join(' → ') }),
-        i.fallback && t('factory.fallback', { agent: AGENT_NAME[i.fallback] }),
+        judge?.fallback && t('factory.fallback', { agent: AGENT_NAME[judge.fallback] }),
       ]
         .filter(Boolean)
         .join(' · '),
-      ...(i.fallback && { tone: 'warn' as const }),
+      ...(judge?.fallback && { tone: 'warn' as const }),
     },
     { label: t('factory.insp.host'), text: d.where },
     {

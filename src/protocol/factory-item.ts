@@ -11,6 +11,16 @@ import type { FactoryState } from './factory-stages.ts'
 import type { Wait } from './factory-waits.ts'
 import type { FactoryWhy } from './factory-why.ts'
 
+// A chat of an item's run, one a role and seat. seat: a reviewer's place in its round, from 0; every other role's is 0.
+// session: absent, its chat is gone and only who it was is known. fallback: a reviewer's, the pool entry its seat takes
+// first, out when the chat was made, so it went to agent (absent: none was out).
+export interface ItemChat {
+  role: 'builder' | 'reviewer' | 'planner' | `role:${string}`
+  seat: number
+  session?: SessionId
+  agent: AgentKind
+  fallback?: AgentKind
+}
 export interface FactoryItem {
   project: ProjectId
   key: string // the ticket's; it names the workspace and branch
@@ -26,19 +36,14 @@ export interface FactoryItem {
   stall: number // its turns in a row that changed no file (FACTORY_LOOP.stallTurns stops it), 0 again on a file change or a resume
   costUsd: number
   workspace: WorkspaceId | null
-  session: SessionId | null
-  reviewer: SessionId | null // its reviewer chat
-  // agent: its builder's (the chat's, else the human's pick); reviewerAgent: its current reviewer chat's; fallback: the
-  // pool entry that seat takes first, out when the chat was made, so it went to reviewerAgent (null: none was out).
-  agent: AgentKind | null
-  reviewerAgent: AgentKind | null
-  fallback: AgentKind | null
-  plannerAgent?: AgentKind // planning: its planner chat's
+  chats: ItemChat[] // this run's, each once a chat or an agent is known: builderOf, reviewerOf
+  pick?: AgentKind // the builder set before the run: the human's at enqueue, or a won race's rival (agentOf); absent: none
   verdict?: FactoryVerdict // this run's latest
   // The round under way, while reviewing: its number, the seats passed (one reviewer at a time, the next once one
   // passes) and how many it has. Absent: not reviewing.
   review?: { round: number; seat: number; seats: number }
   why: FactoryWhy | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  pr?: { url: string; n?: number } // its PR, while its why is the PR; n: its number, absent when its URL has none
   waits: Wait[] // what it waits for and who holds it, the first the most important; none: it moves by itself
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
   // one the human accepted (factory.accept on a pr item, a resolve to pr);
@@ -78,12 +83,19 @@ export interface FactoryItem {
   createdAt: number
   updatedAt: number
 }
+// Its run's builder; the reviewer of its seat under way, else of the last seat that had one.
+export const builderOf = (i: Pick<FactoryItem, 'chats'>) => i.chats.find((c) => c.role === 'builder')
+export const reviewerOf = (i: Pick<FactoryItem, 'chats' | 'review'>) =>
+  i.chats.findLast((c) => c.role === 'reviewer' && (!i.review || c.seat === i.review.seat))
+// The agent it is shown with: its run's builder, else the human's pick.
+export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
+  builderOf(i)?.agent ?? i.pick ?? null
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, decisions, lessons and
 // projects cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
 // is one too.
 export type CountedItem = Pick<
   FactoryItem,
-  'project' | 'key' | 'run' | 'state' | 'waits' | 'session' | 'reviewer' | 'workspace' | 'views'
+  'project' | 'key' | 'run' | 'state' | 'waits' | 'chats' | 'review' | 'workspace' | 'views'
 >
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'> & {
   admission?: Pick<FactoryAdmission, 'lost'>
@@ -107,8 +119,8 @@ export const counted = (r: {
     run: i.run,
     state: i.state,
     waits: i.waits,
-    session: i.session,
-    reviewer: i.reviewer,
+    chats: i.chats,
+    ...(i.review && { review: i.review }),
     workspace: i.workspace,
     ...(i.views && { views: i.views }),
   })),

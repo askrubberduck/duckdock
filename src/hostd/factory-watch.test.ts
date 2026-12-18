@@ -149,7 +149,7 @@ describe('the watchdog', () => {
       10_000,
       'working',
     )
-    expect([it.state, it.workspace, it.session]).toEqual(['waiting-human', null, null])
+    expect([it.state, it.workspace, worded(it).session]).toEqual(['waiting-human', null, null])
     const made = () =>
       git(src, ['worktree', 'list', '--porcelain']).then((x) => (x.split('\n\n').length > 1 ? true : null))
     await until(made, 10_000, 'the worktree') // start goes on past it, to its stop check
@@ -271,7 +271,7 @@ describe('the watchdog', () => {
     expect(waitOf(await first(), 'approval')?.ask).toBe('q1')
     expect((await c.call<FactoryMetrics[]>('factory.metrics', {}))[0]!.humanMin).toBe(30)
     // answered: the resumed builder gets it as its next message, and works on
-    await c.call('session.answer', { session: (await first()).session!, id: 'q1', answers: [['y']] })
+    await c.call('session.answer', { session: worded(await first()).session!, id: 'q1', answers: [['y']] })
     await until(() => (b.sends.length ? true : null), 10_000, 'the answer to the builder')
     expect(b.sends).toEqual(['?\ny'])
     await aTick()

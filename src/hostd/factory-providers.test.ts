@@ -5,6 +5,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
+  agentOf,
+  reviewerOf,
   type AgentUsage,
   type FactoryItem,
   type FactoryRoom,
@@ -195,7 +197,7 @@ describe("a chat's provider out", () => {
     expect(a.sends[0]).toEndWith(
       '---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok',
     ) // the task after the instruction (P10)
-    expect((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]).toMatchObject({
+    expect(worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)).toMatchObject({
       state: 'working',
       session: id,
       attempts: 0,
@@ -355,7 +357,7 @@ describe('a provider out for the host', () => {
     await l.enqueue('ENG-9')
     await l.reach('ENG-9', 'working')
     await until(() => (l.a.sends.length ? true : null), 10_000, 'its prompt')
-    expect((await l.item('ENG-9')).agent).toBe('claude')
+    expect(agentOf(await l.item('ENG-9'))).toBe('claude')
   }, 20_000)
 
   for (const providerFailure of ['outage', 'usage limit'] as const)
@@ -371,7 +373,11 @@ describe('a provider out for the host', () => {
       const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
       const first = await l.item('ENG-1'),
         was = first.reviewer
-      expect([first.agent, first.reviewerAgent, first.fallback]).toEqual(['claude', 'codex', null])
+      expect([agentOf(first), reviewerOf(first)?.agent, reviewerOf(first)?.fallback]).toEqual([
+        'claude',
+        'codex',
+        undefined,
+      ])
       if (providerFailure === 'usage limit') {
         i.emits[0]!({ type: 'usage_limit', message: 'codex: usage limit reached', resetAt: Date.now() + 60_000 })
         i.emits[0]!({ type: 'turn_complete' })
@@ -380,7 +386,7 @@ describe('a provider out for the host', () => {
       expect(j.sends[0]).toBe(i.sends[0]!)
       const now = await l.item('ENG-1')
       expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
-      expect([now.reviewerAgent, now.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
+      expect([reviewerOf(now)?.agent, reviewerOf(now)?.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
       const chats = await l.c.call<Session[]>('session.list')
       expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')
       expect(chats.find((s) => s.id === was)?.limit).toBeUndefined()

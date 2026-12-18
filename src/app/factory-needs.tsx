@@ -18,7 +18,16 @@ import {
   toPrOk,
 } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
+import {
+  builderOf,
+  reviewerOf,
+  type FactoryDecision,
+  type FactoryItem,
+  type FactoryLesson,
+  type ProjectId,
+  type Session,
+  type SessionId,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
@@ -163,6 +172,7 @@ export const inboxOf = (
     why: needWhy(i),
     body: () => {
       const chat = chatOf(p.host, i),
+        builder = builderOf(i)?.session,
         n: Shown | undefined = going === k ? PUSH : shownNeed(i) // its one form: what it owes (lane.ts shownNeed)
       return (
         <>
@@ -289,23 +299,23 @@ export const inboxOf = (
           {i.verdict && (
             <ItemVerdict
               v={i.verdict}
-              by={chatOf(p.host, i, i.reviewer)}
+              by={chatOf(p.host, i, reviewerOf(i)?.session ?? null)}
               open
             />
           )}
-          {i.session && n?.kind === 'approval' && (
+          {builder && n?.kind === 'approval' && (
             <QuestionCard
-              key={`${i.session}/${n.ask}`}
+              key={`${builder}/${n.ask}`}
               q={{
                 type: 'question',
                 id: n.ask,
                 questions: n.questions,
-                session: i.session,
+                session: builder,
                 seq: 0,
                 ts: n.since,
               }}
               answer={(answers) =>
-                act(p.host, client.call(p.host, 'session.answer', { session: i.session!, id: n.ask, answers }))
+                act(p.host, client.call(p.host, 'session.answer', { session: builder, id: n.ask, answers }))
               }
             />
           )}

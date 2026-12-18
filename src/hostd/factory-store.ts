@@ -47,7 +47,7 @@ export {
   type WatchEvalRow,
 } from './factory-store-rows.ts'
 
-export type { ChatPatch } from './factory-store-chats.ts'
+export type { ChatPatch, ShownChat } from './factory-store-chats.ts'
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(conn: Database) {

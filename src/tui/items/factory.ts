@@ -34,6 +34,7 @@ import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
+  builderOf,
   GATE,
   rankable,
   type Params,
@@ -369,7 +370,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ) =>
     () =>
       run(call(host, m, { ...base, ...p } as Params<M>))
-  const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === i.session)
+  const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === builderOf(i)?.session)
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
   const q = waitOf(i, 'question'),
     dispute = waitOf(i, 'dispute')

@@ -17,7 +17,7 @@ import type {
   Workspace,
   WorkspaceTerm,
 } from '../../protocol.ts'
-import { HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } from '../../protocol.ts'
+import { builderOf, HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } from '../../protocol.ts'
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
@@ -242,7 +242,7 @@ export function createMockClient(
           // As hostd's Session.owes: a builder chat whose item waits for the human.
           const ss = H(host).sessions
           for (const i of l.items) {
-            const s = ss.find((x) => x.id === i.session)
+            const s = ss.find((x) => x.id === builderOf(i)?.session)
             if (s) needOf(i) ? (s.owes = true) : delete s.owes
           }
           cx.emit({ type: 'hosts', host }) // its line's chats

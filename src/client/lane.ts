@@ -3,6 +3,9 @@
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
+  agentOf,
+  builderOf,
+  reviewerOf,
   AFTER_MERGE,
   ANSWERED,
   because,
@@ -126,7 +129,11 @@ export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id
   // and its chats, unless its entry is the release's sign-off alone (a chat's approval is its own act then)
   const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
   const inItem = (d: FactoryDecision) => !d.question && owed.some((i) => of(d, i)),
-    theirs = new Set(owed.filter((i) => !signing.includes(i)).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
+    theirs = new Set(
+      owed
+        .filter((i) => !signing.includes(i))
+        .flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)),
+    )
   return (
     ps.filter((p) => p.admission?.lost).length
     + r.lessons.length
@@ -207,11 +214,15 @@ export const alreadyOk = (i: Pick<FactoryItem, 'state' | 'why'>) =>
   i.state === 'waiting-human' && i.why?.code === 'already'
 // A waiting-human item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
 export const failedReview = (i: FactoryItem) =>
-  i.state === 'waiting-human' && i.why?.code === 'reviewFailed' && !!i.session && !!i.verdict && !i.verdict.pass
+  i.state === 'waiting-human'
+  && i.why?.code === 'reviewFailed'
+  && !!builderOf(i)?.session
+  && !!i.verdict
+  && !i.verdict.pass
 // A waiting-human item's Rework (factory.resolve rework): its builder chat still there, not failed for good (its park
 // says so), gets the human's note.
-export const reworkOk = (i: Pick<FactoryItem, 'state' | 'session' | 'why'>) =>
-  i.state === 'waiting-human' && !!i.session && !(i.why?.code === 'chat' && i.why.args.status === 'error')
+export const reworkOk = (i: Pick<FactoryItem, 'state' | 'chats' | 'why'>) =>
+  i.state === 'waiting-human' && !!builderOf(i)?.session && !(i.why?.code === 'chat' && i.why.args.status === 'error')
 // A waiting-human item's Review again (factory.resolve reviewing): in its workspace, its document handed in, or its
 // branch's commits (sha: its last claim's; hostd checks the branch); not a done-already claim (its sha is the base's).
 export const reviewAgainOk = (i: Pick<FactoryItem, 'state' | 'why' | 'workspace' | 'doc' | 'result' | 'sha'>) =>
@@ -280,10 +291,7 @@ export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
   return q[j + (d < 0 ? -1 : 2)]?.key ?? null
 }
 
-// A log row's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number. An
-// item's PR: prOfItem, from its why.
-export const prOfItem = (i: Pick<FactoryItem, 'why'>) =>
-  i.why?.code === 'pr' ? { url: String(i.why.args.url), n: String(i.why.args.n) } : null
+// A log row's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number.
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
 export const prOf = (reason: string | null) => {
   const url = linkOf(reason),
@@ -507,7 +515,7 @@ type StationKind =
 export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
 // Who took a step: its agent, who decided it, else the line.
 export const whoOf = (s: Station, i: FactoryItem) =>
-  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
+  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? agentOf(i) : null) ?? t('factory.card.line')
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'w' | 'x' | 'h' | 'f' // w: current, waiting for you (a pip's w)
@@ -765,7 +773,7 @@ export function railOf(
       else if (revs && i.verdict) revs.verdict = i.verdict
       const w = wsOf(i.workspace)
       if (w) ((head.ws = w), usedWs.add(w))
-      const plan = w?.sessions.find((s) => s.id === i.session)?.todos
+      const plan = w?.sessions.find((s) => s.id === builderOf(i)?.session)?.todos
       Object.assign(head, { item: i, ...(plan?.length && { plan }) })
       if (i.release) {
         const rel = st.find((s) => s.kind === 'release'),
@@ -990,8 +998,10 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   const run = mine.find((s) => s.kind === 'run'),
     revs = mine.filter((s) => s.kind === 'reviewers').at(-1),
     go = steps.filter((s) => s.gate === 'go').at(-1)
-  if (run && i.agent) run.agent = i.agent
-  if (revs && i.reviewerAgent) revs.agent = i.reviewerAgent
+  const built = agentOf(i),
+    judge = reviewerOf(i)
+  if (run && built) run.agent = built
+  if (revs && judge) revs.agent = judge.agent
   if (go && i.class) go.cls = i.class
   const all = [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
   // a rework's ↺ goes on the first step after it, else on the current one (built again: its run's head)
@@ -1056,11 +1066,11 @@ export const nowOf = (
     q = waitOf(i, 'question'),
     wait = out && (out.limit || (out.until ?? 0) > now) && { mark: 'wait' as const }
   return i.state === 'working'
-    ? { agent: i.agent, ...(wait || (((q && !q.who) || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
+    ? { agent: agentOf(i), ...(wait || (((q && !q.who) || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
     : i.state === 'reviewing'
-      ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
+      ? { agent: reviewerOf(i)?.agent ?? null, ...wait, fallback: reviewerOf(i)?.fallback ?? null }
       : i.state === 'planning'
-        ? { agent: i.plannerAgent ?? null, ...wait }
+        ? { agent: i.chats.find((c) => c.role === 'planner')?.agent ?? null, ...wait }
         : null
 }
 

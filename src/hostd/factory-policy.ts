@@ -4,6 +4,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import type { ForgeLanded } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
+  type FactoryItem,
   AFTER_MERGE,
   because,
   classLimits,
@@ -755,6 +756,9 @@ export const DEAD_BLOCKER: readonly string[] = ['blockerDead', 'blockerNoTicket'
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 // A fact of its ticket failed: regate (factory-gate.ts) set its why so, in any state.
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
+// The PR its why names (FactoryItem.pr).
+export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
+  w?.code === 'pr' ? { url: String(w.args.url), ...(Number(w.args.n) && { n: Number(w.args.n) }) } : undefined
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
 // to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
 // the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (a killed subtask's next
