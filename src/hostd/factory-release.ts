@@ -21,14 +21,15 @@ import {
   placeOf,
   notStarted,
   hasPr,
+  hasWindow,
+  isJudging,
+  type Place,
   isOffLine,
-  firstJudge,
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import {
-  lineFacts,
   blockerWhy,
   mergeHead,
   descOf,
@@ -102,6 +103,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
+    advance,
+    leads,
     transition,
     must,
     hold,
@@ -274,10 +277,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (n) (log(r, placeOf(r), placeOf(r), `released in ${tag}`), status(r.project, r.key))
   }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
-  // to that head, and a new round reviews it (settle: a pass back to pr on the same PR, a fail to the builder); the same
+  // to that head, and the line judges it from its first judging step (settle: a pass back to pr on the same PR, a fail to the builder); the same
   // patch on a new base keeps its review instead (carried). Moved only from a clean tree whose HEAD is the reviewed
-  // commit or behind the head: no local work is lost. Else, and unreviewed lines on a new patch (no round to run
-  // again), it waits on M2 with why logged once a head.
+  // commit or behind the head: no local work is lost. Else, and new lines that no step of its line judges, it waits on M2 with why logged once a head.
   async function rereview(r: ItemRow, head: string, fetched: Fetched, prBase?: string) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
@@ -290,7 +292,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const base = `${rm}/${prBase || r.base || w.baseBranch}`,
       was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(w.dir, base, head, env))
-    if (!same && !seatsOf(r, c, false)) return false
+    if (!same && !isJudging(leads(r, 'moved'))) return false // nothing on its line judges the new lines
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -320,7 +322,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
     }
-    const risk = same ? {} : await mods().riskOf(r, c, st, head)
+    const seats = seatsOf(r, c, false),
+      risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
     if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
@@ -330,14 +333,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
       return true
     }
-    transition(now, firstJudge(lineFacts(now, c)), because('headMoved', { sha: head }), {
-      ...mods().roundOf(now, c, st),
+    advance(now, 'moved', because('headMoved', { sha: head }), {
+      ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
       ...risk,
       merge_wait: null,
       merge_why: null,
       comment: null,
     })
-    mods().viewsAt(now, 'accept')
+    if (seats) mods().viewsAt(now, 'accept')
     mods().again(now)
     return true
   }
@@ -408,8 +411,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // An item with its PR stands at merge while a [factory.merge] rule merges it, else at pr (the human merges it); the
   // rule set or gone since: it moves. false: the item moved meanwhile.
   const mergeBy = (r: ItemRow) => {
-    const to = config(r.project)?.merge ? 'merge' : 'pr'
-    return placeOf(r) === to || transition(r, to, whyOf(r.why))
+    const rule = !!config(r.project)?.merge
+    return rule === (placeOf(r) === 'merge') || advance(r, rule ? 'pass' : 'off', whyOf(r.why))
   }
   // The reviewer's table on an item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
   // without its table.
@@ -451,6 +454,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
+    const decides = (p: Place) => hasWindow(p) && (p === 'window' || to === 'escaped')
     const now = get(r.project, r.key),
       sha = GIT_SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
@@ -462,7 +466,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
     if (now && now.run === r.run) {
-      if (!canMove(placeOf(now), to)) return
+      if (!decides(placeOf(now))) return
       if (now.report) log(now, placeOf(now), placeOf(now), 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
@@ -472,7 +476,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       )()
       return void lesson()
     }
-    if (!canMove(placeOf(r), to)) return
+    if (!decides(placeOf(r))) return
     if (
       raw.transaction(() => {
         if (!store.setRunEnd(r, to)) return false
@@ -930,7 +934,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'merged')
           return void (
-            transition(r, 'window', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
+            advance(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
               merged_at: at,
               held_until: at + heldDaysOf(r.project) * 86_400_000,
               held_days: heldDaysOf(r.project),
@@ -944,7 +948,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const l = await landedOf(r, dir, heads, v)
         if (l === 'failed') return // undecided: not closed on a failed read
         if (l) return land(r, l, dir)
-        if (v.state === 'closed') return transition(r, 'closed', whyOf(r.why))
+        if (v.state === 'closed') return advance(r, 'closed', whyOf(r.why))
         const prBase = v.base ?? undefined
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
         if (v.state !== 'open') return

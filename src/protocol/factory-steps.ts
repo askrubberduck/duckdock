@@ -7,50 +7,102 @@
 export const PHASES = ['proposed', 'deferred', 'queued', 'running', 'ended'] as const
 export type Phase = (typeof PHASES)[number]
 
+export type StepId = 'plan' | 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accept'
 // use: a step of the line's own code; run: a command of the project; ask: a decision that a role or the human makes.
 type StepType = 'use' | 'run' | 'ask'
-interface StepRow {
-  id: string
+export interface StepRow {
+  id: StepId
   type: StepType
-  title: string // its name's i18n key
+  title: `lane.st.${StepId}` // its name's i18n key
   outcomes: readonly string[]
+  // Where an outcome leads (nextOf); one without a goal goes forward. A goal at the step or before it is one of the
+  // item's attempts, unless free.
+  on?: Readonly<Record<string, { to: StepId | EndId; free?: true }>>
   // The item walks the step only with all of these. kind: what its work ends in (code: commits, a PR; doc: a document).
   // class: its class's plan stage, or at least one reviewer. rule: [factory] check, [factory.merge].
   when?: { kind?: 'code' | 'doc'; class?: 'plan' | 'reviewers'; rule?: 'check' | 'merge' }
 }
 // plan: a deep item's read-only plan (plannerPick). build: its builder's turns. check: the project's check, before the
-// reviewers alone. review: the reviewers' factory_verdict, a fail goes back to build. pr: its PR made, its merge the
-// human's. merge: its PR merged by [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: its
-// acceptor's word on a document (the act choose, or a role's factory_accept_verdict).
-export const LINE = [
-  { id: 'plan', type: 'use', title: 'lane.st.plan', outcomes: ['pass', 'split'], when: { class: 'plan' } },
+// reviewers. review: the reviewers' factory_verdict. pr: its PR made, its merge the human's. merge: its PR merged by
+// [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: its acceptor's word on a document (the
+// act choose, or a role's factory_accept_verdict).
+// split: its plan made it subtasks. already: its task was done on the base (factory.already), as its builder claims,
+// then as its review agrees. diverge: a review loop that goes to another builder, with retries of its own. unchecked: a
+// check set since the round began. merged, closed: as the forge has its PR; moved: the PR's head is past the judged
+// commit; behind: its builder merges the moved base in, with no conflict (each round needs a move of the
+// base); off: no rule merges it any more.
+export const LINE: readonly StepRow[] = [
+  {
+    id: 'plan',
+    type: 'use',
+    title: 'lane.st.plan',
+    outcomes: ['pass', 'split'],
+    on: { split: { to: 'dropped' } },
+    when: { class: 'plan' },
+  },
   { id: 'build', type: 'use', title: 'lane.st.build', outcomes: ['pass', 'already'] },
   {
     id: 'check',
     type: 'run',
     title: 'lane.st.check',
     outcomes: ['pass', 'fail'],
-    when: { kind: 'code', class: 'reviewers', rule: 'check' },
+    on: { fail: { to: 'build' } },
+    when: { kind: 'code', rule: 'check' },
   },
   {
     id: 'review',
     type: 'use',
     title: 'lane.st.review',
-    outcomes: ['pass', 'fail', 'diverge'],
+    outcomes: ['pass', 'fail', 'diverge', 'already', 'unchecked'],
+    on: {
+      fail: { to: 'build' },
+      diverge: { to: 'build', free: true },
+      already: { to: 'already' },
+      unchecked: { to: 'check', free: true },
+    },
     when: { class: 'reviewers' },
   },
-  { id: 'pr', type: 'use', title: 'lane.st.pr', outcomes: ['pass', 'conflict', 'closed'], when: { kind: 'code' } },
+  {
+    id: 'pr',
+    type: 'use',
+    title: 'lane.st.pr',
+    outcomes: ['pass', 'merged', 'moved', 'closed'],
+    on: { merged: { to: 'window' }, moved: { to: 'check', free: true }, closed: { to: 'closed' } },
+    when: { kind: 'code' },
+  },
   {
     id: 'merge',
     type: 'use',
     title: 'lane.st.merge',
-    outcomes: ['pass', 'moved', 'conflict', 'closed'],
+    outcomes: ['merged', 'moved', 'conflict', 'behind', 'fail', 'off', 'closed'],
+    on: {
+      merged: { to: 'window' },
+      moved: { to: 'check', free: true },
+      conflict: { to: 'build' },
+      behind: { to: 'build', free: true },
+      fail: { to: 'build' },
+      off: { to: 'pr', free: true },
+      closed: { to: 'closed' },
+    },
     when: { kind: 'code', rule: 'merge' },
   },
-  { id: 'window', type: 'use', title: 'lane.st.window', outcomes: ['kept', 'escaped'], when: { kind: 'code' } },
-  { id: 'accept', type: 'ask', title: 'lane.st.accept', outcomes: ['accept', 'reject'], when: { kind: 'doc' } },
-] as const satisfies readonly StepRow[]
-export type StepId = (typeof LINE)[number]['id']
+  {
+    id: 'window',
+    type: 'use',
+    title: 'lane.st.window',
+    outcomes: ['kept', 'escaped'],
+    on: { kept: { to: 'kept' }, escaped: { to: 'escaped' } },
+    when: { kind: 'code' },
+  },
+  {
+    id: 'accept',
+    type: 'ask',
+    title: 'lane.st.accept',
+    outcomes: ['accept', 'reject'],
+    on: { accept: { to: 'accepted' }, reject: { to: 'build' } },
+    when: { kind: 'doc' },
+  },
+]
 
 // How a run ended. dead: none of its code is kept. kept, escaped: the window over, or a revert of its landed sha in it
 // (the act escape too; a document's, after a role accepted it). closed: its PR, unmerged. dropped: by the human, the
@@ -131,31 +183,26 @@ export const landed = (p: Place, doc: boolean) =>
 // The places a rule holds at, for hostd's SQL (sqlIn) and the table of the acts.
 export const placesWhere = (f: (p: Place) => boolean) => PLACES.filter(f)
 
-// Every move an item can make (hostd's machine refuses any other: a bug, not an input). hold: from each step before the
-// PR and from accept; back to queued, or to a step by the human's act. window from a place before pr: its work landed
-// outside the line, a PR from its branch the human merged (prPoll's landed check).
-const MOVES: Record<Place, readonly Place[]> = {
+// The moves that no step's outcome makes: the gate's, a run's start, and what the human or hostd does with an item
+// whatever its step says.
+const MOVES: Partial<Record<Place, readonly Place[]>> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
   queued: ['build', 'plan', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
-  plan: ['build', 'hold', 'window', 'dropped'], // build: its plan is in, or its planner gone with none to take its place; dropped: its plan split it into subtasks
-  build: ['check', 'review', 'hold', 'window', 'dropped'], // dropped: a race's twin that lost or parked (raceOf)
-  check: ['review', 'build', 'pr', 'hold', 'window', 'dropped'], // review: passed, or the check is gone from the settings
-  review: ['check', 'pr', 'accept', 'build', 'hold', 'already', 'window', 'dropped'], // check: one set since the round began; already: a pass on a factory_already claim
-  pr: ['merge', 'window', 'closed', 'dropped', 'check', 'review', 'build'], // check, review: its PR's head moved past the reviewed commit (rereview); build: its PR conflicts with the base, the builder's to merge
-  merge: ['pr', 'window', 'closed', 'dropped', 'check', 'review', 'build'], // pr: its [factory.merge] rule is gone
-  window: ['kept', 'escaped'],
-  accept: ['accepted', 'build', 'hold'],
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'check', 'review', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; check, review: the human's review again of its work (the act reviewAgain)
-  kept: [],
-  escaped: [],
-  closed: [],
   dropped: ['queued'], // a product's kill revised to go (factory.revise)
   accepted: ['escaped'], // a role's acceptance, in its held window
-  already: [],
-  applied: [],
 }
-export const canMove = (from: Place, to: Place) => MOVES[from].includes(to)
+// hold: from each step before the PR and from accept. dropped: the human, or a race's twin that lost. window: its work
+// landed, also outside the line (prPoll's landed check). review: a race's item takes the build of its twin that passed.
+export const canMove = (from: Place, to: Place): boolean =>
+  !isStep(from)
+    ? !!MOVES[from]?.includes(to)
+    : to === 'hold'
+      ? takesWip(from) || from === 'accept'
+      : to === 'dropped' || to === 'window'
+        ? within(from, null, 'window')
+        : to === 'review' && within(from, 'plan', 'review')
 
 // What an item's own line is made of: its kind's work, its class, its project's rules.
 export interface LineFacts {
@@ -170,10 +217,30 @@ const walks = ({ when: w }: StepRow, f: LineFacts) =>
   && (!w?.class || (w.class === 'plan' ? f.plan : f.reviewers > 0))
   && (!w?.rule || f[w.rule])
 // The steps that the item walks, in order; at: where it stands now, always one of them.
-export const lineOf = (f: LineFacts, at?: StepId | null) => LINE.filter((s) => walks(s, f) || s.id === at)
-// Where a claimed commit is judged first. No reviewer: review, which passes it on at once.
-export const firstJudge = (f: LineFacts): 'check' | 'review' =>
-  lineOf(f).some((s) => s.id === 'check') ? 'check' : 'review'
+export const lineOf = (f: LineFacts, at?: StepId | null, line = LINE) => line.filter((s) => walks(s, f) || s.id === at)
+// Where an outcome of a step leads, on the facts as they are now: its goal, or forward. A step that the item does not
+// walk is passed over to the next one it walks. hold: a way back with no attempt left; spends: one that takes an attempt.
+export function nextOf(
+  line: readonly StepRow[],
+  step: StepId,
+  outcome: string,
+  f: LineFacts & { retryLeft: boolean },
+): { to: StepId | EndId | 'hold'; spends: boolean } {
+  const at = line.findIndex((s) => s.id === step)
+  if (!line[at]?.outcomes.includes(outcome)) throw new Error(`the step ${step} has no outcome ${outcome}`)
+  const goal = line[at].on?.[outcome]
+  if (goal && isEndId(goal.to)) return { to: goal.to, spends: false }
+  const n = goal ? line.findIndex((s) => s.id === goal.to) : at + 1,
+    spends = n <= at && !goal?.free,
+    to = line.slice(n).find((s) => walks(s, f))
+  if (n < 0 || !to) throw new Error(`the line ends at ${step}: ${outcome} leads nowhere`)
+  return spends && !f.retryLeft ? { to: 'hold', spends: false } : { to: to.id, spends }
+}
+// Whether the item may go there: by the fixed moves, or by an outcome of its step (hostd's machine refuses any other: a
+// bug, not an input).
+export const reaches = (line: readonly StepRow[], from: Place, to: Place, f: Parameters<typeof nextOf>[3]) =>
+  canMove(from, to)
+  || (isStep(from) && !!line.find((s) => s.id === from)?.outcomes.some((o) => nextOf(line, from, o, f).to === to))
 
 // A step of an item's own line as the screens draw it. mark: done, the one it stands at (now), failed, or ahead.
 // outcome: how it went (a row's outcomes), absent while unknown. title: a project's step's own name, absent on the
@@ -186,8 +253,12 @@ export interface LineStep {
   outcome?: string
 }
 // verdict: the run's latest review's, null none. checkFailed: its last check sent it back, or parked it.
-export function stepsOf(i: Standing, f: LineFacts & { verdict: boolean | null; checkFailed: boolean }): LineStep[] {
-  const line = lineOf(f, i.step),
+export function stepsOf(
+  i: Standing,
+  f: LineFacts & { verdict: boolean | null; checkFailed: boolean },
+  of = LINE,
+): LineStep[] {
+  const line = lineOf(f, i.step, of),
     // a run that ended off its line's end stopped at its PR; a dropped one is nowhere on it
     last = i.end === 'closed' ? line.findLastIndex((s) => hasPr(s.id)) : line.length - 1
   const n = i.step

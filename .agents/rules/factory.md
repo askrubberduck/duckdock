@@ -86,3 +86,7 @@ paths:
 - An item stands in one `phase`, at one `step` while it runs, with one `end` once it ends. A park sets `hold` and keeps
   the step. What a place means comes from its position in `LINE`, never from a list of names. The wire's `steps` is the
   item's own line: a client draws it and never works it out again.
+- An item keeps the steps that its run started with (`factory_items.line`). Read them with `stepsIn`, never from `LINE`.
+- A class with no reviewers stays unreviewed. Its check still runs.
+- A backward move spends an attempt, unless its outcome is `free` in `LINE`.
+- An item before its PR that nothing holds and nobody works on for three ticks goes to the human with the code `stuck`.

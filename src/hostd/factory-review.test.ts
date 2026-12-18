@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
 import {
+  type Result,
   agentOf,
   type AdapterFactory,
   AGENT_METHODS,
@@ -19,6 +20,7 @@ import {
   type SessionEvent,
   type SessionId,
   type Workspace,
+  placeOf,
   waitOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
@@ -627,6 +629,46 @@ describe("a reviewer's verdict", () => {
     expect(r!.kinds[0]!.models.map((m) => [m.agent, m.model, m.k, m.n])).toEqual([['claude', 'c-m', 0, 1]])
   }, 30_000)
 
+  // The engine's stuck rule (factory-engine.ts unstick) on a twin that nobody works on: it waits for its item.
+  test("A10: a twin that passed waits for its item's check, longer than an idle item may; then its build wins", async () => {
+    const go = join(await temp(), 'go')
+    const { home, c, p, a, reach, enqueue } = await line('commit', {
+      ...ON,
+      wip: 2,
+      check: ['b'],
+      tasks: {
+        code: [
+          { agent: 'claude', model: 'c-m' },
+          { agent: 'codex', model: 'x-m' },
+        ],
+      },
+    })
+    const command = `case "$(git branch --show-current)" in *-race*) ;; *) while [ ! -f ${go} ]; do sleep 0.05; done ;; esac`
+    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { b: { command } } } } })
+    const at = (key: string) => placeOf(createFactoryStore(openDb(home).raw).get(p.id, key)!)
+    await enqueue('ENG-8', BODY)
+    const i = await until(() => a.revs.find((x) => x.sends.length) ?? null, 10_000, "the twin's reviewer")
+    await answer(c, i)
+    end(i)
+    for (const _ of [1, 2, 3]) await aTick()
+    expect([at('ENG-8'), at('ENG-8-RACE1')]).toEqual(['check', 'review'])
+    writeFileSync(go, '')
+    expect(agentOf(await reach('ENG-8', 'pr'))).toBe('codex')
+    expect(at('ENG-8-RACE1')).toBe('dropped')
+  }, 30_000)
+
+  test("a reviewer chat open in the human's own TUI: its item is not stuck", async () => {
+    const { c, a, item, enqueue } = await line('commit', ON)
+    await enqueue('ENG-9', BODY)
+    await reviewing(item, 'ENG-9')
+    const i = await until(() => a.revs.find((x) => x.sends.length) ?? null, 10_000, 'the reviewer')
+    const s = (await c.call<Session[]>('session.list')).find((x) => x.agent === 'codex')!
+    await c.call('session.release', { session: s.id })
+    expect(i.sends).toHaveLength(1)
+    for (const _ of [1, 2, 3]) await aTick()
+    expect(placeOf(await item('ENG-9'))).toBe('review')
+  }, 30_000)
+
   test("a fail's rework fences the reviewer's notes as another agent's text", async () => {
     const { c, a, enqueue, item } = await line('commit', { ...ON, retries: 1 })
     await enqueue('ENG-8', BODY)
@@ -1056,6 +1098,27 @@ describe('the check script', () => {
     } finally {
       limits.factoryCheckMs = was
     }
+  })
+
+  test('no reviewer: the check still runs; a failure goes back to the builder, a pass to its PR with no review', async () => {
+    ghReset()
+    // fails till its builder's second commit
+    const { c, p, a, reach, list } = await checked('commit', seats(0), 'test -e f2.txt')
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-6' })
+    const it = await reach('ENG-6', 'pr')
+    expect([it.attempts, a.sends.length, a.revs.length]).toEqual([1, 2, 0])
+    expect(it.review).toBeUndefined()
+    const path = (await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)
+    expect(path).toEqual(['proposed', 'queued', 'build', 'check', 'build', 'check', 'pr'])
+    const [m] = await c.call<Result<'factory.metrics'>>('factory.metrics', { project: p.id, days: 7 })
+    expect(m!.rounds).toEqual({ prs: 1, n: 0 }) // no one inspected it
+  })
+
+  test("no reviewer: a protected path is the human's before the check runs", async () => {
+    const { c, p, reach, list } = await checked('commit', { ...seats(0), protected: ['f*.txt'] }, 'exit 3')
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-7' })
+    expect(await reach('ENG-7', 'hold')).toMatchObject({ step: 'check', attempts: 0, why: { code: 'protected' } })
+    expect((await list()).log.some((l) => l.reason?.startsWith('check failed'))).toBe(false)
   })
 
   test('a check names a script the project lacks: it fails with that name', async () => {

@@ -94,9 +94,10 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   `canMove`), what a place means (`hasPr`, `isOffLine`, `takesWip`…), `landed`, the session predicates `midTurn` and
   `settled`. Keep
   `src/protocol/**` free of zod and node imports, because the app bundles it.
-- A factory item moves only through hostd's `transition()` (`factory-machine.ts`), which checks `canMove`. Add a new step
-  to `LINE` and its moves to the table first (`src/protocol/factory-steps.ts`). Never write a list of places inline, in
-  TypeScript or SQL. Use a predicate over the place (`inPlaces` builds the SQL `IN` from one).
+- The order of the factory steps and the goal of each outcome live in `LINE` (`src/protocol/factory-steps.ts`). `nextOf`
+  reads them. `canMove` holds only the fixed moves. hostd moves an item only through `advance` or `transition`, which
+  checks `reaches`. The mock uses the same functions. Never write a list of places inline, in TypeScript or SQL. Use a
+  predicate over the place (`inPlaces` builds the SQL `IN` from one).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`, chat state
   (`chatMark`, `waits`, `msg`) to `store.ts`, the factory lane and its needs (`needOf`) to `lane.ts`. The two
   frontends only render.

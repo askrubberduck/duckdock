@@ -8,18 +8,30 @@ import {
   isJudging,
   isOffLine,
   hasPr,
+  takesWip,
 } from '../protocol.ts'
-import { holds, isDoc, nextStart, overOf, picks, roomOf, serialHolds, type FactoryConfig } from './factory-policy.ts'
+import {
+  holds,
+  isDoc,
+  nextStart,
+  overOf,
+  picks,
+  roomOf,
+  seatsOf,
+  serialHolds,
+  type FactoryConfig,
+} from './factory-policy.ts'
 import { tickOf } from './factory-steps.ts'
-import { whyOf, type ItemRow } from './factory-store.ts'
+import { stepsIn, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { limits } from './limits.ts'
 
 // The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
 // an item to its stage (factory-plan.ts, factory-stage-review.ts). Each stage reads its facts, asks its decide in
 // factory-steps.ts, and applies it through the machine. A run's start and its builder's judgment are
 // factory-stage-build.ts's, the project's check factory-stage-check.ts's.
 export function createEngine(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, get, halted, hold, sessions, store, transition } = cx
+  const { advance, bindings, chat, config, db, get, halted, hold, leads, sessions, store } = cx
   // The item's chats mid-turn (builder, its seat's reviewer, planner, roles): what a stop interrupts.
   const midChats = (r: ItemRow) =>
     store
@@ -45,23 +57,31 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       busy.delete(k)
     }
   }
-  // Past its claim the line acts here alone (tick, each turn_end and a halt's end call it). Each call reads the item as
-  // stored now, its limits and the halt, and hands it to its stage, which acts on that; every act after an await is
-  // preceded by apply(). What changed meanwhile is the next call's to see.
-  async function step(at: ItemRow): Promise<void> {
-    const r = get(at.project, at.key)
-    if (!r || (!isJudging(placeOf(r)) && placeOf(r) !== 'plan')) return
+  // The line's cycle on an item at a step that it works itself (tick, each turn_end and a halt's end call it). It reads
+  // the item as stored now; a step with no outcome yet goes to the executor of its type, one with an outcome to where
+  // that leads (advance). A build starts and is judged by its builder's turns (start, judgeNow); a PR, a merge and a
+  // window follow the forge (prPoll). Every act after an await is preceded by apply(). What changed meanwhile is the next
+  // call's to see.
+  async function step(was: ItemRow): Promise<void> {
+    const r = get(was.project, was.key)
+    if (!r) return
+    const at = stepsIn(r).find((s) => s.id === placeOf(r))
+    if (at?.type === 'ask') return mods().roleStep(r) // its acceptor's answer: the role's own limits
+    if (!at || (!isJudging(at.id) && at.id !== 'plan')) return
     const c = config(r.project)
     const over = overOf(r, c)
     if (over) return hold(r, over)
     if (halted(r.project)) return // its plan, its check and its review wait for the halt to end
-    if (placeOf(r) === 'plan') return mods().plan(r, c!)
-    if (r.criteria === null) return mods().openRound(r, c!) // built, its round not open yet
-    // The project's check first, once a round; passed, or gone from the settings meanwhile: the reviewers.
-    const check = !!c!.check?.length && !isDoc(r) && r.check_out === null,
-      to = check ? 'check' : 'review'
-    if (placeOf(r) !== to) return transition(r, to, whyOf(r.why)) ? step(r) : undefined
-    return check ? mods().check(r, c!.check!) : mods().reviewStep(r, c!)
+    if (at.id === 'plan') return mods().plan(r, c!)
+    const seats = seatsOf(r, c!, isDoc(r)),
+      due = !!c!.check?.length && !isDoc(r) && r.check_out === null // the project's check, once a round
+    if (r.criteria === null && seats) return mods().openRound(r, c!) // built, its round not open yet
+    if (r.criteria === null && !(await mods().unreviewed(r, c!, due))) return
+    const go = (outcome: string) => (advance(r, outcome, whyOf(r.why)) ? step(r) : undefined)
+    if (due) return at.type === 'run' ? mods().check(r, c!.check!) : go('unchecked')
+    if (at.type !== 'run' && r.criteria !== null) return mods().reviewStep(r, c!)
+    // passed, or its check or its reviewers gone from the settings meanwhile
+    return leads(r, 'pass') === 'pr' ? mods().pr(r) : go('pass')
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
@@ -84,15 +104,50 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       user = db.lastEvent(s.id, 'user')?.seq ?? 0
     return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: its answer never went
   }
+  // An item before its PR that nothing holds and nobody works on, for STUCK ticks' time, goes to the human: no event is
+  // left to move it. By the clock: a tick comes on events too. A provider out holds any item.
+  const STUCK = 3
+  let idle = new Map<string, { at: string; since: number }>()
+  let ticked = 0
+  const idles = (r: ItemRow) => {
+    const s = chat(r)
+    return (
+      takesWip(placeOf(r))
+      && !busy.has(`${r.project}\n${r.key}`)
+      && !(r.race && busy.has(`${r.project}\n${r.race}`)) // a twin that passed waits for its item's own act (raced)
+      && !halted(r.project)
+      && !store.providersOut().length
+      && !mods().midChats(r).length
+      && !store.chatsOf(r).some((b) => bindings.chatOf(r, b.role, b.seat)?.status === 'released') // the human has it
+      && !(s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))
+      && !mods().lightView(r).waits.length
+    )
+  }
+  const unstick = (items: ItemRow[]) => {
+    const now = Date.now(),
+      was = now - ticked < STUCK * limits.factoryTickMs ? idle : new Map<string, { at: string; since: number }>() // the host slept
+    ticked = now
+    idle = new Map()
+    for (const r of items) {
+      if (!idles(r)) continue
+      const k = `${r.project}\n${r.key}`,
+        at = `${r.ver} ${r.updated_at}`,
+        x = was.get(k),
+        since = x?.at === at ? x.since : now
+      if (now - since < STUCK * limits.factoryTickMs) idle.set(k, { at, since })
+      else hold(r, because('stuck', {}))
+    }
+  }
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); those judged step (after a halt, a restart).
   let after: ProjectId | null = null
   function tick() {
     if (cx.down) return
     mods().probeOuts()
+    unstick(store.toTick())
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
-    for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
+    for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
     mods().productTick()
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue

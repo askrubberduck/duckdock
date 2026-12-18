@@ -114,12 +114,12 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'risk'>, c: FactoryConfig, doc: boolean) =>
   ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
 // What its own line is made of (protocol.ts lineOf). plan: a class with one till it builds, then whether it got one.
-export const lineFacts = (r: ItemRow, c: FactoryConfig): LineFacts => ({
+export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
   doc: isDoc(r),
   plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
-  reviewers: seatsOf(r, c, isDoc(r)),
-  check: !!c.check?.length,
-  merge: !!c.merge,
+  reviewers: c ? seatsOf(r, c, isDoc(r)) : 0,
+  check: !!c?.check?.length,
+  merge: !!c?.merge,
 })
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
 export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>

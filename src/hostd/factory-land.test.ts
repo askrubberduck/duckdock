@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 
 import {
+  placeOf,
   type Place,
   AGENT_METHODS,
   type FactoryItem,
@@ -163,6 +164,36 @@ describe('the merge facts', () => {
     expect(l.merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${l.sha}`)
     expect((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!.step).toBe('merge')
   }, 30_000)
+
+  test('a merge rule set or removed moves an open PR between its steps', async () => {
+    const { c, p, reach, view } = await atPr(null)
+    view()
+    const rule = (merge: object | null) => c.call('settings.setLocal', { project: p.id, patch: { factory: { merge } } })
+    await rule({ signoff: 'always' })
+    await reach('ENG-1', 'merge')
+    await rule(null)
+    expect(await reach('ENG-1', 'pr')).toMatchObject({ attempts: 0 })
+  })
+
+  test('a hostd restart at the PR, then in the window: the item stays at its step and goes on', async () => {
+    const l = await atPr(null)
+    const again = async (stop: () => Promise<unknown>) => {
+      await stop()
+      const s = await start(l.home, agent('hang').factory),
+        c = await client(s.path)
+      await tracker(c)
+      const at = async () => placeOf((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
+      return { at, stop: () => (c.close(), s.stop()) }
+    }
+    const pr = await again(() => (l.c.close(), l.s.stop()))
+    expect(await pr.at()).toBe('pr')
+    l.view({ state: 'MERGED', mergedAt: new Date().toISOString(), mergeCommit: { oid: 'f'.repeat(40) } })
+    await until(async () => ((await pr.at()) === 'window' ? true : null), 10_000, 'the merge read')
+    const held = await again(pr.stop)
+    expect(await held.at()).toBe('window')
+    l.db.query('UPDATE factory_items SET reason = NULL, held_until = 1').run()
+    await until(async () => ((await held.at()) === 'kept' ? true : null), 10_000, 'its window over')
+  })
 
   test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
     const { view, waits, sha, db } = await atPr({}, {}, false)
@@ -336,6 +367,22 @@ describe('the merge facts', () => {
       'the PR conflicts with main',
     )
     expect(a.sends.at(-1)).toContain('merge origin/main into this branch')
+    expect((await list()).items[0]!.attempts).toBe(1)
+  }, 30_000)
+
+  test('a conflict with no attempt left: the PR stays and waits for the human, its builder not told', async () => {
+    const { view, item, a } = await atPr({}, { retries: 0 })
+    view({ mergeable: 'CONFLICTING' })
+    const it = await until(
+      async () =>
+        ((i) => (i.waits.some((w) => w.kind === 'merge' && w.why?.code === 'conflict') ? i : null))(
+          await item('ENG-1'),
+        ),
+      10_000,
+      'its wait',
+    )
+    expect(it).toMatchObject({ state: 'merge', attempts: 0 })
+    expect(a.sends).toHaveLength(1)
   }, 30_000)
 
   test('a head behind the base is updated; its new head on the same patch keeps the review and merges', async () => {

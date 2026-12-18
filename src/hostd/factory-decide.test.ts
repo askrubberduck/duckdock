@@ -419,10 +419,11 @@ describe('fast decisions', () => {
       asked: string[] = []
     void mock.module('../adapters/claude.ts', () => ({
       ...real,
-      oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
-        asked.push(o.model ?? ''),
-        { text: JSON.stringify({ answer: 'keep', reason: 'the ticket asks for it' }), usd: 0.001 }
-      ),
+      oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
+        // the failed review's lesson is worded at any time, by its own model
+        if (o.text.includes('disputes an acceptance criterion')) asked.push(o.model ?? '')
+        return { text: JSON.stringify({ answer: 'keep', reason: 'the ticket asks for it' }), usd: 0.001 }
+      },
     }))
     try {
       const l = await disputed([]),

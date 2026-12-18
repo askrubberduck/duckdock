@@ -136,20 +136,20 @@ describe('stage decide', () => {
     ]
     for (const [name, x, want] of cases) expect([name, judgeOf({ ...base, ...x })]).toEqual([name, want])
   })
-  test('the first step of a commit judged', () => {
+  test("what makes a claim the human's", () => {
     const hit = because('protected', { paths: '.github/x.yml' })
     const base: Parameters<typeof claimOf>[0] = { direct: false, hit: null, already: null, dirty: 0, doc: false }
     const cases: [string, Partial<typeof base>, ReturnType<typeof claimOf>][] = [
-      ['reviewed', {}, { to: 'review' }],
-      ['reviewed, a protected path: its pass goes to the human', { hit }, { to: 'review' }],
-      ['a dirty tree: the human', { dirty: 2 }, { to: 'hold', why: because('dirty', { n: 2 }) }],
-      ['a dirty document: reviewed', { dirty: 2, doc: true }, { to: 'review' }],
-      ['unreviewed: its PR', { direct: true, dirty: 2 }, { to: 'pr' }],
-      ['unreviewed, a protected path: the human', { direct: true, hit }, { to: 'hold', why: hit }],
+      ['reviewed', {}, null],
+      ['reviewed, a protected path: its pass goes to the human', { hit }, null],
+      ['a dirty tree: the human', { dirty: 2 }, because('dirty', { n: 2 })],
+      ['a dirty document: reviewed', { dirty: 2, doc: true }, null],
+      ['unreviewed: its check or its PR', { direct: true }, null],
+      ['unreviewed, a protected path: the human', { direct: true, hit }, hit],
       [
         'unreviewed, done already: the human',
         { direct: true, already: { ref: '#1' } },
-        { to: 'hold', why: because('already', { ref: '#1' }) },
+        because('already', { ref: '#1' }),
       ],
     ]
     for (const [name, x, want] of cases) expect([name, claimOf({ ...base, ...x })]).toEqual([name, want])

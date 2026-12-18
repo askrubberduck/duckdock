@@ -36,6 +36,7 @@ import { openDb } from './db.ts'
 import { REMIND_PLAN } from './factory-prompt.ts'
 import { git } from './git.ts'
 import {
+  putAt,
   act,
   agent,
   aTick,
@@ -81,10 +82,10 @@ describe('enqueue to a PR and its end', () => {
       body: a.sends[0]!.slice('duckdock factory: '.length),
     }) // the factory's, its item's ticket named, no failure (DD-167)
     expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-1'])
-    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'review', 'pr'])
+    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'build', 'pr']) // no reviewer, no check: its PR from its build
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
     expect([ws.name, ws.label]).toEqual(['eng-1', 'fix it']) // the ticket's title, without its key
-    expect((await list()).log.find((l) => l.to === 'review')!.reason).toBe(
+    expect((await list()).log.find((l) => l.from === 'build')!.reason).toBe(
       (await git(ws.dir, ['rev-parse', 'HEAD'])).trim(),
     ) // the candidate SHA
     expect(await c.call<Session[]>('session.list').then((ss) => ss[0]!.plan)).toBeUndefined() // no plan mode: it must commit
@@ -462,6 +463,53 @@ describe('enqueue to a PR and its end', () => {
     expect(await c.call<Session[]>('session.list')).toHaveLength(1)
   }, 30_000)
 
+  // An item with no reviewer and no check goes from its build to its PR: the stop falls between its turn's judgment and
+  // the move.
+  test('a hostd restart after the last judgment of a build and before its PR: the PR is made, its builder not told again', async () => {
+    const one = await line('commit')
+    await one.enqueue('ENG-12')
+    await one.reach('ENG-12', 'pr')
+    one.c.close()
+    await one.s.stop()
+    putAt(openDb(one.home).raw, 'build')
+    const a = agent('hang')
+    const c = await client((await start(one.home, a.factory)).path)
+    await until(
+      async () => ((await c.call<Result<'factory.list'>>('factory.list', {})).items[0]!.step === 'pr' ? true : null),
+      10_000,
+      'its PR',
+    )
+    expect(a.sends).toEqual([])
+  }, 30_000)
+
+  // The engine's stuck rule (factory-engine.ts unstick): its builder's last message never began a turn, so no event is
+  // left to move the item.
+  test('an item that nothing holds and nobody works on goes to the human', async () => {
+    const one = await line('hang')
+    await one.enqueue('ENG-12')
+    const { session } = await until(
+      async () => ((i) => (i.session && one.a.sends.length ? i : null))(await one.item('ENG-12')),
+      10_000,
+      'its prompt',
+    )
+    one.c.close()
+    await one.s.stop()
+    const raw = openDb(one.home).raw
+    const last = (raw.query('SELECT max(seq) AS n FROM events WHERE session_id = ?').get(session) as { n: number }).n
+    raw
+      .query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, ?, 0, 'user', '{}')")
+      .run(session, last + 2)
+    raw.query("UPDATE factory_chats SET judged = ? WHERE role = 'builder'").run(last + 1)
+    const a = agent('hang')
+    const c = await client((await start(one.home, a.factory)).path)
+    const item = async () => (await c.call<Result<'factory.list'>>('factory.list', {})).items[0]!
+    await aTick()
+    expect(placeOf(await item())).toBe('build') // not at once
+    const held = await until(async () => ((i) => (placeOf(i) === 'hold' ? i : null))(await item()), 10_000, 'the human')
+    expect(held).toMatchObject({ step: 'build', attempts: 0, why: { code: 'stuck' } })
+    expect(a.sends).toEqual([])
+  }, 30_000)
+
   test('a waiting-human item resolved to queued is judged again in its own chat', async () => {
     const { c, p, reach, a } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
@@ -550,13 +598,13 @@ describe('enqueue to a PR and its end', () => {
       '1:proposed',
       '1:queued',
       '1:build',
-      '1:review',
+      '1:build',
       '1:pr',
       '1:window',
       '2:proposed',
       '2:queued',
       '2:build',
-      '2:review',
+      '2:build',
       '2:pr',
     ])
   }, 30_000)
@@ -1171,7 +1219,7 @@ describe('the class at go', () => {
       (await list()).log.filter((l) => l.key === key && l.from !== l.to).map((l) => l.to)
     await enqueue('ENG-1')
     await reach('ENG-1', 'pr')
-    expect(await moves('ENG-1')).toEqual(['proposed', 'queued', 'build', 'review', 'pr']) // standard: no plan stage
+    expect(await moves('ENG-1')).toEqual(['proposed', 'queued', 'build', 'pr']) // standard: no plan stage
     expect(a.planners).toHaveLength(0)
 
     await c.call('factory.halt', { project: p.id, on: true }) // enqueued, the human's class deep, then started
@@ -1192,7 +1240,7 @@ describe('the class at go', () => {
     expect([(await reach('ENG-2', 'plan')).session, a.sends.length]).toEqual([null, 1]) // no builder mid-planner-turn
     pl.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
     const it = await reach('ENG-2', 'pr')
-    expect(await moves('ENG-2')).toEqual(['proposed', 'queued', 'plan', 'build', 'review', 'pr'])
+    expect(await moves('ENG-2')).toEqual(['proposed', 'queued', 'plan', 'build', 'pr'])
     expect([it.turns, it.costUsd, it.workspace]).toEqual([2, 0.75, planner.workspace.id]) // the planner's turn charged
     const first = a.sends[1]!
     expect(first).toStartWith('duckdock factory: do the task below in this worktree.')
@@ -1211,7 +1259,7 @@ describe('the class at go', () => {
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'deep' })
     await c.call('factory.halt', { project: p.id, on: false })
     await reach('ENG-3', 'pr')
-    expect(await moves('ENG-3')).toEqual(['proposed', 'queued', 'build', 'review', 'pr'])
+    expect(await moves('ENG-3')).toEqual(['proposed', 'queued', 'build', 'pr'])
     expect((await list()).log.find((l) => l.key === 'ENG-3' && l.reason?.startsWith('no plan'))?.reason).toBe(
       'no plan: no model of the plan row can be held read-only',
     )

@@ -1,6 +1,6 @@
-import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf, firstJudge } from '../protocol.ts'
+import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { lineFacts, isDoc } from './factory-policy.ts'
+import { isDoc } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { alreadyOf, chainOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -18,6 +18,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     db,
     flip,
     halted,
+    leads,
     log,
     transition,
     must,
@@ -46,6 +47,15 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       s = chat(now)
     if (s && midTurn(s.status)) throw new Error(`${r.key}'s builder chat is mid-turn: answer the chat's approval first`)
     return now
+  }
+  // The item on its way to its PR by the human's act: its PUSH wait shows, a repeat click gets the same call.
+  const going = (r: ItemRow, f: () => Promise<void>) => {
+    const k = `${r.project}/${r.key}`,
+      s = bindings.of(r, 'builder')?.session
+    const v = f().finally(() => (toPr.delete(k), s && sessions.touch(s)))
+    toPr.set(k, v)
+    if (s) sessions.touch(s) // its chat owes nothing while busy (Session.owes), and again after
+    return v
   }
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
@@ -100,9 +110,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
       // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
       toPr(r) {
-        const k = `${r.project}/${r.key}`,
-          s = bindings.of(r, 'builder')?.session
-        const v = (async () => {
+        return going(r, async () => {
           if (isDoc(r)) throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`)
           if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
           const w = r.workspace ? db.workspace(r.workspace) : null
@@ -119,10 +127,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           log(r, placeOf(r), placeOf(r), 'to PR by the human', BY)
           const verdict = verdictOf(r)
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
-        })().finally(() => (toPr.delete(k), s && sessions.touch(s)))
-        toPr.set(k, v)
-        if (s) sessions.touch(s) // its chat owes nothing while busy (Session.owes), and again after
-        return v
+        })
       },
       // The human's review again of a parked item's work as it stands: judged again on its HEAD, so a claim's
       // checks (openRound) hold for it; a new round, its builder chat not told.
@@ -136,23 +141,28 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const st = await sessions.workspaceStatus({ id: w.id })
         if (!isDoc(r) && !st.ahead)
           throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
-        const now = parked(r)
-        transition(
-          now,
-          firstJudge(lineFacts(now, c)),
-          HUMAN,
-          {
+        const now = parked(r),
+          to = leads(now, 'pass', 'build'), // judged as its builder's claim is
+          f = {
             sha: st.head?.sha ?? null,
             criteria: null,
+            check_out: null,
             turns: 0,
             cost_usd: 0,
             wait_until: null,
             stall: 0,
             chain: chainMark(now),
-          },
-          BY,
-        )
-        mods().again(now)
+          }
+        if (to !== 'pr') {
+          if (transition(now, to, HUMAN, f, BY)) mods().again(now)
+          return
+        }
+        // No step of its line judges it: its PR, unless its claim is the human's.
+        if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
+        patch(now, f)
+        await going(now, async () => {
+          if (await mods().unreviewed(now, c, false, true)) await mods().pr(now)
+        })
       },
       // The human's one more attempt on a parked item: the same chat gets what failed (a failed review's park) or the
       // human's note alone, no queue, attempts as they are.

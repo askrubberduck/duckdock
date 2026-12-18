@@ -1,9 +1,11 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft } from '../../hostd/factory-policy.ts'
 import {
   because,
-  canMove,
+  LINE,
+  nextOf,
+  reaches,
   actsOf,
   inWindow,
   refusalOf,
@@ -61,7 +63,7 @@ import type {
   ViewState,
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
-import { lineItem, type LineItem, shownItem, stand } from '../lane-fixture.ts'
+import { factsIn, lineItem, type LineItem, shownItem, stand } from '../lane-fixture.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
 import { seedFactory } from './factory-seed.ts'
@@ -88,8 +90,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
   const release = createRelease(cx, fItems, fEvents)
+  const rulesOf = (i: LineItem) => {
+    const c = lineOf(cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name, i) // a project is on one host
+    return { check: !!c?.check?.length, merge: !!c?.merge }
+  }
+  const factsOf = (i: LineItem) => ({ ...factsIn(i, rulesOf(i)), retryLeft: retryLeft(i) })
   const fMove = (i: LineItem, to: Place, why: FactoryWhy | null, by: string | null = null) => {
-    if (!canMove(placeOf(i), to)) throw new Error(`factory item ${i.key} cannot go from ${placeOf(i)} to ${to}`)
+    if (!reaches(LINE, placeOf(i), to, factsOf(i)))
+      throw new Error(`factory item ${i.key} cannot go from ${placeOf(i)} to ${to}`)
     const reason = why && whyText(why)
     fLog.push({
       project: i.project,
@@ -111,12 +119,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
   }
   const lineOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective.factory
+  const openPr = (i: LineItem) => {
+    if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
+    fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
+  }
   // hostd's view: the item with its waits.
   const shown = (i: LineItem) => {
-    const c = lineOf(cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name, i) // a project is on one host
+    const { check, merge: merges } = rulesOf(i)
     return shownItem(i, {
-      merges: !!c?.merge,
-      check: !!c?.check?.length,
+      merges,
+      check,
       signoff: release.of(i.project).signoff ?? null,
       decision:
         fDecisions
@@ -203,8 +215,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
         i.acceptedBy = 'human'
       } else {
-        fMove(i, 'build', because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
-        i.attempts++
+        const { to, spends } = nextOf(LINE, 'accept', 'reject', factsOf(i))
+        fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
+        if (spends) i.attempts++
       }
     },
     seen: (_, i, { note }) => (said(i, `seen by the human${noteText(note)}`), (i.report = false)),
@@ -274,15 +287,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
       if (!i.workspace) throw new Error(`${i.key}'s workspace is gone: queue it again`)
       if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
-      fMove(i, 'review', HUMAN, 'the human') // hostd's project check first, if set
-      i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
+      const { to } = nextOf(LINE, 'build', 'pass', factsOf(i)) // judged as its builder's claim is
+      if (to === 'pr') return openPr(i)
+      fMove(i, to, HUMAN, 'the human')
+      if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
     },
     requeue: (_, i) => fMove(i, 'queued', HUMAN, 'the human'),
     toPr: (_, i) => {
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
-      if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
-      fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
+      openPr(i)
     },
     drop: (_, i) => fMove(i, 'dropped', HUMAN, 'the human'),
     stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), 'the human'), (i.ask = null)),

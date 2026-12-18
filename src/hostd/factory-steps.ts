@@ -11,7 +11,6 @@ import {
   isJudging,
   type Standing,
 } from '../protocol.ts'
-import { retryLeft } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 
 // The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and a planning one with
@@ -73,28 +72,23 @@ export const judgeOf = (x: {
           ? 'hold'
           : 'retry'
 
-// A failed check or review (factory-stage-check.ts, factory-stage-review.ts settle): back to its builder while it has a
-// retry left (rework), else the human's.
-export const failOf = (r: Pick<ItemRow, 'attempts'>): 'rework' | 'hold' => (retryLeft(r) ? 'rework' : 'hold')
-
-// A claimed item's round (factory-stage-review.ts openRound): unreviewed (direct), a protected path or done already is
-// the human's, else its PR; a dirty code tree the human's; else its first review round.
+// What makes a claim the human's (factory-stage-review.ts openRound, unreviewed); null: it goes on. Unreviewed (direct), a
+// protected path or done already: no PR of no commits. A dirty code tree: HEAD names the content that is judged, which a
+// count of dirty paths never would. A document is its own content: its tree may be anything.
 export const claimOf = (x: {
   direct: boolean
   hit: FactoryWhy | null
   already: { ref: string } | null
   dirty: number
   doc: boolean
-}): { to: 'hold'; why: FactoryWhy } | { to: 'pr' } | { to: 'review' } =>
-  x.direct
+}): FactoryWhy | null =>
+  x.direct && x.hit
     ? x.hit
-      ? { to: 'hold', why: x.hit }
-      : x.already
-        ? { to: 'hold', why: because('already', { ref: x.already.ref }) }
-        : { to: 'pr' }
-    : x.dirty && !x.doc
-      ? { to: 'hold', why: because('dirty', { n: x.dirty }) }
-      : { to: 'review' }
+    : x.direct && x.already
+      ? because('already', { ref: x.already.ref })
+      : x.dirty && !x.doc
+        ? because('dirty', { n: x.dirty })
+        : null
 
 // A reviewing item's step on its seat (factory-stage-review.ts reviewStep): no review entry on, the human's; the seat's chat settled with no verdict on an out provider
 // (out) with another entry, replaced; none or failed (no outage wait), a new one; a turn under way, or no verdict yet

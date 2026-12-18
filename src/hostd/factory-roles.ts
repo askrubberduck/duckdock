@@ -32,7 +32,6 @@ import {
   gist,
   overOf,
   paid,
-  retryLeft,
   roleAcceptor,
   tableOf,
 } from './factory-policy.ts'
@@ -77,7 +76,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
-    transition,
+    advance,
+    leads,
     must,
     hold,
     raw,
@@ -97,7 +97,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   const deliver = (r: ItemRow) => {
     const acceptor = acceptorOf(r),
       name = roleAcceptor(acceptor)?.name
-    if (!transition(r, 'accept', null, { acceptor })) return
+    if (!advance(r, 'pass', null, { acceptor })) return
     if (name) fresh(r, name)
     if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
@@ -416,9 +416,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           : because('accepted', { by })
       raw.transaction(
         () => (
-          transition(
+          advance(
             r,
-            'accepted',
+            'accept',
             reason,
             {
               accepted_by: by,
@@ -452,15 +452,15 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       ? because('rejectedNote', { by: human ? 'the human' : by, note: human ? note : gist(note) })
       : because('rejected', { by: human ? 'the human' : by })
     const s = chat(r),
-      back = !!c && retryLeft(r) && !!s
+      back = !!c && leads(r, 'reject') !== 'hold' && !!s
     // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
     // leave it delivered with no document.
     raw.transaction(() => {
       patch(r, { doc: null })
       if (!c) hold(r, because('noSettings', {}))
-      else if (!retryLeft(r)) transition(r, 'hold', what, {}, w)
+      else if (leads(r, 'reject') === 'hold') advance(r, 'reject', what, {}, w)
       else if (!s) gone(r)
-      else transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 }, w)
+      else advance(r, 'reject', what, { stall: 0 }, w)
     })()
     if (back)
       await send(

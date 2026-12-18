@@ -91,7 +91,7 @@ describe('the watchdog', () => {
     await commit(ws.dir, 'sqlite')
     a.emits[0]!({ type: 'turn_complete' })
     await reach('ENG-1', 'pr')
-    expect((await list()).log.map((l) => l.to)).toContain('review')
+    expect((await list()).log.map((l) => l.to)).toContain('pr')
   }, 20_000)
 
   test('two pending questions: ask shows the oldest; answering the newer keeps it and the item working', async () => {

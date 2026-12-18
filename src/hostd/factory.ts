@@ -194,6 +194,7 @@ export type Ctx = Deps & {
   // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
+  unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse?: boolean): Promise<boolean>
   reviewerOf(r: ItemRow): Session | null
   byReviewer(id: SessionId): ItemRow | null
   // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.

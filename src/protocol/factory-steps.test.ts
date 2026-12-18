@@ -16,11 +16,13 @@ import {
   LINE,
   type LineFacts,
   lineOf,
+  nextOf,
   notStarted,
   type Place,
   PLACES,
   placesWhere,
   placeOf,
+  reaches,
   standingAt,
   stepsOf,
   takesWip,
@@ -74,7 +76,8 @@ test.each<[string, Partial<LineFacts>, string]>([
   ['code, all rules set', {}, 'build check review pr merge window'],
   ['a deep one', { plan: true }, 'plan build check review pr merge window'],
   ['no check, no merge rule', { check: false, merge: false }, 'build review pr window'],
-  ['no reviewer: no check either', { reviewers: 0 }, 'build pr merge window'],
+  ['no reviewer', { reviewers: 0 }, 'build check pr merge window'],
+  ['no reviewer, no check', { reviewers: 0, check: false }, 'build pr merge window'],
   ['a document', { doc: true }, 'build review accept'],
 ])('the line of %s', (_, o, want) =>
   expect(
@@ -83,6 +86,57 @@ test.each<[string, Partial<LineFacts>, string]>([
       .join(' '),
   ).toBe(want),
 )
+
+// Where each outcome of the built-in line leads. A merge, a close and a moved head leave the line or judge it again; a way
+// back is one of the attempts, or the human's with none left.
+test.each<[string, Partial<LineFacts> & { retryLeft?: boolean }, string]>([
+  ['plan', {}, 'pass:build split:dropped'],
+  ['build', {}, 'pass:check already:check'],
+  ['build', { check: false }, 'pass:review already:review'],
+  ['build', { check: false, reviewers: 0 }, 'pass:pr already:pr'],
+  ['build', { doc: true }, 'pass:review already:review'],
+  ['check', {}, 'pass:review fail:build!'],
+  ['check', { reviewers: 0, retryLeft: false }, 'pass:pr fail:hold'],
+  ['review', {}, 'pass:pr fail:build! diverge:build already:already unchecked:check'],
+  ['review', { doc: true, retryLeft: false }, 'pass:accept fail:hold diverge:build already:already unchecked:review'],
+  ['pr', {}, 'pass:merge merged:window moved:check closed:closed'],
+  ['pr', { merge: false, check: false }, 'pass:window merged:window moved:review closed:closed'],
+  ['merge', {}, 'merged:window moved:check conflict:build! behind:build fail:build! off:pr closed:closed'],
+  [
+    'merge',
+    { retryLeft: false },
+    'merged:window moved:check conflict:hold behind:build fail:hold off:pr closed:closed',
+  ],
+  ['window', {}, 'kept:kept escaped:escaped'],
+  ['accept', { doc: true }, 'accept:accepted reject:build!'],
+])('from %s with %j', (step, o, want) => {
+  const s = LINE.find((x) => x.id === step)!,
+    f = { ...code, retryLeft: true, ...o }
+  expect(
+    s.outcomes
+      .map((x) => {
+        const n = nextOf(LINE, s.id, x, f)
+        return `${x}:${n.to}${n.spends ? '!' : ''}`
+      })
+      .join(' '),
+  ).toBe(want)
+})
+
+// The machine's refusals: a place that neither a fixed move nor an outcome of the step reaches.
+test('no step is skipped: an item reaches a place only by its line', () => {
+  const f = { ...code, retryLeft: true },
+    to = (from: Place, o: Partial<typeof f> = {}) =>
+      PLACES.filter((p) => reaches(LINE, from, p, { ...f, ...o })).join(' ')
+  expect(to('build')).toBe('check review window hold dropped')
+  expect(to('build', { check: false, reviewers: 0 })).toBe('review pr window hold dropped')
+  expect(to('check')).toBe('build review window hold dropped')
+  expect(to('review', { retryLeft: false })).toBe('build check pr window hold dropped already')
+  // A document comes to its acceptor only from its review.
+  expect(to('build', { doc: true })).toBe('review window hold dropped')
+  expect(to('review', { doc: true })).toBe('build review window accept hold dropped already')
+  expect(to('pr', { merge: false })).toBe('check window closed dropped')
+  expect(to('window')).toBe('kept escaped')
+})
 
 // d done, N now, x failed, . ahead, over build check review pr merge window.
 interface Went {
@@ -105,6 +159,5 @@ test.each<[string, Exclude<Place, 'hold'>, Partial<Went>, string]>([
   const steps = stepsOf(standingAt(p), { ...code, ...none, ...o })
   expect(steps.map((s) => marks[s.mark]).join('')).toBe(want)
   for (const s of steps)
-    if (s.outcome && !isEnd(p))
-      expect(LINE.find((x) => x.id === s.id)!.outcomes as readonly string[]).toContain(s.outcome)
+    if (s.outcome && !isEnd(p)) expect(LINE.find((x) => x.id === s.id)!.outcomes).toContain(s.outcome)
 })
