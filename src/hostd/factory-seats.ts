@@ -8,7 +8,7 @@ import {
   placeOf,
   readsDiff,
 } from '../protocol.ts'
-import { fallbackOf, isDoc, RISK, risksOf, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
+import { fallbackOf, isDoc, RISK, risksOf, rulesIn, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
 import { chainOf, type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
@@ -46,7 +46,8 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       ? `${settings.remote(r.project)}/${base}`
       : base
   const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
-    if (isDoc(r) || !cx.stepsIn(r).some((s) => readsDiff(s.only))) return {}
+    const asks = cx.stepsIn(r).some((s) => readsDiff(s.only)) || rulesIn(r).some((x) => readsDiff(x.when))
+    if (isDoc(r) || !asks) return {}
     const dir = db.workspace(r.workspace!)?.dir,
       from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
     const out =

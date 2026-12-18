@@ -319,7 +319,7 @@ describe("the product's decisions", () => {
           wip: 3,
           product: { role: 'pm' },
           watch: { model: GATE },
-          auto: [{ from: 'agent' }],
+          rules: [{ when: { source: 'agent' }, go: true }],
         },
       },
     })

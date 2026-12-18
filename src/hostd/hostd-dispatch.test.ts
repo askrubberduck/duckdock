@@ -183,7 +183,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   expect(await c.call('factory.submit', { token, key: 'eng-1' })).toEqual({
     key: 'ENG-1',
     at: 'proposed',
-    reason: 'no auto rule matches',
+    reason: 'no rule lets it go',
   })
   expect(await item('ENG-1')).toMatchObject({
     state: 'proposed',
@@ -191,7 +191,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
     spawnedFrom: 'chat hi',
     kind: 'code',
     blockedBy: ['ENG-5'],
-    reason: 'no auto rule matches',
+    reason: 'no rule lets it go',
   })
   expect((await item('ENG-1')).prompt).toContain('the login form drops the password')
   await aTick() // a tick past it: still at the gate
@@ -259,15 +259,15 @@ test('factory_enqueue: blockers that make a cycle, a failed fact: proposed, not 
   )
 }, 30_000)
 
-test('factory_enqueue: only a from = chat rule lets it go, within the week cap, not while paused', async () => {
-  const agent = await rig({ auto: [{ from: 'agent' }] })
+test('factory_enqueue: only a rule with go for chats lets it go, within the week cap, not while paused', async () => {
+  const agent = await rig({ rules: [{ when: { source: 'agent' }, go: true }] })
   expect(await agent.c.call('factory.submit', { token: agent.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
     at: 'proposed',
-    reason: 'no auto rule matches',
+    reason: 'no rule lets it go',
   }) // a builder's rule is no chat's
   await cleanup()
-  const ok = await rig({ auto: [{ from: 'chat' }] })
+  const ok = await rig({ rules: [{ when: { source: 'chat' }, go: true }] })
   expect(await ok.c.call('factory.submit', { token: ok.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
     at: 'queued',
@@ -275,7 +275,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
   })
   expect((await ok.item('ENG-1')).reason).toBe('go by rule 1') // it waits for ENG-5's place on the line
   await cleanup()
-  const capped = await rig({ auto: [{ from: 'chat', maxUsd: 5 }], weekUsd: 1 })
+  const capped = await rig({ rules: [{ when: { source: 'chat' }, set: { maxUsd: 5 }, go: true }], weekUsd: 1 })
   expect(await capped.c.call('factory.submit', { token: capped.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
     at: 'proposed',
@@ -283,7 +283,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
   })
   expect((await capped.item('ENG-1')).reason).toBe('week cap ($0 of $1)')
   await cleanup()
-  const paused = await rig({ auto: [{ from: 'chat' }] })
+  const paused = await rig({ rules: [{ when: { source: 'chat' }, go: true }] })
   openDb(paused.home).setSettings(`factory:${paused.p.id}`, { paused: true })
   expect(await paused.c.call('factory.submit', { token: paused.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',

@@ -41,6 +41,7 @@ import {
   statusText,
   unready,
   isDoc,
+  raiseOf,
   landedOutside,
   DEAD_BLOCKER,
   FP,
@@ -293,7 +294,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       same = !!was && was === (await patchOf(w.dir, base, head, env))
     let st = await sessions.workspaceStatus({ id: r.workspace! })
     // Nothing on its line judges the new lines, by the new head's own paths.
-    if (!same && !isJudging(leads({ ...r, ...(await mods().diffAt(r, st, head)) }, 'moved'))) return false
+    const then = { ...r, ...(await mods().diffAt(r, st, head)) }
+    if (!same && !isJudging(leads({ ...then, ...raiseOf(then, c) }, 'moved'))) return false
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -324,7 +326,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     const diff = await mods().diffAt(r, st, head)
     if (!diff) return no('its changed paths cannot be listed')
-    const seats = mods().seatsNow(r, c),
+    const next = { ...r, ...diff },
+      seats = mods().seatsNow({ ...next, ...raiseOf(next, c) }, c),
       risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
     if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
@@ -336,6 +339,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return true
     }
     patch(now, diff)
+    mods().raise(now)
     advance(now, 'moved', because('headMoved', { sha: head }), {
       ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
       ...risk,

@@ -313,6 +313,8 @@ export type Ctx = Deps & {
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
   fixClass(r: ItemRow, answer?: string): void
+  startRules(r: ItemRow): void // the project's, as its run starts
+  raise(r: ItemRow): void // by its rules, on its work as it is now
   raiseClass(r: ItemRow): void
   cycleOf(project: ProjectId, key: string, ks: string[]): void
   sameAs(
@@ -479,16 +481,15 @@ export function createFactory({
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on. No steps of a line
-  // with an error: an item that runs has its own.
+  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on. No steps and no
+  // rules of a line with an error: none decides by half of what the human wrote, and an item that runs has its own.
   const config = perPass((project): FactoryConfig | null =>
     effectiveOr(
       project,
       (s) => {
-        const { steps, ...f } = { ...DEFAULTS, ...s.factory }
-        return s.factory
-          ? factoryOf(lineConfig({ ...f, ...(steps && !ownLine(project).error && { steps }) }, s.tasks))
-          : null
+        const { steps, rules, ...f } = { ...DEFAULTS, ...s.factory },
+          line = !ownLine(project).error && { ...(steps && { steps }), ...(rules && { rules }) }
+        return s.factory ? factoryOf(lineConfig({ ...f, ...line }, s.tasks)) : null
       },
       null,
     ),

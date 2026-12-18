@@ -14,7 +14,6 @@ test("lenient: the deepest wrong key goes, an array's field whole, a table missi
     settings: { factory: { wip: 1, merge: { admin: true } } },
     dropped: ['project.factory.merge.serial must be true or false'],
   })
-  expect(lenient({ factory: { wip: 1, auto: [{ from: 'q' }] } }).settings).toEqual({ factory: { wip: 1 } })
   expect(lenient({ scripts: { run: { dev: { cwd: 'x' }, api: { command: 'y' } } } })).toEqual({
     settings: { scripts: { run: { api: { command: 'y' } } } },
     dropped: ['project.scripts.run.dev.command must be a string'],
@@ -47,6 +46,11 @@ test("lenient: what makes the factory's line is never repaired: it stays as writ
     'unknown setting project.factory.steps.review.when.label',
     'project.factory.steps.docs.run must be a list of [scripts.run] names',
   ])
+  // a rule with a key less would let more go
+  const rule = (when: object, set?: object) => read({ rules: [{ when: { source: 'agent', ...when }, set, go: true }] })
+  expect(rule({ paths: 'docs/**' })[0]).toStartWith('project.factory.rules[0].when.paths must be left out')
+  expect(rule({ label: 'docs' })).toEqual(['unknown setting project.factory.rules[0].when.label'])
+  expect(rule({}, { maxUsd: 'x' })).toEqual(['project.factory.rules[0].set.maxUsd must be a number over 0'])
 })
 
 test('strict: the first issue, as <at> must be <what>', () => {
@@ -68,6 +72,18 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(step({ question: 'Ship \u202egnihton?' })).toThrow('docs.question must be one line of 1 to 500 characters')
   expect(step({ when: { path: 'src/**' } })).toThrow('unknown setting host.factory.steps.docs.when.path')
   expect(step({ when: { not: { lines: { over: 'x' } } } })).toThrow('docs.when.not.lines.over must be a number')
+  // a rule decides no go by what the gate cannot know, and sets no item free of its review
+  const rule = (x: object) => strict({ factory: { rules: [x] } })
+  const go = (x: object) => rule({ when: { source: 'tracker', ...x }, go: true })
+  for (const [k, v] of Object.entries({ class: 'light', paths: 'a', lines: { under: 9 }, steps: {}, facts: {} })) {
+    const late = `host.factory.rules[0].when.${k} must be left out in a rule with go: the gate does not know it yet`
+    expect(go({ [k]: v })).toThrow(late)
+    expect(go({ not: { [k]: v } })).toThrow(late.replace('when.', 'when.not.'))
+  }
+  expect(go({ source: ['agent', 'human'] })).toThrow('when.source must be "agent", "chat", "tracker" in a rule with go')
+  expect(go({ kind: 'plan', not: { labels: 'risky' } })).not.toThrow()
+  expect(rule({ when: { kind: 'plan' } })).toThrow('host.factory.rules[0] must be a rule with set or go')
+  expect(rule({ set: { reviewers: 0 } })).toThrow('rules[0].set.reviewers must be a whole number, 1 or more')
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
   // boundaries: [factory] proposals is a count; retentionDays whole days from 30, or off
   expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')

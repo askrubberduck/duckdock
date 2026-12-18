@@ -397,14 +397,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, phase, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
+            project, key, phase, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, reviewers, kind, done,
             class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
-            ticket_tracker, labels, priority, line, created_at, updated_at, race, pick_agent, pick_model
+            ticket_tracker, labels, priority, line, rules, created_at, updated_at, race, pick_agent, pick_model
           )
           SELECT
-            project, ?1, 'queued', prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
+            project, ?1, 'queued', prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, reviewers, kind, done,
             class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
-            ticket_tracker, labels, priority, line, created_at, ?2, key, ?3, ?4
+            ticket_tracker, labels, priority, line, rules, created_at, ?2, key, ?3, ?4
           FROM factory_items
           WHERE project = ?5 AND key = ?6
         `)

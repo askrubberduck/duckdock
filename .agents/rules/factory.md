@@ -111,3 +111,7 @@ paths:
 - An item has no stored line while it is queued. The line is written at its first step.
 - An agent step of a project has 60 minutes unless `minutes` is set (`STEP_MIN`), as a role has. One with `write` stands
   after the build and before the review. Past the PR, the item's limits stop nothing.
+- `[[factory.rules]]` sets class, reviewers, limits and place as an item goes on the line. The last match wins, and the
+  human's class and place win over all. They apply again as a run starts, and the run keeps them (`ItemRow.rules`), also
+  under a settings error. A new commit can only raise the class and the reviewers. `go = true` needs a `source`, and reads
+  nothing that the gate does not know.

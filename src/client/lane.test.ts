@@ -249,7 +249,7 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   expect(s(item('C', 'check')).text).toBe('check running · 5m')
   expect(s(item('I', 'review')).text).toBe('reviewers reading · 5m')
   expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
-  expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('at the gate · no auto rule matches')
+  expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('at the gate · no rule lets it go')
   expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
   expect(s(item('RD', 'accept', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
   expect(s(item('M', 'window', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')

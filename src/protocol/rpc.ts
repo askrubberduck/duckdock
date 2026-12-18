@@ -31,7 +31,7 @@ export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user: what these let an agent put on the line
-// (factory.propose, factory.submit) waits for the user's go (or the owner's auto rule), and what it puts in a subchat
+// (factory.propose, factory.submit) waits for the user's go (or a rule's), and what it puts in a subchat
 // (session.start, session.tell) stays in the human's bounds (SpawnBounds).
 // A connection that calls only these methods gets no broadcasts (hostd/server.ts).
 export const AGENT_METHODS = [

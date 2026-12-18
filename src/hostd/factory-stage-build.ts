@@ -114,6 +114,13 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
         const built = store.movedSince(r, (p) => p === 'build', 0),
           p = !walks(r, 'plan') || r.plan || built ? null : await mods().planPick(r, c) // planned once a run, before it builds
+        // Its rules and its line as they are now, its run's from here on. Moved, or the settings broken meanwhile: not now.
+        const now = must(r.project, r.key)
+        if (now.ver !== r.ver || (!now.line && !cx.lineOf(r.project).line)) return
+        if (!again && !now.line) {
+          mods().startRules(Object.assign(r, now))
+          if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
+        }
         if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
@@ -129,7 +136,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         if (!again) mods().ticket(r, 'started')
         if (!again && !r.race && placeOf(r) === 'build') mods().race(r, c, b, outs) // one with a step before its build never races
       }
-      const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
+      const over = overOf(must(r.project, r.key), c) // before its prompt goes
       if (over) return hold(r, over)
       const was = chat(r)
       if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r, 'builder') // failed or gone: a new chat, in the same worktree
@@ -251,6 +258,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (act === 'claim') {
       if (!diff) return void hold(r, because('unlisted', {}))
       patch(r, diff)
+      mods().raise(r)
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
       // done already (factory_already, no commits): the base is the candidate; commits made it a usual one

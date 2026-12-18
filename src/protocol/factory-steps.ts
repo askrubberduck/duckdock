@@ -8,7 +8,7 @@ import { readsDiff, whenOf, type When, type WhenFacts } from './factory-when.ts'
 import type { EffectiveSettings } from './settings.ts'
 
 // An item is in one phase. proposed (a line agent's factory.propose, a chat's, the tracker's) waits at the gate: the
-// human's go (or an auto rule) queues it, defer parks it in deferred (go later), kill ends it dropped. queued waits for
+// human's go (or a rule's) queues it, defer parks it in deferred (go later), kill ends it dropped. queued waits for
 // a place. running stands at one step of the line. ended has its end. A park keeps the item at its step and opens its
 // wait hold: it goes on only by the human's acts on that wait (ACTS, factory-acts.ts).
 export const PHASES = ['proposed', 'deferred', 'queued', 'running', 'ended'] as const
@@ -331,7 +331,7 @@ export const stepModels = (
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
 // place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
 // or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest; an agent
-// commits before the review alone.
+// commits before the review alone. The steps that [[factory.rules]] read are steps of the line.
 export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles' | 'tasks' | 'lineError'>): OwnLine {
   if (s.lineError) return { error: s.lineError }
   const f = s.factory,
@@ -417,17 +417,9 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
         ...(s?.ask && { ask: s.ask }),
         ...(s?.question && { question: s.question }),
       }
-      if (s?.when) {
-        if (i < order.indexOf('build') && readsDiff(s.when))
-          bad(name, 'when', 'without paths and lines before the build')
-        for (const w of [s.when, s.when.not])
-          for (const [k, v] of Object.entries(w?.steps ?? {})) {
-            if (!own.includes(k) || order.indexOf(k) >= i)
-              bad(name, `when.steps.${k}`, "left out: no earlier step of the project's has this name")
-            const words = wordsOf(steps[k]!)
-            if ([v].flat().some((x) => !words.includes(x))) bad(name, `when.steps.${k}`, `one of ${words.join(', ')}`)
-          }
-      }
+      if (s?.when && i < order.indexOf('build') && readsDiff(s.when))
+        bad(name, 'when', 'without paths and lines before the build')
+      for (const [k, what] of stepWords(s?.when, i, 'earlier ')) bad(name, `when.steps.${k}`, what)
       if (b) {
         // A merge leads to the first step after it, a moved head to the first one that judges.
         const on =
@@ -438,8 +430,22 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
       }
       return ownRow(name, i)
     })
+    for (const [i, x] of (f?.rules ?? []).entries())
+      for (const [k, what] of stepWords(x.when, order.length, ''))
+        throw new Error(`factory.rules[${i}].when.steps.${k} must be ${what}`)
     return { line }
 
+    // What is wrong with the steps that a when reads, of those before the place n: a name, or a word of one.
+    function stepWords(when: When | undefined, n: number, earlier: string) {
+      return [when, when?.not].flatMap((w) =>
+        Object.entries(w?.steps ?? {}).flatMap(([k, v]): [string, string][] => {
+          if (!own.includes(k) || order.indexOf(k) >= n)
+            return [[k, `left out: no ${earlier}step of the project's has this name`]]
+          const words = wordsOf(steps[k]!)
+          return [v].flat().some((x) => !words.includes(x)) ? [[k, `one of ${words.join(', ')}`]] : []
+        }),
+      )
+    }
     function wordsOf(s: NonNullable<FactorySettings['steps']>[string]) {
       return [...new Set([...(s.run ? ['pass', 'fail'] : []), ...(s.outcomes ?? (s.run ? [] : ['pass', 'fail']))])]
     }

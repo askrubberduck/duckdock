@@ -58,7 +58,7 @@ export interface FactoryItem extends Standing {
   // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>").
-  // maxUsd, maxTurns: its own limits under its class's (an auto rule's), null: its class's.
+  // maxUsd, maxTurns: its own limits under its class's (a rule's), null: its class's.
   // class: its class (FACTORY_CLASSES), set once: by decide at the gate, else the default (kind: a kind's, before 0.11.0),
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.

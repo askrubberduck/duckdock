@@ -1,6 +1,8 @@
-// The factory's gate (factory-gate.ts): a builder's proposal, the human's go, clarify, defer and kill, the auto rules
+// The factory's gate (factory-gate.ts): a builder's proposal, the human's go, clarify, defer and kill, the rules
 // and the week cap, and the intake of tickets. Scripted agents, a fake gh, the tracker as a relaying client.
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import {
   placeOf,
@@ -34,8 +36,10 @@ import {
 afterEach(cleanup)
 fakeGh()
 
+const goRule = (source: string, set?: object) => ({ when: { source }, ...(set && { set }), go: true })
+
 // The factory gate (factory.ts propose, gate, autopass): a line builder's proposal waits for the human's go, or the
-// owner's rule's, within the week's cap; a go gets its ticket in the mapped tracker. Scripted agents, a fake gh.
+// last matching rule's, within the week's cap; a go gets its ticket in the mapped tracker. Scripted agents, a fake gh.
 describe('a proposal through the gate', () => {
   // Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
   let fail: Response | null = null,
@@ -95,7 +99,7 @@ describe('a proposal through the gate', () => {
       spawnedFrom: 'ENG-1',
       source: 'agent',
       acceptor: 'human',
-      reason: 'no auto rule matches',
+      reason: 'no rule lets it go',
       prompt: 'a\n\ndo a',
     })
     expect((await list()).log.find((l) => l.key === 'FP-1')).toMatchObject({
@@ -186,9 +190,9 @@ describe('a proposal through the gate', () => {
     expect([m!.closed.dropped, m!.limited.n]).toEqual([0, 2])
   }, 30_000)
 
-  test("an auto rule lets a proposal go (go by rule), its limits under the project's; without rules none does", async () => {
+  test("a rule lets a proposal go (go by rule), its limits under the project's; without rules none does", async () => {
     const { c, p, propose, list, reach, a, item } = await builder(
-      { wip: 2, retries: 9, auto: [{ from: 'agent', maxUsd: 3, maxTurns: 1 }] },
+      { wip: 2, retries: 9, rules: [goRule('agent', { maxUsd: 3, maxTurns: 1 })] },
       'held',
     )
     // its queued reason lasts till a tick starts it (wip 2): the journal below keeps it
@@ -208,16 +212,31 @@ describe('a proposal through the gate', () => {
     const emit = await until(() => a.emits[1] ?? null, 10_000, "its chat's turn")
     emit({ type: 'turn_complete', costUsd: 0.1 })
     expect((await reach('FP-1', 'hold')).reason).toBe('1 turns')
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: { auto: [] } } })
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: { rules: [] } } })
     expect(await item((await propose('b')).key)).toMatchObject({
       state: 'proposed',
-      reason: 'no auto rule matches',
+      reason: 'no rule lets it go',
       maxUsd: null,
     })
   }, 30_000)
 
+  test('a rule of a trusted file with a key that it cannot have lets nothing go', async () => {
+    const { c, p, propose, item, src } = await builder()
+    await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
+    mkdirSync(join(src, '.duckdock'))
+    const when = (s: string) =>
+      writeFileSync(
+        join(src, '.duckdock', 'settings.toml'),
+        `[[factory.rules]]\nwhen = { source = "agent"${s} }\ngo = true\n`,
+      )
+    when(', paths = "docs/**"')
+    expect(await item((await propose('a')).key)).toMatchObject({ state: 'proposed', reason: 'no rule lets it go' })
+    when('')
+    expect(await item((await propose('b')).key)).toMatchObject({ state: 'queued', reason: 'go by rule 1' })
+  }, 30_000)
+
   test("the week cap: the rule's spent of 7 days plus the candidate's maxUsd; a human's go passes it", async () => {
-    const { c, p, propose, item, home } = await builder({ weekUsd: 5, auto: [{ from: 'agent', maxUsd: 3 }] })
+    const { c, p, propose, item, home } = await builder({ weekUsd: 5, rules: [goRule('agent', { maxUsd: 3 })] })
     expect(await item((await propose('a')).key)).toMatchObject({ state: 'queued' })
     const db = openDb(home)
     db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key = 'FP-1'")
@@ -234,8 +253,17 @@ describe('a proposal through the gate', () => {
     expect(await item((await propose('c')).key)).toMatchObject({ state: 'queued', reason: 'go by rule 1' })
   }, 30_000)
 
+  test('an item that a rule let go starts with no more dollars than the week cap counted', async () => {
+    const { c, p, propose, item, reach } = await builder({ wip: 1, rules: [goRule('agent', { maxUsd: 3 })] })
+    await propose('a')
+    expect(await item('FP-1')).toMatchObject({ state: 'queued', limits: { maxUsd: 3 } })
+    const rules = [goRule('agent', { maxUsd: 9, maxTurns: 7 })]
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: { wip: 2, rules } } })
+    expect(await reach('FP-1', 'build')).toMatchObject({ limits: { maxUsd: 3, maxTurns: 7 } })
+  }, 30_000)
+
   test('weekUsd = false: no cap', async () => {
-    const { c, p, propose, item } = await builder({ weekUsd: 0, auto: [{ from: 'agent', maxUsd: 3 }] })
+    const { c, p, propose, item } = await builder({ weekUsd: 0, rules: [goRule('agent', { maxUsd: 3 })] })
     expect(await item((await propose('a')).key)).toMatchObject({ state: 'proposed', reason: 'week cap ($0 of $0)' })
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { weekUsd: false } } })
     expect(await item((await propose('b')).key)).toMatchObject({ state: 'queued', reason: 'go by rule 1' })
@@ -243,8 +271,9 @@ describe('a proposal through the gate', () => {
 
   test.each([
     [{ weekUsd: true }, 'local.factory.weekUsd must be a number'],
-    [{ auto: [{ from: 'human' }] }, 'local.factory.auto[0].from must be "agent"'],
-    [{ auto: [{ maxUsd: 1 }] }, 'local.factory.auto[0].from must be "agent"'],
+    [{ auto: [{ from: 'agent' }] }, 'local.factory.auto must be left out: use [[factory.rules]] with when'],
+    [{ rules: [goRule('human')] }, 'local.factory.rules[0].when.source must be "agent", "chat", "tracker"'],
+    [{ rules: [{ go: true }] }, 'local.factory.rules[0].when.source must be "agent", "chat", "tracker"'],
   ])('settings.setLocal refuses [factory] %j: %s', async (factory, error) => {
     const { c, p } = await builder()
     await expect(c.call('settings.setLocal', { project: p.id, patch: { factory } })).rejects.toThrow(error)
@@ -292,7 +321,7 @@ describe('a proposal through the gate', () => {
   }, 30_000)
 
   test('the rename is one transaction: a failed log rename leaves the item and its go by rule under FP-1, the week cap counting it', async () => {
-    const { c, p, propose, item, home } = await builder({ weekUsd: 5, auto: [{ from: 'agent', maxUsd: 3 }] })
+    const { c, p, propose, item, home } = await builder({ weekUsd: 5, rules: [goRule('agent', { maxUsd: 3 })] })
     await mapped(c, p)
     const db = openDb(home)
     db.raw.run(
@@ -366,17 +395,17 @@ describe('a proposal through the gate', () => {
     for (const [f, err] of [
       [{ maxTurns: 0 }, 'maxTurns must be a whole number, 1 or more'],
       [{ maxUsd: 0 }, 'maxUsd must be a number over 0'],
-      [{ auto: [{ from: 'agent', maxTurns: 0 }] }, 'auto[0].maxTurns must be a whole number, 1 or more'],
-      [{ auto: [{ from: 'agent', maxUsd: 0 }] }, 'auto[0].maxUsd must be a number over 0'],
+      [{ rules: [goRule('agent', { maxTurns: 0 })] }, 'rules[0].set.maxTurns must be a whole number, 1 or more'],
+      [{ rules: [goRule('agent', { maxUsd: 0 })] }, 'rules[0].set.maxUsd must be a number over 0'],
     ] as const) {
       await expect(line('hang', f)).rejects.toThrow(`local.factory.${err}`)
     }
     const { c, p, reach, a, home } = await line('hang')
     await c.call('factory.halt', { project: p.id, on: true })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    openDb(home).raw.run('UPDATE factory_items SET max_turns = 0') // a row from before the check
+    openDb(home).raw.run('UPDATE factory_items SET turns = 30')
     await c.call('factory.halt', { project: p.id, on: false })
-    expect((await reach('ENG-1', 'hold')).reason).toBe('0 turns')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('30 turns')
     await aTick()
     expect(a.sends).toEqual([])
   }, 30_000)
@@ -415,7 +444,7 @@ describe('the intake', () => {
     tk.put('ENG-7', 'Waits.', { ...READY, blockedBy: [{ key: 'ENG-70', state: 'In Progress', category: 'started' }] })
     tk.put('ENG-8', 'Another status.')
     tk.listed.push(ticketAt('OPS-1', READY)) // listed, but no ticket of the repo's mapping
-    expect(await why('ENG-1', 'no auto rule matches')).toMatchObject({ state: 'proposed', source: 'tracker:ready' })
+    expect(await why('ENG-1', 'no rule lets it go')).toMatchObject({ state: 'proposed', source: 'tracker:ready' })
     expect(
       (
         await why(
@@ -443,7 +472,7 @@ describe('the intake', () => {
       10_000,
       "ENG-6's wait",
     )
-    expect(await why('ENG-7', 'no auto rule matches')).toMatchObject({
+    expect(await why('ENG-7', 'no rule lets it go')).toMatchObject({
       state: 'proposed',
       waits: [{ kind: 'go' }, { kind: 'blockers' }],
       blockedBy: ['ENG-70'],
@@ -464,7 +493,7 @@ describe('the intake', () => {
   }, 30_000)
 
   test("re-entry: a not-ready ticket edited goes back to the gate; the human's enqueue of one waits with why, and once its ticket is fixed goes to the line", async () => {
-    const { c, p, tk, why, list } = await rig({ intake: { status: 'Ready' }, auto: [{ from: 'agent' }] })
+    const { c, p, tk, why, list } = await rig({ intake: { status: 'Ready' }, rules: [goRule('agent')] })
     await c.call('factory.halt', { project: p.id, on: true }) // queued stays queued: the test reads it there
     tk.put('ENG-1', 'No criteria.', { ...READY, criteria: null })
     tk.put('ENG-2', 'No kind.', { ...READY, kind: null })
@@ -474,7 +503,7 @@ describe('the intake', () => {
     )
     await why('ENG-2', 'not ready: kind: ENG-2 has no "Kind: <name>" line in its description: add one')
     tk.put('ENG-1', 'Now with criteria.', READY) // updatedAt moves
-    expect(await why('ENG-1', 'no auto rule matches')).toMatchObject({
+    expect(await why('ENG-1', 'no rule lets it go')).toMatchObject({
       state: 'proposed',
       prompt: expect.stringContaining('Now with criteria.'),
     }) // a rule for agents, none for the tracker
@@ -525,7 +554,7 @@ describe('the intake', () => {
   test("the gate's clarify writes not ready to the ticket; only an edit of it returns it to the gate", async () => {
     const { c, p, tk, why, status } = await rig({ intake: { status: 'Ready' } })
     tk.put('ENG-1', 'Unclear.', READY)
-    await why('ENG-1', 'no auto rule matches')
+    await why('ENG-1', 'no rule lets it go')
     await act(c, p.id, 'ENG-1', { do: 'clarify', note: 'which screen?' })
     await until(
       () => status('ENG-1').includes('not ready: clarify: which screen?') || null,
@@ -536,11 +565,11 @@ describe('the intake', () => {
     await polls(4)
     await why('ENG-1', 'clarify: which screen?')
     tk.put('ENG-1', 'The settings screen.', READY)
-    await why('ENG-1', 'no auto rule matches')
+    await why('ENG-1', 'no rule lets it go')
   }, 30_000)
 
   test("an owner's rule for the tracker lets an intake ticket go by itself", async () => {
-    const { c, p, tk, why } = await rig({ intake: { status: 'Ready' }, auto: [{ from: 'tracker' }] })
+    const { c, p, tk, why } = await rig({ intake: { status: 'Ready' }, rules: [goRule('tracker')] })
     await c.call('factory.halt', { project: p.id, on: true })
     tk.put('ENG-1', 'Clear.', READY)
     expect(await why('ENG-1', 'go by rule 1')).toMatchObject({ state: 'queued', source: 'tracker:Ready' })
@@ -553,7 +582,7 @@ describe('the intake', () => {
     await polls(5)
     expect((await list()).items).toEqual([])
     tk.listFail = null
-    await why('ENG-1', 'no auto rule matches')
+    await why('ENG-1', 'no rule lets it go')
   }, 30_000)
 
   test("the human's go on an epic at the gate: its open tickets go on, each on its own, and the epic leaves the gate", async () => {

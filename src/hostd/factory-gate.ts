@@ -10,6 +10,7 @@ import {
   FACTORY_PROTECTED,
   FACTORY_CLASSES,
   FACTORY_CLASS,
+  classLimits,
   FACTORY_PROTECTED_CLASS,
   type FactoryClassBy,
   type FactoryReady,
@@ -43,6 +44,9 @@ import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type
 import { still, type Effects } from './factory-acts.ts'
 import {
   autopassOf,
+  raiseOf,
+  limitsOf,
+  rulesOn,
   byOf,
   classIn,
   cycleIn,
@@ -94,7 +98,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // The one write of an item's class: the human's is never changed by the line.
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
     if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
-    patch(r, { class: cls, class_by: by })
+    patch(r, { class: cls, class_by: by, ...(by === 'human' && { reviewers: null }) }) // the human's: its own count again
     if (by !== 'default') log(r, placeOf(r), placeOf(r), `class ${cls} (${by})`) // the default's: no news
   }
   // An item's class, set once: decide's answer (one of the built-in classes), else the default.
@@ -103,30 +107,70 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (answer && Object.hasOwn(FACTORY_CLASSES, answer)) return setClass(r, answer, 'decide')
     setClass(r, FACTORY_CLASS, 'default')
   }
-  // A branch touching a protected path: its class raised to FACTORY_PROTECTED_CLASS, never lowered, the human's kept.
+  // A started item raised (raiseOf): by the rules as its commits and its steps now have it, before its review opens on
+  // them, or to what a protected path asks for.
+  const raise = (r: ItemRow, to?: Parameters<typeof raiseOf>[2], by: FactoryClassBy = 'rule') => {
+    const c = config(r.project),
+      up = c ? raiseOf(must(r.project, r.key), c, to) : {}
+    if (up.reviewers) setReviewers(r, up.reviewers, by)
+    if (up.class) setClass(r, up.class, by)
+  }
+  const setReviewers = (r: ItemRow, n: number, by: FactoryClassBy) => {
+    patch(r, { reviewers: n })
+    log(r, placeOf(r), placeOf(r), `reviewers ${n} (${by})`)
+  }
+  // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS and its reviewers, the human's class kept.
   const raiseClass = (r: ItemRow) => {
-    const to = FACTORY_PROTECTED_CLASS,
-      order = Object.keys(FACTORY_CLASSES),
-      now = must(r.project, r.key)
-    if (now.class_by === 'human' || now.class === to) return
-    if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
+    if (must(r.project, r.key).class_by === 'human') return
+    const { reviewers } = classLimits(FACTORY_PROTECTED_CLASS)
+    raise(r, { class: FACTORY_PROTECTED_CLASS, reviewers }, 'protected')
+  }
+  // A class that a rule set the last time goes before the rules are read again: they may have changed. decide's class that
+  // it replaced does not come back: with no rule for the item any more, it gets the default one.
+  const unrule = (r: ItemRow) => r.class_by === 'rule' && patch(r, { class: null, class_by: null })
+  // As its run starts: the rules of now, which the run then keeps. They may be other ones than it went on the line with,
+  // or none had a say then (an error in the settings). The human's class stays, with its own count of reviewers. Not read
+  // here: rank = "first". The item is at its start, and its place until then may be the human's.
+  // One that the week cap let go gets no more dollars than the cap counted.
+  const startRules = (r: ItemRow) => {
+    const dollars = () => limitsOf(must(r.project, r.key), config(r.project)!).maxUsd,
+      capped = store.goesSince(r.project, 0).some((x) => x.key === r.key && x.run === r.run),
+      usd = capped ? dollars() : Infinity
+    const { class: cls, class_by: by, reviewers } = r,
+      { set } = rulesOn(by === 'rule' ? { ...r, class: null, class_by: null } : r, config(r.project), true),
+      n = by === 'human' ? reviewers : (set.reviewers ?? null)
+    patch(r, { max_usd: set.maxUsd ?? null, max_turns: set.maxTurns ?? null, reviewers: n })
+    if (n && n !== reviewers) log(r, placeOf(r), placeOf(r), `reviewers ${n} (rule)`)
+    if (by !== 'rule' || set.class !== cls) {
+      unrule(r)
+      if (set.class) setClass(r, set.class, 'rule')
+      fixClass(r)
+    }
+    if (dollars() > usd) patch(r, { max_usd: usd })
+  }
+  // What the rules set on an item that goes on the line (rulesOn), each time anew: none, its class's limits again.
+  const ruled = (r: ItemRow) => {
+    unrule(r)
+    const { set } = rulesOn(must(r.project, r.key), config(r.project), true)
+    patch(r, { max_usd: set.maxUsd ?? null, max_turns: set.maxTurns ?? null, reviewers: null })
+    if (set.reviewers) setReviewers(r, set.reviewers, 'rule')
+    if (set.class) setClass(r, set.class, 'rule')
+    if (!set.rank) return
+    const q = queueOf(store.queuedRanks(r.project), (x) => x.created_at),
+      first = q.find((x) => x.key !== r.key)
+    for (const x of (first && rerank(q, r.key, first.key)) || []) store.setRank(r.project, x.key, x.rank)
   }
   // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
     transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
-    && (fixClass(r), setTimeout(mods().tick), true)
-  // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap,
+    && (r.writes || ruled(r), fixClass(r), setTimeout(mods().tick), true)
+  // The last rule with go that matches lets a proposal go, within the week's cap,
   // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
   const autopass = (r: ItemRow) => {
+    unrule(r)
     if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
-    const p = autopassOf(config(r.project), r.source, paused(r.project), () => mods().weekSpent(r.project))
-    if ('rule' in p)
-      return go(
-        r,
-        because('goByRule', { rule: p.rule }),
-        { max_usd: p.auto.maxUsd ?? null, max_turns: p.auto.maxTurns ?? null }, // under its class's
-        { by: `rule ${p.rule}` },
-      )
+    const p = autopassOf(r, config(r.project), paused(r.project), () => mods().weekSpent(r.project))
+    if ('rule' in p) return go(r, because('goByRule', { rule: p.rule }), {}, { by: `rule ${p.rule}` })
     patch(r, said(p.why))
     mods().escalate(r, 'gate', 0, r.prompt)
   }
@@ -680,7 +724,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       go(
         r,
         words ? because(ruled ? 'goByNote' : 'byNote', { by, note: words }) : because(ruled ? 'goBy' : 'by', { by }),
-        blockers.length ? { blocked_by: JSON.stringify(blockers), gate_by: JSON.stringify(blockers), blocked: 1 } : {},
+        {
+          ...kind, // the rules read it
+          ...(blockers.length && {
+            blocked_by: JSON.stringify(blockers),
+            gate_by: JSON.stringify(blockers),
+            blocked: 1,
+          }),
+        },
         w,
       )
     } else if (p.verdict === 'research') {
@@ -699,6 +750,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const key = fpKey(r.project),
           now = Date.now()
         store.putResearch(r.project, key, prompt, r.key, now)
+        ruled(must(r.project, key))
         log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}${agent ? ` by ${by}` : ''}`, w)
         const after = because('after', { key })
         if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
@@ -968,7 +1020,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     fresh,
     file,
+    raise,
     raiseClass,
+    startRules,
     fixClass,
     gateBy,
     sameAs,

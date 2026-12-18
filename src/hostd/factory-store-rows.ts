@@ -50,7 +50,9 @@ export const STANDING = 'phase, step, end, hold'
 export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
 
 // An item's columns to write but where it stands and its ver: only the machine's transition writes those (factory-machine.ts).
-export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver' | 'line' | 'step_at'>>
+export type ItemPatch = Partial<
+  Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver' | 'line' | 'rules' | 'step_at'>
+>
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   ver: number
@@ -63,6 +65,7 @@ export type ItemRow = {
   end: EndId | null
   hold: number
   line: string | null // StepRow[] as JSON: its line as its run started (stepsIn)
+  rules: string | null // FactoryRule[] as JSON: its project's rules as its run started (rulesOn)
   step_at: number | null
   prompt: string
   attempts: number
@@ -98,6 +101,7 @@ export type ItemRow = {
   acceptor: FactoryAcceptor
   max_usd: number | null
   max_turns: number | null
+  reviewers: number | null
   file: number
   kind: FactoryKind
   doc: number | null

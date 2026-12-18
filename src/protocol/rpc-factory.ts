@@ -107,11 +107,11 @@ export interface FactoryMethods {
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
   'factory.verdict': {}
   // The MCP server's factory_propose, token as tracker.call's: only the builder chat of an item in a live state
-  // (isLive), at most 3 a run; a new item FP-<n> in proposed (or queued by an
-  // auto rule), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
+  // (isLive), at most 3 a run; a new item FP-<n> in proposed (or queued by a
+  // rule with go), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
   'factory.propose': { key: string }
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
-  // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
+  // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or a rule's), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
   // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
   'factory.submit': { key: string; at: Place; reason: string | null; notReady?: true } // notReady: its go waits for its ticket
