@@ -292,6 +292,23 @@ describe('a provider out for the host', () => {
     expect((await l.item('ENG-3')).state).toBe('build')
   }, 40_000)
 
+  test('a failed chat that shows again (a rename) is the same outage, not a new one', async () => {
+    const pr = probe()
+    pr.hold = new Promise(() => {}) // under way for good
+    const l = await line('held', { retries: 0 }, undefined, undefined, pr.usage)
+    await l.enqueue('ENG-1')
+    await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
+    l.a.emits[0]!({ type: 'exit', message: OVERLOADED })
+    await outOf(l)
+    due(l.home)
+    await until(() => (pr.n ? true : null), 10_000, 'the probe')
+    const [s] = await l.c.call<Session[]>('session.list')
+    await l.c.call('session.rename', { session: s!.id, title: 'x' })
+    await aTick()
+    expect((await l.list()).providers[0]?.until).toBe(1) // as the probe took it: its answer still counts
+    expect(waits(l.home, 'claude:unknown')).toBe(1)
+  }, 20_000)
+
   test("the human's resume brings it back at once; a probe under way meanwhile changes nothing", async () => {
     const pr = probe()
     let go = () => {}
