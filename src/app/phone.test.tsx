@@ -299,7 +299,7 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   const action = async (k: string) => (await m.menu(k)).includes(t('factory.escape'))
   await m.view('board') // the kept one at its end
   expect([m.stateOf('ENG-158'), await action('ENG-158'), m.stateOf('ENG-157'), await action('ENG-157')]).toEqual([
-    'merged',
+    'window',
     true,
     'kept',
     false,

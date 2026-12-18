@@ -9,6 +9,7 @@ import {
   ONCE_MS,
   type Result,
   waitIdOf,
+  placeOf,
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
@@ -22,7 +23,7 @@ const having = (l: Result<'factory.list'>, f: (x: LineProject) => unknown) =>
 
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})
-  const prs = (p: string) => l.items.filter((i) => i.project === p && i.state === 'pr').map((i) => i.key)
+  const prs = (p: string) => l.items.filter((i) => i.project === p && placeOf(i) === 'merge').map((i) => i.key)
   expect(l.projects[asProjectId('p1')]?.mergeQueue).toEqual(prs('p1')) // p1 has a rule
   expect(having(l, (x) => x.mergeQueue.length)).toEqual(['p1'])
 })
@@ -50,7 +51,7 @@ test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it 
   await c.call('local', 'hub.set', { members: [m('local')], epoch: 1 })
   await c.call('local', 'settings.setLocal', { project, patch: { factory: { wip: 9 } } })
   const first = structuredClone(await put('r1'))
-  expect(first).toMatchObject({ items: [{ key: 'ENG-142', state: 'queued' }] })
+  expect(first).toMatchObject({ items: [{ key: 'ENG-142', phase: 'queued' }] })
   await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2', hub: 'local', epoch: 1 })
   await put('r2')
   expect(await put('r1')).toEqual(first) // not the item as it is now (dropped, then queued again)
@@ -61,7 +62,7 @@ test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it 
     setSystemTime()
   }
   const line = await c.call('local', 'factory.list', {})
-  expect(line.items.filter((i) => i.key === 'ENG-142' && i.state === 'queued')).toHaveLength(1)
+  expect(line.items.filter((i) => i.key === 'ENG-142' && placeOf(i) === 'queued')).toHaveLength(1)
 })
 
 // The results are bounded, the record that a rid ran is not: a rid whose result went never runs again.
@@ -95,13 +96,13 @@ test("the mock refuses an older epoch's hub call with kind hub, and releases a q
     .catch((x: unknown) => x)
   expect(isKind(r, 'hub')).toBe(true)
   const q = (await c.call('local', 'factory.list', {})).items.find(
-    (x) => x.project === project && x.state === 'queued' && !x.workspace,
+    (x) => x.project === project && placeOf(x) === 'queued' && !x.workspace,
   )!
   const release = { project, key: q.key, to: 'm2', hub: 'new', epoch: 2 }
   expect(
     isKind(await c.call('local', 'factory.release', { ...release, epoch: 1 }).catch((x: unknown) => x), 'hub'),
   ).toBe(true)
-  expect(await c.call('local', 'factory.release', release)).toMatchObject({ state: 'dropped', why: { code: 'moved' } })
+  expect(await c.call('local', 'factory.release', release)).toMatchObject({ end: 'dropped', why: { code: 'moved' } })
 })
 
 // The mock's hub as hostd's: its members joined by hub.set in its epoch, a ticket placed on one by hub-policy's rules,
@@ -117,7 +118,7 @@ test("the mock's hub places a ticket on one member and moves a queued one, as ho
   const e = await c.call('local', 'hub.enqueue', { origin, key: 'API-88' }).catch((x: unknown) => x)
   expect([isKind(e, 'claimed'), (e as HostError).host]).toEqual([true, 'server-1'])
   const item = async (host: string) => (await c.call(host, 'factory.list', {})).items.find((i) => i.key === 'API-88')
-  expect((await item('server-1'))?.state).toBe('queued')
+  expect(placeOf((await item('server-1'))!)).toBe('queued')
   // a member's own enqueue of a key the hub gave another: refused, kind claimed
   const own = await c
     .call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'API-88' })
@@ -129,7 +130,7 @@ test("the mock's hub places a ticket on one member and moves a queued one, as ho
     state: 'held',
   })
   expect((await item('server-1'))?.why?.code).toBe('moved')
-  expect((await item('local'))?.state).toBe('queued')
+  expect(placeOf((await item('local'))!)).toBe('queued')
 })
 
 // hostd's drop: a member's put refused after its claim (no item made) frees the key for another member.
@@ -228,8 +229,8 @@ test('the mock refuses on a halted line what hostd refuses, and journals the not
   await c.call('local', 'factory.halt', { project: doc.project, on: true })
   await expect(choose()).rejects.toThrow('the line is halted: ENG-164 waits for it to run again')
   await c.call('local', 'factory.halt', { project: doc.project, on: false })
-  expect((await choose()).state).toBe('accepted')
-  const pr = (await list()).items.find((x) => waitIdOf(x, 'sign') !== undefined && x.state === 'pr')!
+  expect(placeOf(await choose())).toBe('accepted')
+  const pr = (await list()).items.find((x) => waitIdOf(x, 'sign') !== undefined && placeOf(x) === 'merge')!
   await c.call('local', 'factory.act', {
     project: pr.project,
     key: pr.key,
@@ -243,7 +244,7 @@ test('the mock refuses on a halted line what hostd refuses, and journals the not
 
 test("the mock refuses to release an item queued again after it started, as hostd's startedRun does", async () => {
   const c = createMockClient(),
-    i = (await c.call('local', 'factory.list', {})).items.find((x) => x.state === 'waiting-human' && x.workspace)!
+    i = (await c.call('local', 'factory.list', {})).items.find((x) => placeOf(x) === 'hold' && x.workspace)!
   await c.call('local', 'factory.act', {
     project: i.project,
     key: i.key,

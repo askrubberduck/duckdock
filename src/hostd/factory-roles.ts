@@ -18,6 +18,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   waitOf,
+  placeOf,
 } from '../protocol.ts'
 import type { Effects } from './factory-acts.ts'
 import type { Tally } from './factory-bindings.ts'
@@ -96,7 +97,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   const deliver = (r: ItemRow) => {
     const acceptor = acceptorOf(r),
       name = roleAcceptor(acceptor)?.name
-    if (!transition(r, 'delivered', null, { acceptor })) return
+    if (!transition(r, 'accept', null, { acceptor })) return
     if (name) fresh(r, name)
     if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
@@ -122,7 +123,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const b = bindings.bindingOf(id, false)?.b,
       run = b && b.role.startsWith('role:') ? store.runOf(b.project, b.key, b.run) : null,
       name = b?.role.slice('role:'.length)
-    return run && run.state === 'accepted' && run.accepted_by === `role:${name}` && roleOf(run, name!)
+    return run && placeOf(run) === 'accepted' && run.accepted_by === `role:${name}` && roleOf(run, name!)
       ? { r: run, name: name! }
       : null
   }
@@ -139,7 +140,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       patch(r, paid(r, chargeOf(e)))
       return
     }
-    const open = (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
+    const open =
+      (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
     if (open) bindings.put(r, `role:${name}`, 0, { turns: (bindings.of(r, `role:${name}`)?.turns ?? 0) + 1 })
     const over = overOf(r, config(r.project))
@@ -154,8 +156,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   async function roleStep(at: ItemRow) {
     const r = get(at.project, at.key)
     if (!r || halted(r.project)) return
-    if (r.state === 'delivered') return acceptStep(r)
-    if (r.state !== 'working') return
+    if (placeOf(r) === 'accept') return acceptStep(r)
+    if (placeOf(r) !== 'build') return
     const d: Dispute | null = r.dispute ? JSON.parse(r.dispute) : null
     if (d?.verdict) return disputeReply(r, { ...d, verdict: d.verdict })
     if (!r.asking) return
@@ -231,7 +233,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     })
   }
   // The role accepting a delivered document: its name, else null.
-  const accepting = (r: ItemRow) => (r.state === 'delivered' ? (roleAcceptor(r.acceptor)?.name ?? null) : null)
+  const accepting = (r: ItemRow) => (placeOf(r) === 'accept' ? (roleAcceptor(r.acceptor)?.name ?? null) : null)
   async function acceptStep(r: ItemRow) {
     const name = accepting(r)
     if (!name) return
@@ -244,7 +246,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       name,
       () => {
         const n = must(r.project, r.key)
-        return n.state === 'delivered' && n.acceptor === r.acceptor && !halted(r.project)
+        return placeOf(n) === 'accept' && n.acceptor === r.acceptor && !halted(r.project)
       },
       (why) => acceptToHuman(r, why),
       async () => intro() + acceptMatter(r),
@@ -268,7 +270,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   const acceptToHuman = (r: ItemRow, why: string) => {
     const name = accepting(r)
     if (!name) return
-    log(r, r.state, r.state, `acceptance to human: ${why}`)
+    log(r, placeOf(r), placeOf(r), `acceptance to human: ${why}`)
     patch(r, { acceptor: 'human' })
     fresh(r, name)
   }
@@ -349,7 +351,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // The question now the human's (Needs you), its wait from now.
   const toHuman = (r: ItemRow, why: string) => {
     const q = askingOf(r.asking)!
-    log(r, r.state, r.state, `to human: ${why}`)
+    log(r, placeOf(r), placeOf(r), `to human: ${why}`)
     patch(r, {
       asking: JSON.stringify({
         to: 'human',
@@ -370,8 +372,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const text = settings.redactStored(r.answer as string)
     log(
       r,
-      r.state,
-      r.state,
+      placeOf(r),
+      placeOf(r),
       `answered by ${q.by?.startsWith('product:') ? q.by : q.to} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
       { by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`) },
     )
@@ -441,7 +443,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const body = full.length > COMMENT_MAX ? full.slice(0, COMMENT_MAX - cut.length) + cut : full
         void tell(r.project, r.key, body).then(
           () => !cx.down && mods().ticket(at, 'done'),
-          (e) => void (!cx.down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)),
+          (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
         )
       }
       return
@@ -456,9 +458,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       patch(r, { doc: null })
       if (!c) hold(r, because('noSettings', {}))
-      else if (!retryLeft(r)) transition(r, 'waiting-human', what, {}, w)
+      else if (!retryLeft(r)) transition(r, 'hold', what, {}, w)
       else if (!s) gone(r)
-      else transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 }, w)
+      else transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 }, w)
     })()
     if (back)
       await send(
@@ -478,7 +480,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   function answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (!p.text.trim()) throw new Error('text must be a non-empty string')
-    if (r.state !== 'working' || askingOf(r.asking)?.to !== 'human' || r.answer != null)
+    if (placeOf(r) !== 'build' || askingOf(r.asking)?.to !== 'human' || r.answer != null)
       throw new Error(`${r.key} asks the human nothing now`)
     patch(r, {
       answer: p.text.trim(),
@@ -499,7 +501,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   ): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     const d =
-      r.state !== 'working'
+      placeOf(r) !== 'build'
         ? null
         : revise
           ? r.dispute
@@ -516,13 +518,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       log(
         r,
-        r.state,
-        r.state,
+        placeOf(r),
+        placeOf(r),
         `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${agent ? gist(note) : note}` : ''}`,
         byOf(by, conf),
       )
-      if (p.verdict === 'drop') log(r, r.state, r.state, `criterion dropped: ${d.text}`)
-      else if (revise) log(r, r.state, r.state, `criterion back: ${d.text}`)
+      if (p.verdict === 'drop') log(r, placeOf(r), placeOf(r), `criterion dropped: ${d.text}`)
+      else if (revise) log(r, placeOf(r), placeOf(r), `criterion back: ${d.text}`)
       const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
       patch(r, {
         dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(agent && { by }) }),
@@ -570,8 +572,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           product = !role && mods().wants(r.project, 'question') && !mods().decideOf(r.project) // the human's: the product's first (decide's first, then onward)
         log(
           r,
-          r.state,
-          r.state,
+          placeOf(r),
+          placeOf(r),
           `${role ? `asked ${role}` : product ? 'asked product (for the human)' : to === 'human' ? 'asked human' : `asked human (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
         )
         patch(r, {
@@ -597,7 +599,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           o = byRole(id),
           q = askingOf(o?.r.asking)
-        if (!o || o.r.state !== 'working' || q?.to !== o.name || o.r.answer != null)
+        if (!o || placeOf(o.r) !== 'build' || q?.to !== o.name || o.r.answer != null)
           throw new Error('factory_answer: this chat has no open question to answer')
         patch(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
         setTimeout(() => void mods().serial(o.r, () => roleStep(o.r)))
@@ -627,7 +629,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
         const ts = Date.now(),
           product = mods().wants(r.project, 'dispute') && !mods().decideOf(r.project) // the product's first (decide's first, then onward)
-        log(r, r.state, r.state, `dispute ${c.id}: ${gist(why)}`)
+        log(r, placeOf(r), placeOf(r), `dispute ${c.id}: ${gist(why)}`)
         patch(r, {
           dispute: JSON.stringify({
             criterion: c.id,
@@ -650,7 +652,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           o = byRole(id)
         const note = p.note?.trim() ? settings.redact(p.note.trim(), sessions.secrets(id)) : null
         if (p.revert === true) {
-          const h = o && o.r.state === 'accepted' && o.r.accepted_by === `role:${o.name}` ? o : acceptedRun(id)
+          const h = o && placeOf(o.r) === 'accepted' && o.r.accepted_by === `role:${o.name}` ? o : acceptedRun(id)
           if (!h) throw new Error('factory_accept_verdict: this chat accepted nothing to revert')
           if (!(h.r.held_until! > Date.now()))
             throw new Error(`factory_accept_verdict: ${h.r.key} is past its held window`)
@@ -682,14 +684,14 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       },
       seen(r, a) {
         const note = a.note?.trim()
-        log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
+        log(r, placeOf(r), placeOf(r), note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
         patch(r, { report: 0 })
       },
       // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M5, M6).
       sign(r, a) {
         const note = a.note?.trim()
         patch(r, { signed: r.sha })
-        log(r, r.state, r.state, `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
+        log(r, placeOf(r), placeOf(r), `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
           by: 'the human',
         })
       },

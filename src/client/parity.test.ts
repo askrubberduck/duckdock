@@ -36,6 +36,7 @@ parityCases('mock', async () => {
       project: asProjectId('p1'),
       blocked: 'ENG-165',
       pr: 'ENG-160',
+      at: 'merge', // the project merges by rule
     }), // seeded
     stop: async () => {
       for (const [key, v] of edited) {

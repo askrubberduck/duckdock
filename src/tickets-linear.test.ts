@@ -7,11 +7,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { stand } from './client/lane-fixture.ts'
 import { readTrackers, writeTrackers } from './client/prefs.ts'
 import { changedSince, saveTicket, type EditOps } from './client/ticket-edit.ts'
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
 import { KEY } from './params-schema.ts'
-import { originKey, type FactoryState } from './protocol.ts'
+import { originKey, type Place } from './protocol.ts'
 import { toServe } from './serve-schema.ts'
 import { parse } from './settings-schema.ts'
 import {
@@ -683,15 +684,15 @@ test('the ops check each param before any write: one table of refusals', async (
 })
 
 test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate's and a finished one's free", () => {
-  const of = (state: FactoryState, report = false) => onLineOf({ state, report })
-  expect([of('working'), of('pr'), of('delivered'), of('waiting-human'), of('queued')]).toEqual([
-    'working',
+  const of = (p: Place, report = false) => onLineOf({ ...stand(p), report })
+  expect([of('build'), of('pr'), of('accept'), of('hold'), of('queued')]).toEqual([
+    'build',
     'pr',
-    'delivered',
-    'waiting-human',
+    'accept',
+    'hold',
     'queued',
   ])
-  expect([onLineOf(null), of('proposed'), of('deferred'), of('merged'), of('kept'), of('dropped')]).toEqual([
+  expect([onLineOf(null), of('proposed'), of('deferred'), of('window'), of('kept'), of('dropped')]).toEqual([
     '',
     '',
     '',

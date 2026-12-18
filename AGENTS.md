@@ -90,12 +90,13 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   you write a helper, a state list or a status word, grep for the one that exists.
 - If you find two copies that disagree, do not select one yourself. Ask the human which behaviour is correct. Then pin
   it with a test.
-- A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory move table (`canMove`),
-  the state sets (`GATE`, `RUNNING`, `OFF_LINE`, `HELD`…), `landed`, the session predicates `midTurn` and `settled`. Keep
+- A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory line (`LINE`,
+  `canMove`), what a place means (`hasPr`, `isOffLine`, `takesWip`…), `landed`, the session predicates `midTurn` and
+  `settled`. Keep
   `src/protocol/**` free of zod and node imports, because the app bundles it.
-- A factory item changes state only through hostd's `transition()` (`factory-machine.ts`), which checks `canMove`. Add a new state or edge to the
-  table first. Never write a state list inline, in TypeScript or SQL. Use the exported set (`sqlIn` builds an SQL
-  `IN` from a constant).
+- A factory item moves only through hostd's `transition()` (`factory-machine.ts`), which checks `canMove`. Add a new step
+  to `LINE` and its moves to the table first (`src/protocol/factory-steps.ts`). Never write a list of places inline, in
+  TypeScript or SQL. Use a predicate over the place (`inPlaces` builds the SQL `IN` from one).
 - A rule that the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`, chat state
   (`chatMark`, `waits`, `msg`) to `store.ts`, the factory lane and its needs (`needOf`) to `lane.ts`. The two
   frontends only render.

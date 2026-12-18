@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 
 import {
+  type Place,
   AGENT_METHODS,
   type FactoryItem,
   type FactoryMetrics,
@@ -16,7 +17,25 @@ import {
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { act, aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until, worded } from './hostd-harness.ts'
+import {
+  putAt,
+  stood,
+  act,
+  agent,
+  aTick,
+  cleanup,
+  client,
+  commit,
+  fakeGh,
+  line,
+  polls,
+  start,
+  temp,
+  tracker,
+  tune,
+  until,
+  worded,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
@@ -27,13 +46,13 @@ describe('the merge facts', () => {
   const URL = 'https://github.com/o/r/pull/7'
   const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
-  // An item at pr under the rule (none: no [factory.merge]); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
+  // An item at merge under the rule (none: no [factory.merge], at pr); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
   async function atPr(merge: object | null, more: object = {}, pass = true) {
     ghReset()
     const l = await line('commit', { ...(merge && { merge }), ...more })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-    await l.reach('ENG-1', more && 'protected' in more ? 'waiting-human' : 'pr')
+    await l.reach('ENG-1', more && 'protected' in more ? 'hold' : merge ? 'merge' : 'pr')
     const db = openDb(l.home).raw,
       sha = (db.query('SELECT sha FROM factory_items').get() as { sha: string }).sha
     if (pass)
@@ -90,14 +109,14 @@ describe('the merge facts', () => {
       const at = sha.slice(0, 12)
       if ('protected' in more) {
         await act(c, p.id, 'ENG-1', { do: 'toPr' })
-        await reach('ENG-1', 'pr')
+        await reach('ENG-1', 'merge')
         db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
         await fresh()
       }
       view(pr)
       if (!fact) {
         await polls(8) // several polls
-        expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
+        expect([merges(), (await item('ENG-1')).state]).toEqual([[], merge ? 'merge' : 'pr'])
         return
       }
       await waits(
@@ -129,8 +148,20 @@ describe('the merge facts', () => {
     expect(await item('ENG-1')).toMatchObject({ sha, waits: [{ kind: 'hold' }] })
     await act(c, p.id, 'ENG-1', { do: 'toPr' })
     const late = (await git(dir, ['rev-parse', 'HEAD'])).trim()
-    expect(await reach('ENG-1', 'pr')).toMatchObject({ sha: late, signed: null })
+    expect(await reach('ENG-1', 'merge')).toMatchObject({ sha: late, signed: null })
     expect(late).not.toBe(sha)
+  }, 30_000)
+
+  test('a hostd restart at the merge: the item stays there and merges at its sha', async () => {
+    const l = await atPr({})
+    l.c.close()
+    await l.s.stop()
+    const c = await client((await start(l.home, agent('hang').factory)).path)
+    await tracker(c) // its ticket's links are read again before a merge
+    l.view()
+    await until(() => (l.merges().some((x) => x.startsWith('pr merge')) ? true : null), 10_000, 'the merge')
+    expect(l.merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${l.sha}`)
+    expect((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!.step).toBe('merge')
   }, 30_000)
 
   test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
@@ -203,7 +234,7 @@ describe('the merge facts', () => {
     await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
     expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
     prIs({ state: 'MERGED', mergeCommit: { oid: 'c'.repeat(40) }, baseRefName: 'main' })
-    expect((await reach('ENG-1', 'merged')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
+    expect((await reach('ENG-1', 'window')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
   }, 30_000)
 
   test("a merge wait journals a note once its code changes: not once a poll, nor once its text's details", async () => {
@@ -220,7 +251,9 @@ describe('the merge facts', () => {
     await waits(`M3 (CI: 1 pending on ${at})`) // M3 still: its new text, no note
     view({ mergeable: 'UNKNOWN' })
     await waits('M9 (GitHub: unknown)')
-    const notes = (await list()).log.filter((l) => l.from === 'pr' && l.to === 'pr' && l.reason?.startsWith('waits'))
+    const notes = (await list()).log.filter(
+      (l) => l.from === 'merge' && l.to === 'merge' && l.reason?.startsWith('waits'),
+    )
     expect(notes.map((l) => l.reason)).toEqual([
       `waits for M1 (no reviewer pass on every criterion at ${at})`,
       `waits for M3 (CI: no checks on ${at} yet)`,
@@ -249,7 +282,7 @@ describe('the merge facts', () => {
       'ENG-1',
     ])
     expect(merges()).toEqual([])
-    db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")
+    putAt(db, 'closed', "key = 'ENG-0'")
     await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
     expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
     expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual(['ENG-1'])
@@ -272,8 +305,8 @@ describe('the merge facts', () => {
     await aTick() // several ticks
     await aTick()
     expect((await item('ENG-2')).state).toBe('queued')
-    db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-1'")
-    await reach('ENG-2', 'pr')
+    putAt(db, 'closed', "key = 'ENG-1'")
+    await reach('ENG-2', 'merge')
   }, 30_000)
 
   test("a stuck head (the human's M6) yields: the PR behind it merges first", async () => {
@@ -288,18 +321,18 @@ describe('the merge facts', () => {
     view()
     await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 10_000, 'ENG-1 merged')
     expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
-    expect((await item('ENG-0')).state).toBe('pr')
+    expect((await item('ENG-0')).state).toBe('merge')
   }, 30_000)
 
   test('a head in conflict with the base goes back to its builder, told to merge the base in', async () => {
     const { view, list, a } = await atPr({})
     view({ mergeable: 'CONFLICTING' })
     await until(
-      async () => ((await list()).log.some((l) => l.from === 'pr' && l.to === 'working') ? true : null),
+      async () => ((await list()).log.some((l) => l.from === 'merge' && l.to === 'build') ? true : null),
       10_000,
       'back to the builder',
     )
-    expect((await list()).log.find((l) => l.from === 'pr' && l.to === 'working')?.reason).toBe(
+    expect((await list()).log.find((l) => l.from === 'merge' && l.to === 'build')?.reason).toBe(
       'the PR conflicts with main',
     )
     expect(a.sends.at(-1)).toContain('merge origin/main into this branch')
@@ -328,7 +361,7 @@ describe('the merge facts', () => {
     await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
     expect((await item('ENG-1')).sha).toBe(head)
     expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
-    expect((await list()).log.some((l) => l.from === 'pr' && l.to === 'reviewing')).toBe(false)
+    expect((await list()).log.some((l) => l.from === 'merge' && l.to === 'review')).toBe(false)
   }, 30_000)
 
   test("test: the project's scripts on the head's sha, after the setup; a failure that fails again on its rerun goes back to the builder with its output", async () => {
@@ -354,7 +387,7 @@ describe('the merge facts', () => {
     })
     view()
     const back = await until(
-      async () => (await list()).log.find((l) => l.from === 'pr' && l.to === 'working') ?? null,
+      async () => (await list()).log.find((l) => l.from === 'merge' && l.to === 'build') ?? null,
       15_000,
       'back to the builder',
     )
@@ -385,7 +418,7 @@ describe('the merge facts', () => {
     pass('ENG-0')
     view()
     const stuck = {
-      state: 'pr',
+      state: 'merge',
       waits: [{ kind: 'merge', why: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }],
     }
     await until(
@@ -429,7 +462,7 @@ describe('the merge facts', () => {
     )
     expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
     expect(await item('ENG-0')).toMatchObject({
-      state: 'pr',
+      state: 'merge',
       waits: [{ kind: 'merge', why: { code: 'headHeld', args: { wait: 'pending' } } }],
     })
   }, 30_000)
@@ -451,7 +484,7 @@ describe('the held window', () => {
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
     await l.reach('ENG-1', 'pr')
     prIs({ state: 'MERGED', mergeCommit: { oid: sha }, ...pr })
-    const it = await l.reach('ENG-1', 'merged')
+    const it = await l.reach('ENG-1', 'window')
     prIs(null)
     const base = pr.baseRefName ?? (await l.c.call<Session[]>('session.list'))[0]!.workspace.baseBranch!
     // A commit on origin's base branch, committed at `at`: a revert of sha unless msg says otherwise.
@@ -471,7 +504,7 @@ describe('the held window', () => {
     const { it, reach, list, c, p } = await merged({ heldDays: 3 }, undefined, { baseRefName: 'main', mergedAt: at })
     expect(it.heldUntil).toBe(Date.parse(at) + 3 * DAY)
     await polls(3) // polls past it: in its window
-    expect((await list()).items[0]!.state).toBe('merged')
+    expect((await list()).items[0]!.state).toBe('window')
     // heldDays changed: the window's end moves with it, longer, then shorter than its age
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { heldDays: 5 } } })
     await until(
@@ -481,7 +514,7 @@ describe('the held window', () => {
     )
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { heldDays: 1 } } })
     await reach('ENG-1', 'kept')
-    expect((await list()).log.map((l) => l.to).slice(-2)).toEqual(['merged', 'kept'])
+    expect((await list()).log.map((l) => l.to).slice(-2)).toEqual(['window', 'kept'])
   }, 30_000)
 
   type Merged = Awaited<ReturnType<typeof merged>>
@@ -523,7 +556,7 @@ describe('the held window', () => {
     await c.call('settings.approveOrigin', { project: p.id, now: '/nonexistent/origin' }) // the human's: unfetchable, not moved
     end(Date.now() - 1000)
     await polls(8) // several polls
-    expect((await item('ENG-1')).state).toBe('merged')
+    expect((await item('ENG-1')).state).toBe('window')
     expect((await list()).log.filter((l) => l.reason?.startsWith('held check: git fetch')).length).toBe(1)
     await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'late' })).rejects.toThrow(
       'ENG-1 is past its held window',
@@ -547,7 +580,7 @@ describe('the held window', () => {
       await halt(false)
       await reach('ENG-1', 'pr')
       prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
-      await reach('ENG-1', 'merged')
+      await reach('ENG-1', 'window')
       prIs(null)
     }
     // run 1 kept: its outcome and dollars stay in the metrics
@@ -563,7 +596,7 @@ describe('the held window', () => {
     const sha = await revert(new Date(), 'main', `Revert "x"\n\nThis reverts commit ${two}.`)
     const escaped = async () => (await list()).log.find((x) => x.to === 'escaped')
     await until(async () => (await escaped()) ?? null, 10_000, 'run 2 escaped')
-    expect(await escaped()).toMatchObject({ run: 2, from: 'merged', reason: `revert ${sha}` })
+    expect(await escaped()).toMatchObject({ run: 2, from: 'window', reason: `revert ${sha}` })
     expect(await item('ENG-1')).toMatchObject({ run: 3, state: 'queued' })
     expect(await metrics()).toMatchObject({ closed: { kept: 1, escaped: 1 }, inWindow: 0 })
     // run 3 merged with no landed SHA, the key again: the act escapes run 3, run 4 goes on
@@ -573,7 +606,7 @@ describe('the held window', () => {
     expect([it.run, it.state]).toEqual([4, 'queued'])
     expect((await list()).log.at(-1)).toMatchObject({
       run: 3,
-      from: 'merged',
+      from: 'window',
       to: 'escaped',
       reason: 'broke the login',
     })
@@ -600,7 +633,7 @@ describe('the held window', () => {
   test("an item's spend keeps what a resolve's fresh limits reset", async () => {
     const { c, p, reach, home, list } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    expect((await reach('ENG-1', 'waiting-human')).costUsd).toBe(0.5)
+    expect((await reach('ENG-1', 'hold')).costUsd).toBe(0.5)
     await act(c, p.id, 'ENG-1', { do: 'requeue' }) // judged again at once: no new turn
     await until(async () => ((await list()).log.length === 6 ? true : null), 10_000, 'parked again')
     expect([(await list()).items[0]!.costUsd, openDb(home).raw.query('SELECT spent FROM factory_items').get()]).toEqual(
@@ -613,12 +646,21 @@ describe('the held window', () => {
     const db = openDb(home).raw,
       now = Date.now(),
       m = 60_000
-    const item = (key: string, state: string, cost: number, ask: string | null = null) =>
+    const item = (key: string, state: Place, cost: number, ask: string | null = null) =>
       db
         .query(
-          'INSERT INTO factory_items (project, key, state, prompt, spent, held_until, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)',
+          'INSERT INTO factory_items (project, key, phase, step, end, hold, prompt, spent, held_until, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)',
         )
-        .run(p.id, key, state, key, cost, state === 'merged' ? now + DAY : null, ask)
+        .run(
+          p.id,
+          key,
+          ...stood(state === 'hold' ? 'build' : state),
+          Number(state === 'hold'),
+          key,
+          cost,
+          state === 'window' ? now + DAY : null,
+          ask,
+        )
     const log = (key: string, moves: [string | null, string, string | null, number][]) => {
       for (const [from, to, reason, ago] of moves)
         db.query(
@@ -631,44 +673,44 @@ describe('the held window', () => {
       extra: [string | null, string, string | null, number][] = [],
     ): [string | null, string, string | null, number][] => [
       [null, 'queued', null, at + 9 * m],
-      ['queued', 'working', null, at + 8 * m],
+      ['queued', 'build', null, at + 8 * m],
       ...extra,
-      ['working', 'claimed', 's', at + 5 * m],
-      ['claimed', 'reviewing', null, at + 4 * m],
-      ['reviewing', 'pr', 'u', at + 3 * m],
-      ['pr', 'merged', 's', at + 2 * m],
-      ['merged', end, null, at],
+      ['build', 'check', 's', at + 5 * m],
+      ['check', 'review', null, at + 4 * m],
+      ['review', 'pr', 'u', at + 3 * m],
+      ['pr', 'window', 's', at + 2 * m],
+      ['window', end, null, at],
     ]
     ;(item('A-1', 'kept', 2),
       log('A-1', [
         ...path('kept', m),
-        ['working', 'working', 'question asked', 12 * m],
-        ['working', 'working', 'question answered after 5m', 7 * m],
+        ['build', 'build', 'question asked', 12 * m],
+        ['build', 'build', 'question answered after 5m', 7 * m],
       ]))
     ;(item('B-1', 'kept', 3),
       log(
         'B-1',
         path('kept', m, [
-          ['working', 'claimed', 's', 7.5 * m],
-          ['claimed', 'reviewing', null, 7 * m],
-          ['reviewing', 'working', 'review failed: c1', 6 * m],
+          ['build', 'check', 's', 7.5 * m],
+          ['check', 'review', null, 7 * m],
+          ['review', 'build', 'review failed: c1', 6 * m],
         ]),
       ))
     ;(item('C-1', 'escaped', 1), log('C-1', path('escaped', m)))
     ;(item('D-1', 'dropped', 4),
       log('D-1', [
         [null, 'queued', null, 60 * m],
-        ['queued', 'working', null, 50 * m],
-        ['working', 'waiting-human', '30 turns', 40 * m],
-        ['waiting-human', 'dropped', 'by the human', 30 * m],
+        ['queued', 'build', null, 50 * m],
+        ['build', 'hold', '30 turns', 40 * m],
+        ['hold', 'dropped', 'by the human', 30 * m],
       ]))
-    ;(item('E-1', 'merged', 1), log('E-1', path('merged', m).slice(0, -1)))
+    ;(item('E-1', 'window', 1), log('E-1', path('window', m).slice(0, -1)))
     ;(item('F-1', 'kept', 9), log('F-1', path('kept', 30 * DAY))) // before the period
-    ;(item('G-1', 'waiting-human', 2),
+    ;(item('G-1', 'hold', 2),
       log('G-1', [
         [null, 'queued', null, 30 * m],
-        ['queued', 'working', null, 25 * m],
-        ['working', 'waiting-human', 'over $10', 20 * m],
+        ['queued', 'build', null, 25 * m],
+        ['build', 'hold', 'over $10', 20 * m],
       ])) // parked now
     log('A-1', [['kept', 'kept', 'released in v1.2.0', m / 2]])
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
@@ -729,18 +771,18 @@ describe('the held window', () => {
     const log = (key: string, moves: [string, number][]) => {
       for (const [reason, ago] of moves)
         db.query(
-          "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'working', 'working', ?, 1)",
+          "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'build', 'build', ?, 1)",
         ).run(p.id, key, now - ago, reason)
     }
     db.query(
-      "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, 'A-1', 'kept', 'a', 0, 0)",
+      "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, 'A-1', 'ended', 'kept', 'a', 0, 0)",
     ).run(p.id)
     log('A-1', [
       ['question asked', 10 * DAY],
       ['question answered after 14400m', 0],
     ]) // 3 of its 10 days before the period
     db.query(
-      "INSERT INTO factory_items (project, key, state, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'working', 'b', '{}', 0, 0)",
+      "INSERT INTO factory_items (project, key, phase, step, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'running', 'build', 'b', '{}', 0, 0)",
     ).run(p.id)
     log('B-1', [['question asked', 30 * m]])
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
@@ -777,7 +819,7 @@ describe('the held window', () => {
       m = 60_000
     const run = (key: string, moves: [string | null, string, string | null, number][]) => {
       db.query(
-        "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'kept', ?, 0, 0)",
+        "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, ?, 'ended', 'kept', ?, 0, 0)",
       ).run(p.id, key, key)
       for (const [from, to, reason, ago] of moves)
         db.query(
@@ -786,23 +828,23 @@ describe('the held window', () => {
     }
     run('A-1', [
       [null, 'queued', null, 9 * m],
-      ['queued', 'working', null, 8 * m],
-      ['working', 'claimed', 's', 7 * m],
-      ['claimed', 'reviewing', null, 6 * m],
-      ['reviewing', 'reviewing', 'provider: overloaded; waiting', 5 * m],
-      ['reviewing', 'pr', 'u', 4 * m],
-      ['pr', 'merged', 's', 3 * m],
-      ['merged', 'merged', 'held check: git fetch: offline', 2 * m],
-      ['merged', 'kept', null, m],
+      ['queued', 'build', null, 8 * m],
+      ['build', 'check', 's', 7 * m],
+      ['check', 'review', null, 6 * m],
+      ['review', 'review', 'provider: overloaded; waiting', 5 * m],
+      ['review', 'pr', 'u', 4 * m],
+      ['pr', 'window', 's', 3 * m],
+      ['window', 'window', 'held check: git fetch: offline', 2 * m],
+      ['window', 'kept', null, m],
     ])
     run('B-1', [
       [null, 'queued', null, 20 * DAY],
-      ['queued', 'working', null, 20 * DAY],
-      ['working', 'claimed', 's', 20 * DAY],
-      ['claimed', 'pr', 'u', 20 * DAY],
-      ['pr', 'merged', 's', 10 * DAY],
-      ['merged', 'merged', 'held check: git fetch: offline', DAY],
-      ['merged', 'kept', null, m],
+      ['queued', 'build', null, 20 * DAY],
+      ['build', 'review', 's', 20 * DAY],
+      ['review', 'pr', 'u', 20 * DAY],
+      ['pr', 'window', 's', 10 * DAY],
+      ['window', 'window', 'held check: git fetch: offline', DAY],
+      ['window', 'kept', null, m],
     ]) // merged before the period
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect([x!.fpy, x!.closed.kept]).toEqual([{ k: 1, n: 1 }, 2])
@@ -851,7 +893,7 @@ describe('the release', () => {
     if (byHand) (await git(l.src, ['tag', 'v0.1.1']), await git(l.src, ['push', '-q', 'origin', 'v0.1.1']))
     await before?.(l.src) // before the merge is seen: no poll has a candidate yet
     prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
-    await l.reach('ENG-1', 'merged')
+    await l.reach('ENG-1', 'window')
     prIs(null)
     const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
     const shows = (s: string) =>
@@ -864,7 +906,7 @@ describe('the release', () => {
     const l = await tested('hang', { test: 'true' })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     await commit(l.src, "ENG-1's squash", '--allow-empty')
     await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
     const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
@@ -877,7 +919,7 @@ describe('the release', () => {
         isCrossRepository: false,
       },
     ])
-    await l.reach('ENG-1', 'merged')
+    await l.reach('ENG-1', 'window')
     const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
     await until(() => (status().includes(`Release: ready at ${sha.slice(0, 12)}`) ? true : null), 15_000, 'ready')
   }, 30_000)
@@ -886,7 +928,7 @@ describe('the release', () => {
     const marks = await temp()
     const { shows, item, src, list } = await landed({ test: 'true', recipe: `pwd >> ${marks}/ran && git tag v0.2.0` })
     await shows('v0.2.0')
-    expect((await item('ENG-1')).state).toBe('merged')
+    expect((await item('ENG-1')).state).toBe('window')
     await polls(5) // polls past it: never again on the same candidate
     const ran = readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')
     expect(ran.length).toBe(1)
@@ -1061,7 +1103,7 @@ describe('the release', () => {
     const l = await tested('hang', { test: 'true' })
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     await commit(l.src, "ENG-1's squash", '--allow-empty')
     await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
     const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
@@ -1076,9 +1118,9 @@ describe('the release', () => {
       },
     ])
     await polls(5) // several polls
-    expect((await l.item('ENG-1')).state).toBe('working')
+    expect((await l.item('ENG-1')).state).toBe('build')
     await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
-    await l.reach('ENG-1', 'merged')
+    await l.reach('ENG-1', 'window')
     landedIs(null)
   }, 40_000)
 })

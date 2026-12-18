@@ -42,7 +42,7 @@ paths:
 - A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
   before the build), `race` (a share of its items races) and `rows.build: 'routine'` (`light` builds from the routine
   row; others `code`). Code reads the row, never a class's name.
-- A `deep` item plans before it is built (the human, 2026-12-16): `planning` between `queued` and `working`. `plannerPick`
+- A `deep` item plans before it is built (the human, 2026-12-16): the step `plan` before `build`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
   None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
   worktree. Its `factory_plan` goes into the builder's first prompt as another agent's text, never into `promptVer`.
@@ -54,7 +54,7 @@ paths:
 - Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
   `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
   not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
-  `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each move to reviewing, and the log says
+  `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
 - A share of items races (the human, 2026-12-17): `raceOf` samples `RACE.share` of the reviewed light and standard code
@@ -64,7 +64,7 @@ paths:
   (`raced`): a twin's win hands its build's columns, verdicts and flakes to the item. The loser drops (`raceLost`), its
   chats stopped and its builder archived; the router counts it as a run that kept nothing. A twin is never work of the
   human's: factory.list, counts, metrics and the hub leave it out, and it never writes the tracker. Whatever would give
-  it to the human (a park, a question, a dispute, a stop) or its item leaving working, claimed and reviewing drops it
+  it to the human (a park, a question, a dispute, a stop) or its item leaving the steps before the PR drops it
   (`raceOff`), which the router does not count. The twin's wip place is counted by the start's own rule (`roomOf`,
   as `picks`), never by a count of its own.
 - A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
@@ -76,10 +76,13 @@ paths:
   only shows the item; no stage reads it.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
-  transaction as the act (`judge` in `factory-machine.ts`). The tick judges a working item whose idle builder chat
+  transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
 - A new reason to wait is a row in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
   (`src/hostd/factory-waits.ts`), never a new item field.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,
   and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A screen sends
   it with `doAct` and the item that it drew.
+- An item stands in one `phase`, at one `step` while it runs, with one `end` once it ends. A park sets `hold` and keeps
+  the step. What a place means comes from its position in `LINE`, never from a list of names. The wire's `steps` is the
+  item's own line: a client draws it and never works it out again.

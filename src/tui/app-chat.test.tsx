@@ -132,16 +132,16 @@ test("a builder's kind line in its pin's place; ^a answers its needs-you", async
   await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › Review the ses/.test(s))
   await h.keys('Enter')
   const s = await h.until('the kind line', (s) =>
-    /⚙ builder ENG-166\s+● working\s+needs you: a question to you {2}\^a/.test(s),
+    /⚙ builder ENG-166\s+● building\s+needs you: a question to you {2}\^a/.test(s),
   )
-  expect(s).not.toContain('●!○○○○○○') // no pin of its own
+  expect(s).not.toContain('!○○○○') // no pin of its own
   await h.keys('C-a')
   await h.until('the answer field', (s) => s.includes('ENG-166: Should the export keep the v1 CSV columns'))
   await h.type('Drop legacy_id.')
   await h.keys('Enter')
   await h.until(
     'the line without needs-you',
-    (s) => /⚙ builder ENG-166\s+● working/.test(s) && !s.includes('needs you: a question to you'),
+    (s) => /⚙ builder ENG-166\s+● building/.test(s) && !s.includes('needs you: a question to you'),
   )
 })
 

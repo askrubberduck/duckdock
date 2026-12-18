@@ -8,24 +8,27 @@ import {
   because,
   HostError,
   canMove,
-  OFF_LINE,
   whyText,
   type FactoryRelease,
   type FactoryVerdict,
   type FactoryWhy,
-  type FactoryState,
   type Params,
   type FactoryReview,
   type ProjectId,
-  SYNCED,
   prNumber,
   FORGES,
   forgeInfo,
+  placeOf,
+  notStarted,
+  hasPr,
+  isOffLine,
+  firstJudge,
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import {
+  lineFacts,
   blockerWhy,
   mergeHead,
   descOf,
@@ -130,7 +133,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!c || c.tracker === false) return // factory settings gone: the line no longer acts on the tracker
     const at = { ...r }
     void track(r.project, r.key, state).catch(
-      (e) => void (!cx.down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)),
+      (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
     )
   }
   // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
@@ -146,7 +149,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           rounds,
           verdict: verdictOf(r),
           pr: store.movedTo(r, 'pr'),
-          merged: store.movedTo(r, 'merged'),
+          merged: store.movedTo(r, 'window'),
           runs: store.runStates(r.project, r.key),
           fast: fastLines(store.fastOf(r)),
           why: whyOf(r.why),
@@ -198,16 +201,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const k = `${project}\n${key}`
     if (cx.down || FP.test(key)) return // a proposal's own key: no ticket yet
     const p = (statuses.get(k) ?? Promise.resolve()).then(async () => {
+      if (cx.down) return // its database is closed
       const r = get(project, key),
         c = config(project)
       if (
-        cx.down
-        || !r
+        !r
         || r.race // a race's twin: the ticket is its item's
         || !c
         || c.tracker === false
-        || (r.state === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)
-        || r.state === 'deferred'
+        || (placeOf(r) === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)
+        || placeOf(r) === 'deferred'
       )
         return
       // Its own comments move the ticket's updatedAt too: only a changed title or description is an edit. A failed read
@@ -216,7 +219,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         run = `${k}\n${r.run}` // started: its run's own read
       if (v) edits.set(run, descOf(v) !== r.desc)
       const edited = edits.get(run) ?? false
-      if (OFF_LINE.includes(r.state)) edits.delete(run) // off the line: no read follows
+      if (isOffLine(placeOf(r))) edits.delete(run) // off the line: no read follows
       if (cx.down) return
       const rounds = await reviewsOf(project, key).catch(() => [])
       if (cx.down) return
@@ -238,7 +241,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         failing.delete(k)
       } catch (e) {
         if (!cx.down && !failing.has(k))
-          (failing.add(k), log(r, r.state, r.state, `tracker: ${(e as Error)?.message ?? e}`))
+          (failing.add(k), log(r, placeOf(r), placeOf(r), `tracker: ${(e as Error)?.message ?? e}`))
       }
     })
     statuses.set(k, p)
@@ -268,7 +271,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .find(isVersion)
     if (!tag || cx.down) return
     const n = store.setRelease(r, tag)
-    if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key))
+    if (n) (log(r, placeOf(r), placeOf(r), `released in ${tag}`), status(r.project, r.key))
   }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
   // to that head, and a new round reviews it (settle: a pass back to pr on the same PR, a fail to the builder); the same
@@ -293,8 +296,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!noted.has(k))
           log(
             r,
-            'pr',
-            'pr',
+            placeOf(r),
+            placeOf(r),
             `PR head ${head.slice(0, 12)} not reviewed: ${settings.redact(why, h.secrets).slice(0, 300)}`,
           )
         noted.add(k)
@@ -312,22 +315,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         && (!here || (await gitRun(w.dir, ['merge-base', '--is-ancestor', here, head], env)).code !== 0)
       )
         return no(`the worktree's HEAD ${here?.slice(0, 12) ?? '?'} has commits the PR head lacks`)
-      if (must(r.project, r.key).state !== 'pr' || halted(r.project)) return false
+      if (!hasPr(placeOf(must(r.project, r.key))) || halted(r.project)) return false
       const o = await gitRun(w.dir, ['reset', '--quiet', '--keep', head], env)
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
     }
     const risk = same ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
-    if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
+    if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
     if (same && now.sha === r.sha) {
       store.carryVerdicts(now, r.sha!, head)
       patch(now, { sha: head, ...(now.signed === r.sha && { signed: head }), merge_wait: null, merge_why: null })
-      log(now, 'pr', 'pr', whyText(because('carried', { sha: head.slice(0, 12) })))
+      log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
       return true
     }
-    transition(now, 'reviewing', because('headMoved', { sha: head }), {
+    transition(now, firstJudge(lineFacts(now, c)), because('headMoved', { sha: head }), {
       ...mods().roundOf(now, c, st),
       ...risk,
       merge_wait: null,
@@ -341,7 +344,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
   // park during the push stops it short of the PR; step tries again once the item is back.
   async function pr(r: ItemRow, v?: FactoryVerdict) {
-    const from: FactoryState = r.state
+    const from = placeOf(r)
     const w = db.workspace(r.workspace!)
     if (!w?.branch) return hold(r, because('noBranch', {}))
     if (!r.sha) return hold(r, because('noSha', {}))
@@ -349,7 +352,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     // human's To PR of an item parked so is refused, said why
     const to = settings.pushUrl(r.project)
     if (!to) {
-      if (from === 'waiting-human') throw new HostError('refused', whyText(because('originChanged', {})))
+      if (from === 'hold') throw new HostError('refused', whyText(because('originChanged', {})))
       return hold(r, because('originChanged', {}))
     }
     // no PR to open there: parked before the push, not pushed again each tick
@@ -378,7 +381,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], pinned)
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
-    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !apply(r)) return // the human's: no limit holds it
+    if (from === 'hold' ? placeOf(must(r.project, r.key)) !== from : !apply(r)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
     const had = store.prOf(r),
       { cx } = settings.forge(r.project, w.dir, h.env, true)
@@ -396,26 +399,35 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         comment: v ? tableOf(v) : null,
       })
     ) {
-      if (from === 'waiting-human') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
+      if (from === 'hold') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
       return
     }
+    mergeBy(r)
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
-  // The reviewer's table on a pr item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
+  // An item with its PR stands at merge while a [factory.merge] rule merges it, else at pr (the human merges it); the
+  // rule set or gone since: it moves. false: the item moved meanwhile.
+  const mergeBy = (r: ItemRow) => {
+    const to = config(r.project)?.merge ? 'merge' : 'pr'
+    return placeOf(r) === to || transition(r, to, whyOf(r.why))
+  }
+  // The reviewer's table on an item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
   // without its table.
   async function comment(at: ItemRow) {
     const r = get(at.project, at.key)
-    if (r?.state !== 'pr' || !r.comment || halted(r.project)) return
+    if (!r || !hasPr(placeOf(r)) || !r.comment || halted(r.project)) return
     const h = settings.hostEnv(),
       body: string = r.comment!
     patch(r, { comment: null }) // once: a failure is not retried
     const { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env)
     await f
       .comment(cx, r.reason!, body)
-      .catch((e) => log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
+      .catch((e) =>
+        log(r, placeOf(r), placeOf(r), `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`),
+      )
   }
-  // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
-  // gh failing (missing, logged out, offline) leaves it in pr till a later poll. A merged one is held: a revert of its
+  // An item with its PR follows it, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
+  // gh failing (missing, logged out, offline) leaves it there till a later poll. A merged one is held: a revert of its
   // landed SHA (reason) on the base branch, committed within the window, escapes it; none once the window is over
   // keeps it. A fetch failing (offline) only means a later poll sees the revert.
   const noted = new Set<string>() // a run whose held check failed: logged once
@@ -450,8 +462,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
     if (now && now.run === r.run) {
-      if (!canMove(now.state, to)) return
-      if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
+      if (!canMove(placeOf(now), to)) return
+      if (now.report) log(now, placeOf(now), placeOf(now), 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
           transition(now, to, why, now.report ? { report: 0 } : {}, w),
@@ -460,11 +472,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       )()
       return void lesson()
     }
-    if (!canMove(r.state, to)) return
+    if (!canMove(placeOf(r), to)) return
     if (
       raw.transaction(() => {
-        if (!store.setRunState(r, to)) return false
-        log(r, r.state, to, reason, w)
+        if (!store.setRunEnd(r, to)) return false
+        log(r, placeOf(r), to, reason, w)
         mods().indexEnd(r, to, reason)
         mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
         return true
@@ -506,8 +518,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!noted.has(runKey(r)))
           log(
             r,
-            'merged',
-            'merged',
+            'window',
+            'window',
             `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`,
           )
         noted.add(runKey(r))
@@ -557,7 +569,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (!v || typeof v === 'string') {
         const now = get(r.project, r.key),
           why = because('unreadable', { text: v ?? "not in the repo's mapped tracker here" })
-        if (now?.state === 'queued' && now.run === r.run && now.reason !== whyText(why))
+        if (now && placeOf(now) === 'queued' && now.run === r.run && now.reason !== whyText(why))
           store.setReason(now.project, now.key, why) // one dropped meanwhile (sync) keeps its reason
         return
       }
@@ -586,14 +598,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       else if (w === 'landed' && b) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
-        const sha = store.movedTo(b, 'merged')
+        const sha = store.movedTo(b, 'window')
         if (!dir || !GIT_SHA.test(sha ?? '')) {
-          why.set(k, `${b.state}, no landed SHA`)
+          why.set(k, `merged, no landed SHA`)
           continue
         }
         const o = settings.remote(r.project)
         if ((await fetchOf(dir, o, fetched, env)).code !== 0) {
-          why.set(k, `${b.state}, ${o} not fetched`)
+          why.set(k, `merged, ${o} not fetched`)
           continue
         }
         const here = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], env, gitLimits.callMs)
@@ -602,17 +614,17 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             ? here
             : await headOf(dir, o, heads, env)
         if ((await gitRun(dir, ['merge-base', '--is-ancestor', sha!, `${o}/${base}`], env)).code !== 0)
-          why.set(k, `${b.state}, not in ${o}/${base}`)
+          why.set(k, `merged, not in ${o}/${base}`)
         else if (settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {}))) // a set-url since
       }
     }
     let now = get(r.project, r.key)
-    const parked = now?.state === 'waiting-human' && DEAD_BLOCKER.includes(whyOf(now.why)?.code ?? '')
+    const parked = !!now && placeOf(now) === 'hold' && DEAD_BLOCKER.includes(whyOf(now.why)?.code ?? '')
     if (
       cx.down
       || !now
       || now.run !== r.run
-      || (now.state !== 'queued' && !parked)
+      || (placeOf(now) !== 'queued' && !parked)
       || !now.blocked
       || now.blocked_by !== r.blocked_by
     )
@@ -713,7 +725,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       ? [
           ...new Map(
             [...included, ...escaped]
-              .filter((x): x is ItemRow | RunRow => !!x && x.state === 'escaped' && !cleared(x))
+              .filter((x): x is ItemRow | RunRow => !!x && placeOf(x) === 'escaped' && !cleared(x))
               .map((x) => [x.key, x]),
           ).keys(),
         ]
@@ -775,7 +787,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!made) return say(result)
     for (const x of shown) {
       if (store.setReleased(project, x.key, x.run, made))
-        (log(x, x.state, x.state, `released in ${made} by rule`, { by: 'rule release' }), status(project, x.key))
+        (log(x, placeOf(x), placeOf(x), `released in ${made} by rule`, { by: 'rule release' }), status(project, x.key))
     }
   }
   // Its work merged outside the line (DD-150): a PR from the workspace's branch or from its own PR's head, not its own,
@@ -822,7 +834,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return !cx.down
         && !halted(r.project)
         && now?.run === r.run
-        && canMove(now.state, 'merged')
+        && canMove(placeOf(now), 'window')
         && (store.prOf(now) ?? null) === l.url
         ? now
         : null
@@ -840,7 +852,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!now) return
     const chats = mods().midChats(now)
     if (
-      !transition(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
+      !transition(now, 'window', because('landedOutside', { n: l.n, sha: l.sha }), {
         merged_at: l.at,
         held_until: l.at + heldDaysOf(r.project) * 86_400_000,
         held_days: heldDaysOf(r.project),
@@ -861,7 +873,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     for (const x of db.projects())
       if (x.git && config(x.id))
         for (const r of store.itemsIn(x.id))
-          if (SYNCED.includes(r.state)) once(`sync\n${runKey(r)}`, () => mods().sync(r))
+          if (notStarted(placeOf(r))) once(`sync\n${runKey(r)}`, () => mods().sync(r))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>(), // a project's origin, once a poll
       logs: Reverts = new Map(),
@@ -883,11 +895,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         )
       })
     }
-    // A run before pr whose work merged outside the line; a pr item's, after its own PR's state (below).
+    // A run before pr whose work merged outside the line; one with its PR, after its own PR's state (below).
     for (const x of db.projects())
       if (x.git && config(x.id) && !halted(x.id))
         for (const r of store.itemsIn(x.id))
-          if (r.state !== 'pr' && r.workspace && !isDoc(r) && canMove(r.state, 'merged'))
+          if (!hasPr(placeOf(r)) && r.workspace && !isDoc(r) && canMove(placeOf(r), 'window'))
             once(`landed\n${runKey(r)}`, async () => {
               const l = await landedOf(r, x.path, heads)
               if (l && l !== 'failed') await mods().serial(r, () => land(r, l, x.path))
@@ -918,7 +930,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'merged')
           return void (
-            transition(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
+            transition(r, 'window', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
               merged_at: at,
               held_until: at + heldDaysOf(r.project) * 86_400_000,
               held_days: heldDaysOf(r.project),
@@ -936,7 +948,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const prBase = v.base ?? undefined
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
         if (v.state !== 'open') return
-        if (m) await mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
+        if (mergeBy(r) && m) await mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
       })
     }
     for (const x of db.projects()) {
@@ -964,12 +976,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const r = store.heldOf(it.project, it.key)
         if (!r || r.held_until! <= Date.now())
           throw new Error(
-            `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+            `${it.key} is ${r ? 'past its held window' : placeOf(it)}; only a merged run or a document a role accepted, in its held window, escapes`,
           )
         decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
       },
       settle(it) {
-        const r = it.state === 'escaped' ? it : store.escapedRun(it.project, it.key)
+        const r = placeOf(it) === 'escaped' ? it : store.escapedRun(it.project, it.key)
         if (!r) throw new Error(`${it.key} has no escaped run to settle`)
         log(r, 'escaped', 'escaped', 'settled by the human', { by: 'the human' })
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })

@@ -19,7 +19,7 @@ export interface WaitData {
   ruling: { since: number; decision: number } // a product decision that waits for the human's confirm
   step: { outcomes: string[] } // a delivered document: who accepts it picks an outcome
   report: object // accepted by a role+report acceptor, not yet seen by the human
-  hold: { why: FactoryWhy | null } // parked (waiting-human)
+  hold: { why: FactoryWhy | null } // parked at its step
   go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.

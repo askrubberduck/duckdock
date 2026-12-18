@@ -1,7 +1,6 @@
 import { KEY, OP_ARGS } from '../params-schema.ts'
 import {
   because,
-  LIVE,
   FACTORY_WRITE_OPS,
   type FactoryWrite,
   type FactoryWriteOp,
@@ -11,6 +10,8 @@ import {
   type TrackerArgs,
   type TrackerOp,
   type SessionId,
+  placeOf,
+  isLive,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, drafts, editOf, kindOfBody, linkOf, type TicketView } from '../tickets.ts'
@@ -242,7 +243,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       }
     }
     const now = get(r.project, r.key)
-    if (cx.down || !now || now.run !== r.run || now.state !== 'queued') return
+    if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued') return
     const did = ran.join(', ') || 'nothing'
     transition(
       now,
@@ -253,7 +254,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       { file: 0 },
     )
     const from = now.spawned_from && get(now.project, now.spawned_from),
-      s = from && LIVE.includes(from.state) ? chat(from) : null
+      s = from && isLive(placeOf(from)) ? chat(from) : null
     if (s && from)
       void send(
         from,
@@ -310,7 +311,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
-      // A line chat's tracker write (trackers.ts call): only its item's chat in a live state (LIVE). The first
+      // A line chat's tracker write (trackers.ts call): only its item's chat in a live place (isLive). The first
       // [[factory.writes]] rule that covers it (never a move) applies it now, journaled (subject write); none: a row of the
       // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
       // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.
@@ -346,14 +347,14 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
                   && (x.on === 'any' || own),
               )
         const now = get(from.project, from.key)
-        if (!now || now.run !== from.run || !LIVE.includes(now.state))
+        if (!now || now.run !== from.run || !isLive(placeOf(now)))
           throw new Error(`ticket_${op}: this chat builds no item now`)
         if (i >= 0) {
           const r = await applyWrite(from.project, w),
             t = Date.now()
           if (r.done) {
             store.putWrite(now, r.done, `[[factory.writes]] rule ${i + 1}`, `rule ${i + 1}`, t)
-            log(now, now.state, now.state, `${r.done} by write rule ${i + 1}`, { by: `rule ${i + 1}` })
+            log(now, placeOf(now), placeOf(now), `${r.done} by write rule ${i + 1}`, { by: `rule ${i + 1}` })
           }
           if (r.error && w.op !== 'create') throw new Error(r.error) // a create's answer names its error and what it made
           return r.out

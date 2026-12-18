@@ -5,7 +5,6 @@ import { kindName, t } from '../i18n/index.ts'
 import {
   agentOf,
   reviewerOf,
-  AFTER_MERGE,
   type AgentKind,
   type FactoryDecision,
   type FactoryFact,
@@ -15,6 +14,8 @@ import {
   type FactoryReview,
   type FactorySettings,
   waitOf,
+  placeOf,
+  isAfterMerge,
 } from '../protocol.ts'
 import {
   acceptorText,
@@ -115,7 +116,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const crits = critsOf(i.prompt, i.verdict)
   const merge = waitOf(i, 'merge')?.why,
     releaseWhy = waitOf(i, 'release')?.why
-  const release = AFTER_MERGE.includes(i.state) && !!(releaseWhy || i.release)
+  const release = isAfterMerge(placeOf(i)) && !!(releaseWhy || i.release)
   const stages = stagesOf(d.decisions, i)
   const all: InspectSection[] = [
     {
@@ -316,7 +317,7 @@ export function inspectHead(
     },
   ]
   return {
-    line: `${i.key} · ${kindName(i.kind)} → ${t(`factory.state.${i.state}`)} · ${pipText(i)}`,
+    line: `${i.key} · ${kindName(i.kind)} → ${t(`factory.at.${placeOf(i)}`)} · ${pipText(i)}`,
     why: t('factory.insp.whyExists', {
       why: [epicOf(i) || t('factory.noInitiative'), d.goal && t('factory.insp.goal', { goal: d.goal })]
         .filter(Boolean)

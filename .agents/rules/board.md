@@ -96,7 +96,7 @@ paths:
 - A reviewer, role or product chat judges on its own. Before its first call, and while the factory's latest message
   to it has no call of its after it, it reads no board and wakes for none. Between its calls it reads only its
   ticket's posts. A judge of no ticket, and a product's judge, read none.
-- A builder's wakes wait while the line judges or lands its commit (`TREE_HELD`, `boardHold`). Drop a held wake for a
+- A builder's wakes wait while the line judges or lands its commit (`holdsTree`, `boardHold`). Drop a held wake for a
   reviewer whose item left review without its verdict.
 - A turn that a wake started is paid, but it is not a turn of the line's work (`boardTurn`). Line chats that wake
   the human's chats are the human's choice: the frame is the guard.

@@ -381,7 +381,7 @@ test('the ticket page: the needs-you bar answered in place, gone after the answe
       s.includes('▌needs you  The builder asks you: Should the export keep')
       && s.includes('a Answer')
       && s.includes('EXECUTION')
-      && s.includes('◌ Check'),
+      && s.includes('◌ Reviewers'),
   )
   h.later(700) // a letter right after it opened is ignored
   await h.keys('a')

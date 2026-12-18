@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import * as claude from '../adapters/claude.ts'
 import {
+  type EndId,
   type AdapterFactory,
   AGENT_METHODS,
   isAgentMethod,
@@ -29,6 +30,8 @@ import { CLOSE, closeness, criteriaOf, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
+  putAt,
+  stood,
   act,
   agent,
   aTick,
@@ -88,7 +91,7 @@ describe('a document kind', () => {
         async (o) => (envs.push(o.mcp?.env ?? {}), f(o)),
     )
     await l.enqueue('ENG-1', 'x', { title: 'why are logins slow?', kind })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `turn ${n + 1}`)
     const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: 'turn_complete', costUsd })
@@ -136,7 +139,7 @@ describe('a document kind', () => {
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
     i.emits.at(-1)!({ type: 'turn_complete' })
-    const d = await reach('ENG-1', 'delivered')
+    const d = await reach('ENG-1', 'accept')
     expect([d.kind, d.result]).toEqual(['research', DOC])
     expect((await c.call<WorkspaceStatus>('workspace.status', { id: d.workspace! })).ahead).toBe(0) // no commits
     // a restart keeps the document
@@ -145,15 +148,15 @@ describe('a document kind', () => {
     const c2 = await client((await start(home, agent('held').factory)).path)
     await tracker(c2)
     const after = (await c2.call<{ items: FactoryItem[] }>('factory.list', {})).items.find((x) => x.key === 'ENG-1')!
-    expect([after.state, after.result]).toEqual(['delivered', DOC])
+    expect([after.step, after.result]).toEqual(['accept', DOC])
     // the work is done: it holds no wip place (wip 1), ENG-2 starts beside it
     await c2.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
     await until(
       async () =>
-        (await c2.call<{ items: FactoryItem[] }>('factory.list', {})).items.find((x) => x.key === 'ENG-2')?.state
-          === 'working' || null,
+        (await c2.call<{ items: FactoryItem[] }>('factory.list', {})).items.find((x) => x.key === 'ENG-2')?.step
+          === 'build' || null,
       10_000,
-      'ENG-2 working',
+      'ENG-2 build',
     )
     expect(worded(await act(c2, p.id, 'eng-1', { do: 'choose', outcome: 'accept' }))).toMatchObject({
       state: 'accepted',
@@ -164,10 +167,9 @@ describe('a document kind', () => {
     expect(log.filter((l) => l.key === 'ENG-1').map((l) => l.to)).toEqual([
       'proposed',
       'queued',
-      'working',
-      'claimed',
-      'reviewing',
-      'delivered',
+      'build',
+      'review',
+      'accept',
       'accepted',
     ])
     expect(ghCalls().filter((l) => l.startsWith('pr '))).toEqual([])
@@ -183,7 +185,7 @@ describe('a document kind', () => {
     expect(a.sends[1]).toContain('not done yet: no result document')
     expect((await list()).log.map((l) => l.reason)).toContain('retry: no result document')
     await end(1)
-    expect((await reach('ENG-1', 'waiting-human')).reason).toBe('defect: no result document')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('defect: no result document')
   }, 20_000)
 
   test('3: factory_result is refused to a chat off the line, the reviewer, an item not working and a code item; its size is capped', async () => {
@@ -202,7 +204,7 @@ describe('a document kind', () => {
     )
     await hand(DOC)
     await end(0)
-    await reach('ENG-1', 'reviewing')
+    await reach('ENG-1', 'review')
     const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
     await expect(hand(DOC, i)).rejects.toThrow('this chat builds no item now')
     await expect(hand(DOC)).rejects.toThrow('this chat builds no item now') // its own builder, the item reviewing
@@ -232,11 +234,11 @@ describe('a document kind', () => {
     await hand(DOC)
     await end(0)
     await judge(1)
-    const d = await reach('ENG-1', 'delivered')
+    const d = await reach('ENG-1', 'accept')
     await expect(accept('maybe')).rejects.toThrow('outcome must be one of accept, reject')
     const r = await accept('reject', 'cite the profile')
     expect(r).toMatchObject({
-      state: 'working',
+      state: 'build',
       attempts: 1,
       turns: d.turns,
       costUsd: d.costUsd,
@@ -256,9 +258,9 @@ describe('a document kind', () => {
     await hand(`${DOC}\n\nProfile: p95 840 ms.`)
     await end(2)
     await judge(2)
-    await reach('ENG-1', 'delivered')
+    await reach('ENG-1', 'accept')
     expect(await accept('reject')).toMatchObject({
-      state: 'waiting-human',
+      state: 'hold',
       reason: 'rejected by the human',
       attempts: 2,
     })
@@ -270,7 +272,7 @@ describe('a document kind', () => {
   test("5: the gate's research verdict queues a research item from the proposal and defers it after that", async () => {
     const l = await line('hang')
     await l.enqueue('ENG-1', 'x', { title: 'fix it' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     await expect(l.c.call('factory.propose', { token, title: 'x', prompt: 'y', kind: 'essay' })).rejects.toThrow(
       'factory_propose: kind must be one of code, research',
@@ -314,7 +316,7 @@ describe('a document kind', () => {
     expect(await reach('ENG-2', 'pr')).toMatchObject({ kind: 'code', result: null })
     expect(a.sends[0]).toContain('Commit your work')
     await expect(act(c, p.id, 'ENG-2', { do: 'choose', outcome: 'accept' })).rejects.toThrow(
-      'ENG-2 is pr: what this answers is closed',
+      'ENG-2 is at pr: what this answers is closed',
     )
     expect(AGENT_METHODS).not.toContain('factory.act')
   }, 20_000)
@@ -326,7 +328,7 @@ describe('a document kind', () => {
       await hand(DOC)
       await end(0)
       await judge(1)
-      await reach('ENG-1', 'delivered')
+      await reach('ENG-1', 'accept')
       await c.call('factory.halt', { project: p.id, on: true })
       await expect(accept('accept')).rejects.toThrow('the line is halted')
       await expect(accept('reject', 'x')).rejects.toThrow('the line is halted')
@@ -363,7 +365,7 @@ describe('a document kind', () => {
     await end(0)
     const i = await judge(1)
     expect(i.sends[0]).not.toContain('new-s3cr3t-9921')
-    expect((await reach('ENG-1', 'delivered')).result).not.toContain('new-s3cr3t-9921')
+    expect((await reach('ENG-1', 'accept')).result).not.toContain('new-s3cr3t-9921')
     await c.call('secret.set', { name: 'NOTE_TOKEN', value: 'note-s3cr3t-5150' })
     await accept('accept', 'rotate note-s3cr3t-5150 after')
     await until(() => (calls.some(isDocComment) ? true : null), 10_000, 'the comment')
@@ -375,13 +377,14 @@ describe('a document kind', () => {
   }, 30_000)
 
   test('reviewers = 0 is for code: a document is still reviewed, and its item says one reviewer', async () => {
-    const { hand, end, reach, judge } = await doc({ ...seats(0) })
+    const { hand, end, reach, item, judge } = await doc({ ...seats(0) })
     await hand(DOC)
     await end(0)
-    const r = await reach('ENG-1', 'reviewing')
+    await reach('ENG-1', 'review')
+    const r = await until(async () => ((x) => (x.review ? x : null))(await item('ENG-1')), 10_000, 'its round')
     expect([r.limits.reviewers, r.review?.seats]).toEqual([1, 1]) // one count (protocol.ts seatsFor): its tip and its line
     await judge(1)
-    await reach('ENG-1', 'delivered')
+    await reach('ENG-1', 'accept')
   }, 20_000)
 
   test('a review fail parked past retries drops the document: queued again, it is not judged again unrevised', async () => {
@@ -389,10 +392,10 @@ describe('a document kind', () => {
     await hand(DOC)
     await end(0)
     await judge(1, false)
-    expect(await reach('ENG-1', 'waiting-human')).toMatchObject({ reason: 'review failed: c1', result: null })
+    expect(await reach('ENG-1', 'hold')).toMatchObject({ reason: 'review failed: c1', result: null })
     await act(c, p.id, 'ENG-1', { do: 'requeue' })
     // judged as its chat stands: no document of this stint
-    expect((await reach('ENG-1', 'waiting-human')).reason).toBe('defect: no result document')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('defect: no result document')
     expect(a.revs[0]!.sends).toHaveLength(1)
   }, 30_000)
 
@@ -408,7 +411,7 @@ describe('a document kind', () => {
     const i = await judge(1)
     expect(i.sends[0]).toContain(DOC)
     expect(i.sends[0]).not.toContain('orphan')
-    expect((await reach('ENG-1', 'delivered')).result).toBe(DOC)
+    expect((await reach('ENG-1', 'accept')).result).toBe(DOC)
   }, 20_000)
 
   test('the comment is capped whole (header, note, document); a failed comment leaves the ticket where it is', async () => {
@@ -418,7 +421,7 @@ describe('a document kind', () => {
       await hand('x'.repeat(29_990))
       await end(0)
       await judge(1)
-      await reach('ENG-1', 'delivered')
+      await reach('ENG-1', 'accept')
       commentFails = fails
       calls.length = 0
       await accept('accept', 'n'.repeat(100))
@@ -451,7 +454,7 @@ describe('a document kind', () => {
       await hand(DOC)
       await end(0)
       await judge(1)
-      await reach('ENG-1', 'delivered')
+      await reach('ENG-1', 'accept')
       calls.length = 0
       await accept('accept')
       await Bun.sleep(500) // the accept's own tracker write, not a tick's
@@ -465,13 +468,13 @@ describe('a document kind', () => {
     await hand(DOC)
     await end(0)
     await judge(1)
-    await reach('ENG-1', 'delivered')
+    await reach('ENG-1', 'accept')
     const db = openDb(home)
     db.raw.run(
-      "CREATE TRIGGER no_move BEFORE UPDATE OF state ON factory_items WHEN NEW.state IS NOT OLD.state BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      "CREATE TRIGGER no_move BEFORE UPDATE OF phase, step, end ON factory_items WHEN (NEW.phase, NEW.step, NEW.end) IS NOT (OLD.phase, OLD.step, OLD.end) BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
     await expect(accept('reject', 'x')).rejects.toThrow('disk full')
-    expect(await item('ENG-1')).toMatchObject({ state: 'delivered', result: DOC })
+    expect(await item('ENG-1')).toMatchObject({ state: 'accept', result: DOC })
     db.raw.run('DROP TRIGGER no_move')
     expect(await accept('accept')).toMatchObject({ state: 'accepted', result: DOC })
   }, 30_000)
@@ -505,7 +508,7 @@ describe('the route', () => {
     await enqueueText('ENG-1', 'ENG-1: audit the login\n\n## Acceptance criteria\n- every endpoint is listed', {
       kind: 'security-review',
     })
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     const token = await until(() => a.tokens[0] ?? null, 10_000, 'the builder')
     expect(await until(() => a.sends[0] ?? null, 10_000, 'the prompt')).toContain(
       'hand it in with the factory_result tool',
@@ -521,7 +524,7 @@ describe('the route', () => {
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
     i.emits.at(-1)!({ type: 'turn_complete' })
-    expect(await reach('ENG-1', 'delivered')).toMatchObject({ kind: 'security-review', acceptor: 'human' })
+    expect(await reach('ENG-1', 'accept')).toMatchObject({ kind: 'security-review', acceptor: 'human' })
     await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'security-review', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
@@ -533,7 +536,7 @@ describe('the route', () => {
       kinds: { migration: { done: 'commits', instruction: 'Write the down migration too.' } },
     })
     for (const k of ['ENG-1', 'ENG-2']) await enqueue(k, 'x', { title: `migrate table ${k}`, kind: 'migration' })
-    await reach('ENG-2', 'working')
+    await reach('ENG-2', 'build')
     const [x, y] = await until(() => (a.sends.length >= 2 ? a.sends : null), 10_000, 'both prompts')
     const head = (s: string) => s.slice(0, s.indexOf('ENG-'))
     expect(head(x!)).toBe(head(y!))
@@ -542,17 +545,17 @@ describe('the route', () => {
   }, 30_000)
 
   // Ended runs of the project, as the log and its rows have them: [key, kind, done, model, end, spent], all claude's.
-  function seed(home: string, project: string, runs: [string, string, string, string, string, number][]) {
+  function seed(home: string, project: string, runs: [string, string, string, string, EndId, number][]) {
     const db = openDb(home).raw,
       now = Date.now()
     for (const [key, kind, done, model, end, spent] of runs) {
       db.query(
-        "INSERT INTO factory_items (project, key, state, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'claude', ?, ?, 0, 0)",
-      ).run(project, key, end, key, kind, done, model, spent)
+        "INSERT INTO factory_items (project, key, phase, step, end, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'claude', ?, ?, 0, 0)",
+      ).run(project, key, ...stood(end), key, kind, done, model, spent)
       for (const [from, to, ago] of [
         [null, 'queued', 3],
-        ['queued', 'working', 2],
-        [done === 'document' ? 'delivered' : 'merged', end, 1],
+        ['queued', 'build', 2],
+        [done === 'document' ? 'accept' : 'window', end, 1],
       ] as const) {
         db.query(
           'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, NULL, 1)',
@@ -566,7 +569,7 @@ describe('the route', () => {
     seed(home, p.id, [
       ...[1, 2, 3, 4].map(
         (n) =>
-          [`R-${n}`, 'research', 'document', 'opus', 'accepted', 1] as [string, string, string, string, string, number],
+          [`R-${n}`, 'research', 'document', 'opus', 'accepted', 1] as [string, string, string, string, EndId, number],
       ),
       ['R-5', 'research', 'document', 'opus', 'escaped', 1],
       ...[1, 2, 3].map(
@@ -576,7 +579,7 @@ describe('the route', () => {
             string,
             string,
             string,
-            string,
+            EndId,
             number,
           ],
       ),
@@ -587,14 +590,14 @@ describe('the route', () => {
     const db = openDb(home).raw,
       now = Date.now()
     db.query(
-      "INSERT INTO factory_items (project, key, state, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-6', 'working', 'R-6', 'research', 'document', 'claude', 'opus', 1, 0, 0)",
+      "INSERT INTO factory_items (project, key, phase, step, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-6', 'running', 'build', 'R-6', 'research', 'document', 'claude', 'opus', 1, 0, 0)",
     ).run(p.id)
     for (const [from, to, ago] of [
       [null, 'proposed', 4],
       ['proposed', 'queued', 3],
       ['queued', 'dropped', 2],
       ['dropped', 'queued', 1],
-      ['queued', 'working', 0.5],
+      ['queued', 'build', 0.5],
     ] as const)
       db.query(
         "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, 'R-6', ?, ?, ?, NULL, 1)",
@@ -710,7 +713,7 @@ describe('the route', () => {
     })
     await until(() => l.a.sends[1] ?? null, 10_000, 'the retry')
     await l.c.call('session.remove', { session: (await l.item('ENG-1')).session })
-    await l.reach('ENG-1', 'waiting-human')
+    await l.reach('ENG-1', 'hold')
     await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (models.length > 1 ? true : null), 10_000, 'the new chat')
     expect(models[1]).toBe('claude-opus-h-1')
@@ -744,12 +747,12 @@ describe('the route', () => {
     const l = await line('held', { tasks: { code: [{ agent: 'claude' }] } })
     await l.c.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
     await l.enqueue('ENG-1', 'x', { title: 'fix it' })
-    const parked = await l.reach('ENG-1', 'waiting-human')
+    const parked = await l.reach('ENG-1', 'hold')
     expect(parked.why).toEqual({ code: 'agentOff', args: { agent: 'claude' } })
     expect(l.a.sends).toEqual([])
     await l.c.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
     await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
   }, 30_000)
 
   test("10: the human's pick is no builder till a chat is made: picked runs dropped unstarted count nowhere", async () => {
@@ -758,7 +761,7 @@ describe('the route', () => {
     for (const k of ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4'])
       await enqueue(k, 'x', { title: 'look', kind: 'research' }, { model: 'opus' })
     const db = openDb(home).raw
-    db.query("UPDATE factory_items SET state = 'dropped' WHERE project = ?").run(p.id)
+    putAt(db, 'dropped')
     for (const k of ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4'])
       db.query(
         "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'queued', 'dropped', NULL, 1)",
@@ -957,7 +960,7 @@ describe('lessons', () => {
     ;(await until(() => l.a.emits[n] ?? null, 10_000, `${key}'s turn`))({ type: 'turn_complete' })
     await l.reach(key, 'pr')
     prIs({ state: 'MERGED', mergeCommit: { oid: key.slice(-1).repeat(40).replace(/\D/g, 'a') }, baseRefName: 'main' })
-    await l.reach(key, 'merged')
+    await l.reach(key, 'window')
     prIs(null)
   }
   const counts = async (l: Line) =>
@@ -975,7 +978,7 @@ describe('lessons', () => {
     const db = openDb(l.home).raw
     db.run('CREATE TABLE probe (lessons TEXT)')
     db.run(
-      "CREATE TRIGGER probe_claim AFTER UPDATE OF state ON factory_items WHEN NEW.state = 'claimed' BEGIN INSERT INTO probe VALUES (NEW.lessons); END",
+      "CREATE TRIGGER probe_claim AFTER UPDATE OF step ON factory_items WHEN OLD.step = 'build' AND NEW.step IS NOT 'build' BEGIN INSERT INTO probe VALUES (NEW.lessons); END",
     )
     await merged(l, 'ENG-1', 'fix 1\n\nLessons: L12')
     expect(db.query('SELECT lessons FROM probe').all()).toEqual([{ lessons: '[12]' }])
@@ -1081,13 +1084,13 @@ describe('lessons', () => {
     expect(one!.text).not.toContain('tok-')
     expect(bodies[0]!.text).toContain('ENG-1: fix the login redirect zzz')
     expect(bodies[0]!.text).not.toContain('tok-')
-    await l.reach('ENG-1', 'waiting-human')
+    await l.reach('ENG-1', 'hold')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-3', 'x', { title: 'fix the login redirect again' })
     const m = await first(l, 'ENG-3: fix the login redirect again')
     expect(m).toContain('- ENG-1 (ENG-1: fix the login redirect zzz')
     expect(m.slice(m.indexOf('similar past tasks'))).not.toContain('tok-')
-    await l.reach('ENG-3', 'reviewing') // its builder's commit done before the repo goes
+    await l.reach('ENG-3', 'review') // its builder's commit done before the repo goes
   }, 40_000)
 
   test("8: a past task is found by its journal's reasons and by its failed review's evidence and notes", async () => {
@@ -1116,7 +1119,7 @@ describe('lessons', () => {
       notes: 'kerberos tickets expire early',
     })
     i.emits[0]!({ type: 'turn_complete' })
-    await f.reach('ENG-1', 'waiting-human')
+    await f.reach('ENG-1', 'hold')
     await act(f.c, f.p.id, 'ENG-1', { do: 'drop' })
     for (const [key, prompt] of [
       ['ENG-2', 'ENG-2: SAML signing'],
@@ -1124,7 +1127,7 @@ describe('lessons', () => {
     ]) {
       await f.enqueueText(key!, prompt!)
       expect(await first(f, prompt!)).toContain('- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human')
-      await f.reach(key!, 'reviewing')
+      await f.reach(key!, 'review')
     }
   }, 40_000)
 
@@ -1155,7 +1158,7 @@ describe('lessons', () => {
     expect(one!.text).not.toContain(OLD)
     expect(bodies[0]!.text).toContain('the test printed ')
     expect(bodies[0]!.text).not.toContain(OLD)
-    await l.reach('ENG-1', 'waiting-human')
+    await l.reach('ENG-1', 'hold')
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     const row = openDb(l.home).raw.query('SELECT why, more FROM factory_search').get() as { why: string; more: string }
     expect(row.more).toContain('the test printed ')

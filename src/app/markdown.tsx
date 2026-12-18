@@ -21,7 +21,7 @@ import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryItem } from '../protocol.ts'
+import { type FactoryItem, placeOf, type Standing } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
@@ -45,9 +45,9 @@ export const LinkHost = createContext<string | undefined>(undefined)
 export const OpenFile = createContext<((f: TabFile) => void) | undefined>(undefined)
 // A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
 export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
-// The factory items a ticket link's card may name the state of: the open chat's project's line (useLane's listing).
+// The factory items a ticket link's card may name the place of: the open chat's project's line (useLane's listing).
 const WEB = /^https?:/i
-const TicketItems = createContext<readonly Pick<FactoryItem, 'key' | 'state'>[]>([])
+const TicketItems = createContext<readonly Pick<FactoryItem, 'key' | 'waits' | keyof Standing>[]>([])
 const NO_ITEMS: FactoryItem[] = []
 // A chat's transcript: its ticket links' items, and one store subscription for them all (TicketsSeen).
 export const TicketScope = ({ items = NO_ITEMS, children }: { items?: FactoryItem[]; children: ReactNode }) => (
@@ -97,7 +97,7 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
           </span>
           {x && <span className="strong">{x.title}</span>}
           {item && (
-            <span className="muted">{t('ticket.link.factory', { state: t(`factory.state.${item.state}`) })}</span>
+            <span className="muted">{t('ticket.link.factory', { state: t(`factory.at.${placeOf(item)}`) })}</span>
           )}
           <span className="muted">
             {url ? t('ticket.link.tip', { tracker: TRACKER_NAME[x!.tracker] }) : t('ticket.link.open')}

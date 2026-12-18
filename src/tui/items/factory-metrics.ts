@@ -4,7 +4,7 @@
 import { lineProjects } from '../../client/lane.ts'
 import { metricsSections, type MetFact, type MetricsData, type MetSection } from '../../client/metrics.ts'
 import { t } from '../../i18n/index.ts'
-import type { ProjectId, Result } from '../../protocol.ts'
+import { type ProjectId, type Result, placeOf } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { segW } from './factory-term.ts'
 import { hostLoadLines } from './host-load.ts'
@@ -85,7 +85,7 @@ export function metricsOf(
     hosts.map((h) => ({
       name: h,
       hist: met.loads[h] ?? [],
-      check: fac[h]!.items.find((i) => i.state === 'claimed')?.key,
+      check: fac[h]!.items.find((i) => placeOf(i) === 'check')?.key,
     })),
   )
 }

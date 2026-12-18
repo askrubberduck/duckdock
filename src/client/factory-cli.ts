@@ -14,6 +14,8 @@ import {
   waitIdOf,
   waitOf,
   whyText,
+  placeOf,
+  hasPr,
 } from '../protocol.ts'
 import { decisionLine } from './decisions.ts'
 
@@ -113,7 +115,7 @@ export async function main(argv: string[]) {
       merge = waitOf(i, 'merge')
     return [
       i.run > 1 ? `${i.key}#${i.run}` : i.key,
-      i.state,
+      placeOf(i),
       i.kind,
       `${i.turns} turns`,
       `$${i.costUsd.toFixed(2)}`,
@@ -171,9 +173,9 @@ export async function main(argv: string[]) {
   } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
   else if (cmd === 'accept' && rest.length >= 2 && (rest[1] === 'accept' || rest[1] === 'reject')) {
     const outcome = rest[1]
-    // a pr item's accept signs its sha
+    // an accept of one with its PR open signs its sha
     await act(rest[0]!, (i) =>
-      i.state === 'pr' && outcome === 'accept' ? { do: 'sign', ...noted } : { do: 'choose', outcome, ...noted },
+      hasPr(placeOf(i)) && outcome === 'accept' ? { do: 'sign', ...noted } : { do: 'choose', outcome, ...noted },
     )
   } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop'))
     await act(rest[0]!, { do: rest[1] === 'keep' ? 'keep' : 'dropCriterion', ...noted })

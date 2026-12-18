@@ -14,10 +14,10 @@ import {
   type FeedScope,
   type sideOf,
 } from '../../client/board.ts'
-import { clock, clockWidth, lookOf, memberLook } from '../../client/look.ts'
+import { clock, clockWidth, FACTORY_LOOK, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { builderOf, type Channel, type FactoryItem, type Post, type Session } from '../../protocol.ts'
+import { builderOf, type Channel, type FactoryItem, type Post, type Session, placeOf } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C, SERIES } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
@@ -82,7 +82,7 @@ export const projectFg = (s: Pick<FeedScope, 'n'>) => SERIES[s.n % SERIES.length
 export function viewsOf(side: Side): View[] {
   const label = (l: Side['labels'][number], done: boolean): View => ({
     f: { k: 'ticket', key: l.key },
-    glyph: l.state ? lookOf(l.state).glyph : '#',
+    glyph: l.at ? FACTORY_LOOK[l.at].glyph : '#',
     name: l.title ? `${l.key} ${l.title}` : l.key,
     fg: l.muted || done ? C.dim : C.text,
     n: l.muted ? 0 : l.unread,
@@ -179,7 +179,7 @@ export function labelHead(item: FactoryItem | undefined, sessions: readonly Sess
     run = builderOf(item)?.session,
     b = run && sessions.find((s) => s.id === run)
   return [
-    [`${lookOf(item.state).glyph} ${t(`factory.state.${item.state}`)}`, C.text],
+    [`${FACTORY_LOOK[placeOf(item)].glyph} ${t(`factory.at.${placeOf(item)}`)}`, C.text],
     ...(b ? [[` · ${t('board.builder')} ${b.title || b.id}`, C.dim] satisfies Cell] : []),
     ...(item.review
       ? [[` · ${t('board.review')} ${t('board.round', { n: item.review.round })}`, C.dim] satisfies Cell]

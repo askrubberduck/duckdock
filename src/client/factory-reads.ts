@@ -6,7 +6,7 @@
 // bound it; forget a key on its last leave if that grows.
 import { useEffect } from 'react'
 
-import { type FactoryItem, type ProjectId, type Result, RUNNING } from '../protocol.ts'
+import { type FactoryItem, type ProjectId, type Result, placeOf, takesWip } from '../protocol.ts'
 import { ownPolicy } from './factory-keys.ts'
 import { off } from './host-domain.ts'
 import { groupList, kitSource } from './kit-look.ts'
@@ -263,7 +263,7 @@ export function useCapacity(client: Pick<Client, 'call' | 'on'>, on = true) {
       hosts,
       wip: new Set(wips).size === 1 ? wips[0] : undefined,
       on: new Set(ons).size === 1 ? ons[0] : undefined,
-      busy: hosts.reduce((n, h) => n + (lists[h]?.items.filter((i) => RUNNING.includes(i.state)).length ?? 0), 0),
+      busy: hosts.reduce((n, h) => n + (lists[h]?.items.filter((i) => takesWip(placeOf(i))).length ?? 0), 0),
       total: wips.includes(undefined) ? undefined : wips.reduce<number>((n, w) => n + (w ?? 0), 0),
       out: hosts.filter((_, i) => wips[i] !== wip || ons[i] !== one),
     }

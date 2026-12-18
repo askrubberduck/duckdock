@@ -155,7 +155,7 @@ test("Linear: the chat's start moves the ticket to started, the merged PR to don
   expect(moves()).toEqual(['st-progress']) // the team's first started state
   expect(calls[0]!.body.variables).toEqual({ id: 'ENG-1' })
   prIs({ state: 'MERGED', mergeCommit: { oid: 'a'.repeat(40) } })
-  await reach('ENG-1', 'merged')
+  await reach('ENG-1', 'window')
   await until(() => moves().length > 1, 10_000, 'the done move')
   expect(moves()).toEqual(['st-progress', 'st-done'])
 }, 30_000)
@@ -180,7 +180,7 @@ test('a tracker failure is a log note on the Factory screen; the item goes on to
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   await reach('ENG-2', 'pr')
   await until(
-    async () => (await list()).log.some((l) => l.from === 'working' && l.reason?.startsWith('tracker:')),
+    async () => (await list()).log.some((l) => l.from === 'build' && l.reason?.startsWith('tracker:')),
     10_000,
     "the move's note",
   )
@@ -191,8 +191,8 @@ test('a tracker failure is a log note on the Factory screen; the item goes on to
   expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual([
     'proposed',
     'queued',
-    'working',
-    'claimed',
+    'build',
+    'review',
     'pr',
   ])
 }, 30_000)
@@ -240,13 +240,9 @@ test('a mapping without team or project: a key the tracker has no issue for is n
 test('back from waiting-human, the run starts again but its ticket is not moved twice', async () => {
   const { c, p, reach, list } = await rig({ tracker: 'jira', project: 'API' }, { retries: 0 }, 'noop')
   await c.call('factory.enqueue', { project: p.id, key: 'API-8' })
-  await reach('API-8', 'waiting-human')
+  await reach('API-8', 'hold')
   await act(c, p.id, 'API-8', { do: 'requeue' })
-  await until(
-    async () => (await list()).log.filter((l) => l.to === 'waiting-human').length === 2,
-    10_000,
-    'parked again',
-  )
+  await until(async () => (await list()).log.filter((l) => l.to === 'hold').length === 2, 10_000, 'parked again')
   await aTick()
   expect(moves()).toEqual(['jira:11'])
 }, 30_000)
@@ -306,13 +302,13 @@ test('Jira: one status comment, made once then edited, through review rounds, me
   expect(textOf(edits().at(-1)!)).toContain('PR: https://github.com/o/r/pull/7')
   const sha = (await git(src, ['rev-parse', 'HEAD'])).trim() // on origin's main: what the held poll reads
   prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
-  await reach('API-9', 'merged')
+  await reach('API-9', 'window')
   await polls(2) // held polls find no tag yet: the tag below must still be looked for
   await git(src, ['tag', 'v1.2.3', sha])
   await until(() => calls.some((x) => x.method === 'PUT' && x.url.endsWith('/issue/API-9')), 10_000, 'the fixVersion')
   await until(() => edits().some((x) => textOf(x).includes('Release: v1.2.3')), 10_000, 'the status with its release')
   const last = textOf(edits().at(-1)!)
-  expect(last).toContain('State: merged')
+  expect(last).toContain('State: window')
   expect(last).toContain(`Merged: ${sha}`)
   expect(last).toContain('Held till ')
   expect(last).toMatch(/Run 1: \d+ turns, \$\d+\.\d\d, 0 review rounds/)
@@ -336,7 +332,7 @@ test('Linear: the status comment is edited in place; the release is a label', as
   const sha = (await git(src, ['rev-parse', 'HEAD'])).trim()
   await git(src, ['tag', 'v2.0.0', sha])
   prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
-  await reach('ENG-9', 'merged')
+  await reach('ENG-9', 'window')
   await until(() => calls.some((x) => x.body?.query?.includes('issueAddLabel')), 10_000, 'the label')
   const q = (s: string) => calls.filter((x) => x.body?.query?.includes(s))
   expect(q('commentCreate').length).toBe(1)

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
+  placeOf,
   AGENT_METHODS,
   type FactoryItem,
   type FactoryMetrics,
@@ -14,6 +15,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import {
+  putAt,
   act,
   aTick,
   cleanup,
@@ -72,7 +74,7 @@ describe('a proposal through the gate', () => {
   async function builder(factory: object = {}, mode: Mode = 'hang') {
     const l = await line(mode, factory)
     await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const propose = (title: string, t = token) =>
       l.c.call<{ key: string }>('factory.propose', { token: t, title, prompt: `do ${title}` })
@@ -103,13 +105,13 @@ describe('a proposal through the gate', () => {
     })
     // wip 2: ENG-2 starts beside ENG-1, the three proposals hold no place
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-    await reach('ENG-2', 'working')
+    await reach('ENG-2', 'build')
     // working comes before its chat starts: wait for that chat, then a tick in which the proposals start none
     await until(async () => (await list()).items.find((i) => i.key === 'ENG-2')?.session, 10_000, "ENG-2's chat")
     await aTick()
     expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual([
-      'ENG-1 working',
-      'ENG-2 working',
+      'ENG-1 build',
+      'ENG-2 build',
       'FP-1 proposed',
       'FP-2 proposed',
       'FP-3 proposed',
@@ -133,7 +135,7 @@ describe('a proposal through the gate', () => {
   test('the reviewer cannot propose; the builder still can while its item is reviewed', async () => {
     const { c, p, reach, a, list } = await line('commit', { ...seats(1) })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    await reach('ENG-1', 'reviewing')
+    await reach('ENG-1', 'review')
     const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
     await expect(c.call('factory.propose', { token: i, title: 'x', prompt: 'y' })).rejects.toThrow(
       'this chat builds no item now',
@@ -155,7 +157,9 @@ describe('a proposal through the gate', () => {
     const gate = async (key: string, verdict: GateVerdict, note = '') =>
       worded(await act(c, p.id, key, { do: verdict, note }))
     expect(await gate('fp-1', 'go')).toMatchObject({ key: 'FP-1', state: 'queued', reason: 'by the human' })
-    await expect(gate('FP-1', 'go')).rejects.toThrow('FP-1 is queued: only a proposed or deferred item is at the gate')
+    await expect(gate('FP-1', 'go')).rejects.toThrow(
+      'FP-1 is at queued: only a proposed or deferred item is at the gate',
+    )
     await expect(gate('FP-2', 'clarify')).rejects.toThrow('clarify needs a note')
     expect(await gate('FP-2', 'clarify', 'which store?')).toMatchObject({
       state: 'proposed',
@@ -164,7 +168,7 @@ describe('a proposal through the gate', () => {
     expect(await gate('FP-3', 'defer')).toMatchObject({ state: 'deferred' })
     await expect(gate('FP-3', 'clarify', 'x')).rejects.toThrow('FP-3 is deferred')
     expect(await gate('FP-3', 'kill', 'not now')).toMatchObject({ state: 'dropped', reason: 'not now' })
-    await expect(gate('ENG-1', 'kill')).rejects.toThrow('ENG-1 is working')
+    await expect(gate('ENG-1', 'kill')).rejects.toThrow('ENG-1 is at build')
     expect((await list()).log.filter((l) => l.key !== 'ENG-1').map((l) => `${l.key} ${l.from} ${l.to}`)).toEqual([
       'FP-1 null proposed',
       'FP-2 null proposed',
@@ -194,16 +198,16 @@ describe('a proposal through the gate', () => {
       by: 'rule 1',
       p: null,
     })
-    expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'working')).toMatchObject({ by: null, p: null }) // the line's own
+    expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'build')).toMatchObject({ by: null, p: null }) // the line's own
     expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'queued')).toMatchObject({
       reason: 'by the human',
       by: 'the human',
     }) // the human's enqueue
     // it runs; its first turn is its rule's last (the project's is 30)
-    await reach('FP-1', 'working')
+    await reach('FP-1', 'build')
     const emit = await until(() => a.emits[1] ?? null, 10_000, "its chat's turn")
     emit({ type: 'turn_complete', costUsd: 0.1 })
-    expect((await reach('FP-1', 'waiting-human')).reason).toBe('1 turns')
+    expect((await reach('FP-1', 'hold')).reason).toBe('1 turns')
     await c.call('settings.setLocal', { project: p.id, patch: { factory: { auto: [] } } })
     expect(await item((await propose('b')).key)).toMatchObject({
       state: 'proposed',
@@ -295,7 +299,7 @@ describe('a proposal through the gate', () => {
       "CREATE TRIGGER no_rename BEFORE UPDATE OF key ON factory_log BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
     await propose('a')
-    expect((await reachState(item, 'FP-1', 'waiting-human')).reason).toContain('disk full')
+    expect((await reachState(item, 'FP-1', 'hold')).reason).toContain('disk full')
     expect(await item('ENG-42')).toBeUndefined()
     db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key != 'ENG-1'")
     expect(await item((await propose('b')).key)).toMatchObject({ state: 'proposed', reason: 'week cap ($2.5 of $5)' })
@@ -343,7 +347,8 @@ describe('a proposal through the gate', () => {
       fileOf = (k: string) =>
         (db.raw.query('SELECT file FROM factory_items WHERE key = ?').get(k) as { file: number }).file
     expect(fileOf('FP-1')).toBe(2) // marked before the call
-    db.raw.run("UPDATE factory_items SET state = 'queued', file = 2 WHERE key = 'FP-2'") // as a restart finds one whose create was out
+    putAt(db.raw, 'queued', "key = 'FP-2'")
+    db.raw.run("UPDATE factory_items SET file = 2 WHERE key = 'FP-2'") // as a restart finds one whose create was out
     const note = 'ticket create interrupted: check the tracker for a duplicate'
     await until(
       async () => (await list()).log.find((l) => l.key === 'FP-2' && l.reason === note) ?? null,
@@ -371,13 +376,13 @@ describe('a proposal through the gate', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     openDb(home).raw.run('UPDATE factory_items SET max_turns = 0') // a row from before the check
     await c.call('factory.halt', { project: p.id, on: false })
-    expect((await reach('ENG-1', 'waiting-human')).reason).toBe('0 turns')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('0 turns')
     await aTick()
     expect(a.sends).toEqual([])
   }, 30_000)
 
   const reachState = <T extends FactoryItem>(item: (k: string) => Promise<T>, key: string, state: string) =>
-    until(async () => ((x) => (x?.state === state ? x : null))(await item(key)), 10_000, `${key} ${state}`)
+    until(async () => ((x) => (x && placeOf(x) === state ? x : null))(await item(key)), 10_000, `${key} ${state}`)
 })
 
 // The entry criterion (protocol.ts FactoryFact) for every source, and [factory.intake]: a ticket in the intake status

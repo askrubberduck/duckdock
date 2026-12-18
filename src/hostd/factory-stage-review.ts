@@ -17,9 +17,11 @@ import {
   builderModels,
   taskPick,
   type SessionId,
+  placeOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import {
+  inRound,
   checkCriteria,
   divergeOf,
   gist,
@@ -31,7 +33,7 @@ import {
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, failOf, reviewOf } from './factory-steps.ts'
-import { alreadyOf, chainOf, droppedOf, type ChainStep, type ItemRow } from './factory-store.ts'
+import { alreadyOf, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
@@ -62,9 +64,9 @@ export function createReview(cx: Deps, mods: () => Ctx) {
   const { briefOf, reworkText } = createPrompt(cx, mods)
   // The item's reviewer chat of its seat, only while it is the one the line started.
   const reviewerOf = (r: ItemRow) => bindings.chatOf(r, 'reviewer')
-  // read: its worktree, the protected paths, the risk; decide: claimOf; apply: the human's hold, its PR, or its first
-  // review round.
-  async function claimStep(r: ItemRow, c: FactoryConfig) {
+  // A claimed item's round opened, at its first judging step. read: its worktree, the protected paths, the risk; decide:
+  // claimOf; apply: the human's hold, its PR, or the round's facts.
+  async function openRound(r: ItemRow, c: FactoryConfig) {
     const direct = !seatsOf(r, c, isDoc(r))
     const st = await sessions.workspaceStatus({ id: r.workspace! })
     if (!apply(r)) return
@@ -83,13 +85,15 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const risk = await mods().riskOf(r, c, st, r.sha, hit)
     if (!apply(r)) return
     const fresh = !!r.seat
-    raw.transaction(
-      () => transition(r, 'reviewing', null, { ...roundOf(r, c, st), ...risk }) && bindings.round(r, fresh),
-    )()
+    raw.transaction(() => {
+      patch(r, { ...roundOf(r, c, st), ...risk, ...said(null) })
+      bindings.round(r, fresh)
+    })()
+    mods().status(r.project, r.key) // its round
     mods().viewsAt(r, 'accept')
     return mods().again(r)
   }
-  // read: the check's state, the review pool, its seat's chat, verdict and limit (the provider only when a settled
+  // read: the review pool, its seat's chat, verdict and limit (the provider only when a settled
   // chat without a verdict could move); decide: reviewOf; apply it.
   async function reviewStep(r: ItemRow, c: FactoryConfig) {
     const s = reviewerOf(r),
@@ -101,19 +105,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       const wait = sessions.limitOf(s.id)
       return !wait?.resuming && !wait?.uncertain
     }
-    const check = !!c.check?.length && !isDoc(r) && r.check_out === null,
-      pool = !!reviewerOrder(c, 'claude').length
+    const pool = !!reviewerOrder(c, 'claude').length
     const out =
-      !check
-      && pool
-      && !!s
-      && settled(s.status)
-      && !v
-      && canReplace(s)
-      && !!(await mods().outFor(s.agent, r.project, s.id))
+      pool && !!s && settled(s.status) && !v && canReplace(s) && !!(await mods().outFor(s.agent, r.project, s.id))
     const act = reviewOf(
       {
-        check,
         pool,
         out,
         chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
@@ -122,7 +118,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       },
       Date.now(),
     )
-    if (act === 'check') return mods().check(r, c.check!)
     if (act === 'poolOff') return hold(r, because('poolOff', {})) // out ones wait; off ones never come back
     if (act === 'replace') {
       const e = await mods().seat(r, c)
@@ -131,7 +126,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       patch(r, { wait_until: null })
       bindings.put(r, 'reviewer', r.seat, { session: null, agent: null, fallback: null, sent: b?.turns ?? 0 })
       sessions.clearLimit(s!.id)
-      log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
+      log(r, placeOf(r), placeOf(r), `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
       return mods().again(r)
     }
     if (act === 'chat') {
@@ -178,7 +173,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // passed with a seat left: the next reviewer, the same round, in a binding of its own
     const k = r.seat + 1
     patch(r, { seat: k })
-    log(r, r.state, r.state, `reviewer ${k} passed, reviewer ${k + 1} next`)
+    log(r, placeOf(r), placeOf(r), `reviewer ${k} passed, reviewer ${k + 1} next`)
     return mods().again(r)
   }
   // A new review round's fields, on the worktree as st has it.
@@ -237,7 +232,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     if (failOf(r) === 'hold') return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+    transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
   // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
@@ -314,7 +309,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
     raw.transaction(() => {
       if (
-        !transition(r, 'working', what, {
+        !transition(r, 'build', what, {
           attempts: 0,
           stall: 0,
           builder_agent: next.agent,
@@ -330,14 +325,14 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       bindings.unbind(r, 'builder')
       bindings.round(r, true) // its next round's seat takes the other family of the new builder
     })()
-    log(r, 'working', 'working', `diverged on ${d.id}: to ${models([next])}`)
+    log(r, 'build', 'build', `diverged on ${d.id}: to ${models([next])}`)
     setTimeout(mods().tick) // its new chat (start)
     return true
   }
-  // The reviewing item whose reviewer of its seat the chat is.
+  // The judged item whose reviewer of its seat the chat is.
   const byReviewer = (id: SessionId) => {
     const at = bindings.bindingOf(id)
-    return at?.b.role === 'reviewer' && at.r?.state === 'reviewing' ? at.r : null
+    return at?.b.role === 'reviewer' && at.r && inRound(at.r) ? at.r : null
   }
   const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
   return {
@@ -370,7 +365,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       },
     },
     byReviewer,
-    claimStep,
+    openRound,
     reviewStep,
     reviewerOf,
     roundOf,

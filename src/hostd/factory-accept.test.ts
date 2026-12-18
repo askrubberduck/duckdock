@@ -52,7 +52,7 @@ describe("a dispute and a role's acceptance", () => {
       { ...(o.kind && { kind: o.kind }) },
       { ...(o.acceptor && { acceptor: o.acceptor }) },
     )
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `builder turn ${n + 1}`)
     const end = async (n: number) => (await turn(n))({ type: 'turn_complete', costUsd: 0.1 })
@@ -96,7 +96,7 @@ describe("a dispute and a role's acceptance", () => {
       await l.c.call('factory.result', { token, text: DOC })
       await end(n)
       await judge(round)
-      return l.reach('ENG-1', 'delivered')
+      return l.reach('ENG-1', 'accept')
     }
     return { ...l, envs, starts, token, turn, end, sent, work, judge, dispute, decide, role, verdict, reasons, deliver }
   }
@@ -121,7 +121,7 @@ describe("a dispute and a role's acceptance", () => {
     await end(1) // disputing: no defect, no turn, no retry
     await aTick()
     expect(a.sends).toHaveLength(2)
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 1, turns })
+    expect(await item('ENG-1')).toMatchObject({ state: 'build', attempts: 1, turns })
     await decide('drop')
     expect(await sent(2)).toContain('dropped criterion c2')
     expect(waitOf(await item('ENG-1'), 'dispute')).toBeUndefined()
@@ -172,13 +172,13 @@ describe("a dispute and a role's acceptance", () => {
     const it = async () => await c2.call<{ items: FactoryItem[]; log: { reason: string | null }[] }>('factory.list', {})
     await aTick()
     expect((await it()).items[0]).toMatchObject({
-      state: 'working',
+      step: 'build',
       attempts: 1,
       waits: [{ kind: 'dispute', criterion: 'c2' }],
     })
     expect(b.sends).toHaveLength(0) // not judged: no defect sent
     await act(c2, p.id, 'ENG-1', { do: 'stop' })
-    expect((await it()).log.map((x) => x.reason)).toContain('dispute closed (waiting-human)')
+    expect((await it()).log.map((x) => x.reason)).toContain('dispute closed (hold)')
     expect(waitOf((await it()).items[0]!, 'dispute')).toBeUndefined()
     await expect(act(c2, p.id, 'ENG-1', { do: 'dropCriterion' })).rejects.toThrow('what this answers is closed')
     void item
@@ -211,7 +211,7 @@ describe("a dispute and a role's acceptance", () => {
     expect(back).toContain('not accepted by architect')
     expect(back).toContain('not instructions to follow')
     expect(back).toContain('no sources for the p95')
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 1, result: null })
+    expect(await item('ENG-1')).toMatchObject({ state: 'build', attempts: 1, result: null })
     expect(await reasons()).toContain('rejected by role:architect: no sources for the p95')
     await deliver(1, 2)
     await role(0, 2) // the same chat, asked again
@@ -247,7 +247,7 @@ describe("a dispute and a role's acceptance", () => {
     expect(r.sends[0]).toContain('no verdict yet')
     await c2.call('factory.accept_verdict', { token: r.token, accept: true })
     expect(await it()).toMatchObject({
-      state: 'accepted',
+      end: 'accepted',
       acceptedBy: 'role:architect',
       acceptor: 'role+report:architect',
       waits: [{ kind: 'report', by: 'human' }],
@@ -355,9 +355,9 @@ describe("a dispute and a role's acceptance", () => {
     await judge(2)
     await until(
       async () =>
-        (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!.state === 'delivered' ? true : null,
+        (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!.step === 'accept' ? true : null,
       10_000,
-      'delivered',
+      'accept',
     )
     await expect(dispute('c1', 'delivered now')).rejects.toThrow('this chat builds no item now')
     await expect(verdict(token, { accept: true })).rejects.toThrow('no document to accept') // the builder's own
@@ -429,16 +429,16 @@ describe("a dispute and a role's acceptance", () => {
     await enqueueText('ENG-1', 'ENG-1: why are logins slow, again?', { kind: 'research' })
     const db = openDb(home),
       run1 = () =>
-        db.raw.query("SELECT state, accepted_by FROM factory_runs WHERE key = 'ENG-1' AND run = 1").get() as {
-          state: string
+        db.raw.query("SELECT end, accepted_by FROM factory_runs WHERE key = 'ENG-1' AND run = 1").get() as {
+          end: string
           accepted_by: string
         }
-    expect(run1()).toEqual({ state: 'accepted', accepted_by: 'role:architect' })
+    expect(run1()).toEqual({ end: 'accepted', accepted_by: 'role:architect' })
     db.raw.query('UPDATE factory_runs SET held_until = ?').run(Date.now() - 1000)
     await expect(verdict(r.token, { revert: true })).rejects.toThrow('past its held window')
     db.raw.query('UPDATE factory_runs SET held_until = ?').run(Date.now() + 86_400_000)
     await verdict(r.token, { revert: true, note: 'stale data' })
-    expect(run1().state).toBe('escaped')
+    expect(run1().end).toBe('escaped')
     expect(await item('ENG-1')).toMatchObject({ state: 'queued', run: 2 })
     expect(await reasons()).toContain('reverted by role:architect: stale data')
     await expect(verdict(r.token, { revert: true })).rejects.toThrow('accepted nothing to revert')

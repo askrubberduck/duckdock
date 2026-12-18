@@ -14,7 +14,7 @@ const p1 = asProjectId('p1')
 // criteria, one failed, codex reviewing.
 const reviewed = {
   items: [
-    factoryItem(p1, 'DD-7', 'reviewing', 0, {
+    factoryItem(p1, 'DD-7', 'review', 0, {
       source: 'agent',
       agent: 'claude',
       reviewerAgent: 'codex',
@@ -37,15 +37,15 @@ const reviewed = {
   log: [
     logRow(1, 1, null, 'proposed', null, 'DD-7'),
     { ...logRow(1, 2, 'proposed', 'queued', null, 'DD-7'), by: 'decide:claude', p: 0.96 },
-    logRow(1, 3, 'queued', 'working', null, 'DD-7'),
-    logRow(1, 4, 'working', 'claimed', null, 'DD-7'),
-    logRow(1, 5, 'claimed', 'reviewing', null, 'DD-7'),
+    logRow(1, 3, 'queued', 'build', null, 'DD-7'),
+    logRow(1, 4, 'build', 'check', null, 'DD-7'),
+    logRow(1, 5, 'check', 'review', null, 'DD-7'),
   ],
 }
 
 // DD-141: the views' builds and the attempts, off the rows from 100 columns, in the inspector.
 test("the inspector: its views' builds and its attempts", () => {
-  const i = factoryItem(p1, 'DD-1', 'working', 0, {
+  const i = factoryItem(p1, 'DD-1', 'build', 0, {
     agent: 'claude',
     turns: 3,
     costUsd: 1.2,

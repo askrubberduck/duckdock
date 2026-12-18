@@ -16,10 +16,10 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { lookOf } from '../../client/look.ts'
+import { FACTORY_LOOK } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { FactoryState } from '../../protocol.ts'
+import type { Place } from '../../protocol.ts'
 import { letter } from '../keys.ts'
 import { Chev, Icon, type IconName } from './icons.tsx'
 
@@ -612,7 +612,7 @@ export const TicketChip = ({
   open,
 }: {
   k: string
-  state?: FactoryState
+  state?: Place
   title?: string
   bare?: boolean
   open?: () => void
@@ -625,9 +625,9 @@ export const TicketChip = ({
     disabled={!open}
     onClick={open}
   >
-    {state && <i className={lookOf(state).role} />}
+    {state && <i className={FACTORY_LOOK[state].role} />}
     {k}
-    {state && !bare && <span>{t(`factory.state.${state}`)}</span>}
+    {state && !bare && <span>{t(`factory.at.${state}`)}</span>}
   </button>
 )
 

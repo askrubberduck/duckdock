@@ -45,6 +45,7 @@ import {
   type PostId,
   type ProjectId,
   type Session,
+  placeOf,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
@@ -179,7 +180,7 @@ export function Board({
       <TicketChip
         key={`t:${key}`}
         k={key}
-        state={i?.state}
+        state={i && placeOf(i)}
         title={i && titleOf(i)}
         open={openTicket && (() => openTicket(key))}
       />
@@ -453,7 +454,7 @@ export function Board({
           {item && (
             <div className="toolbar xs">
               <div className="hrow gap-4">
-                {fact('board.state', t(`factory.state.${item.state}`))}
+                {fact('board.state', t(`factory.at.${placeOf(item)}`))}
                 {fact('board.builder', builder && (builder.title || builder.id))}
                 {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
                 {fact(

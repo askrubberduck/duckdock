@@ -28,7 +28,7 @@ parityCases('hostd', async () => {
       await b.reach('ENG-160', 'pr')
       b.tk.put('ENG-500')
       await b.enqueue('ENG-165', undefined, { blockedBy: ['ENG-500'] })
-      return { call: (m, p) => b.c.call(m, p), project: b.p.id, blocked: 'ENG-165', pr: 'ENG-160' }
+      return { call: (m, p) => b.c.call(m, p), project: b.p.id, blocked: 'ENG-165', pr: 'ENG-160', at: 'pr' }
     },
     stop: async () => {},
   }

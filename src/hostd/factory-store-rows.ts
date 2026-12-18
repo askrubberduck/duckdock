@@ -12,7 +12,12 @@ import {
   type FactoryItem,
   type FactoryKind,
   type FactoryLesson,
-  type FactoryState,
+  type EndId,
+  type Phase,
+  type Place,
+  placesWhere,
+  type Standing,
+  type StepId,
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
@@ -27,19 +32,30 @@ import {
   whyText,
 } from '../protocol.ts'
 import { prOfWhy, isDoc } from './factory-policy.ts'
+import { sqlIn } from './schema.ts'
 
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
-// An item's columns to write but its state and ver: only the machine's transition writes those (factory-machine.ts).
-export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | 'state' | 'ver'>>
+// A row's place (protocol.ts placeOf) in SQL: an item's, t its alias; a run's, which no one parks. STANDING: its columns.
+export const placeSql = (t = '') => `CASE WHEN ${t}hold = 1 THEN 'hold' ELSE coalesce(${t}step, ${t}end, ${t}phase) END`
+export const RUN_PLACE = 'coalesce(step, end, phase)'
+export const STANDING = 'phase, step, end, hold'
+export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
+
+// An item's columns to write but where it stands and its ver: only the machine's transition writes those (factory-machine.ts).
+export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver'>>
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   ver: number
   ticket_tracker: import('../tickets-shared.ts').Tracker | null
   project: ProjectId
   key: string
-  state: FactoryState
+  // where it stands (protocol.ts Standing); hold: 1 while it is parked at its step (placeOf: hold)
+  phase: Phase
+  step: StepId | null
+  end: EndId | null
+  hold: number
   prompt: string
   attempts: number
   turns: number
@@ -161,7 +177,7 @@ export type RunRow = Pick<
   | 'project'
   | 'key'
   | 'run'
-  | 'state'
+  | keyof Standing
   | 'spent'
   | 'reason'
   | 'workspace'
@@ -187,8 +203,8 @@ export type LogRow = {
   project: ProjectId
   key: string
   ts: number
-  from_state: FactoryState | null
-  to_state: FactoryState
+  from_state: Place | null
+  to_state: Place
   reason: string | null
   run: number
   by: string | null
@@ -358,13 +374,15 @@ export const toItem = (
   chats: ItemChat[],
   verdict?: FactoryVerdict,
   result: string | null = null,
-): Omit<FactoryItem, 'limits' | 'waits'> => {
+): Omit<FactoryItem, 'limits' | 'waits' | 'steps'> => {
   const why: FactoryWhy | null = whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
     pr = prOfWhy(why)
   return {
     project: r.project,
     key: r.key,
-    state: r.state,
+    phase: r.phase,
+    step: r.step,
+    end: r.end,
     kind: r.kind,
     ...(isDoc(r) && { doc: true as const }),
     result,

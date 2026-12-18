@@ -94,9 +94,7 @@ export function useTickets(m: TicketsModel) {
             )
           ).items.forEach((i) => waitOf(i, 'go')?.by === 'ticket' && unready.push(`${i.key}: ${whyLine(i.why)}`))
         notify(
-          unready.length
-            ? unready.join('; ')
-            : `✓ ${ready.map((x) => x.key).join(', ')} · ${t('factory.state.queued')}`,
+          unready.length ? unready.join('; ') : `✓ ${ready.map((x) => x.key).join(', ')} · ${t('factory.at.queued')}`,
         )
       }
     open({

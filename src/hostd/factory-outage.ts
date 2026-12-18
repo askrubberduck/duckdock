@@ -1,6 +1,14 @@
-import { midTurn, type Account, type AgentKind, type ProjectId, type Session, type SessionId } from '../protocol.ts'
+import {
+  midTurn,
+  type Account,
+  type AgentKind,
+  type ProjectId,
+  type Session,
+  type SessionId,
+  placeOf,
+} from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
-import { covers, maybeOut, outEntry, probed, stillProbed, type FactoryConfig } from './factory-policy.ts'
+import { inRound, covers, maybeOut, outEntry, probed, stillProbed, type FactoryConfig } from './factory-policy.ts'
 import type { ItemRow, Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -54,13 +62,13 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   // The chat an item runs on now: a working one's builder, a reviewing one's reviewer till its verdict, a planning
   // one's planner till its plan.
   const runsOn = (r: ItemRow) =>
-    r.state === 'working'
+    placeOf(r) === 'build'
       ? chat(r)
-      : r.state === 'reviewing'
+      : inRound(r)
         ? verdictOf(r, r.round, r.seat)
           ? null
           : mods().reviewerOf(r)
-        : r.state === 'planning' && !r.plan
+        : placeOf(r) === 'plan' && !r.plan
           ? mods().plannerOf(r)
           : null
   // Items whose chat runs on the provider (runsOn).
@@ -86,9 +94,9 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     for (const { r, s } of await riding(e)) {
       // As it is now: riding's lookups took a while (its turn may have ended, the item moved on).
       const now = !cx.down && get(r.project, r.key),
-        c = now && now.state === r.state && runsOn(now)
+        c = now && placeOf(now) === placeOf(r) && runsOn(now)
       if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
-      if (!now.wait_until) log(now, now.state, now.state, `provider ${e.key} out`)
+      if (!now.wait_until) log(now, placeOf(now), placeOf(now), `provider ${e.key} out`)
       patch(now, { wait_until: e.until })
     }
   }

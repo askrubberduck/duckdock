@@ -41,8 +41,6 @@ import { msg, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   builderOf,
-  GATE,
-  OFF_LINE,
   type FactoryAct,
   type FactoryItem,
   type FactoryKind,
@@ -52,6 +50,9 @@ import {
   type Session,
   type SessionId,
   waitOf,
+  placeOf,
+  atGate,
+  isOffLine,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
@@ -165,7 +166,7 @@ export function Factory({
   // Kill, Drop and Stop ask first: no call undoes them (a dropped item comes back only as a new run). k: its item;
   // the item gone or moved on since, the question goes (useAsk).
   type Ask = { text: string; label: string; act: () => unknown }
-  const asks = useAsk<Ask & { k: string }>((a) => byK.get(a.k)?.i.state)
+  const asks = useAsk<Ask & { k: string }>((a) => ((i) => i && placeOf(i))(byK.get(a.k)?.i))
   const ask = (k: string, a: Ask) => asks.ask({ ...a, k })
   useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
@@ -182,7 +183,7 @@ export function Factory({
     for (const i of r.items) {
       const why = i.why?.code === 'outside' ? i.why.args.how : undefined
       const o = was?.items.find((x) => x.project === i.project && x.key === i.key)
-      if (why && i.state === 'dropped' && o && o.state !== 'dropped')
+      if (why && placeOf(i) === 'dropped' && o && placeOf(o) !== 'dropped')
         setToast({
           text: t(why === 'done' ? 'factory.toast.done' : 'factory.toast.canceled', { key: i.key }),
           at: Date.now(),
@@ -469,7 +470,7 @@ export function Factory({
   const formOf = (x: Tok): ReactNode => {
     const { p, i } = x,
       parts: ReactNode[] = []
-    if (GATE.includes(i.state)) parts.push(<div key="gate">{gateForm(x, { kinds, classes, off }, gateActs)}</div>)
+    if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { kinds, classes, off }, gateActs)}</div>)
     for (const e of inbox.filter((e) => tokOf(e) === x))
       parts.push(
         <div
@@ -563,7 +564,7 @@ export function Factory({
               act: () =>
                 act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
             }
-          : i.state === 'proposed' && !i.writes && waitOf(i, 'go')?.by !== 'ticket'
+          : placeOf(i) === 'proposed' && !i.writes && waitOf(i, 'go')?.by !== 'ticket'
             ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
             : waitOf(i, 'merge')?.sign
               ? {
@@ -616,7 +617,7 @@ export function Factory({
   const first = counts.first,
     firstK = first ? `${first.host}/${first.id}` : ''
   const none = s.none,
-    unset = every.filter((p) => !p.config && p.items.some((i) => !OFF_LINE.includes(i.state)))
+    unset = every.filter((p) => !p.config && p.items.some((i) => !isOffLine(placeOf(i))))
   useEffect(() => void onCounts?.(counts), [counts.needs, counts.gate, firstK])
   // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
   // typing.
@@ -640,7 +641,7 @@ export function Factory({
       else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
       else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
-      else if (cur && GATE.includes(cur.i.state) && k && GATE_KEYS[k] && gateVerdicts(cur.i).includes(GATE_KEYS[k]))
+      else if (cur && atGate(placeOf(cur.i)) && k && GATE_KEYS[k] && gateVerdicts(cur.i).includes(GATE_KEYS[k]))
         void verdict(cur, GATE_KEYS[k])
       else return
       e.preventDefault()
@@ -715,7 +716,7 @@ export function Factory({
             onChange={setProj}
             options={[null, ...every].map((p) => {
               const mine = p ? [p] : every,
-                n = mine.reduce((n, q) => n + q.items.filter((i) => i.state !== 'dropped').length, 0),
+                n = mine.reduce((n, q) => n + q.items.filter((i) => placeOf(i) !== 'dropped').length, 0),
                 pk = p ? `${p.host}/${p.id}` : '',
                 you = p ? yous.some((y) => y.k.startsWith(`${pk}/`)) : yous.length > 0
               return { value: pk, label: `${p ? p.name : t('factory.projects.all')} ${n}${you ? ' ●' : ''}` }
@@ -1041,7 +1042,7 @@ export function Factory({
           checks: Object.fromEntries(
             Object.entries(lists)
               .filter(([h]) => up.includes(h))
-              .map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key]),
+              .map(([h, r]) => [h, r.items.find((i) => placeOf(i) === 'check')?.key]),
           ),
           call: client.call,
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
@@ -1069,7 +1070,7 @@ export function Factory({
                   className="link mono"
                   data-tok={x.k}
                   data-key={x.i.key}
-                  data-state={x.i.state}
+                  data-state={placeOf(x.i)}
                   onClick={() => openUsageChat(x.k)}
                   onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
                 >

@@ -37,6 +37,7 @@ import {
   type FactoryReview,
   type FactoryWrite,
   type ProjectId,
+  placeOf,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
@@ -169,7 +170,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       ...pips(pagePips(i, x)),
       [
         `  ${[
-          i ? t(`factory.state.${i.state}`) : x.state,
+          i ? t(`factory.at.${placeOf(i)}`) : x.state,
           i?.review && roundLine(i.review),
           crits.length && !i?.review && `${t('page.criteria')} ${passed}/${crits.length}`, // a round under way: not its count
           spent(c.turns ?? i?.turns ?? 0, d.cost ?? 0, true),
@@ -266,7 +267,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           [` ${k.key} `],
           [`${k.title} `],
           ...pips(pagePips(o, k)),
-          [` ${o ? t(`factory.state.${o.state}`) : k.state}`, 'muted'],
+          [` ${o ? t(`factory.at.${placeOf(o)}`) : k.state}`, 'muted'],
         ]
       }),
       ...(checks.length
@@ -308,9 +309,9 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           ? `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
           : s.round
             ? roundLine(s.round)
-            : s.kind === 'reviewers' && s.verdict
+            : s.kind === 'review' && s.verdict
               ? t('page.verdict', { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
-              : (s.kind === 'pr' || s.kind === 'review') && s.pr
+              : (s.kind === 'pr' || s.kind === 'prReview') && s.pr
                 ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ''}${s.kind === 'pr' && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ''}`
                 : s.kind === 'merge' && s.reason && /^[0-9a-f]{40}$/.test(s.reason)
                   ? s.reason.slice(0, 12)

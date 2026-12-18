@@ -1,4 +1,13 @@
-import { ACTS, HostError, refusalOf, type ActId, type FactoryAct, type FactoryItem, type Params } from '../protocol.ts'
+import {
+  ACTS,
+  HostError,
+  refusalOf,
+  type ActId,
+  type FactoryAct,
+  type FactoryItem,
+  type Params,
+  placeOf,
+} from '../protocol.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -30,6 +39,6 @@ export function createActs(cx: Pick<Deps, 'must'>, mods: () => Ctx, effects: Eff
 export const still = (cx: Pick<Deps, 'must'>, r: ItemRow) => {
   const now = cx.must(r.project, r.key)
   if (now.ver !== r.ver || now.writes !== r.writes)
-    throw new HostError('stale', `${r.key} moved meanwhile: it is ${now.state}`)
+    throw new HostError('stale', `${r.key} moved meanwhile: it is at ${placeOf(now)}`)
   return now
 }

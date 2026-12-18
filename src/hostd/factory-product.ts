@@ -14,7 +14,6 @@ import {
   FACTORY_CLASSES,
   FACTORY_DECIDE,
   type DecideQuestion,
-  OFF_LINE,
   FACTORY_WATCH,
   gateSpec,
   type GateConfig,
@@ -22,7 +21,6 @@ import {
   type FactoryAdmission,
   type FactoryDecision,
   type FactorySubject,
-  type FactoryState,
   type Params,
   type Result,
   type Session,
@@ -32,6 +30,9 @@ import {
   type ProjectId,
   taskPick,
   titleOf,
+  placeOf,
+  isJudging,
+  isOffLine,
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv, UNCLEAR, type Question } from './decide.ts'
 import { admissionFrom, chargeOf, data, fixedCriterion, FP, gist, overOf, paid, zoneOf } from './factory-policy.ts'
@@ -144,8 +145,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     }
     const r = get(d.project, d.key)
     if (!r || r.run !== d.run) return null
-    if (d.subject === 'gate') return r.state === 'proposed' ? r : null
-    const m = r.state === 'working' ? r[d.subject === 'dispute' ? 'dispute' : 'asking'] : null,
+    if (d.subject === 'gate') return placeOf(r) === 'proposed' ? r : null
+    const m = placeOf(r) === 'build' ? r[d.subject === 'dispute' ? 'dispute' : 'asking'] : null,
       x: (Asking & Dispute) | null = m ? JSON.parse(m) : null
     return x?.ts === d.at && (d.subject === 'dispute' ? !x.verdict : x.to === 'human' && r.answer == null) ? r : null
   }
@@ -160,7 +161,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const r = openOf(d)
     if (!r) return setD(d, { outcome: 'void', pending: 0 })
     setD(d, { outcome, pending: 1 })
-    log(r, r.state, r.state, `to human: product ${why}`)
+    log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
     if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
     if (d.revises) return // a dispute's revision: its item holds no matter of it
     const k = d.subject === 'dispute' ? 'dispute' : 'asking',
@@ -275,8 +276,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       if (r && r.run === d.run) patch(r, paid(r, c))
       else store.chargeRunOf(d, c)
       if (d.outcome === 'asked' && !sessions.limitOf(e.session)) setD(d, { turns: d.turns + 1 })
-      const over = r?.state === 'working' ? overOf(r, config(r.project)) : null
-      if (over) hold(r!, over)
+      const over = r && placeOf(r) === 'build' ? overOf(r, config(r.project)) : null
+      if (r && over) hold(r, over)
     }
     setTimeout(() => void productStep(project))
   }
@@ -437,7 +438,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         'blocked',
         `${now.verdict} blocked by the watch (${last.point})${last.reason ? `: ${gist(last.reason)}` : ''}`,
       )
-      if (n >= FACTORY_WATCH.blocks) log(r, r.state, r.state, `autopass paused: ${n} decisions blocked in a row`)
+      if (n >= FACTORY_WATCH.blocks) log(r, placeOf(r), placeOf(r), `autopass paused: ${n} decisions blocked in a row`)
     } catch (e) {
       if (cx.down) return // stopped mid-call (decide's stopped): the db is closing
       const d = store.decision(id)
@@ -463,22 +464,23 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       latest = store.inEffect(d0)
     if (!d0.by.startsWith('product:') || latest?.id !== d0.id || !r || r.run !== d0.run)
       return `decision ${d0.id} is no decision of the product's in effect now`
-    const since = (to: FactoryState, ts = 0) => store.movedSince(r, to, ts)
     if (d0.subject === 'gate') {
       if (
         v === 'go'
-        && ((d0.verdict === 'kill' && r.state === 'dropped') || (d0.verdict === 'defer' && r.state === 'deferred'))
+        && ((d0.verdict === 'kill' && placeOf(r) === 'dropped')
+          || (d0.verdict === 'defer' && placeOf(r) === 'deferred'))
       ) {
         const same = FP.test(r.key) && mods().sameAs(r.project, r.prompt, r.key) // a ticket's duplicate is by key
-        return same ? `the same task is ${same.key} (${same.state})` : r
+        return same ? `the same task is ${same.key} (${placeOf(same)})` : r
       }
-      if (v === 'kill' && d0.verdict === 'go' && r.state === 'queued' && r.file !== 2 && !store.startedRun(r)) return r
-      return `a gate's kill or defer is revised to go, its go to kill before the task starts (${r.key} is ${r.state}, decided ${d0.verdict})`
+      if (v === 'kill' && d0.verdict === 'go' && placeOf(r) === 'queued' && r.file !== 2 && !store.startedRun(r))
+        return r
+      return `a gate's kill or defer is revised to go, its go to kill before the task starts (${r.key} is at ${placeOf(r)}, decided ${d0.verdict})`
     }
     const c = d0.subject === 'dispute' ? critOf(d0) : null
     if (!c || (v !== 'keep' && v !== 'drop') || v === d0.verdict)
       return `a ${d0.subject}'s ${d0.verdict} is not revised to ${String(v).slice(0, 20)}`
-    if (r.state !== 'working' || r.dispute || since('reviewing', d0.ts))
+    if (placeOf(r) !== 'build' || r.dispute || store.movedSince(r, isJudging, d0.ts))
       return `${r.key}'s next review round has begun, or a dispute of it is open`
     if (v === 'drop' && fixedCriterion(r, c.text))
       return `${c.criterion} always holds for this kind of task: it is never dropped`
@@ -655,8 +657,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     }
     log(
       r,
-      r.state,
-      r.state,
+      placeOf(r),
+      placeOf(r),
       `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass ? ' (shadow)' : ''}`).join(', ')}`,
     )
     setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
@@ -671,7 +673,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const gateAsk = (r0: ItemRow, c: NonNullable<ReturnType<typeof config>>) => {
     const open = store
       .othersOf(r0.project, r0.key)
-      .filter((x) => !OFF_LINE.includes(x.state))
+      .filter((x) => !isOffLine(placeOf(x)))
       .slice(0, 50)
     const qs: Question[] = [
       {
@@ -739,7 +741,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
       return (
-        log(r, r.state, r.state, `to human: ${by} finds instructions to the agent in the ticket (injected)`, {
+        log(r, placeOf(r), placeOf(r), `to human: ${by} finds instructions to the agent in the ticket (injected)`, {
           by,
           p: f!.p,
         }),
@@ -782,7 +784,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     )
       return
     const now = get(r.project, r.key)
-    if (now?.state === 'proposed' && now.run === r.run && wants(r.project, 'gate'))
+    if (now && placeOf(now) === 'proposed' && now.run === r.run && wants(r.project, 'gate'))
       toProduct(now, 'gate', 0, now.prompt)
   }
   // A dispute's keep, asked of decide's model, then of the opinion row's (opinionOf): a sure one keeps the criterion; a
@@ -792,7 +794,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     let r = r0
     for (const step of ['decide', 'opinion'] as const) {
       const o = step === 'opinion' && opinionModels(r).length ? await opinionOf(r) : null
-      if (o && 'why' in o) log(r, r.state, r.state, `dispute: no opinion model: ${o.why}`)
+      if (o && 'why' in o) log(r, placeOf(r), placeOf(r), `dispute: no opinion model: ${o.why}`)
       const dc = step === 'decide' ? decideOf(r.project) : o && !('why' in o) ? o : null
       if (!dc) continue
       const f = await fast(
@@ -829,7 +831,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       )
         return
       if (took.keep === 'drop')
-        return void log(r, r.state, r.state, `to human: ${by} would drop ${criterion}: a drop is yours alone`, {
+        return void log(r, placeOf(r), placeOf(r), `to human: ${by} would drop ${criterion}: a drop is yours alone`, {
           by,
           p: f!.p,
         })
@@ -855,11 +857,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (!took || !r || !dc) return
     const w = { by: `decide:${dc.spec}`, p: f!.p }
     if (to && roles.includes(to)) {
-      log(r, r.state, r.state, `question routed to ${to} by decide`, w)
+      log(r, placeOf(r), placeOf(r), `question routed to ${to} by decide`, w)
       patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
-    if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide', w)
+    if (to === 'human') return void log(r, placeOf(r), placeOf(r), 'question routed to the human by decide', w)
     onward(r, 'question', at, question)
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
@@ -997,7 +999,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         })
         setTimeout(() => void productStep(project)) // its next matter
         if (!r) return {}
-        log(r, r.state, r.state, `product ${p.verdict}: ${gist(reason)}`)
+        log(r, placeOf(r), placeOf(r), `product ${p.verdict}: ${gist(reason)}`)
         if (p.verdict === 'escalate') handBack(d, 'escalated', `escalated: ${gist(reason)}`)
         else take(d, project)
         return {}
@@ -1017,7 +1019,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         const why = settings.redact(p.why.trim(), sessions.secrets(id)),
           now = Date.now()
         const d = store.decision(store.putRevision(d0, p.verdict, why, `product:${pd.role}`, journalOf(project), now))!
-        log(r, r.state, r.state, `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
+        log(r, placeOf(r), placeOf(r), `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
         take(d, project)
         return {}
       },
@@ -1038,7 +1040,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (!d || !r || d.project !== p.project || !d.pending || !TO_CONFIRM.includes(d.outcome))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
-        else log(r, r.state, r.state, `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
+        else log(r, placeOf(r), placeOf(r), `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
         setD(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: 0 })
         return decisionOf(d)
       },

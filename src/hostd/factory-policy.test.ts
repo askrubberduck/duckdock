@@ -1,6 +1,7 @@
-// The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
 import { describe, expect, test } from 'bun:test'
 
+// The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
+import { stand } from '../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
   because,
@@ -14,7 +15,7 @@ import {
   reviewerOrder,
   spawnBounds,
   whyText,
-  type FactoryState,
+  type Place,
   type LineModel,
   type FactoryWhy,
   type FactoryVerdict,
@@ -327,21 +328,21 @@ describe('limits', () => {
 })
 
 describe('wip room', () => {
-  const at = (key: string, state: FactoryState, session: SessionId | null = null, project = 'p', rank = 5) => ({
+  const at = (key: string, state: Place, session: SessionId | null = null, project = 'p', rank = 5) => ({
     project: asProjectId(project),
     key,
-    state,
+    ...stand(state),
     session,
     blocked: 0,
     rank,
     created_at: key.charCodeAt(0),
   })
   test('queued ones hold a place only while starting; waiting-human only with a chat', () => {
-    expect(holds(at('A', 'working'), new Set())).toBe(true)
+    expect(holds(at('A', 'build'), new Set())).toBe(true)
     expect(holds(at('B', 'queued'), new Set())).toBe(false)
     expect(holds(at('B', 'queued'), new Set(['p\nB'])), 'starting').toBe(true)
-    expect(holds(at('C', 'waiting-human'), new Set())).toBe(false)
-    expect(holds(at('C', 'waiting-human', asSessionId('s1')), new Set())).toBe(true)
+    expect(holds(at('C', 'hold'), new Set())).toBe(false)
+    expect(holds(at('C', 'hold', asSessionId('s1')), new Set())).toBe(true)
   })
   test("a queued write item in busy (its file step, its project halted) holds no place: the host's one goes on", () => {
     const items = [
@@ -364,12 +365,12 @@ describe('wip room', () => {
   })
   test("the places left, one rule for a start and a race's twin", () => {
     const items = [
-      at('A', 'working'),
+      at('A', 'build'),
       at('B', 'queued'),
       at('C', 'queued'),
-      at('D', 'waiting-human', asSessionId('s1')),
-      at('E', 'waiting-human'),
-      at('F', 'reviewing', null, 'q'),
+      at('D', 'hold', asSessionId('s1')),
+      at('E', 'hold'),
+      at('F', 'review', null, 'q'),
     ]
     const cases: [string, Set<string>, number | undefined, [number, number, number]][] = [
       ['each held one counts: working, waiting-human with a chat', new Set(), undefined, [1, 2, Infinity]],
@@ -400,13 +401,13 @@ describe('wip room', () => {
       ),
     )
   test('no host wip: each project fills its own wip, as before', () => {
-    const items = [at('A', 'working'), at('B', 'queued'), at('C', 'queued'), at('D', 'queued', null, 'q')]
+    const items = [at('A', 'build'), at('B', 'queued'), at('C', 'queued'), at('D', 'queued', null, 'q')]
     expect(pick(items, { p: 2, q: 1 })).toEqual(['B', 'D'])
     expect(pick(items, { p: 1, q: 1 })).toEqual(['D'])
   })
   test("the host's places are shared by its projects, each under its own wip", () => {
     const items = [
-      at('A', 'working', null, 'q'),
+      at('A', 'build', null, 'q'),
       at('B', 'queued'),
       at('C', 'queued'),
       at('D', 'queued'),
@@ -448,7 +449,7 @@ describe('wip room', () => {
     expect(pick([{ ...at('A', 'queued', null, 'p', 1), blocked: 1 }, at('B', 'queued')], { p: 1 })).toEqual(['B']) // blocked: off the queue
   })
   test("the next start: picks' first, places or not; queued ones none can start: full; none queued: empty", () => {
-    const items = [at('A', 'working'), at('B', 'queued'), at('E', 'queued', null, 'q')]
+    const items = [at('A', 'build'), at('B', 'queued'), at('E', 'queued', null, 'q')]
     expect(nextStart(items, new Set(), () => true, null)).toEqual({ project: asProjectId('p'), key: 'B' })
     expect(nextStart(items, new Set(), () => true, asProjectId('p'))).toEqual({ project: asProjectId('q'), key: 'E' })
     expect(
@@ -456,7 +457,7 @@ describe('wip room', () => {
       'both starting',
     ).toBe('full')
     expect(nextStart(items, new Set(), () => false, null)).toBe('full')
-    expect(nextStart([at('A', 'working')], new Set(), () => true, null)).toBe('empty')
+    expect(nextStart([at('A', 'build')], new Set(), () => true, null)).toBe('empty')
   })
   test('rerank: the middle of its new neighbours; ties make room', () => {
     const q = [
@@ -607,16 +608,16 @@ describe('watch admission', () => {
 })
 
 describe('revise zone', () => {
-  const x = (
-    key: string,
-    spawned_from: string | null,
-    state: FactoryState = 'working',
-    max_usd: number | null = null,
-  ) => ({ key, spawned_from, state, max_usd })
+  const x = (key: string, spawned_from: string | null, state: Place = 'build', max_usd: number | null = null) => ({
+    key,
+    spawned_from,
+    ...stand(state),
+    max_usd,
+  })
   test('the spawn tree on the line, by count and dollars', () => {
-    const r = x('A', null, 'merged', 1)
+    const r = x('A', null, 'window', 1)
     expect(zoneOf(r, [r], c)).toEqual({ n: 1, usd: 1, zone: 'simple' })
-    expect(zoneOf(r, [r, x('B', 'A', 'working', 1)], c)).toEqual({ n: 2, usd: 2, zone: 'grey' })
+    expect(zoneOf(r, [r, x('B', 'A', 'build', 1)], c)).toEqual({ n: 2, usd: 2, zone: 'grey' })
     // ended ones carry the tree on, but do not count
     expect(zoneOf(r, [r, x('B', 'A', 'dropped'), x('C', 'B', 'queued', 1), x('D', 'C')], c)).toEqual({
       n: 3,
@@ -1099,11 +1100,12 @@ describe('the gate read', () => {
   })
   test('blockers open at the start', () => {
     const l = (key: string, category: Ticket['category']) => ticket({ key, category })
-    const rows = new Map<string, { state: 'merged' | 'dropped' | 'working'; done: string } | null>([
+    const at = (p: Place) => ({ ...stand(p), done: 'commits' })
+    const rows = new Map<string, ReturnType<typeof at> | null>([
       ['A', null],
-      ['B', { state: 'dropped', done: 'commits' }],
-      ['C', { state: 'merged', done: 'commits' }],
-      ['D', { state: 'working', done: 'commits' }],
+      ['B', at('dropped')],
+      ['C', at('window')],
+      ['D', at('build')],
     ])
     // A, B: links off the line or dropped, by their tickets; C landed and cleared; D not landed; E unknown, uncleared
     expect(openBlockers(['A', 'B', 'C', 'D', 'E'], rows, [l('a', 'done'), l('B', 'started')], ['C', 'D'])).toEqual([
@@ -1115,7 +1117,7 @@ describe('the gate read', () => {
     expect(openBlockers(['E'], rows, [], ['E'])).toEqual([])
   })
   test("a blocker's hold at a check: its ticket's off the line or dead, its state on it", () => {
-    const b = (state: FactoryState, done = 'commits') => ({ state, done })
+    const b = (state: Place, done = 'commits') => ({ ...stand(state), done })
     // off the line: its ticket says
     expect(blockerWhy('ENG-9', null)).toBe('ticket')
     expect(blockerWhy('ENG-9', null, 'In Progress in the tracker')).toEqual({ wait: 'In Progress in the tracker' })
@@ -1138,9 +1140,9 @@ describe('the gate read', () => {
     expect(blockerWhy('FP-2', b('pr'))).toEqual({ wait: 'pr' })
     // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
     expect(blockerWhy('ENG-1', b('pr'))).toEqual({ wait: 'pr' })
-    expect(blockerWhy('ENG-1', b('delivered', 'document'))).toEqual({ wait: 'delivered' })
+    expect(blockerWhy('ENG-1', b('accept', 'document'))).toEqual({ wait: 'accept' })
     expect(blockerWhy('ENG-1', b('accepted', 'document'))).toBeNull()
-    expect(blockerWhy('ENG-1', b('merged'))).toBe('landed')
+    expect(blockerWhy('ENG-1', b('window'))).toBe('landed')
     expect(blockerWhy('ENG-1', b('kept'))).toBe('landed')
   })
 })
@@ -1189,7 +1191,7 @@ describe('status', () => {
     ])
   })
   test('unready only for a proposal', () => {
-    const of = (state: FactoryState, w: FactoryWhy) => unready({ state, reason: whyText(w) }, w)
+    const of = (state: Place, w: FactoryWhy) => unready({ ...stand(state), reason: whyText(w) }, w)
     expect(of('proposed', because('notReady', { fact: 'kind', text: 'add one' }))).toBe('not ready: kind: add one')
     expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
     expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
@@ -1316,8 +1318,8 @@ test('stillProbed: only the entry as it was probed', () => {
 
 test('mergeBlockers: an open blocker on the line or in the tracker holds the merge; a merged or done one does not', () => {
   const rows = new Map([
-    ['A-1', { state: 'pr' as const, done: 'commits' }],
-    ['A-2', { state: 'merged' as const, done: 'commits' }],
+    ['A-1', { ...stand('pr'), done: 'commits' }],
+    ['A-2', { ...stand('window'), done: 'commits' }],
   ])
   const links = [
     { key: 'B-1', category: 'todo' as const, state: 'Todo' },
@@ -1499,12 +1501,13 @@ test.each([
 describe('statusText', () => {
   const base: Parameters<typeof statusText>[0]['r'] = {
     key: 'ENG-1',
-    state: 'working',
+    ...stand('build'),
     reason: null,
     run: 2,
     turns: 3,
     spent: 1.5,
     round: 1,
+    criteria: null,
     sha: null,
     merge_wait: null,
     held_until: null,
@@ -1544,33 +1547,29 @@ describe('statusText', () => {
   }
   // exact: the whole text, else a part of it. A rest parameter: a row without exact gets no done callback from bun.
   test.each<[string, Of, string, boolean?]>([
-    ['the plain lines', {}, `${HEAD}State: working\nRun 2: 3 turns, $1.50, 1 review round`, true],
+    ['the plain lines', {}, `${HEAD}State: build\nRun 2: 3 turns, $1.50, 1 review round`, true],
     [
       'rounds in the plural; an edited ticket said',
       { r: { round: 2 }, edited: true },
-      `${HEAD}State: working\nRun 2: 3 turns, $1.50, 2 review rounds\nTicket edited after run 2 started: this run goes on with the text it read then`,
+      `${HEAD}State: build\nRun 2: 3 turns, $1.50, 2 review rounds\nTicket edited after run 2 started: this run goes on with the text it read then`,
       true,
     ],
-    [
-      "the why of the human's, on one line",
-      { r: { state: 'waiting-human', reason: 'a\n  b' } },
-      'State: waiting-human (a b)',
-    ],
-    ["a dead end's why cut at 300", { r: { state: 'dropped', reason: 'x'.repeat(400) } }, `(${'x'.repeat(299)}…)`],
-    ['no why for a queued one', { r: { state: 'queued', reason: 'waits for ENG-2' } }, 'State: queued\n'],
+    ["the why of the human's, on one line", { r: { ...stand('hold'), reason: 'a\n  b' } }, 'State: hold (a b)'],
+    ["a dead end's why cut at 300", { r: { ...stand('dropped'), reason: 'x'.repeat(400) } }, `(${'x'.repeat(299)}…)`],
+    ['no why for a queued one', { r: { ...stand('queued'), reason: 'waits for ENG-2' } }, 'State: queued\n'],
     [
       'the review, PR, rounds, merge, held window, release, fast decisions and earlier runs',
       {
-        r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
+        r: { ...stand('window'), held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
         verdict: verdict(false),
         pr: 'https://github.com/o/r/pull/7',
         merged: SHA,
-        runs: [{ run: 1, state: 'dropped' }],
+        runs: [{ run: 1, ...stand('dropped') }],
         rounds: [round],
         fast: ['', 'Fast decisions:', 'gate J1: yes'],
       },
       [
-        `${HEAD}State: merged`,
+        `${HEAD}State: window`,
         'Run 2: 3 turns, $1.50, 1 review round',
         '',
         'Review, round 1 at aaaaaaaaaaaa: failed',
@@ -1594,18 +1593,18 @@ describe('statusText', () => {
     ],
     [
       'kept, with its release',
-      { r: { state: 'kept', release: 'v1.2.3' }, pr: 'a note' },
+      { r: { ...stand('kept'), release: 'v1.2.3' }, pr: 'a note' },
       'Kept: not reverted in its held window\nRelease: v1.2.3',
     ],
     [
       'escaped',
-      { r: { state: 'escaped', reason: 'revert r1' } },
+      { r: { ...stand('escaped'), reason: 'revert r1' } },
       'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
     ],
-    ["a pr's merge wait", { r: { state: 'pr', merge_wait: 'waits for M3 (x)' } }, 'Merge: waits for M3 (x)'],
+    ["a pr's merge wait", { r: { ...stand('pr'), merge_wait: 'waits for M3 (x)' } }, 'Merge: waits for M3 (x)'],
     [
       'a review under way',
-      { r: { state: 'reviewing', sha: SHA, round: 2 }, verdict: verdict(true) },
+      { r: { ...stand('review'), criteria: '[]', sha: SHA, round: 2 }, verdict: verdict(true) },
       '\nReviewing: round 2 at aaaaaaaaaaaa\n',
     ],
   ])('%s', (...[, f, want, exact]: [string, Of, string, boolean?]) =>

@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path'
 
 import {
+  type Place,
   HostError,
   isKind,
   ONCE_MS,
@@ -14,7 +15,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
+import { stood, chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
 import { prunable } from './server.ts'
 
@@ -208,13 +209,13 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     db.appendEvent(ss.recent.id, { type: 'user', text: 'today' })
     db.raw.run('DELETE FROM factory_items')
     db.raw.run('DELETE FROM factory_chats')
-    const item = (key: string, state: string, role: string, id: string) => {
+    const item = (key: string, state: Exclude<Place, 'hold'>, role: string, id: string) => {
       const project = line.builder.workspace.projectId
       db.raw
         .query(
-          "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, ?, 'x', 0, 0)",
+          "INSERT INTO factory_items (project, key, phase, step, end, prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'x', 0, 0)",
         )
-        .run(project, key, state)
+        .run(project, key, ...stood(state))
       db.raw
         .query('INSERT INTO factory_chats (project, key, run, role, session, created_at) VALUES (?, ?, 1, ?, ?, 0)')
         .run(project, key, role, id)

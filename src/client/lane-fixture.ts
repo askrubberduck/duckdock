@@ -2,20 +2,25 @@ import { prOfWhy } from '../hostd/factory-policy.ts'
 import { waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
-// working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
-import type {
-  AgentKind,
-  FactoryDecision,
-  FactoryItem,
-  FactoryLog,
-  FactoryState,
-  ItemChat,
-  LineProject,
-  Project,
-  ProjectId,
-  Session,
-  SessionId,
-  Workspace,
+// building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
+import {
+  type AgentKind,
+  FACTORY_CLASSES,
+  type FactoryDecision,
+  type FactoryItem,
+  type FactoryLog,
+  type Place,
+  type ItemChat,
+  type LineProject,
+  type Project,
+  type ProjectId,
+  type Session,
+  type SessionId,
+  type Standing,
+  standingAt,
+  type StepId,
+  stepsOf,
+  type Workspace,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 import { fmt, type FmtCtx } from './fmt.ts'
@@ -65,8 +70,8 @@ export const view: TicketView = {
 export const logRow = (
   run: number,
   m: number,
-  from: FactoryState | null,
-  to: FactoryState,
+  from: Place | null,
+  to: Place,
   reason: string | null = null,
   key = 'DD-29',
 ): FactoryLog => ({
@@ -82,22 +87,22 @@ export const logRow = (
 })
 export const log: FactoryLog[] = [
   logRow(1, 0, null, 'queued'),
-  logRow(1, 2, 'queued', 'working'),
-  logRow(1, 30, 'working', 'claimed'),
-  logRow(1, 31, 'claimed', 'reviewing'),
-  logRow(1, 40, 'reviewing', 'working', 'review failed c3'),
-  logRow(1, 45, 'working', 'dropped', 'by the human'),
+  logRow(1, 2, 'queued', 'build'),
+  logRow(1, 30, 'build', 'check'),
+  logRow(1, 31, 'check', 'review'),
+  logRow(1, 40, 'review', 'build', 'review failed c3'),
+  logRow(1, 45, 'build', 'dropped', 'by the human'),
   logRow(2, 60, null, 'queued'),
-  logRow(2, 62, 'queued', 'working'),
-  logRow(2, 80, 'working', 'claimed'),
-  logRow(2, 81, 'claimed', 'reviewing'),
-  logRow(2, 90, 'reviewing', 'working', 'review failed c3'),
-  logRow(2, 91, 'working', 'working', 'asks human'),
+  logRow(2, 62, 'queued', 'build'),
+  logRow(2, 80, 'build', 'check'),
+  logRow(2, 81, 'check', 'review'),
+  logRow(2, 90, 'review', 'build', 'review failed c3'),
+  logRow(2, 91, 'build', 'build', 'asks human'),
 ]
 
 // An item as the mock holds it: with the facts its waits and chats come of, as hostd's row. session, agent: its
 // builder's (agent alone: the human's pick); reviewer, reviewerAgent, fallback: its seat's reviewer's.
-export type LineItem = Omit<FactoryItem, 'waits' | 'chats' | 'pick' | 'pr'>
+export type LineItem = Omit<FactoryItem, 'steps' | 'waits' | 'chats' | 'pick' | 'pr'>
   & Omit<WaitFacts, 'chats' | 'pick'> & {
     session: SessionId | null
     reviewer: SessionId | null
@@ -105,12 +110,17 @@ export type LineItem = Omit<FactoryItem, 'waits' | 'chats' | 'pick' | 'pr'>
     reviewerAgent: AgentKind | null
     fallback: AgentKind | null
   }
-// It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them.
+// Its place as a row's fields, for a lineItem's o. step: where a held one stands.
+export const stand = (p: Place, step: StepId = 'build'): Standing & { hold: 0 | 1 } =>
+  p === 'hold' ? { ...standingAt(step), hold: 1 } : { ...standingAt(p), hold: 0 }
+// It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them. check: its
+// project has one.
 export const shownItem = (
   i: LineItem,
-  o: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'>> = {},
+  { check = true, ...o }: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'> & { check: boolean }> = {},
 ): FactoryItem => {
   const {
+    hold: _o,
     ver: _v,
     busy: _b,
     asking: _a,
@@ -151,6 +161,15 @@ export const shownItem = (
     pr = prOfWhy(i.why)
   return {
     ...rest,
+    steps: stepsOf(i, {
+      doc: !!i.doc,
+      plan: i.step === 'plan' || !!FACTORY_CLASSES[i.class ?? '']?.plan,
+      reviewers: i.limits.reviewers,
+      check,
+      merge: o.merges ?? i.merges,
+      verdict: i.verdict?.pass ?? null,
+      checkFailed: i.why?.code === 'checkFailed',
+    }),
     chats,
     ...(pick && { pick }),
     ...(pr && { pr }),
@@ -162,13 +181,13 @@ export const factoryItem = (...p: Parameters<typeof lineItem>): FactoryItem => s
 export const lineItem = (
   project: ProjectId,
   key: string,
-  state: FactoryState,
-  at: number,
+  place: Place,
+  ts: number,
   o: Partial<LineItem> = {},
 ): LineItem => ({
   project,
   key,
-  state,
+  ...stand(place),
   kind: 'code',
   result: null,
   writes: null,
@@ -215,13 +234,13 @@ export const lineItem = (
   classBy: null,
   limits: { maxUsd: 10, maxTurns: 30, reviewers: 1 },
   rank: 5,
-  createdAt: at,
-  updatedAt: at,
+  createdAt: ts,
+  updatedAt: ts,
   ...o,
 })
 
 export const item = (o: Partial<LineItem> = {}): FactoryItem =>
-  factoryItem(asProjectId('p1'), 'DD-29', 'working', T0, {
+  factoryItem(asProjectId('p1'), 'DD-29', 'build', T0, {
     prompt: `DD-29: Flakes under load\n\n${view.body}`,
     attempts: 1,
     turns: 12,
@@ -315,7 +334,7 @@ export function kindChats(base: Session) {
     role,
     check,
     all: [builder, reviewer, role, check],
-    item: item({ state: 'reviewing', session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
+    item: item({ ...stand('review'), session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
   }
 }
 

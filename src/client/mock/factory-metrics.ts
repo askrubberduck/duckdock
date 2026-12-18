@@ -1,7 +1,7 @@
 // local's factory metrics on demo: the line's counts and the agents' routes, from the items alone.
 
-import { ANSWERED, ENDS, FACTORY_ROUTE, rankRoute } from '../../protocol.ts'
-import type { FactoryDecision, FactoryState } from '../../protocol.ts'
+import { ANSWERED, FACTORY_ROUTE, rankRoute, placeOf, isEnd, hasPr } from '../../protocol.ts'
+import type { FactoryDecision, Place } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
 import type { LineItem } from '../lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
@@ -12,13 +12,14 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
     'factory.metrics': (host, p) =>
       [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
         const its = fItems.filter((i) => i.project === project),
-          n = (s: FactoryState) => its.filter((i) => i.state === s).length
+          n = (s: Place) => its.filter((i) => placeOf(i) === s).length
         const ds = fDecisions.filter((d) => d.project === project),
           fast = ds.filter((d) => d.question)
-        const k = n('kept'),
+        const prs = its.filter((i) => hasPr(placeOf(i))).length,
+          k = n('kept'),
           all = k + n('escaped'),
           [lo, hi] = wilson(k, all),
-          usd = its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0),
+          usd = its.filter((i) => placeOf(i) === 'kept' || placeOf(i) === 'escaped').reduce((t, i) => t + i.costUsd, 0),
           days = p.days ?? 7
         return {
           project,
@@ -29,7 +30,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           fpy: { k, n: all },
           limited: { k: 0, n: all },
           humanMin: 0,
-          inWindow: n('merged'),
+          inWindow: n('window'),
           // all of it today, the days before empty
           daily: Array.from({ length: Math.ceil(days) }, (_, d) =>
             d === Math.ceil(days) - 1
@@ -38,7 +39,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           ),
           released: its.filter((i) => i.release).length,
           reinspects: 0,
-          rounds: { prs: n('pr'), n: n('pr') },
+          rounds: { prs, n: prs },
           // as hostd's journalSince, the demo's without advice or evals
           decisions: {
             decide: new Set(
@@ -54,7 +55,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
     // From the items ended now, by kind and builder agent (the default model): the demo has no history.
     'factory.route': (host, p) =>
       [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
-        const ended = fItems.filter((i) => i.project === project && i.agent && ENDS.includes(i.state))
+        const ended = fItems.filter((i) => i.project === project && i.agent && isEnd(placeOf(i)))
         return {
           project,
           days: FACTORY_ROUTE.days,
@@ -68,7 +69,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
                 return {
                   agent,
                   model: null,
-                  k: of.filter((i) => i.state === 'kept' || i.state === 'accepted').length,
+                  k: of.filter((i) => placeOf(i) === 'kept' || placeOf(i) === 'accepted').length,
                   n: of.length,
                   usd: of.reduce((t, i) => t + i.costUsd, 0),
                 }

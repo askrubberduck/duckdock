@@ -6,13 +6,15 @@ import { t } from '../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
-  landed,
+  isJudging,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
   type FactoryVerdict,
   type Session,
   waitOf,
+  placeOf,
+  landed,
 } from '../protocol.ts'
 import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
 import { type Pip, pipsOf, type Shown, shownNeed, whyLine } from './lane.ts'
@@ -24,7 +26,7 @@ export const needText = (n: Shown) =>
   n.kind === 'hold'
     ? n.why?.code === 'protected'
       ? t('lane.need.paths', { paths: String(n.why.args.paths) })
-      : whyLine(n.why) || t('factory.state.waiting-human')
+      : whyLine(n.why) || t('factory.at.hold')
     : n.kind === 'watch'
       ? n.note
       : n.kind === 'dispute'
@@ -114,25 +116,26 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   let pr: string | null = null
   for (const l of runLog(i, log)) {
     const prot = /^protected paths changed: (.+)$/.exec(l.reason ?? '')
-    if (l.from === 'reviewing' && l.to === 'working' && l.reason?.startsWith('check failed'))
+    if (l.from && isJudging(l.from) && l.to === 'build' && l.reason?.startsWith('check failed'))
       out.push({ k: 'check', ts: l.ts, why: l.reason })
     // a park for protected paths is the parked card's to say: no failed reviewers card beside it
-    else if (l.from === 'reviewing' && l.to !== 'reviewing' && !prot)
+    else if (l.from === 'review' && l.to !== 'review' && l.to !== 'check' && !prot)
       out.push({
         k: 'reviewers',
         ts: l.ts,
-        pass: l.to === 'pr' || l.to === 'delivered',
+        pass: l.to === 'pr' || l.to === 'accept',
         why: l.to === 'pr' ? null : l.reason,
       })
-    if (l.to === 'waiting-human' && l.from !== 'waiting-human') {
+    if (l.to === 'hold' && l.from !== 'hold') {
       // a note on a parked item ("to PR by the human") is no new park
       out.push({ k: 'parked', ts: l.ts, why: l.reason ?? '', ...(prot && { paths: prot[1] }) })
     }
-    if (l.to === 'pr' && l.from !== 'pr')
+    if (l.to === 'pr' && l.from !== 'pr' && l.from !== 'merge')
       out.push({ k: 'pr', ts: l.ts, url: (pr = l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null) })
-    if (l.to === 'merged' || l.to === 'closed')
-      out.push({ k: l.to, ts: l.ts, sha: l.to === 'merged' ? l.reason : null, url: pr })
-    if (l.to === 'delivered' || l.to === 'accepted') out.push({ k: l.to, ts: l.ts })
+    if (l.to === 'window') out.push({ k: 'merged', ts: l.ts, sha: l.reason, url: pr })
+    if (l.to === 'closed') out.push({ k: 'closed', ts: l.ts, sha: null, url: pr })
+    if (l.to === 'accept') out.push({ k: 'delivered', ts: l.ts })
+    if (l.to === 'accepted') out.push({ k: 'accepted', ts: l.ts })
   }
   const v = i.verdict?.run === i.run ? i.verdict : undefined,
     last = out.findLast((c) => c.k === 'reviewers')
@@ -201,7 +204,7 @@ export function chatLane(
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
   const live = (k: string) => {
     const b = items.find((x) => x.key === k)
-    return !b || !landed(b.state, !!b.doc)
+    return !b || !landed(placeOf(b), !!b.doc)
   }
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {

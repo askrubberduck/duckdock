@@ -3,7 +3,7 @@ import type { ProjectId, TrackerArgs } from '../params-schema.ts'
 import type { FactorySettings } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 import type { FactoryAdmission } from './factory-decisions.ts'
-import type { FactoryState } from './factory-stages.ts'
+import { hasPr, placeOf, type Standing } from './factory-steps.ts'
 import { type Wait, waitOf } from './factory-waits.ts'
 
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
@@ -51,18 +51,18 @@ const rankThen =
     a.rank - b.rank || at(a) - at(b)
 // An item in its project's queue: queued and not blocked. Only such an item moves in it (the act rank).
 // hostd's row says blocked, an item on the wire its wait.
-type Ranked = { state: FactoryState } & ({ blocked: unknown } | { waits: readonly Wait[] })
-export const rankable = (x: Ranked) => x.state === 'queued' && !('blocked' in x ? x.blocked : waitOf(x, 'blockers'))
+type Ranked = Standing & { hold?: unknown } & ({ blocked: unknown } | { waits: readonly Wait[] })
+export const rankable = (x: Ranked) => placeOf(x) === 'queued' && !('blocked' in x ? x.blocked : waitOf(x, 'blockers'))
 export const queueOf = <T extends Ranked & { rank: number }>(items: readonly T[], at: (x: T) => number) =>
   items.filter(rankable).sort(rankThen(at))
-// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's pr
-// keys, by rank, then as put on (at, as queueOf's).
-export const mergeQueueOf = <T extends { project: ProjectId; key: string; state: FactoryState; rank: number }>(
+// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's
+// keys with an open PR, by rank, then as put on (at, as queueOf's).
+export const mergeQueueOf = <T extends { project: ProjectId; key: string; rank: number } & Standing>(
   items: readonly T[],
   at: (x: T) => number,
 ) => {
   const q: Partial<Record<ProjectId, string[]>> = {}
-  for (const x of items.filter((x) => x.state === 'pr').sort(rankThen(at))) (q[x.project] ??= []).push(x.key)
+  for (const x of items.filter((x) => hasPr(placeOf(x))).sort(rankThen(at))) (q[x.project] ??= []).push(x.key)
   return q
 }
 // The act rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
@@ -100,8 +100,7 @@ export const rerank = (queue: readonly { key: string; rank: number }[], key: str
   )
   return fine ? out : line.map((x, j) => ({ key: x.key, rank: j + 1 }))
 }
-// A line chat's tracker write (tracker.call from the chat of an item in working, claimed, reviewing, pr or
-// waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
+// A line chat's tracker write (tracker.call from the chat of an item started and not merged): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
 // no origin). was: its ticket as read at the proposal (a keyed op's): at its updatedAt, title and body (an edit's
 // diff), moved on past each of the line's own writes to it (its status comment, this batch's rows); a row whose ticket's

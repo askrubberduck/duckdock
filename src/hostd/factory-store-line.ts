@@ -1,13 +1,19 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {
-  GATE,
-  HELD,
-  BEGUN,
-  OFF_LINE,
-  RUNNING,
+  atGate,
+  hasPr,
+  hasWindow,
+  isBegun,
+  isOffLine,
+  LINE,
+  isEnd,
+  takesWip,
   type FactoryEvent,
-  type FactoryState,
+  type EndId,
+  type Place,
+  placeOf,
+  type Standing,
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
@@ -30,7 +36,11 @@ import {
   type ProviderWas,
   type Run,
   type StoreCtx,
+  inPlaces,
   outOf,
+  placeSql,
+  RUN_PLACE,
+  STANDING,
   whyOf,
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
@@ -41,6 +51,65 @@ const BUILDER = `SELECT session FROM factory_chats c
 // A charge's columns, its binds ?1-?4 (Charge's usd, in, out, cacheRead).
 const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, tokens_out = IFNULL(tokens_out, 0) + ?3,
   cache_read = IFNULL(cache_read, 0) + ?4`
+
+const PLACE = placeSql()
+type Stood = Pick<ItemRow, keyof Standing | 'hold'>
+
+// The states of 0.10 (before 0.11.0) as places: each open and finished row, and the journal, converted one time, then
+// the state columns dropped. A parked item stands at the step whose outcome parked it: where its last move before the
+// park left it, a claim's at review, a failed check's at check; one with no such move, at build if it has a worktree,
+// else queued. A claimed one stands at its first judging step, its round not open: step opens it (openRound), or passes a
+// check that its project does not have.
+const WAS: Record<string, Place> = {
+  planning: 'plan',
+  working: 'build',
+  claimed: 'check',
+  reviewing: 'review',
+  'waiting-human': 'hold',
+  delivered: 'accept',
+  merged: 'window',
+}
+const placeWas = (c: string) =>
+  `CASE ${c} ${Object.entries(WAS)
+    .map(([a, b]) => `WHEN '${a}' THEN '${b}'`)
+    .join(' ')} ELSE ${c} END`
+export function standingFromState(raw: StoreCtx['raw']) {
+  const has = raw.query<{ n: number }, Bind>(
+    "SELECT count(*) AS n FROM pragma_table_info('factory_items') WHERE name = 'state'",
+  )
+  if (!has.get()!.n) return
+  raw.transaction(() => {
+    raw.run("UPDATE factory_items SET criteria = NULL, check_out = NULL WHERE state = 'claimed'")
+    raw.run(`
+      UPDATE factory_items SET hold = 1, state = coalesce((
+        SELECT CASE from_state
+          WHEN 'claimed' THEN 'reviewing'
+          WHEN 'reviewing' THEN CASE WHEN why LIKE '%"code":"checkFailed"%' THEN 'check' ELSE 'reviewing' END
+          ELSE from_state
+        END
+        FROM factory_log l
+        WHERE l.key = factory_items.key AND l.project = factory_items.project AND l.run = factory_items.run
+          AND l.to_state = 'waiting-human' AND l.from_state != 'waiting-human'
+        ORDER BY l.rowid DESC
+        LIMIT 1
+      ), CASE WHEN workspace IS NULL THEN 'queued' ELSE 'working' END)
+      WHERE state = 'waiting-human'
+    `)
+    const steps = sqlIn(LINE.map((s) => s.id)),
+      ends = inPlaces(isEnd)
+    for (const t of ['factory_items', 'factory_runs']) {
+      raw.run(`UPDATE ${t} SET state = ${placeWas('state')}`)
+      raw.run(`
+        UPDATE ${t} SET
+          phase = CASE WHEN state IN (${steps}) THEN 'running' WHEN state IN (${ends}) THEN 'ended' ELSE state END,
+          step = CASE WHEN state IN (${steps}) THEN state END,
+          end = CASE WHEN state IN (${ends}) THEN state END
+      `)
+      raw.run(`ALTER TABLE ${t} DROP COLUMN state`)
+    }
+    raw.run(`UPDATE factory_log SET from_state = ${placeWas('from_state')}, to_state = ${placeWas('to_state')}`)
+  })()
+}
 
 // The line's rows: items, runs, log, events, verdicts, results and the providers out.
 export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
@@ -131,10 +200,11 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .run(e.key, e.agent, e.account, e.label ?? null, e.until, e.reason, e.waits, e.project),
     providerBack: (key: string, at: number) =>
       raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
-    // The running items (RUNNING): those a provider outage holds.
-    running: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE state IN (${sqlIn(RUNNING)})`).all(),
+    // The items at work (takesWip): those a provider outage holds.
+    running: () =>
+      raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(takesWip)})`).all(),
     inWorkspace: (workspace: string) =>
-      raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
+      raw.query<Stood, Bind>(`SELECT ${STANDING} FROM factory_items WHERE workspace = ?`).all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.
     reportedModel: (project: string, agent: string, asked: string | null) =>
       raw
@@ -165,31 +235,31 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .get(project, key, run)?.spent,
     spawnTree: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>, Bind>(
-          'SELECT key, spawned_from, max_usd, state FROM factory_items WHERE project = ?',
+        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd'> & Stood, Bind>(
+          `SELECT key, spawned_from, max_usd, ${STANDING} FROM factory_items WHERE project = ?`,
         )
         .all(project),
     // The project's other items, newest first (the gate's open tasks).
     othersOf: (project: string, key: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'prompt' | 'state'>, Bind>(`
-          SELECT key, prompt, state FROM factory_items
+        .query<Pick<ItemRow, 'key' | 'prompt'> & Stood, Bind>(`
+          SELECT key, prompt, ${STANDING} FROM factory_items
           WHERE project = ? AND key != ?
           ORDER BY created_at DESC
         `)
         .all(project, key),
     onLine: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'state' | 'prompt'>, Bind>(`
-          SELECT key, state, prompt FROM factory_items
-          WHERE project = ? AND state NOT IN (${sqlIn(OFF_LINE)})
+        .query<Pick<ItemRow, 'key' | 'prompt'> & Stood, Bind>(`
+          SELECT key, prompt, ${STANDING} FROM factory_items
+          WHERE project = ? AND ${PLACE} NOT IN (${inPlaces(isOffLine)})
         `)
         .all(project),
     pendingWrites: (project: string) =>
       raw
         .query<ItemRow, Bind>(`
           SELECT * FROM factory_items
-          WHERE project = ? AND writes IS NOT NULL AND state IN (${PENDING})
+          WHERE project = ? AND writes IS NOT NULL AND ${PLACE} IN (${PENDING})
         `)
         .all(project),
     humanClass: (project: string, key: string) =>
@@ -202,15 +272,15 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     // The act rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
     queuedRanks: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'rank' | 'state' | 'blocked' | 'created_at'>, Bind>(
-          "SELECT key, rank, state, blocked, created_at FROM factory_items WHERE project = ? AND state = 'queued'",
+        .query<Pick<ItemRow, 'key' | 'rank' | 'blocked' | 'created_at'> & Stood, Bind>(
+          `SELECT key, rank, ${STANDING}, blocked, created_at FROM factory_items WHERE project = ? AND ${PLACE} = 'queued'`,
         )
         .all(project),
     setRank: (project: string, key: string, rank: number) =>
       raw.query('UPDATE factory_items SET rank = ? WHERE project = ? AND key = ?').run(rank, project, key),
     queuedCount: (project: string) =>
       raw
-        .query<{ n: number }, Bind>("SELECT count(*) AS n FROM factory_items WHERE project = ? AND state = 'queued'")
+        .query<{ n: number }, Bind>(`SELECT count(*) AS n FROM factory_items WHERE project = ? AND ${PLACE} = 'queued'`)
         .get(project)!.n,
     // tick's and prPoll's: the items each pass acts on.
     // session: its builder binding's chat (factory_chats), if any.
@@ -218,47 +288,55 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<ItemRow & { session: SessionId | null }, Bind>(`
           SELECT *, (${BUILDER}) AS session FROM factory_items i
-          WHERE state IN (${sqlIn(['queued', ...RUNNING, 'waiting-human'])})
+          WHERE ${PLACE} IN (${inPlaces((p) => p === 'queued' || takesWip(p) || p === 'hold')})
           ORDER BY rank, created_at
         `)
         .all(),
     owingComment: () =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'pr' AND comment IS NOT NULL").all(),
+      raw
+        .query<ItemRow, Bind>(
+          `SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)}) AND comment IS NOT NULL`,
+        )
+        .all(),
     roleAccepts: () =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'delivered' AND acceptor LIKE 'role%'").all(),
+      raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'accept' AND acceptor LIKE 'role%'`).all(),
     // Proposals a fact or the gate's clarify holds (factory-policy unready): prPoll reads their tickets again.
     unready: () =>
       raw
-        .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'proposed'")
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'proposed'`)
         .all()
         .filter((r) => unready(r, whyOf(r.why))),
     // Parked for a blocker that will never land (blocks): prPoll looks again whether it still holds.
     deadBlocked: () =>
       raw
-        .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'waiting-human' AND blocked = 1")
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'hold' AND blocked = 1`)
         .all()
         .filter((r) => DEAD_BLOCKER.includes(whyOf(r.why)?.code ?? '')),
     queuedBlocked: () =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all(),
+      raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'queued' AND blocked = 1`).all(),
     // The merged runs held, the items' then the runs' rows.
     held: () => [
       ...raw
-        .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NOT NULL")
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'window' AND held_until IS NOT NULL`)
         .all(),
-      ...raw.query<RunRow, Bind>("SELECT * FROM factory_runs WHERE state = 'merged' AND held_until IS NOT NULL").all(),
+      ...raw
+        .query<RunRow, Bind>(`SELECT * FROM factory_runs WHERE ${RUN_PLACE} = 'window' AND held_until IS NOT NULL`)
+        .all(),
     ],
     keptSince: (since: number) =>
       raw
-        .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'kept' AND release IS NULL AND merged_at > ?")
+        .query<ItemRow, Bind>(
+          `SELECT * FROM factory_items WHERE ${PLACE} = 'kept' AND release IS NULL AND merged_at > ?`,
+        )
         .all(since),
-    inPr: () => raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'pr'").all(),
+    inPr: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)})`).all(),
     // A held window's end moved by heldDays' change (prPoll's): daysOf, each project's heldDays now.
     reholdAll: (daysOf: (project: ProjectId) => number) => {
       for (const t of ['factory_items', 'factory_runs']) {
         for (const { project } of raw
           .query<{ project: ProjectId }, Bind>(`
             SELECT DISTINCT project FROM ${t}
-            WHERE state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL
+            WHERE ${RUN_PLACE} IN (${inPlaces(hasWindow)}) AND held_days IS NOT NULL
           `)
           .all()) {
           const d = daysOf(project)
@@ -266,7 +344,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             .query(`
               UPDATE ${t}
               SET held_until = held_until + (? - held_days) * 86400000, held_days = ?
-              WHERE project = ? AND state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL AND held_days != ?
+              WHERE project = ? AND ${RUN_PLACE} IN (${inPlaces(hasWindow)}) AND held_days IS NOT NULL AND held_days != ?
             `)
             .run(d, d, project, d)
         }
@@ -289,7 +367,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT OR REPLACE INTO factory_items (
-            project, key, state, prompt, url, run, source, spawned_from,
+            project, key, phase, prompt, url, run, source, spawned_from,
             created_at, updated_at, ver${ks.map((k) => `, ${k}`).join('')}
           )
           VALUES (
@@ -304,7 +382,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, state, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
+            project, key, phase, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
             class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
             ticket_tracker, created_at, updated_at, race, pick_agent, pick_model
           )
@@ -338,7 +416,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, state, prompt, run, spawned_from, kind, done, file, created_at, updated_at
+            project, key, phase, prompt, run, spawned_from, kind, done, file, created_at, updated_at
           )
           VALUES (?, ?, 'queued', ?, 1, ?, 'research', 'document', 1, ?, ?)
         `)
@@ -357,7 +435,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
+            project, key, phase, prompt, run, source, spawned_from, kind, done, created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
           )
           VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})
         `)
@@ -368,7 +446,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<ItemRow, Bind>(`
           SELECT * FROM factory_items
-          WHERE project = ? AND spawned_from = ? AND state = 'proposed' AND writes IS NOT NULL
+          WHERE project = ? AND spawned_from = ? AND ${PLACE} = 'proposed' AND writes IS NOT NULL
           ORDER BY created_at DESC
           LIMIT 1
         `)
@@ -377,7 +455,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, state, prompt, run, source, spawned_from, kind, done, writes, created_at, updated_at
+            project, key, phase, prompt, run, source, spawned_from, kind, done, writes, created_at, updated_at
           )
           VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, 'code', 'commits', ?, ?, ?)
         `)
@@ -421,8 +499,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     runsIn: (project: string) => raw.query<RunRow, Bind>('SELECT * FROM factory_runs WHERE project = ?').all(project),
     runStates: (project: string, key: string) =>
       raw
-        .query<Pick<RunRow, 'run' | 'state'>, Bind>(
-          'SELECT run, state FROM factory_runs WHERE project = ? AND key = ? ORDER BY run',
+        .query<Pick<RunRow, 'run' | keyof Standing>, Bind>(
+          'SELECT run, phase, step, end FROM factory_runs WHERE project = ? AND key = ? ORDER BY run',
         )
         .all(project, key),
     runOf: (project: string, key: string, run: number) =>
@@ -433,7 +511,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<RunRow, Bind>(`
           SELECT * FROM factory_runs
-          WHERE project = ? AND key = ? AND state = 'escaped'
+          WHERE project = ? AND key = ? AND end = 'escaped'
           ORDER BY run DESC
           LIMIT 1
         `)
@@ -447,26 +525,31 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .query('UPDATE factory_runs SET builder_model = ? WHERE project = ? AND key = ? AND run = ?')
         .run(model, r.project, r.key, r.run),
     // A held run's end on its row, if it is still from: the rows changed.
-    setRunState: (r: Pick<RunRow, 'project' | 'key' | 'run' | 'state'>, to: FactoryState) =>
+    setRunEnd: (r: Pick<RunRow, 'project' | 'key' | 'run' | keyof Standing>, to: EndId) =>
       raw
-        .query('UPDATE factory_runs SET state = ? WHERE project = ? AND key = ? AND run = ? AND state = ?')
-        .run(to, r.project, r.key, r.run, r.state).changes,
+        .query(`
+          UPDATE factory_runs SET phase = 'ended', step = NULL, end = ?
+          WHERE project = ? AND key = ? AND run = ? AND ${RUN_PLACE} = ?
+        `)
+        .run(to, r.project, r.key, r.run, placeOf(r)).changes,
     // The item's run kept as its key is enqueued again.
     keepRun: (old: ItemRow) =>
       raw
         .query(`
           INSERT INTO factory_runs (
-            project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, kind,
+            project, key, run, phase, step, end, spent, ts, reason, workspace, pr_base, merged_at, held_until, kind,
             accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec,
             held_days, prompt_ver, tokens_in, tokens_out, cache_read
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
           old.key,
           old.run,
-          old.state,
+          old.phase,
+          old.step,
+          old.end,
           old.spent,
           Date.now(),
           old.reason,
@@ -519,12 +602,12 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
-    // The run's first move to one of BEGUN: when it started (null: never).
+    // The run's first move to its work (isBegun): when it started (null: never).
     runStart: (r: Run) =>
       raw
         .query<Pick<LogRow, 'ts'>, Bind>(`
           SELECT ts FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${sqlIn(BEGUN)})
+          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(isBegun)})
             AND from_state IS NOT to_state
           ORDER BY rowid
           LIMIT 1
@@ -560,13 +643,16 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           SELECT 1 FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${sqlIn(BEGUN)})
+          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(isBegun)})
         `)
         .get(r.project, r.key, r.run),
-    movedSince: (r: Run, to: FactoryState, ts: number) =>
+    movedSince: (r: Run, to: (p: Place) => boolean, ts: number) =>
       !!raw
-        .query('SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND ts > ?')
-        .get(r.project, r.key, r.run, to, ts),
+        .query(`
+          SELECT 1 FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(to)}) AND ts > ?
+        `)
+        .get(r.project, r.key, r.run, ts),
     // The week cap's runs: those a rule, the product or the decide model let go since, the research the product made and
     // the races' twins.
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
@@ -579,7 +665,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             AND to_state = 'queued'
             AND (
               (
-                from_state IN (${sqlIn([...GATE, 'dropped'])})
+                from_state IN (${inPlaces((p) => atGate(p) || p === 'dropped')})
                 AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')
               )
               OR (from_state IS NULL AND (reason LIKE 'research for % by product:%' OR reason LIKE 'race of %'))
@@ -591,7 +677,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<Pick<LogRow, 'key' | 'run' | 'reason'>, Bind>(`
           SELECT key, run, reason FROM factory_log
-          WHERE project = ? AND to_state = 'merged' AND from_state IS NOT to_state
+          WHERE project = ? AND to_state = 'window' AND from_state IS NOT to_state
         `)
         .all(project),
     // An escape no longer blocks a release (R2) once a later run of its key merged or the human settled it.
@@ -602,7 +688,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ?
             AND key = ?
             AND (
-              (run > ? AND to_state = 'merged' AND from_state IS NOT to_state)
+              (run > ? AND to_state = 'window' AND from_state IS NOT to_state)
               OR (run = ? AND reason = 'settled by the human')
             )
         `)

@@ -11,7 +11,6 @@ import type {
   UsageLimit,
   ChatReviewFinding,
   FactoryReview,
-  FactoryState,
   PrCheck,
   Project,
   ProviderOut,
@@ -31,7 +30,7 @@ import type {
   ToolStatus,
   ForgeCli,
 } from '../protocol.ts'
-import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
+import { CHECKPOINT_EVERY, originKey, type Place } from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
@@ -103,30 +102,29 @@ export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Ro
   grey: { glyph: '○', role: 'muted' },
 }
 
-// A factory item's state (its words: factory.state.*): its glyph and role, the app's badge and the TUI's pip alike.
+// A factory item's place (its words: factory.at.*): its glyph and role, the app's badge and the TUI's pip alike.
 // A PR's states are GitHub's.
-export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> = {
+export const FACTORY_LOOK: Record<Place, { glyph: string; role: Role }> = {
   proposed: { glyph: '◇', role: 'warn' },
   deferred: { glyph: '◇', role: 'muted' },
   queued: { glyph: '○', role: 'muted' },
-  claimed: { glyph: '◔', role: 'ok' },
-  planning: { glyph: '◌', role: 'ok' },
-  working: { glyph: '●', role: 'ok' },
-  reviewing: { glyph: '◐', role: 'ok' },
-  'waiting-human': { glyph: '!', role: 'warn' },
-  delivered: { glyph: '▣', role: 'warn' },
+  plan: { glyph: '◌', role: 'ok' },
+  build: { glyph: '●', role: 'ok' },
+  check: { glyph: '◔', role: 'ok' },
+  review: { glyph: '◐', role: 'ok' },
+  hold: { glyph: '!', role: 'warn' },
+  accept: { glyph: '▣', role: 'warn' },
   accepted: { glyph: '✓', role: 'ok' },
   applied: { glyph: '✓', role: 'ok' },
   already: { glyph: '✓', role: 'ok' },
   pr: { glyph: '⎇', role: 'gh-neutral' },
-  merged: { glyph: '✓', role: 'gh-done' },
+  merge: { glyph: '⎇', role: 'gh-neutral' },
+  window: { glyph: '✓', role: 'gh-done' },
   kept: { glyph: '✓', role: 'gh-done' },
   escaped: { glyph: '↩', role: 'gh-danger' },
   closed: { glyph: '✕', role: 'gh-danger' },
   dropped: { glyph: '–', role: 'muted' },
 }
-// Its look; a state this client lacks (a newer hostd's state) gets a neutral one, not a crash.
-export const lookOf = (s: FactoryState) => FACTORY_LOOK[s] ?? { glyph: '◌', role: 'muted' }
 // A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },

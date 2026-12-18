@@ -18,6 +18,7 @@ import { type Ticket } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
+  putAt,
   act,
   agent,
   aTick,
@@ -70,9 +71,9 @@ describe('blockers and cycles', () => {
     }) // its epic, as its ticket names it
     await reach('ENG-1', 'pr')
     await why('ENG-2', 'waits for ENG-1 (pr)')
-    const sha = (await list()).log.find((x) => x.key === 'ENG-1' && x.to === 'claimed')!.reason! // its candidate, pushed to its branch only
+    const sha = (await list()).log.find((x) => x.key === 'ENG-1' && x.to === 'review')!.reason! // its candidate, pushed to its branch only
     prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
-    await reach('ENG-1', 'merged')
+    await reach('ENG-1', 'window')
     const base = (await git(src, ['symbolic-ref', '--short', 'HEAD'])).trim()
     await git(src, ['push', '-q', 'origin', `HEAD:refs/heads/${base}`]) // the project's branch on origin, without the commit
     await why('ENG-2', `waits for ENG-1 (merged, not in origin/${base})`)
@@ -86,10 +87,10 @@ describe('blockers and cycles', () => {
   test('2: a document blocker delivered holds its dependent; accepted, it starts', async () => {
     const { c, p, enqueue, home, why, left, cleared, reach } = await rig('hang')
     await enqueue('ENG-1', undefined, 'research')
-    await reach('ENG-1', 'working')
-    openDb(home).raw.run("UPDATE factory_items SET state = 'delivered' WHERE key = 'ENG-1'") // its review passed
+    await reach('ENG-1', 'build')
+    putAt(openDb(home).raw, 'accept', "key = 'ENG-1'") // its review passed
     await enqueue('ENG-2', ['ENG-1'])
-    await why('ENG-2', 'waits for ENG-1 (delivered)')
+    await why('ENG-2', 'waits for ENG-1 (accept)')
     await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     await left('ENG-2')
     await cleared('ENG-2', 'ENG-1')
@@ -108,7 +109,7 @@ describe('blockers and cycles', () => {
       await reach('ENG-1', 'pr')
       prIs({ state: 'CLOSED', mergeCommit: null })
       await reach('ENG-1', 'closed')
-      expect((await reach('ENG-2', 'waiting-human')).reason).toBe(
+      expect((await reach('ENG-2', 'hold')).reason).toBe(
         'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker; it goes on by itself then',
       )
       tk.put('ENG-2', 'x', n === '3' ? { blockedBy: [{ key: 'ENG-1', category: 'done', state: 'Done' }] } : {})
@@ -171,7 +172,7 @@ describe('blockers and cycles', () => {
     })
     expect(waitOf(await item('ENG-3'), 'go')).toBeUndefined()
     await enqueue('ENG-1')
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent")
     const propose = async (title: string) =>
       (await c.call<{ key: string }>('factory.propose', { token, title, prompt: `do ${title}` })).key
@@ -217,11 +218,11 @@ describe('blockers and cycles', () => {
   test("7: a waiting item holds no wip place: the project's next item starts", async () => {
     const { enqueue, reach, item, why } = await rig('hang', { wip: 2 })
     await enqueue('ENG-1')
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     await enqueue('ENG-2', ['ENG-1'])
     await enqueue('ENG-3')
-    await reach('ENG-3', 'working')
-    await why('ENG-2', 'waits for ENG-1 (working)')
+    await reach('ENG-3', 'build')
+    await why('ENG-2', 'waits for ENG-1 (build)')
     expect((await item('ENG-2')).state).toBe('queued')
   }, 30_000)
 
@@ -339,9 +340,8 @@ describe("an item's views", () => {
     expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual([
       'proposed',
       'queued',
-      'working',
-      'claimed',
-      'reviewing',
+      'build',
+      'review',
       'pr',
     ])
     await expect(c.call('view.open', { project: p.id, key: 'ENG-1', name: 'bad' })).rejects.toThrow(
@@ -401,7 +401,7 @@ describe("an item's views", () => {
       patch: { views: { map: { at: ['gate'], serve: SERVE, prompt: 'm' } } },
     })
     await enqueue('ENG-4')
-    await reach('ENG-4', 'working')
+    await reach('ENG-4', 'build')
     const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent")
     const { key } = await c.call<{ key: string }>('factory.propose', { token, title: 'more', prompt: 'do more' })
     expect((await reach(key, 'proposed')).source).toBe('agent')

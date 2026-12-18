@@ -59,12 +59,12 @@ test('a pr item: M1–M5 met, M6 the human’s ✋, the rest ahead; the facts bu
 })
 
 test('a merged item: its release facts from its wait; once released, the tag alone', () => {
-  const i = factoryItem(p, 'DD-2', 'merged', 0, { releaseWhy: because('R5', { sha: 'abc' }) })
+  const i = factoryItem(p, 'DD-2', 'window', 0, { releaseWhy: because('R5', { sha: 'abc' }) })
   const r = sec(i, 'release')!
   expect(r.rows.map((x) => x.mark).join('')).toBe('✓✓✓✓✋')
   const done = sec(factoryItem(p, 'DD-2', 'kept', 0, { release: 'v0.2.1' }), 'release')!
   expect(done).toMatchObject({ note: 'released in v0.2.1', rows: [] })
-  expect(ids(factoryItem(p, 'DD-3', 'merged', 0))).not.toContain('release')
+  expect(ids(factoryItem(p, 'DD-3', 'window', 0))).not.toContain('release')
 })
 
 test('a blocked queued item: its blockers open, standing in red', () => {

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  placeOf,
   type AdapterFactory,
   canMove,
   counted,
@@ -33,7 +34,6 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { REMIND_PLAN } from './factory-prompt.ts'
-import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   act,
@@ -81,10 +81,10 @@ describe('enqueue to a PR and its end', () => {
       body: a.sends[0]!.slice('duckdock factory: '.length),
     }) // the factory's, its item's ticket named, no failure (DD-167)
     expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-1'])
-    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])
+    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'review', 'pr'])
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
     expect([ws.name, ws.label]).toEqual(['eng-1', 'fix it']) // the ticket's title, without its key
-    expect((await list()).log.find((l) => l.to === 'claimed')!.reason).toBe(
+    expect((await list()).log.find((l) => l.to === 'review')!.reason).toBe(
       (await git(ws.dir, ['rev-parse', 'HEAD'])).trim(),
     ) // the candidate SHA
     expect(await c.call<Session[]>('session.list').then((ss) => ss[0]!.plan)).toBeUndefined() // no plan mode: it must commit
@@ -96,7 +96,7 @@ describe('enqueue to a PR and its end', () => {
     ghReset()
     const { c, p, reach, a } = await line('noop', { retries: 1 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-    const it = await reach('ENG-2', 'waiting-human')
+    const it = await reach('ENG-2', 'hold')
     expect(it.reason).toBe('defect: no commits on the branch')
     expect(it.attempts).toBe(1)
     expect(a.sends).toHaveLength(2)
@@ -115,7 +115,7 @@ describe('enqueue to a PR and its end', () => {
     // its parser's error names the key: a secret's value here
     writeFileSync(join(l.src, '.duckdock/settings.toml'), 'probe_secret_577 = 1\nprobe_secret_577 = 2\n')
     emit({ type: 'turn_complete', costUsd: 0.1 })
-    const it = await l.reach('ENG-3', 'waiting-human')
+    const it = await l.reach('ENG-3', 'hold')
     expect(it.reason).toStartWith('the trusted project file is broken: project settings: .duckdock/settings.toml:')
     expect(it.reason).toContain('${secret:PROBE}')
     expect(it.reason).not.toContain('probe_secret_577')
@@ -159,7 +159,7 @@ describe('enqueue to a PR and its end', () => {
       'turn 1 ended',
     )
     await aTick()
-    expect([(await l.item(key)).state, l.a.sends.length]).toEqual(['working', 1]) // no defect, no retry
+    expect([(await l.item(key)).state, l.a.sends.length]).toEqual(['build', 1]) // no defect, no retry
     return { ...l, emit, s }
   }
 
@@ -186,7 +186,7 @@ describe('enqueue to a PR and its end', () => {
     )
     await aTick()
     await aTick()
-    expect([(await item('ENG-35')).state, a.sends.length]).toEqual(['working', 1]) // no "not done yet", no hold
+    expect([(await item('ENG-35')).state, a.sends.length]).toEqual(['build', 1]) // no "not done yet", no hold
     writeFileSync(join(s.workspace.dir, 'f.txt'), 'x\n')
     await git(s.workspace.dir, ['add', '.'])
     await commit(s.workspace.dir, 'work')
@@ -200,7 +200,7 @@ describe('enqueue to a PR and its end', () => {
     try {
       const { emit, reach } = await bgTurn('ENG-33')
       emit({ type: 'background', live: 0 }) // stopped, say: no turn follows
-      expect((await reach('ENG-33', 'waiting-human')).reason).toBe('defect: no commits on the branch')
+      expect((await reach('ENG-33', 'hold')).reason).toBe('defect: no commits on the branch')
     } finally {
       limits.factoryBgGraceMs = grace
     }
@@ -232,14 +232,14 @@ describe('enqueue to a PR and its end', () => {
   ] as const)('limit: %s', async (_, mode, factory, want) => {
     const { c, p, reach } = await line(mode, { retries: 9, ...factory })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-    expect(await reach('ENG-4', 'waiting-human')).toMatchObject(want)
+    expect(await reach('ENG-4', 'hold')).toMatchObject(want)
   })
 
   test('wip: one chat at a time; halt holds the queue, when and by whom; the next start', async () => {
     const { c, p, list, reach } = await line('hang', { wip: 1 })
     expect((await list()).host.next).toBe('empty')
     for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
-    await reach('ENG-7', 'working')
+    await reach('ENG-7', 'build')
     // working comes first, its worktree and chat after
     await until(
       async () => (await list()).items.find((x) => x.key === 'ENG-7')?.session ?? null,
@@ -247,7 +247,7 @@ describe('enqueue to a PR and its end', () => {
       "ENG-7's chat",
     )
     await aTick() // a tick past it
-    expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
+    expect((await list()).items.map((x) => x.state)).toEqual(['build', 'queued', 'queued'])
     expect(await c.call<Session[]>('session.list')).toHaveLength(1)
 
     expect((await list()).host.next).toEqual({ project: p.id, key: 'ENG-8' }) // once ENG-7's place frees
@@ -271,21 +271,21 @@ describe('enqueue to a PR and its end', () => {
   test('an item waiting for the human holds its wip place', async () => {
     const { c, p, reach, list } = await line('noop', { wip: 1, retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
-    await reach('ENG-16', 'waiting-human')
+    await reach('ENG-16', 'hold')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-17' })
     await aTick() // a tick past it
-    expect((await list()).items.map((x) => x.state)).toEqual(['waiting-human', 'queued'])
+    expect((await list()).items.map((x) => x.state)).toEqual(['hold', 'queued'])
     // factory.counts: the whole list cut to what its counts read, field for field (protocol.ts counted)
     expect(await c.call('factory.counts', {})).toEqual(
       counted(await c.call<Result<'factory.list'>>('factory.list', {})),
     )
     await act(c, p.id, 'ENG-16', { do: 'drop' })
-    await reach('ENG-17', 'waiting-human') // its place freed: it ran
+    await reach('ENG-17', 'hold') // its place freed: it ran
   })
 
   test('only hostd moves an item: no agent tool, resolve only from waiting-human', async () => {
-    expect(canMove('working', 'pr')).toBe(false)
-    expect(canMove('queued', 'claimed')).toBe(false)
+    expect(canMove('build', 'pr')).toBe(false)
+    expect(canMove('queued', 'review')).toBe(false)
     const { MCP_READ_TOOLS } = await import('../protocol.ts')
     expect(MCP_READ_TOOLS.some((t) => t.startsWith('factory'))).toBe(false)
     expect(readFileSync(join(import.meta.dir, '../mcp.ts'), 'utf8')).not.toMatch(/factory\.(enqueue|list|halt|resolve)/)
@@ -303,7 +303,7 @@ describe('enqueue to a PR and its end', () => {
 
     const { c, p, reach, a, home } = await line('hang')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })
-    await reach('ENG-10', 'working')
+    await reach('ENG-10', 'build')
     await expect(act(c, p.id, 'ENG-10', { do: 'requeue' })).rejects.toThrow('what this answers is closed')
     await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })).rejects.toThrow('already on the line')
     await until(async () => a.tokens.at(-1) ?? null, 10_000, 'the agent started')
@@ -334,7 +334,7 @@ describe('enqueue to a PR and its end', () => {
         const x = (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items.find(
           (y) => y.key === 'ENG-11',
         )
-        return x?.state === 'waiting-human' ? x : null
+        return x && placeOf(x) === 'hold' ? x : null
       },
       10_000,
       'ENG-11 parked',
@@ -345,17 +345,17 @@ describe('enqueue to a PR and its end', () => {
     await act(c2, p.id, 'ENG-11', { do: 'requeue' })
     await until(() => a.sends.length > sent, 10_000, 'its new chat')
     const now = (await c2.call<{ items: FactoryItem[] }>('factory.list', { project: p.id })).items[0]!
-    expect([now.state, now.workspace, worded(now).session === id]).toEqual(['working', it.workspace, false])
+    expect([placeOf(now), now.workspace, worded(now).session === id]).toEqual(['build', it.workspace, false])
     expect(openDb(home).sessionOpts(id).factory).toBeUndefined()
   })
 
   test('a chat removed while its item waits: put back on, the item gets a new chat in its worktree', async () => {
     const { c, p, reach, a } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
-    const it = await reach('ENG-20', 'waiting-human')
+    const it = await reach('ENG-20', 'hold')
     await c.call('session.remove', { session: it.session })
     await act(c, p.id, 'ENG-20', { do: 'requeue' })
-    const again = await reach('ENG-20', 'waiting-human')
+    const again = await reach('ENG-20', 'hold')
     expect(again.reason).toBe('defect: no commits on the branch') // judged in a new chat, not parked on the old one
     expect([again.workspace, again.session === it.session, a.sends.length]).toEqual([it.workspace, false, 2])
   })
@@ -366,9 +366,9 @@ describe('enqueue to a PR and its end', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
     const id = await until(async () => (await item('ENG-21'))?.session ?? null, 10_000, 'its chat')
     await c.call('session.remove', { session: id })
-    const it = await reach('ENG-21', 'waiting-human')
+    const it = await reach('ENG-21', 'hold')
     expect([it.reason, it.session]).toEqual(['its chat was removed', null])
-    await reach('ENG-22', 'working')
+    await reach('ENG-22', 'build')
   })
 
   test("a stale row with the same session id never hides the live item's events", async () => {
@@ -378,7 +378,7 @@ describe('enqueue to a PR and its end', () => {
     // scanned first (lowest rowid): a working item whose removed chat had this id
     const db = openDb(home).raw
     db.query(
-      "INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', 0, 0)",
+      "INSERT INTO factory_items (rowid, project, key, phase, step, prompt, workspace, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'running', 'build', 'y', 'gone', 0, 0)",
     ).run(p.id)
     db.query(
       "INSERT INTO factory_chats (rowid, project, key, run, role, session, created_at) VALUES (-1, ?, 'OLD-1', 1, 'builder', ?, 0)",
@@ -387,90 +387,11 @@ describe('enqueue to a PR and its end', () => {
     a.emits[0]!({ type: 'turn_complete' }) // judged: sent back once
     await until(() => a.emits.length > 1, 10_000, 'the retry')
     a.emits[1]!({ type: 'approval_request', id: 'q', tool: 'Bash', input: {} }) // its status: parked
-    const it = await reach('ENG-20', 'waiting-human')
+    const it = await reach('ENG-20', 'hold')
     expect([it.reason, it.turns, it.attempts]).toEqual(['chat needs-approval', 1, 1])
     const old = await item('OLD-1') // the tick holds it for its own chat gone, never for the live item's turns
     expect([old.reason, old.turns, old.attempts]).toEqual(['its chat was removed', 0, 0])
   })
-
-  // The one-time move of the chat columns (before 0.11.0): a builder whose last turn no message answered (R1's, or one
-  // that ended just before the upgrade) is judged once by the tick, not left unjudged (fe-chats review).
-  test("a 0.10.0 database's chat columns move to factory_chats; a second start changes nothing", async () => {
-    const raw = openDb(await temp()).raw
-    createFactoryStore(raw)
-    for (const [t, cols] of [
-      ['factory_items', 'session TEXT, reviewer TEXT, reviewer_agent TEXT, reviewer_fallback TEXT, roles TEXT'],
-      ['factory_runs', 'session TEXT, reviewer TEXT, roles TEXT'],
-    ] as const)
-      for (const c of cols.split(', ')) raw.run(`ALTER TABLE ${t} ADD COLUMN ${c}`)
-    for (const c of ['review_sent', 'review_turns', 'role_sent', 'role_turns'])
-      raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`)
-    raw.run(`
-      INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at, run, seat, asking, session,
-        reviewer, reviewer_agent, review_sent, roles, role_sent, role_turns)
-      VALUES ('p', 'ENG-1', 'working', 'x', 0, 0, 2, 1, '{"to":"qa"}', 'b1', 'r1', 'codex', 1, '{"qa":"q1"}', 2, 1)
-    `)
-    raw.run(`
-      INSERT INTO factory_runs (project, key, run, state, spent, ts, session, reviewer, roles)
-      VALUES ('p', 'ENG-1', 1, 'dropped', 0, 0, 'b0', 'r0', '{"qa":"q0"}')
-    `)
-    const events = (id: string, types: string[]) =>
-      types.forEach((type, i) =>
-        raw
-          .query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, ?, 0, ?, '{}')")
-          .run(id, i + 1, type),
-      )
-    events('b1', ['user', 'turn_start', 'turn_end', 'user', 'turn_start', 'turn_end']) // its last turn unanswered
-    events('b0', ['user', 'turn_start', 'turn_end', 'user'])
-    const chats = () =>
-      raw
-        .query('SELECT run, role, seat, session, agent, sent, turns, judged FROM factory_chats ORDER BY run, role')
-        .values()
-    raw.run('DELETE FROM factory_chats')
-    createFactoryStore(raw)
-    const want = [
-      [1, 'builder', 0, 'b0', null, 0, 0, 3],
-      [1, 'reviewer', 0, 'r0', null, 0, 0, 0],
-      [1, 'role:qa', 0, 'q0', null, 0, 0, 0],
-      [2, 'builder', 0, 'b1', null, 0, 0, 3],
-      [2, 'reviewer', 1, 'r1', 'codex', 1, 0, 0],
-      [2, 'role:qa', 0, 'q1', null, 2, 1, 0],
-    ]
-    expect(chats()).toEqual(want)
-    const cols = (t: string) => raw.query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${t}')`).all()
-    expect([...cols('factory_items'), ...cols('factory_runs')].map((c) => c.name)).not.toContain('session')
-    createFactoryStore(raw)
-    expect(chats()).toEqual(want)
-  })
-
-  test('an upgrade start judges a 0.10.0 builder chat cut mid-turn exactly once', async () => {
-    const one = await line('held', { retries: 5 })
-    await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-12' })
-    await until(() => one.a.emits[0], 10_000, 'its prompt') // mid-turn: its end never comes
-    one.c.close()
-    await one.s.stop()
-    const raw = openDb(one.home).raw // back to 0.10.0's shape: the builder chat a column of its item
-    for (const c of ['session TEXT', 'reviewer TEXT', 'roles TEXT']) {
-      raw.run(`ALTER TABLE factory_items ADD COLUMN ${c}`)
-      raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c}`)
-    }
-    raw.run(`
-      UPDATE factory_items SET session = (
-        SELECT session FROM factory_chats c WHERE c.key = factory_items.key AND c.role = 'builder'
-      )
-    `)
-    raw.run('DELETE FROM factory_chats')
-    raw.close()
-
-    const a = agent('hang')
-    const c = await client((await start(one.home, a.factory)).path)
-    await until(() => a.sends.length > 0, 10_000, 'the retry')
-    await aTick()
-    await aTick()
-    expect(a.sends).toHaveLength(1)
-    const { items } = await c.call<{ items: FactoryItem[] }>('factory.list', {})
-    expect([items[0]!.state, items[0]!.attempts]).toEqual(['working', 1])
-  }, 30_000)
 
   test("enqueue needs the project's factory settings", async () => {
     const c = await client((await start(await temp())).path)
@@ -544,7 +465,7 @@ describe('enqueue to a PR and its end', () => {
   test('a waiting-human item resolved to queued is judged again in its own chat', async () => {
     const { c, p, reach, a } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
-    const it = await reach('ENG-13', 'waiting-human')
+    const it = await reach('ENG-13', 'hold')
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
     writeFileSync(join(ws.dir, 'human.txt'), 'fixed by hand\n') // the human finishes it
     await git(ws.dir, ['add', '.'])
@@ -587,9 +508,9 @@ describe('enqueue to a PR and its end', () => {
   test("a ticket's duplicate is by key: the same text under another key goes on, the same key waits till it is off the line", async () => {
     const { c, p, reach, enqueue } = await line('noop', { retries: 0 })
     await enqueue('ENG-16', 'fix the thing')
-    await reach('ENG-16', 'waiting-human')
+    await reach('ENG-16', 'hold')
     expect((await enqueue('ENG-17', 'fix the thing')).state).toBe('queued')
-    await expect(enqueue('ENG-16', 'fix the thing')).rejects.toThrow('ENG-16 is already on the line (waiting-human)')
+    await expect(enqueue('ENG-16', 'fix the thing')).rejects.toThrow('ENG-16 is already on the line (hold)')
     await act(c, p.id, 'ENG-16', { do: 'drop' })
     expect((await enqueue('ENG-16', 'fix the thing')).run).toBe(2) // dropped: off the line
   })
@@ -613,13 +534,13 @@ describe('enqueue to a PR and its end', () => {
       'already on the line (pr)',
     )
     prIs({ state: 'MERGED', mergeCommit: { oid: SHA } })
-    expect((await reach('ENG-20', 'merged')).reason).toBe(SHA)
-    expect((await list()).log.at(-1)).toMatchObject({ from: 'pr', to: 'merged', reason: SHA, run: 1 })
+    expect((await reach('ENG-20', 'window')).reason).toBe(SHA)
+    expect((await list()).log.at(-1)).toMatchObject({ from: 'pr', to: 'window', reason: SHA, run: 1 })
     prIs(null)
 
     const again = (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-20' }))
       .items[0]!
-    expect([again.state, again.run]).toEqual(['queued', 2])
+    expect([again.phase, again.run]).toEqual(['queued', 2])
     const it = await reach('ENG-20', 'pr')
     const ws = (await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.workspace
     expect(ws.branch).toBe('duckdock/eng-20-2') // its own branch, not the merged run's
@@ -628,14 +549,14 @@ describe('enqueue to a PR and its end', () => {
     ).toEqual([
       '1:proposed',
       '1:queued',
-      '1:working',
-      '1:claimed',
+      '1:build',
+      '1:review',
       '1:pr',
-      '1:merged',
+      '1:window',
       '2:proposed',
       '2:queued',
-      '2:working',
-      '2:claimed',
+      '2:build',
+      '2:review',
       '2:pr',
     ])
   }, 30_000)
@@ -669,9 +590,9 @@ describe('enqueue to a PR and its end', () => {
     const { c, p, reach, a, tk } = await line('hang')
     await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
-    await reach('ENG-22', 'working')
+    await reach('ENG-22', 'build')
     landedIs(outside())
-    const it = await reach('ENG-22', 'merged')
+    const it = await reach('ENG-22', 'window')
     expect([it.reason, it.why]).toEqual([SHA, { code: 'landedOutside', args: { n: 9, sha: SHA } }])
     expect(it.heldUntil).toBeGreaterThan(Date.now())
     await until(() => (done(tk) && a.interrupts() === 1 ? true : null), 10_000, 'ticket done, chat interrupted')
@@ -684,7 +605,7 @@ describe('enqueue to a PR and its end', () => {
     await reach('ENG-23', 'pr')
     ghReset()
     landedIs(outside())
-    expect((await reach('ENG-23', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+    expect((await reach('ENG-23', 'window')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
     await until(
       () =>
         done(tk) && ghCalls().includes('pr close https://github.com/o/r/pull/7 --comment landed in #9') ? true : null,
@@ -702,7 +623,7 @@ describe('enqueue to a PR and its end', () => {
     ghReset()
     prIs({ state: 'CLOSED', mergeCommit: null })
     landedIs(outside())
-    expect((await reach('ENG-26', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+    expect((await reach('ENG-26', 'window')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
     expect(ghCalls()).not.toContain(CLOSE) // closed already
   })
 
@@ -748,27 +669,29 @@ describe('enqueue to a PR and its end', () => {
     await polls(3) // polls past it
     expect((await l.item('ENG-29')).state).toBe('pr')
     await free(l)
-    await l.reach('ENG-29', 'merged')
+    await l.reach('ENG-29', 'window')
   })
 
   test("a mid-run item with its own PR: another PR from that PR's head merged (not the workspace's branch): merged", async () => {
     const { c, p, home, reach } = await line('commit')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-28' })
     await reach('ENG-28', 'pr')
-    openDb(home).raw.query("UPDATE factory_items SET state = 'waiting-human'").run() // as after a pr stint
+    openDb(home).raw.run('UPDATE factory_items SET hold = 1') // as after a pr stint
     ghReset()
     prIs({ state: 'OPEN', headRefName: 'duckdock/eng-28-old' })
     landedIs(outside(), 'duckdock/eng-28-old')
-    expect((await reach('ENG-28', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+    expect((await reach('ENG-28', 'window')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
     await until(() => (ghCalls().includes(CLOSE) ? true : null), 10_000, 'own PR closed')
   })
 
   test("the user drops a pr item by hand; only GitHub's state merges or closes it", async () => {
-    expect(canMove('waiting-human', 'closed') || canMove('merged', 'pr')).toBe(false)
+    expect(canMove('hold', 'closed') || canMove('window', 'pr')).toBe(false)
     const { c, p, reach, item } = await line('commit')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
     await reach('ENG-22', 'pr')
-    await expect(act(c, p.id, 'ENG-22', { do: 'requeue' })).rejects.toThrow('ENG-22 is pr: what this answers is closed')
+    await expect(act(c, p.id, 'ENG-22', { do: 'requeue' })).rejects.toThrow(
+      'ENG-22 is at pr: what this answers is closed',
+    )
     await expect(c.call('factory.act', { project: p.id, key: 'ENG-22', act: { do: 'merge' } })).rejects.toThrow(
       'act.do must be an act with its fields',
     )
@@ -796,14 +719,14 @@ describe('enqueue to a PR and its end', () => {
     const { c, p, reach } = await line('commit')
     createFails('a pull request for branch "duckdock/eng-25" into branch "main" already exists:\n')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-25' })
-    expect((await reach('ENG-25', 'waiting-human')).reason).toContain('into branch "main" already exists')
+    expect((await reach('ENG-25', 'hold')).reason).toContain('into branch "main" already exists')
   })
 
   test('the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree', async () => {
     ghReset()
     const { c, p, reach, list, item } = await line('dirty', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
-    const it = await reach('ENG-23', 'waiting-human')
+    const it = await reach('ENG-23', 'hold')
     const to = async () => worded(await act(c, p.id, 'ENG-23', { do: 'toPr' }))
     // its chat is told at once: it owes nothing while the To PR runs, and owes again once it fails
     const owes: unknown[] = []
@@ -832,7 +755,7 @@ describe('enqueue to a PR and its end', () => {
     expect([done.state, done.reason, waitOf(done, 'push')]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
     expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-23'])
     expect((await list()).log.filter((l) => l.reason === 'to PR by the human')).toHaveLength(1)
-    await expect(to()).rejects.toThrow('ENG-23 is pr')
+    await expect(to()).rejects.toThrow('ENG-23 is at pr')
   })
 
   test("the host's wip is its projects' shared places, taken in turn; the human's rank orders a project's queue, across a run", async () => {
@@ -847,21 +770,21 @@ describe('enqueue to a PR and its end', () => {
       await act(c, project, key, { do: 'drop' })
     }
     await enqueue('ENG-1')
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     tk.put('ENG-2')
     await c.call('factory.enqueue', { project: q.id, key: 'ENG-2' })
     await enqueue('ENG-3')
     await enqueue('ENG-4')
     await aTick()
-    expect([(await inQ('ENG-2')).state, (await item('ENG-3')).state]).toEqual(['queued', 'queued']) // one host place
+    expect([(await inQ('ENG-2')).phase, (await item('ENG-3')).state]).toEqual(['queued', 'queued']) // one host place
     expect(await act(c, p.id, 'ENG-4', { do: 'rank', before: 'ENG-3' })).toMatchObject({ rank: 4 })
     await expect(act(c, p.id, 'ENG-1', { do: 'rank', before: null })).rejects.toThrow(
-      'ENG-1 is working: only a queued item is ordered',
+      'ENG-1 is at build: only a queued item is ordered',
     )
     await done(p.id, 'ENG-1')
-    await until(async () => ((await inQ('ENG-2')).state === 'working' ? true : null), 10_000, 'ENG-2 working') // q's turn
+    await until(async () => ((await inQ('ENG-2')).step === 'build' ? true : null), 10_000, 'ENG-2 build') // q's turn
     await done(q.id, 'ENG-2')
-    await reach('ENG-4', 'working') // p's first by rank
+    await reach('ENG-4', 'build') // p's first by rank
     expect((await item('ENG-3')).state).toBe('queued')
     await done(p.id, 'ENG-4')
     expect(await enqueue('ENG-4')).toMatchObject({ run: 2, rank: 4 })
@@ -922,13 +845,13 @@ describe('enqueue to a PR and its end', () => {
       key: 'ENG-4',
       before: 'ENG-2',
     })
-    expect([g.items[0]!.state, g.notes]).toEqual(['proposed', [{ key: 'ENG-4', why: 'gate' }]])
+    expect([g.items[0]!.phase, g.notes]).toEqual(['proposed', [{ key: 'ENG-4', why: 'gate' }]])
   }, 30_000)
 
   test('archive refuses a chat an item on the line works with; the item resolved, it archives', async () => {
     const { c, p, reach } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
-    const it = await reach('ENG-23', 'waiting-human')
+    const it = await reach('ENG-23', 'hold')
     const s = (await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!
     await expect(c.call('session.archive', { session: s.id })).rejects.toThrow(
       `chat ${s.title} works for a factory item; resolve the item first`,
@@ -958,7 +881,7 @@ describe('the factory notification', () => {
     const said = () => c.notes.filter((n) => n.method === 'factory')
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     expect(said().at(-1)?.params).toEqual({ project: p.id }) // with the call, not a tick later
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     await until(() => (a.emits.length ? true : null), 10_000, 'its prompt')
     const n = said().length
     a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] }) // no call: the line moves on its own
@@ -988,10 +911,10 @@ describe('the factory notification', () => {
     const { c, p, home, list } = await line('held')
     const said = () => c.notes.filter((n) => n.method === 'factory').length
     const db = openDb(home)
-    db.raw.run("INSERT INTO factory_runs (project, key, run, state, spent, ts) VALUES (?, 'FP-9', 1, 'merged', 1, ?)", [
-      p.id,
-      Date.now(),
-    ])
+    db.raw.run(
+      "INSERT INTO factory_runs (project, key, run, phase, step, spent, ts) VALUES (?, 'FP-9', 1, 'running', 'window', 1, ?)",
+      [p.id, Date.now()],
+    )
     db.raw.run(
       "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', ?)",
       [p.id, Date.now()],
@@ -1033,14 +956,14 @@ describe("the host's places", () => {
     expect(await places()).toEqual([null, 0, 0])
     await c.call('settings.setHost', { patch: { factory: { wip: 2 } } })
     await enqueue('ENG-1')
-    await reach('ENG-1', 'working')
+    await reach('ENG-1', 'build')
     tk.put('ENG-2')
     await c.call('factory.enqueue', { project: q.id, key: 'ENG-2' })
     await enqueue('ENG-3')
     await aTick()
     const all = await c.call<Result<'factory.list'>>('factory.list', {})
     const working = (project: string) =>
-      all.items.filter((x: FactoryItem) => x.project === project && x.state === 'working').length
+      all.items.filter((x: FactoryItem) => x.project === project && x.step === 'build').length
     expect([working(p.id), working(q.id)]).toEqual([1, 1]) // the host's two places, one each
     expect(await places()).toEqual([2, 1, 1])
   }, 30_000)
@@ -1057,7 +980,7 @@ describe('a lost workspace queued again', () => {
       const was = (await until(
         async () => ((await item('ENG-1')).session ? item('ENG-1') : null),
         10_000,
-        'ENG-1 working',
+        'ENG-1 build',
       ))!
       await act(c, p.id, 'ENG-1', { do: 'stop' })
       const ws = (await c.call<Workspace[]>('workspace.list', { project: p.id })).find((w) => w.id === was.workspace)!
@@ -1071,7 +994,7 @@ describe('a lost workspace queued again', () => {
       // Started again: a new prompt to its chat, revived (its dir back) or fresh.
       const now = (await until(
         async () =>
-          (await item('ENG-1')).state === 'working' && (branchGone ? a.sends.length > sent : existsSync(ws.dir))
+          (await item('ENG-1')).state === 'build' && (branchGone ? a.sends.length > sent : existsSync(ws.dir))
             ? item('ENG-1')
             : null,
         10_000,
@@ -1089,7 +1012,7 @@ describe('a lost workspace queued again', () => {
       const was = (await until(
         async () => ((await item('ENG-1')).session ? item('ENG-1') : null),
         10_000,
-        'ENG-1 working',
+        'ENG-1 build',
       ))!
       await act(c, p.id, 'ENG-1', { do: 'stop' })
       await c.call(`workspace.${how}`, { id: was.workspace, force: true })
@@ -1100,7 +1023,7 @@ describe('a lost workspace queued again', () => {
         async () => {
           const r = await item('ENG-1')
           const w = (await c.call<Workspace[]>('workspace.list', { project: p.id })).find((x) => x.id === r.workspace)
-          return r.state === 'working' && w && !w.archivedAt && existsSync(w.dir) && a.sends.length > sent ? r : null
+          return r.state === 'build' && w && !w.archivedAt && existsSync(w.dir) && a.sends.length > sent ? r : null
         },
         10_000,
         'ENG-1 working again',
@@ -1141,7 +1064,7 @@ describe('an act after an await', () => {
     rmSync(join(bin, 'block'))
     await aTick()
     expect(await item('ENG-1')).toMatchObject({
-      state: 'working',
+      state: 'build',
       attempts: 0,
       waits: [{ kind: 'approval', ask: 'q1' }],
     })
@@ -1162,11 +1085,11 @@ describe('an act after an await', () => {
       a.emits[0]!({ type: 'turn_complete' }) // no commits: a retry
       await until(() => (stopping ? true : null), 10_000, "the retry's trust restart")
       const it = worded(await act(c, p.id, 'ENG-1', { do: 'stop' }))
-      expect([it.state, a.interrupts()]).toEqual(['waiting-human', 0])
+      expect([it.state, a.interrupts()]).toEqual(['hold', 0])
       release()
       await aTick() // the dropped send would come by now
       const s = (await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!
-      expect([s.status, a.sends.length, (await item('ENG-1')).state]).toEqual(['idle', 1, 'waiting-human'])
+      expect([s.status, a.sends.length, (await item('ENG-1')).state]).toEqual(['idle', 1, 'hold'])
     } finally {
       release()
     }
@@ -1192,7 +1115,7 @@ describe('an act after an await', () => {
     tk.onGet = null
     const e = released as Error & { kind?: string }
     if (e.kind === 'busy')
-      await until(async () => ((await item('ENG-1')).state === 'working' ? true : null), 10_000, 'working')
+      await until(async () => ((await item('ENG-1')).state === 'build' ? true : null), 10_000, 'build')
     else {
       await aTick()
       expect((await item('ENG-1')).state).toBe('dropped')
@@ -1230,12 +1153,12 @@ describe('the class at go', () => {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })
     await c.call('factory.halt', { project: p.id, on: false })
-    const t = await reach('ENG-3', 'waiting-human')
+    const t = await reach('ENG-3', 'hold')
     expect([t.reason, t.turns, t.class]).toEqual(['2 turns', 2, 'light'])
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'deep' })
     await act(c, p.id, 'ENG-3', { do: 'drop' })
     await expect(act(c, p.id, 'ENG-3', { do: 'class', class: 'light' })).rejects.toThrow(
-      'ENG-3 is dropped: its class is settled',
+      'ENG-3 is at dropped: its class is settled',
     )
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
     expect(await item('ENG-3')).toMatchObject({ run: 2, class: 'deep', classBy: 'human' })
@@ -1248,7 +1171,7 @@ describe('the class at go', () => {
       (await list()).log.filter((l) => l.key === key && l.from !== l.to).map((l) => l.to)
     await enqueue('ENG-1')
     await reach('ENG-1', 'pr')
-    expect(await moves('ENG-1')).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr']) // standard: no plan stage
+    expect(await moves('ENG-1')).toEqual(['proposed', 'queued', 'build', 'review', 'pr']) // standard: no plan stage
     expect(a.planners).toHaveLength(0)
 
     await c.call('factory.halt', { project: p.id, on: true }) // enqueued, the human's class deep, then started
@@ -1259,17 +1182,17 @@ describe('the class at go', () => {
     expect(pl.sends[0]).toStartWith('duckdock factory: plan the work on ENG-2 in this worktree')
     const planner = (await c.call<Session[]>('session.list')).find((x) => x.role === 'planner')!
     expect([planner.kind, planner.permission, planner.plan, planner.agent]).toEqual(['role', 'ask', true, 'claude']) // read-only: plan mode, asking
-    expect(await reach('ENG-2', 'planning')).toMatchObject({
+    expect(await reach('ENG-2', 'plan')).toMatchObject({
       workspace: planner.workspace.id,
       chats: [{ role: 'planner', agent: 'claude' }],
     }) // the worktree its builder takes
     expect(a.sends).toHaveLength(1) // no builder yet
     await c.call('factory.plan', { token: pl.token, plan: '## Plan\n- touch f.txt' })
     await aTick()
-    expect([(await reach('ENG-2', 'planning')).session, a.sends.length]).toEqual([null, 1]) // no builder mid-planner-turn
+    expect([(await reach('ENG-2', 'plan')).session, a.sends.length]).toEqual([null, 1]) // no builder mid-planner-turn
     pl.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
     const it = await reach('ENG-2', 'pr')
-    expect(await moves('ENG-2')).toEqual(['proposed', 'queued', 'planning', 'working', 'claimed', 'pr'])
+    expect(await moves('ENG-2')).toEqual(['proposed', 'queued', 'plan', 'build', 'review', 'pr'])
     expect([it.turns, it.costUsd, it.workspace]).toEqual([2, 0.75, planner.workspace.id]) // the planner's turn charged
     const first = a.sends[1]!
     expect(first).toStartWith('duckdock factory: do the task below in this worktree.')
@@ -1288,7 +1211,7 @@ describe('the class at go', () => {
     await act(c, p.id, 'ENG-3', { do: 'class', class: 'deep' })
     await c.call('factory.halt', { project: p.id, on: false })
     await reach('ENG-3', 'pr')
-    expect(await moves('ENG-3')).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])
+    expect(await moves('ENG-3')).toEqual(['proposed', 'queued', 'build', 'review', 'pr'])
     expect((await list()).log.find((l) => l.key === 'ENG-3' && l.reason?.startsWith('no plan'))?.reason).toBe(
       'no plan: no model of the plan row can be held read-only',
     )
@@ -1359,7 +1282,7 @@ describe('the class at go', () => {
 
     await act(c, p.id, 'FP-2', { do: 'kill' })
     await act(c, p.id, 'FP-3', { do: 'go', class: 'standard' })
-    expect((await reach('FP-3', 'waiting-human')).reason).toBe(
+    expect((await reach('FP-3', 'hold')).reason).toBe(
       'blocker FP-2 dropped with no ticket: it never lands, so this task needs the human',
     )
   }, 30_000)

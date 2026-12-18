@@ -23,7 +23,6 @@ import {
   because,
   type Disputed,
   needOf,
-  TREE_HELD,
   factoryOf,
   lineConfig,
   FACTORY_DEFAULTS as DEFAULTS,
@@ -56,6 +55,10 @@ import {
   type WorkspaceId,
   type ProjectId,
   waitOf,
+  placeOf,
+  isJudging,
+  holdsTree,
+  type Standing,
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
@@ -71,7 +74,7 @@ import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
-import { kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
@@ -188,8 +191,8 @@ export type Ctx = Deps & {
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>
-  // factory-stage-review.ts: a claimed item's way to review, each seat's reviewer, the verdict settled, diverge.
-  claimStep(r: ItemRow, c: FactoryConfig): Promise<void>
+  // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
+  openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewerOf(r: ItemRow): Session | null
   byReviewer(id: SessionId): ItemRow | null
@@ -282,7 +285,11 @@ export type Ctx = Deps & {
   fixClass(r: ItemRow, answer?: string): void
   raiseClass(r: ItemRow): void
   cycleOf(project: ProjectId, key: string, ks: string[]): void
-  sameAs(project: ProjectId, prompt: string, but?: string): Pick<ItemRow, 'key' | 'prompt' | 'state'> | undefined
+  sameAs(
+    project: ProjectId,
+    prompt: string,
+    but?: string,
+  ): Pick<ItemRow, 'key' | 'prompt' | keyof Standing | 'hold'> | undefined
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow): Promise<void>
@@ -391,9 +398,9 @@ export function createFactory({
   // A builder's board wakes wait while the line judges or lands its commit (move lets them go).
   sessions.boardHold((id) => {
     const at = bindings.bindingOf(id)
-    return at?.b.role === 'builder' && at.r && TREE_HELD.includes(at.r.state)
+    return at?.b.role === 'builder' && at.r && holdsTree(placeOf(at.r))
       ? 'held'
-      : db.sessionOpts(id).reviewer && !(at?.b.role === 'reviewer' && at.r?.state === 'reviewing')
+      : db.sessionOpts(id).reviewer && !(at?.b.role === 'reviewer' && at.r && inRound(at.r))
         ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
         : null
   })
@@ -488,7 +495,7 @@ export function createFactory({
     const id = askOf(r.ask)?.id
     const s = bindings.of(r, 'builder')?.session
     if (s && sessions.asks(s).some(([k]) => k === id)) continue
-    log(r, r.state, r.state, 'question dropped (restart)')
+    log(r, placeOf(r), placeOf(r), 'question dropped (restart)')
     store.dropAsk(r)
   }
   // The item's builder chat, only while it is the one the line started.
@@ -610,7 +617,7 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
   // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = ['state', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'report', 'watch']
+  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'report', 'watch']
   machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
@@ -620,11 +627,10 @@ export function createFactory({
   })
   machine.on('move', (r, now, to) => {
     const s = bindings.of(r, 'builder')?.session
-    // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
-    if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
-      queueMicrotask(() => sessions.boardWake(s))
+    // Let go: its waiting wakes go now; back to its build, after the turn of the line's message (its end drains them).
+    if (s && holdsTree(placeOf(now)) && !holdsTree(to) && to !== 'build') queueMicrotask(() => sessions.boardWake(s))
     const rev = bindings.of(now, 'reviewer')?.session // its review over: what waits for its reviewer is dropped, or goes
-    if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
+    if (rev && inRound(now) && !isJudging(to)) queueMicrotask(() => sessions.boardWake(rev))
   })
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) human.halt({ project: p.id, on: true })

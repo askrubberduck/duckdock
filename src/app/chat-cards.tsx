@@ -3,11 +3,11 @@
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
-import { CRITERION_LOOK, DISPUTE_GLYPH, lookOf, type Role, spent } from '../client/look.ts'
+import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, type Role, spent } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
-import type { AskOption, FactoryState } from '../protocol.ts'
+import type { AskOption, Place } from '../protocol.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { imeKey } from './keys.ts'
 import { Markdown, PathText } from './markdown.tsx'
@@ -108,15 +108,15 @@ export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | n
   </AskCard>
 )
 
-// An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
+// An item's place as its badge: look.ts FACTORY_LOOK's glyph and role, factory.at's word.
 export const roleClass = (r: Role) => (r.startsWith('gh-') ? `pr-badge ${r}` : r === 'muted' ? '' : r)
 
-export const StatePip = ({ state }: { state: FactoryState }) => (
+export const StatePip = ({ state }: { state: Place }) => (
   <span
-    className={`badge fac-state ${roleClass(lookOf(state).role)}`}
+    className={`badge fac-state ${roleClass(FACTORY_LOOK[state].role)}`}
     data-state={state}
   >
-    {lookOf(state).glyph} {t(`factory.state.${state}`)}
+    {FACTORY_LOOK[state].glyph} {t(`factory.at.${state}`)}
   </span>
 )
 

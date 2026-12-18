@@ -8,11 +8,11 @@ import {
   type FactoryVerdict,
   type Session,
 } from '../protocol.ts'
-import { factoryItem } from './lane-fixture.ts'
+import { factoryItem, stand } from './lane-fixture.ts'
 import { cardsOf, chatLane, hasPr, opens, taskOf } from './ticket-lane.ts'
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
-  factoryItem(asProjectId('p1'), 'DD-29', 'working', 100, {
+  factoryItem(asProjectId('p1'), 'DD-29', 'build', 100, {
     prompt: 'DD-29: Flakes under load\n\nFix them.\n\n## Acceptance criteria\n- two runs green\n- no timeout above 5 s',
     workspace: asWorkspaceId('w1'),
     session: asSessionId('s2'),
@@ -66,10 +66,10 @@ const verdict = (run: number, pass: boolean[]): FactoryVerdict => ({
 })
 
 test("pin: a linked chat has one, with its item's pips; a chat on no ticket has none", () => {
-  const fl = { items: [item()], log: [log(2, 10, null, 'queued'), log(2, 11, 'queued', 'working')] }
+  const fl = { items: [item()], log: [log(2, 10, null, 'queued'), log(2, 11, 'queued', 'build')] }
   const l = chatLane(chat('s2', 'dd-29-flakes'), fl, null)!
   expect([l.pin.key, l.pin.title, l.mine]).toEqual(['DD-29', 'Flakes under load', true])
-  expect(l.pin.pips).toEqual(['d', 'c', '', '', '', '', '', '']) // lane.ts pipsOf, the queue's
+  expect(l.pin.pips).toEqual(['c', '', '', '', '']) // lane.ts pipsOf, the queue's
   expect(chatLane(chat('s9', 'main'), fl, null)).toBeNull()
   expect(chatLane(chat('s9', null), fl, null)).toBeNull()
   // the ticket's chat off the line (Start work): its pin, no item, the tracker's reading as the task
@@ -88,18 +88,18 @@ test("pin: a linked chat has one, with its item's pips; a chat on no ticket has 
 })
 
 test("cards: only this chat's run; another run's events are not shown", () => {
-  const i = item({ state: 'reviewing', verdict: verdict(2, [true, false]) })
+  const i = item({ ...stand('review'), verdict: verdict(2, [true, false]) })
   const l = [
-    log(1, 1, 'reviewing', 'working', 'check failed: exit 1'),
-    log(1, 2, 'reviewing', 'pr', 'https://github.com/me/x/pull/1'),
+    log(1, 1, 'review', 'build', 'check failed: exit 1'),
+    log(1, 2, 'review', 'pr', 'https://github.com/me/x/pull/1'),
     log(1, 3, 'pr', 'closed'),
-    log(2, 10, 'queued', 'working'),
-    log(2, 11, 'reviewing', 'working', 'check failed: exit 2'),
-    log(2, 12, 'reviewing', 'working', 'review failed: c2'),
-    log(2, 13, 'claimed', 'waiting-human', 'protected paths changed: src/protocol.ts'),
-    log(2, 14, 'waiting-human', 'waiting-human', 'to PR by the human'),
-    log(2, 15, 'waiting-human', 'waiting-human', 'to PR by the human'), // notes, no new park
-    { ...log(2, 16, 'reviewing', 'pr', 'https://github.com/me/x/pull/9'), key: 'DD-30' }, // another key
+    log(2, 10, 'queued', 'build'),
+    log(2, 11, 'check', 'build', 'check failed: exit 2'),
+    log(2, 12, 'review', 'build', 'review failed: c2'),
+    log(2, 13, 'check', 'hold', 'protected paths changed: src/protocol.ts'),
+    log(2, 14, 'hold', 'hold', 'to PR by the human'),
+    log(2, 15, 'hold', 'hold', 'to PR by the human'), // notes, no new park
+    { ...log(2, 16, 'review', 'pr', 'https://github.com/me/x/pull/9'), key: 'DD-30' }, // another key
   ]
   const cs = cardsOf(i, l)
   expect(cs.map((c) => c.k)).toEqual(['check', 'reviewers', 'parked'])
@@ -146,8 +146,8 @@ test("cards: the run's review rounds by time, one line each: a review never open
     findings: [{ path: 'src/a.ts', line: 3, text: 'x', status, url: null }],
   })
   const cs = cardsOf(
-    item({ state: 'pr' }),
-    [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')],
+    item({ ...stand('pr') }),
+    [log(2, 10, 'review', 'pr', 'https://github.com/me/x/pull/9')],
     [r(2, 30, 'fixed'), r(1, 20, 'open')],
   )
   expect(cs.map((c) => [c.k, c.ts])).toEqual([
@@ -157,15 +157,15 @@ test("cards: the run's review rounds by time, one line each: a review never open
     ['review', 30],
   ])
   expect(cs.map(opens)).toEqual([false, false, false, false]) // the open finding is counted in its line
-  expect(hasPr(item(), [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
-  expect(hasPr(item(), [log(1, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
+  expect(hasPr(item(), [log(2, 10, 'review', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
+  expect(hasPr(item(), [log(1, 10, 'review', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
 })
 
 test('the round under way: last, from FactoryItem.review, with no time of its own; gone once it is not reviewing', () => {
-  const cs = cardsOf(item({ state: 'reviewing', review: { round: 2, seat: 1, seats: 3 } }), [
-    log(2, 10, 'reviewing', 'working', 'check failed: exit 1'),
+  const cs = cardsOf(item({ ...stand('review'), review: { round: 2, seat: 1, seats: 3 } }), [
+    log(2, 10, 'check', 'build', 'check failed: exit 1'),
   ])
   expect(cs.map((c) => c.k)).toEqual(['check', 'reviewing'])
   expect(cs.at(-1)).toEqual({ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 3 })
-  expect(cardsOf(item({ state: 'pr' }), []).some((c) => c.k === 'reviewing')).toBe(false)
+  expect(cardsOf(item({ ...stand('pr') }), []).some((c) => c.k === 'reviewing')).toBe(false)
 })

@@ -1,7 +1,6 @@
 import {
   because,
   settled,
-  LIVE,
   type AgentConfig,
   type AgentKind,
   type Params,
@@ -10,13 +9,16 @@ import {
   noBuilder,
   linePick,
   spawnPick,
-  type FactoryState,
+  type Place,
   type SessionId,
   type ProjectId,
   titleOf,
+  placeOf,
+  isLive,
+  firstJudge,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
+import { defectOf, overOf, retryLeft, isDoc, lineFacts, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
@@ -100,18 +102,18 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const a = b.agent
       if (!settings.agentOn(a)) return hold(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
       if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
-      if (r.state === 'queued') {
-        // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
+      if (placeOf(r) === 'queued') {
+        // Started once a run: back from a park, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
-        if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        const p = r.plan || store.movedSince(r, 'working', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
-        if (p && 'why' in p) log(r, r.state, r.state, `no plan: ${p.why}`)
+        if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
+        const p = r.plan || store.movedSince(r, (p) => p === 'build', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
+        if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
           !transition(
             r,
-            p && 'pick' in p ? 'planning' : 'working',
+            p && 'pick' in p ? 'plan' : 'build',
             whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
           )
         )
@@ -126,8 +128,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const was = chat(r)
       if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r, 'builder') // failed or gone: a new chat, in the same worktree
       // Stopped (the human's stop) during an await: what was made is kept, and nothing more is done.
-      const state = r.state,
-        on = () => must(r.project, r.key).state === state
+      const place = placeOf(r),
+        on = () => placeOf(must(r.project, r.key)) === place
       // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
       // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
       if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
@@ -149,7 +151,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         patch(r, { workspace: w.id })
         if (!on()) return
       }
-      if (state === 'planning') return mods().plan(r, c) // the worktree its builder takes over
+      if (place === 'plan') return mods().plan(r, c) // the worktree its builder takes over
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
         const s = await sessions.create(
@@ -172,10 +174,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           builder_asked: asked,
           builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
         })
-        if (b.why) log(r, r.state, r.state, b.why)
+        if (b.why) log(r, placeOf(r), placeOf(r), b.why)
         if (!on()) return
       }
-      await judgeNow(r) // a new chat, back from waiting-human, or a restart: its chat is idle with whatever it left
+      await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
     })
   // read: the builder chat's last turn, its worktree and its commits' messages; decide: judgeOf; apply: the claim, the
   // human's hold, or a rework, each with the turn's judged mark (I4).
@@ -220,7 +222,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
       at = must(r.project, r.key)
-    if (!now || at.state !== 'working' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
+    if (!now || placeOf(at) !== 'build' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
     if (!c) return void hold(r, because('noSettings', {}))
@@ -248,8 +250,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           ? null
           : because('candidate', { sha: st.head.sha })
       const claim = () =>
-        transition(r, 'claimed', why, {
+        transition(r, firstJudge(lineFacts(at, c)), why, {
           sha: st.head?.sha ?? null,
+          criteria: null, // its round opens there (openRound)
           ...(at.already && !already && { already: null }),
           lessons: JSON.stringify(
             lessonIds(
@@ -273,7 +276,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
     const retry = said(because('retry', { text: defect! }))
     if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...retry }), true))) return
-    log(r, r.state, r.state, retry.reason)
+    log(r, placeOf(r), placeOf(r), retry.reason)
     await send(r, s.id, rework, 'rework')
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send
@@ -285,7 +288,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (
         !settled(s.status)
         || sessions.limitOf(s.id)
-        || must(r.project, r.key).state !== 'working'
+        || placeOf(must(r.project, r.key)) !== 'build'
         || halted(r.project)
       )
         return
@@ -298,15 +301,15 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (out === undefined) return judgeNow(r)
       await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`, 'notice')
     })
-  // The item whose chat (role) it is now (bindings.bindingOf), in one of states.
-  const boundIn = (id: SessionId, role: ChatRole, states: readonly FactoryState[]) => {
+  // The item whose chat (role) it is now (bindings.bindingOf), at a place where f holds.
+  const boundIn = (id: SessionId, role: ChatRole, f: (p: Place) => boolean) => {
     const at = bindings.bindingOf(id)
-    return at?.b.role === role && at.r && states.includes(at.r.state) ? at.r : null
+    return at?.b.role === role && at.r && f(placeOf(at.r)) ? at.r : null
   }
   // The working item whose builder the chat is.
-  const bySession = (id: SessionId) => boundIn(id, 'builder', ['working'])
-  // The item whose builder the chat is, in any live state (LIVE): a line chat's tracker writes and proposals.
-  const byChat = (id: SessionId) => boundIn(id, 'builder', LIVE)
+  const bySession = (id: SessionId) => boundIn(id, 'builder', (p) => p === 'build')
+  // The item whose builder the chat is, at any live place (isLive): a line chat's tracker writes and proposals.
+  const byChat = (id: SessionId) => boundIn(id, 'builder', isLive)
   return {
     api: {
       documents: (session: SessionId) => ((r) => !!r && isDoc(r))(bySession(session)), // a builder whose result is a document: its MCP server lists factory_result

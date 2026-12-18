@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 import { claudeOptions } from '../adapters/claude.ts'
 import {
+  placeOf,
+  type Place,
   AGENT_METHODS,
   type FactoryDecision,
   type FactoryItem,
@@ -18,6 +20,7 @@ import {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
+  stood,
   act,
   agent,
   allBack,
@@ -62,7 +65,7 @@ describe('the watchdog', () => {
     expect((await list()).log.at(-1)!.reason).toBe('watch: repeats Bash ×3')
     // text leaves the run of calls as it is (actAfter): only another call ends it
     a.emits[0]!({ type: 'tool_call', id: 't3', name: 'Bash', input: { command: 'pwd' } })
-    expect((await watched(item, (w) => w === undefined)).state).toBe('working')
+    expect((await watched(item, (w) => w === undefined)).step).toBe('build')
   })
 
   test("the builder's question keeps the item working, shows as ask; the answer clears it, is logged, and the item goes on", async () => {
@@ -73,13 +76,13 @@ describe('the watchdog', () => {
     const asked = await until(async () => waitOf(await item('ENG-1'), 'approval') ?? null, 10_000, 'the ask')
     expect(asked).toMatchObject({ ask: 'q1', questions })
     await aTick() // a tick past it
-    expect((await item('ENG-1')).state).toBe('working')
+    expect((await item('ENG-1')).step).toBe('build')
     await c.call('session.answer', { session: it.session, id: 'q1', answers: [['sqlite']] })
     expect(a.answers).toEqual([['q1', [['sqlite']]]])
     await until(async () => (waitOf(await item('ENG-1'), 'approval') ? null : true), 10_000, 'the ask cleared')
     expect((await list()).log.at(-1)).toMatchObject({
-      from: 'working',
-      to: 'working',
+      from: 'build',
+      to: 'build',
       reason: 'question answered after 0m',
     })
     const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
@@ -88,7 +91,7 @@ describe('the watchdog', () => {
     await commit(ws.dir, 'sqlite')
     a.emits[0]!({ type: 'turn_complete' })
     await reach('ENG-1', 'pr')
-    expect((await list()).log.map((l) => l.to)).toContain('claimed')
+    expect((await list()).log.map((l) => l.to)).toContain('review')
   }, 20_000)
 
   test('two pending questions: ask shows the oldest; answering the newer keeps it and the item working', async () => {
@@ -103,7 +106,7 @@ describe('the watchdog', () => {
     )
     await c.call('session.answer', { session: it.session, id: 'q2', answers: [['y']] })
     await aTick()
-    expect(await item('ENG-1')).toMatchObject({ state: 'working', waits: [{ kind: 'approval', ask: 'q1' }] })
+    expect(await item('ENG-1')).toMatchObject({ state: 'build', waits: [{ kind: 'approval', ask: 'q1' }] })
     await c.call('session.answer', { session: it.session, id: 'q1', answers: null })
     await until(async () => (waitOf(await item('ENG-1'), 'approval') ? null : true), 10_000, 'no ask')
     expect((await list()).log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason)).toEqual([
@@ -112,7 +115,7 @@ describe('the watchdog', () => {
       'question answered after 0m',
       'question declined after 0m',
     ])
-    expect((await item('ENG-1')).state).toBe('working')
+    expect((await item('ENG-1')).step).toBe('build')
   }, 20_000)
 
   test("a secret answer repeated in a later question is redacted in the item's ask", async () => {
@@ -148,9 +151,9 @@ describe('the watchdog', () => {
           String(e.message).includes('is queued') ? null : Promise.reject(e),
         ),
       10_000,
-      'working',
+      'build',
     )
-    expect([it.state, it.workspace, worded(it).session]).toEqual(['waiting-human', null, null])
+    expect([it.state, it.workspace, worded(it).session]).toEqual(['hold', null, null])
     const made = () =>
       git(src, ['worktree', 'list', '--porcelain']).then((x) => (x.split('\n\n').length > 1 ? true : null))
     await until(made, 10_000, 'the worktree') // start goes on past it, to its stop check
@@ -158,7 +161,7 @@ describe('the watchdog', () => {
     expect([a.sends.length, (await c.call<Session[]>('session.list')).length, (await item('ENG-1')).state]).toEqual([
       0,
       0,
-      'waiting-human',
+      'hold',
     ])
     await act(c, p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (a.sends.length ? true : null), 10_000, 'its prompt')
@@ -172,7 +175,7 @@ describe('the watchdog', () => {
     a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
     await until(async () => (waitOf(await item('ENG-1'), 'approval') ? true : null), 10_000, 'the ask')
     a.emits[0]!({ type: 'approval_request', id: 'p1', tool: 'Bash', input: {} })
-    expect((await reach('ENG-1', 'waiting-human')).reason).toBe('chat needs-approval')
+    expect((await reach('ENG-1', 'hold')).reason).toBe('chat needs-approval')
   })
 
   test('a turn failed at the provider: only its cost counts, the item waits (a restart too), then its chat is told to carry on', async () => {
@@ -185,7 +188,7 @@ describe('the watchdog', () => {
       'the wait',
     )
     expect([w.state, w.turns, w.attempts, w.costUsd, w.reason]).toEqual([
-      'working',
+      'build',
       0,
       0,
       0.5,
@@ -194,7 +197,7 @@ describe('the watchdog', () => {
     expect(waitOf(w, 'outage')!.until! - Date.now()).toBeGreaterThan(4 * 60_000)
     expect(openDb(one.home).raw.query('SELECT stall FROM factory_items').get()).toEqual({ stall: 0 })
     await aTick() // a tick past it: not judged (retries 0 would park it), nothing sent
-    expect([(await one.item('ENG-1')).state, one.a.sends.length]).toEqual(['working', 1])
+    expect([(await one.item('ENG-1')).state, one.a.sends.length]).toEqual(['build', 1])
     one.c.close()
     await one.s.stop()
 
@@ -202,8 +205,8 @@ describe('the watchdog', () => {
     const c = await client((await start(one.home, a.factory)).path)
     const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
     await aTick()
-    expect([(await item()).state, waitOf(await item(), 'outage')?.until, a.sends.length]).toEqual([
-      'working',
+    expect([placeOf(await item()), waitOf(await item(), 'outage')?.until, a.sends.length]).toEqual([
+      'build',
       waitOf(w, 'outage')!.until,
       0,
     ])
@@ -211,7 +214,7 @@ describe('the watchdog', () => {
     allBack(one.home)
     await until(() => (a.sends.length ? true : null), 10_000, 'the carry-on')
     expect(a.sends[0]).toBe(`duckdock factory: the provider was out (${OVERLOADED}). Carry on with the task.`)
-    expect([(await item()).state, (await item()).waits]).toEqual(['working', []])
+    expect([placeOf(await item()), (await item()).waits]).toEqual(['build', []])
   }, 30_000)
 
   test("stop parks a working item and interrupts its chat; the interrupted turn's end moves nothing; no agent may call it", async () => {
@@ -219,18 +222,18 @@ describe('the watchdog', () => {
     const { a, c, p, item, list } = await held()
     await expect(act(c, p.id, 'ENG-2', { do: 'stop' })).rejects.toThrow('no factory item ENG-2')
     const it = worded(await act(c, p.id, 'eng-1', { do: 'stop' }))
-    expect([it.state, it.reason, a.interrupts()]).toEqual(['waiting-human', 'stopped by the human', 1])
+    expect([it.state, it.reason, a.interrupts()]).toEqual(['hold', 'stopped by the human', 1])
     a.emits[0]!({ type: 'turn_complete' })
     await aTick()
     expect(await item('ENG-1')).toMatchObject({
-      state: 'waiting-human',
+      state: 'hold',
       reason: 'stopped by the human',
       turns: 0,
       attempts: 0,
     })
-    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'waiting-human'])
+    expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'hold'])
     await expect(act(c, p.id, 'ENG-1', { do: 'stop' })).rejects.toThrow(
-      'only a planning, working, claimed or reviewing item is stopped',
+      'only an item between its start and its PR is stopped',
     )
   }, 20_000)
 
@@ -247,7 +250,7 @@ describe('the watchdog', () => {
       10_000,
       'the wait',
     )
-    expect([w.state, w.turns]).toEqual(['reviewing', turns])
+    expect([w.state, w.turns]).toEqual(['review', turns])
     await aTick()
     expect(i.sends).toHaveLength(1)
     openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
@@ -276,7 +279,7 @@ describe('the watchdog', () => {
     await until(() => (b.sends.length ? true : null), 10_000, 'the answer to the builder')
     expect(b.sends).toEqual(['?\ny'])
     await aTick()
-    expect([(await first()).state, (await first()).waits]).toEqual(['working', []])
+    expect([placeOf(await first()), (await first()).waits]).toEqual(['build', []])
   }, 30_000)
 
   test("a stopped item's builder turn that ends after the stop still counts its dollars, nothing else", async () => {
@@ -288,7 +291,7 @@ describe('the watchdog', () => {
       (await item('ENG-1')).state,
       (await item('ENG-1')).turns,
       openDb(home).raw.query('SELECT spent FROM factory_items').get(),
-    ]).toEqual(['waiting-human', 0, { spent: 4 }])
+    ]).toEqual(['hold', 0, { spent: 4 }])
   }, 20_000)
 
   test('a question its turn ended under (no answer): its wait ends then', async () => {
@@ -326,14 +329,14 @@ describe('the watchdog', () => {
       await until(async () => (waitOf(await item('ENG-1'), 'approval') ? true : null), 10_000, 'the ask')
       if (out === 'remove') await c.call('session.remove', { session: it.session })
       else await act(c, p.id, 'ENG-1', { do: 'stop' })
-      await reach('ENG-1', 'waiting-human')
+      await reach('ENG-1', 'hold')
       expect([
         waitOf(await item('ENG-1'), 'approval'),
         (await list()).log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason),
       ]).toEqual([
         undefined,
         // a removed chat's agent stops first (DD-247); a stopped item moves first
-        ['question asked', `question dropped (${out === 'remove' ? 'agent stopped' : 'waiting-human'})`],
+        ['question asked', `question dropped (${out === 'remove' ? 'agent stopped' : 'hold'})`],
       ])
       await cleanup()
     }
@@ -381,7 +384,7 @@ describe("revisions and the watch's admission", () => {
         Date.now(),
       ])
     await l.enqueue('ENG-1', 'x', { title: 'fix the login redirect' })
-    await l.reach('ENG-1', 'working')
+    await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const propose = (title: string) =>
       l.c.call<{ key: string }>('factory.propose', { token, title, prompt: `do ${title}` })
@@ -452,7 +455,7 @@ describe("revisions and the watch's admission", () => {
     const { id } = await killed(1)
     for (const k of ['FP-7', 'FP-8', 'FP-9'])
       db.run(
-        "INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', 'FP-1', ?, ?)",
+        "INSERT INTO factory_items (project, key, phase, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', 'FP-1', ?, ?)",
         [p.id, k, `${k} spawned`, Date.now(), Date.now()],
       )
     const m = await pm()
@@ -493,19 +496,19 @@ describe("revisions and the watch's admission", () => {
     await propose('a')
     const m = await pm()
     await decide(m, 'FP-1', 'go', 'small')
-    await reach('FP-1', 'working')
+    await reach('FP-1', 'build')
     m.emits.at(-1)!({ type: 'turn_complete' })
     const go = (await decisions()).find((d) => d.key === 'FP-1')!
     expect(go.outcome).toBe('applied')
     await expect(revise(m, go.id, 'kill', 'on second thought')).rejects.toThrow(
-      'its go to kill before the task starts (FP-1 is working, decided go)',
+      'its go to kill before the task starts (FP-1 is at build, decided go)',
     )
     // queued again, once started (the line halted: it stays queued): started all the same
     await c.call('factory.halt', { project: p.id, on: true })
     await act(c, p.id, 'FP-1', { do: 'stop' })
     await act(c, p.id, 'FP-1', { do: 'requeue' })
     await expect(revise(m, go.id, 'kill', 'on second thought')).rejects.toThrow(
-      'its go to kill before the task starts (FP-1 is queued, decided go)',
+      'its go to kill before the task starts (FP-1 is at queued, decided go)',
     )
     await c.call('factory.halt', { project: p.id, on: false })
     await expect(revise(m, 9999, 'kill', 'x')).rejects.toThrow(
@@ -712,10 +715,10 @@ describe("revisions and the watch's admission", () => {
       product: { role: 'pm', goal: 'g', revise: { maxUsd: 1000 } },
     })
     const { id } = await killed(1)
-    const ins = (k: string, state: string, from: string) =>
+    const ins = (k: string, state: Exclude<Place, 'hold'>, from: string) =>
       db.run(
-        "INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 'agent', ?, ?, ?)",
-        [p.id, k, state, `${k} spawned`, from, Date.now(), Date.now()],
+        "INSERT INTO factory_items (project, key, phase, step, end, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 'agent', ?, ?, ?)",
+        [p.id, k, ...stood(state), `${k} spawned`, from, Date.now(), Date.now()],
       )
     ins('FP-7', 'accepted', 'FP-1')
     ins('FP-8', 'proposed', 'FP-7')
@@ -739,7 +742,7 @@ describe("revisions and the watch's admission", () => {
     await until(() => (bodies.length > n ? true : null), 10_000, 'the watch asked')
     for (const k of ['FP-8', 'FP-9'])
       db.run(
-        "INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', 'FP-1', ?, ?)",
+        "INSERT INTO factory_items (project, key, phase, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', 'FP-1', ?, ?)",
         [p.id, k, `${k} spawned`, Date.now(), Date.now()],
       )
     release()
@@ -844,6 +847,14 @@ describe("revisions and the watch's admission", () => {
       )
     const d0 = ins('c1', 'drop', C1)
     ins('c2', 'keep', 'criterion c2: tests and checks are not weakened (no stubs, skips, return true)\n\nwhy: x')
+    // its next round at the project's check already: too late
+    const next = db
+      .query(
+        "INSERT INTO factory_log (project, key, ts, from_state, to_state, run) VALUES (?, 'ENG-1', ?, 'build', 'check', 1)",
+      )
+      .run(p.id, ts + 1).lastInsertRowid
+    await expect(revise(k.m, d0, 'keep', 'x')).rejects.toThrow('next review round has begun')
+    db.query('DELETE FROM factory_log WHERE rowid = ?').run(next)
     await revise(k.m, d0, 'keep', "the redirect is the app's after all")
     expect(await latest()).toMatchObject({ subject: 'dispute', verdict: 'keep', revises: d0 })
   }, 30_000)

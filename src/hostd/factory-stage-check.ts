@@ -1,4 +1,4 @@
-import { because } from '../protocol.ts'
+import { because, placeOf } from '../protocol.ts'
 import { failOf } from './factory-steps.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -24,8 +24,8 @@ export function createCheck(cx: Deps, mods: () => Ctx) {
       if (out.flaky)
         log(
           r,
-          r.state,
-          r.state,
+          placeOf(r),
+          placeOf(r),
           `check passed on a rerun of ${out.flaky.map((f) => f.file).join(', ')}: a flake\n${out.flaky.flatMap((f) => f.fails).join('\n')}`,
         )
       return mods().again(r)
@@ -35,7 +35,7 @@ export function createCheck(cx: Deps, mods: () => Ctx) {
     if (failOf(r) === 'hold') return hold(r, what)
     const s = chat(r)
     if (!s) return gone(r)
-    transition(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+    transition(r, 'build', what, { attempts: r.attempts + 1, stall: 0 })
     await send(
       r,
       s.id,

@@ -559,7 +559,7 @@ test('two members of one origin, one intake ticket: exactly one runs it, after a
   const raw = new Database(':memory:')
   let hub = await hubOf(ms, 'hub', raw)
   await hub.tick()
-  await ms.m1!.reach('ENG-1', 'working') // a tie: the name
+  await ms.m1!.reach('ENG-1', 'build') // a tie: the name
   expect(await keys(ms.m2!)).toEqual([])
   // The reply to its enqueue lost: the claim stays moving; the restarted hub sends it again with its rid, run once.
   for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Two.', READY)
@@ -572,8 +572,8 @@ test('two members of one origin, one intake ticket: exactly one runs it, after a
   hub = await hubOf(ms, 'hub', raw)
   await hub.tick()
   expect(hub.lines().claims.map((c) => `${c.key} ${c.host} ${c.state}`)).toEqual(['ENG-1 m1 held', 'ENG-2 m2 held'])
-  await ms.m2!.reach('ENG-2', 'working')
-  expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 working 1'], ['ENG-2 working 1']])
+  await ms.m2!.reach('ENG-2', 'build')
+  expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 build 1'], ['ENG-2 build 1']])
   expect(moving.rid_enqueue).toBeTruthy()
 }, 60_000)
 
@@ -687,7 +687,7 @@ test('a hub whose claims are lost places nothing until a new epoch is activated'
     hub.setEpoch(2) // a move gives it a new one
     await hub.tick()
     expect(hub.lines().active).toEqual([origin])
-    await ms.m1!.reach('ENG-1', 'working')
+    await ms.m1!.reach('ENG-1', 'build')
     hub.close()
   }
 }, 90_000)
@@ -752,7 +752,7 @@ test("with the hub down a member's enqueue of a tracker key is refused with kind
   ms.m1.tk.put('ENG-1', 'One.', READY)
   const hub = await hubOf(ms, 'hub', new Database(':memory:'))
   await hub.tick()
-  await ms.m1.reach('ENG-1', 'working')
+  await ms.m1.reach('ENG-1', 'build')
   await until(() => (ms.m1.a.emits.length ? true : null), 10_000, 'its prompt')
   hub.close() // the hub down: its member's intake waits for it, its own enqueue is refused; one with no hub goes on
   ms.m1.tk.put('ENG-2', 'Two.', READY)
@@ -761,9 +761,9 @@ test("with the hub down a member's enqueue of a tracker key is refused with kind
   expect(isKind(await enq(ms.m1, 'ENG-2'), 'hub')).toBe(true)
   // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
   ms.m1.a.emits[0]!({ type: 'turn_complete' })
-  await ms.m1.reach('ENG-1', 'waiting-human')
+  await ms.m1.reach('ENG-1', 'hold')
   await polls(3)
-  expect(await keys(ms.m1)).toEqual(['ENG-1 waiting-human 1'])
+  expect(await keys(ms.m1)).toEqual(['ENG-1 hold 1'])
 }, 60_000)
 
 test("the old hub's enqueue reply lost, the hub moved: the new hub sees the key on the member and places it nowhere else", async () => {
@@ -959,7 +959,7 @@ test("a member removed from duckdock: its held, moving and releasing keys are an
   for (const m of Object.values(ms)) for (const n of [1, 2, 3, 4]) m.tk.put(`ENG-${n}`, 'One.')
   await hub.tick()
   for (const n of [1, 2, 3]) await enq(ms.m1!, `ENG-${n}`)
-  await ms.m1!.reach('ENG-2', 'working')
+  await ms.m1!.reach('ENG-2', 'build')
   await hub.tick()
   await hub.move({ origin, key: 'ENG-3', to: 'm2' }).catch(() => {}) // its release never reached m1
   await hub.enqueue({ origin, key: 'ENG-4' })
@@ -973,7 +973,7 @@ test("a member removed from duckdock: its held, moving and releasing keys are an
   // m1 is back
   expect(hub.ask('m1', ask(origin, 'ENG-1', 'late'))).toMatchObject({ kind: 'claimed', host: 'm2' })
   await hub.conns.m1!.call('hub.leave', { hub: 'hub', epoch: 1, key: KEY, removed: true })
-  expect((await keys(ms.m1!)).toSorted()).toEqual(['ENG-1 working 1', 'ENG-2 working 1', 'ENG-3 dropped 1'])
+  expect((await keys(ms.m1!)).toSorted()).toEqual(['ENG-1 build 1', 'ENG-2 build 1', 'ENG-3 dropped 1'])
   hub.close()
 }, 60_000)
 
@@ -984,7 +984,7 @@ test('a removed member whose hub.leave is lost drops what it had not started, so
   for (const m of Object.values(ms)) for (const n of [1, 2, 3]) m.tk.put(`ENG-${n}`, 'One.')
   await hub.tick()
   for (const n of [1, 2, 3]) await enq(ms.m1!, `ENG-${n}`)
-  await ms.m1!.reach('ENG-2', 'working') // the line is full: ENG-3 waits
+  await ms.m1!.reach('ENG-2', 'build') // the line is full: ENG-3 waits
   await hub.tick()
   delete all.m1
   hub.letGo('m1')
@@ -1060,11 +1060,11 @@ test('hub.move of a queued item: dropped as moved on the source, queued on the t
   expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', waits: [{ kind: 'blockers' }] })
   for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Runs.')
   await hub.enqueue({ origin, key: 'ENG-2', host: 'm1' })
-  await ms.m1!.reach('ENG-2', 'working')
+  await ms.m1!.reach('ENG-2', 'build')
   const e = await hub.move({ origin, key: 'ENG-2', to: 'm2' }).catch((x: unknown) => x)
   expect([isKind(e, 'started'), (e as Error).message]).toEqual([true, expect.stringContaining('only one not started')])
   expect(hub.lines().claims.find((c) => c.key === 'ENG-2')).toMatchObject({ state: 'held', host: 'm1' }) // back
-  expect((await ms.m1!.item('ENG-2')).state).toBe('working')
+  expect((await ms.m1!.item('ENG-2')).state).toBe('build')
   expect(await ms.m2!.item('ENG-2')).toBeUndefined()
 }, 60_000)
 

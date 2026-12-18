@@ -1,17 +1,18 @@
 // The tickets' types and pure helpers, apart from tickets.ts so the app bundles them without the trackers' clients and
 // their response schemas (zod).
 import {
-  GATE,
-  OFF_LINE,
   type Session,
   type FactoryFact,
   type FactoryReadyRow,
-  type FactoryState,
   type SyncedTrackers,
   type Trackers,
   type TrackersPatch,
   type Wait,
   waitOf,
+  placeOf,
+  atGate,
+  isOffLine,
+  type Standing,
 } from './protocol.ts'
 
 export const TRACKERS = ['linear', 'jira'] as const
@@ -177,19 +178,19 @@ export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unf
 export const blockerCleared = (t: Pick<Ticket, 'category'>) => t.category === 'done' || t.category === 'canceled'
 export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo' || t.category === 'started' // to do or under way
 
-// readyRowOf's onLine for the key's item: its state while on the line and not at the gate (the human's go there takes
+// readyRowOf's onLine for the key's item: its place while on the line and not at the gate (the human's go there takes
 // it on); "report" for one a role accepted the human has yet to see (factory.enqueue refuses both); "" free.
 export const onLineOf = (
-  i?: ({ state: FactoryState } & ({ report: boolean | number } | { waits: readonly Wait[] })) | null,
+  i?: (Standing & { hold?: unknown } & ({ report: boolean | number } | { waits: readonly Wait[] })) | null,
 ) =>
-  i && !OFF_LINE.includes(i.state) && !GATE.includes(i.state)
-    ? i.state
+  i && !isOffLine(placeOf(i)) && !atGate(placeOf(i))
+    ? placeOf(i)
     : i && ('report' in i ? i.report : waitOf(i, 'report'))
       ? 'report'
       : ''
 
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
-// the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
+// the project's; onLine: its key's place on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
 export function readyRowOf(
   v: Pick<TicketView, 'ticket' | 'body' | 'comments' | 'blockedBy' | 'blocks' | 'related' | 'children'>,
   kinds: string[],

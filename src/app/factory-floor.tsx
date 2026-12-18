@@ -9,7 +9,7 @@ import { COLUMNS, columnOf, type Column, type Fmt } from '../client/fmt.ts'
 import { candidateOf, queueIn, titleOf } from '../client/lane.ts'
 import { ageOf, MOTION_MS } from '../client/motion.ts'
 import { t } from '../i18n/index.ts'
-import { rankable, type FactoryItem } from '../protocol.ts'
+import { rankable, type FactoryItem, placeOf } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { chipDrag, chipOf } from './factory-pool.ts'
@@ -62,7 +62,7 @@ function chip(x: Tok, open: Open, menu: Menu, on: boolean, drag?: Drag) {
       style={pcOf(x.pc)}
       data-tok={x.k}
       data-key={x.i.key}
-      data-state={x.i.state}
+      data-state={placeOf(x.i)}
       title={drag ? t('factory.dragHint') : `${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
       draggable={!!drag}
       onClick={() => open(x.k)}
@@ -305,7 +305,7 @@ function releaseBox(p: FactoryProject, pc: string, f: Fmt | undefined, open: () 
               className={`chip${ageOf('join', `${p.host}/${p.id}/${i.key}`) < MOTION_MS ? ' in' : ''}`}
               data-tok={`${p.host}/${p.id}/${i.key}`}
               data-key={i.key}
-              data-state={i.state}
+              data-state={placeOf(i)}
               onClick={() => openKey(`${p.host}/${p.id}/${i.key}`)}
               onContextMenu={(e) => (
                 e.preventDefault(),
@@ -443,7 +443,7 @@ export function board({
                     shown = wide.has(ck) ? xs : xs.slice(0, Math.max(0, CELL_N - back.length)),
                     more = xs.length - shown.length
                   const chip = chipOf(drag),
-                    queued = (k: string) => mine.find((x) => x.k === k && x.i.state === 'queued')?.i,
+                    queued = (k: string) => mine.find((x) => x.k === k && placeOf(x.i) === 'queued')?.i,
                     takes =
                       c === 'QUEUE'
                       && (backlog.some((b) => chipDrag(b.origin, b.x.key) === drag && b.ids.split(' ').includes(p.id))
@@ -546,7 +546,7 @@ function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
       style={pcOf(x.pc)}
       data-tok={x.k}
       data-key={x.i.key}
-      data-state={x.i.state}
+      data-state={placeOf(x.i)}
       draggable={!!drag}
       title={drag ? t('factory.dragHint') : undefined}
       onClick={() => open(x.k)}

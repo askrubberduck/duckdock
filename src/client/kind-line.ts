@@ -3,10 +3,10 @@
 // reviewOf), its ticket, its review round and state, the chat it checks or the builder whose question it must answer,
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
-import { builderOf, type Session, type SessionId } from '../protocol.ts'
+import { builderOf, type Session, type SessionId, placeOf } from '../protocol.ts'
 import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
-import { lookOf, type Role } from './look.ts'
+import { FACTORY_LOOK, type Role } from './look.ts'
 import type { LaneData } from './ticket-lane.ts'
 
 export type ChatRef = { id: SessionId; name: string; gone?: true } // gone: not among the host's chats, no link
@@ -53,8 +53,8 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
       ...(own?.review && { round: roundLine(own.review) }),
       ...(own && {
         state: {
-          text: `${lookOf(own.state).glyph} ${t(`factory.state.${own.state}`)}`,
-          role: lookOf(own.state).role,
+          text: `${FACTORY_LOOK[placeOf(own)].glyph} ${t(`factory.at.${placeOf(own)}`)}`,
+          role: FACTORY_LOOK[placeOf(own)].role,
         },
       }),
       by,

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { item, log, view } from '../client/lane-fixture.ts'
+import { item, log, view, stand } from '../client/lane-fixture.ts'
 import type { FactoryWrite } from '../protocol.ts'
 import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './lane.ts'
 
@@ -61,7 +61,7 @@ test("DD-68: the run's review rounds on the rail, each with its sha, its finding
       ...log[0]!,
       run: 2,
       ts: at + 60_000,
-      from: 'reviewing' as const,
+      from: 'review' as const,
       to: 'pr' as const,
       reason: 'https://github.com/me/x/pull/7',
     }
@@ -80,15 +80,15 @@ test("DD-68: the run's review rounds on the rail, each with its sha, its finding
       ],
     },
   ]
-  const ls = laneLines(data({ i: item({ state: 'pr', asking: null }), log: [...log, pr], reviews }), 99).map(text)
+  const ls = laneLines(data({ i: item({ ...stand('pr'), asking: null }), log: [...log, pr], reviews }), 99).map(text)
   expect(ls.find((l) => l.includes('Review r1'))).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
   expect(ls).toContain('   └ open src/export.test.ts:12 no test covers 10k rows')
   expect(ls).toContain('   └ fixed src/export.ts:41 done')
   expect(ls).toContain('   reviewer chat https://github.com/me/x/pull/7#pullrequestreview-1')
   const rel = laneLines(
     data({
-      i: item({ state: 'merged', asking: null, release: 'v0.2.95' }),
-      log: [...log, pr, { ...pr, ts: at + 180_000, from: 'pr', to: 'merged', reason: 'a'.repeat(40) }],
+      i: item({ ...stand('window'), asking: null, release: 'v0.2.95' }),
+      log: [...log, pr, { ...pr, ts: at + 180_000, from: 'pr', to: 'window', reason: 'a'.repeat(40) }],
     }),
     99,
   ).map(text)
@@ -101,7 +101,7 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
     ...log[0]!,
     run: 2,
     ts: log.at(-1)!.ts + 60_000,
-    from: 'reviewing' as const,
+    from: 'review' as const,
     to: 'pr' as const,
     reason: 'https://github.com/me/x/pull/7',
   }
@@ -111,7 +111,7 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
     asked.push(`${h}/${p.project}/${p.key}`),
     Array.from({ length: served }, (_, n) => ({ round: n + 1 }) as never)
   )
-  const lists = (i = item({ state: 'pr', asking: null }), l = [...log, pr]) => [
+  const lists = (i = item({ ...stand('pr'), asking: null }), l = [...log, pr]) => [
     { h: 'local', r: { items: [i], log: l } },
   ]
   expect((await roundsFor(lists(), 'DD-29', get)).length).toBe(1)
@@ -133,9 +133,7 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
 test("a parked item's needs-you bar has actsFor's answers: done already, no drop during a dispute", () => {
   const bar = (o: Parameters<typeof item>[0]) =>
     text(
-      laneLines(data({ i: item({ asking: null, state: 'waiting-human', ...o }) }), 200).find((l) =>
-        text(l).startsWith('▌'),
-      )!,
+      laneLines(data({ i: item({ asking: null, ...stand('hold'), ...o }) }), 200).find((l) => text(l).startsWith('▌'))!,
     )
   expect(bar({ why: { code: 'already', args: {} } })).toEndWith('a Done already · q Queue again · d Drop')
   const dispute = { criterion: 'c1', text: 'x', why: 'y', evidence: '', product: true, ts: 1 }

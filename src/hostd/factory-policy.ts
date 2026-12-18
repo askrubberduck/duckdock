@@ -5,11 +5,9 @@ import type { ForgeLanded } from '../forges.ts'
 import { sha256 } from '../kit.ts'
 import {
   type FactoryItem,
-  AFTER_MERGE,
   because,
   classLimits,
-  DEAD,
-  ENDS,
+  isEnd,
   FACTORY_CLASS,
   FACTORY_DEFAULTS as DEFAULTS,
   FACTORY_CLASSES,
@@ -20,7 +18,6 @@ import {
   factOf,
   FACTORY_ROUTE,
   landed,
-  OFF_LINE,
   queueOf,
   rankRoute,
   type AgentConfig,
@@ -37,7 +34,7 @@ import {
   type FactorySettings,
   type LineConfig,
   type Params,
-  type FactoryState,
+  type Place,
   type FactoryVerdict,
   type FactoryWhy,
   type GateConfig,
@@ -47,6 +44,14 @@ import {
   type SessionId,
   seatsFor,
   whyText,
+  placeOf,
+  isOffLine,
+  isDead,
+  isAfterMerge,
+  type Standing,
+  isJudging,
+  type LineFacts,
+  hasPr,
 } from '../protocol.ts'
 import {
   blockerCleared,
@@ -108,6 +113,17 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 // highest). Never fewer than the class's; a class with none stays unreviewed.
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'risk'>, c: FactoryConfig, doc: boolean) =>
   ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
+// What its own line is made of (protocol.ts lineOf). plan: a class with one till it builds, then whether it got one.
+export const lineFacts = (r: ItemRow, c: FactoryConfig): LineFacts => ({
+  doc: isDoc(r),
+  plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
+  reviewers: seatsOf(r, c, isDoc(r)),
+  check: !!c.check?.length,
+  merge: !!c.merge,
+})
+// Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
+export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>
+  isJudging(placeOf(r)) && r.criteria !== null
 // The risk signals' bounds: a diff of more lines, an escape in its last days.
 export const RISK = { lines: 500, escapeMs: 30 * DAY }
 // A path's area: its directory; a file at the root is its own.
@@ -199,13 +215,15 @@ export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns withou
 // them, to the human.
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>) => r.attempts < FACTORY_LOOP.retries
 
-// A wip place (tick): one working, claimed or reviewing holds it; finished before started, one waiting for the human
+// A wip place (tick): one built or judged holds it; finished before started, one waiting for the human
 // holds it too while it has a builder chat (session: its binding's, factory-store-line.ts toTick). One starting (reading its ticket, still queued, its project/key in busy) counts too;
 // a write item in busy is at its file step, never a start (canStart): none.
 export const holds = (
-  x: Pick<ItemRow, 'project' | 'key' | 'state'> & { session: SessionId | null } & Partial<Pick<ItemRow, 'file'>>,
+  x: Pick<ItemRow, 'project' | 'key' | keyof Standing | 'hold'> & { session: SessionId | null } & Partial<
+      Pick<ItemRow, 'file'>
+    >,
   busy: Set<string>,
-) => (x.state === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session)
+) => (placeOf(x) === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : placeOf(x) !== 'hold' || !!x.session)
 // The wip places left: a project's (wipOf less the places its items hold) and the host's (hostWip less all held;
 // undefined: no host limit). The one wip rule of a start (picks) and a race's twin (factory-race.ts race).
 export const roomOf = (
@@ -224,7 +242,7 @@ export const roomOf = (
 // undefined: no host limit) and the item's project one (wipOf). The projects take a place in turn, the first after
 // after (the last to get one), each its can items in its queue's order (queueOf: a blocked one never starts).
 export const picks = <
-  R extends Pick<ItemRow, 'project' | 'key' | 'state' | 'blocked' | 'rank' | 'created_at'> & {
+  R extends Pick<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'blocked' | 'rank' | 'created_at'> & {
     session: SessionId | null
   },
 >(
@@ -266,7 +284,7 @@ export const nextStart = <R extends Parameters<typeof picks>[0][number]>(
   after: ProjectId | null,
 ): FactoryNext => {
   const r = picks(items, busy, can, () => Infinity, undefined, after)[0]
-  return r ? { project: r.project, key: r.key } : items.some((x) => x.state === 'queued') ? 'full' : 'empty'
+  return r ? { project: r.project, key: r.key } : items.some((x) => placeOf(x) === 'queued') ? 'full' : 'empty'
 }
 
 // The owner's rule for a proposal from source: the first whose from matches lets it go (rule: its 1-based number),
@@ -360,14 +378,14 @@ export const admissionFrom = (
 // A revision's weight (FactorySettings.product.revise): its item and those spawned from it at any depth (through
 // ended ones too, all: the project's) still on the line, their maxUsd summed (an item's own under the project's).
 export const zoneOf = (
-  r: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>,
-  all: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>[],
+  r: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>,
+  all: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>[],
   c: FactoryConfig,
 ) => {
-  const tree: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>[] = [r]
+  const tree: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>[] = [r]
   for (let i = 0; i < tree.length; i++)
     tree.push(...all.filter((x) => x.spawned_from === tree[i]!.key && !tree.some((h) => h.key === x.key)))
-  const hit = tree.filter((x, i) => !i || !OFF_LINE.includes(x.state))
+  const hit = tree.filter((x, i) => !i || !isOffLine(placeOf(x)))
   const v = { ...FACTORY_REVISE, ...c.product?.revise },
     n = hit.length,
     usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0)
@@ -390,10 +408,9 @@ export const routeFrom = (
 ): FactoryRoute => {
   const { minN } = FACTORY_ROUTE,
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
-    ends = new Map<string, FactoryState>()
+    ends = new Map<string, Place>()
   for (const l of moves) last.set(`${l.key}\n${l.run}`, l)
-  for (const [id, l] of last)
-    for (const s of ENDS) if (s === l.to_state && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, s)
+  for (const [id, l] of last) if (isEnd(l.to_state) && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, l.to_state)
   const byId = new Map(rows.map((r) => [`${r.key}\n${r.run}`, r]))
   const by = new Map<
     string,
@@ -687,15 +704,15 @@ export const unreadUntil = (waits: number | null, now: number) => now + Math.min
 // A blocker off the line without its code kept (DEAD) clears only by its ticket done in the tracker.
 export const openBlockers = (
   by: string[],
-  rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
+  rows: Map<string, Pick<ItemRow, keyof Standing | 'hold' | 'done'> | null | undefined>,
   links: Ticket[],
   cleared: string[],
 ) =>
   by.filter((k) => {
     const b = rows.get(k),
       l = links.find((x) => x.key.toUpperCase() === k)
-    if (l && (!b || DEAD.includes(b.state))) return !blockerCleared(l)
-    return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
+    if (l && (!b || isDead(placeOf(b)))) return !blockerCleared(l)
+    return b ? !cleared.includes(k) || !landed(placeOf(b), isDoc(b)) : !cleared.includes(k)
   })
 
 // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (blockersOf: an item's keys, a
@@ -765,16 +782,16 @@ export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
 // one goes to the human). A landed document clears; landed code ('landed') only once its SHA is in the base.
 export const blockerWhy = (
   k: string,
-  b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
+  b: Pick<ItemRow, keyof Standing | 'hold' | 'done'> | null | undefined,
   t?: string | null,
 ): 'ticket' | 'landed' | { wait: string } | { dead: FactoryWhy } | null => {
-  if (b && DEAD.includes(b.state) && FP.test(k)) return { dead: because('blockerNoTicket', { key: k, state: b.state }) }
-  if (!b || DEAD.includes(b.state)) {
+  if (b && isDead(placeOf(b)) && FP.test(k)) return { dead: because('blockerNoTicket', { key: k, state: placeOf(b) }) }
+  if (!b || isDead(placeOf(b))) {
     if (t === undefined) return 'ticket'
     if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
-    return t ? { dead: because('blockerDead', { key: k, state: b.state }) } : null
+    return t ? { dead: because('blockerDead', { key: k, state: placeOf(b) }) } : null
   }
-  if (!landed(b.state, isDoc(b))) return { wait: b.state }
+  if (!landed(placeOf(b), isDoc(b))) return { wait: placeOf(b) }
   return isDoc(b) ? null : 'landed'
 }
 
@@ -783,7 +800,7 @@ export const blockerWhy = (
 // line till its ticket is done. [] : none holds it.
 export const mergeBlockers = (
   keys: string[],
-  rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
+  rows: Map<string, Pick<ItemRow, keyof Standing | 'hold' | 'done'> | null | undefined>,
   links: Pick<Ticket, 'key' | 'category' | 'state'>[],
 ) =>
   keys.flatMap((k) => {
@@ -894,8 +911,8 @@ export const acceptorFor = (
 
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 // w: its why, decoded.
-export const unready = (r: Pick<ItemRow, 'state' | 'reason'>, w: FactoryWhy | null) =>
-  r.state === 'proposed' && (notReady(w) || w?.code === 'clarify' || w?.code === 'clarifyBy')
+export const unready = (r: Pick<ItemRow, keyof Standing | 'hold' | 'reason'>, w: FactoryWhy | null) =>
+  placeOf(r) === 'proposed' && (notReady(w) || w?.code === 'clarify' || w?.code === 'clarifyBy')
     ? ((notReady(w) ? r.reason : `not ready: ${r.reason}`) as string)
     : null
 // The run's fast decisions (decide:<model>), oldest first: the questions' typed answers, never agents' text.
@@ -924,12 +941,14 @@ export const statusText = (f: {
   r: Pick<
     ItemRow,
     | 'key'
-    | 'state'
+    | keyof Standing
+    | 'hold'
     | 'reason'
     | 'run'
     | 'turns'
     | 'spent'
     | 'round'
+    | 'criteria'
     | 'sha'
     | 'merge_wait'
     | 'held_until'
@@ -941,21 +960,21 @@ export const statusText = (f: {
   verdict: FactoryVerdict | undefined
   pr: string | null | undefined
   merged: string | null | undefined
-  runs: Pick<RunRow, 'run' | 'state'>[]
+  runs: Pick<RunRow, 'run' | keyof Standing>[]
   fast: string[]
   why: FactoryWhy | null // r's
 }) => {
   const { r, edited, rounds, verdict: v, pr, merged: sha, runs } = f,
     day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-  const why = r.reason && (r.state === 'waiting-human' || DEAD.includes(r.state)) ? ` (${gist(r.reason)})` : ''
+  const why = r.reason && (placeOf(r) === 'hold' || isDead(placeOf(r))) ? ` (${gist(r.reason)})` : ''
   return [
     STATUS_HEAD(r.key),
     '',
-    `State: ${r.state}${why}`,
+    `State: ${placeOf(r)}${why}`,
     `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} review round${r.round === 1 ? '' : 's'}`,
     ...(edited ? [`Ticket edited after run ${r.run} started: this run goes on with the text it read then`] : []),
     ...(unready(r, f.why) ? [unready(r, f.why)!] : []),
-    ...(r.state === 'reviewing' && r.sha && v?.round !== r.round
+    ...(inRound(r) && r.sha && v?.round !== r.round
       ? ['', `Reviewing: round ${r.round} at ${r.sha.slice(0, 12)}`]
       : []),
     ...(v
@@ -980,22 +999,22 @@ export const statusText = (f: {
           ),
         ]
       : []),
-    ...(r.state === 'pr' && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
+    ...(hasPr(placeOf(r)) && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
     ...(sha && GIT_SHA.test(sha) ? [`Merged: ${sha}`] : []),
-    ...(r.state === 'merged' && r.held_until
+    ...(placeOf(r) === 'window' && r.held_until
       ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
-      : r.state === 'kept'
+      : placeOf(r) === 'kept'
         ? ['Kept: not reverted in its held window']
-        : r.state === 'escaped'
+        : placeOf(r) === 'escaped'
           ? ['Escaped: reverted in its held window']
           : []),
     ...(r.release
       ? [`Release: ${r.release}`]
-      : r.release_wait && AFTER_MERGE.includes(r.state)
+      : r.release_wait && isAfterMerge(placeOf(r))
         ? [`Release: ${r.release_wait}`]
         : []),
     ...f.fast,
-    ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(', ')}`] : []),
+    ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${placeOf(x)}`).join(', ')}`] : []),
   ].join('\n')
 }
 

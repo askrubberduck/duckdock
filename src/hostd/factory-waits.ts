@@ -1,5 +1,5 @@
-import { sha256 } from '../kit.ts'
 // What an item waits for (FactoryItem.waits), from its facts: the one place that decides it. No I/O: the mock reads it too.
+import { sha256 } from '../kit.ts'
 import {
   agentOf,
   factOf,
@@ -16,6 +16,10 @@ import {
   type WaitKind,
   type WaitOf,
   WAITS,
+  placeOf,
+  isJudging,
+  type Standing,
+  hasPr,
 } from '../protocol.ts'
 import { notReady, roleAcceptor } from './factory-policy.ts'
 import type { Asking, Dispute } from './factory-store-rows.ts'
@@ -23,8 +27,9 @@ import type { Asking, Dispute } from './factory-store-rows.ts'
 // The facts, as the item's row and its project hold them.
 export interface WaitFacts extends Pick<
   FactoryItem,
-  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
+  keyof Standing | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
+  hold: number // 1: parked
   ver: number
   busy: boolean // its To PR under way
   asking: (Asking & { answered?: boolean }) | null
@@ -89,19 +94,19 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   ruling: ({ decision: d }) =>
     !!d?.pending && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
   step: (f, id) => {
-    if (f.state !== 'delivered') return null
+    if (placeOf(f) !== 'accept') return null
     const role = roleAcceptor(f.acceptor)?.name
     return { kind: 'step', by: role ? 'role' : 'human', id, ...(role && { who: role }), outcomes: ['accept', 'reject'] }
   },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
   hold: (f, id) =>
-    f.state === 'waiting-human' && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.why },
+    placeOf(f) === 'hold' && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.why },
   go: (f, ver) => {
     // a write batch grows with no move of its own: its go is on the rows shown
     const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver
     if (notReady(f.why)) return { kind: 'go', by: 'ticket', id }
-    if (f.state !== 'proposed' || f.decision?.pending) return null
+    if (placeOf(f) !== 'proposed' || f.decision?.pending) return null
     const by = f.decision?.outcome === 'asked' ? 'product' : f.decision?.outcome === 'watching' ? 'model' : 'human'
     return { kind: 'go', by, id }
   },
@@ -126,13 +131,13 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       by: unread ? 'ticket' : 'provider',
       id,
       ...(f.waitUntil !== null && { until: f.waitUntil }),
-      agent: f.state === 'reviewing' ? (reviewerOf(f)?.agent ?? null) : agentOf(f),
+      agent: isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : agentOf(f),
     }
   },
   blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },
   merge: (f, id) => {
     const sign = f.merges && !!f.sha && f.signed !== f.sha
-    if (f.state !== 'pr' || !(f.mergeWhy || sign)) return null
+    if (!hasPr(placeOf(f)) || !(f.mergeWhy || sign)) return null
     return {
       kind: 'merge',
       by: mergeBy(f, f.mergeWhy),

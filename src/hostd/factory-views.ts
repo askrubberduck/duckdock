@@ -3,7 +3,6 @@ import { existsSync, rmSync } from 'node:fs'
 import { flights } from '../cache.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
-  GATE,
   builderOf,
   reviewerOf,
   titleOf,
@@ -12,8 +11,12 @@ import {
   type ItemChat,
   type ProjectId,
   type ViewState,
+  placeOf,
+  atGate,
+  type Place,
+  stepsOf,
 } from '../protocol.ts'
-import { askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
+import { inRound, lineFacts, askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
   askingOf,
@@ -47,7 +50,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     views,
   } = cx
   // Views (views.ts): a view's build or serve never moves its item; only its views column says how it went.
-  const inGate = (s: string | null) => GATE.some((g) => g === s)
+  const inGate = (p: Place | null) => !!p && atGate(p)
   const viewsOf = (project: ProjectId) => effectiveOr(project, (s) => s.views ?? {}, {})
   // In flight: a gate worktree being made, by project/key/run (one an item's run, however many views ask); origin's fetch, by
   // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
@@ -56,7 +59,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     gateRuns = new Map<string, Promise<unknown>>()
   // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
   function viewDir(r: ItemRow): Promise<string | null> {
-    if (!inGate(r.state)) return Promise.resolve(r.workspace ? (db.workspace(r.workspace)?.dir ?? null) : null)
+    if (!atGate(placeOf(r))) return Promise.resolve(r.workspace ? (db.workspace(r.workspace)?.dir ?? null) : null)
     return dirs.run(`${r.project}/${r.key}/${r.run}`, () => gateDir(r))
   }
   async function gateDir(r: ItemRow): Promise<string | null> {
@@ -71,7 +74,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     for (const ref of [`${o}/${await mods().headOf(main, o, new Map(), env)}`, 'HEAD']) {
       if (!(await worktreeDetach(main, wt, ref, env))) continue
       const now = get(r.project, r.key)
-      if (!now || now.run !== r.run || !inGate(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
+      if (!now || now.run !== r.run || !atGate(placeOf(now))) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
       store.setViewDir(r.project, r.key, wt)
       return (r.view_dir = wt)
     }
@@ -86,7 +89,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move). At the
   // gate, after the project's builds before it (a build under way in the same tree joined instead).
   function viewRun(r: ItemRow, name: string): Promise<ViewState> {
-    const stage = inGate(r.state) ? 'gate' : 'accept',
+    const stage = atGate(placeOf(r)) ? 'gate' : 'accept',
       run = r.run
     // s stored as the view's entry (null: the entry dropped), and returned. Its end told once, by the call that said
     // building (queued, or its build started): one that joined a build under way leaves it to that build's starter.
@@ -126,7 +129,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       put({ name, state: 'building', stage })
       const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
         const now = get(r.project, r.key)
-        if (!(now && now.run === run && inGate(now.state) && existsSync(dir))) return (put(null), left)
+        if (!(now && now.run === run && atGate(placeOf(now)) && existsSync(dir))) return (put(null), left)
         return put(await go())
       })
       gateRuns.set(
@@ -145,33 +148,33 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       if (v.at?.includes(at)) void viewRun(r, name).catch(() => {})
   }
   // A move into the gate runs its gate views; one out of it drops their worktree.
-  const gateViews = (project: ProjectId, key: string, from: string | null, to: string) => {
+  const gateViews = (project: ProjectId, key: string, from: Place | null, to: Place) => {
     if (cx.down) return // deferred past the move: the db may be closed by now
     const r = get(project, key)
     if (!r) return
-    if (inGate(to) && !inGate(from) && inGate(r.state)) viewsAt(r, 'gate')
-    else if (inGate(from) && !inGate(to) && r.view_dir && !inGate(r.state)) {
+    if (inGate(to) && !inGate(from) && atGate(placeOf(r))) viewsAt(r, 'gate')
+    else if (inGate(from) && !inGate(to) && r.view_dir && !atGate(placeOf(r))) {
       store.dropViewDir(project, key)
       void dropDir(project, r.view_dir)
     }
   }
   async function viewOpen(p: { project: ProjectId; key: string; name: string }): Promise<{ port: number }> {
     const r = must(p.project, p.key)
-    const gone = inGate(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
+    const gone = atGate(placeOf(r)) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
     if (gone || viewStates(r.views).find((x) => x.name === p.name)?.state !== 'ready') {
       const s = await viewRun(r, p.name)
       if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
     }
     const now = must(p.project, p.key),
       w = now.workspace ? db.workspace(now.workspace) : null,
-      dir = inGate(now.state) ? now.view_dir : w?.dir
+      dir = atGate(placeOf(now)) ? now.view_dir : w?.dir
     if (!dir) throw new Error(`no directory for ${p.name}`)
     return {
       port: await views.serve(
         p.project,
         dir,
         p.name,
-        !inGate(now.state) && w?.port !== undefined ? w.port + 9 : undefined,
+        !atGate(placeOf(now)) && w?.port !== undefined ? w.port + 9 : undefined,
       ),
     }
   }
@@ -194,26 +197,31 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
   const view = (r: ItemRow, light = false, cs = store.chatsOf(r), decision = ruledOf(r)): FactoryItem => {
-    const seats = seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r))
+    const c = config(r.project) ?? DEFAULTS,
+      seats = seatsOf(r, c, isDoc(r))
     const shown = toItem(
-      { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
+      { ...r, acceptor: placeOf(r) === 'accept' || placeOf(r) === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
       chatsShown(r, cs),
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
-    const i = { ...shown, ...(r.state === 'reviewing' && { review: { round: r.round, seat: r.seat, seats } }) }
+    const steps = stepsOf(r, {
+      ...lineFacts(r, c),
+      verdict: shown.verdict?.pass ?? null,
+      checkFailed: shown.why?.code === 'checkFailed',
+    })
+    const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
-    const active =
-      i.state === 'reviewing'
-        ? reviewerOf(i)?.session
-        : i.state === 'working'
-          ? builderOf(i)?.session
-          : i.state === 'planning'
-            ? i.chats.find((c) => c.role === 'planner')?.session
-            : null
+    const active = inRound(r)
+      ? reviewerOf(i)?.session
+      : placeOf(r) === 'build'
+        ? builderOf(i)?.session
+        : placeOf(r) === 'plan'
+          ? i.chats.find((c) => c.role === 'planner')?.session
+          : null
     const role =
-      q && r.answer == null && !q.product ? q.to : i.state === 'delivered' ? roleAcceptor(i.acceptor)?.name : undefined
+      q && r.answer == null && !q.product ? q.to : placeOf(r) === 'accept' ? roleAcceptor(i.acceptor)?.name : undefined
     const product = q?.product || d?.product ? store.product(i.project) : null
     const asked = product && store.decision(product.decision ?? 0)
     const limit = [
@@ -229,6 +237,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ...i,
       waits: waitsOf({
         ...i,
+        hold: r.hold,
         ver: r.ver,
         busy: !!mods().prGoing(r),
         asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },
@@ -247,7 +256,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
-        ...limitsOf(r, config(r.project) ?? DEFAULTS),
+        ...limitsOf(r, c),
         reviewers: seats,
       },
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),

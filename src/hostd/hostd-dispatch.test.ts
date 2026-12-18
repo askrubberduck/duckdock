@@ -20,7 +20,19 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { act, aTick, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from './hostd-harness.ts'
+import {
+  putAt,
+  act,
+  aTick,
+  cleanup,
+  fakeFetch,
+  line,
+  linearMove,
+  repo,
+  temp,
+  until,
+  waitStatus,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -102,7 +114,7 @@ async function rig(factory: object = {}, permission = 'ask') {
   }
   const { s: me, token } = await chat(l.p.id)
   await l.enqueue('ENG-5', 'x', { title: 'do it' })
-  await l.reach('ENG-5', 'working')
+  await l.reach('ENG-5', 'build')
   const lineToken = await until(() => l.a.tokens[1] ?? null, 10_000, "the builder's token")
   const evs = (id: string) => l.c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
   return { ...l, me, token, lineToken, chat, evs }
@@ -170,7 +182,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   blocks['ENG-1'] = ['ENG-5']
   expect(await c.call('factory.submit', { token, key: 'eng-1' })).toEqual({
     key: 'ENG-1',
-    state: 'proposed',
+    at: 'proposed',
     reason: 'no auto rule matches',
   })
   expect(await item('ENG-1')).toMatchObject({
@@ -188,13 +200,11 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
     state: 'queued',
     waits: [{ kind: 'blockers' }],
   })
-  await expect(c.call('factory.submit', { token, key: 'ENG-5' })).rejects.toThrow(
-    'ENG-5 has been on the line (working)',
-  )
-  expect(await c.call('factory.submit', { token, key: 'ENG-6' })).toMatchObject({ key: 'ENG-6', state: 'proposed' }) // a duplicate is by key
+  await expect(c.call('factory.submit', { token, key: 'ENG-5' })).rejects.toThrow('ENG-5 has been on the line (build)')
+  expect(await c.call('factory.submit', { token, key: 'ENG-6' })).toMatchObject({ key: 'ENG-6', at: 'proposed' }) // a duplicate is by key
   blocks['ENG-7'] = ['ENG-1']
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-7' })
-  openDb(home).raw.run("UPDATE factory_items SET state = 'dropped' WHERE key = 'ENG-7'")
+  putAt(openDb(home).raw, 'dropped', "key = 'ENG-7'")
   await expect(c.call('factory.submit', { token, key: 'ENG-7' })).rejects.toThrow(
     'ENG-7 has been on the line (dropped)',
   )
@@ -240,7 +250,7 @@ test('factory_enqueue: blockers that make a cycle, a failed fact: proposed, not 
   blocks['ENG-1'] = ['ENG-7']
   expect(await c.call('factory.submit', { token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    state: 'proposed',
+    at: 'proposed',
     reason: 'not ready: blockers: blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1',
     notReady: true,
   })
@@ -253,14 +263,14 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
   const agent = await rig({ auto: [{ from: 'agent' }] })
   expect(await agent.c.call('factory.submit', { token: agent.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    state: 'proposed',
+    at: 'proposed',
     reason: 'no auto rule matches',
   }) // a builder's rule is no chat's
   await cleanup()
   const ok = await rig({ auto: [{ from: 'chat' }] })
   expect(await ok.c.call('factory.submit', { token: ok.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    state: 'queued',
+    at: 'queued',
     reason: 'go by rule 1',
   })
   expect((await ok.item('ENG-1')).reason).toBe('go by rule 1') // it waits for ENG-5's place on the line
@@ -268,7 +278,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
   const capped = await rig({ auto: [{ from: 'chat', maxUsd: 5 }], weekUsd: 1 })
   expect(await capped.c.call('factory.submit', { token: capped.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    state: 'proposed',
+    at: 'proposed',
     reason: 'week cap ($0 of $1)',
   })
   expect((await capped.item('ENG-1')).reason).toBe('week cap ($0 of $1)')
@@ -277,7 +287,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
   openDb(paused.home).setSettings(`factory:${paused.p.id}`, { paused: true })
   expect(await paused.c.call('factory.submit', { token: paused.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
-    state: 'proposed',
+    at: 'proposed',
     reason: 'autopass paused',
   })
   expect((await paused.item('ENG-1')).reason).toBe('autopass paused')

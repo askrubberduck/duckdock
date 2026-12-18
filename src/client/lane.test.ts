@@ -11,10 +11,9 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
-  type FactoryState,
+  type Place,
   type FactoryWhy,
 } from '../protocol.ts'
-import { journal } from './factory-log.ts'
 import {
   decision,
   factoryItem,
@@ -26,6 +25,7 @@ import {
   tk,
   unsureClass,
   view,
+  stand,
 } from './lane-fixture.ts'
 import {
   actsFor,
@@ -67,15 +67,14 @@ import {
   stagesOf,
   standing,
 } from './lane.ts'
-import { lookOf } from './look.ts'
 
 const now = 1_000_000_000
-const item = (key: string, state: FactoryState, o: Partial<LineItem> = {}): FactoryItem =>
+const item = (key: string, state: Place, o: Partial<LineItem> = {}): FactoryItem =>
   factoryItem(asProjectId('p'), key, state, now, { prompt: `${key}: do ${key}`, updatedAt: now - 5 * 60_000, ...o })
 
 test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
   const r = {
-    items: [item('N1', 'waiting-human'), item('Q1', 'queued'), item('G1', 'proposed'), item('G2', 'deferred')],
+    items: [item('N1', 'hold'), item('Q1', 'queued'), item('G1', 'proposed'), item('G2', 'deferred')],
     lessons: [{ id: 1 }],
     decisions: [{ pending: true }, { pending: false }],
     projects: { p: { admission: { lost: true } }, q: { admission: { lost: false } } },
@@ -107,7 +106,7 @@ test('needsYou: one rule for what needs you', () => {
   const p = asProjectId('p1'),
     gate = (decision: FactoryDecision | null = null) => factoryItem(p, 'DD-1', 'proposed', now, { decision }),
     g = gate(),
-    w = factoryItem(p, 'DD-2', 'waiting-human', now, { session: 'b2' as never })
+    w = factoryItem(p, 'DD-2', 'hold', now, { session: 'b2' as never })
   const n = (items: FactoryItem[], decisions: FactoryDecision[] = [], sessions: object[] = []) =>
     needsYou(
       // each item with its run's latest product decision, as hostd lists it
@@ -162,9 +161,9 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   const merge = pr(),
     signed = pr({ signed: sha })
   const r5 = (project: typeof p, key: string, signoff: string | null = 'abc1234') =>
-    factoryItem(project, key, 'merged', now, { releaseWhy: because('R5', { sha: 'abc1234' }), signoff })
+    factoryItem(project, key, 'window', now, { releaseWhy: because('R5', { sha: 'abc1234' }), signoff })
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
-  const busy = factoryItem(p, 'DD-5', 'waiting-human', now, { busy: true })
+  const busy = factoryItem(p, 'DD-5', 'hold', now, { busy: true })
   const n = (items: FactoryItem[], o: object = {}) =>
     needsYou({ items, decisions: [], lessons: [], projects: {}, ...o })
   expect(n([merge])).toBe(1)
@@ -176,10 +175,10 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
   // a decision is the item's one entry only when the item is counted for it: a decide question pending on a working
   // item counts itself; the item's pending product decision is its "confirm"
-  const work = factoryItem(p, 'DD-6', 'working', now)
+  const work = factoryItem(p, 'DD-6', 'build', now)
   const on = (o: Partial<FactoryDecision>) => decision({ project: p, key: 'DD-6', run: work.run, pending: true, ...o })
   expect(n([work], { decisions: [on({ question: 'class' })] })).toBe(1)
-  const ruled = factoryItem(p, 'DD-6', 'working', now, { decision: on({}) })
+  const ruled = factoryItem(p, 'DD-6', 'build', now, { decision: on({}) })
   expect(n([ruled], { decisions: [on({})] })).toBe(1)
   // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
   const built = (id: string) => [
@@ -226,19 +225,19 @@ test("within a lane by rank, then as put on; a queued row's position and moves f
 })
 
 test("where it stands, one sentence per state; the human's in accent, a blocked one red naming its open blockers", () => {
-  const blocker = item('B-1', 'merged'),
-    open = item('B-2', 'working')
+  const blocker = item('B-1', 'window'),
+    open = item('B-2', 'build')
   const items = [blocker, open, item('Q1', 'queued'), item('Q2', 'queued', { createdAt: now + 1 })]
   const s = (i: FactoryItem) => standing(i, items.includes(i) ? items : [...items, i], { heldDays: 7 }, now)
-  expect(s(item('W', 'waiting-human', { why: because('defect', { text: 'no commits on the branch' }) }))).toEqual({
+  expect(s(item('W', 'hold', { why: because('defect', { text: 'no commits on the branch' }) }))).toEqual({
     text: 'needs you: defect: no commits on the branch',
     tone: 'need',
   })
-  expect(s(item('A', 'working', { asking: { to: 'human', question: '?', ts: now - 120_000 } }))).toEqual({
+  expect(s(item('A', 'build', { asking: { to: 'human', question: '?', ts: now - 120_000 } }))).toEqual({
     text: 'needs you: asks you · 2m',
     tone: 'need',
   })
-  expect(s(item('D', 'delivered', { kind: 'research' }))).toEqual({
+  expect(s(item('D', 'accept', { kind: 'research' }))).toEqual({
     text: 'needs you: Document delivered: read it, then accept or reject',
     tone: 'need',
   })
@@ -247,14 +246,14 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
     text: '⛔ waits on B-2 · OFF-9',
     tone: 'blocked',
   })
-  expect(s(item('R', 'working', { turns: 12 })).text).toBe('building · turn 12 · 5m')
-  expect(s(item('C', 'claimed')).text).toBe('check running · 5m')
-  expect(s(item('I', 'reviewing')).text).toBe('reviewers reading · 5m')
+  expect(s(item('R', 'build', { turns: 12 })).text).toBe('building · turn 12 · 5m')
+  expect(s(item('C', 'check')).text).toBe('check running · 5m')
+  expect(s(item('I', 'review')).text).toBe('reviewers reading · 5m')
   expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
   expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('at the gate · no auto rule matches')
   expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
-  expect(s(item('RD', 'delivered', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
-  expect(s(item('M', 'merged', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')
+  expect(s(item('RD', 'accept', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
+  expect(s(item('M', 'window', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')
   expect(s(item('K', 'kept')).text).toBe('held ✓')
   expect(s(item('AC', 'accepted', { acceptedBy: 'role:architect' })).text).toBe('accepted by architect')
   expect(s(item('E', 'escaped', { why: because('revert', { sha: 'abc123' }) })).text).toBe('escaped: revert abc123')
@@ -267,31 +266,30 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   expect(s(item('PS', 'pr', { sha: 'abcdef0123456789', signed: 'abcdef0123456789' })).text).toBe(
     'PR open, waits for its merge · accepted at abcdef012345',
   )
-  expect(s(item('MR', 'merged', { releaseWhy: because('R5', { sha: 'abcdef012345' }) })).text).toBe(
+  expect(s(item('MR', 'window', { releaseWhy: because('R5', { sha: 'abcdef012345' }) })).text).toBe(
     'merged · release R5: your sign-off on abcdef012345',
   )
 })
 
-test('the stage pips: done up to its station, current there (waiting for you: w), failed in red, held while its window is open', () => {
+test('the stage pips: done up to its step, current there (waiting for you: w), failed in red, held while its window is open', () => {
   const p = (i: FactoryItem) =>
     pipsOf(i)
       .map((x) => x || '-')
       .join('')
-  expect(p(item('a', 'proposed'))).toBe('c-------')
-  expect(p(item('a', 'queued'))).toBe('d-------')
-  expect(p(item('a', 'queued', { blocked: true }))).toBe('--------')
-  expect(p(item('a', 'working'))).toBe('dc------')
-  expect(p(item('a', 'waiting-human'))).toBe('dw------') // current and waiting for you: the accent (DD-117)
+  expect(p(item('a', 'proposed'))).toBe('-----')
+  expect(p(item('a', 'queued'))).toBe('-----')
+  expect(p(item('a', 'build'))).toBe('c----')
+  expect(p(item('a', 'hold'))).toBe('w----') // current and waiting for you: the accent (DD-117)
   const failed = { run: 1, round: 1, sha: 'x', pass: false, notes: '', ts: 0, criteria: [] }
-  expect(p(item('a', 'working', { verdict: failed }))).toBe('dc-x----') // built again after a failed review
-  expect(p(item('a', 'reviewing', { verdict: failed }))).toBe('dddc----') // the next round under way
-  expect(p(item('a', 'claimed'))).toBe('ddc-----')
-  expect(p(item('a', 'pr'))).toBe('dddddc--')
-  expect(p(item('a', 'closed'))).toBe('dddddx--')
-  expect(p(item('a', 'merged'))).toBe('dddddddh')
-  expect(p(item('a', 'kept'))).toBe('dddddddd')
-  expect(p(item('a', 'escaped'))).toBe('dddddddx')
-  expect(pipText(item('a', 'pr'))).toBe('●●●●●◉○○')
+  expect(p(item('a', 'build', { verdict: failed }))).toBe('c-x--') // built again after a failed review
+  expect(p(item('a', 'review', { verdict: failed }))).toBe('ddc--') // the next round under way
+  expect(p(item('a', 'check'))).toBe('dc---')
+  expect(p(item('a', 'pr'))).toBe('dddc-')
+  expect(p(item('a', 'closed'))).toBe('dddx-')
+  expect(p(item('a', 'window'))).toBe('ddddh')
+  expect(p(item('a', 'kept'))).toBe('ddddd')
+  expect(p(item('a', 'escaped'))).toBe('ddddx')
+  expect(pipText(item('a', 'pr'))).toBe('●●●◉○')
 })
 
 // The ticket page's model.
@@ -305,7 +303,7 @@ test('blockers: the open one open, the done one not; started, an open one holds 
     ['DD-28', false, 'Done'],
   ])
   expect(b.holds).toBe('merge')
-  expect(blockersOf(view, pageItem({ state: 'queued', blocked: true })).holds).toBe('start')
+  expect(blockersOf(view, pageItem({ ...stand('queued'), blocked: true })).holds).toBe('start')
   expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined()
 })
 
@@ -332,8 +330,8 @@ test("the description's checklist leaves its criteria out", () => {
 
 test('a ticket off the line: its pips by its category', () => {
   expect(pagePips(undefined, view.children![1]).every((p) => p === 'd')).toBe(true)
-  expect(pagePips(undefined, view.children![0]).join(',')).toBe('d,c,,,,,,')
-  expect(pagePips(pageItem()).join(',')).toBe('d,w,,x,,,,') // on the line: the item's (it asks you: w)
+  expect(pagePips(undefined, view.children![0]).join(',')).toBe('c,,,,')
+  expect(pagePips(pageItem()).join(',')).toBe('w,,x,,') // on the line: the item's (it asks you: w)
 })
 
 test('the rail in time order: in, the earlier run folded, the current run open, its check and failed review, then what is ahead dashed', () => {
@@ -343,15 +341,13 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
     'run1:x',
     'run2:w', // it asks you
     'check2:d',
-    'reviewers2:x',
+    'review2:x',
     'check:f',
-    'reviewers:f',
     'review:f',
     'pr:f',
-    'merge:f',
-    'release:f',
+    'window:f',
   ])
-  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(['check:d', 'reviewers:x'])
+  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(['check:d', 'review:x'])
   expect(r[4]!.verdict?.round).toBe(1)
   expect(r.filter((s) => s.ts).map((s) => s.ts)).toEqual(
     r
@@ -360,7 +356,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       .sort((a, b) => a! - b!),
   )
   expect(runsOf(pageItem(), log)).toBe(2)
-  // its PR in review: the PR and its review on the rail, merge and release ahead
+  // its PR in review: the PR and its review on the rail, its window ahead
   const pr = {
     number: 7,
     title: 'x',
@@ -376,18 +372,18 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
     mergeable: 'clean' as const,
     updatedAt: '',
   } as never
-  const r2 = railOf({ ...card, prs: [pr] }, pageItem({ state: 'pr', asking: null }), [
+  const r2 = railOf({ ...card, prs: [pr] }, pageItem({ ...stand('pr'), asking: null }), [
     ...log,
     {
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: 'reviewing',
+      from: 'review',
       to: 'pr',
       reason: 'https://github.com/me/x/pull/7',
     },
   ])
-  expect(r2.slice(-4).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:c', 'review:x', 'merge:f', 'release:f'])
+  expect(r2.slice(-3).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:c', 'prReview:x', 'window:f'])
   // its rounds read (factory.reviews): a review station each, in time order, in place of the PR's review state
   const prLog = [
     ...log,
@@ -395,7 +391,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: 'reviewing' as const,
+      from: 'review' as const,
       to: 'pr' as const,
       reason: 'https://github.com/me/x/pull/7',
     },
@@ -412,36 +408,35 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       { path: 'src/a.ts', line: n, text: 'why?', status: n === 1 ? ('fixed' as const) : ('open' as const), url: null },
     ],
   })
-  const r3 = railOf({ ...card, prs: [pr] }, pageItem({ state: 'pr', asking: null }), prLog, [
+  const r3 = railOf({ ...card, prs: [pr] }, pageItem({ ...stand('pr'), asking: null }), prLog, [
     round(1, 'changes'),
     round(2, 'approve'),
   ])
-  expect(r3.slice(-5).map((s) => `${s.kind}:${s.mark}:${s.review?.round ?? ''}`)).toEqual([
+  expect(r3.slice(-4).map((s) => `${s.kind}:${s.mark}:${s.review?.round ?? ''}`)).toEqual([
     'pr:c:',
-    'review:x:1',
-    'review:d:2',
-    'merge:f:',
-    'release:f:',
+    'prReview:x:1',
+    'prReview:d:2',
+    'window:f:',
   ])
-  // merged: its PR merged, it stands at release in its held window (D4, the human, 2026-12-17), none ahead
+  // merged: its PR merged, it stands in its held window (D4, the human, 2026-12-17), none ahead
   const merged = [
     ...prLog,
-    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr' as const, to: 'merged' as const, reason: 'a'.repeat(40) },
+    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr' as const, to: 'window' as const, reason: 'a'.repeat(40) },
   ]
-  const held = railOf(card, pageItem({ state: 'merged', asking: null }), merged)
-  expect(held.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['merge:d', 'release:h'])
-  // released: the release station with its version, still held, none ahead
-  const r4 = railOf(card, pageItem({ state: 'merged', asking: null, release: 'v1.2.3' }), merged)
-  expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['h:v1.2.3'])
-  // merged, its journal behind (its last row went to pr): held at release all the same
-  const behind = railOf(card, pageItem({ state: 'merged', asking: null }), prLog)
-  expect(behind.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:d', 'release:h'])
-  // accepted: held at release in its window, as merged (the human, 2026-12-17); done once the window ends
+  const held = railOf(card, pageItem({ ...stand('window'), asking: null }), merged)
+  expect(held.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['merge:d', 'window:h'])
+  // released: its window's station with its version, still held, none ahead
+  const r4 = railOf(card, pageItem({ ...stand('window'), asking: null, release: 'v1.2.3' }), merged)
+  expect(r4.filter((s) => s.kind === 'window').map((s) => `${s.mark}:${s.reason}`)).toEqual(['h:v1.2.3'])
+  // merged, its journal behind (its last row went to pr): held all the same
+  const behind = railOf(card, pageItem({ ...stand('window'), asking: null }), prLog)
+  expect(behind.slice(-2).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:d', 'window:h'])
+  // accepted: held in its window, as merged (the human, 2026-12-17); done once the window ends
   const acc = (heldUntil: number) => pipsOf(item('A1', 'accepted', { heldUntil })).at(-1)
   expect([acc(Date.now() + 60_000), acc(Date.now() - 60_000)]).toEqual(['h', 'd'])
   // parked twice in one run: two human steps, not one
   const T = log.at(-1)!.ts,
-    mv = (n: number, from: FactoryState, to: FactoryState) => ({
+    mv = (n: number, from: Place, to: Place) => ({
       ...log[0]!,
       run: 3,
       ts: T + n,
@@ -449,26 +444,26 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       to,
       reason: null,
     })
-  const parked = railOf(card, pageItem({ state: 'waiting-human', run: 3, asking: null }), [
+  const parked = railOf(card, pageItem({ ...stand('hold'), run: 3, asking: null }), [
     ...log,
-    mv(1, 'queued', 'working'),
-    mv(2, 'working', 'waiting-human'),
-    mv(3, 'waiting-human', 'working'),
-    mv(4, 'working', 'waiting-human'),
+    mv(1, 'queued', 'build'),
+    mv(2, 'build', 'hold'),
+    mv(3, 'hold', 'build'),
+    mv(4, 'build', 'hold'),
   ])
   expect(parked.filter((s) => s.run === 3 && s.kind === 'human').map((s) => s.mark)).toEqual(['d', 'w'])
 })
 
-test("one state machine: deliver only from reviewing; landed by the item's done", () => {
-  expect([canMove('reviewing', 'delivered'), canMove('claimed', 'delivered')]).toEqual([true, false])
-  expect([landed('merged', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
-  expect([landed('accepted', true), landed('merged', true)]).toEqual([true, false])
+test("one state machine: a document goes to its acceptor only from review; landed by the item's done", () => {
+  expect([canMove('review', 'accept'), canMove('check', 'accept')]).toEqual([true, false])
+  expect([landed('window', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
+  expect([landed('accepted', true), landed('window', true)]).toEqual([true, false])
   const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })
   expect(openBlockers(blocked, [blocked, item('D', 'accepted', { doc: true }), item('C', 'accepted')])).toEqual(['C'])
 })
 
 // A queue row's path (pathOf): journal rows of one item, m minutes in.
-const step = (m: number, from: FactoryState | null, to: FactoryState, o: Partial<FactoryLog> = {}): FactoryLog => ({
+const step = (m: number, from: Place | null, to: Place, o: Partial<FactoryLog> = {}): FactoryLog => ({
   project: asProjectId('p'),
   key: 'Q1',
   run: 1,
@@ -504,108 +499,98 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
     expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
   }
   {
-    // a queue row's path: built again after a failed check, its reviewers current; nothing ahead
+    // a queue row's path: built again after a failed check, its review current; nothing ahead
     const l = [
       step(0, null, 'proposed'),
       step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
-      step(2, 'queued', 'working'),
-      step(10, 'working', 'claimed'),
-      step(11, 'claimed', 'reviewing'),
-      step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
-      step(20, 'working', 'claimed'),
-      step(21, 'claimed', 'reviewing'),
+      step(2, 'queued', 'build'),
+      step(10, 'build', 'check'),
+      step(12, 'check', 'build', { reason: 'check failed: exit 1' }),
+      step(20, 'build', 'check'),
+      step(21, 'check', 'review'),
     ]
-    const i = item('Q1', 'reviewing')
-    expect(path(i, l)).toEqual([
-      'in:d',
-      'gate:d go decide .96',
-      'run:d',
-      'check:d',
-      'reviewers:x',
-      'check:d',
-      'reviewers:c',
-    ])
+    const i = item('Q1', 'review')
+    expect(path(i, l)).toEqual(['in:d', 'gate:d go decide .96', 'run:d', 'check:x', 'check:d', 'review:c'])
     expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
   }
   {
-    // a queue row's path: who works it, the builder on its run, the reviewer on its reviewers, the class on its go (DD-122)
+    // a queue row's path: who works it, the builder on its run, the reviewer on its review, the class on its go (DD-122)
     const l = [
       step(0, null, 'proposed'),
       step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
-      step(2, 'queued', 'working'),
-      step(10, 'working', 'claimed'),
-      step(11, 'claimed', 'reviewing'),
+      step(2, 'queued', 'build'),
+      step(10, 'build', 'check'),
+      step(11, 'check', 'review'),
     ]
-    const ps = pathOf(item('Q1', 'reviewing', { agent: 'claude', reviewerAgent: 'codex', class: 'standard' }), l)
+    const ps = pathOf(item('Q1', 'review', { agent: 'claude', reviewerAgent: 'codex', class: 'standard' }), l)
     expect(ps.map((s) => [s.kind, s.agent])).toEqual([
       ['in', undefined],
       ['gate', undefined],
       ['run', 'claude'],
       ['check', undefined],
-      ['reviewers', 'codex'],
+      ['review', 'codex'],
     ])
     expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
   }
   {
     // a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them
-    const rw = (from: FactoryState, to: FactoryState, reason: string | null = null) => reworkOf({ from, to, reason })
+    const rw = (from: Place, to: Place, reason: string | null = null) => reworkOf({ from, to, reason })
     expect([
-      rw('reviewing', 'working'),
-      rw('delivered', 'working'),
-      rw('working', 'working', 'retry: no commit'),
-      rw('pr', 'reviewing'),
-      rw('waiting-human', 'queued'),
-      rw('working', 'working', 'blockers'),
-      rw('working', 'claimed'),
+      rw('review', 'build'),
+      rw('check', 'build'),
+      rw('accept', 'build'),
+      rw('build', 'build', 'retry: no commit'),
+      rw('pr', 'review'),
+      rw('hold', 'queued'),
+      rw('build', 'build', 'blockers'),
+      rw('build', 'check'),
       rw('dropped', 'queued'),
       reworkOf({ from: null, to: 'queued', reason: null }),
-    ]).toEqual(['fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
+    ]).toEqual(['fail', 'fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
     const built = [
       step(0, null, 'proposed'),
       step(1, 'proposed', 'queued'),
-      step(2, 'queued', 'working'),
-      step(10, 'working', 'claimed'),
-      step(11, 'claimed', 'reviewing'),
-      step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
-      step(20, 'working', 'claimed'),
-      step(21, 'claimed', 'reviewing'),
-      step(22, 'reviewing', 'working', { reason: 'review failed' }),
-      step(30, 'working', 'claimed'),
-      step(31, 'claimed', 'reviewing'),
-      step(40, 'reviewing', 'pr'),
-      step(50, 'pr', 'reviewing'),
+      step(2, 'queued', 'build'),
+      step(10, 'build', 'check'),
+      step(12, 'check', 'build', { reason: 'check failed: exit 1' }),
+      step(20, 'build', 'check'),
+      step(21, 'check', 'review'),
+      step(22, 'review', 'build', { reason: 'review failed' }),
+      step(30, 'build', 'check'),
+      step(31, 'check', 'review'),
+      step(40, 'review', 'pr'),
+      step(50, 'pr', 'review'),
     ]
     const marks = (ps: Station[]) => ps.map((s) => `${s.kind}${s.back ? ` ↺${s.back.kind}` : ''}`)
-    const ps = pathOf(item('Q1', 'reviewing'), built)
+    const ps = pathOf(item('Q1', 'review'), built)
     expect(marks(ps)).toEqual([
       'in',
       'gate',
       'run',
       'check',
-      'reviewers',
       'check ↺fail',
-      'reviewers',
+      'review',
       'check ↺fail',
-      'reviewers',
+      'review',
       'pr',
-      'reviewers ↺rereview',
+      'review ↺rereview',
     ])
-    expect(ps[5]!.back!.why).toBe('check failed: exit 1')
+    expect(ps[4]!.back!.why).toBe('check failed: exit 1')
     // built again now: the ↺ on its current step, the run's head; requeued: on the next run
-    const now = pathOf(item('Q1', 'working'), built.slice(0, 6))
+    const now = pathOf(item('Q1', 'build'), built.slice(0, 5))
     expect(now.find(isCurrent)?.back?.kind).toBe('fail')
     const again = [
       ...built.slice(0, 3),
-      step(5, 'working', 'waiting-human', { reason: 'stuck' }),
-      step(6, 'waiting-human', 'queued', { by: 'the human' }),
-      step(7, 'queued', 'working', { run: 2 }),
+      step(5, 'build', 'hold', { reason: 'stuck' }),
+      step(6, 'hold', 'queued', { by: 'the human' }),
+      step(7, 'queued', 'build', { run: 2 }),
     ]
-    expect(marks(pathOf(item('Q1', 'working', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
+    expect(marks(pathOf(item('Q1', 'build', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
   }
   {
     // a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)
-    const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued'), step(2, 'queued', 'working')]
-    const i = item('Q1', 'working', { asking: { to: 'human', question: 'which?', ts: now } })
+    const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued'), step(2, 'queued', 'build')]
+    const i = item('Q1', 'build', { asking: { to: 'human', question: 'which?', ts: now } })
     expect(path(i, l).at(-1)).toBe('run:w')
     expect(
       pathOf(i, l)
@@ -670,9 +655,9 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
       path(item('Q1', 'queued'), [
         step(0, null, 'proposed'),
         step(1, 'proposed', 'queued', { by: 'the human' }),
-        step(2, 'queued', 'working'),
-        step(5, 'working', 'waiting-human', { reason: 'no commits' }),
-        step(6, 'waiting-human', 'queued', { by: 'the human' }),
+        step(2, 'queued', 'build'),
+        step(5, 'build', 'hold', { reason: 'no commits' }),
+        step(6, 'hold', 'queued', { by: 'the human' }),
       ]),
     ).toEqual(['in:d', 'gate:d go you', 'run:d', 'human:d', 'queue:c'])
     // run 1 killed, run 2 put on again: an entry each
@@ -689,17 +674,17 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
 })
 
 test("where a running item stands (nowOf): its wait, the human's question, a role's, its reviewer and the fallback", () => {
-  const w = (o: Partial<LineItem>) => nowOf(item('Q1', 'working', { agent: 'claude', ...o }), now)
+  const w = (o: Partial<LineItem>) => nowOf(item('Q1', 'build', { agent: 'claude', ...o }), now)
   expect(w({ waitUntil: now + 1, ask: { id: 'q', questions: [], ts: now } })).toEqual({ agent: 'claude', mark: 'wait' })
   expect(w({ waitUntil: now - 1 })).toEqual({ agent: 'claude' })
   expect(w({ asking: { to: 'human', question: 'which?', ts: now } })).toEqual({ agent: 'claude', mark: 'ask' })
   expect(w({ ask: { id: 'q', questions: [], ts: now } })).toEqual({ agent: 'claude', mark: 'ask' })
   expect(w({ asking: { to: 'architect', question: 'which?', ts: now } })).toEqual({ agent: 'claude' })
-  expect(nowOf(item('Q1', 'reviewing', { reviewerAgent: 'claude', fallback: 'codex' }), now)).toEqual({
+  expect(nowOf(item('Q1', 'review', { reviewerAgent: 'claude', fallback: 'codex' }), now)).toEqual({
     agent: 'claude',
     fallback: 'codex',
   })
-  expect(nowOf(item('Q1', 'reviewing', { reviewerAgent: 'codex', waitUntil: now + 1 }), now)).toEqual({
+  expect(nowOf(item('Q1', 'review', { reviewerAgent: 'codex', waitUntil: now + 1 }), now)).toEqual({
     agent: 'codex',
     mark: 'wait',
     fallback: null,
@@ -727,7 +712,7 @@ test('the merge and release scales from the wait hostd wrote: met before it, cur
 
 test('the release candidate: its runs, its R1–R5 by id from their wait or the sign-off, and the line after them', () => {
   const wait = because('R3', { sha: '3f2a9c1e7b5d' })
-  const runs = candidateOf([item('A1', 'merged', { releaseWhy: wait }), item('A2', 'merged'), item('A3', 'kept')])
+  const runs = candidateOf([item('A1', 'window', { releaseWhy: wait }), item('A2', 'window'), item('A3', 'kept')])
   expect(runs.map((i) => i.key)).toEqual(['A1'])
   expect(candidateFacts(runs).map((f) => `${f.id} ${factGlyph(f)}`)).toEqual(['R1 ✓', 'R2 ✓', 'R3 ✕', 'R4 ·', 'R5 ·'])
   expect(candidateFacts([], 'a81f3c9e').map(factGlyph).join('')).toBe('✓✓✓✓✋') // only the sign-off left
@@ -743,7 +728,7 @@ test("DD-131: the merge queue: a project's PRs by rank, then as put on; its line
     item('P3', 'pr', { rank: 2, createdAt: 1 }),
     item('P2', 'pr', { rank: 1, createdAt: 2 }),
     item('P1', 'pr', { rank: 1, createdAt: 1 }),
-    item('M1', 'merged'),
+    item('M1', 'window'),
   ]
   const q = mergeQueueOf(prs, (x) => x.createdAt)[prs[0]!.project]!
   expect(q).toEqual(['P1', 'P2', 'P3'])
@@ -877,7 +862,7 @@ test("rungsOf: a matter's steps in one order, the same for the app and the TUI",
 
 test("a direct enqueue of a key on another host's line warns which host", () => {
   const p = asProjectId('p1'),
-    lines = { a: [factoryItem(p, 'ENG-1', 'queued', 0)], b: [factoryItem(p, 'ENG-2', 'merged', 0)] }
+    lines = { a: [factoryItem(p, 'ENG-1', 'queued', 0)], b: [factoryItem(p, 'ENG-2', 'window', 0)] }
   expect(elsewhere('eng-1', 'b', lines)).toBe(t('factory.elsewhere', { key: 'ENG-1', host: 'a' }))
   expect([elsewhere('ENG-1', 'a', lines), elsewhere('ENG-2', 'a', lines)]).toEqual([null, null]) // here; off the line
 })
@@ -890,10 +875,10 @@ test('a claimed refusal names the host that holds the key', () => {
 })
 
 test("the ticket page's reviewers station: the round under way on the current one, never on a failed earlier one", () => {
-  const r2 = [...log, logRow(2, 95, 'working', 'claimed'), logRow(2, 96, 'claimed', 'reviewing')]
+  const r2 = [...log, logRow(2, 95, 'build', 'check'), logRow(2, 96, 'check', 'review')]
   const round = { round: 2, seat: 1, seats: 2 }
-  const i = pageItem({ state: 'reviewing', asking: null, run: 2, review: round, verdict: undefined })
-  const revs = railOf(card, i, r2).filter((s) => s.kind === 'reviewers' && s.run === 2)
+  const i = pageItem({ ...stand('review'), asking: null, run: 2, review: round, verdict: undefined })
+  const revs = railOf(card, i, r2).filter((s) => s.kind === 'review' && s.run === 2)
   expect(revs.map((s) => [s.mark, s.round])).toEqual([
     ['x', undefined], // round 1's, failed: keeps its own
     ['c', round],
@@ -902,7 +887,7 @@ test("the ticket page's reviewers station: the round under way on the current on
   // the broadcast ahead of its log row: the last station is the failed one, and it stays as it was
   expect(
     railOf(card, i, log)
-      .filter((s) => s.kind === 'reviewers' && s.run === 2)
+      .filter((s) => s.kind === 'review' && s.run === 2)
       .map((s) => s.round),
   ).toEqual([undefined])
 })
@@ -936,7 +921,7 @@ test("a factory card's acts (actsFor): one row a case", () => {
     now = 1_000_000,
     sid = asSessionId('c1'),
     failed = { run: 1, pass: false, criteria: [] } as never
-  const i = (state: FactoryState, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
+  const i = (state: Place, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
   const write = (changed: boolean) => ({ changed }) as never
   const rows: [string, FactoryItem, Parameters<typeof actsFor>[1], CardAct[]][] = [
     ['a proposal', i('proposed'), {}, ['go', 'kill', 'defer', 'clarify', 'research', 'class']],
@@ -949,20 +934,20 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
     ['all rows changed', i('proposed', { writes: [write(true)] }), {}, ['goAll', 'kill', 'defer', 'clarify']],
     ['queued', i('queued'), {}, ['class']],
-    ['working', i('working'), {}, ['stop', 'class']],
+    ['build', i('build'), {}, ['stop', 'class']],
     [
       'its builder asks you',
-      i('working', { asking: { to: 'human', question: 'q?', ts: 0 } }),
+      i('build', { asking: { to: 'human', question: 'q?', ts: 0 } }),
       {},
       ['answer', 'stop', 'class'],
     ],
     ['a PR to accept', i('pr', { sha: 'abc', merges: true }), {}, ['sign', 'drop', 'class']],
     ['a PR, no merge rule', i('pr', { sha: 'abc' }), {}, ['drop', 'class']],
     ['its release to sign', i('kept'), { signoff: true }, ['signoff']],
-    ['a decision to confirm', i('working'), { ruling: true }, ['confirm', 'rejectDecision', 'stop', 'class']],
+    ['a decision to confirm', i('build'), { ruling: true }, ['confirm', 'rejectDecision', 'stop', 'class']],
     [
       'a failed review',
-      i('waiting-human', {
+      i('hold', {
         why: because('reviewFailed', { ids: '' }),
         session: sid,
         verdict: failed,
@@ -973,19 +958,19 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
     [
       'done already',
-      i('waiting-human', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1'), sha: 'abc' }),
+      i('hold', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1'), sha: 'abc' }),
       {},
       ['already', 'requeue', 'drop', 'class'],
     ],
     [
       'its builder chat failed for good',
-      i('waiting-human', { why: because('chat', { status: 'error' }), session: sid, workspace: asWorkspaceId('w1') }),
+      i('hold', { why: because('chat', { status: 'error' }), session: sid, workspace: asWorkspaceId('w1') }),
       {},
       ['requeue', 'toPr', 'drop', 'class'],
     ],
     [
       'stopped, its commits and chat there',
-      i('waiting-human', {
+      i('hold', {
         why: because('stopped', {}),
         session: sid,
         sha: 'abc',
@@ -996,39 +981,28 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ],
     [
       'a document handed in, its chat gone',
-      i('waiting-human', { why: because('stopped', {}), doc: true, result: 'r', workspace: asWorkspaceId('w1') }),
+      i('hold', { why: because('stopped', {}), doc: true, result: 'r', workspace: asWorkspaceId('w1') }),
       {},
       ['reviewAgain', 'requeue', 'drop', 'class'],
     ],
     [
       'a document handed in, its workspace gone',
-      i('waiting-human', { why: because('stopped', {}), doc: true, result: 'r' }),
+      i('hold', { why: because('stopped', {}), doc: true, result: 'r' }),
       {},
       ['requeue', 'drop', 'class'],
     ],
-    ['going to PR', i('waiting-human', { busy: true }), {}, ['class']],
+    ['going to PR', i('hold', { busy: true }), {}, ['class']],
     [
       'a dispute',
-      i('waiting-human', { dispute: { criterion: 'C1', text: 't', why: 'w', evidence: '', ts: 0 } }),
+      i('hold', { dispute: { criterion: 'C1', text: 't', why: 'w', evidence: '', ts: 0 } }),
       {},
       ['keep', 'dropCriterion', 'requeue', 'class'],
     ],
-    ['a document for you', i('delivered', { acceptor: 'human' }), {}, ['accept', 'reject', 'class']],
-    ['a document for a role', i('delivered', { acceptor: 'role+report:pm', report: true }), {}, ['seen', 'class']],
-    ['held: its window open', i('merged', { heldUntil: now + 1 }), {}, ['escape']],
-    ['held: its window shut', i('merged', { heldUntil: now - 1 }), {}, []],
-    ['unsettled', i('merged', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
+    ['a document for you', i('accept', { acceptor: 'human' }), {}, ['accept', 'reject', 'class']],
+    ['a document for a role', i('accept', { acceptor: 'role+report:pm', report: true }), {}, ['seen', 'class']],
+    ['held: its window open', i('window', { heldUntil: now + 1 }), {}, ['escape']],
+    ['held: its window shut', i('window', { heldUntil: now - 1 }), {}, []],
+    ['unsettled', i('window', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
   ]
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
-})
-
-test("a newer hostd's state renders under way at build, not a crash", () => {
-  const s = 'pausing' as FactoryState, // a state this client's union lacks
-    i = item('P1', s)
-  expect(lookOf(s)).toEqual({ glyph: '◌', role: 'muted' })
-  expect(pipsOf(i).join(',')).toBe('d,c,,,,,,')
-  expect(fmtText(i).startsWith('BUILD')).toBe(true)
-  expect(standing(i, [i], {}, now).text).toBeTruthy()
-  expect(railOf(card, pageItem({ state: s, asking: null }), [logRow(1, 0, 'queued', s)]).length).toBeGreaterThan(0)
-  expect(journal([logRow(1, 0, 'queued', s)], [])).toHaveLength(1)
 })

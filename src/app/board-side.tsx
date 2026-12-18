@@ -12,7 +12,7 @@ import {
   type BoardLabel,
   type sideOf,
 } from '../client/board.ts'
-import { lookOf, memberLook } from '../client/look.ts'
+import { FACTORY_LOOK, memberLook } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { ProjectId } from '../protocol.ts'
@@ -68,7 +68,7 @@ export function boardSide(
   const label = (l: BoardLabel) =>
     row(
       { k: 'ticket', key: l.key },
-      l.state ? <span className={lookOf(l.state).role}>{lookOf(l.state).glyph}</span> : '#',
+      l.at ? <span className={FACTORY_LOOK[l.at].role}>{FACTORY_LOOK[l.at].glyph}</span> : '#',
       l.title ? `${l.key} ${l.title}` : l.key,
       l.muted ? undefined : l.unread,
       l.muted ? ' mute' : '',

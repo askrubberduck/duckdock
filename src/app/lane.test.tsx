@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { kindLine, type KindLine } from '../client/kind-line.ts'
-import { kindChats } from '../client/lane-fixture.ts'
+import { kindChats, stand } from '../client/lane-fixture.ts'
 import { roundLine } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
@@ -246,7 +246,7 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
     item: {
       ...m.v.lane!.item!,
       waits: [need],
-      state: 'delivered' as const,
+      ...stand('accept'),
       acceptor: 'human' as const,
       result: 'Cache the lookup per request.',
     },
@@ -283,7 +283,7 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
     act: (a) => (sent.push(a), Promise.resolve()),
     item: {
       ...m.v.lane!.item!,
-      state: 'waiting-human',
+      ...stand('hold'),
       why: because('reviewFailed', { ids: 'c2' }),
       waits: [{ kind: 'hold', by: 'human', id: '1', why: because('reviewFailed', { ids: 'c2' }) }],
       verdict: {
