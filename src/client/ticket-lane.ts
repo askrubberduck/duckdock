@@ -10,23 +10,24 @@ import {
   type FactoryReview,
   type FactoryVerdict,
   type Session,
+  waitOf,
 } from '../protocol.ts'
 import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
-import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
+import { type Pip, pipsOf, type Shown, shownNeed, whyLine } from './lane.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
 
-export const needText = (n: Need) =>
-  n.k === 'resolve'
-    ? n.paths
-      ? t('lane.need.paths', { paths: n.paths })
-      : n.why || t('factory.state.waiting-human')
-    : n.k === 'watch'
+export const needText = (n: Shown) =>
+  n.kind === 'hold'
+    ? n.why?.code === 'protected'
+      ? t('lane.need.paths', { paths: String(n.why.args.paths) })
+      : whyLine(n.why) || t('factory.state.waiting-human')
+    : n.kind === 'watch'
       ? n.note
-      : n.k === 'dispute'
+      : n.kind === 'dispute'
         ? t('lane.need.dispute', { id: n.criterion })
-        : t(`lane.need.${n.k}`)
+        : t(`lane.need.${n.kind}`)
 
 // The chat's item: the one it builds or reviews, else the newest run of its linked ticket.
 export function itemOf(
@@ -149,7 +150,7 @@ export interface Pin {
   pips: Pip[] | null
   criteria: { pass: number; n: number } | null
   blockers: string[]
-  need: Need | null
+  need: Shown | null
 }
 function pinOf(
   key: string,
@@ -164,9 +165,9 @@ function pinOf(
     title,
     pips: i ? pipsOf(i) : null,
     criteria: v ? { pass: v.criteria.filter((c) => c.pass).length, n: v.criteria.length } : null,
-    // open blockers only: blocked says the item still waits; without it none is open
-    blockers: i?.blocked ? i.blockedBy.filter(live) : [],
-    need: i ? needOf(i) : null,
+    // open blockers only: the wait says the item still waits; without it none is open
+    blockers: (i && waitOf(i, 'blockers')?.keys.filter(live)) ?? [],
+    need: (i && shownNeed(i)) ?? null,
   }
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { decision, factoryItem, lineProject, unsureClass } from '../../client/lane-fixture.ts'
+import { decision, factoryItem, type LineItem, lineProject, unsureClass } from '../../client/lane-fixture.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
@@ -48,8 +48,8 @@ const screen = (fac: Record<string, Result<'factory.list'>>, cols = 160, fv?: 'f
   const l = factoryLayout({ fac, cols, lines: 48, now: 0, fv, sel }, acts([], []))
   return { ...l, text: l.rows.map((r) => txt(paint(r, sel))) }
 }
-const asking = (q: string): Partial<FactoryItem> => ({
-  asking: { to: 'human', question: q, ts: 0 } as FactoryItem['asking'],
+const asking = (q: string): Partial<LineItem> => ({
+  asking: { to: 'human', question: q, ts: 0 },
 })
 
 const line = () =>
@@ -187,11 +187,14 @@ test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async (
   })
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.accept', { project: p1, key: 'DD-1', verdict: 'accept' }])
-  const r = card(factoryItem(p1, 'DD-1', 'merged', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
-    projects: {
-      [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
+  const r = card(
+    factoryItem(p1, 'DD-1', 'merged', 0, { releaseWhy: because('R5', { sha: 'def5678' }), signoff: 'def5678' }),
+    {
+      projects: {
+        [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
+      },
     },
-  })
+  )
   expect(txt(r.c.fmt!)).toBe('RELEASE  YOU  sign off v1.3.0')
   await pick(r.c, 'l')
   expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
@@ -211,7 +214,7 @@ test("the card's refine: a ticket held for its text gets a chat that fixes it, i
 test("the card's dispute: keep or drop the criterion", async () => {
   const { c, calls } = card(
     factoryItem(p1, 'DD-1', 'working', 0, {
-      dispute: { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '' } as FactoryItem['dispute'],
+      dispute: { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '', ts: 0 },
     }),
   )
   expect(c.dispute?.criterion).toBe('c2')
@@ -242,7 +245,9 @@ test("the card: a product's decision pending the human's confirm offers y/n off 
     matter: 'requeue',
     reason: 'r',
   }
-  const { c, calls } = card(factoryItem(p1, 'DD-1', 'queued', 0), { decisions: [d as FactoryDecision] })
+  const { c, calls } = card(factoryItem(p1, 'DD-1', 'queued', 0, { decision: d as FactoryDecision }), {
+    decisions: [d as FactoryDecision],
+  })
   expect(txt(c.fmt!)).toContain('YOU  confirm')
   await pick(c, 'n')
   expect(calls[0]).toEqual(['box', 'factory.confirm', { project: p1, decision: 8, ok: false }])
@@ -259,13 +264,13 @@ test('the card: seen and settle on keys of their own', async () => {
 test('the card: a waiting one going to PR offers no requeue, PR or drop', () => {
   const { c } = card(
     factoryItem(p1, 'DD-1', 'waiting-human', 0, {
-      reason: 'no commits',
-      busy: 'pr',
-      workspace: 'w',
-    } as Partial<FactoryItem>),
+      why: because('defect', { text: 'no commits' }),
+      busy: true,
+      workspace: asWorkspaceId('w'),
+    }),
   )
   for (const k of ['q', 'p', 'd']) expect(Object.keys(c.opts)).not.toContain(k)
-  const w = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { reason: 'no commits' }))
+  const w = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { why: because('defect', { text: 'no commits' }) }))
   expect(Object.keys(w.c.opts)).toEqual(expect.arrayContaining(['q', 'd']))
 })
 test('the card: r reworks a parked item with its builder chat, the note to factory.resolve', async () => {
@@ -310,13 +315,10 @@ test('the card: h halts its project, or resumes it', async () => {
 })
 
 test("DD-165: a proposal decide was unsure of is the human's go, a YOU; one the product decides waits on it", () => {
+  const asked = decision({ id: 3, key: 'DD-2', outcome: 'asked' })
   const s = screen({
-    box: list([factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0)], {
-      decisions: [
-        unsureClass(),
-        unsureClass({ id: 2, key: 'DD-2' }),
-        decision({ id: 3, key: 'DD-2', outcome: 'asked' }),
-      ],
+    box: list([factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0, { decision: asked })], {
+      decisions: [unsureClass(), unsureClass({ id: 2, key: 'DD-2' }), asked],
     }),
   })
   expect(s.text[0]).toBe('LINE RUN · WORK 0/3 · YOU 1 · WAIT 1 · FAIL 0')

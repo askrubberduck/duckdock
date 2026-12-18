@@ -9,7 +9,7 @@ import { readFactory } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   classTip,
-  type Need,
+  type Shown,
   type Pip,
   PIP_ROLE,
   reviewLine,
@@ -19,6 +19,7 @@ import {
   resolveLabel,
   reworkOk,
   roundLine,
+  whyLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -28,7 +29,7 @@ import { t } from '../i18n/index.ts'
 import {
   type FactoryItem,
   type FactoryReview,
-  needsHuman,
+  needOf,
   type Params,
   type Session,
   type SessionEvent,
@@ -207,10 +208,10 @@ export function LanePin({ pin, open, mine, heading }: { heading?: string; pin: P
   )
 }
 // The pin's needs-you and its Answer: in this chat's feed (mine), else on the Ticket tab (open).
-const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => void }) => (
+const PinNeed = ({ need, mine, open }: { need: Shown; mine: boolean; open: () => void }) => (
   <>
     <span className="need trunc">{t('lane.needs', { what: needText(need) })}</span>
-    {need.k !== 'watch' && need.k !== 'busy' && (
+    {need.kind !== 'watch' && need.kind !== 'push' && (
       <button
         className="btn sm solid"
         onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
@@ -440,7 +441,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${lane.item.state}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
-  if (!i || !n || n.k === 'ask' || n.k === 'watch') return null // ask: the chat's own question card answers it
+  if (!i || !n || n.kind === 'approval' || n.kind === 'watch') return null // approval: the chat's own question card answers it
   const note: { note?: string } = text.trim() ? { note: text } : {},
     acts = resolveActs(i),
     asking = asks.live()
@@ -463,7 +464,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   )
   const foot = (
     <>
-      {n.k === 'resolve'
+      {n.kind === 'hold'
         && acts.map((x) => {
           const primary =
             x === 'already'
@@ -487,7 +488,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
             </Fragment>
           )
         })}
-      {asking && n.k === 'resolve' && (
+      {asking && n.kind === 'hold' && (
         <ConfirmDialog
           text={asking.text}
           label={asking.label}
@@ -495,7 +496,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           close={asks.close}
         />
       )}
-      {n.k === 'answer' && compact && (
+      {n.kind === 'question' && compact && (
         <>
           {field(t('factory.answerField'))}
           <button
@@ -507,7 +508,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           </button>
         </>
       )}
-      {n.k === 'dispute' && (
+      {n.kind === 'dispute' && (
         <>
           {field(t('factory.disputeNote'))}
           <button
@@ -526,7 +527,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           </button>
         </>
       )}
-      {n.k === 'accept' && (
+      {n.kind === 'step' && (
         <>
           {field(t('factory.rejectNote'))}
           <button
@@ -545,7 +546,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           </button>
         </>
       )}
-      {n.k === 'seen' && (
+      {n.kind === 'report' && (
         <button
           disabled={busy}
           className="btn sm solid"
@@ -559,27 +560,27 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   return (
     <div
       className={`lane-need${compact ? ' compact' : ''}`}
-      data-need={n.k}
+      data-need={n.kind}
     >
-      {!compact && n.k === 'answer' ? (
+      {!compact && n.kind === 'question' ? (
         <LineQuestion
           to="human"
-          question={n.question}
+          question={n.text}
           options={n.options}
           unanswered={n.unanswered}
           live
           answer={(x) => lane.act('factory.answer', { text: x })}
         />
-      ) : !compact && n.k === 'dispute' ? (
+      ) : !compact && n.kind === 'dispute' ? (
         <Dispute
           criterion={n.criterion}
           text={n.text}
           why={n.why}
-          evidence={i.dispute?.evidence}
+          evidence={n.evidence}
           live
           foot={foot}
         />
-      ) : n.k === 'accept' || n.k === 'seen' ? (
+      ) : n.kind === 'step' || n.kind === 'report' ? (
         <DocCard
           head={needText(n)}
           doc={compact ? undefined : i.result}
@@ -590,17 +591,17 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           head={needText(n)}
           foot={foot}
         >
-          {!compact && n.k === 'resolve' && n.paths && <div>{n.why}</div>}
-          {!compact && n.k === 'resolve' && i.verdict && !i.verdict.pass && (
+          {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
+          {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && (
             <ItemVerdict
               v={i.verdict}
               open
             />
           )}
-          {compact && n.k === 'answer' && (
+          {compact && n.kind === 'question' && (
             <div>
               <span className="fac-untrusted">{t('factory.question')}</span>
-              <div className="q-text">{n.question}</div>
+              <div className="q-text">{n.text}</div>
               {n.options?.map((o, k) => (
                 <button
                   key={k}
@@ -673,7 +674,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
             const li = (
               <li
                 key={r}
-                className={cur ? (needsHuman(i!) ? 'w' : 'c') : 'd'}
+                className={cur ? (needOf(i!) ? 'w' : 'c') : 'd'}
                 data-run={r}
               >
                 <b>{t('lane.run', { n: r })}</b>{' '}
@@ -769,7 +770,7 @@ export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
     ) : undefined,
     cards: [
       ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one
-      ...(!lane.mine || lane.pin.need?.k === 'answer'
+      ...(!lane.mine || lane.pin.need?.kind === 'question'
         ? []
         : [
             {
@@ -777,7 +778,7 @@ export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
               key: 'lane-need',
               node: (
                 <NeedCard
-                  key={lane.pin.need?.k}
+                  key={lane.pin.need?.kind}
                   lane={lane}
                 />
               ),

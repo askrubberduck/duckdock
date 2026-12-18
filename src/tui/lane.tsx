@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
-import { type Need, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
+import { type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
@@ -17,8 +17,8 @@ import { TicketText } from './transcript-text.tsx'
 import { C, Click } from './views.tsx'
 
 // The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.
-const needLine = (n: Need | null | undefined) =>
-  n && `${t('lane.needs', { what: needText(n) })}${n.k === 'watch' || n.k === 'busy' ? '' : '  ^a'} `
+const needLine = (n: Shown | null | undefined) =>
+  n && `${t('lane.needs', { what: needText(n) })}${n.kind === 'watch' || n.kind === 'push' ? '' : '  ^a'} `
 
 // A line chat's kind line (client/kind-line.ts) in its pin's place, a human chat's checkers above its pin: each chat
 // named a click that opens it (a gone one plain). Narrow, its left part and the chat it names are cut: the state, the

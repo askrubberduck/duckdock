@@ -10,6 +10,8 @@ import {
   GATE_VERDICTS,
   type Method,
   type Params,
+  waitOf,
+  whyText,
 } from '../protocol.ts'
 import { decisionLine } from './decisions.ts'
 
@@ -92,8 +94,10 @@ export async function main(argv: string[]) {
     !name
       ? fail()
       : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id
-  const row = (i: FactoryItem) =>
-    [
+  const row = (i: FactoryItem) => {
+    const dispute = waitOf(i, 'dispute'),
+      q = waitOf(i, 'question')
+    return [
       i.run > 1 ? `${i.key}#${i.run}` : i.key,
       i.state,
       i.kind,
@@ -101,14 +105,15 @@ export async function main(argv: string[]) {
       `$${i.costUsd.toFixed(2)}`,
       ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []),
       [
-        i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? ' (with the product)' : ''}`,
-        i.asking && `asks ${i.asking.to}${i.asking.product ? ' (with the product)' : ''}`,
-        i.report && `seen? ${i.acceptedBy}`,
-        i.reason,
+        dispute && `disputes ${dispute.criterion}${dispute.by === 'product' ? ' (with the product)' : ''}`,
+        q && `asks ${q.who ?? 'human'}${q.product ? ' (with the product)' : ''}`,
+        waitOf(i, 'report') && `seen? ${i.acceptedBy}`,
+        i.why && whyText(i.why),
       ]
         .filter(Boolean)
         .join(' · '),
     ].join('\t')
+  }
 
   if (cmd === 'list') {
     const r = await call('factory.list', project ? { project: pid(project) } : {})

@@ -1,16 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import {
-  because,
-  FACTORY_WHY,
-  type FactoryItem,
-  type FactoryState,
-  type FactoryWhy,
-  type FactoryWhyCode,
-} from '../protocol.ts'
+import { because, FACTORY_WHY, type FactoryState, type FactoryWhy, type FactoryWhyCode } from '../protocol.ts'
 import { board, CONDS, fmt, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
-import { factoryItem, fmtText } from './lane-fixture.ts'
+import { factoryItem, fmtText, type LineItem } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
 const P = asProjectId('p1'),
@@ -44,7 +37,7 @@ const sample = (code: FactoryWhyCode): FactoryWhy => ({
   ),
 })
 const NOT_READY = because('notReady', { fact: 'criteria', text: 'add them' })
-const at = (state: FactoryState, o: Partial<FactoryItem> = {}) => factoryItem(P, 'DD-1', state, NOW - 180_000, o)
+const at = (state: FactoryState, o: Partial<LineItem> = {}) => factoryItem(P, 'DD-1', state, NOW - 180_000, o)
 const ctx: FmtCtx = {
   now: NOW,
   config: { merge: { signoff: 'protected' } } as never,
@@ -70,7 +63,8 @@ test('every state, every code as its why, merge wait or release wait: a phase of
     const f = fmt(at('pr', { mergeWhy: w, sha: 'abc', why: PR }), ctx)
     valid(f)
     expect(f.phase).toBe('MERGE')
-    for (const s of ['merged', 'kept', 'escaped'] as const) valid(fmt(at(s, { releaseWhy: w }), ctx))
+    for (const s of ['merged', 'kept', 'escaped'] as const)
+      valid(fmt(at(s, { releaseWhy: w, signoff: 'abc1234' }), ctx))
   }
 })
 
@@ -106,7 +100,7 @@ test('a merge wait by its fact, a release wait by its code', () => {
   expect(m(because('ghWait', { text: 'gh: rate limited' }))).toBe('MERGE WAIT PR gh error')
   expect(m(because('ghFailed', { text: 'gh: refused' }))).toBe('MERGE WAIT PR gh error')
   expect(m(because('mergeQueue', { key: 'DD-0' }))).toBe('MERGE WAIT merge queue #2 in queue')
-  const r = (w: FactoryWhy) => fmtText(at('merged', { releaseWhy: w }), ctx).replace(/ +/g, ' ')
+  const r = (w: FactoryWhy) => fmtText(at('merged', { releaseWhy: w, signoff: 'abc1234' }), ctx).replace(/ +/g, ' ')
   expect(r(because('R2', { list: 'DD-3 escaped', key: 'DD-3' }))).toBe('RELEASE WAIT DD-3 R2 settle')
   expect(r(because('R3', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
   expect(r(because('R3dirty', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
@@ -120,11 +114,11 @@ test('a merge wait by its fact, a release wait by its code', () => {
 })
 
 test("review fixes: a not-ready proposal is its author's, a To PR under way the PR's, an unreadable ticket the tracker's", () => {
-  const f = (s: FactoryState, o: Partial<FactoryItem> = {}) => fmtText(at(s, o), ctx).replace(/ +/g, ' ')
+  const f = (s: FactoryState, o: Partial<LineItem> = {}) => fmtText(at(s, o), ctx).replace(/ +/g, ' ')
   // the human's go given, the ticket not ready: no go offered again, its author's fact
-  expect(f('proposed', { notReady: true, why: NOT_READY })).toBe('GATE WAIT author criteria not ready')
+  expect(f('proposed', { why: NOT_READY })).toBe('GATE WAIT author criteria not ready')
   // its To PR under way: not the human's, the PR's
-  const busy = fmt(at('waiting-human', { busy: 'pr', why: because('defect', { text: 'no commits' }) }), ctx)
+  const busy = fmt(at('waiting-human', { busy: true, why: because('defect', { text: 'no commits' }) }), ctx)
   expect([busy.cond, busy.obj, busy.detail]).toEqual(['WAIT', 'PR', 'to PR'])
   expect(board([busy], { work: 0, wip: null, stopped: false })[2]!.text).toBe('YOU 0')
   // an unreadable ticket read again at its retry: the tracker's, not its agent's

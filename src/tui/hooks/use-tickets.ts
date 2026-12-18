@@ -9,7 +9,7 @@ import { type ChatPlace, state, wsLabel } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { sameTicket } from '../../protocol.ts'
+import { sameTicket, waitOf } from '../../protocol.ts'
 import { type Project } from '../../protocol.ts'
 import { type Tickets, type TicketView, type Ticket } from '../../tickets.ts'
 import { cardOf, type Lists, type Line, lanePop } from '../items/lane-pop.ts'
@@ -92,7 +92,7 @@ export function useTickets(m: TicketsModel) {
             await call(line.host, 'factory.enqueue', { project: line.project, key: x.key }).catch((e: unknown) =>
               Promise.reject(new Error(`${x.key}: ${refusalText(x.key, e)}`)),
             )
-          ).items.forEach((i) => i.notReady && unready.push(`${i.key}: ${whyLine(i.why)}`))
+          ).items.forEach((i) => waitOf(i, 'go')?.by === 'ticket' && unready.push(`${i.key}: ${whyLine(i.why)}`))
         notify(
           unready.length
             ? unready.join('; ')

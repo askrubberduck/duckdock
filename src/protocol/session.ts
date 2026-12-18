@@ -4,7 +4,8 @@ import type { DockSettings, GateConfig, HostSettings } from '../settings-schema.
 import type { ChannelPick, McpTrouble, NativeAt } from './adapter.ts'
 import type { AgentKind } from './base.ts'
 import type { Child, FactoryNote, PostAuthor, PostId } from './board.ts'
-import type { FactoryCriterion, FactoryItem } from './factory-item.ts'
+import type { FactoryCriterion } from './factory-item.ts'
+import type { WaitOf } from './factory-waits.ts'
 import type { Disputed, TicketBefore } from './tracker.ts'
 import { type SessionStatus, shelved } from './turn.ts'
 import type { ContextUsage, TurnUsage } from './usage.ts'
@@ -788,10 +789,10 @@ export interface Session {
   queuePaused?: true
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
-  // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
+  // A factory builder chat's open factory_ask (its item's question, FactoryItem.waits, while the item works), held in hostd's
   // factory: project and key answer it (factory.answer).
-  asking?: NonNullable<FactoryItem['asking']> & { project: ProjectId; key: string }
-  // A factory builder chat whose item waits for the human (needsHuman): its chat and workspace ask as an approval does.
+  asking?: WaitOf<'question'> & { project: ProjectId; key: string }
+  // A factory builder chat whose item waits for the human (needOf): its chat and workspace ask as an approval does.
   owes?: true
 }
 

@@ -951,7 +951,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   const r = await mock.call('local', 'factory.list', {})
-  const was = { ...r, items: r.items.map((i) => (i.key === 'ENG-166' ? { ...i, asking: null } : i)) }
+  const was = { ...r, items: r.items.map((i) => (i.key === 'ENG-166' ? { ...i, waits: [] } : i)) }
   let m = await mount(client)
   try {
     expect(m.card('ENG-166')!.props.className).not.toContain('lift')
@@ -1111,10 +1111,16 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
         ...r,
         items: r.items.map((i: any) =>
           i.key === 'FP-1'
-            ? { ...i, notReady: true, why: because('notReady', { fact: 'criteria', text: 'add them' }) }
+            ? {
+                ...i,
+                waits: [{ kind: 'go', by: 'ticket', id: '1' }],
+                why: because('notReady', { fact: 'criteria', text: 'add them' }),
+              }
             : i.key === 'ENG-161'
-              ? { ...i, busy: 'pr' }
-              : i,
+              ? { ...i, waits: [{ kind: 'push', by: 'line', id: '1' }] }
+              : i.key === 'ENG-169'
+                ? { ...i, waits: [{ kind: 'ruling', by: 'human', id: '1', since: 0, decision: 99 }, ...i.waits] }
+                : i,
         ),
         decisions: [...r.decisions, { ...fp2, id: 99, key: 'ENG-169', run, subject: 'pass' }],
       }
@@ -1132,7 +1138,7 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
     .map((e) => [e.props.children].flat().join(''))
   expect(labels).not.toEqual(expect.arrayContaining(['Queue again']))
   expect(labels.some((l) => l === 'To PR' || l === 'Drop')).toBe(false)
-  expect(html(m.drawer())).toContain(t('page.need.busy'))
+  expect(html(m.drawer())).toContain(t('page.need.push'))
   // ENG-169 is reviewing: its decision's Confirm on its card
   expect(yous).toContain('ENG-169')
   await m.open('ENG-169')
@@ -1145,21 +1151,18 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
 test("DD-165: a proposal decide was unsure of is the human's go, counted for the sidebar; one the product decides is not", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const p1 = asProjectId('p1')
+  const p1 = asProjectId('p1'),
+    asked = decision({ id: 3, key: 'DD-2', outcome: 'asked' })
   const call = (async (h: string, m: string, a: unknown) => {
     const r = await mock.call(h as never, m as never, a as never)
     if (m !== 'factory.list' || h !== 'local') return r
     const l = r as Result<'factory.list'>
     return {
       ...l,
-      items: [factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0)],
+      items: [factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0, { decision: asked })],
       projects: { [p1]: lineProject() },
       lessons: [],
-      decisions: [
-        unsureClass(),
-        unsureClass({ id: 2, key: 'DD-2' }),
-        decision({ id: 3, key: 'DD-2', outcome: 'asked' }),
-      ],
+      decisions: [unsureClass(), unsureClass({ id: 2, key: 'DD-2' }), asked],
     }
   }) as never
   const counts: FactoryCounts[] = []

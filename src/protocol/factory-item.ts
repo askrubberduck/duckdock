@@ -1,5 +1,5 @@
 // A factory item as hostd puts it on the wire, its counts, metrics, reviews and logs. Free of zod and node imports: the app bundles it.
-import type { AskOption, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
+import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
@@ -8,8 +8,8 @@ import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factor
 import type { FactoryKind, FactoryWrite, LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import type { FactoryState } from './factory-stages.ts'
+import type { Wait } from './factory-waits.ts'
 import type { FactoryWhy } from './factory-why.ts'
-import type { Question, UsageLimit } from './session.ts'
 
 export interface FactoryItem {
   project: ProjectId
@@ -38,50 +38,20 @@ export interface FactoryItem {
   // The round under way, while reviewing: its number, the seats passed (one reviewer at a time, the next once one
   // passes) and how many it has. Absent: not reviewing.
   review?: { round: number; seat: number; seats: number }
-  reason: string | null // why it is where it is, as hostd's text (whyText of why): a limit, a defect, the PR's URL, the landed SHA
-  why: FactoryWhy | null // the same as its code: what the clients read
-  notReady?: true // a fact of its ticket failed, in any state: why's code notReady
-  busy?: 'pr' // the user's To PR under way (push, gh pr create): its buttons are off till it lands or fails
+  why: FactoryWhy | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  waits: Wait[] // what it waits for and who holds it, the first the most important; none: it moves by itself
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
-  // one the human accepted (factory.accept on a pr item, a resolve to pr); mergeWhy (a pr item's), releaseWhy (a landed
-  // one's, till released): what its merge, its release waits for, as a code (FACTORY_WHY; whyText its ticket's status);
+  // one the human accepted (factory.accept on a pr item, a resolve to pr);
   // unsettled: its key's newest escaped run blocks a release (R2) till settled (factory.settle).
   sha?: string | null
   signed?: string | null
-  mergeWhy?: FactoryWhy | null
-  releaseWhy?: FactoryWhy | null
   release?: string | null // the version tag its landed commit first shipped in
   unsettled?: boolean
-  // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
-  // pending question (answered by session.answer; it does not park the item). waitUntil: a turn failed at the
-  // provider (rate limit, overload): nothing is judged before it, then the chat is told to carry on.
-  watch: string | null
-  ask: { id: string; questions: Question[]; ts: number } | null
-  waitUntil: number | null
-  usageLimit?: UsageLimit & { session: SessionId; agent: AgentKind }
-  // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
-  // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
-  // question, options (its choices; the answer stays text, a pick its label): the builder's, untrusted.
-  // product: with the product first (factory.decide), not yet the human's. answered: its answer is in, on its way to
-  // the builder (sent once its turn is over).
-  asking: {
-    to: string
-    question: string
-    options?: AskOption[]
-    ts: number
-    unanswered?: string
-    product?: boolean
-    answered?: boolean
-  } | null
-  // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
-  // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
-  dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null
   heldUntil: number | null // merged: its window's end
   run: number // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
-  // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>"). report: accepted by a
-  // role+report acceptor, not yet seen by the human.
+  // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>").
   // maxUsd, maxTurns: its own limits under its class's (an auto rule's), null: its class's.
   // class: its class (FACTORY_CLASSES), set once: by decide at the gate, else the default (kind: a kind's, before 0.11.0),
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (go, factory.class)
@@ -93,13 +63,11 @@ export interface FactoryItem {
   // blockedBy: keys it waits for, its ticket's blocked-by links as last read (each check reads them again; an FP-<n>'s,
   // the gate's), each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
   // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
-  // one never clears (the item goes to waiting-human). blocked: queued and not all cleared yet: it neither starts nor
-  // holds a wip place (reason: what it waits for, checked with the PR poll).
+  // one never clears (the item goes to waiting-human). Queued and not all cleared yet, it waits (blockers): it neither
+  // starts nor holds a wip place (checked with the PR poll).
   blockedBy: string[]
-  blocked: boolean
   acceptor: FactoryAcceptor
   acceptedBy: string | null
-  report: boolean
   maxUsd: number | null
   maxTurns: number | null
   class: string | null
@@ -115,26 +83,7 @@ export interface FactoryItem {
 // is one too.
 export type CountedItem = Pick<
   FactoryItem,
-  | 'project'
-  | 'key'
-  | 'run'
-  | 'state'
-  | 'notReady'
-  | 'asking'
-  | 'dispute'
-  | 'ask'
-  | 'acceptor'
-  | 'report'
-  | 'watch'
-  | 'session'
-  | 'reviewer'
-  | 'workspace'
-  | 'views'
-  | 'busy'
-  | 'sha'
-  | 'signed'
-  | 'mergeWhy'
-  | 'releaseWhy'
+  'project' | 'key' | 'run' | 'state' | 'waits' | 'session' | 'reviewer' | 'workspace' | 'views'
 >
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'> & {
   admission?: Pick<FactoryAdmission, 'lost'>
@@ -157,22 +106,11 @@ export const counted = (r: {
     key: i.key,
     run: i.run,
     state: i.state,
-    ...(i.notReady && { notReady: i.notReady }),
-    asking: i.asking,
-    dispute: i.dispute,
-    ask: i.ask,
-    acceptor: i.acceptor,
-    report: i.report,
-    watch: i.watch,
+    waits: i.waits,
     session: i.session,
     reviewer: i.reviewer,
     workspace: i.workspace,
     ...(i.views && { views: i.views }),
-    ...(i.busy && { busy: i.busy }),
-    ...(i.sha && { sha: i.sha }),
-    ...(i.signed && { signed: i.signed }),
-    ...(i.mergeWhy && { mergeWhy: i.mergeWhy }),
-    ...(i.releaseWhy && { releaseWhy: i.releaseWhy }),
   })),
   decisions: r.decisions,
   lessons: r.lessons.map((l) => ({ id: l.id })),
@@ -187,20 +125,6 @@ export const counted = (r: {
     ]),
   ),
 })
-// Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
-// accept, a report, a park, a watch; never while busy (its To PR under way: nothing to answer till it lands or fails;
-// the human's, 2026-11-23). hostd puts it on the builder chat (Session.owes); lane.ts needsYou counts it.
-export const needsHuman = (
-  i: Pick<FactoryItem, 'state' | 'asking' | 'dispute' | 'ask' | 'acceptor' | 'report' | 'watch' | 'busy'>,
-) =>
-  !i.busy
-  && ((i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
-    || (!!i.dispute && !i.dispute.product)
-    || !!i.ask
-    || (i.state === 'delivered' && i.acceptor === 'human')
-    || !!i.report
-    || i.state === 'waiting-human'
-    || !!i.watch)
 // A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
 // merged then, those kept with no defect sent back, no wait for the human and one review round; limited: of

@@ -36,7 +36,7 @@ import type {
   TrackerArgs,
   Workspace,
 } from '../protocol.ts'
-import { FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError } from '../protocol.ts'
+import { FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError, whyText } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -788,6 +788,9 @@ export async function tracker(c: Client) {
   return tk
 }
 
+// An item with its why as hostd's English text (reason), which the journal has too.
+export const worded = (i: FactoryItem) => ({ ...i, reason: i.why && whyText(i.why) })
+
 // wrap: the test's hand on the agent (a slow stop, a failing start); usage: as start's. tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its
 // first paragraph "KEY: title", the rest its description.
@@ -819,15 +822,17 @@ export async function line(
     project: p.id,
     patch: { factory: { ...own, ...(model !== undefined && { watch: { model } }) } },
   })
-  const list = () => c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+  const list = async () => {
+    const r = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+    return { ...r, items: r.items.map(worded) }
+  }
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
   const reach = (key: string, state: string) =>
     until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`)
   const tk = await tracker(c)
   const enqueue = async (key: string, body?: string, o?: TicketOpts, extra: object = {}) => (
     tk.put(key, body, o),
-    (await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key, ...extra }))
-      .items[0] as FactoryItem
+    worded((await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key, ...extra })).items[0]!)
   )
   const enqueueText = (key: string, text: string, o: TicketOpts = {}, extra?: object) => {
     const [head = '', ...rest] = text.split('\n\n')

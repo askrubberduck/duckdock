@@ -9,16 +9,17 @@ export function factoryTables(raw: Database) {
   // claimed → reviewing), dirty and base at its start, the criteria. Its chats (builder, reviewers, planner, roles):
   // factory_chats.
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
-  // FactoryItem's; waits: a queued one's unreadable ticket reads in a row (fresh's wait). held_until: heldUntil. spent: the run's
-  // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
+  // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
+  // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
   // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
   // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
-  // a JSON list; blocked: blocked. asking: FactoryItem's, JSON; answer: its answer in, not yet sent to the builder
+  // a JSON list; blocked: blocked. asking: Asking, JSON; answer: its answer in, not yet sent to the builder
   // (redacted); asks: questions asked in the attempt asks_attempt (attempts then).
-  // dispute: FactoryItem's, JSON, and the human's verdict on it (verdict, note) till the builder is told; disputes: the
+  // dispute: Dispute, JSON, with the human's verdict on it (verdict, note) till the builder is told; disputes: the
   // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
-  // acceptor: the delivered document's (acceptorOf then); accepted_by, report: FactoryItem's acceptedBy, report.
+  // acceptor: the delivered document's (acceptorOf then); accepted_by: FactoryItem's acceptedBy; report: the human
+  // has yet to see it.
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
   // url, acceptance: its ticket's link and criteria (the description's, JSON; none: an FP-<n>'s, read from its prompt),

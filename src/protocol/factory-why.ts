@@ -1,9 +1,8 @@
 // Why a factory item is where it is: the codes, their args and hostd's English for them. Free of zod and node imports: the app bundles it.
 import { agentOffText } from './host.ts'
 
-// Why an item is where it is (FactoryItem.why), what its merge (mergeWhy) or its release (releaseWhy) waits for: hostd's
-// code and its args, each code's arg names here. whyText says it in hostd's English (the item's reason, the log, its
-// ticket's status); the clients say t(`factory.why.<code>`, args) and read the code, never the text. other: words that
+// Why an item is where it is (FactoryItem.why), what its merge or its release waits for (WaitData): hostd's code and its
+// args, each code's arg names here. whyText says it in hostd's English (the log, its ticket's status); the clients say t(`factory.why.<code>`, args) and read the code, never the text. other: words that
 // are no code's (the human's, an agent's, an error's), shown as they are. M1–M9, R2–R5: the [factory.merge],
 // [factory.release] fact the item waits for (factOf).
 export const FACTORY_WHY = {

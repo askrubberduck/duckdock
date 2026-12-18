@@ -42,7 +42,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'admission' | 'signoff'> => {
     const settingsError = settingsErrorOf(id),
       admission = mods().admissionOf(id),
-      signoff = config(id)?.release?.signoff && switches(id).awaiting
+      signoff = mods().signoffOf(id)
     return {
       ...(settingsError !== undefined && { settingsError }),
       ...(admission && { admission }),
@@ -125,8 +125,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         }
       },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
+        const decisions = decisionsOf(p.project)
         const items = mods().listView(
           store.listItems(p.project).filter((r) => !r.race), // a race's twin is no work of the human's: its item's log tells the race
+          decisions,
           p.project,
         )
         const log = store.listLog(p.project).map((r) => ({
@@ -146,23 +148,26 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           host: { wip: db.settings('host').factory?.wip ?? null, next: mods().next() },
           log,
           events: store.listEvents(p.project).map((e) => ({ ...e, text: e.text && settings.redactStored(e.text) })),
-          decisions: decisionsOf(p.project),
+          decisions,
           lessons: store.listLessons(p.project).map(mods().lessonOf),
           providers: store.providersOut().map(({ project: _, ...x }) => x),
         }
       },
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
-      counts: (): FactoryCounted =>
-        counted({
+      counts: (): FactoryCounted => {
+        const decisions = decisionsOf()
+        return counted({
           items: mods().listView(
             store.listItems(undefined).filter((r) => !r.race),
+            decisions,
             undefined,
             true,
           ),
-          decisions: decisionsOf(),
+          decisions,
           lessons: store.listLessons(undefined),
           projects: byProject(owedIn),
-        }),
+        })
+      },
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
         const days = p.days ?? 7

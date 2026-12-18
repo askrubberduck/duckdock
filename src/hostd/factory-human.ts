@@ -67,7 +67,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
-      // The items going to PR now (FactoryItem.busy 'pr'), held in memory: server.ts factorySeen's gate.
+      // The items going to PR now (the push wait), held in memory: server.ts factorySeen's gate.
       goingToPr: () => [...toPr.keys()].join(' '),
       // The human's order of a queued item in its project's queue (protocol.ts rerank).
       rank(p: Params<'factory.rank'>): FactoryItem {

@@ -22,7 +22,7 @@ import { KEY } from '../params-schema.ts'
 import {
   because,
   type Disputed,
-  needsHuman,
+  needOf,
   TREE_HELD,
   factoryOf,
   lineConfig,
@@ -55,6 +55,7 @@ import {
   type SessionId,
   type WorkspaceId,
   type ProjectId,
+  waitOf,
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
@@ -69,7 +70,7 @@ import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
-import { askShown, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
@@ -79,7 +80,6 @@ import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
 import { createReview } from './factory-stage-review.ts'
 import {
-  askingOf,
   askOf,
   createFactoryStore,
   viewStates,
@@ -194,8 +194,8 @@ export type Ctx = Deps & {
   byReviewer(id: SessionId): ItemRow | null
   // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.
   view(r: ItemRow): FactoryItem
-  lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
-  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
+  lightView(r: ItemRow): FactoryItem // view for needOf: no verdict, no document's result, no product decision (a ruling is none of its)
+  listView(rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read; ds: the list's decisions
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
@@ -310,6 +310,7 @@ export type Ctx = Deps & {
   advise(r: ItemRow): void
   productTick(): void
   // factory-release.ts: the PR, its ticket's status, held windows, escape, release and cut.
+  signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
@@ -638,23 +639,15 @@ export function createFactory({
   life.after(0, tick)
 
   // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
-  // dispute, an accept… in any state: needsHuman over its view, busy too; an answered question no more).
+  // dispute, an accept… in any state: needOf over its view; an answered question no more).
   sessions.onLimit(chats.limitCanResume)
   sessions.onItem((id) => {
-    const r = cx.bySession(id),
-      q = askingOf(r?.asking),
-      at = bindings.bindingOf(id),
-      owes = at?.b.role === 'builder' && !!at.r && needsHuman(cx.lightView(at.r))
+    const at = bindings.bindingOf(id),
+      i = at?.b.role === 'builder' && at.r ? cx.lightView(at.r) : null,
+      asking = i && waitOf(i, 'question')
     return {
-      ...(q && {
-        asking: {
-          ...askShown(q, settings.redactStored),
-          project: r!.project,
-          key: r!.key,
-          ...(r!.answer != null && { answered: true }),
-        },
-      }),
-      ...(owes && { owes: true as const }),
+      ...(asking && { asking: { ...asking, project: i.project, key: i.key } }),
+      ...(i && needOf(i) && { owes: true as const }),
     }
   })
   return {

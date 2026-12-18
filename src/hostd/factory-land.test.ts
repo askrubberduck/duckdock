@@ -4,11 +4,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Result, type Session } from '../protocol.ts'
+import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Result, type Session, waitOf } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until } from './hostd-harness.ts'
+import { aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until, worded } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
@@ -97,7 +97,7 @@ describe('the merge facts', () => {
           ? `M6 (the human's accept on ${at})`
           : `M5 (protected paths changed: f1.txt: the human's accept on ${at})`,
       )
-      expect(await item('ENG-1')).toMatchObject({ sha, signed: null, mergeWhy: { code: fact } }) // the clients' Accept
+      expect(await item('ENG-1')).toMatchObject({ sha, signed: null, waits: [{ kind: 'merge', why: { code: fact } }] }) // the clients' Accept
       expect(merges()).toEqual([])
       expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
       await until(() => (merges().length === want(sha).length ? true : null), 10_000, 'the merge')
@@ -212,7 +212,11 @@ describe('the merge facts', () => {
     await fresh()
     view()
     const wait = 'waits for ENG-0 (merge queue)'
-    await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
+    await until(
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why.args.key === 'ENG-0' ? true : null),
+      10_000,
+      wait,
+    )
     expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual([
       'ENG-0',
       'ENG-1',
@@ -353,8 +357,15 @@ describe('the merge facts', () => {
         .run(sha, key)
     pass('ENG-0')
     view()
-    const stuck = { state: 'pr', mergeWhy: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }
-    await until(async () => ((await item('ENG-0')).mergeWhy?.code === 'M3test' ? true : null), 15_000, 'ENG-0 stuck')
+    const stuck = {
+      state: 'pr',
+      waits: [{ kind: 'merge', why: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }],
+    }
+    await until(
+      async () => (waitOf(await item('ENG-0'), 'merge')?.why.code === 'M3test' ? true : null),
+      15_000,
+      'ENG-0 stuck',
+    )
     await fresh() // off the head, it stays stuck: no flip back to the queue
     expect(await item('ENG-0')).toMatchObject(stuck)
     await script('true')
@@ -374,7 +385,11 @@ describe('the merge facts', () => {
     db.run('INSERT INTO factory_items SELECT * FROM t')
     await fresh()
     view()
-    await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, 'the queue')
+    await until(
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why.args.key === 'ENG-0' ? true : null),
+      10_000,
+      'the queue',
+    )
     expect(merges()).toEqual([])
     // ENG-0 has waited for M1 over 30 min: its step began then
     await until(
@@ -388,7 +403,7 @@ describe('the merge facts', () => {
     expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
     expect(await item('ENG-0')).toMatchObject({
       state: 'pr',
-      mergeWhy: { code: 'headHeld', args: { wait: 'pending' } },
+      waits: [{ kind: 'merge', why: { code: 'headHeld', args: { wait: 'pending' } } }],
     })
   }, 30_000)
 })
@@ -545,7 +560,9 @@ describe('the held window', () => {
     await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: ' ' })).rejects.toThrow(
       'reason must be a non-empty string',
     )
-    const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'eng-1', reason: 'broke the login' })
+    const it = worded(
+      await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'eng-1', reason: 'broke the login' }),
+    )
     expect([it.state, it.reason]).toEqual(['escaped', 'broke the login'])
     await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
       'ENG-1 is escaped; only a merged run',
@@ -899,7 +916,7 @@ describe('the release', () => {
     const at = await head()
     await shows(`waits for R5 (the human's sign-off on ${at})`)
     expect((await list()).projects[p.id]?.signoff?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
-    expect((await item('ENG-1')).releaseWhy).toEqual({ code: 'R5', args: { sha: at } })
+    expect(waitOf(await item('ENG-1'), 'release')?.why).toEqual({ code: 'R5', args: { sha: at } })
     await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
     await polls(3)
     await shows(`waits for R5 (the human's sign-off on ${at})`)

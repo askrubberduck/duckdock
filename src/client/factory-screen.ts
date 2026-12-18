@@ -11,6 +11,7 @@ import {
   type ProjectId,
   type Result,
   type Session,
+  waitOf,
 } from '../protocol.ts'
 import { board, fmt, oneSignoff, type Fmt, type FmtCtx } from './fmt.ts'
 import { acceptable, factoryCounts, lineProjects, needsYou, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
@@ -57,20 +58,22 @@ export const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
 
 // A YOU entry waits for you on a failure: a failed review, a dispute, a run back from its limits.
 export const failing = (i: FactoryItem) =>
-  (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human'
+  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || i.state === 'waiting-human'
 
 // The question a YOU entry asks, in a line; why: its form's own words (factory-needs), else the item's reason or title.
 export function questionOf({ p, i, f }: ScreenTok, why?: string) {
+  const q = waitOf(i, 'question'),
+    dispute = waitOf(i, 'dispute')
   return GATE.includes(i.state)
     ? t('factory.q.gate', { title: titleOf(i) })
     : i.state === 'pr' && acceptable(i, p.config)
-      ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })
+      ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })
       : f.phase === 'RELEASE' && p.signoff
         ? t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })
-        : i.asking?.to === 'human'
-          ? i.asking.question
-          : i.dispute
-            ? `${i.dispute.criterion}: ${i.dispute.text}`
+        : q && !q.who
+          ? q.text
+          : dispute
+            ? `${dispute.criterion}: ${dispute.text}`
             : i.state === 'delivered'
               ? t('factory.q.accept', { title: titleOf(i) })
               : (why ?? (whyLine(i.why) || titleOf(i)))
@@ -96,7 +99,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       q = queueIn(p.items, p.id),
       rank = (y: ScreenTok) => (q.includes(y.i) ? q.indexOf(y.i) : q.length)
     const ts = p.items
-      .filter((i) => i.state !== 'dropped' || i.notReady)
+      .filter((i) => i.state !== 'dropped' || waitOf(i, 'go')?.by === 'ticket')
       .map((i): ScreenTok => ({ p, i, f: fmt(i, x), k: `${p.host}/${p.id}/${i.key}` }))
     return [
       ...ts.filter((y) => y.f.phase !== 'QUEUE'),

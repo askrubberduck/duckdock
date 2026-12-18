@@ -1,13 +1,14 @@
 // local's [factory.release] on demo (p1): the candidate, its last tags and the human's sign-off on it.
 
 import { because } from '../../protocol.ts'
-import type { FactoryEvent, FactoryItem, LineProject, ProjectId } from '../../protocol.ts'
+import type { FactoryEvent, LineProject, ProjectId } from '../../protocol.ts'
+import type { LineItem } from '../lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
 
 // The candidate (origin's main head) waiting for the human's sign-off (R5).
 export const CANDIDATE = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
 
-export function createRelease(cx: Deps, fItems: FactoryItem[], fEvents: FactoryEvent[]) {
+export function createRelease(cx: Deps, fItems: LineItem[], fEvents: FactoryEvent[]) {
   const { H } = cx
   let signed = false // no longer offered
   return {

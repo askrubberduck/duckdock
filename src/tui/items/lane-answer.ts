@@ -31,16 +31,16 @@ export function laneAnswer(
 ) {
   const i = lane?.item,
     n = lane?.pin.need
-  if (!cur || !i || !n || n.k === 'watch' || n.k === 'busy') return false
-  if (n.k === 'ask') return (focusOn('composer'), true)
+  if (!cur || !i || !n || n.kind === 'watch' || n.kind === 'push') return false
+  if (n.kind === 'approval') return (focusOn('composer'), true)
   const host = cur.host.name,
     base = { project: i.project, key: i.key }
   const did = (x: Promise<unknown>) => run(x.then(laneBump))
-  if (n.k === 'answer')
+  if (n.kind === 'question')
     setPop({
       k: 'rename',
       text: cut(
-        `${i.key}: ${n.question.replace(/\s+/g, ' ')}${n.options ? ` ${n.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
+        `${i.key}: ${n.text.replace(/\s+/g, ' ')}${n.options ? ` ${n.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
         mainW - 8,
       ),
       q: '',
@@ -49,7 +49,7 @@ export function laneAnswer(
           ? call(host, 'factory.answer', { ...base, text: askAnswer(text, n.options) }).then(laneBump)
           : Promise.reject(new Error(t('factory.answerField'))),
     })
-  else if (n.k === 'resolve') {
+  else if (n.kind === 'hold') {
     const acts = resolveActs(i)
     setPop({
       k: 'choose',
@@ -59,13 +59,13 @@ export function laneAnswer(
       hint: resolveKeys(i, acts),
       opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
     })
-  } else if (n.k === 'dispute') {
+  } else if (n.kind === 'dispute') {
     const stop = stoppable(i)
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      ...(i.dispute && { dispute: i.dispute }), // /factory's block, its evidence too
+      dispute: n, // /factory's block, its evidence too
       hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
       opts: {
         k: () => did(call(host, 'factory.dispute', { ...base, verdict: 'keep' })),
@@ -82,9 +82,9 @@ export function laneAnswer(
       text: `${i.key}: ${needText(n)}`,
       card: titleOf(i),
       doc: i.result ?? '',
-      hint: `↑↓ ${t('factory.scroll')} · ${n.k === 'seen' ? `s ${t('factory.seen')}` : `a ${t('factory.accept')} · r ${t('factory.reject')}`}`,
+      hint: `↑↓ ${t('factory.scroll')} · ${n.kind === 'report' ? `s ${t('factory.seen')}` : `a ${t('factory.accept')} · r ${t('factory.reject')}`}`,
       opts:
-        n.k === 'seen'
+        n.kind === 'report'
           ? { s: () => did(call(host, 'factory.accept', { ...base, verdict: 'seen' })) }
           : {
               a: () => did(call(host, 'factory.accept', { ...base, verdict: 'accept' })),
@@ -130,7 +130,7 @@ export function resolveOpts(
     already: to('already'),
     reviewAgain: to('reviewAgain'),
     requeue: to('requeue'),
-    toPr: () => (notify(`${i.key}: ${t('lane.need.busy')}`), to('toPr')()),
+    toPr: () => (notify(`${i.key}: ${t('lane.need.push')}`), to('toPr')()),
     drop: () => {
       const d = dropAsk(i.key, to('drop'))
       sure(setPop, d.text, d.act)

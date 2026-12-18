@@ -36,6 +36,7 @@ import {
   originKey,
   counted,
   rankable,
+  waitOf,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
@@ -55,7 +56,7 @@ import type {
   ViewState,
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
-import { factoryItem } from '../lane-fixture.ts'
+import { lineItem, type LineItem, shownItem } from '../lane-fixture.ts'
 import { escapable, reviewAgainOk, reworkOk } from '../lane.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
@@ -74,7 +75,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     const s = cx.call(host, 'settings.get', { project })
     return spawnBounds([s.app?.spawn, s.host.spawn, s.repoHeld ? undefined : s.repo?.spawn, s.local?.spawn])
   }
-  const fItems: FactoryItem[] = [],
+  const fItems: LineItem[] = [],
     fLog: FactoryLog[] = [],
     fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
@@ -83,7 +84,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
   const release = createRelease(cx, fItems, fEvents)
-  const fMove = (i: FactoryItem, to: FactoryState, why: FactoryWhy | null, by: string | null = null) => {
+  const fMove = (i: LineItem, to: FactoryState, why: FactoryWhy | null, by: string | null = null) => {
     if (!canMove(i.state, to)) throw new Error(`factory item ${i.key} cannot go from ${i.state} to ${to}`)
     const reason = why && whyText(why)
     fLog.push({
@@ -97,15 +98,23 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       by,
       p: null,
     })
-    Object.assign(i, { state: to, reason, why, updatedAt: Date.now() })
+    Object.assign(i, { state: to, why, ver: i.ver + 1, updatedAt: Date.now() })
     if (to !== 'reviewing') delete i.review // hostd's view has it only while reviewing
   }
   // hostd's toLine: the human's go queues it; its reason then its blockers', if any
-  const toLine = (i: FactoryItem) => {
+  const toLine = (i: LineItem) => {
     fMove(i, 'queued', HUMAN, 'the human')
-    const why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
-    Object.assign(i, { why, reason: why && whyText(why) })
+    i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
   }
+  // hostd's view: the item with its waits.
+  const shown = (i: LineItem) =>
+    shownItem(i, {
+      signoff: release.of(i.project).signoff ?? null,
+      decision:
+        fDecisions
+          .filter((d) => listed(d) && !d.question && d.project === i.project && d.key === i.key && d.run === i.run)
+          .sort((a, b) => b.id - a.id)[0] ?? null,
+    })
   seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons)
 
   const api = {
@@ -121,7 +130,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       // hostd's next start, its turns between projects aside: the first queued of a running line
       const first = queueOf(mine, (x) => x.createdAt).find((i) => !fHalted.has(i.project))
       return {
-        items: mine.filter((i) => ids.includes(i.project)),
+        items: mine.filter((i) => ids.includes(i.project)).map(shown),
         log: fLog.filter((l) => ids.includes(l.project)),
         events: fEvents.filter((e) => ids.includes(e.project)),
         host: {
@@ -252,20 +261,20 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           )
       if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
       // hostd's: at its place, before checked again; gone, last; one at the gate or blocked keeps none (notes)
-      const place = (i: FactoryItem): Result<'factory.enqueue'> => {
-        if (before === undefined) return { items: [i], skipped: [] }
+      const place = (i: LineItem): Result<'factory.enqueue'> => {
+        if (before === undefined) return { items: [shown(i)], skipped: [] }
         if (!rankable(i))
           return {
-            items: [i],
+            items: [shown(i)],
             skipped: [],
             notes: [{ key: i.key, why: i.blocked ? 'blocked' : 'gate' }],
           }
-        if (i.key === before) return { items: [i], skipped: [] }
+        if (i.key === before) return { items: [shown(i)], skipped: [] }
         const here = before === null || queue().some((x) => x.key === before)
         for (const x of rerank(queue(), i.key, here ? before : null) ?? [])
           queue().find((y) => y.key === x.key)!.rank = x.rank
         return {
-          items: [i],
+          items: [shown(i)],
           skipped: [],
           ...(!here && before && { notes: [{ key: i.key, why: 'gone' as const, before }] }),
         }
@@ -281,7 +290,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         for (const x of open)
           try {
             const r = cx.call(host, 'factory.enqueue', { ...p, key: x.key })
-            items.push(...r.items.map((i) => Object.assign(i, { parent: i.parent ?? p.key })))
+            for (const { key, parent } of r.items) {
+              const i = fItems.find((y) => y.project === p.project && y.key === key)!
+              i.parent = parent ?? p.key
+              items.push(shown(i))
+            }
             notes.push(...(r.notes ?? []))
           } catch (e) {
             skipped.push({ key: x.key, reason: (e as Error).message })
@@ -325,15 +338,15 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           blockedBy: t.blockers,
           blocked: !!t.blockers.length,
         })
-        const row = (i: FactoryItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now(), p: null })
+        const row = (i: LineItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now(), p: null })
         // at the gate (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
         // change; else the human's go
         if (old && GATE.includes(old.state)) {
           if (!why) return (Object.assign(old, facts(t)), toLine(old), place(old))
           const text = whyText(why)
-          if (text !== old.reason) {
+          if (text !== (old.why && whyText(old.why))) {
             fLog.push({ ...row(old), from: old.state, to: old.state, reason: text, by: null })
-            Object.assign(old, { why, reason: text, updatedAt: Date.now() })
+            Object.assign(old, { why, updatedAt: Date.now() })
           }
           if (old.state === 'deferred') fMove(old, 'proposed', why)
           return place(old)
@@ -347,17 +360,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           rank = old?.rank ?? rankOf(v.ticket) // hostd's atGate
         // hostd's put and regate: at the gate; a fact failed, with why, journaled; else the human's go (toLine)
         const i = why
-          ? factoryItem(p.project, p.key, 'proposed', Date.now(), {
+          ? lineItem(p.project, p.key, 'proposed', Date.now(), {
               prompt: draftOf(v),
               url: v.ticket.url,
               run,
               rank,
               why,
             })
-          : factoryItem(p.project, p.key, 'proposed', Date.now(), { ...facts(t), run, rank })
+          : lineItem(p.project, p.key, 'proposed', Date.now(), { ...facts(t), run, rank })
         fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
         fLog.push({ ...row(i), from: null, to: 'proposed', reason: null, by: null })
-        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', reason: i.reason, by: null })
+        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', reason: whyText(why), by: null })
         else toLine(i)
         return place(i)
       } catch (e) {
@@ -424,7 +437,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.release': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       if (!i) throw new Error(`no factory item ${p.key}`)
-      if (i.state === 'dropped' && i.why?.code === 'moved') return i
+      if (i.state === 'dropped' && i.why?.code === 'moved') return shown(i)
       // hostd's startedRun: this run began once (BEGUN) (queued again after it started); the seed's items carry
       // no full log: a run with a worktree started.
       const started =
@@ -436,7 +449,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           `${i.key} is ${i.state}${started ? ', started' : ''}: only one not started moves`,
         )
       fMove(i, 'dropped', because('moved', { to: p.to }))
-      return i
+      return shown(i)
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
@@ -461,13 +474,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         fMove(i, 'reviewing', null)
         i.review = { round, seat: 0, seats: 1 }
       } else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
-      return i
+      return shown(i)
     },
     'factory.stop': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i || !RUNNING.includes(i.state)) throw new Error(`${p.key} is not running`)
       fMove(i, 'waiting-human', because('stopped', {}), 'the human')
-      return Object.assign(i, { ask: null })
+      return shown(Object.assign(i, { ask: null }))
     },
     // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
     'factory.reviews': (host, p) =>
@@ -511,7 +524,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           `${p.key} is ${!i ? 'not on the line' : HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
         )
       fMove(i, 'escaped', because('other', { text: p.reason }), 'the human')
-      return i
+      return shown(i)
     },
     ...release.api,
     'factory.settle': (host, p) => {
@@ -528,7 +541,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: 'the human',
         p: null,
       })
-      return Object.assign(i, { unsettled: undefined })
+      return shown(Object.assign(i, { unsettled: undefined }))
     },
     ...createMetrics(cx, fItems, fDecisions),
     'factory.verdict': () => {
@@ -578,7 +591,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         })
         mods().play(host, s.id, mods().turn(host, s.id, text, false))
       }
-      return Object.assign(i, { asking: null, updatedAt: Date.now() })
+      return shown(Object.assign(i, { asking: null, updatedAt: Date.now() }))
     },
     'factory.dispute_open': () => {
       throw new Error('no line agents in the demo')
@@ -685,7 +698,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           },
         })
       }
-      return Object.assign(i, { dispute: null, updatedAt: Date.now() })
+      return shown(Object.assign(i, { dispute: null, updatedAt: Date.now() }))
     },
     'factory.accept': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
@@ -702,7 +715,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        return Object.assign(i, { report: false })
+        return shown(Object.assign(i, { report: false }))
       }
       if (i?.state === 'pr' && p.verdict === 'accept' && i.sha) {
         // [factory.merge]: the human's accept on its sha
@@ -717,7 +730,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        return Object.assign(i, { signed: i.sha, mergeWhy: null })
+        return shown(Object.assign(i, { signed: i.sha, mergeWhy: null }))
       }
       if (i?.state !== 'delivered') throw new Error(`${p.key} is not delivered`)
       const note = p.note?.trim()
@@ -733,7 +746,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         )
         i.attempts++
       }
-      return i
+      return shown(i)
     },
     'factory.class': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
@@ -742,11 +755,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
       classIn(p.class)
       const l = classLimits(p.class, f)
-      return Object.assign(i, {
-        class: p.class,
-        classBy: 'human' as const,
-        limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) }, // as hostd's view: a document's at least one
-      })
+      return shown(
+        Object.assign(i, {
+          class: p.class,
+          classBy: 'human' as const,
+          limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) }, // as hostd's view: a document's at least one
+        }),
+      )
     },
     'factory.rank': (host, p) => {
       const key = p.key.toUpperCase(),
@@ -760,7 +775,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const ranks = rerank(queue, i.key, p.before?.toUpperCase() ?? null)
       if (!ranks) throw new Error(`${p.before} is not queued in this project`)
       for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
-      return i
+      return shown(i)
     },
     'factory.gate': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
@@ -779,7 +794,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        return Object.assign(i, { reason: `clarify: ${note}`, why: because('clarify', { note }) })
+        return shown(Object.assign(i, { why: because('clarify', { note }) }))
       }
       if ((p.kind || p.blockedBy) && !i.key.startsWith('FP-'))
         throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
@@ -806,7 +821,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           limits: { ...i.limits, reviewers: seatsFor(i.limits.reviewers, true) }, // a document's, as hostd's view
           source: 'human',
           spawnedFrom: i.key,
-          reason: null,
+          why: null,
           prompt: `Research: ${i.prompt.split('\n')[0]}\n\n${i.prompt}`,
           url: null,
           createdAt: Date.now(),
@@ -824,7 +839,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           p: null,
         })
         if (i.state === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
-        return i
+        return shown(i)
       }
       fMove(
         i,
@@ -833,7 +848,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         'the human',
       )
       if (p.verdict === 'go' && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true })
-      return i
+      return shown(i)
     },
     // A view builds at once here, its end told as hostd's; its serve is the workspace's last port (else 20009).
     'view.run': (host, p) => {
@@ -876,16 +891,18 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           options?: { label: string; description?: string }[]
         },
         asking = { to: 'human', question, ...(options && { options }), ts: Date.now() }
+      const key = `ENG-${170 + fItems.length}`
       fItems.push({
         ...fItems.find((x) => x.key === 'ENG-166')!,
-        key: `ENG-${170 + fItems.length}`,
+        key,
         project: s.workspace.projectId,
         session: id,
         asking,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       })
-      s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key }
+      const q = waitOf(shown(fItems.at(-1)!), 'question')
+      if (q) s.asking = { ...q, project: s.workspace.projectId, key }
       s.owes = true
     },
     // As hostd's letGo: the mock's projects are each on one host.

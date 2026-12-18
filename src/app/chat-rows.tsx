@@ -231,18 +231,18 @@ export const LineAsk = createContext<{ asking?: Session['asking']; answer?: (tex
 export function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAsk>> }) {
   const { asking, answer, last } = useContext(LineAsk)
   const open = !x.reply && x.id === last ? asking : undefined
-  const human = open?.to === 'human' && !open.product
+  const human = !!open && !open.who && !open.product
   // answered by the product: it was the human's question (the product answers no other), the product on the answer
   return (
     <LineQuestion
-      to={open?.to ?? (x.reply ? (x.reply.product ? 'human' : x.reply.by) : q.to)}
+      to={open ? (open.who ?? 'human') : x.reply ? (x.reply.product ? 'human' : x.reply.by) : q.to}
       question={q.question}
       options={q.options}
       unanswered={open?.unanswered}
       product={open?.product}
-      live={!!open && !open.answered}
-      answer={human && !open.answered ? answer : undefined}
-      sent={human && open.answered}
+      live={!!open && open.by !== 'line'}
+      answer={open?.by === 'human' ? answer : undefined}
+      sent={human && open.by === 'line'}
       reply={x.reply}
     />
   )

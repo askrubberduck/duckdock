@@ -1,11 +1,12 @@
 // local's factory metrics on demo: the line's counts and the agents' routes, from the items alone.
 
 import { ANSWERED, ENDS, FACTORY_ROUTE, rankRoute } from '../../protocol.ts'
-import type { FactoryDecision, FactoryItem, FactoryState } from '../../protocol.ts'
+import type { FactoryDecision, FactoryState } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
+import type { LineItem } from '../lane-fixture.ts'
 import type { Deps, Handlers } from './index.ts'
 
-export const createMetrics = (cx: Deps, fItems: FactoryItem[], fDecisions: FactoryDecision[]) =>
+export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryDecision[]) =>
   ({
     // Only what the items show: the demo has no history to count from.
     'factory.metrics': (host, p) =>

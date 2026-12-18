@@ -40,9 +40,9 @@ test('a row flashes on a question, an acceptance or a stop; a project as its lin
     list([a, b, c]),
     list(
       [
-        { ...a, asking },
+        factoryItem(p, 'F-1', 'working', 0, { asking }),
         { ...b, acceptedBy: 'human' },
-        { ...c, state: 'waiting-human' },
+        factoryItem(p, 'F-3', 'waiting-human', 0),
       ],
       {
         projects: { [p]: lineProject({ halted: { at: 0, by: 'the human' } }) },
@@ -89,9 +89,9 @@ test('a station beams on its scale, lit the glyphs that changed; arrivals, drops
     list([pr, gone, run], { providers: prov(2), projects: rel([]) }),
     list(
       [
-        { ...pr, mergeWhy: because('M4', { n: 1 }) },
+        factoryItem(p, 'B-1', 'pr', 0, { mergeWhy: because('M4', { n: 1 }) }),
         { ...gone, state: 'dropped' },
-        { ...run, releaseWhy: because('R2', { list: 'X escaped', key: 'X' }) },
+        factoryItem(p, 'B-3', 'merged', 0, { releaseWhy: because('R2', { list: 'X escaped', key: 'X' }) }),
         factoryItem(p, 'B-4', 'proposed', 0),
       ],
       { decisions: [d], providers: prov(3), projects: rel([tags]) },

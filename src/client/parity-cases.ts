@@ -3,7 +3,17 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { isKind, type Method, type Params, type ProjectId, type Result, type Workspace } from '../protocol.ts'
+import {
+  isKind,
+  type FactoryItem,
+  type Method,
+  type Params,
+  type ProjectId,
+  type Result,
+  waitOf,
+  whyText,
+  type Workspace,
+} from '../protocol.ts'
 
 export interface Side {
   call<M extends Method>(m: M, p: Params<M>): Promise<Result<M>>
@@ -129,16 +139,17 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     (await s.call('factory.list', { project })).log
       .filter((x) => x.key === key && x.to === 'proposed')
       .map((x) => x.reason)
+  const text = (i?: FactoryItem) => (i?.why ? whyText(i.why) : '')
   const gated = async (s: Side, project: ProjectId, key: string, fact: RegExp) => {
     const { items } = await s.call('factory.enqueue', { project, key })
     const i = (await s.call('factory.list', { project })).items.find((x) => x.key === key)
-    expect([items[0]?.state, items[0]?.why?.code, items[0]?.reason, i?.reason]).toEqual([
+    expect([items[0]?.state, items[0]?.why?.code, text(items[0]), text(i)]).toEqual([
       'proposed',
       'notReady',
       expect.stringMatching(fact),
-      items[0]?.reason,
+      text(items[0]),
     ])
-    return items[0]!.reason!
+    return text(items[0])
   }
 
   on('enqueue puts a ticket of an unknown Kind or no criteria at the gate, not ready, journaled', async (s) => {
@@ -175,7 +186,11 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok', ['API-88'])
     await l.ticket('API-88', 'Kind: code\n\n## Acceptance criteria\n- ok', ['ENG-142'])
     const b = (await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]
-    expect([b?.state, b?.blocked, b?.why]).toEqual(['queued', true, { code: 'blockers', args: { keys: 'API-88' } }]) // toLine's
+    expect([b?.state, b && waitOf(b, 'blockers')?.keys, b?.why]).toEqual([
+      'queued',
+      ['API-88'],
+      { code: 'blockers', args: { keys: 'API-88' } },
+    ]) // toLine's
     await gated(s, project, 'API-88', /^not ready: blockers: blockedBy makes a cycle: API-88 → ENG-142 → API-88$/)
   })
 

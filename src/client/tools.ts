@@ -20,6 +20,7 @@ import {
   type SessionId,
   type TicketBefore,
   type UserOrigin,
+  waitOf,
 } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import { uploaded } from './attach.ts'
@@ -293,15 +294,15 @@ export function factorySayOf(
   }
 }
 // Where a dispute stands, as its bubble's pill: its verdict once the factory told the chat; waits only while the chat's
-// item (the lane's, hostd's FactoryItem.dispute) has it open; else none (a dispute a move cleared, or lost).
-export const disputeState = (p: FactorySay, item?: Pick<FactoryItem, 'dispute'>) =>
+// item (the lane's, hostd's dispute wait) has it open; else none (a dispute a move cleared, or lost).
+export const disputeState = (p: FactorySay, item?: Pick<FactoryItem, 'waits'>) =>
   p.criterion === undefined
     ? undefined
     : p.verdict
       ? p.verdict === 'keep'
         ? ('kept' as const)
         : ('dropped' as const)
-      : item?.dispute?.criterion === p.criterion
+      : item && waitOf(item, 'dispute')?.criterion === p.criterion
         ? ('waits' as const)
         : undefined
 

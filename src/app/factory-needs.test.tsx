@@ -77,7 +77,11 @@ test('answered, not yet with the builder (its turn still runs): off the YOU stri
     m === 'factory.list'
       ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({
           ...r,
-          items: r.items.map((i: any) => (i.key === 'ENG-166' ? { ...i, asking: { ...i.asking, answered: true } } : i)),
+          items: r.items.map((i: any) =>
+            i.key === 'ENG-166'
+              ? { ...i, waits: i.waits.map((w: any) => (w.kind === 'question' ? { ...w, by: 'line' } : w)) }
+              : i,
+          ),
         }))
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)

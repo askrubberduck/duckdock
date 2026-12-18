@@ -15,7 +15,18 @@ import {
   type FactoryWhy,
 } from '../protocol.ts'
 import { journal } from './factory-log.ts'
-import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
+import {
+  decision,
+  factoryItem,
+  fmtText,
+  item as pageItem,
+  type LineItem,
+  log,
+  logRow,
+  tk,
+  unsureClass,
+  view,
+} from './lane-fixture.ts'
 import {
   acceptable,
   actsFor,
@@ -36,7 +47,6 @@ import {
   needsYou,
   factsOf,
   MERGE_FACTS,
-  needOf,
   nowOf,
   openBlockers,
   pagePips,
@@ -53,6 +63,7 @@ import {
   releaseLine,
   reworkOf,
   runsOf,
+  shownNeed,
   decidingOf,
   rungsOf,
   stagesOf,
@@ -62,7 +73,7 @@ import {
 import { lookOf } from './look.ts'
 
 const now = 1_000_000_000
-const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
+const item = (key: string, state: FactoryState, o: Partial<LineItem> = {}): FactoryItem =>
   factoryItem(asProjectId('p'), key, state, now, { prompt: `${key}: do ${key}`, updatedAt: now - 5 * 60_000, ...o })
 
 test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
@@ -75,17 +86,20 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
   expect(factoryCounts(r)).toEqual({ needs: 5, gate: 2 }) // G1, proposed, waits for the human's go
 })
 
+const NOT_READY = because('notReady', { fact: 'criteria', text: 'add them' })
 test("DD-165: a proposal decide was unsure of, no product asked, is the human's go: counted, YOU on its card", () => {
   const p = asProjectId('p1'),
-    g = factoryItem(p, 'DD-1', 'proposed', now),
+    unready = factoryItem(p, 'DD-1', 'proposed', now, { why: NOT_READY }),
     asked = decision({ outcome: 'asked' }) // the product took the matter: its, not the human's
+  const of = (decisions: FactoryDecision[]) =>
+    factoryItem(p, 'DD-1', 'proposed', now, { decision: decisions.findLast((d) => !d.question) ?? null })
   const counts = (decisions: FactoryDecision[]) =>
-    factoryCounts({ items: [g], decisions, lessons: [], projects: {} }).needs
+    factoryCounts({ items: [of(decisions)], decisions, lessons: [], projects: {} }).needs
   expect([counts([unsureClass()]), counts([unsureClass(), asked]), counts([])]).toEqual([1, 0, 1])
   // not ready: its author's, not counted
-  expect(factoryCounts({ items: [{ ...g, notReady: true }], decisions: [], lessons: [], projects: {} }).needs).toBe(0)
+  expect(factoryCounts({ items: [unready], decisions: [], lessons: [], projects: {} }).needs).toBe(0)
   // the card names the same party: the human's go, the product while it decides
-  const card = (decisions: FactoryDecision[]) => fmtText(g, { now, decisions }).replace(/ +/g, ' ')
+  const card = (decisions: FactoryDecision[]) => fmtText(of(decisions), { now, decisions }).replace(/ +/g, ' ')
   expect(card([unsureClass()])).toMatch(/^GATE YOU put on line\?/)
   expect(card([unsureClass(), asked])).toMatch(/^GATE WAIT product gate/)
 })
@@ -94,12 +108,17 @@ test("DD-165: a proposal decide was unsure of, no product asked, is the human's 
 // product or watch decides it; a chat waiting for an approval counts, unless it is a waiting item's own.
 test('needsYou: one rule for what needs you', () => {
   const p = asProjectId('p1'),
-    g = factoryItem(p, 'DD-1', 'proposed', now),
+    gate = (decision: FactoryDecision | null = null) => factoryItem(p, 'DD-1', 'proposed', now, { decision }),
+    g = gate(),
     w = factoryItem(p, 'DD-2', 'waiting-human', now, { session: 'b2' as never })
   const n = (items: FactoryItem[], decisions: FactoryDecision[] = [], sessions: object[] = []) =>
-    needsYou({ items, decisions, lessons: [], projects: {} }, sessions as never)
+    needsYou(
+      // each item with its run's latest product decision, as hostd lists it
+      { items: items.map((i) => (i === g ? gate(decisions.at(-1)) : i)), decisions, lessons: [], projects: {} },
+      sessions as never,
+    )
   expect(n([g])).toBe(1) // ready, no one deciding: the human's go
-  expect(n([{ ...g, notReady: true }])).toBe(0) // not ready: its author's
+  expect(n([factoryItem(p, 'DD-1', 'proposed', now, { why: NOT_READY })])).toBe(0) // not ready: its author's
   expect(n([g], [decision({ outcome: 'asked' })])).toBe(0) // the product decides it
   expect(n([g], [decision({ outcome: 'watching' })])).toBe(0) // the watch decides it
   expect(n([g], [decision({ pending: true })])).toBe(1) // the product's decision waits for you: that one entry
@@ -141,26 +160,30 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   const p = asProjectId('p1'),
     q = asProjectId('p2'),
     sha = 'a'.repeat(40)
-  const merge = factoryItem(p, 'DD-1', 'pr', now, { sha, mergeWhy: because('M5', { paths: 'x', sha: 'aaaaaaaaaaaa' }) })
-  const r5 = (project: typeof p, key: string) =>
-    factoryItem(project, key, 'merged', now, { releaseWhy: because('R5', { sha: 'abc1234' }) })
+  const pr = (o: Partial<LineItem> = {}) =>
+    factoryItem(p, 'DD-1', 'pr', now, { sha, mergeWhy: because('M5', { paths: 'x', sha: 'aaaaaaaaaaaa' }), ...o })
+  const merge = pr(),
+    signed = pr({ signed: sha })
+  const r5 = (project: typeof p, key: string, signoff: string | null = 'abc1234') =>
+    factoryItem(project, key, 'merged', now, { releaseWhy: because('R5', { sha: 'abc1234' }), signoff })
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
-  const busy = factoryItem(p, 'DD-5', 'waiting-human', now, { busy: 'pr' })
+  const busy = factoryItem(p, 'DD-5', 'waiting-human', now, { busy: true })
   const n = (items: FactoryItem[], o: object = {}) =>
     needsYou({ items, decisions: [], lessons: [], projects: {}, ...o })
   expect(n([merge])).toBe(1)
-  expect(n([{ ...merge, signed: sha }])).toBe(0) // signed: the rule's
+  expect(n([signed])).toBe(0) // signed: the rule's
   expect(n(rel, { projects: { [p]: { signoff: 'abc1234' }, [q]: { signoff: 'def5678' } } })).toBe(2) // one a project
-  expect(n(rel)).toBe(0) // no candidate waits for the sign-off
+  expect(n([r5(p, 'DD-2', null)])).toBe(0) // no candidate waits for the sign-off
   expect(n([busy])).toBe(0)
-  expect(needOf(busy)).toEqual({ k: 'busy' }) // shown as it is, not counted
+  expect(shownNeed(busy)).toMatchObject({ kind: 'push' }) // shown as it is, not counted
   expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
   // a decision is the item's one entry only when the item is counted for it: a decide question pending on a working
   // item counts itself; the item's pending product decision is its "confirm"
   const work = factoryItem(p, 'DD-6', 'working', now)
   const on = (o: Partial<FactoryDecision>) => decision({ project: p, key: 'DD-6', run: work.run, pending: true, ...o })
   expect(n([work], { decisions: [on({ question: 'class' })] })).toBe(1)
-  expect(n([work], { decisions: [on({})] })).toBe(1)
+  const ruled = factoryItem(p, 'DD-6', 'working', now, { decision: on({}) })
+  expect(n([ruled], { decisions: [on({})] })).toBe(1)
   // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
   const chat = [{ id: 'b6', status: 'needs-approval' }] as never
   expect(
@@ -178,14 +201,9 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   ]
   expect(needsYou({ items: relChats, decisions: [], lessons: [], projects }, chats2)).toBe(3)
   // every pending product decision of an owed item's run is that item's entry, not only the latest
-  expect(n([work], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
+  expect(n([ruled], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
   const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')
-  expect([you(merge), you({ ...merge, signed: sha }), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([
-    true,
-    false,
-    true,
-    false,
-  ])
+  expect([you(merge), you(signed), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([true, false, true, false])
 })
 
 test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
@@ -696,7 +714,7 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
 })
 
 test("where a running item stands (nowOf): its wait, the human's question, a role's, its reviewer and the fallback", () => {
-  const w = (o: Partial<FactoryItem>) => nowOf(item('Q1', 'working', { agent: 'claude', ...o }), now)
+  const w = (o: Partial<LineItem>) => nowOf(item('Q1', 'working', { agent: 'claude', ...o }), now)
   expect(w({ waitUntil: now + 1, ask: { id: 'q', questions: [], ts: now } })).toEqual({ agent: 'claude', mark: 'wait' })
   expect(w({ waitUntil: now - 1 })).toEqual({ agent: 'claude' })
   expect(w({ asking: { to: 'human', question: 'which?', ts: now } })).toEqual({ agent: 'claude', mark: 'ask' })
@@ -943,7 +961,7 @@ test("a factory card's acts (actsFor): one row a case", () => {
     now = 1_000_000,
     sid = asSessionId('c1'),
     failed = { run: 1, pass: false, criteria: [] } as never
-  const i = (state: FactoryState, o: Partial<FactoryItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
+  const i = (state: FactoryState, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
   const merge = { merge: {} } as never
   const write = (changed: boolean) => ({ changed }) as never
   const rows: [string, FactoryItem, Parameters<typeof actsFor>[1], CardAct[]][] = [
@@ -960,7 +978,7 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ['working', i('working'), {}, ['stop', 'class']],
     [
       'its builder asks you',
-      i('working', { asking: { to: 'human', question: 'q?', ts: 0 } as never }),
+      i('working', { asking: { to: 'human', question: 'q?', ts: 0 } }),
       {},
       ['answer', 'stop', 'class'],
     ],
@@ -1014,15 +1032,15 @@ test("a factory card's acts (actsFor): one row a case", () => {
       {},
       ['requeue', 'drop', 'class'],
     ],
-    ['going to PR', i('waiting-human', { busy: 'pr' }), {}, ['class']],
+    ['going to PR', i('waiting-human', { busy: true }), {}, ['class']],
     [
       'a dispute',
-      i('waiting-human', { dispute: { criterion: 'C1', text: 't', why: 'w' } as never }),
+      i('waiting-human', { dispute: { criterion: 'C1', text: 't', why: 'w', evidence: '', ts: 0 } }),
       {},
       ['keep', 'dropCriterion', 'requeue', 'class'],
     ],
     ['a document for you', i('delivered', { acceptor: 'human' }), {}, ['accept', 'reject', 'class']],
-    ['a document for a role', i('delivered', { acceptor: 'pm' as never, report: true }), {}, ['seen', 'class']],
+    ['a document for a role', i('delivered', { acceptor: 'role+report:pm', report: true }), {}, ['seen', 'class']],
     ['held: its window open', i('merged', { heldUntil: now + 1 }), {}, ['escape']],
     ['held: its window shut', i('merged', { heldUntil: now - 1 }), {}, []],
     ['unsettled', i('merged', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],

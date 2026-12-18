@@ -597,8 +597,8 @@ export function popupView(m: PopupViewModel) {
             <>
               {a && (
                 <LineQuestion
-                  to={a.to}
-                  question={a.question}
+                  to={a.who ?? 'human'}
+                  question={a.text}
                   options={a.options}
                   unanswered={a.unanswered}
                   product={a.product}
@@ -662,7 +662,7 @@ export function popupView(m: PopupViewModel) {
           + (a
             ? 2
               + rowsOf(t('factory.question'))
-              + rowsOf(a.question)
+              + rowsOf(a.text)
               + (a.options ?? []).reduce((n, o, k) => n + rowsOf(optionLine(o, k)), 0)
             : 0)
         }
@@ -672,8 +672,8 @@ export function popupView(m: PopupViewModel) {
         <text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
         {a && (
           <LineQuestion
-            to={a.to}
-            question={a.question}
+            to={a.who ?? 'human'}
+            question={a.text}
             options={a.options}
             unanswered={a.unanswered}
             product={a.product}

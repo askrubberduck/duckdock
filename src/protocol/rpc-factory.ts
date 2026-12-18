@@ -99,7 +99,7 @@ export interface FactoryMethods {
   'factory.rank': FactoryItem
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
-  // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
+  // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (its report wait)
   // seen. Under [factory.merge], accept on a pr item: the human's accept on its sha (FactoryMerge M5, M6), nothing moves.
   // The human's; never an agent's: a role's is factory.accept_verdict.
   'factory.accept': FactoryItem
@@ -115,7 +115,7 @@ export interface FactoryMethods {
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
   // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
-  'factory.submit': { key: string; state: FactoryState; reason: string | null; notReady?: true } // notReady: as FactoryItem's
+  'factory.submit': { key: string; state: FactoryState; reason: string | null; notReady?: true } // notReady: its go waits for its ticket
 
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
@@ -139,11 +139,11 @@ export interface FactoryMethods {
   // order; refused when one repeats a task on the line): the task is too big for one PR. Its turn's end then puts each on the
   // gate as an FP-<n>, each blocked by the one before, and drops the item (why planSplit), as an epic's split.
   'factory.plan': {}
-  // The human's answer to an item's question asked of the human (FactoryItem.asking). Never an agent's.
+  // The human's answer to an item's question asked of the human (its question wait). Never an agent's.
   'factory.answer': FactoryItem
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
-  // 1 to MAX_ASK characters, untrusted, stored redacted (FactoryItem.dispute).
+  // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
   'factory.dispute_open': {}
   // The human's verdict on an open dispute: keep (the builder told, with the note) or drop (the criterion is out of
   // this run's reviews from the next round on). Never an agent's.

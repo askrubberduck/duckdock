@@ -909,7 +909,7 @@ test("a move: before the source confirms release the target's claim and enqueue 
   put.go()
   expect(await moved).toMatchObject({ state: 'held', host: 'm2' })
   expect((await ms.m1!.item('ENG-1')) as object).toMatchObject({ state: 'dropped', why: { code: 'moved' } })
-  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', blocked: true })
+  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', waits: [{ kind: 'blockers' }] })
 }, 60_000)
 
 test('a hub killed in releasing or in moving finishes the move after its restart with the same rids', async () => {
@@ -1057,7 +1057,7 @@ test('hub.move of a queued item: dropped as moved on the source, queued on the t
     state: 'dropped',
     why: { code: 'moved', args: { to: 'm2' } },
   })
-  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', blocked: true })
+  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', waits: [{ kind: 'blockers' }] })
   for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Runs.')
   await hub.enqueue({ origin, key: 'ENG-2', host: 'm1' })
   await ms.m1!.reach('ENG-2', 'working')

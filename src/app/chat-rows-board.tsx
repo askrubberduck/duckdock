@@ -77,7 +77,7 @@ export function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: L
 // lines, the rest (as markdown) on expand.
 const SAY_TONE = { waits: ' warn', kept: '', dropped: ' ok' } as const
 // The open chat's factory item (its lane's): where a dispute stands.
-export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
+export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(undefined)
 export function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: OpenKey }) {
   const o = useContext(Opens),
     open = o.isOpen(at, false),

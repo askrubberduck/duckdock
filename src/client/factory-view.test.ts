@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import type { Result } from '../protocol.ts'
+import { type Result, waitOf } from '../protocol.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts } from './factory-screen.ts'
 import { lineProject } from './lane-fixture.ts'
 import { needsYou, queueIn, titleOf } from './lane.ts'
@@ -35,7 +35,7 @@ test('the factory screen: one model for both frontends, case by case', async () 
   const gate = s.yous.find((x) => x.i.state === 'proposed')!
   expect(questionOf(gate)).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
   expect(questionOf(gate, 'its form says')).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
-  const plain = s.yous.find((x) => x.i.state === 'waiting-human' && !x.i.asking && !x.i.dispute)
+  const plain = s.yous.find((x) => x.i.state === 'waiting-human' && !waitOf(x.i, 'question') && !waitOf(x.i, 'dispute'))
   if (plain) expect(questionOf(plain, 'its form says')).toBe('its form says')
   const fails = s.yous.map((x) => failing(x.i)) // a failure's first
   expect(fails.indexOf(false) === -1 || fails.lastIndexOf(true) < fails.indexOf(false)).toBe(true)

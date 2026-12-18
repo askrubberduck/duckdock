@@ -10,6 +10,8 @@ import {
   type SyncedTrackers,
   type Trackers,
   type TrackersPatch,
+  type Wait,
+  waitOf,
 } from './protocol.ts'
 
 export const TRACKERS = ['linear', 'jira'] as const
@@ -177,8 +179,14 @@ export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo'
 
 // readyRowOf's onLine for the key's item: its state while on the line and not at the gate (the human's go there takes
 // it on); "report" for one a role accepted the human has yet to see (factory.enqueue refuses both); "" free.
-export const onLineOf = (i?: { state: FactoryState; report: boolean | number } | null) =>
-  i && !OFF_LINE.includes(i.state) && !GATE.includes(i.state) ? i.state : i?.report ? 'report' : ''
+export const onLineOf = (
+  i?: ({ state: FactoryState } & ({ report: boolean | number } | { waits: readonly Wait[] })) | null,
+) =>
+  i && !OFF_LINE.includes(i.state) && !GATE.includes(i.state)
+    ? i.state
+    : i && ('report' in i ? i.report : waitOf(i, 'report'))
+      ? 'report'
+      : ''
 
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
 // the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.

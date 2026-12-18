@@ -1,17 +1,17 @@
+import { waitsOf, type WaitFacts } from '../hostd/factory-waits.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
-import {
-  whyText,
-  type FactoryDecision,
-  type FactoryItem,
-  type FactoryLog,
-  type FactoryState,
-  type LineProject,
-  type Project,
-  type ProjectId,
-  type Session,
-  type Workspace,
+import type {
+  FactoryDecision,
+  FactoryItem,
+  FactoryLog,
+  FactoryState,
+  LineProject,
+  Project,
+  ProjectId,
+  Session,
+  Workspace,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 import { fmt, type FmtCtx } from './fmt.ts'
@@ -91,14 +91,38 @@ export const log: FactoryLog[] = [
   logRow(2, 91, 'working', 'working', 'asks human'),
 ]
 
-// A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest.
-export const factoryItem = (
+// An item as the mock holds it: with the facts its waits come of, as hostd's row.
+export type LineItem = Omit<FactoryItem, 'waits'> & WaitFacts
+// It as the wire has it. signoff, decision: its project's and its run's, as the list holds them.
+export const shownItem = (i: LineItem, o: Partial<Pick<WaitFacts, 'signoff' | 'decision'>> = {}): FactoryItem => {
+  const {
+    ver: _v,
+    busy: _b,
+    asking: _a,
+    dispute: _d,
+    ask: _k,
+    watch: _w,
+    report: _r,
+    blocked: _l,
+    waitUntil: _u,
+    limit: _m,
+    mergeWhy: _g,
+    releaseWhy: _e,
+    signoff: _s,
+    decision: _c,
+    ...rest
+  } = i
+  return { ...rest, waits: waitsOf({ ...i, ...o }) }
+}
+// A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest. factoryItem: on the wire.
+export const factoryItem = (...p: Parameters<typeof lineItem>): FactoryItem => shownItem(lineItem(...p))
+export const lineItem = (
   project: ProjectId,
   key: string,
   state: FactoryState,
   at: number,
-  o: Partial<FactoryItem> = {},
-): FactoryItem => ({
+  o: Partial<LineItem> = {},
+): LineItem => ({
   project,
   key,
   state,
@@ -116,14 +140,20 @@ export const factoryItem = (
   agent: null,
   reviewerAgent: null,
   fallback: null,
-  reason: o.why ? whyText(o.why) : null, // the text hostd writes beside it
   why: null,
   run: 1,
+  ver: 1,
+  busy: false,
   watch: null,
   ask: null,
   asking: null,
   dispute: null,
   waitUntil: null,
+  limit: null,
+  mergeWhy: null,
+  releaseWhy: null,
+  signoff: null,
+  decision: null,
   heldUntil: null,
   source: 'human',
   spawnedFrom: null,
@@ -146,7 +176,7 @@ export const factoryItem = (
   ...o,
 })
 
-export const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
+export const item = (o: Partial<LineItem> = {}): FactoryItem =>
   factoryItem(asProjectId('p1'), 'DD-29', 'working', T0, {
     prompt: `DD-29: Flakes under load\n\n${view.body}`,
     attempts: 1,
@@ -221,7 +251,16 @@ export function kindChats(base: Session) {
   const builder = chat('b1', {
     kind: 'builder',
     title,
-    asking: { to: 'architect', question: 'v1 columns?', ts: T0, project: ws.projectId, key: 'DD-29' },
+    asking: {
+      kind: 'question',
+      by: 'role',
+      who: 'architect',
+      id: String(T0),
+      since: T0,
+      text: 'v1 columns?',
+      project: ws.projectId,
+      key: 'DD-29',
+    },
   })
   const reviewer = chat('r2', { kind: 'reviewer', itemReviewOf: b1, title: `reviewer 2: ${title}` })
   const role = chat('a1', { kind: 'role', role: 'architect', title: 'architect' })

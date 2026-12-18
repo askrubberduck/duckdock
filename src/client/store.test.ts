@@ -109,7 +109,7 @@ test('chat marks: one rule for the frontends: input over working over error over
           { approval: ev(3), planSeq: 2 },
           { approval: ev(2), question: ev(3) },
           { approval: ev(4), question: ev(3) },
-          { asking: { to: 'human' } },
+          { asking: { by: 'human' } },
         ] as Partial<Session>[]
       ).map((x) => askOf({ status: 'needs-approval', ...x } as Session)),
     ).toEqual(['approval', 'approval', 'plan', 'approval', 'question', 'approval', 'question'])

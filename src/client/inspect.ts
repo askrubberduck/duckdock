@@ -12,6 +12,7 @@ import {
   type FactoryReady,
   type FactoryReview,
   type FactorySettings,
+  waitOf,
 } from '../protocol.ts'
 import {
   acceptorText,
@@ -109,8 +110,9 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const facts = (d.facts ?? []).filter((f) => f.id !== 'line' && f.id !== 'factory')
   const bl = blockersOf(undefined, i).list
   const crits = critsOf(i.prompt, i.verdict)
-  const merge = i.state === 'pr' ? i.mergeWhy : null
-  const release = AFTER_MERGE.includes(i.state) && !!(i.releaseWhy || i.release)
+  const merge = waitOf(i, 'merge')?.why,
+    releaseWhy = waitOf(i, 'release')?.why
+  const release = AFTER_MERGE.includes(i.state) && !!(releaseWhy || i.release)
   const stages = stagesOf(d.decisions, i)
   const all: InspectSection[] = [
     {
@@ -119,7 +121,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
         { text: epicOf(i) || t('factory.noInitiative'), tone: i.parent ? undefined : 'muted' },
         { text: st.text, tone: st.tone === 'need' ? 'accent' : st.tone === 'blocked' ? 'err' : undefined },
         ...(i.why && !st.text.includes(whyLine(i.why))
-          ? [{ text: whyLine(i.why), tone: i.notReady ? ('warn' as const) : ('muted' as const) }]
+          ? [{ text: whyLine(i.why), tone: waitOf(i, 'go')?.by === 'ticket' ? ('warn' as const) : ('muted' as const) }]
           : []),
       ],
     },
@@ -221,9 +223,9 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       ...(release && {
         note: i.release
           ? t('factory.insp.released', { tag: i.release })
-          : t('factory.lane.releaseWait', { wait: whyLine(i.releaseWhy) }),
+          : t('factory.lane.releaseWait', { wait: whyLine(releaseWhy) }),
       }),
-      rows: release && !i.release ? scale(factsOf(i.releaseWhy, RELEASE_FACTS)) : [],
+      rows: release && !i.release ? scale(factsOf(releaseWhy, RELEASE_FACTS)) : [],
     },
     {
       id: 'path',
@@ -258,7 +260,8 @@ export function inspectHead(
     .filter((x) => !x.off)
     .map((x) => [AGENT_NAME[x.agent], x.model].filter(Boolean).join(' '))
   const bl = blockersOf(undefined, i).list
-  const pr = prOfItem(i)?.url
+  const pr = prOfItem(i)?.url,
+    releaseWhy = waitOf(i, 'release')?.why
   const kv: (InspectRow | false)[] = [
     { label: t('factory.insp.now'), text: st.text, ...(st.tone && { tone: st.tone === 'need' ? 'accent' : 'err' }) },
     {
@@ -300,11 +303,11 @@ export function inspectHead(
       label: t('factory.insp.acceptor'),
       text: [acceptorText(i.acceptor), pr, i.sha && short(i.sha)].filter(Boolean).join(' · '),
     },
-    (!!i.release || !!i.releaseWhy) && {
+    (!!i.release || !!releaseWhy) && {
       label: t('factory.insp.release'),
       text: i.release
         ? t('factory.insp.released', { tag: i.release })
-        : t('factory.lane.releaseWait', { wait: whyLine(i.releaseWhy) }),
+        : t('factory.lane.releaseWait', { wait: whyLine(releaseWhy) }),
     },
   ]
   return {

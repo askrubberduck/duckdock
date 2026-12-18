@@ -13,6 +13,7 @@ import {
   type FactoryWatchEval,
   type TrackerArgs,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -379,7 +380,7 @@ describe('fast decisions', () => {
     answers = () => ({ keep: { choice: 'keep', p: 0.96 } })
     await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'done in the proxy' })
     await until(
-      async () => (((await item('ENG-1')).dispute as { verdict?: string } | null)?.verdict === 'keep' ? true : null),
+      async () => ((await reasons()).some((x) => x.startsWith('dispute kept by')) ? true : null),
       10_000,
       'kept',
     )
@@ -398,17 +399,17 @@ describe('fast decisions', () => {
     db.run("UPDATE factory_items SET dispute = NULL WHERE key = 'ENG-1'")
     answers = () => ({ keep: { choice: 'drop', p: 0.99 } })
     await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'not needed' })
-    expect((await item('ENG-1')).dispute?.product).toBeUndefined() // the human's while decide is out: a restart mid-ask hides nothing
+    expect(waitOf(await item('ENG-1'), 'dispute')?.by).toBe('human') // the human's while decide is out: a restart mid-ask hides nothing
     await until(
       async () =>
-        (await item('ENG-1')).dispute?.product
+        waitOf(await item('ENG-1'), 'dispute')?.by !== 'human'
           ? null
           : (await reasons()).some((x) => x.includes('a drop is yours alone')) || null,
       10_000,
       "the human's",
     )
-    expect((await item('ENG-1')).dispute).toMatchObject({ criterion: 'c1', why: 'not needed' })
-    expect(((await item('ENG-1')).dispute as { verdict?: string }).verdict).toBeUndefined()
+    expect(waitOf(await item('ENG-1'), 'dispute')).toMatchObject({ criterion: 'c1', why: 'not needed' })
+    expect((await reasons()).filter((x) => /^dispute (kept|dropped) /.test(x))).toHaveLength(1) // c1's keep alone
     expect(pmSent()).toBe(0)
   }, 40_000)
 
@@ -424,7 +425,7 @@ describe('fast decisions', () => {
     }))
     try {
       const l = await disputed([]),
-        { c, p, token, item, reasons, pmSent, fast } = l
+        { c, p, token, reasons, pmSent, fast } = l
       await c.call('settings.setLocal', {
         project: p.id,
         patch: { tasks: { opinion: { models: [{ agent: 'claude', model: 'o-m' }], other: false } } },
@@ -432,7 +433,7 @@ describe('fast decisions', () => {
       answers = () => ({ keep: { choice: 'keep', p: 0.96 } })
       await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'done in the proxy' })
       await until(
-        async () => (((await item('ENG-1')).dispute as { verdict?: string } | null)?.verdict === 'keep' ? true : null),
+        async () => ((await reasons()).some((x) => x.startsWith('dispute kept by')) ? true : null),
         10_000,
         'kept',
       )
@@ -457,7 +458,7 @@ describe('fast decisions', () => {
     answers = () => ({ route: { choice: 'architect', p: 0.95 } })
     await c.call('factory.ask', { token, to: 'human', question: 'Where does the session store live?' })
     await until(() => a.roles[0] ?? null, 10_000, 'the architect asked')
-    expect((await item('ENG-1')).asking).toMatchObject({ to: 'architect' })
+    expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ who: 'architect' })
     expect(bodies[0]!.body.questions.route.criteria).toHaveProperty('product')
     expect((await fast(1))[0]).toMatchObject({
       subject: 'question',

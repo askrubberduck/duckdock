@@ -983,6 +983,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     fetchOf,
     headOf,
     pr,
+    signoffOf: (project: ProjectId) => config(project)?.release?.signoff && switches(project).awaiting,
     ticket,
     decide,
     status,

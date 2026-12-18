@@ -11,6 +11,7 @@ import {
   type ListUsage,
   type ProviderOut,
   type Session,
+  waitOf,
 } from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
@@ -30,12 +31,15 @@ import {
   start,
   until,
   seats,
+  worded,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
 
 // The factory line's provider outages (factory.ts outage, resume): a wait instead of a judgment, on scripted agents.
+const outUntil = (i: FactoryItem) => waitOf(i, 'outage')?.until
+
 describe("a chat's provider out", () => {
   const OVERLOADED = 'claude: API Error: 529 overloaded'
   const CARRY_ON = `duckdock factory: the provider was out (${OVERLOADED}). Carry on with the task.`
@@ -52,8 +56,8 @@ describe("a chat's provider out", () => {
     await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
     return l
   }
-  const waiting = (item: (k: string) => Promise<FactoryItem>) =>
-    until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-1')), 10_000, 'the wait')
+  const waiting = <T extends FactoryItem>(item: (k: string) => Promise<T>) =>
+    until(async () => ((x) => (outUntil(x) ? x : null))(await item('ENG-1')), 10_000, 'the wait')
 
   test('a wait that ran out while hostd was down is carried on at its start, never judged', async () => {
     const one = await held({ retries: 0 })
@@ -69,7 +73,7 @@ describe("a chat's provider out", () => {
     expect(a.sends).toEqual([CARRY_ON])
     expect((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]).toMatchObject({
       state: 'working',
-      waitUntil: null,
+      waits: [],
       attempts: 0,
     })
   }, 30_000)
@@ -100,16 +104,16 @@ describe("a chat's provider out", () => {
         })
       ).path,
     )
-    const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
+    const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
     const w = await until(
-      async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()),
+      async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()),
       10_000,
       'the second wait',
     )
     await aTick() // the rejected send's catch has run
     expect(await item()).toMatchObject({
       state: 'working',
-      waitUntil: w.waitUntil,
+      waits: [{ kind: 'outage', until: outUntil(w) }],
       reason: `provider: agent start failed: ${OVERLOADED}; waiting`,
     })
   }, 30_000)
@@ -128,8 +132,8 @@ describe("a chat's provider out", () => {
         })
       ).path,
     )
-    const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
-    await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, 'the second wait')
+    const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
+    await until(async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()), 10_000, 'the second wait')
     await aTick() // the rejected send's catch has run
     expect(await item()).toMatchObject({ state: 'working' })
     expect((await item()).reason).toContain('a1: 503 overloaded')
@@ -149,7 +153,7 @@ describe("a chat's provider out", () => {
     over(home)
     const j = await until(() => (a.revs[1]?.sends.length ? a.revs[1] : null), 10_000, 'the prompt again')
     expect(j.sends[0]).toBe(i.sends[0]!)
-    expect(await item('ENG-1')).toMatchObject({ state: 'reviewing', reviewer: id, waitUntil: null })
+    expect(await item('ENG-1')).toMatchObject({ state: 'reviewing', reviewer: id, waits: [] })
   }, 20_000)
 
   test('a provider error the agent went on past is no outage: the turn is judged', async () => {
@@ -161,7 +165,7 @@ describe("a chat's provider out", () => {
     await git(ws.dir, ['add', '.'])
     await commit(ws.dir, 'work')
     a.emits[0]!({ type: 'turn_complete' })
-    expect((await reach('ENG-1', 'pr')).waitUntil).toBeNull()
+    expect(outUntil(await reach('ENG-1', 'pr'))).toBeUndefined()
   }, 20_000)
 
   // OUTAGE caught "billing quota configuration" by its "quota" and held the whole provider out; waiting never mends a
@@ -174,7 +178,7 @@ describe("a chat's provider out", () => {
       10_000,
       'a judgment',
     )
-    expect([w.waitUntil, w.reason?.startsWith('provider:')]).toEqual([null, false])
+    expect([outUntil(w), w.reason?.startsWith('provider:')]).toEqual([undefined, false])
   }, 20_000)
 
   test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted at the next start, not judged', async () => {
@@ -234,20 +238,28 @@ describe('a provider out for the host', () => {
     expect(p).toMatchObject({ key: 'claude:unknown', agent: 'claude', account: 'unknown', reason: OVERLOADED })
     expect(p!.until).toBeGreaterThan(Date.now() + 4 * 60_000)
     // its own turn failed; the other's runs on, held
-    await until(async () => ((await l.item('ENG-2')).waitUntil === p!.until ? true : null), 10_000, 'the hold')
-    expect(await l.item('ENG-1')).toMatchObject({ waitUntil: p!.until, reason: `provider: ${OVERLOADED}; waiting` })
+    await until(async () => (outUntil(await l.item('ENG-2')) === p!.until ? true : null), 10_000, 'the hold')
+    expect(await l.item('ENG-1')).toMatchObject({
+      waits: [{ kind: 'outage', until: p!.until }],
+      reason: `provider: ${OVERLOADED}; waiting`,
+    })
     expect((await l.item('ENG-2')).reason).toBeNull()
     // the other's turn ends well, with no commits: its retry would go to the provider out, so it waits unsent
     l.a.emits[1]!({ type: 'turn_complete' })
     await l.enqueue('ENG-3')
     // The turn's end clears its wait; its judgment (git reads) holds the retry and sets it again.
     await until(
-      async () => ((x) => (x.turns === 1 && x.waitUntil === p!.until) || null)(await l.item('ENG-2')),
+      async () => ((x) => (x.turns === 1 && outUntil(x) === p!.until) || null)(await l.item('ENG-2')),
       10_000,
       "ENG-2's retry held",
     )
     await aTick()
-    expect(await l.item('ENG-2')).toMatchObject({ state: 'working', turns: 1, attempts: 0, waitUntil: p!.until })
+    expect(await l.item('ENG-2')).toMatchObject({
+      state: 'working',
+      turns: 1,
+      attempts: 0,
+      waits: [{ until: p!.until }],
+    })
     expect([(await l.item('ENG-3')).state, l.a.sends.length]).toEqual(['queued', 2])
 
     const reset = Date.now() + 2 * 3_600_000
@@ -260,7 +272,7 @@ describe('a provider out for the host', () => {
     due(l.home)
     await until(async () => ((await l.list()).providers[0]?.until === reset ? true : null), 10_000, 'the failed probe')
     expect(waits(l.home, 'claude:unknown')).toBe(2)
-    expect([(await l.item('ENG-1')).waitUntil, (await l.item('ENG-2')).waitUntil]).toEqual([reset, reset])
+    expect([outUntil(await l.item('ENG-1')), outUntil(await l.item('ENG-2'))]).toEqual([reset, reset])
     expect(l.a.sends.length).toBe(2)
 
     pr.next = {
@@ -299,7 +311,7 @@ describe('a provider out for the host', () => {
     expect(l.a.sends[1]).toBe(CARRY_ON)
     await aTick()
     expect((await l.list()).providers).toEqual([])
-    expect(await l.item('ENG-1')).toMatchObject({ state: 'working', waitUntil: null, reason: null })
+    expect(await l.item('ENG-1')).toMatchObject({ state: 'working', waits: [], reason: null })
     // out again within the hour: the backoff goes on from its waits
     l.a.emits[1]!({ type: 'exit', message: OVERLOADED })
     const [q] = await outOf(l)
@@ -333,7 +345,7 @@ describe('a provider out for the host', () => {
     l.a.emits[0]!({ type: 'exit', message: OVERLOADED })
     const [p] = await outOf(l)
     expect(p).toMatchObject({ key: 'claude:me@x.io', account: 'me@x.io', label: 'me@x.io' })
-    expect((await l.item('ENG-1')).waitUntil).toBe(p!.until)
+    expect(outUntil(await l.item('ENG-1'))).toBe(p!.until)
   }, 20_000)
 
   test('a new builder takes the next model of its list past an out provider, as the room tells a hub', async () => {

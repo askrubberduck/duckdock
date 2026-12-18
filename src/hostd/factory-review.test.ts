@@ -18,6 +18,7 @@ import {
   type SessionEvent,
   type SessionId,
   type Workspace,
+  waitOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -43,6 +44,7 @@ import {
   temp,
   until,
   waitStatus,
+  worded,
 } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
@@ -263,7 +265,11 @@ describe("a reviewer's verdict", () => {
     end(i1)
     const i2 = await reviewer(a.revs, 1)
     i2.emits[0]!({ type: 'exit', message: 'claude: 529 overloaded' })
-    const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-8')), 10_000, 'the wait')
+    const w = await until(
+      async () => ((x) => (waitOf(x, 'outage') ? x : null))(await item('ENG-8')),
+      10_000,
+      'the wait',
+    )
     expect([w.state, w.reason]).toEqual(['reviewing', 'provider: claude: 529 overloaded; waiting'])
   }, 20_000)
 
@@ -734,7 +740,7 @@ describe("a reviewer's verdict", () => {
     edit(openDb(one.home))
     const a = agent('commit')
     const c = await client((await start(one.home, a.factory)).path)
-    const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
+    const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
     const reach = (state: string) => until(async () => ((await item()).state === state ? item() : null), 10_000, state)
     return { a, c, reach }
   }
@@ -1289,7 +1295,11 @@ describe('a PR head moved', () => {
     const { c, p, src, view, first, merges, item } = await atPr()
     const other = await elsewhere(src)
     view(first, true)
-    await until(async () => ((await item('ENG-1')).mergeWhy?.code === 'originChanged' ? true : null), 10_000, 'held')
+    await until(
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why.code === 'originChanged' ? true : null),
+      10_000,
+      'held',
+    )
     await polls(2) // several polls
     expect(merges()).toEqual([])
     await c.call('settings.approveOrigin', { project: p.id, now: other })

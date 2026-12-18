@@ -1,0 +1,140 @@
+// What an item waits for (FactoryItem.waits), from its facts: the one place that decides it. No I/O: the mock reads it too.
+import {
+  factOf,
+  type FactoryDecision,
+  type FactoryItem,
+  type Question,
+  type SessionId,
+  type UsageLimit,
+  type FactoryWhy,
+  type AgentKind,
+  type Wait,
+  type WaitBy,
+  type WaitKind,
+  type WaitOf,
+  WAITS,
+} from '../protocol.ts'
+import { notReady, roleAcceptor } from './factory-policy.ts'
+import type { Asking, Dispute } from './factory-store-rows.ts'
+
+// The facts, as the item's row and its project hold them.
+export interface WaitFacts extends Pick<
+  FactoryItem,
+  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'agent' | 'reviewerAgent'
+> {
+  ver: number
+  busy: boolean // its To PR under way
+  asking: (Asking & { answered?: boolean }) | null
+  dispute: Dispute | null
+  ask: { id: string; questions: Question[]; ts: number } | null
+  watch: string | null
+  report: boolean
+  blocked: boolean
+  waitUntil: number | null
+  limit: (UsageLimit & { session: SessionId; agent: AgentKind }) | null // of the chat it runs or waits on now
+  mergeWhy: FactoryWhy | null
+  releaseWhy: FactoryWhy | null
+  signoff: string | null // its project's release candidate that waits for the human's sign-off, its sha
+  decision: Pick<FactoryDecision, 'id' | 'ts' | 'pending' | 'outcome'> | null // the run's latest product decision listed
+}
+
+// The merge facts that the human's accept on the sha clears, those the ticket does, those the line does.
+const mergeBy = (f: WaitFacts, w: FactoryWhy): WaitBy => {
+  const m = factOf(w)
+  if (m === 'M5' || m === 'M6') return f.sha && f.signed !== f.sha ? 'human' : 'line'
+  if (m === 'M7' || m === 'M8') return 'ticket'
+  return m === 'M1' || w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
+}
+// A question or a dispute: the product's first (product), else the role's or the human's.
+const asked = (a: Asking & { answered?: boolean }): { by: WaitBy; who?: string } => {
+  const role = a.to !== 'human' && { who: a.to }
+  return a.answered
+    ? { by: 'line', ...role }
+    : a.product
+      ? { by: 'product', ...role }
+      : { by: role ? 'role' : 'human', ...role }
+}
+
+const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null | false } = {
+  push: (f, id) => f.busy && { kind: 'push', by: 'line', id },
+  question: ({ asking: a }) =>
+    a && {
+      kind: 'question',
+      ...asked(a),
+      id: String(a.ts),
+      since: a.ts,
+      text: a.question,
+      ...(a.options && { options: a.options }),
+      ...(a.unanswered && { unanswered: a.unanswered }),
+      ...(a.product && { product: true as const }),
+    },
+  dispute: ({ dispute: d }) =>
+    d && {
+      kind: 'dispute',
+      by: d.product ? 'product' : 'human',
+      id: String(d.ts),
+      since: d.ts,
+      criterion: d.criterion,
+      text: d.text,
+      why: d.why,
+      evidence: d.evidence,
+    },
+  approval: ({ ask }) =>
+    ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
+  ruling: ({ decision: d }) =>
+    !!d?.pending && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
+  step: (f, id) => {
+    if (f.state !== 'delivered') return null
+    const role = roleAcceptor(f.acceptor)?.name
+    return { kind: 'step', by: role ? 'role' : 'human', id, ...(role && { who: role }), outcomes: ['accept', 'reject'] }
+  },
+  report: (f, id) => f.report && { kind: 'report', by: 'human', id },
+  hold: (f, id) => f.state === 'waiting-human' && { kind: 'hold', by: 'human', id, why: f.why },
+  go: (f, id) => {
+    if (notReady(f.why)) return { kind: 'go', by: 'ticket', id }
+    if (f.state !== 'proposed' || f.decision?.pending) return null
+    const by = f.decision?.outcome === 'asked' ? 'product' : f.decision?.outcome === 'watching' ? 'model' : 'human'
+    return { kind: 'go', by, id }
+  },
+  watch: (f, id) => !!f.watch && { kind: 'watch', by: 'human', id, note: f.watch },
+  outage: (f, id) => {
+    if (f.limit) {
+      const { session, agent, ...limit } = f.limit
+      return {
+        kind: 'outage',
+        by: 'provider',
+        id,
+        ...(limit.resetAt !== null && { until: limit.resetAt }),
+        agent,
+        session,
+        limit,
+      }
+    }
+    const unread = f.why?.code === 'unreadable'
+    if (!unread && f.waitUntil === null) return null
+    return {
+      kind: 'outage',
+      by: unread ? 'ticket' : 'provider',
+      id,
+      ...(f.waitUntil !== null && { until: f.waitUntil }),
+      agent: f.state === 'reviewing' ? f.reviewerAgent : f.agent,
+    }
+  },
+  blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },
+  merge: (f, id) =>
+    f.state === 'pr' && !!f.mergeWhy && { kind: 'merge', by: mergeBy(f, f.mergeWhy), id: f.sha ?? id, why: f.mergeWhy },
+  release: ({ releaseWhy: why, signoff }, id) =>
+    !!why && {
+      kind: 'release',
+      ...(why.code === 'R5' && signoff
+        ? { by: 'human', id: signoff }
+        : { by: why.code === 'R2' ? 'items' : 'line', id }),
+      why,
+    },
+}
+const KINDS = Object.keys(WAITS) as WaitKind[]
+export const waitsOf = (f: WaitFacts): Wait[] =>
+  (f.busy ? KINDS.slice(0, 1) : KINDS).flatMap((k): Wait[] => {
+    const w = BRANCH[k](f, String(f.ver))
+    return w ? [w] : []
+  })

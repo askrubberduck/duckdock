@@ -676,7 +676,7 @@ export async function startServer(
   // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
   // moved: another connection's commit (data_version), the factory tables' own writes (rev), a project's settings rows,
   // file or git config (settings.stamp), an item going to PR (memory); a chat's events and rows move none of them.
-  // Every FACTORY_FULL_MS a full pass anyway, for what moves with none of these: an item's usageLimit (its chat's limit
+  // Every FACTORY_FULL_MS a full pass anyway, for what moves with none of these: an item's outage (its chat's limit
   // row, written in sessions, and canSchedule, false once resetAt passes with no write: sessions-limits.ts limitOf),
   // and, by the clock or the line's memory alone, a project's week and held and the host's next.
   const factoryMarks = new Map<string, number | bigint>()

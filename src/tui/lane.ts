@@ -3,7 +3,6 @@ import {
   checklistOf,
   critsOf,
   itemOf,
-  needKind,
   pagePips,
   PIP_GLYPH,
   PIP_ROLE,
@@ -14,7 +13,8 @@ import {
   reviewLine,
   runsOf,
   STATION_LOOK,
-  type NeedKind,
+  type Shown,
+  shownNeed,
   type Pip,
   type Station,
   stationLabel,
@@ -130,21 +130,21 @@ export const resolveKeys = (i: FactoryItem, acts: ResolveAct[]) =>
   acts.map((a) => `${RESOLVE_KEYS[a]} ${resolveLabel(i, a)}`).join(' · ')
 
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
-const NEED_KEYS: Record<NeedKind, [string, string][]> = {
-  asking: [['a', 'factory.answer']],
+const NEED_KEYS: Record<Shown['kind'], [string, string][]> = {
+  question: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],
     ['d', 'factory.dropCriterion'],
   ],
-  ask: [['c', 'work.openChat']],
-  delivered: [
+  approval: [['c', 'work.openChat']],
+  step: [
     ['a', 'factory.accept'],
     ['r', 'factory.reject'],
   ],
   report: [['n', 'factory.seen']],
-  waiting: [], // resolveKeys
+  hold: [], // resolveKeys
   watch: [['c', 'work.openChat']],
-  busy: [],
+  push: [],
 }
 
 export function laneLines(d: LaneData, cols: number): Line[] {
@@ -154,7 +154,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     passed = crits.filter((y) => y.mark === 'pass').length
   const bl = blockersOf(v, i),
     rail = railOf(c, i, log, d.reviews),
-    need = i && needKind(i),
+    need = i && shownNeed(i),
     review = c.prs.find((p) => p.review)?.review
   const head: Line[] = [
     [
@@ -183,30 +183,30 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   ]
   if (i && need) {
     const what =
-      need === 'asking'
-        ? i.asking!.question
-        : need === 'dispute'
-          ? i.dispute!.criterion
-          : need === 'ask'
-            ? (i.ask!.questions[0]?.text ?? '')
-            : need === 'watch'
-              ? (i.watch ?? '')
-              : need === 'waiting'
-                ? whyLine(i.why)
+      need.kind === 'question'
+        ? need.text
+        : need.kind === 'dispute'
+          ? need.criterion
+          : need.kind === 'approval'
+            ? (need.questions[0]?.text ?? '')
+            : need.kind === 'watch'
+              ? need.note
+              : need.kind === 'hold'
+                ? whyLine(need.why)
                 : ''
     const keys =
-      need === 'waiting'
+      need.kind === 'hold'
         ? resolveKeys(i, resolveActs(i))
-        : [...NEED_KEYS[need], ...(need === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : [])]
+        : [...NEED_KEYS[need.kind], ...(need.kind === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : [])]
             .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
             .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
-      [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],
+      [`${t(`page.need.${need.kind}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],
       [`   ${keys}`, 'muted'],
     ])
-    if (need === 'asking')
-      head.push(...(i.asking!.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
+    if (need.kind === 'question')
+      head.push(...(need.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
   }
   if (bl.list.length)
     head.push([
