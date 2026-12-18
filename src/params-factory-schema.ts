@@ -91,6 +91,7 @@ export const FACTORY_PARAMS = {
     ...rid,
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
+  'factory.line': P({ ...project, key: ticketKey.optional() }),
   'factory.room': P({}),
   'factory.intake': P(project),
   'factory.release': P({ ...project, key: ticketKey, to: upTo(200), hub: hubName, epoch, ...rid }),

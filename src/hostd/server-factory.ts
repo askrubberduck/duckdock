@@ -19,6 +19,7 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.list': line.list,
     'factory.counts': line.counts,
     'factory.ready': line.ready,
+    'factory.line': line.line,
     'factory.room': line.room,
     'factory.intake': line.intake,
     'factory.release': line.release,

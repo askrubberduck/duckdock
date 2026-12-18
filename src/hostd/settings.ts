@@ -809,6 +809,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),
         ...(l.file.error && { error: l.file.error }),
+        ...(l.file.lineError && { fileLineError: l.file.lineError }),
         ...(fileLayer(l.file.settings) && { file: fileLayer(l.file.settings) }),
         from: layersFrom(l.host, l.gated, l.local, l.app, l.repo),
         ...(warning && { warning }),

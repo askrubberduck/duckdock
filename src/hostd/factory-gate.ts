@@ -13,6 +13,7 @@ import {
   classLimits,
   FACTORY_PROTECTED_CLASS,
   type FactoryClassBy,
+  type FactoryLineView,
   type FactoryReady,
   type FactoryReadyRow,
   READY_BLOCKS,
@@ -34,6 +35,7 @@ import {
   titleOf,
   placeOf,
   notStarted,
+  isEnd,
   isOffLine,
   atGate,
   baseOf,
@@ -42,10 +44,12 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
+import { lineView, pathView, ticketReads } from './factory-path.ts'
 import {
   autopassOf,
   raiseOf,
   limitsOf,
+  ruledOf,
   rulesOn,
   byOf,
   classIn,
@@ -151,8 +155,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // What the rules set on an item that goes on the line (rulesOn), each time anew: none, its class's limits again.
   const ruled = (r: ItemRow) => {
     unrule(r)
-    const { set } = rulesOn(must(r.project, r.key), config(r.project), true)
-    patch(r, { max_usd: set.maxUsd ?? null, max_turns: set.maxTurns ?? null, reviewers: null })
+    const now = must(r.project, r.key),
+      { set } = rulesOn(now, config(r.project), true),
+      { max_usd, max_turns } = ruledOf(now, set)
+    patch(r, { max_usd, max_turns, reviewers: null })
     if (set.reviewers) setReviewers(r, set.reviewers, 'rule')
     if (set.class) setClass(r, set.class, 'rule')
     if (!set.rank) return
@@ -826,6 +832,28 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           ...out,
           items: out.items.map((i) => mods().view(must(proj.id, i.key))),
           ...(notes.length && { notes }),
+        }
+      },
+      async line(p: Params<'factory.line'>): Promise<FactoryLineView> {
+        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        const v = lineView(settings.get({ project: p.project })),
+          errors = v.errors.map((e) => settings.errorText(p.project, e)),
+          c = config(p.project),
+          view = { ...v, errors }
+        if (!p.key || !v.steps.length || !c) return view // no line: no way on it
+        const key = p.key.toUpperCase(),
+          old = get(p.project, key),
+          on = old && !isEnd(placeOf(old)) ? old : null,
+          // one that ended comes as any other ticket, with its class (put: one class an item)
+          r = on ?? {
+            ...ticketReads(await readTicket(p.project, key), kindsOf(p.project), c),
+            ...(old?.class && { class: old.class, class_by: old.class_by }),
+          },
+          cap = { paused: paused(p.project), weekSpent: () => mods().weekSpent(p.project) }
+        // a run under way has the line it started with
+        return {
+          ...view,
+          item: pathView(key, r, !!on, c, cap, cx.stepsIn({ project: p.project, line: on?.line ?? null })),
         }
       },
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.

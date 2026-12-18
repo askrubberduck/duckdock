@@ -117,3 +117,5 @@ paths:
   nothing that the gate does not know.
 - `[[factory.hooks]]` (`factory-hooks.ts`) runs from the machine's listeners `log` and `outcome`, after the write. It
   never holds or moves an item. Code that takes a built-in step's outcome without `advance` calls `outcomeOf`.
+- `factory.line` shows the engine's own verdicts (`pathOf`, `rulesOn`, `readWhen`). Add a reason there, never in a second
+  evaluator.

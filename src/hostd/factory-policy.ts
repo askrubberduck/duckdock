@@ -14,6 +14,8 @@ import {
   FACTORY_HEAD,
   FACTORY_KINDS,
   FACTORY_LOOP,
+  FACTORY_PROTECTED,
+  FACTORY_PROTECTED_CLASS,
   FACTORY_REVISE,
   factOf,
   FACTORY_ROUTE,
@@ -55,7 +57,8 @@ import {
   readsDiff,
   readsTicket,
   readsWork,
-  whenOf,
+  readWhen,
+  type Holds,
   type WhenFacts,
   hasPr,
 } from '../protocol.ts'
@@ -119,8 +122,28 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 // highest). Never fewer than the class's; a class with none stays unreviewed.
 export const seatsOf = (r: Own & Pick<ItemRow, 'risk'>, c: FactoryConfig, doc: boolean) =>
   ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
+// What the line and the rules read of an item: a ticket's that is not on the line has them too (factory.line).
+export type Reads = Own
+  & Pick<
+    ItemRow,
+    | keyof Standing
+    | 'key'
+    | 'hold'
+    | 'kind'
+    | 'done'
+    | 'source'
+    | 'labels'
+    | 'parent'
+    | 'priority'
+    | 'class_by'
+    | 'risk'
+    | 'plan'
+    | 'diff'
+    | 'went'
+    | 'rules'
+  >
 // What its own line is made of (protocol.ts walkOf). plan: a class with one till it builds, then whether it got one.
-export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
+export const lineFacts = (r: Reads, c: FactoryConfig | null): LineFacts => ({
   doc: isDoc(r),
   plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
   reviewers: c ? seatsOf(r, c, isDoc(r)) : 0,
@@ -129,7 +152,7 @@ export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
   about: whenFacts(r),
 })
 // What a step's when reads of it (protocol/factory-when.ts).
-const whenFacts = (r: ItemRow): WhenFacts => {
+const whenFacts = (r: Reads): WhenFacts => {
   const diff = diffOf(r.diff),
     went = wentOf(r.went)
   return {
@@ -143,6 +166,7 @@ const whenFacts = (r: ItemRow): WhenFacts => {
     lines: diff?.lines ?? null,
     steps: Object.fromEntries(Object.entries(went).map(([k, x]) => [k, x.outcome])),
     facts: Object.assign({}, ...Object.values(went).map((x) => x.facts)), // of two with one name, the later step's
+    yet: { diff: !isDoc(r) },
   }
 }
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
@@ -320,27 +344,61 @@ export const rulesIn = (r: Pick<ItemRow, 'rules'>): FactoryRule[] => (r.rules ? 
 // earlier one's; class: never over the human's, nor down from a protected path's. go: the last one that lets a proposal go (its
 // 1-based number); one that says what a ticket is not does not match an item with no ticket. gate: as the item goes on
 // the line, by the rules of now, where a rule that reads the work says nothing; on a started one, by its own (rulesIn),
-// where a rule that reads the diff waits for a commit.
-export const rulesOn = (r: ItemRow, c: FactoryConfig | null, gate: boolean) => {
-  const f = whenFacts(r),
+// where a rule that reads the diff waits for a commit. rules: what each one's when says.
+export const rulesOn = (r: Reads, c: FactoryConfig | null, gate: boolean) => {
+  const about = whenFacts(r),
+    f = { ...about, yet: { ...about.yet, class: mayRise(r, c).classes } },
     set: RuleSet = {},
-    mine = r.class_by === 'human'
+    mine = r.class_by === 'human',
+    rules: (Holds & { rule: FactoryRule })[] = []
   let go: number | null = null
   for (const [i, x] of (gate ? (c?.rules ?? []) : rulesIn(r)).entries()) {
-    if ((gate ? readsWork(x.when) : !r.diff && readsDiff(x.when)) || !whenOf(x.when, f)) continue
-    if (x.go && FP.test(r.key) && readsTicket(x.when?.not)) continue
+    const is = readWhen(x.when, f),
+      // one that holds gives its set now: a raise to come takes nothing back
+      { now, ...w } = is.now ? readWhen(x.when, { ...f, yet: { ...f.yet, class: [] } }) : is,
+      late = gate ? readsWork(x.when) : !r.diff && readsDiff(x.when),
+      bare = x.go && FP.test(r.key) && readsTicket(x.when?.not)
+    rules.push({ rule: x, ...(w.is !== 'yes' ? w : bare ? { is: 'no', keys: ['not'] } : late ? { is: 'unknown' } : w) })
+    if (late || bare || !now) continue
     Object.assign(set, x.set)
-    if (x.set?.class && !mine) f.class = x.set.class
+    if (x.set?.class && !mine) {
+      f.class = x.set.class
+      f.yet.class = f.yet.class.filter((k) => above(k, f.class))
+    }
     if (x.go) go = i + 1
   }
   if (mine || (r.class_by === 'protected' && !above(set.class, r.class))) delete set.class
-  return { set, go }
+  return { set, go, rules }
 }
+// An item as the rules (rulesOn's set) set it on the line, each time anew: none, its class's limits again.
+export const ruledOf = <R extends Reads>(r: R, set: RuleSet): R => ({
+  ...r,
+  ...(set.class && { class: set.class }),
+  max_usd: set.maxUsd ?? null,
+  max_turns: set.maxTurns ?? null,
+  reviewers: set.reviewers ?? null,
+})
 type RuleSet = NonNullable<FactoryRule['set']>
 // A class over another; none set yet: under every one.
 const above = (to: string | undefined, from: string | null) =>
   to !== undefined
   && ((order) => order.indexOf(to) > (from === null ? -1 : order.indexOf(from)))(Object.keys(FACTORY_CLASSES))
+// What the raises of the commits to come may give an item: the classes over its own, never over the human's, and
+// whether one may bring a reviewer. None once its code is merged or it ended.
+export const mayRise = (r: Reads, c: FactoryConfig | null) => {
+  if (!c || r.end || (r.step && isAfterMerge(r.step))) return { classes: [], seats: false }
+  const sets = (r.step ? rulesIn(r) : (c.rules ?? [])).flatMap((x) => x.set ?? []),
+    guarded = !isDoc(r) && !!(c.protected ?? FACTORY_PROTECTED).length,
+    classes = [...(guarded ? [FACTORY_PROTECTED_CLASS] : []), ...sets.flatMap((x) => x.class ?? [])].filter(
+      (k) => r.class_by !== 'human' && above(k, r.class ?? FACTORY_CLASS),
+    )
+  return {
+    classes,
+    seats: [...sets.map((x) => x.reviewers ?? 0), ...classes.map((k) => classLimits(k).reviewers)].some(
+      (n) => seatsFor(n, isDoc(r)) > 0,
+    ),
+  }
+}
 // What a raise changes on a started item (to: the rules' by default): its class and its reviewers go up, never down.
 export const raiseOf = (r: ItemRow, c: FactoryConfig, to: RuleSet = rulesOn(r, c, false).set) => {
   const cls = r.class_by !== 'human' && above(to.class, r.class) ? to.class! : null,
@@ -351,7 +409,7 @@ export const raiseOf = (r: ItemRow, c: FactoryConfig, to: RuleSet = rulesOn(r, c
 // Whether a rule lets a proposal go (rule: its number, rulesOn's go): within the week's cap (weekSpent: the week's spent
 // of the runs let go, read only when the cap counts) and unless the autopass is paused; else why it waits.
 export const autopassOf = (
-  r: ItemRow,
+  r: Reads,
   c: FactoryConfig | null,
   paused: boolean,
   weekSpent: () => number,
@@ -359,7 +417,7 @@ export const autopassOf = (
   const { set, go } = rulesOn(r, c, true)
   if (!c || go === null) return { why: because('noRule', {}) }
   if (paused) return { why: because('autopassPaused', {}) }
-  const { maxUsd } = limitsOf({ ...r, class: set.class ?? r.class, max_usd: set.maxUsd ?? null }, c),
+  const { maxUsd } = limitsOf(ruledOf(r, set), c),
     spent = c.weekUsd === false ? 0 : weekSpent()
   return c.weekUsd !== false && spent + maxUsd > c.weekUsd
     ? { why: because('weekCap', { spent: +spent.toFixed(2), cap: c.weekUsd }) }

@@ -1,10 +1,23 @@
 // A project's factory line: its config, defaults and limits, the queue order, tracker writes, kinds, events and providers out. Free of zod and node imports: the app bundles it.
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
-import type { FactorySettings } from '../settings-schema.ts'
+import type { FactoryHook, FactoryRule, FactorySettings } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 import type { FactoryAdmission } from './factory-decisions.ts'
-import { hasPr, placeOf, type Standing } from './factory-steps.ts'
+import type { FactoryClassBy } from './factory-models.ts'
+import {
+  hasPr,
+  placeOf,
+  type EndId,
+  type Place,
+  type Standing,
+  type StepId,
+  type StepRow,
+  type Walk,
+} from './factory-steps.ts'
 import { type Wait, waitOf } from './factory-waits.ts'
+import type { Holds, When } from './factory-when.ts'
+import type { FactoryWhy } from './factory-why.ts'
+import type { SettingsLayer } from './settings.ts'
 
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
 // A deep item's planner chat's mark (its opts.role): read-only as a role's, never one of [roles]. It hands in its plan
@@ -184,4 +197,42 @@ export interface LineProject {
   admission?: FactoryAdmission
   signoff?: string
   releases?: FactoryReleases
+}
+
+// A project's line as its settings make it (factory.line). on: the factory is set up here. file: its settings file sets
+// nothing of the line until the human trusts it as it stands. errors: what is wrong with the settings, and with that
+// file as if it were trusted; steps: none while the settings in force make no line. from: the last layer that sets any
+// of it, built-in none. needs, when: the conditions of duckdock and of the project, all of them hold. to: where the
+// outcome leads; a step that an item does not walk is passed over to the next one it walks.
+export interface FactoryLineView {
+  on: boolean
+  file?: 'untrusted' | 'changed'
+  errors: string[]
+  warning?: string
+  steps: (Pick<StepRow, 'id' | 'type' | 'title' | 'off' | 'minutes'> & {
+    from: SettingsLayer | 'built-in'
+    needs?: StepRow['when']
+    when?: When
+    outcomes: { id: string; to: StepId | EndId | 'hold' }[]
+  })[]
+  rules: (FactoryRule & { from: SettingsLayer | 'built-in' })[]
+  hooks: (FactoryHook & { from: SettingsLayer | 'built-in' })[]
+  // With a key. at: where it is on the line, null not there. source: its own, or the one it would come by. class, limits:
+  // as the rules set them, while it has not started; go, rank: what a rule gives it then (go: the rule's 1-based number).
+  // waits: why that go does not let it go now. rules: what each one's when says of it. rules, steps: those that its run
+  // started with, else these.
+  item?: {
+    key: string
+    at: Place | null
+    kind: string
+    source: string
+    class: string
+    classBy: FactoryClassBy
+    limits: { reviewers: number; maxUsd: number; maxTurns: number }
+    rank?: 'first'
+    go?: number
+    waits?: FactoryWhy
+    rules: (Holds & { rule: FactoryRule })[]
+    steps: (Walk & { id: StepId })[]
+  }
 }

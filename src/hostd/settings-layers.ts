@@ -276,7 +276,8 @@ export const underOf = (
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
 
-// SettingsView.file: the file's factory, roles, permissions and tasks, none when it has none of them.
+// SettingsView.file: the file's factory, roles, permissions and tasks, none when it has none of them; its scripts with
+// them, which its factory names.
 export const fileLayer = (s: ProjectSettings | null | undefined) =>
   s?.factory || s?.roles || s?.permissions || s?.tasks
     ? {
@@ -284,6 +285,7 @@ export const fileLayer = (s: ProjectSettings | null | undefined) =>
         ...(s.roles && { roles: s.roles }),
         ...(s.permissions && { permissions: s.permissions }),
         ...(s.tasks && { tasks: s.tasks }),
+        ...(s.scripts && { scripts: s.scripts }),
       }
     : undefined
 

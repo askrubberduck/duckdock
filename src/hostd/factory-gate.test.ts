@@ -241,6 +241,11 @@ describe('a proposal through the gate', () => {
     const db = openDb(home)
     db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key = 'FP-1'")
     expect(await item((await propose('b')).key)).toMatchObject({ state: 'proposed', reason: 'week cap ($2.5 of $5)' })
+    // factory.line says the same of it
+    expect((await c.call<Result<'factory.line'>>('factory.line', { project: p.id, key: 'FP-2' })).item).toMatchObject({
+      go: 1,
+      waits: { code: 'weekCap' },
+    })
     expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.week).toBe(2.5) // the clients' Ways in
     expect(await act(c, p.id, 'FP-2', { do: 'go' })).toMatchObject({
       state: 'queued',
