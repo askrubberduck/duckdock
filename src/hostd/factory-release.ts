@@ -21,6 +21,8 @@ import {
   placeOf,
   notStarted,
   hasPr,
+  isOwn,
+  isStep,
   hasWindow,
   isJudging,
   type Place,
@@ -103,6 +105,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
+    outcomeOf,
     advance,
     leads,
     transition,
@@ -354,7 +357,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
   // park during the push stops it short of the PR; step tries again once the item is back.
   async function pr(r: ItemRow, v?: FactoryVerdict) {
-    const from = placeOf(r)
+    const from = placeOf(r),
+      was = { ...r }
     const w = db.workspace(r.workspace!)
     if (!w?.branch) return hold(r, because('noBranch', {}))
     if (!r.sha) return hold(r, because('noSha', {}))
@@ -412,6 +416,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (from === 'hold') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
       return
     }
+    if (isStep(from) && !isOwn(from)) outcomeOf(was, from, 'pass')
     mergeBy(r)
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
@@ -493,7 +498,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return true
       })()
     )
-      lesson()
+      (mods().runEnded(r, to, why), lesson())
   }
   // A project's remote fetched, and its default branch read, once a poll (fetched, heads: by dir).
   // o: the project's remote (settings.remote).

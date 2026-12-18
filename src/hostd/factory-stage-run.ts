@@ -47,7 +47,7 @@ const HUMAN = { by: 'the human' }
 // agent's chat asked, and where any step's outcome takes the item.
 export function createStepRun(cx: Deps, mods: () => Ctx) {
   const { advance, apply, bindings, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
-  const { effectiveOr, sessions, settings, stepsIn, store, transition } = cx
+  const { effectiveOr, outcomeOf, sessions, settings, stepsIn, store, transition } = cx
   const { agentBrief } = createPrompt(cx, mods)
   const indexIn = (r: ItemRow, p: Place) => stepsIn(r).findIndex((s) => s.id === p)
   const ahead = (r: ItemRow, at: StepRow, to: Place) => isStep(to) && indexIn(r, to) > indexIn(r, at.id)
@@ -91,6 +91,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     patch(r, {
       went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, ...(o.facts && { facts: o.facts }) } }),
     })
+    outcomeOf(r, at.id, outcome)
     if (indexIn(r, at.id) < indexIn(r, 'review')) mods().raise(r) // its rules read the new commit, and what the step said
     const f = { ...lineFacts(r, config(r.project)), retryLeft: retryLeft(r) },
       goal = o.moved ? movedOf(stepsIn(r), at.id, outcome, f) : { to: leads(r, outcome), back: false, spends: false },

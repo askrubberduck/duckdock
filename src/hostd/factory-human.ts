@@ -20,6 +20,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     halted,
     leads,
     log,
+    outcomeOf,
     transition,
     must,
     hold,
@@ -59,8 +60,10 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
-    const { ref } = alreadyOf(r)!
+    const { ref } = alreadyOf(r)!,
+      was = { ...r }
     if (!transition(r, 'already', because('already', { ref }), {}, w)) return
+    if (was.step === 'review' && !was.hold) outcomeOf(was, 'review', 'already')
     const c = config(r.project)
     if (!c || c.tracker === false) return
     const at = { ...r }

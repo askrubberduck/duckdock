@@ -47,6 +47,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     gone,
     advance,
     leads,
+    outcomeOf,
     halted,
     kindsOf,
     log,
@@ -256,7 +257,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     )
       return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
     lesson()
-    if (leads(r, 'fail') === 'hold') return hold(r, what)
+    if (leads(r, 'fail') === 'hold') return (outcomeOf(r, 'review', 'fail'), hold(r, what))
     const s = chat(r)
     if (!s) return gone(r)
     advance(r, 'fail', what, { stall: 0 })
@@ -326,7 +327,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
     if (!apply(r)) return !halted(r.project)
     if (!row || !next)
-      return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
+      return (
+        outcomeOf(r, 'review', 'diverge'),
+        hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })),
+        true
+      )
     // stopped while the item holds them: a turn cut short charges the item still
     const rev = bindings.of(r, 'reviewer')?.session,
       was = bindings.of(r, 'builder')?.session
