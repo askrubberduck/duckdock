@@ -6,6 +6,7 @@ import {
   LINE,
   lineOf,
   nextOf,
+  standsFast,
   reaches,
   actsOf,
   inWindow,
@@ -93,7 +94,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const release = createRelease(cx, fItems, fEvents)
   const hostOf = (i: LineItem) => cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name // a project is on one host
   const settingsOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective
-  const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i), []).line ?? LINE
+  const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i), ['run']).line ?? LINE
   const rulesOf = (i: LineItem) => {
     const c = settingsOf(hostOf(i), i).factory
     return { check: !!c?.check?.length, merge: !!c?.merge }
@@ -114,7 +115,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       by,
       p: null,
     })
-    Object.assign(i, { ...(to === 'hold' ? { hold: 1 } : stand(to)), why, ver: i.ver + 1, updatedAt: Date.now() })
+    const fast = to === 'hold' && standsFast(placeOf(i)) // its why stays its PR's, or its merge's
+    Object.assign(i, {
+      ...(to === 'hold' ? { hold: 1 } : stand(to)),
+      ...(fast ? { holdWhy: why } : { why, holdWhy: null }),
+      ver: i.ver + 1,
+      updatedAt: Date.now(),
+    })
     if (to !== 'review') delete i.review // hostd's view has it only while its round is open
   }
   // hostd's toLine: the human's go queues it; its reason then its blockers', if any
@@ -279,6 +286,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
       Object.assign(i, { signed: i.sha, mergeWhy: null })
     },
+    rerun: (_, i) => fMove(i, i.step!, i.why, 'the human'),
+    skip: (_, i) => fMove(i, nextOf(stepsIn(i), i.step!, 'pass', factsOf(i)).to, i.why, 'the human'),
     rework: (_, i) => {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       fMove(i, 'build', HUMAN, 'the human')

@@ -466,6 +466,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         && acts.map((x) => {
           const primary =
             x === 'already'
+            || x === 'rerun'
             || x === 'rework'
             || (x === 'toPr' && !acts.includes('rework'))
             || (x === 'requeue' && i.kind !== 'code' && !acts.includes('rework'))

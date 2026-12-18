@@ -242,6 +242,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       waits: waitsOf({
         ...i,
         hold: r.hold,
+        holdWhy: whyOf(r.hold_why),
         ver: r.ver,
         busy: !!mods().prGoing(r),
         asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },

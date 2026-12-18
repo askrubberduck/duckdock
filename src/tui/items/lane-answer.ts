@@ -115,6 +115,8 @@ export function resolveOpts(
         q: '',
         save: (note) => doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(after),
       }),
+    rerun: to('rerun'),
+    skip: to('skip'),
     already: to('already'),
     reviewAgain: to('reviewAgain'),
     requeue: to('requeue'),

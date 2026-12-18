@@ -451,6 +451,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
       ),
     ],
+    rerun: () => ['r', t('factory.rerun'), send({ do: 'rerun' })],
+    skip: () => ['s', t('factory.skip'), send({ do: 'skip' })],
     already: () => ['a', t('factory.doneAlready'), send({ do: 'already' })],
     reviewAgain: () => ['R', t('factory.reviewAgain'), send({ do: 'reviewAgain' })],
     requeue: () => ['q', t('factory.requeue'), send({ do: 'requeue' })],

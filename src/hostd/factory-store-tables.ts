@@ -25,7 +25,9 @@ export function factoryTables(raw: Database) {
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
   // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
   // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
-  // only for a line whose when asks for them.
+  // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
+  // item stands at it or before it again. poll_at: not before it does its step's command run again (it said not yet).
+  // hold_why: why the human has it at a step past the PR, where why stays its PR's or its merge's (standsFast).
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
   // url, acceptance: its ticket's link and criteria (the description's, JSON; none: an FP-<n>'s, read from its prompt),
@@ -162,6 +164,9 @@ export function factoryTables(raw: Database) {
       labels TEXT,
       priority TEXT,
       diff TEXT,
+      went TEXT,
+      poll_at INTEGER,
+      hold_why TEXT,
       ver INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )

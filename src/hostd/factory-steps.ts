@@ -7,6 +7,7 @@ import {
   type AgentKind,
   type FactoryWhy,
   type SessionId,
+  baseOf,
   placeOf,
   isJudging,
   type Standing,
@@ -25,8 +26,8 @@ export const tickOf = (
   now: number,
 ): 'step' | 'start' | 'judge' | 'role' | 'resume' | 'file' | null => {
   const at = placeOf(r)
-  if (isJudging(at) || (at === 'plan' && r.workspace)) return 'step'
-  if (at === 'plan' || (at === 'build' && !r.session)) return 'start'
+  if (isJudging(at) || (baseOf(at) === 'plan' && r.workspace)) return 'step'
+  if (baseOf(at) === 'plan' || (at === 'build' && !r.session)) return 'start'
   if (at === 'queued') return r.file ? 'file' : null
   if (at !== 'build') return null
   if (r.asking || r.dispute) return 'role'
@@ -130,4 +131,31 @@ export const authorOf = (
   const [agent, model] = r.builder_agent ? [r.builder_agent, r.builder_model] : [r.pick_agent, r.pick_model]
   // effort and fast: its last chat's (factory-stage-build.ts start)
   return agent ? { agent, ...(model && { model }) } : null
+}
+
+// What a project's command wrote to $DUCKDOCK_OUT (factory-stage-run.ts): lines of outcome=<one of words> and
+// fact.<name>=<value>, each at most once, an empty one skipped. Untrusted: anything else is an error, never a guess.
+export const OUT_MAX = 4096
+export const outOf = (
+  text: string,
+  words: readonly string[],
+): { outcome?: string; facts: Record<string, string> } | { error: string } => {
+  if (Buffer.byteLength(text) > OUT_MAX) return { error: `over ${OUT_MAX} bytes` }
+  const facts: Record<string, string> = {}
+  let outcome: string | undefined
+  for (const [n, line] of text.split(/\r?\n/).entries()) {
+    if (!line.trim()) continue
+    const [, name, value = ''] = /^(outcome|fact\.[A-Za-z][\w-]{0,39})=([^\p{Cc}]{1,200})$/u.exec(line) ?? []
+    if (!name) return { error: `line ${n + 1} is not outcome=<word> or fact.<name>=<value>` }
+    if (name === 'outcome') {
+      if (outcome !== undefined) return { error: 'outcome is there twice' }
+      if (!words.includes(value)) return { error: `outcome must be one of ${words.join(', ')}` }
+      outcome = value
+      continue
+    }
+    const fact = name.slice(5)
+    if (Object.hasOwn(facts, fact)) return { error: `${name} is there twice` }
+    facts[fact] = value
+  }
+  return { ...(outcome !== undefined && { outcome }), facts }
 }

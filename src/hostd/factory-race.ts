@@ -80,6 +80,8 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     'risk',
     'prompt_ver',
     'already',
+    'diff',
+    'went',
     'cost_usd',
     'spent',
     'tokens_in',

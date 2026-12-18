@@ -79,7 +79,7 @@ import type {
   RunRow,
   WatchEvalRow,
 } from './factory-store.ts'
-import { diffOf, keysOf, whyOf } from './factory-store.ts'
+import { diffOf, keysOf, wentOf, whyOf } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 import { priceOf } from './prices.ts'
 
@@ -125,7 +125,8 @@ export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
 })
 // What a step's when reads of it (protocol/factory-when.ts).
 const whenFacts = (r: ItemRow): WhenFacts => {
-  const diff = diffOf(r.diff)
+  const diff = diffOf(r.diff),
+    went = wentOf(r.went)
   return {
     kind: r.kind,
     class: r.class ?? FACTORY_CLASS,
@@ -135,8 +136,8 @@ const whenFacts = (r: ItemRow): WhenFacts => {
     priority: r.priority,
     touches: (g) => !!diff?.paths.some((p) => new Bun.Glob(g).match(p)),
     lines: diff?.lines ?? null,
-    steps: {},
-    facts: {},
+    steps: Object.fromEntries(Object.entries(went).map(([k, x]) => [k, x.outcome])),
+    facts: Object.assign({}, ...Object.values(went).map((x) => x.facts)), // of two with one name, the later step's
   }
 }
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).

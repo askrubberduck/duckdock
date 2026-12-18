@@ -25,6 +25,7 @@ import {
   type FactoryLog,
   type FactoryReview,
   type FactorySettings,
+  type BasePlace,
   type Place,
   type FactoryVerdict,
   type FactoryWhy,
@@ -301,7 +302,7 @@ const whyNow = (i: FactoryItem, now = Date.now()) => {
     dispute && t('factory.disputes', { id: dispute.criterion }),
     q && `${t('factory.asksTo', { to: q.who ?? t('factory.human') })} · ${ago(now - q.since)}`,
     waitOf(i, 'watch')?.note,
-    placeOf(i) === 'hold' && whyLine(i.why),
+    whyLine(waitOf(i, 'hold')?.why),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -337,8 +338,9 @@ export function standing(
       tone: 'blocked',
     }
   const at = placeOf(i)
-  const text =
-    at === 'build'
+  const text = isOwn(at)
+    ? itemWord(i)
+    : at === 'build'
       ? t('factory.lane.building', { turns: i.turns, ago: since })
       : at === 'check'
         ? t('factory.lane.checking', { ago: since })
@@ -579,6 +581,8 @@ const CARD = [
   'sign',
   'signoff',
   'refine',
+  'rerun',
+  'skip',
   'rework',
   'already',
   'reviewAgain',
@@ -611,7 +615,10 @@ export function actsFor(
   return CARD.filter((a) => on.has(a))
 }
 // A held item's answers.
-export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'>
+export type ResolveAct = Extract<
+  CardAct,
+  'rerun' | 'skip' | 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'
+>
 const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'
 export const resolveActs = (i: FactoryItem) => (waitOf(i, 'hold') ? actsOf(i, Date.now()).filter(isResolve) : [])
 export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
@@ -694,7 +701,10 @@ export function railOf(
       if (r.from && isEnd(r.to) && prev?.kind === kind)
         return void Object.assign(prev, { ts: r.ts, reason: r.reason, mark: r.to === 'escaped' ? 'x' : 'd' })
       const s: Station = { kind, run, ts: r.ts, reason: r.reason, mark: r.to === 'escaped' ? 'x' : 'd' }
-      if ((kind === 'review' || kind === 'check') && (next?.to === 'build' || next?.to === 'hold'))
+      if (
+        (kind === 'review' || kind === 'check' || kind.includes('/'))
+        && (next?.to === 'build' || next?.to === 'hold')
+      )
         ((s.mark = 'x'), (s.reason = next.reason))
       // window: its PR merged (the merge station, its SHA; the line's own step stands there already), then its window
       const m: Station | undefined =
@@ -794,7 +804,10 @@ export function railOf(
   return [
     ...out.sort((a, b) => (a.ts || 0) - (b.ts || 0)),
     ...aheadOf(c, i).map((kind): Station => ({ kind, mark: 'f' })),
-  ]
+  ].map((s) => {
+    const title = s.kind.includes('/') && i?.steps.find((x) => x.id === s.kind)?.title
+    return title ? { ...s, title } : s
+  })
 }
 
 // The stations still ahead: the item's steps past where it stands; with no item, a PR and its merge till one is merged.
@@ -989,10 +1002,11 @@ export function trailOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
 // The moves that send an item back (↺): its check or review failed, or the human rejected it (built again); its
 // builder stopped short (retry); its PR's head moved past the reviewed commit (reviewed again); the human requeued it.
 export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
-const REWORK: Partial<Record<`${Place}>${Place}`, Rework>> = {
+const REWORK: Partial<Record<`${BasePlace}>${BasePlace}`, Rework>> = {
   'check>build': 'fail',
   'review>build': 'fail',
   'accept>build': 'fail',
+  'pr>build': 'fail', // a project's step between the PR and its merge
   'pr>check': 'rereview',
   'pr>review': 'rereview',
   'merge>check': 'rereview',
@@ -1002,7 +1016,7 @@ const REWORK: Partial<Record<`${Place}>${Place}`, Rework>> = {
 export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'reason'>): Rework | null =>
   r.from === 'build' && r.to === 'build' && r.reason?.startsWith('retry: ')
     ? 'retry'
-    : (r.from && REWORK[`${r.from}>${r.to}`]) || null
+    : (r.from && REWORK[`${baseOf(r.from)}>${baseOf(r.to)}`]) || null
 // A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
 // agent is not in it: the screens draw it in its colour after.
 // label: a station's word (a screen's own words; the app's stationLabel).
@@ -1049,7 +1063,7 @@ export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'muted'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) =>
-  items.filter((i) => placeOf(i) === 'window' && waitOf(i, 'release'))
+  items.filter((i) => baseOf(placeOf(i)) === 'window' && waitOf(i, 'release'))
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
 export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
   factsOf(

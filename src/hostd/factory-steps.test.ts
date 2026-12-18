@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { stand } from '../client/lane-fixture.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type AgentKind } from '../protocol.ts'
-import { authorOf, claimOf, judgeOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
+import { authorOf, claimOf, judgeOf, outOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
 
 describe('stage decide', () => {
   test('the builder identity a stage reads: picked for a new chat, wrote for the work under review', () => {
@@ -176,5 +176,23 @@ describe('stage decide', () => {
       ['idle: asked', {}, 'ask'],
     ]
     for (const [name, x, want] of cases) expect([name, reviewOf({ ...base, ...x }, NOW)]).toEqual([name, want])
+  })
+  test('what a command wrote to $DUCKDOCK_OUT: its lines, or what is wrong with them', () => {
+    const words = ['pass', 'fail', 'high']
+    const cases: [string, ReturnType<typeof outOf>][] = [
+      ['', { facts: {} }],
+      [
+        'outcome=high\r\n\nfact.score=82\nfact.url=https://x.test/?a=b\n',
+        { outcome: 'high', facts: { score: '82', url: 'https://x.test/?a=b' } },
+      ],
+      ['outcome=merged', { error: 'outcome must be one of pass, fail, high' }],
+      ['outcome=high\noutcome=pass', { error: 'outcome is there twice' }],
+      ['fact.a=1\nfact.a=2', { error: 'fact.a is there twice' }],
+      ['fact.a=1\n risk is high', { error: 'line 2 is not outcome=<word> or fact.<name>=<value>' }],
+      ['fact.a=\u001b[31m', { error: 'line 1 is not outcome=<word> or fact.<name>=<value>' }],
+      [`fact.a=${'x'.repeat(201)}`, { error: 'line 1 is not outcome=<word> or fact.<name>=<value>' }],
+      ['\n'.repeat(5000), { error: 'over 4096 bytes' }],
+    ]
+    for (const [text, want] of cases) expect([text.slice(0, 40), outOf(text, words)]).toEqual([text.slice(0, 40), want])
   })
 })

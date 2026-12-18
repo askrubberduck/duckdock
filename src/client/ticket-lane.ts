@@ -7,6 +7,9 @@ import {
   builderOf,
   reviewerOf,
   isJudging,
+  isOwn,
+  baseOf,
+  hasPr as atPr,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -123,16 +126,17 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
       out.push({
         k: 'reviewers',
         ts: l.ts,
-        pass: l.to === 'pr' || l.to === 'accept',
-        why: l.to === 'pr' ? null : l.reason,
+        pass: l.to === 'pr' || l.to === 'accept' || isOwn(l.to),
+        why: l.to === 'pr' || isOwn(l.to) ? null : l.reason,
       })
     if (l.to === 'hold' && l.from !== 'hold') {
       // a note on a parked item ("to PR by the human") is no new park
       out.push({ k: 'parked', ts: l.ts, why: l.reason ?? '', ...(prot && { paths: prot[1] }) })
     }
-    if (l.to === 'pr' && l.from !== 'pr' && l.from !== 'merge')
+    if (l.to === 'pr' && !(l.from && atPr(l.from)))
       out.push({ k: 'pr', ts: l.ts, url: (pr = l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null) })
-    if (l.to === 'window') out.push({ k: 'merged', ts: l.ts, sha: l.reason, url: pr })
+    if (baseOf(l.to) === 'window' && !(l.from && baseOf(l.from) === 'window'))
+      out.push({ k: 'merged', ts: l.ts, sha: l.reason, url: pr })
     if (l.to === 'closed') out.push({ k: 'closed', ts: l.ts, sha: null, url: pr })
     if (l.to === 'accept') out.push({ k: 'delivered', ts: l.ts })
     if (l.to === 'accepted') out.push({ k: 'accepted', ts: l.ts })

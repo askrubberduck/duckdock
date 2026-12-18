@@ -82,7 +82,8 @@ export function namedRun(settings: Settings, project: ProjectId, names: readonly
 // [scripts.run.<name>] of names in dir, in order, within ms for them all; fresh (a checkout no workspace set up):
 // [scripts.setup] first, without secrets as a workspace's. The first that fails (exit, timeout, a name the project
 // lacks, a cwd outside dir) ends it: its name, how and its own output, redacted. tail: the whole output's end, redacted.
-// cap: the limit a timeout names (a later part of one check runs in what is left of it).
+// cap: the limit a timeout names (a later part of one check runs in what is left of it). extra: env over each step's.
+// failed.code: its exit code, null timed out, absent when it never ran.
 export async function runNamed(
   settings: Settings,
   project: ProjectId,
@@ -91,7 +92,8 @@ export async function runNamed(
   ms: number,
   fresh = false,
   cap = ms,
-): Promise<{ tail: string; failed?: { name: string; how: string; out: string } }> {
+  extra?: Record<string, string>,
+): Promise<{ tail: string; failed?: { name: string; how: string; out: string; code?: number | null } }> {
   const { shell, steps } = namedRun(settings, project, names, fresh),
     end = Date.now() + ms,
     out: string[] = [],
@@ -99,18 +101,21 @@ export async function runNamed(
   const tail = () => settings.redact(out.join('').trim(), used).slice(-4000)
   for (const s of steps) {
     let own = ''
-    const fail = (how: string) => ({ tail: tail(), failed: { name: s.name, how, out: settings.redact(own, used) } })
+    const fail = (how: string, code?: number | null) => ({
+      tail: tail(),
+      failed: { name: s.name, how, out: settings.redact(own, used), ...(code !== undefined && { code }) },
+    })
     if (!s.command) return fail('no such script in [scripts.run]')
     const cwd = resolve(dir, s.cwd ?? '.')
     if (!inside(dir, cwd)) return fail(`cwd escapes the checkout: ${s.cwd}`)
     const { env, secrets } = settings.scriptEnv(project, s.secrets)
     Object.assign(used, secrets)
     const left = end - Date.now()
-    const o = await runFile([shell, '-lc', s.command], { cwd, env, timeoutMs: Math.max(1, left) })
+    const o = await runFile([shell, '-lc', s.command], { cwd, env: { ...env, ...extra }, timeoutMs: Math.max(1, left) })
     out.push(o.stdout, o.stderr)
     own = o.stdout + o.stderr
-    if (o.code === null) return fail(`timed out after ${cap / 1000} s`)
-    if (o.code !== 0) return fail(`exit ${o.code}`)
+    if (o.code === null) return fail(`timed out after ${cap / 1000} s`, null)
+    if (o.code !== 0) return fail(`exit ${o.code}`, o.code)
   }
   return { tail: tail() }
 }

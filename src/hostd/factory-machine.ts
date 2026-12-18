@@ -4,6 +4,8 @@ import {
   because,
   canMove,
   isStep,
+  nameOf,
+  standsFast,
   nextOf,
   reaches,
   type StepId,
@@ -17,7 +19,7 @@ import {
   walksTo,
 } from '../protocol.ts'
 import { lineFacts, overOf, retryLeft } from './factory-policy.ts'
-import { askingOf, said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { askingOf, said, wentOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
@@ -99,19 +101,25 @@ export function createMachine(
     const { reason } = said(why)
     log(r, placeOf(r), to, reason, w)
     if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
+    // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4).
+    const went = Object.entries(wentOf(now.went)),
+      at = isStep(to) ? stepsIn(now).findIndex((s) => s.id === to) : -1,
+      kept = at < 0 ? went : went.filter(([k]) => stepsIn(now).findIndex((s) => nameOf(s.id) === k) < at)
+    const fast = to === 'hold' && standsFast(placeOf(now)) // its why stays its PR's, or its merge's
     write(
       r,
       {
         ...f,
         ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
         ver: now.ver + 1,
-        // Its line from its run's start, also one the human queued again; a race's twin has its item's.
-        ...(isStep(to)
-          && (!now.line || (now.phase === 'queued' && !now.race)) && {
-            line: JSON.stringify(stepsIn({ project: now.project, line: null })),
-          }),
+        // Its line from its run's start: none while it is queued, also again. A race's twin has its item's.
+        ...(to === 'queued' && { line: null }),
+        ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn({ project: now.project, line: null })) }),
         step_at: Date.now(), // also at the step it stands at: its minutes start again
-        ...said(why),
+        ...(now.poll_at && { poll_at: null }),
+        ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
+        ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
+        ...(!fast && now.hold_why && { hold_why: null }),
         ...(now.ask && { ask: null }),
         ...(now.asking && { asking: null, answer: null }),
         ...(now.dispute && { dispute: null }),

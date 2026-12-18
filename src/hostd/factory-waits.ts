@@ -30,6 +30,7 @@ export interface WaitFacts extends Pick<
   keyof Standing | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
+  holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
   ver: number
   busy: boolean // its To PR under way
   asking: (Asking & { answered?: boolean }) | null
@@ -101,7 +102,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
   hold: (f, id) =>
-    placeOf(f) === 'hold' && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.why },
+    !!f.hold && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.holdWhy ?? f.why },
   go: (f, ver) => {
     // a write batch grows with no move of its own: its go is on the rows shown
     const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver

@@ -326,12 +326,28 @@ export const inboxOf = (
                       {t('factory.reviewAgain')}
                     </button>
                   )}
-                  <button
-                    className={rework ? 'btn sm' : 'btn sm solid'}
-                    onClick={prim(() => resolve(p.host, k, i, 'requeue'))}
-                  >
-                    {t('factory.requeue')}
-                  </button>
+                  {(['rerun', 'skip'] as const)
+                    .filter((x) => parked.includes(x))
+                    .map((x) => {
+                      const f = () => resolve(p.host, k, i, x)
+                      return (
+                        <button
+                          key={x}
+                          className={x === 'rerun' ? 'btn sm solid' : 'btn sm'}
+                          onClick={x === 'rerun' ? prim(f) : f}
+                        >
+                          {t(`factory.${x}`)}
+                        </button>
+                      )
+                    })}
+                  {parked.includes('requeue') && (
+                    <button
+                      className={rework ? 'btn sm' : 'btn sm solid'}
+                      onClick={prim(() => resolve(p.host, k, i, 'requeue'))}
+                    >
+                      {t('factory.requeue')}
+                    </button>
+                  )}
                   {refinable(i) && (
                     <button
                       className="btn sm"

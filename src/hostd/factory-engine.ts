@@ -7,7 +7,11 @@ import {
   type Session,
   type SessionId,
   placeOf,
+  baseOf,
+  isOwn,
+  standsFast,
   isJudging,
+  readsSteps,
   isOffLine,
   hasPr,
   takesWip,
@@ -70,19 +74,24 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
     if (at && unjudged(r, at.id)) return
     if (at?.type === 'ask') return mods().roleStep(r) // its acceptor's answer: the role's own limits
-    if (!at || (!isJudging(at.id) && at.id !== 'plan')) return
+    const own = !!at && isOwn(at.id),
+      fast = own && standsFast(at.id)
+    if (!at || (!own && !isJudging(at.id) && at.id !== 'plan')) return
     const c = config(r.project)
-    const over = overOf(r, c)
+    const over = fast ? null : overOf(r, c)
     if (over) return hold(r, over)
-    if (halted(r.project)) return // its plan, its check and its review wait for the halt to end
+    // its plan, its commands and its review wait for the halt to end, its step's time with them
+    if (halted(r.project)) return void (own && store.setStepAt(r, Date.now()))
+    if (fast || (own && baseOf(at.id) === 'plan')) return mods().runStep(r, at)
     if (at.id === 'plan') return mods().plan(r, c!)
     const seats = seatsNow(r, c!),
       due = walks(r, 'check') && r.check_out === null // the project's check, once a round
     if (r.criteria === null && seats) return mods().openRound(r, c!) // built, its round not open yet
-    if (r.criteria === null && !(await mods().unreviewed(r, c!, due))) return
+    if (r.criteria === null && !maybeReviewed(r) && !(await mods().unreviewed(r, c!, due))) return
+    if (own) return mods().runStep(r, at)
     const go = (outcome: string) => (advance(r, outcome, whyOf(r.why)) ? step(r) : undefined)
-    if (due) return at.type === 'run' ? mods().check(r, c!.check!) : go('unchecked')
-    if (at.type !== 'run' && r.criteria !== null) return mods().reviewStep(r, c!)
+    if (due) return at.id === 'check' ? mods().check(r, c!.check!) : go('unchecked')
+    if (at.id === 'review' && r.criteria !== null) return mods().reviewStep(r, c!)
     // passed, or its check or its reviewers gone from the settings meanwhile
     return onward(r)
   }
@@ -95,12 +104,24 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     return true
   }
   // Its step passed: to the next one, its PR made or its document given to its acceptor on the way there.
-  async function onward(r: ItemRow, v?: FactoryVerdict): Promise<void> {
-    const to = leads(r, 'pass', r.step ?? 'build')
+  async function onward(r: ItemRow, v?: FactoryVerdict, outcome = 'pass'): Promise<void> {
+    const to = leads(r, outcome, r.step ?? 'build')
     if (unjudged(r, to)) return
+    if ((to === 'pr' || to === 'accept') && r.criteria === null && maybeReviewed(r)) {
+      const c = config(r.project)
+      if (!c || !(await mods().unreviewed(r, c, false))) return // its review passed over after all
+    }
     if (to === 'pr') return mods().pr(r, v)
     if (to === 'accept') return mods().deliver(r)
-    if (advance(r, 'pass', whyOf(r.why))) await step(r)
+    if (advance(r, outcome, whyOf(r.why))) again(r) // in the item's lock: an act (skip, choose) comes here without it
+  }
+  // Its review still ahead, for the outcomes of the project's steps to say: no claim of an unreviewed item yet.
+  const maybeReviewed = (r: ItemRow) => {
+    const line = stepsIn(r),
+      n = line.findIndex((s) => s.id === 'review')
+    return (
+      readsSteps(line[n]?.only) && !line[n]!.off && line.findIndex((s) => s.id === r.step) < n && !walks(r, 'review')
+    )
   }
   // The reviewers its round takes: none where its line has no review.
   const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c, isDoc(r)) : 0)
@@ -108,7 +129,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // clock: it starts again after them. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
-    if (!at?.minutes || at.type === 'run') return false
+    if (!at?.minutes || at.type === 'run') return false // a command's: its run's own limit
     const now = Date.now()
     if (!r.step_at || halted(r.project) || mods().lightView(r).waits.length) return (store.setStepAt(r, now), false)
     if (now - r.step_at < at.minutes * 60_000) return false
@@ -150,6 +171,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && !busy.has(`${r.project}\n${r.key}`)
       && !(r.race && busy.has(`${r.project}\n${r.race}`)) // a twin that passed waits for its item's own act (raced)
       && !halted(r.project)
+      && !r.poll_at // its step's command runs again later
       && !store.providersOut().length
       && !mods().midChats(r).length
       && !store.chatsOf(r).some((b) => bindings.chatOf(r, b.role, b.seat)?.status === 'released') // the human has it
@@ -182,6 +204,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
+    for (const r of store.pastPr()) void serial(r, () => step(r))
     mods().productTick()
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue
