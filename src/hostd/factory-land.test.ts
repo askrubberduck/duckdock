@@ -4,11 +4,19 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Result, type Session, waitOf } from '../protocol.ts'
+import {
+  AGENT_METHODS,
+  type FactoryItem,
+  type FactoryMetrics,
+  isKind,
+  type Result,
+  type Session,
+  waitOf,
+} from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until, worded } from './hostd-harness.ts'
+import { act, aTick, cleanup, commit, fakeGh, line, polls, temp, tune, until, worded } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
@@ -81,7 +89,7 @@ describe('the merge facts', () => {
       const { c, p, view, waits, merges, reach, db, sha, fresh, item } = await atPr(merge, more)
       const at = sha.slice(0, 12)
       if ('protected' in more) {
-        await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'pr' })
+        await act(c, p.id, 'ENG-1', { do: 'toPr' })
         await reach('ENG-1', 'pr')
         db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
         await fresh()
@@ -99,12 +107,31 @@ describe('the merge facts', () => {
       )
       expect(await item('ENG-1')).toMatchObject({ sha, signed: null, waits: [{ kind: 'merge', why: { code: fact } }] }) // the clients' Accept
       expect(merges()).toEqual([])
-      expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
+      // the accept of another sha, one the human saw before a push: refused, nothing signed
+      const old = { project: p.id, key: 'ENG-1', wait: 'f'.repeat(40), act: { do: 'sign' } }
+      expect(isKind(await c.call('factory.act', old).catch((e: unknown) => e), 'stale')).toBe(true)
+      expect((await item('ENG-1')).signed).toBeNull()
+      expect((await act(c, p.id, 'ENG-1', { do: 'sign' })).signed).toBe(sha)
       await until(() => (merges().length === want(sha).length ? true : null), 10_000, 'the merge')
       expect(merges()).toEqual(want(sha))
     },
     30_000,
   )
+
+  test('To PR signs only the commit that the card showed: one made after the park goes to its PR unsigned', async () => {
+    const { c, p, db, reach, item, sha } = await atPr({}, { protected: ['f*.txt'] })
+    const { dir } = db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
+      dir: string
+    }
+    writeFileSync(join(dir, 'late.txt'), 'x\n')
+    await git(dir, ['add', 'late.txt'])
+    await commit(dir, 'late')
+    expect(await item('ENG-1')).toMatchObject({ sha, waits: [{ kind: 'hold' }] })
+    await act(c, p.id, 'ENG-1', { do: 'toPr' })
+    const late = (await git(dir, ['rev-parse', 'HEAD'])).trim()
+    expect(await reach('ENG-1', 'pr')).toMatchObject({ sha: late, signed: null })
+    expect(late).not.toBe(sha)
+  }, 30_000)
 
   test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
     const { view, waits, sha, db } = await atPr({}, {}, false)
@@ -213,7 +240,7 @@ describe('the merge facts', () => {
     view()
     const wait = 'waits for ENG-0 (merge queue)'
     await until(
-      async () => (waitOf(await item('ENG-1'), 'merge')?.why.args.key === 'ENG-0' ? true : null),
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why?.args.key === 'ENG-0' ? true : null),
       10_000,
       wait,
     )
@@ -362,7 +389,7 @@ describe('the merge facts', () => {
       waits: [{ kind: 'merge', why: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }],
     }
     await until(
-      async () => (waitOf(await item('ENG-0'), 'merge')?.why.code === 'M3test' ? true : null),
+      async () => (waitOf(await item('ENG-0'), 'merge')?.why?.code === 'M3test' ? true : null),
       15_000,
       'ENG-0 stuck',
     )
@@ -386,7 +413,7 @@ describe('the merge facts', () => {
     await fresh()
     view()
     await until(
-      async () => (waitOf(await item('ENG-1'), 'merge')?.why.args.key === 'ENG-0' ? true : null),
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why?.args.key === 'ENG-0' ? true : null),
       10_000,
       'the queue',
     )
@@ -498,7 +525,7 @@ describe('the held window', () => {
     await polls(8) // several polls
     expect((await item('ENG-1')).state).toBe('merged')
     expect((await list()).log.filter((l) => l.reason?.startsWith('held check: git fetch')).length).toBe(1)
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'late' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'late' })).rejects.toThrow(
       'ENG-1 is past its held window',
     )
     await git(src, ['remote', 'set-url', 'origin', url])
@@ -506,7 +533,7 @@ describe('the held window', () => {
     await reach('ENG-1', 'kept')
   }, 30_000)
 
-  test('a key enqueued again over its held run: a kept run keeps its outcome and dollars; a merged one is still watched, and a revert or factory.escape ends that run, not the new one', async () => {
+  test('a key enqueued again over its held run: a kept run keeps its outcome and dollars; a merged one is still watched, and a revert or an escape ends that run, not the new one', async () => {
     const { c, p, end, reach, revert, list, item } = await merged()
     const halt = (on: boolean) => c.call('factory.halt', { project: p.id, on })
     // the key again, its new run waiting
@@ -539,10 +566,10 @@ describe('the held window', () => {
     expect(await escaped()).toMatchObject({ run: 2, from: 'merged', reason: `revert ${sha}` })
     expect(await item('ENG-1')).toMatchObject({ run: 3, state: 'queued' })
     expect(await metrics()).toMatchObject({ closed: { kept: 1, escaped: 1 }, inWindow: 0 })
-    // run 3 merged with no landed SHA, the key again: factory.escape escapes run 3, run 4 goes on
+    // run 3 merged with no landed SHA, the key again: the act escapes run 3, run 4 goes on
     await land('')
     await again()
-    const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'ENG-1', reason: 'broke the login' })
+    const it = await act(c, p.id, 'ENG-1', { do: 'escape', reason: 'broke the login' })
     expect([it.run, it.state]).toEqual([4, 'queued'])
     expect((await list()).log.at(-1)).toMatchObject({
       run: 3,
@@ -550,21 +577,19 @@ describe('the held window', () => {
       to: 'escaped',
       reason: 'broke the login',
     })
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'again' })).rejects.toThrow(
       'ENG-1 is queued; only a merged run',
     )
   }, 60_000)
-  test("factory.escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
-    expect(AGENT_METHODS).not.toContain('factory.escape')
+  test("escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
+    expect(AGENT_METHODS).not.toContain('factory.act')
     const { c, p, end, reach } = await merged({}, '')
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: ' ' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: ' ' })).rejects.toThrow(
       'reason must be a non-empty string',
     )
-    const it = worded(
-      await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'eng-1', reason: 'broke the login' }),
-    )
+    const it = worded(await act(c, p.id, 'eng-1', { do: 'escape', reason: 'broke the login' }))
     expect([it.state, it.reason]).toEqual(['escaped', 'broke the login'])
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'again' })).rejects.toThrow(
       'ENG-1 is escaped; only a merged run',
     )
     end(1)
@@ -576,7 +601,7 @@ describe('the held window', () => {
     const { c, p, reach, home, list } = await line('noop', { retries: 0 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     expect((await reach('ENG-1', 'waiting-human')).costUsd).toBe(0.5)
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' }) // judged again at once: no new turn
+    await act(c, p.id, 'ENG-1', { do: 'requeue' }) // judged again at once: no new turn
     await until(async () => ((await list()).log.length === 6 ? true : null), 10_000, 'parked again')
     expect([(await list()).items[0]!.costUsd, openDb(home).raw.query('SELECT spent FROM factory_items').get()]).toEqual(
       [0, { spent: 0.5 }],
@@ -970,7 +995,7 @@ describe('the release', () => {
     await reach('ENG-1', 'escaped')
     await shows('waits for R2 (ENG-1 escaped: settle it)')
     expect((await item('ENG-1')).unsettled).toBe(true) // the clients' Settle
-    expect((await c.call('factory.settle', { project: p.id, key: 'ENG-1' })).unsettled).toBeUndefined()
+    expect((await act(c, p.id, 'ENG-1', { do: 'settle' })).unsettled).toBeUndefined()
     await shows(`waits for R5 (the human's sign-off on ${await head()})`)
     await c.call('factory.release_signoff', { project: p.id, sha: await head() })
     await shows('v0.2.0')

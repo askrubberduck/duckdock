@@ -11,7 +11,7 @@ import { scope } from '../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { because, type FactoryDecision, type Result } from '../protocol.ts'
+import { because, type ActId, type FactoryDecision, type Result, waitIdOf } from '../protocol.ts'
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
@@ -225,6 +225,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
   const card = () => html(m.drawer())
   try {
     const sent = (k: string) => calls.filter(([x]) => x === k).map(([, p]) => p)
+    const did = (...ids: ActId[]) => sent('factory.act').filter((p) => ids.includes(p.act.do))
     const need = (k: string) => m.find((e) => e.props['data-need'] === k)
     const entry = (k: string) => html(m.find((e) => e.props['data-you'] === k)!)
     // the strip opened: every kind the mock's demo owes, and the count the page sends
@@ -327,7 +328,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.menu('ENG-163', 'Stop')
       await m.sure()
       expect(sent('session.answer')).toEqual([{ session: 'a3f9', id: 'q1', answers: [['Yes']] }])
-      expect(sent('factory.stop')).toEqual([{ project: 'p1', key: 'ENG-163' }])
+      expect(did('stop')).toEqual([{ project: 'p1', key: 'ENG-163', act: { do: 'stop' } }])
       expect(m.stateOf('ENG-163')).toBe('waiting-human')
       yous = await m.you()
       expect(yous).toContain('ENG-163') // stopped: it waits for you again
@@ -371,11 +372,11 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.settle()
       expect(deep().props['aria-pressed']).toBe(true)
       await gate('Put on the line')
-      expect(sent('factory.gate')).toEqual([
-        { project: 'p1', key: 'FP-1', verdict: 'clarify' },
-        { project: 'p1', key: 'FP-1', verdict: 'clarify', note: 'which store?' },
-        { project: 'p1', key: 'FP-1', verdict: 'defer' },
-        { project: 'p1', key: 'FP-1', verdict: 'go', class: 'deep' },
+      expect(did('go', 'defer', 'clarify')).toEqual([
+        { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'clarify' } },
+        { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'clarify', note: 'which store?' } },
+        { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'defer' } },
+        { project: 'p1', key: 'FP-1', act: { do: 'go', class: 'deep' } },
       ])
       expect(row()).toBeUndefined() // off the gate: queued
       await gone('FP-1')
@@ -402,14 +403,19 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       )
       await m.settle()
       await m.press('Reject', need('ENG-164'))
-      expect(sent('factory.accept')).toEqual([
-        { project: 'p1', key: 'ENG-164', verdict: 'reject', note: 'cite the profile' },
+      expect(did('choose', 'seen')).toEqual([
+        {
+          project: 'p1',
+          key: 'ENG-164',
+          wait: expect.any(String),
+          act: { do: 'choose', outcome: 'reject', note: 'cite the profile' },
+        },
       ])
       expect(m.stateOf('ENG-164')).toBe('working')
       await gone('ENG-164')
     })
 
-    // a builder's question to the human (factory.answer): the chat's card, its answer field
+    // a builder's question to the human: the chat's card, its answer field
     await step("a builder's question", async () => {
       expect(html(m.card('ENG-166'))).toContain('answer')
       await m.open('ENG-166')
@@ -428,7 +434,9 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
           .props.answer('Drop legacy_id.'),
       )
       await m.settle()
-      expect(sent('factory.answer')).toEqual([{ project: 'p1', key: 'ENG-166', text: 'Drop legacy_id.' }])
+      expect(did('answer')).toEqual([
+        { project: 'p1', key: 'ENG-166', wait: expect.any(String), act: { do: 'answer', text: 'Drop legacy_id.' } },
+      ])
       expect(need('ENG-166')).toBeUndefined()
       await gone('ENG-166')
     })
@@ -454,8 +462,8 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       )
       await m.settle()
       await m.press('Keep', need('ENG-167'))
-      expect(sent('factory.dispute')).toEqual([
-        { project: 'p1', key: 'ENG-167', verdict: 'keep', note: 'It is in the ticket.' },
+      expect(did('keep', 'dropCriterion')).toEqual([
+        { project: 'p1', key: 'ENG-167', wait: expect.any(String), act: { do: 'keep', note: 'It is in the ticket.' } },
       ])
       expect(need('ENG-167')).toBeUndefined()
       await gone('ENG-167')
@@ -469,7 +477,12 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
         true,
       )
       await m.press('Seen', need('ENG-168'))
-      expect(sent('factory.accept').at(-1)).toEqual({ project: 'p1', key: 'ENG-168', verdict: 'seen' })
+      expect(did('choose', 'seen').at(-1)).toEqual({
+        project: 'p1',
+        key: 'ENG-168',
+        wait: expect.any(String),
+        act: { do: 'seen' },
+      })
       expect(need('ENG-168')).toBeUndefined()
       await gone('ENG-168')
     })
@@ -610,8 +623,11 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
     await m.open('ENG-167')
     await m.press('Drop the criterion', need('ENG-167'))
     expect(calls.filter(([k]) => k !== 'settings.get')).toEqual([
-      ['factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'accept' }],
-      ['factory.dispute', { project: 'p1', key: 'ENG-167', verdict: 'drop' }],
+      [
+        'factory.act',
+        { project: 'p1', key: 'ENG-164', wait: expect.any(String), act: { do: 'choose', outcome: 'accept' } },
+      ],
+      ['factory.act', { project: 'p1', key: 'ENG-167', wait: expect.any(String), act: { do: 'dropCriterion' } }],
     ])
     const { items } = await mock.call('local', 'factory.list', {})
     expect(['ENG-164', 'ENG-167'].map((k) => items.find((i) => i.key === k)?.state)).toEqual(['accepted', 'working'])
@@ -619,10 +635,21 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
     expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-167']))
     await m.open('ENG-166')
     const card = all(need('ENG-166')!).find((e) => e.type === LineQuestion)!
-    await mock.call('local', 'factory.answer', { project: asProjectId('p1'), key: 'ENG-166', text: 'from the chat' })
-    await act(async () => expect(card.props.answer('Drop legacy_id.')).rejects.toThrow('asks the human nothing now'))
+    // answered elsewhere: the card sends the id of the question that it shows, and says why it is refused
+    const asked = {
+      project: asProjectId('p1'),
+      key: 'ENG-166',
+      wait: waitIdOf(
+        items.find((i) => i.key === 'ENG-166')!,
+        'answer',
+      ),
+    }
+    await mock.call('local', 'factory.act', { ...asked, act: { do: 'answer', text: 'from the chat' } })
+    const stale = t('factory.stale', { key: 'ENG-166' })
+    await act(async () => expect(card.props.answer('Drop legacy_id.')).rejects.toThrow(stale))
     await m.settle()
-    expect(html(m.v.el)).toContain('asks the human nothing now')
+    expect(calls.at(-1)).toEqual(['factory.act', { ...asked, act: { do: 'answer', text: 'Drop legacy_id.' } }])
+    expect(html(m.v.el)).toContain(stale)
   } finally {
     m.done()
   }
@@ -793,8 +820,11 @@ test("merge and release by rule: the strip's Accept on a pr item's sha (M6), Set
   expect(await m.you()).not.toContain('ENG-158')
   expect(box()).toContain('v0.4.13 ready')
   expect(sent.filter(([k]) => k !== 'factory.ready' && k !== 'factory.reviews')).toEqual([
-    ['factory.accept', { project: 'p1', key: 'ENG-160', verdict: 'accept' }],
-    ['factory.settle', { project: 'p1', key: 'ENG-159' }],
+    [
+      'factory.act',
+      { project: 'p1', key: 'ENG-160', wait: expect.stringMatching(/^7c41d0e2a9b8/), act: { do: 'sign' } },
+    ],
+    ['factory.act', { project: 'p1', key: 'ENG-159', act: { do: 'settle' } }],
     ['factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19' }],
   ])
   m.done()
@@ -885,7 +915,7 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
   m.done()
 })
 
-test("a ticket's class: its menu sets another (factory.class)", async () => {
+test("a ticket's class: its menu sets another", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
@@ -1013,7 +1043,7 @@ test("a matter's tail as the inspector renders it: the product deciding, the wat
   expect(tail({})).toMatch(/^settled · go · /)
 })
 
-test('the board: a queued card drags to a new place (factory.rank before), a backlog ticket into its tracker’s queue (factory.enqueue)', async () => {
+test('the board: a queued card drags to a new place (the act rank, before), a backlog ticket into its tracker’s queue (factory.enqueue)', async () => {
   const mock = createMockClient(),
     was = state.hosts
   state.hosts = mock.hosts().map((h) => ({
@@ -1040,7 +1070,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
   )
   const sent: [string, unknown][] = []
   const call = (h: string, k: string, p: any) => (
-    (k === 'factory.rank' || k === 'factory.enqueue') && sent.push([k, p]),
+    (k === 'factory.act' || k === 'factory.enqueue') && sent.push([k, p]),
     (mock.call as any)(h, k, p)
   )
   await mock.call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'ENG-142' })
@@ -1065,7 +1095,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
     await act(async () => m.find((e) => e.props['data-cell'] === 'local/p1/QUEUE')!.props.onDrop(ev(0)))
     await m.settle()
     expect(sent).toEqual([
-      ['factory.rank', { project: 'p1', key: 'ENG-162', before: 'ENG-142' }],
+      ['factory.act', { project: 'p1', key: 'ENG-162', act: { do: 'rank', before: 'ENG-142' } }],
       ['factory.enqueue', { project: 'p1', key: 'ENG-200', before: null }],
     ])
   } finally {
@@ -1201,4 +1231,36 @@ test("the page's count for the sidebar: needsYou's number", async () => {
   await m.you()
   expect(counts.at(-1)).toMatchObject({ needs: 3 })
   m.done()
+})
+
+test('a note begun before its item moved is not sent on the new wait: refused once, the text stays', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
+  await m.open('FP-1')
+  const row = () => m.find((e) => e.props['data-gate'] === 'FP-1'),
+    note = () => all(row()).find((e) => e.type === 'input')!.props
+  const go = async () => {
+    const b = all(m.find((e) => e.props['data-verdicts'], row())).find((e) => label(e) === 'Put on the line')!
+    await act(async () => b.props.onClick({ stopPropagation() {} }))
+    await m.settle()
+  }
+  await act(async () => note().onChange({ target: { value: 'as it reads now' } }))
+  await m.settle()
+  const i = (await mock.call('local', 'factory.list', {})).items.find((x) => x.key === 'FP-1')!
+  await mock.call('local', 'factory.act', {
+    project: i.project,
+    key: i.key,
+    wait: waitIdOf(i, 'defer'),
+    act: { do: 'defer' },
+  })
+  await go()
+  expect(html(m.v.el)).toContain('FP-1 changed after you opened it')
+  expect(note().value).toBe('as it reads now')
+  await go()
+  const its = (await mock.call('local', 'factory.list', {})).items
+  expect(its.find((x) => x.key === 'FP-1')).toMatchObject({
+    state: 'queued',
+    why: { args: { text: 'as it reads now' } },
+  })
 })

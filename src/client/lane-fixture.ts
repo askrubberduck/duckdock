@@ -105,8 +105,11 @@ export type LineItem = Omit<FactoryItem, 'waits' | 'chats' | 'pick' | 'pr'>
     reviewerAgent: AgentKind | null
     fallback: AgentKind | null
   }
-// It as the wire has it. signoff, decision: its project's and its run's, as the list holds them.
-export const shownItem = (i: LineItem, o: Partial<Pick<WaitFacts, 'signoff' | 'decision'>> = {}): FactoryItem => {
+// It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them.
+export const shownItem = (
+  i: LineItem,
+  o: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'>> = {},
+): FactoryItem => {
   const {
     ver: _v,
     busy: _b,
@@ -118,6 +121,7 @@ export const shownItem = (i: LineItem, o: Partial<Pick<WaitFacts, 'signoff' | 'd
     blocked: _l,
     waitUntil: _u,
     limit: _m,
+    merges: _h,
     mergeWhy: _g,
     releaseWhy: _e,
     signoff: _s,
@@ -189,6 +193,7 @@ export const lineItem = (
   dispute: null,
   waitUntil: null,
   limit: null,
+  merges: false,
   mergeWhy: null,
   releaseWhy: null,
   signoff: null,

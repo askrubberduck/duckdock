@@ -9,6 +9,7 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../client/store.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
+import { waitIdOf } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
@@ -203,6 +204,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   await scope.emit('lists.reset')
   await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x') // a tracker set up
   let it = item()
+  const asked = it
   const answered: unknown[] = [],
     opened: string[] = []
   const list = () => ({
@@ -215,11 +217,11 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   const client = {
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) => {
-      if (m === 'factory.answer' && !answered.length)
+      if (m === 'factory.act' && !answered.length)
         throw (answered.push('refused'), new Error("the line's question is closed")) // the first: refused
       return m === 'factory.list'
         ? list()
-        : m === 'factory.answer'
+        : m === 'factory.act'
           ? (answered.push(p), (it = item({ asking: null })))
           : (mock.call as any)(h, m, p)
     },
@@ -314,7 +316,10 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   await act(async () => button().props.onClick())
   await qframe()
   await frame()
-  expect(answered).toEqual(['refused', { project: 'p1', key: 'DD-29', text: 'fork it' }])
+  expect(answered).toEqual([
+    'refused',
+    { project: 'p1', key: 'DD-29', wait: waitIdOf(asked, 'answer'), act: { do: 'answer', text: 'fork it' } },
+  ])
   expect(field().props.value).toBe('')
   q.renderer.destroy()
   expect(by('data-need')).toEqual([])

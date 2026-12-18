@@ -3,6 +3,10 @@
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
+  type ActId,
+  ACTS,
+  actsOf,
+  inWindow,
   agentOf,
   builderOf,
   reviewerOf,
@@ -51,7 +55,6 @@ import {
   type GateVerdict,
   type Session,
   type Result,
-  type WaitKind,
   type WaitOf,
   waitOf,
   type TodoItem,
@@ -180,12 +183,8 @@ export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(
 
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]
-// An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
-// window; a kept one is past it (hostd factory.ts escape).
-export const escapable = (i: Pick<FactoryItem, 'state' | 'heldUntil'>, now = Date.now()) =>
-  HELD.includes(i.state) && !!i.heldUntil && i.heldUntil > now
 // Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
-const heldNow = (i: FactoryItem) => i.state === 'merged' || escapable(i)
+const heldNow = (i: FactoryItem) => i.state === 'merged' || inWindow(i, Date.now())
 
 // A direct enqueue on here of a key another host's line has now (lines: each host's factory.list items): the warning,
 // else null. A hub places a ticket on one host; the human's own enqueue may still put it on a second.
@@ -203,15 +202,6 @@ export const refusalText = (key: string, e: unknown) =>
     ? t('factory.claimed', { key: key.toUpperCase(), host: (e as HostError).host! })
     : msg(e)
 
-// [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
-export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
-  i.state === 'pr' && !!c?.merge && !!i.sha && i.signed !== i.sha
-// A waiting-human item's To PR (factory.resolve pr): a workspace's branch of an item hostd does not deliver as a
-// document (FactoryItem.doc, fixed as it was put on the line: a kind's new done takes effect at its next run).
-export const toPrOk = (i: FactoryItem) => !!i.workspace && !i.doc
-// A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
-export const alreadyOk = (i: Pick<FactoryItem, 'state' | 'why'>) =>
-  i.state === 'waiting-human' && i.why?.code === 'already'
 // A waiting-human item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
 export const failedReview = (i: FactoryItem) =>
   i.state === 'waiting-human'
@@ -219,16 +209,6 @@ export const failedReview = (i: FactoryItem) =>
   && !!builderOf(i)?.session
   && !!i.verdict
   && !i.verdict.pass
-// A waiting-human item's Rework (factory.resolve rework): its builder chat still there, not failed for good (its park
-// says so), gets the human's note.
-export const reworkOk = (i: Pick<FactoryItem, 'state' | 'chats' | 'why'>) =>
-  i.state === 'waiting-human' && !!builderOf(i)?.session && !(i.why?.code === 'chat' && i.why.args.status === 'error')
-// A waiting-human item's Review again (factory.resolve reviewing): in its workspace, its document handed in, or its
-// branch's commits (sha: its last claim's; hostd checks the branch); not a done-already claim (its sha is the base's).
-export const reviewAgainOk = (i: Pick<FactoryItem, 'state' | 'why' | 'workspace' | 'doc' | 'result' | 'sha'>) =>
-  i.state === 'waiting-human' && !!i.workspace && (i.doc ? !!i.result : !!i.sha) && !alreadyOk(i)
-// An item factory.stop takes (hostd's stopItem): a working, claimed or reviewing one.
-export const stoppable = (i: FactoryItem) => RUNNING.includes(i.state)
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
@@ -262,7 +242,7 @@ const waits = (i: FactoryItem) => {
   const merge = waitOf(i, 'merge'),
     release = AFTER_MERGE.includes(i.state) && waitOf(i, 'release')
   return [
-    merge && t('factory.lane.mergeWait', { wait: whyLine(merge.why) }),
+    merge?.why && t('factory.lane.mergeWait', { wait: whyLine(merge.why) }),
     i.state === 'pr' && i.sha && i.signed === i.sha && t('factory.acceptedAt', { sha: short(i.sha) }),
     release && t('factory.lane.releaseWait', { wait: whyLine(release.why) }),
   ].filter(Boolean)
@@ -276,7 +256,7 @@ function laneOf(i: FactoryItem): Lane {
   if (i.state === 'pr' || i.state === 'delivered' || i.state === 'merged') return 'held'
   return 'done'
 }
-// A project's queue (protocol.ts queueOf), as hostd starts and ranks it: where its rows move to (factory.rank).
+// A project's queue (protocol.ts queueOf), as hostd starts and ranks it: where its rows move to (the act rank).
 export const queueIn = (items: FactoryItem[], project: ProjectId) =>
   queueOf(
     items.filter((x) => x.project === project),
@@ -554,10 +534,8 @@ const stepOf = (s: FactoryState): StationKind | undefined => {
   return s === 'waiting-human' ? 'human' : x === 'in' || x === 'build' ? undefined : x
 }
 
-// The classes in order (FACTORY_CLASSES); the human's class change: an item on the line (hostd refuses the rest);
-// an item's class with its limits, as a tip.
+// The classes in order (FACTORY_CLASSES); an item's class with its limits, as a tip.
 export const CLASS_NAMES = Object.keys(FACTORY_CLASSES)
-const classable = (i: FactoryItem) => !OFF_LINE.includes(i.state)
 export const classTip = (i: FactoryItem) =>
   t('factory.classTip', {
     cls: i.class ?? '',
@@ -567,73 +545,74 @@ export const classTip = (i: FactoryItem) =>
     n: i.limits.reviewers,
   })
 
-// A gate proposal's verdicts other than go, each its key (the app's card, the TUI's card): a deferred one only kill or
-// research; a write batch never runs, so no research.
+// A gate proposal's verdicts other than go, each its key (the app's card, the TUI's card).
 export const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
   k: 'kill',
   d: 'defer',
   c: 'clarify',
   r: 'research',
 }
-export const gateVerdicts = (i: Pick<FactoryItem, 'state' | 'writes'>) =>
-  Object.values(GATE_KEYS).filter(
-    (v) => (i.state === 'proposed' || v === 'kill' || v === 'research') && !(i.writes && v === 'research'),
-  )
-
-// A factory card's acts on its item, in order, by the TUI's rules (the human, 2026-11-29): the answer it owes (a
-// question, a dispute, a document, a report), the gate's verdicts (go: a write batch's unchanged rows, goAll: its
-// changed ones too), the merge's accept, refine, a parked run's resolve (rework, already, review again, requeue, to PR, drop), a PR's
-// drop (taken over outside the line, the human 2026-11-29), stop,
-// settle (else escape, a held run's), and its class. o: its project's [factory], and whether its run's product
-// decision waits for the human's confirm (ruling) and its release for the sign-off (signoff).
-export type CardAct =
-  | 'answer'
-  | 'keep'
-  | 'dropCriterion'
-  | 'accept'
-  | 'reject'
-  | 'seen'
-  | 'confirm'
-  | 'rejectDecision'
-  | 'go'
-  | 'goAll'
-  | (typeof GATE_KEYS)[string]
-  | 'acceptSha'
-  | 'signoff'
-  | 'refine'
-  | 'rework'
-  | 'already'
-  | 'reviewAgain'
-  | 'requeue'
-  | 'toPr'
-  | 'drop'
-  | 'stop'
-  | 'settle'
-  | 'escape'
-  | 'class'
-// A waiting-human item's answers (factory.resolve), in this order on every screen: none while it goes to PR (push),
-// nothing to resolve till it lands; no drop during a dispute (the human, 2026-12-07).
-export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'>
-export function resolveActs(i: FactoryItem): ResolveAct[] {
-  if (i.state !== 'waiting-human' || waitOf(i, 'push')) return []
-  const acts: ResolveAct[] = []
-  if (reworkOk(i)) acts.push('rework')
-  if (alreadyOk(i)) acts.push('already')
-  if (reviewAgainOk(i)) acts.push('reviewAgain')
-  acts.push('requeue')
-  if (toPrOk(i) && !alreadyOk(i)) acts.push('toPr')
-  if (!waitOf(i, 'dispute')) acts.push('drop')
-  return acts
+export const gateVerdicts = (i: FactoryItem) => {
+  const acts = actsOf(i, Date.now())
+  return Object.values(GATE_KEYS).filter((v) => acts.includes(v))
 }
-// Each one's factory.resolve to and its word.
-export const RESOLVE_TO = {
-  rework: 'rework',
-  already: 'already',
-  reviewAgain: 'reviewing',
-  requeue: 'queued',
-  toPr: 'pr',
-  drop: 'dropped',
-} as const
+
+// A factory card's acts, in order, the same on each screen (the human, 2026-11-29): the item's own (actsOf), a step's
+// choose as its outcomes, a write batch's go as go (its unchanged rows) and goAll (its changed ones too); and those on
+// no item: its run's product decision to confirm (ruling), its release's sign-off (signoff), a chat to refine its ticket.
+const CARD = [
+  'answer',
+  'keep',
+  'dropCriterion',
+  'accept',
+  'reject',
+  'seen',
+  'confirm',
+  'rejectDecision',
+  'go',
+  'goAll',
+  'kill',
+  'defer',
+  'clarify',
+  'research',
+  'sign',
+  'signoff',
+  'refine',
+  'rework',
+  'already',
+  'reviewAgain',
+  'requeue',
+  'toPr',
+  'drop',
+  'stop',
+  'settle',
+  'escape',
+  'class',
+] as const
+export type CardAct = (typeof CARD)[number]
+export function actsFor(
+  i: FactoryItem,
+  { ruling, signoff }: { ruling?: boolean; signoff?: boolean },
+  now: number,
+): CardAct[] {
+  const on = new Set<string>(
+    actsOf(i, now).flatMap((a) =>
+      a === 'choose'
+        ? (waitOf(i, 'step')?.outcomes ?? [])
+        : a === 'go' && i.writes
+          ? i.writes.map((w) => (w.changed ? 'goAll' : 'go'))
+          : [a],
+    ),
+  )
+  if (ruling) on.add('confirm').add('rejectDecision')
+  if (signoff) on.add('signoff')
+  if (refinable(i)) on.add('refine')
+  return CARD.filter((a) => on.has(a))
+}
+// A waiting-human item's answers, on its hold.
+export type ResolveAct = Extract<CardAct, 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'>
+const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'
+export const resolveActs = (i: FactoryItem) => (waitOf(i, 'hold') ? actsOf(i, Date.now()).filter(isResolve) : [])
 export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>
   t(a === 'already' ? 'factory.doneAlready' : a === 'toPr' && failedReview(i) ? 'factory.toPrAnyway' : `factory.${a}`)
 // Drop's confirm, on every screen: no call undoes it, the item comes back only as a new run.
@@ -642,34 +621,6 @@ export const dropAsk = (key: string, act: () => unknown) => ({
   label: t('factory.drop'),
   act,
 })
-export function actsFor(
-  i: FactoryItem,
-  { config, ruling, signoff }: { config?: FactorySettings; ruling?: boolean; signoff?: boolean },
-  now: number,
-): CardAct[] {
-  const acts: CardAct[] = []
-  const human = (k: WaitKind) => waitOf(i, k)?.by === 'human'
-  if (human('question')) acts.push('answer')
-  if (human('dispute')) acts.push('keep', 'dropCriterion')
-  if (human('step')) acts.push('accept', 'reject')
-  else if (human('report')) acts.push('seen')
-  if (ruling) acts.push('confirm', 'rejectDecision')
-  if (GATE.includes(i.state)) {
-    if (!i.writes || i.writes.some((w) => !w.changed)) acts.push('go')
-    if (i.writes?.some((w) => w.changed)) acts.push('goAll')
-    acts.push(...gateVerdicts(i))
-  }
-  if (acceptable(i, config)) acts.push('acceptSha')
-  if (signoff) acts.push('signoff')
-  if (refinable(i)) acts.push('refine')
-  acts.push(...resolveActs(i))
-  if (i.state === 'pr') acts.push('drop')
-  if (stoppable(i)) acts.push('stop')
-  if (i.unsettled) acts.push('settle')
-  else if (escapable(i, now)) acts.push('escape')
-  if (classable(i) && !i.writes) acts.push('class')
-  return acts
-}
 
 // The card's Diff: its workspace while its host lists it with its folder (not archived); else none, so no diff is asked
 // of one gone.

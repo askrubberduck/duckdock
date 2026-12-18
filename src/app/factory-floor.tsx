@@ -2,7 +2,7 @@
 // Factory's two views of the same tickets (design-factory-floor §2): the Floor, stations left to right, a chip per
 // ticket under its station with its COND and DETAIL (fmt.ts), the queue a stack, the release a box; the Board, the
 // phases as columns, a row per project in All. A chip or a card opens the ticket card; a queued card drags to a new
-// place in its project's queue (factory.rank), a backlog ticket into a queue (factory.enqueue).
+// place in its project's queue (the act rank), a backlog ticket into a queue (factory.enqueue).
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 
 import { COLUMNS, columnOf, type Column, type Fmt } from '../client/fmt.ts'
@@ -41,7 +41,7 @@ export const condClass = (c: string) =>
 const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 // YOU keeps a neutral border: its key and tag carry the accent, so the floor's many YOUs do not all frame
 const tone = (f: Fmt) => (f.cond === 'FAIL' ? ' bad' : '')
-// A queued chip's or card's drag (factory.rank): drop on its top half before it, else after it.
+// A queued chip's or card's drag (the act rank): drop on its top half before it, else after it.
 type Drag = { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void }
 const half = (e: { clientY: number; currentTarget: Element }) => {
   const r = e.currentTarget.getBoundingClientRect()
@@ -174,7 +174,7 @@ export function floor({
   open: Open
   menu: Menu
   openRelease: (p: FactoryProject) => void
-  rank: (p: FactoryProject, key: string, before: string | null) => void
+  rank: (host: string, i: FactoryItem, before: string | null) => void
   stopped: boolean
 }) {
   const { all, drag = '' } = ui,
@@ -189,7 +189,7 @@ export function floor({
           drop: (after) => {
             const q = queueIn(x.p.items, x.p.id).filter((y) => y !== dragged!.i),
               at = q.indexOf(x.i)
-            rank(x.p, dragged!.i.key, after ? (q[at + 1]?.key ?? null) : x.i.key)
+            rank(x.p.host, dragged!.i, after ? (q[at + 1]?.key ?? null) : x.i.key)
             setUi({ all })
           },
         }
@@ -358,7 +358,7 @@ export function board({
   rows: { p: FactoryProject; pc: string; you: boolean }[]
   open: Open
   menu: Menu
-  rank: (p: FactoryProject, key: string, before: string | null) => void
+  rank: (host: string, i: FactoryItem, before: string | null) => void
   enqueue: (p: FactoryProject, key: string, before: string | null) => void
   backMenu: (b: Back, at: { x: number; y: number }) => void // a backlog ticket's: into a queue, without a drag
 }) {
@@ -443,14 +443,15 @@ export function board({
                     shown = wide.has(ck) ? xs : xs.slice(0, Math.max(0, CELL_N - back.length)),
                     more = xs.length - shown.length
                   const chip = chipOf(drag),
-                    queued = (k: string) => mine.find((x) => x.k === k)?.i.state === 'queued',
+                    queued = (k: string) => mine.find((x) => x.k === k && x.i.state === 'queued')?.i,
                     takes =
                       c === 'QUEUE'
                       && (backlog.some((b) => chipDrag(b.origin, b.x.key) === drag && b.ids.split(' ').includes(p.id))
                         || queued(drag))
                   const drop = (before: string | null) => {
+                    const dragged = queued(drag)
                     if (chip) enqueue(p, chip.key, before)
-                    else if (queued(drag)) rank(p, drag.slice(drag.lastIndexOf('/') + 1), before)
+                    else if (dragged) rank(p.host, dragged, before)
                     setDrag('')
                   }
                   return (
@@ -500,7 +501,7 @@ export function board({
                             ? {
                                 start: () => setTimeout(() => setDrag(x.k)),
                                 end: () => setDrag(''),
-                                over: takes && drag !== x.k,
+                                over: !!takes && drag !== x.k,
                                 drop: (after) => {
                                   const q = queueIn(p.items, p.id).filter((y) => y.key !== drag.split('/').at(-1)),
                                     at = q.findIndex((y) => y.key === x.i.key)

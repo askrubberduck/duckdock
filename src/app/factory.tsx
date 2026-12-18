@@ -12,14 +12,15 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, type ScreenTok } from '../client/factory-screen.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import {
-  acceptable,
   actsFor,
   backlogOf,
   type CardAct,
+  type ResolveAct,
   CLASS_NAMES,
   dropAsk,
   GATE_KEYS,
@@ -42,10 +43,10 @@ import {
   builderOf,
   GATE,
   OFF_LINE,
+  type FactoryAct,
   type FactoryItem,
   type FactoryKind,
   type GateVerdict,
-  type Params,
   type ProjectId,
   type Result,
   type Session,
@@ -143,6 +144,7 @@ export function Factory({
 }) {
   const [err, setErr] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
+  const notedFor = useRef<Record<string, string | undefined>>({}) // the wait each note was begun for, its id
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by k
   const [classes, setClasses] = useState<Record<string, string>>({}) // a gate item's class as the human set it, by k
   const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human flipped from their default (checked; changed: unchecked), as flipId, by k
@@ -206,31 +208,14 @@ export function Factory({
     )
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
-  const resolveNow = (
-    host: string,
-    k: string,
-    project: ProjectId,
-    key: string,
-    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
-  ) => {
-    if (to === 'pr') setGoing(k)
-    return act(host, client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
-      setGoing((g) => (g === k ? '' : g)),
-    )
+  const send = (host: string, i: FactoryItem, a: FactoryAct) => act(host, doAct(client.call, host, i, a))
+  const resolve = (host: string, k: string, i: FactoryItem, a: ResolveAct) => {
+    const go = () => {
+      if (a === 'toPr') setGoing(k)
+      return send(host, i, { do: a }).finally(() => setGoing((g) => (g === k ? '' : g)))
+    }
+    return a === 'drop' ? ask(k, dropAsk(i.key, go)) : go()
   }
-  const resolve = (
-    host: string,
-    k: string,
-    project: ProjectId,
-    key: string,
-    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
-  ) =>
-    to === 'dropped'
-      ? ask(
-          k,
-          dropAsk(key, () => resolveNow(host, k, project, key, to)),
-        )
-      : resolveNow(host, k, project, key, to)
 
   // The screen (client/factory-screen.ts): the projects shown, each its colour; the one picked filters what follows.
   const s = factoryScreen(
@@ -267,11 +252,22 @@ export function Factory({
   // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
-  const note = (k: string) => ({
+  const note = (k: string, wait: string | undefined) => ({
     value: notes[k] ?? '',
-    onChange: (e: { target: { value: string } }) => setNotes({ ...notes, [k]: e.target.value }),
+    onChange: (e: { target: { value: string } }) => {
+      if (!notes[k]?.trim()) notedFor.current[k] = wait
+      setNotes({ ...notes, [k]: e.target.value })
+    },
   })
-  const clear = (k: string) => () => setNotes((n) => ({ ...n, [k]: '' }))
+  // An act with the note k, on the wait that the note was begun for. Refused: the note stays, and the next click sends
+  // it on the wait shown then.
+  const sendNoted = (host: string, k: string, i: FactoryItem, a: FactoryAct) =>
+    act(
+      host,
+      doAct(client.call, host, i, a, notes[k]?.trim() ? notedFor.current[k] : undefined)
+        .then(() => setNotes((n) => ({ ...n, [k]: '' })))
+        .finally(() => delete notedFor.current[k]),
+    )
   const where = (p: FactoryProject) => `${p.name} · ${p.host}`
   const inbox = inboxOf(
     {
@@ -285,7 +281,7 @@ export function Factory({
         (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })),
       ),
     },
-    { openChat, setNotes, act, resolve, chatOf, prim, note, clear, where },
+    { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where },
   )
   // an entry's item: its project's ticket of that key
   const tokOf = (x: NeedEntry) =>
@@ -309,43 +305,30 @@ export function Factory({
           act: () => verdictNow(x, v),
         })
       : verdictNow(x, v)
-  const verdictNow = (x: GateEntry, v: GateVerdict) =>
-    act(
-      x.p.host,
-      client
-        .call(x.p.host, 'factory.gate', {
-          project: x.p.id,
-          key: x.i.key,
-          verdict: v,
-          ...(notes[x.k]?.trim() && { note: notes[x.k] }),
-          ...(v !== 'research' && v !== 'kill' && kinds[x.k] && kinds[x.k] !== x.i.kind && { kind: kinds[x.k] }),
-          ...(v === 'go' && classes[x.k] && classes[x.k] !== x.i.class && { class: classes[x.k] }),
-          ...(v === 'go' && x.i.writes && { rows: checked(x) }),
-        })
-        .then(clear(x.k)),
-    )
+  const verdictNow = (x: GateEntry, v: GateVerdict) => {
+    const { i, p, k } = x,
+      text = notes[k]?.trim() ? notes[k] : undefined,
+      note = text ? { note: text } : {},
+      kind = kinds[k] && kinds[k] !== i.kind ? { kind: kinds[k] } : {}
+    const a: FactoryAct =
+      v === 'go'
+        ? {
+            do: v,
+            ...note,
+            ...kind,
+            ...(classes[k] && classes[k] !== i.class && { class: classes[k] }),
+            ...(i.writes && { rows: checked(x) }),
+          }
+        : v === 'clarify' || v === 'defer'
+          ? { do: v, ...note, ...kind }
+          : { do: v, ...note }
+    return sendNoted(p.host, k, i, a)
+  }
   const gateActs = { setKinds, setClasses, setOff, prim, note, where, checked, verdict }
 
   // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
   // form); then its views, ticket, chat and its project's halt.
-  const call =
-    <
-      M extends
-        | 'factory.stop'
-        | 'factory.accept'
-        | 'factory.resolve'
-        | 'factory.settle'
-        | 'factory.class'
-        | 'factory.dispute'
-        | 'factory.gate',
-    >(
-      x: Tok,
-      m: M,
-      ...[rest]: {} extends Omit<Params<M>, 'project' | 'key'> ? [] : [Omit<Params<M>, 'project' | 'key'>]
-    ) =>
-    () =>
-      // the one cast: TypeScript cannot see that a generic M's params rebuild from their parts
-      act(x.p.host, client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as Params<M>))
+  const call = (x: Tok, a: FactoryAct) => () => send(x.p.host, x.i, a)
   // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
     const { p, i } = x,
@@ -357,33 +340,29 @@ export function Factory({
         act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
     const ACT: Record<CardAct, () => InspectAct[]> = {
       answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
-      keep: () => [{ label: t('factory.keep'), act: call(x, 'factory.dispute', { verdict: 'keep' }) }],
-      dropCriterion: () => [
-        { label: t('factory.dropCriterion'), act: call(x, 'factory.dispute', { verdict: 'drop' }) },
-      ],
-      accept: () => [
-        { label: t('factory.accept'), act: call(x, 'factory.accept', { verdict: 'accept' }), primary: true },
-      ],
-      reject: () => [{ label: t('factory.reject'), act: call(x, 'factory.accept', { verdict: 'reject' }) }],
-      seen: () => [{ label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }), primary: true }],
+      keep: () => [{ label: t('factory.keep'), act: call(x, { do: 'keep' }) }],
+      dropCriterion: () => [{ label: t('factory.dropCriterion'), act: call(x, { do: 'dropCriterion' }) }],
+      accept: () => [{ label: t('factory.accept'), act: call(x, { do: 'choose', outcome: 'accept' }), primary: true }],
+      reject: () => [{ label: t('factory.reject'), act: call(x, { do: 'choose', outcome: 'reject' }) }],
+      seen: () => [{ label: t('factory.seen'), act: call(x, { do: 'seen' }), primary: true }],
       confirm: () => [{ label: t('factory.confirm'), act: confirm(true), primary: true }],
       rejectDecision: () => [{ label: t('factory.rejectDecision'), act: confirm(false) }],
       go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
       goAll: () => [
         {
           label: t('factory.writes.goAll'),
-          act: call(x, 'factory.gate', { verdict: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
+          act: call(x, { do: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
         },
       ],
       kill: () => [{ label: t('factory.kill'), act: () => verdict(x, 'kill'), danger: true }],
       defer: () => [{ label: t('factory.defer'), act: () => verdict(x, 'defer') }],
       research: () => [{ label: t('factory.research'), act: () => verdict(x, 'research') }],
       clarify: () => (own ? [] : [{ label: t('factory.clarify'), act: card }]),
-      acceptSha: () => [
+      sign: () => [
         {
           label: t('factory.accept.sha', { sha: short(i.sha!) }),
           title: i.sha!,
-          act: call(x, 'factory.accept', { verdict: 'accept' }),
+          act: call(x, { do: 'sign' }),
           primary: true,
         },
       ],
@@ -405,16 +384,16 @@ export function Factory({
         },
       ],
       rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
-      already: () => [{ label: t('factory.doneAlready'), act: call(x, 'factory.resolve', { to: 'already' }) }],
-      reviewAgain: () => [{ label: t('factory.reviewAgain'), act: call(x, 'factory.resolve', { to: 'reviewing' }) }],
-      requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, p.id, i.key, 'queued') }],
+      already: () => [{ label: t('factory.doneAlready'), act: () => resolve(p.host, x.k, i, 'already') }],
+      reviewAgain: () => [{ label: t('factory.reviewAgain'), act: () => resolve(p.host, x.k, i, 'reviewAgain') }],
+      requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, i, 'requeue') }],
       toPr: () => [
         {
           label: t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-          act: () => resolve(p.host, x.k, p.id, i.key, 'pr'),
+          act: () => resolve(p.host, x.k, i, 'toPr'),
         },
       ],
-      drop: () => [{ label: t('factory.drop'), act: () => resolve(p.host, x.k, p.id, i.key, 'dropped'), danger: true }],
+      drop: () => [{ label: t('factory.drop'), act: () => resolve(p.host, x.k, i, 'drop'), danger: true }],
       stop: () => [
         {
           label: t('factory.stop'),
@@ -422,12 +401,12 @@ export function Factory({
             ask(x.k, {
               text: t('factory.stopAsk', { key: i.key }),
               label: t('factory.stop'),
-              act: call(x, 'factory.stop'),
+              act: call(x, { do: 'stop' }),
             }),
           danger: true,
         },
       ],
-      settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, 'factory.settle') }],
+      settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, { do: 'settle' }) }],
       // its reason's field, on its card
       escape: () => [
         {
@@ -438,14 +417,14 @@ export function Factory({
       class: () =>
         CLASS_NAMES.filter((c) => c !== i.class).map((c) => ({
           label: t('factory.classSet', { cls: c }),
-          act: call(x, 'factory.class', { class: c }),
+          act: call(x, { do: 'class', class: c }),
           cls: c,
         })),
     }
     // a To PR under way here is busy before its list says so
     const acts = actsFor(
       going === x.k ? { ...i, waits: [PUSH] } : i,
-      { config: p.config, ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
+      { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
       Date.now(),
     )
       .flatMap((k) => ACT[k]())
@@ -479,7 +458,7 @@ export function Factory({
         items: [
           ...actsOf(x).map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
           null,
-          ...rankMenu({ items: x.p.items, i: x.i }, { rank: (before) => rank(x.p, x.i.key, before) }),
+          ...rankMenu({ items: x.p.items, i: x.i }, { rank: (before) => rank(x.p.host, x.i, before) }),
           { label: t('factory.card.open'), act: () => setOpen(k) },
         ],
       })
@@ -502,7 +481,7 @@ export function Factory({
           {e.body()}
         </div>,
       )
-    if (i.state === 'pr' && x.f.cond === 'YOU' && acceptable(i, p.config))
+    if (x.f.cond === 'YOU' && waitOf(i, 'merge')?.sign)
       parts.push(
         <div
           key="merge"
@@ -511,7 +490,7 @@ export function Factory({
           <div>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })}</div>
           <button
             className="btn sm solid"
-            onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
+            onClick={prim(call(x, { do: 'sign' }))}
           >
             {t('factory.accept.sha', { sha: short(i.sha!) })}
           </button>
@@ -555,9 +534,9 @@ export function Factory({
             onClick={() =>
               act(
                 p.host,
-                client
-                  .call(p.host, 'factory.escape', { project: p.id, key: i.key, reason: escaping.why.trim() })
-                  .then(() => setEscaping({ k: '', why: '' })),
+                doAct(client.call, p.host, i, { do: 'escape', reason: escaping.why.trim() }).then(() =>
+                  setEscaping({ k: '', why: '' }),
+                ),
               )
             }
           >
@@ -586,10 +565,10 @@ export function Factory({
             }
           : i.state === 'proposed' && !i.writes && waitOf(i, 'go')?.by !== 'ticket'
             ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
-            : i.state === 'pr' && acceptable(i, p.config)
+            : waitOf(i, 'merge')?.sign
               ? {
                   label: t('factory.accept.sha', { sha: short(i.sha!) }),
-                  act: call(x, 'factory.accept', { verdict: 'accept' }),
+                  act: call(x, { do: 'sign' }),
                 }
               : x.f.phase === 'RELEASE' && p.signoff
                 ? {
@@ -598,7 +577,7 @@ export function Factory({
                       act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
                   }
                 : waitOf(i, 'report')
-                  ? { label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }) }
+                  ? { label: t('factory.seen'), act: call(x, { do: 'seen' }) }
                   : answer(x.k)
       return {
         k: x.k,
@@ -625,8 +604,7 @@ export function Factory({
       })),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
 
-  const rank = (p: FactoryProject, key: string, before: string | null) =>
-    act(p.host, client.call(p.host, 'factory.rank', { project: p.id, key, before }))
+  const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })
 
   // The board's cells, the providers out, the broken settings, the counts: the screen's.
   const { cells, outs, stopped, counts } = s,

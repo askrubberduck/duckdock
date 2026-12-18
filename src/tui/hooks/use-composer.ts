@@ -6,6 +6,7 @@ import type { takenBack } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf } from '../../client/composer-domain.ts'
+import { doAct } from '../../client/factory-act.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
@@ -49,6 +50,7 @@ export function useComposer(m: ComposerModel) {
   const { reslash, slashRun } = m.late
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
   const drafts = useRef(savedDrafts)
+  const askedAt = useRef(new Map<Key, string>()) // the line's question each draft was begun for, its wait's id
   const inputRef = useRef<TextareaRenderable>(null)
   const formRef = useRef<TextareaRenderable>(null) // the new-chat form's first message
   const [formRows, setFormRows] = useState(1)
@@ -238,6 +240,9 @@ export function useComposer(m: ComposerModel) {
     const d = recalling ? h.draft : (shell ? '!' : '') + ta.plainText,
       xs = attsRef.current.get(cur.key) ?? []
     drafts.current.set(cur.key, d)
+    if (!d.trim()) askedAt.current.delete(cur.key)
+    else if (asksHuman(cur.session) && !askedAt.current.has(cur.key))
+      askedAt.current.set(cur.key, cur.session.asking!.id)
     if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)) // a placeholder edited away drops its image
     const q = quotesRef.current.get(cur.key), // and a chip's tag its chip
       live = q ? liveChips(d, q.chips) : []
@@ -369,7 +374,7 @@ export function useComposer(m: ComposerModel) {
           }),
         ),
       )
-    // A line builder asking the human: the prompt (its ? mark) answers it (factory.answer), as the app's card does, one
+    // A line builder asking the human: the prompt (its ? mark) answers it (doAct), as the app's card does, one
     // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
     const a = asksHuman(cur.session) && !value.trim().startsWith('/') ? cur.session.asking! : undefined
     if (a && imgs.length) return void notify(`✕ ${t('factory.answerNoImages')}`)
@@ -377,16 +382,25 @@ export function useComposer(m: ComposerModel) {
       return void run(
         trackSend(
           k,
-          call(cur.host.name, 'factory.answer', {
-            project: a.project,
-            key: a.key,
-            text: askAnswer(quotesOut(quoted, value), a.options),
-          }).then(() => {
-            if (drafts.current.get(k) !== value) return // typed on meanwhile
-            drafts.current.delete(k)
-            if (quoted) setQuotes(k, { chips: [] })
-            if (selectedRow()?.key === k) inputRef.current?.setText('')
-          }),
+          doAct(
+            call,
+            cur.host.name,
+            a,
+            { do: 'answer', text: askAnswer(quotesOut(quoted, value), a.options) },
+            askedAt.current.get(k),
+          ).then(
+            () => {
+              askedAt.current.delete(k)
+              if (drafts.current.get(k) !== value) return // typed on meanwhile
+              drafts.current.delete(k)
+              if (quoted) setQuotes(k, { chips: [] })
+              if (selectedRow()?.key === k) inputRef.current?.setText('')
+            },
+            (e) => {
+              askedAt.current.delete(k) // the text stays: sent again, it answers the question shown now
+              throw e
+            },
+          ),
         ),
       )
     // A message's attachments as uploaded takes them.

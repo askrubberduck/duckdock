@@ -24,7 +24,7 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
   ]
   const sent: unknown[] = []
   const call = (h: string, m: string, p: any) =>
-    m === 'factory.gate'
+    m === 'factory.act'
       ? (sent.push(p), Promise.resolve({}))
       : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p).then((r) =>
           m === 'factory.list'
@@ -62,13 +62,13 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
     await m.settle()
     expect(html(row())).toContain('2 of 3 checked')
     await m.press('Apply checked', row())
-    expect(sent).toEqual([{ project: 'p1', key: 'FP-1', verdict: 'go', rows: [1, 2] }])
+    expect(sent).toEqual([{ project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'go', rows: [1, 2] } }])
   } finally {
     m.done()
   }
 })
 
-// The mock's factory.answer hands the answer over at once: factory.list's ENG-166 is stubbed answered, not yet
+// The mock's act answer hands the answer over at once: factory.list's ENG-166 is stubbed answered, not yet
 // with the builder.
 test('answered, not yet with the builder (its turn still runs): off the YOU strip and its count', async () => {
   const mock = createMockClient()

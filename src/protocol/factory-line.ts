@@ -43,13 +43,13 @@ export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettin
 // ponytail: FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH are mutable for hostd's tests (hostd-harness.ts tune), process-
 // wide: two hostds of one test share them. Pass them in Deps if a test needs per-server values.
 export const FACTORY_LOOP = { retries: 2, stallTurns: 3 }
-// A project's queue (tick's starts, factory.rank, its position): its queued items not blocked, by rank, then as put
+// A project's queue (tick's starts, the act rank, its position): its queued items not blocked, by rank, then as put
 // on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
 const rankThen =
   <T extends { rank: number }>(at: (x: T) => number) =>
   (a: T, b: T) =>
     a.rank - b.rank || at(a) - at(b)
-// An item in its project's queue: queued and not blocked. Only such an item moves in it (factory.rank).
+// An item in its project's queue: queued and not blocked. Only such an item moves in it (the act rank).
 // hostd's row says blocked, an item on the wire its wait.
 type Ranked = { state: FactoryState } & ({ blocked: unknown } | { waits: readonly Wait[] })
 export const rankable = (x: Ranked) => x.state === 'queued' && !('blocked' in x ? x.blocked : waitOf(x, 'blockers'))
@@ -65,7 +65,7 @@ export const mergeQueueOf = <T extends { project: ProjectId; key: string; state:
   for (const x of items.filter((x) => x.state === 'pr').sort(rankThen(at))) (q[x.project] ??= []).push(x.key)
   return q
 }
-// factory.rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
+// The act rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
 // two ranks: the middle; two of one rank: those of it from there on go halfway to the next rank, key halfway to them.
 // Ranks too close to split (a float's end): the whole queue renumbered 1..n. null: before is not in the queue.
 // factory.enqueue before: a ticket that did not take the place asked, and why: the key it was to go before left the

@@ -3,6 +3,7 @@
 import {
   AGENTS,
   type AgentKind,
+  type FactoryAct,
   type FactoryItem,
   type FactoryLesson,
   type FactoryMetrics,
@@ -10,6 +11,7 @@ import {
   GATE_VERDICTS,
   type Method,
   type Params,
+  waitIdOf,
   waitOf,
   whyText,
 } from '../protocol.ts'
@@ -23,7 +25,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
-       duckdock factory [--host H] accept <project> <KEY-1> accept|reject|seen [note...]
+       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
@@ -34,9 +36,17 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
-       duckdock factory [--host H] route [project]`
+       duckdock factory [--host H] route [project]
+       --wait ID, before <project>, is the wait that list showed. accept needs it. resolve, gate, dispute and answer
+       take it too. Without it they answer the wait open now.`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
+const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already'> = {
+  queued: 'requeue',
+  dropped: 'drop',
+  pr: 'toPr',
+  already: 'already',
+}
 const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.
 export const report = (name: string, m: FactoryMetrics) =>
@@ -83,6 +93,9 @@ export async function main(argv: string[]) {
     else if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
     else model = v
   }
+  const answers = ['resolve', 'gate', 'accept', 'dispute', 'answer'].includes(argv[0]!)
+  const wait = answers && argv[1] === '--wait' ? argv.splice(1, 2)[1] : undefined
+  if (argv[0] === 'accept' && !wait) fail()
   const [cmd, project, ...rest] = argv
   const c = (await import('./conn.ts')).createClient([host])
   const until = Date.now() + 15_000
@@ -96,7 +109,8 @@ export async function main(argv: string[]) {
       : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id
   const row = (i: FactoryItem) => {
     const dispute = waitOf(i, 'dispute'),
-      q = waitOf(i, 'question')
+      q = waitOf(i, 'question'),
+      merge = waitOf(i, 'merge')
     return [
       i.run > 1 ? `${i.key}#${i.run}` : i.key,
       i.state,
@@ -109,11 +123,25 @@ export async function main(argv: string[]) {
         q && `asks ${q.who ?? 'human'}${q.product ? ' (with the product)' : ''}`,
         waitOf(i, 'report') && `seen? ${i.acceptedBy}`,
         i.why && whyText(i.why),
+        ...i.waits.filter((w) => w.by === 'human').map((w) => `waits for you: ${w.kind} ${w.id}`),
+        merge?.sign && merge.by !== 'human' && `you may accept: merge ${merge.id}`,
       ]
         .filter(Boolean)
         .join(' · '),
     ].join('\t')
   }
+  // The human's act on the item of that key: on the wait they name, else on the one it shows now.
+  const act = async (key: string, of: FactoryAct | ((i: FactoryItem) => FactoryAct)) => {
+    const id = pid(project),
+      { items } = await call('factory.list', { project: id }),
+      i = items.find((x) => x.key === key.toUpperCase()) ?? fail(`no factory item ${key} in ${project}`),
+      a = typeof of === 'function' ? of(i) : of,
+      on = wait ?? waitIdOf(i, a.do)
+    console.log(
+      row(await call('factory.act', { project: id, key: i.key, ...(on !== undefined && { wait: on }), act: a })),
+    )
+  }
+  const noted = rest.length > 2 ? { note: rest.slice(2).join(' ') } : {}
 
   if (cmd === 'list') {
     const r = await call('factory.list', project ? { project: pid(project) } : {})
@@ -133,55 +161,23 @@ export async function main(argv: string[]) {
     for (const x of r.skipped) console.error(`skipped ${x.key}: ${x.reason}`) // an epic's child refused
   } else if (cmd === 'halt' && (rest[0] === 'on' || rest[0] === 'off'))
     await call('factory.halt', { project: pid(project), on: rest[0] === 'on' })
-  else if (cmd === 'escape' && rest.length >= 2)
-    console.log(
-      row(await call('factory.escape', { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(' ') })),
-    )
-  else if (cmd === 'settle' && rest.length === 1)
-    console.log(row(await call('factory.settle', { project: pid(project), key: rest[0]! })))
+  else if (cmd === 'escape' && rest.length >= 2) await act(rest[0]!, { do: 'escape', reason: rest.slice(1).join(' ') })
+  else if (cmd === 'settle' && rest.length === 1) await act(rest[0]!, { do: 'settle' })
   else if (cmd === 'release-signoff' && rest.length === 1)
     await call('factory.release_signoff', { project: pid(project), sha: rest[0]! })
   else if (cmd === 'gate' && rest.length >= 2 && gateVerdict(rest[1]!)) {
-    console.log(
-      row(
-        await call('factory.gate', {
-          project: pid(project),
-          key: rest[0]!,
-          verdict: gateVerdict(rest[1]!)!,
-          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
-        }),
-      ),
+    const verdict = gateVerdict(rest[1]!)!
+    await act(rest[0]!, { do: verdict, ...noted })
+  } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
+  else if (cmd === 'accept' && rest.length >= 2 && (rest[1] === 'accept' || rest[1] === 'reject')) {
+    const outcome = rest[1]
+    // a pr item's accept signs its sha
+    await act(rest[0]!, (i) =>
+      i.state === 'pr' && outcome === 'accept' ? { do: 'sign', ...noted } : { do: 'choose', outcome, ...noted },
     )
-  } else if (
-    cmd === 'accept'
-    && rest.length >= 2
-    && (rest[1] === 'accept' || rest[1] === 'reject' || rest[1] === 'seen')
-  ) {
-    console.log(
-      row(
-        await call('factory.accept', {
-          project: pid(project),
-          key: rest[0]!,
-          verdict: rest[1],
-          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
-        }),
-      ),
-    )
-  } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop')) {
-    console.log(
-      row(
-        await call('factory.dispute', {
-          project: pid(project),
-          key: rest[0]!,
-          verdict: rest[1],
-          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
-        }),
-      ),
-    )
-  } else if (cmd === 'answer' && rest.length >= 2)
-    console.log(
-      row(await call('factory.answer', { project: pid(project), key: rest[0]!, text: rest.slice(1).join(' ') })),
-    )
+  } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop'))
+    await act(rest[0]!, { do: rest[1] === 'keep' ? 'keep' : 'dropCriterion', ...noted })
+  else if (cmd === 'answer' && rest.length >= 2) await act(rest[0]!, { do: 'answer', text: rest.slice(1).join(' ') })
   else if (cmd === 'report') {
     const args = [project, ...rest].filter((x) => x !== undefined),
       at = args.indexOf('--days')
@@ -238,8 +234,8 @@ export async function main(argv: string[]) {
         }),
       ),
     )
-  } else if (cmd === 'resolve' && rest.length === 2)
-    console.log(row(await call('factory.resolve', { project: pid(project), key: rest[0]!, to: rest[1] as 'queued' })))
+  } else if (cmd === 'resolve' && rest.length === 2 && RESOLVE[rest[1]!])
+    await act(rest[0]!, { do: RESOLVE[rest[1]!]! })
   else fail()
   process.exit(0)
 }

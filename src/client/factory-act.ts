@@ -1,0 +1,27 @@
+import { t } from '../i18n/index.ts'
+import { type FactoryAct, type FactoryItem, HostError, isKind, type Session, waitIdOf } from '../protocol.ts'
+import { readFactory } from './factory-reads.ts'
+import type { Client } from './types.ts'
+
+// The human's act on an item, at: the item, or its builder chat's question, as the screen shows it. Pass the one it
+// drew, never one read at the click: its wait's id says what the human saw. draft: the wait that the human began to
+// write for, when it may have changed since. Refused as stale, the line is read again.
+export function doAct(
+  call: Client['call'],
+  host: string,
+  at: FactoryItem | NonNullable<Session['asking']>,
+  act: FactoryAct,
+  draft?: string,
+) {
+  const wait = draft ?? ('waits' in at ? waitIdOf(at, act.do) : at.id)
+  return call(host, 'factory.act', {
+    project: at.project,
+    key: at.key,
+    ...(wait !== undefined && { wait }),
+    act,
+  }).catch((e: unknown) => {
+    if (!isKind(e, 'stale')) throw e
+    for (const p of [undefined, at.project]) void readFactory(call, host, p).catch(() => {})
+    throw new HostError('stale', t('factory.stale', { key: at.key }))
+  })
+}

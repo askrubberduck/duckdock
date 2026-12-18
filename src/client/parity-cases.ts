@@ -126,9 +126,9 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     ])
     await s.call('factory.enqueue', { project, key: 'API-88', before: 'eng-142' })
     expect(await order()).toEqual(['API-88', 'ENG-142'])
-    await s.call('factory.rank', { project, key: 'eng-142', before: 'api-88' })
+    await s.call('factory.act', { project, key: 'eng-142', act: { do: 'rank', before: 'api-88' } })
     expect(await order()).toEqual(['ENG-142', 'API-88'])
-    expect(await refusal(s.call('factory.rank', { project, key: 'ENG-999', before: null }))).toBe(
+    expect(await refusal(s.call('factory.act', { project, key: 'ENG-999', act: { do: 'rank', before: null } }))).toBe(
       `no factory item ENG-999 in project ${project}`,
     )
   })
@@ -205,8 +205,19 @@ export function parityCases(name: string, make: () => Promise<Side>) {
   on('rank orders only a queued item: a blocked one and one at pr are refused by state', async (s) => {
     const { call, project, blocked, pr } = await s.offQueue()
     expect([
-      await refusal(call('factory.rank', { project, key: blocked, before: null })),
-      await refusal(call('factory.rank', { project, key: pr, before: null })),
+      await refusal(call('factory.act', { project, key: blocked, act: { do: 'rank', before: null } })),
+      await refusal(call('factory.act', { project, key: pr, act: { do: 'rank', before: null } })),
     ]).toEqual([`${blocked} is blocked: only a queued item is ordered`, `${pr} is pr: only a queued item is ordered`])
+  })
+
+  on('an act on a wait that is closed is refused as stale', async (s) => {
+    const { call, project, pr } = await s.offQueue()
+    const e = await call('factory.act', { project, key: pr, wait: '1', act: { do: 'requeue' } }).catch(
+      (x: unknown) => x,
+    )
+    expect([isKind(e, 'stale'), (e as Error).message]).toEqual([
+      true,
+      `${pr} is pr: what this answers is closed or has changed`,
+    ])
   })
 }

@@ -36,7 +36,17 @@ import type {
   TrackerArgs,
   Workspace,
 } from '../protocol.ts'
-import { builderOf, reviewerOf, FACTORY_CLASSES, FACTORY_LOOP, FACTORY_WATCH, rpcError, whyText } from '../protocol.ts'
+import {
+  type ActId,
+  waitIdOf,
+  builderOf,
+  reviewerOf,
+  FACTORY_CLASSES,
+  FACTORY_LOOP,
+  FACTORY_WATCH,
+  rpcError,
+  whyText,
+} from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
@@ -796,6 +806,19 @@ export const worded = (i: FactoryItem) => ({
   session: builderOf(i)?.session ?? null,
   reviewer: reviewerOf(i)?.session ?? null,
 })
+
+// The human's act on an item, as a client sends it: on the wait the item shows now.
+export async function act(
+  c: Awaited<ReturnType<typeof client>>,
+  project: ProjectId,
+  key: string,
+  a: { do: ActId; [field: string]: unknown },
+) {
+  const { items } = await c.call<Result<'factory.list'>>('factory.list', { project }),
+    i = items.find((x) => x.key === key.toUpperCase()),
+    wait = i && waitIdOf(i, a.do)
+  return c.call<FactoryItem>('factory.act', { project, key, ...(wait !== undefined && { wait }), act: a })
+}
 
 // wrap: the test's hand on the agent (a slow stop, a failing start); usage: as start's. tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its

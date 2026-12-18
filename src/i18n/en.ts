@@ -3545,6 +3545,7 @@ export const en = {
   'factory.answerPrompt': "your answer to the line's question (enter to send)",
   'factory.answerNoImages': "An answer to the line's question is text alone: remove the images first.",
   'factory.answerGone': "The line's question is closed already.",
+  'factory.stale': '{key} changed after you opened it. Nothing was done. Read it again, then decide.',
   'factory.disputes': 'disputes {id}',
   'factory.dispute': 'The builder disputes {id}: “{text}”.',
   'factory.why': "The builder's reason: untrusted text.",

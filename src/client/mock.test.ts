@@ -1,7 +1,15 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type DockSettings, type HostError, isKind, type LineProject, ONCE_MS, type Result } from '../protocol.ts'
+import {
+  type DockSettings,
+  type HostError,
+  isKind,
+  type LineProject,
+  ONCE_MS,
+  type Result,
+  waitIdOf,
+} from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
 import { applyRow } from './host-rows.ts'
@@ -205,10 +213,43 @@ test("the mock's hub activates no origin while a member never reported, off line
   }
 })
 
+test('the mock refuses on a halted line what hostd refuses, and journals the note of an act', async () => {
+  const c = createMockClient(),
+    list = () => c.call('local', 'factory.list', {}),
+    item = async (key: string) => (await list()).items.find((x) => x.key === key)!
+  const doc = await item('ENG-164')
+  const choose = () =>
+    c.call('local', 'factory.act', {
+      project: doc.project,
+      key: doc.key,
+      wait: waitIdOf(doc, 'choose'),
+      act: { do: 'choose', outcome: 'accept' },
+    })
+  await c.call('local', 'factory.halt', { project: doc.project, on: true })
+  await expect(choose()).rejects.toThrow('the line is halted: ENG-164 waits for it to run again')
+  await c.call('local', 'factory.halt', { project: doc.project, on: false })
+  expect((await choose()).state).toBe('accepted')
+  const pr = (await list()).items.find((x) => waitIdOf(x, 'sign') !== undefined && x.state === 'pr')!
+  await c.call('local', 'factory.act', {
+    project: pr.project,
+    key: pr.key,
+    wait: waitIdOf(pr, 'sign'),
+    act: { do: 'sign', note: 'read it' },
+  })
+  expect((await list()).log.filter((l) => l.key === pr.key).map((l) => l.reason)).toContain(
+    `accepted by the human at ${pr.sha!.slice(0, 12)}: read it`,
+  )
+})
+
 test("the mock refuses to release an item queued again after it started, as hostd's startedRun does", async () => {
   const c = createMockClient(),
     i = (await c.call('local', 'factory.list', {})).items.find((x) => x.state === 'waiting-human' && x.workspace)!
-  await c.call('local', 'factory.resolve', { project: i.project, key: i.key, to: 'queued' })
+  await c.call('local', 'factory.act', {
+    project: i.project,
+    key: i.key,
+    wait: waitIdOf(i, 'requeue'),
+    act: { do: 'requeue' },
+  })
   await c.call('local', 'hub.join', { hub: 'h', epoch: 1, key: KEY })
   const e = await c
     .call('local', 'factory.release', { project: i.project, key: i.key, to: 'server-1', hub: 'h', epoch: 1 })

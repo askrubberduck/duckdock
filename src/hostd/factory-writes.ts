@@ -14,6 +14,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, drafts, editOf, kindOfBody, linkOf, type TicketView } from '../tickets.ts'
+import { still } from './factory-acts.ts'
 import { writesOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -136,7 +137,7 @@ const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.titl
 // A line chat's tracker writes: the [[factory.writes]] rules, the write batch at the gate and its apply, and the line's
 // own writes kept apart from another's (mine).
 export function createWrites(cx: Deps, mods: () => Ctx) {
-  const { chat, config, get, log, transition, must, raw, send, patch, store, ticketOf, writeOf } = cx
+  const { chat, config, get, log, transition, raw, send, patch, store, ticketOf, writeOf } = cx
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
   // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
@@ -295,9 +296,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       ;((w.was = was), delete w.changed)
       if (w.op === 'edit') ((w.parts = parts), fresh.push(n))
     }
-    const now = must(r.project, r.key)
-    if (now.state !== r.state || now.writes !== r.writes)
-      throw new Error(`${r.key} changed meanwhile: look at it again`)
+    const now = still(cx, r)
     const named = (ns: number[]) => ns.map((n) => `row ${n + 1} (${ws[n]!.args.key})`).join(', ')
     const refusal = [
       changed.length

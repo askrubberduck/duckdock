@@ -16,6 +16,7 @@ import {
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
+  type GateVerdict,
   type Params,
   type ProviderOut,
   type Question,
@@ -297,7 +298,7 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
   ...(label && { label }),
   until: until!,
 })
-// factory_items' asking and dispute as written; dispute with the human's verdict on it (factory.dispute).
+// factory_items' asking and dispute as written; dispute with the human's verdict on it (the acts keep, dropCriterion).
 // asking's to: a role's name or 'human'; unanswered: the role that gave no answer; product: with the product first.
 export type Asking = {
   to: string
@@ -340,9 +341,9 @@ export type MergeStep = {
 }
 export const stepOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as MergeStep) : null)
 export const said = (w: FactoryWhy | null) => ({ reason: w && whyText(w), why: w && JSON.stringify(w) })
-// A decision's verdict as its subject journals it (factory.gate's, factory.dispute's).
-export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.gate'>['verdict']
-export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.dispute'>['verdict']
+// A decision's verdict as its subject journals it (gateBy's, disputeBy's).
+export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as GateVerdict
+export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as 'keep' | 'drop'
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const subtasksOf = (s: string | null | undefined) =>

@@ -30,7 +30,7 @@ export function factoryTables(raw: Database) {
   // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed, its output's tail; null: not run yet.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
-  // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,
+  // signed: the sha the human accepted for its merge (the acts toPr and sign). merge_wait,
   // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
   // merge_step: its merge wait's step as the queue head's deadline reads it (MergeStep, JSON; setWait).
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go

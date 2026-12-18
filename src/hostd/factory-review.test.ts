@@ -29,6 +29,7 @@ import { criteriaOf } from './factory-policy.ts'
 import { createFactoryStore, type ChatRole } from './factory-store.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   aTick,
   cleanup,
@@ -334,8 +335,8 @@ describe("a reviewer's verdict", () => {
     await reviewing(l.item, 'ENG-1')
     await reviewer(l.a.revs)
     expect(starts).toEqual(['builder c-row', 'reviewer r-row'])
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await set({
       factory: {
         tasks: {
@@ -351,8 +352,8 @@ describe("a reviewer's verdict", () => {
     await reviewing(l.item, 'ENG-2')
     await reviewer(l.a.revs, 1)
     expect(starts.slice(2)).toEqual(['builder c-own', 'reviewer r-own'])
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-2' })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-2', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-2', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-2', { do: 'drop' })
     await set({ factory: { tasks: { code: [{ agent: 'claude', off: true }] } } })
     await l.enqueue('ENG-3', BODY)
     expect((await l.reach('ENG-3', 'waiting-human')).reason).toBe("every model of the line's builder list is off")
@@ -370,7 +371,7 @@ describe("a reviewer's verdict", () => {
     await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
     l.a.emits[0]!({ type: 'exit', message: 'boom' })
     await l.reach('ENG-1', 'waiting-human')
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (starts.length > 1 ? true : null), 10_000, 'the second chat')
     expect(starts).toEqual(['low', 'low'])
   })
@@ -623,7 +624,7 @@ describe("a reviewer's verdict", () => {
     await enqueue('ENG-17', BODY)
     await reach('ENG-17', 'working')
     await twin('ENG-17-RACE1', (x) => bound(x, 'builder'))
-    await c.call('factory.stop', { project: p.id, key: 'ENG-17' })
+    await act(c, p.id, 'ENG-17', { do: 'stop' })
     const off = await twin('ENG-17-RACE1', (x) => x?.state === 'dropped')
     expect([off.builder_agent, off.reason]).toEqual(['codex', 'race over: ENG-17 is waiting-human'])
     // the router's data: the loser's run kept nothing; a twin whose race ended is no run
@@ -657,12 +658,7 @@ describe("a reviewer's verdict", () => {
     end(i)
     expect((await reach('ENG-6', 'waiting-human')).reason).toBe('review failed: c2')
     const sent = a.sends.length
-    const w = await c.call<FactoryItem>('factory.resolve', {
-      project: p.id,
-      key: 'ENG-6',
-      to: 'rework',
-      note: 'mind the edge',
-    })
+    const w = await act(c, p.id, 'ENG-6', { do: 'rework', note: 'mind the edge' })
     expect([w.state, w.attempts]).toEqual(['working', 0])
     await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
     expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  checked c2')
@@ -682,10 +678,7 @@ describe("a reviewer's verdict", () => {
     end(i)
     const parked = await reach('ENG-6', 'waiting-human')
     const sent = a.sends.length
-    await expect(
-      c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'reviewing', note: 'x' }),
-    ).rejects.toThrow('a review again takes no note')
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'reviewing' })
+    await act(c, p.id, 'ENG-6', { do: 'reviewAgain' })
     const again = await reviewing(item, 'ENG-6')
     expect([again.review?.round, again.sha, a.sends.length]).toEqual([2, parked.sha, sent]) // the builder is not told
     expect(first.review?.round).toBe(1)
@@ -694,15 +687,8 @@ describe("a reviewer's verdict", () => {
     const n = await line('noop', { ...ON, retries: 0 })
     await n.enqueue('ENG-7', BODY)
     await n.reach('ENG-7', 'waiting-human')
-    await expect(n.c.call('factory.resolve', { project: n.p.id, key: 'ENG-7', to: 'reviewing' })).rejects.toThrow(
-      'has no commits ahead',
-    )
-    const w = await n.c.call<FactoryItem>('factory.resolve', {
-      project: n.p.id,
-      key: 'ENG-7',
-      to: 'rework',
-      note: 'commit the fix',
-    })
+    await expect(act(n.c, n.p.id, 'ENG-7', { do: 'reviewAgain' })).rejects.toThrow('has no commits ahead')
+    const w = await act(n.c, n.p.id, 'ENG-7', { do: 'rework', note: 'commit the fix' })
     expect(w.state).toBe('working')
     await until(
       () => (n.a.sends.at(-1)?.includes("The human's note: commit the fix") ? true : null),
@@ -865,7 +851,7 @@ describe("a reviewer's verdict", () => {
     await answer(c, i)
     end(i)
     await create.pushing()
-    await c.call('factory.stop', { project: p.id, key: 'ENG-16' })
+    await act(c, p.id, 'ENG-16', { do: 'stop' })
     create.release()
     await until(() => (prs().some((l) => l.startsWith('pr create')) ? true : null), 10_000, 'the PR')
     await aTick() // a tick past it
@@ -1128,7 +1114,7 @@ describe('protected paths', () => {
     expect((await list()).log.filter((l) => l.reason?.startsWith('seats:'))).toEqual([])
     await aTick()
     expect(prs()).toEqual([])
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-2', to: 'pr' })
+    await act(c, p.id, 'ENG-2', { do: 'toPr' })
     const done = await reach('ENG-2', 'pr')
     expect([done.verdict?.pass, done.verdict?.sha]).toEqual([true, it.verdict!.sha])
     await until(() => (prs().some((l) => l.startsWith('pr comment')) ? true : null), 10_000, 'the comment')
@@ -1159,7 +1145,7 @@ describe('protected paths', () => {
     ghReset()
     const { c, p, reach } = await line('commit', { protected: ['f*.txt'] })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-9' })
-    await c.call('factory.class', { project: p.id, key: 'ENG-9', class: 'light' })
+    await act(c, p.id, 'ENG-9', { do: 'class', class: 'light' })
     const it = await reach('ENG-9', 'waiting-human')
     expect([it.reason, it.class, it.classBy]).toEqual(['protected paths changed: f1.txt', 'light', 'human'])
   })
@@ -1309,7 +1295,7 @@ describe('a PR head moved', () => {
     const other = await elsewhere(src)
     view(first, true)
     await until(
-      async () => (waitOf(await item('ENG-1'), 'merge')?.why.code === 'originChanged' ? true : null),
+      async () => (waitOf(await item('ENG-1'), 'merge')?.why?.code === 'originChanged' ? true : null),
       10_000,
       'held',
     )
@@ -1337,8 +1323,7 @@ describe('a PR head moved', () => {
     expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
     expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
     // To PR while it is still off: refused, said why; confirmed, To PR resumes it.
-    const toPr = () =>
-      l.c.call('factory.resolve', { rid: crypto.randomUUID(), project: l.p.id, key: 'ENG-1', to: 'pr' })
+    const toPr = () => act(l.c, l.p.id, 'ENG-1', { do: 'toPr' })
     await expect(toPr()).rejects.toThrow("the project's origin changed; confirm it in settings")
     await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
     await toPr()
@@ -1492,7 +1477,7 @@ describe('a task done already', () => {
     l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 })
     expect((await l.reach('ENG-1', 'waiting-human')).why).toMatchObject({ code: 'already', args: { ref: '#189' } })
     expect(ghCalls().filter((x) => x.startsWith('pr '))).toEqual([])
-    const resolve = (key: string) => l.c.call('factory.resolve', { project: l.p.id, key, to: 'already' })
+    const resolve = (key: string) => act(l.c, l.p.id, key, { do: 'already' })
     await l.enqueue('ENG-2', BODY)
     await expect(resolve('ENG-2')).rejects.toThrow() // not waiting on a claim
     await resolve('ENG-1')
@@ -1671,7 +1656,7 @@ describe('the talk on the board', () => {
       (x) => x.kind === 'reviewer',
     )!.id
     const p = await l.c.call<Post>('board.post', { token, text: `@${reviewer} still there?` })
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
     i.emits.at(-1)!({ type: 'turn_complete' })
     const store = createBoardStore(openDb(l.home).raw)
     await until(() => (store.dropped(p.id).includes(reviewer) ? true : null), 10_000, 'the drop')

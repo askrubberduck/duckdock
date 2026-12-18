@@ -42,7 +42,7 @@ const scaleOf = (i: FactoryItem): string[] => {
     release = i.state === 'merged' && waitOf(i, 'release')
   return i.state === 'reviewing'
     ? critsOf(i.prompt, i.verdict).map((c) => c.mark)
-    : merge
+    : merge?.why
       ? factsOf(merge.why, MERGE_FACTS).map((f) => f.mark)
       : release
         ? factsOf(release.why, RELEASE_FACTS).map((f) => f.mark)

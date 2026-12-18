@@ -165,7 +165,7 @@ test('/factory: enter on a strip entry its card, the head, PHASE COND DETAIL and
 
 // A ticket's card and its act, one card after another on one screen. A dispute's facts (criterion, the builder's why, the reviewer's evidence), k keeps it; a delivered
 // document in the approval block, a accepts it; a gate proposal, g lets it go; a PR's accept on its sha (M6); the
-// release candidate's sign-off (R5); a builder's question, a answers it (factory.answer); c sets a queued ticket's
+// release candidate's sign-off (R5); a builder's question, a answers it; c sets a queued ticket's
 // class; h halts its project alone, last.
 test("/factory: a card's act each: keep a dispute, accept a document and a PR, go, sign off, answer, class, halt", async () => {
   const h = await line()
@@ -176,7 +176,7 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
     for (let i = 0; i < 40 && !re.test(await h.frame()); i++) await h.keys('k')
     await to(h, re)
   }
-  const did = (m: string, p: object) => expect(acts(h)).toContainEqual(['local', m, expect.objectContaining(p)])
+  const did = (p: object) => expect(acts(h)).toContainEqual(['local', 'factory.act', expect.objectContaining(p)])
 
   await to(h, /›(YOU )?ENG-167/)
   await h.until(
@@ -191,7 +191,7 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
   )
   await pick(h, 'k', 'k Keep')
   await back()
-  did('factory.dispute', { key: 'ENG-167', verdict: 'keep' })
+  did({ key: 'ENG-167', act: { do: 'keep' } })
 
   await card(/›(YOU )?ENG-164/)
   await h.until(
@@ -203,25 +203,25 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
   )
   await pick(h, 'a', 'a Accept · r Reject')
   await h.until('back to the screen', (s) => !s.includes('a Accept · r Reject') && s.includes('LINE RUN'))
-  did('factory.accept', { key: 'ENG-164', verdict: 'accept' })
+  did({ key: 'ENG-164', act: { do: 'choose', outcome: 'accept' } })
 
   await card(/›(YOU )?FP-1\b/)
   await h.until('its acts', (s) => s.includes('g Go') || s.includes('g Let it go'))
   await pick(h, 'g', 'k ')
   await h.until('back to the screen', (s) => !s.includes('i details ›'))
-  did('factory.gate', { key: 'FP-1', verdict: 'go' })
+  did({ key: 'FP-1', act: { do: 'go' } })
 
   await card(/›(YOU )?ENG-160/)
   await h.until('its accept', (s) => /a Accept [0-9a-f]{12}/.test(s))
   await pick(h, 'a', 'a Accept')
   await back()
-  did('factory.accept', { key: 'ENG-160', verdict: 'accept' })
+  did({ key: 'ENG-160', act: { do: 'sign' } })
 
   await card(/›(YOU )?ENG-158/)
   await h.until('its sign-off', (s) => s.includes('l Sign off release'))
   await pick(h, 'l', 'l Sign off')
   await back()
-  did('factory.release_signoff', { project: 'p1' })
+  expect(acts(h)).toContainEqual(['local', 'factory.release_signoff', expect.objectContaining({ project: 'p1' })])
 
   await card(/›(YOU )?ENG-166/)
   await h.until('its question', (s) => s.includes('a Answer'))
@@ -230,7 +230,7 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
   await h.type('keep them')
   await h.keys('Enter')
   await h.until('answered', (s) => !s.includes('enter save'))
-  did('factory.answer', { key: 'ENG-166', text: 'keep them' })
+  did({ key: 'ENG-166', act: { do: 'answer', text: 'keep them' } })
 
   await card(/›ENG-162/)
   await pick(h, 'c', 'c Class: standard')
@@ -238,7 +238,11 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
   h.later(400)
   await h.keys('3')
   await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('i details ›'))
-  expect(h.calls).toContainEqual(['local', 'factory.class', expect.objectContaining({ key: 'ENG-162', class: 'deep' })])
+  expect(h.calls).toContainEqual([
+    'local',
+    'factory.act',
+    expect.objectContaining({ key: 'ENG-162', act: { do: 'class', class: 'deep' } }),
+  ])
   await card(/›ENG-162/) // opened again: its choices new, a letter right after ignored
   await pick(h, 'h', 'h Halt')
   await h.until('back to the screen', (s) => !s.includes('i details ›'))

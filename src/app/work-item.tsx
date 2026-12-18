@@ -2,6 +2,7 @@
 // The Work screen's item page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail.
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { doAct } from '../client/factory-act.ts'
 import { readFactory, useFactoryLists, useReviews } from '../client/factory-reads.ts'
 import {
   blockersOf,
@@ -11,7 +12,6 @@ import {
   itemOf,
   pagePips,
   railOf,
-  RESOLVE_TO,
   dropAsk,
   resolveActs,
   resolveLabel,
@@ -366,7 +366,7 @@ export function Item({
                     unanswered={need.unanswered}
                     live
                     answer={(x) => {
-                      const a = client.call(host, 'factory.answer', { project: i.project, key: i.key, text: x })
+                      const a = doAct(client.call, host, i, { do: 'answer', text: x })
                       act(a)
                       return a
                     }}
@@ -378,15 +378,13 @@ export function Item({
                     why={need.why}
                     evidence={need.evidence}
                     live
-                    foot={(['drop', 'keep'] as const).map((x) => (
+                    foot={(['dropCriterion', 'keep'] as const).map((x) => (
                       <button
                         key={x}
                         className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
-                        onClick={() =>
-                          act(client.call(host, 'factory.dispute', { project: i.project, key: i.key, verdict: x }))
-                        }
+                        onClick={() => act(doAct(client.call, host, i, { do: x }))}
                       >
-                        {t(x === 'keep' ? 'factory.keep' : 'factory.dropCriterion')}
+                        {t(`factory.${x}`)}
                       </button>
                     ))}
                   />
@@ -400,9 +398,7 @@ export function Item({
                           <button
                             key={x}
                             className={x === 'accept' ? 'btn sm solid' : 'btn sm'}
-                            onClick={() =>
-                              act(client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: x }))
-                            }
+                            onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
                           >
                             {t(`factory.${x}`)}
                           </button>
@@ -410,11 +406,7 @@ export function Item({
                       ) : (
                         <button
                           className="btn sm solid"
-                          onClick={() =>
-                            act(
-                              client.call(host, 'factory.accept', { project: i.project, key: i.key, verdict: 'seen' }),
-                            )
-                          }
+                          onClick={() => act(doAct(client.call, host, i, { do: 'seen' }))}
                         >
                           {t('factory.seen')}
                         </button>
@@ -428,14 +420,7 @@ export function Item({
                       <>
                         {need.kind === 'hold'
                           && resolveActs(i).map((x, k) => {
-                            const go = () =>
-                              act(
-                                client.call(host, 'factory.resolve', {
-                                  project: i.project,
-                                  key: i.key,
-                                  to: RESOLVE_TO[x],
-                                }),
-                              )
+                            const go = () => act(doAct(client.call, host, i, { do: x }))
                             return (
                               <button
                                 key={x}

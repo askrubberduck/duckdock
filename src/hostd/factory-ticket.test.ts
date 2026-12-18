@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { type FactoryReady, type Project, type Result, waitOf } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, polls, temp, until, worded } from './hostd-harness.ts'
+import { act, aTick, cleanup, fakeGh, line, polls, temp, until, worded } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -89,8 +89,8 @@ describe('the ticket read at each start', () => {
       ['the new one'],
     ])
     tk.put('ENG-1', 'edited again')
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     await reach('ENG-1', 'working')
     expect((await item('ENG-1')).prompt).toContain('new text') // the run's own
   }, 30_000)
@@ -135,7 +135,7 @@ describe('the ticket read at each start', () => {
     expect(one).toMatchObject({ state: 'queued', attempts: 0, workspace: null })
     expect(waitOf(one, 'outage')!.until! - Date.now()).toBeGreaterThan(50_000)
     await reach('ENG-2', 'working') // the first one holds no place while it waits
-    await c.call('factory.stop', { project: p.id, key: 'ENG-2' }) // its place free
+    await act(c, p.id, 'ENG-2', { do: 'stop' }) // its place free
     tk.views.set('ENG-1', body)
     tk.fail = 'jira: 503'
     const db = openDb(home).raw,
@@ -213,7 +213,7 @@ describe('the ticket read at each start', () => {
       tk.put('ENG-42', items[0]!.body, { title: items[0]!.title }),
       { created: [{ ref: 'p', key: 'ENG-42', url: 'https://tracker.test/ENG-42' }] }
     )
-    await c.call('factory.gate', { project: p.id, key, verdict: 'go', blockedBy: ['ENG-9'] })
+    await act(c, p.id, key, { do: 'go', blockedBy: ['ENG-9'] })
     expect(await reach('ENG-42', 'working')).toMatchObject({ waits: [], blockedBy: ['ENG-9'] })
     expect(await notes('ENG-42')).not.toContain('blockers at start: ENG-9')
     // a line blocker merged, linked after enqueue: not cleared by the start, blocks checks its landed SHA
@@ -237,13 +237,13 @@ describe('the ticket read at each start', () => {
     await reach('ENG-1', 'working')
     const status = () => tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
     tk.put('ENG-1', 'the task, with more words') // a comment of its own moved updatedAt: the description is as read
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
     await until(() => status().includes('State: waiting-human') || null, 10_000, 'the status at waiting-human')
     expect(status()).not.toContain('Ticket edited')
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     await reach('ENG-1', 'working')
     tk.put('ENG-1', 'the task') // shortened
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
     await until(
       () =>
         (status().includes('State: waiting-human') && status().includes('Ticket edited after run 1 started')) || null,
@@ -252,7 +252,7 @@ describe('the ticket read at each start', () => {
     )
     expect((await item('ENG-1')).prompt).toContain('with more words')
     tk.fail = 'linear: 503' // a failed read keeps what the last one found
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     await until(
       () => (status().includes('State: working') && status().includes('Ticket edited after run 1 started')) || null,
       10_000,
@@ -442,8 +442,8 @@ describe('the readiness card', () => {
     const l = await line('held')
     const first = await l.enqueue('ENG-1', 'x', {}, { rid: 'r-enq' })
     await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     const again = await l.c.call<Result<'factory.enqueue'>>('factory.enqueue', {
       project: l.p.id,
       key: 'ENG-1',
@@ -502,12 +502,12 @@ describe('a ticket done outside', () => {
     const { c, p, tk, enqueue, item } = await line('hang', { wip: 1 })
     await enqueue('ENG-1')
     await until(async () => ((await item('ENG-1')).state === 'working' ? true : null), 10_000, 'ENG-1 working')
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
     await c.call('factory.halt', { project: p.id, on: true }) // queued again stays queued
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     tk.put('ENG-1', 'x', { category: 'done', state: 'Done' })
     await enqueue('ENG-2', 'No kind.', { kind: null }) // proposed
-    await c.call('factory.gate', { project: p.id, key: 'ENG-2', verdict: 'defer' })
+    await act(c, p.id, 'ENG-2', { do: 'defer' })
     tk.put('ENG-2', 'No kind.', { kind: null, category: 'done', state: 'Done' })
     await until(
       async () => ((await item('ENG-2')).reason === 'done outside' ? true : null),

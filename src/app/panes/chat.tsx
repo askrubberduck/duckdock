@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
 import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
+import { doAct } from '../../client/factory-act.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
@@ -529,11 +530,7 @@ export const chatBody = (
                                   answerAsk={(text) => {
                                     // the card's the call itself (refused: its text stays), the error shown aside
                                     const a = cur.session.asking
-                                      ? call(cur.host.name, 'factory.answer', {
-                                          project: cur.session.asking.project,
-                                          key: cur.session.asking.key,
-                                          text,
-                                        })
+                                      ? doAct(call, cur.host.name, cur.session.asking, { do: 'answer', text })
                                       : Promise.reject(new Error(t('factory.answerGone')))
                                     void run(a)
                                     return a

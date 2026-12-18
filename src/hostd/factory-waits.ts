@@ -1,3 +1,4 @@
+import { sha256 } from '../kit.ts'
 // What an item waits for (FactoryItem.waits), from its facts: the one place that decides it. No I/O: the mock reads it too.
 import {
   agentOf,
@@ -22,7 +23,7 @@ import type { Asking, Dispute } from './factory-store-rows.ts'
 // The facts, as the item's row and its project hold them.
 export interface WaitFacts extends Pick<
   FactoryItem,
-  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review'
+  'state' | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   ver: number
   busy: boolean // its To PR under way
@@ -34,6 +35,7 @@ export interface WaitFacts extends Pick<
   blocked: boolean
   waitUntil: number | null
   limit: (UsageLimit & { session: SessionId; agent: AgentKind }) | null // of the chat it runs or waits on now
+  merges: boolean // its project has a [factory.merge] rule
   mergeWhy: FactoryWhy | null
   releaseWhy: FactoryWhy | null
   signoff: string | null // its project's release candidate that waits for the human's sign-off, its sha
@@ -41,7 +43,8 @@ export interface WaitFacts extends Pick<
 }
 
 // The merge facts that the human's accept on the sha clears, those the ticket does, those the line does.
-const mergeBy = (f: WaitFacts, w: FactoryWhy): WaitBy => {
+const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
+  if (!w) return 'line'
   const m = factOf(w)
   if (m === 'M5' || m === 'M6') return f.sha && f.signed !== f.sha ? 'human' : 'line'
   if (m === 'M7' || m === 'M8') return 'ticket'
@@ -91,8 +94,12 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     return { kind: 'step', by: role ? 'role' : 'human', id, ...(role && { who: role }), outcomes: ['accept', 'reject'] }
   },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
-  hold: (f, id) => f.state === 'waiting-human' && { kind: 'hold', by: 'human', id, why: f.why },
-  go: (f, id) => {
+  // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
+  hold: (f, id) =>
+    f.state === 'waiting-human' && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.why },
+  go: (f, ver) => {
+    // a write batch grows with no move of its own: its go is on the rows shown
+    const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver
     if (notReady(f.why)) return { kind: 'go', by: 'ticket', id }
     if (f.state !== 'proposed' || f.decision?.pending) return null
     const by = f.decision?.outcome === 'asked' ? 'product' : f.decision?.outcome === 'watching' ? 'model' : 'human'
@@ -123,8 +130,17 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     }
   },
   blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },
-  merge: (f, id) =>
-    f.state === 'pr' && !!f.mergeWhy && { kind: 'merge', by: mergeBy(f, f.mergeWhy), id: f.sha ?? id, why: f.mergeWhy },
+  merge: (f, id) => {
+    const sign = f.merges && !!f.sha && f.signed !== f.sha
+    if (f.state !== 'pr' || !(f.mergeWhy || sign)) return null
+    return {
+      kind: 'merge',
+      by: mergeBy(f, f.mergeWhy),
+      id: f.sha ?? id,
+      why: f.mergeWhy,
+      ...(sign && { sign: true as const }),
+    }
+  },
   release: ({ releaseWhy: why, signoff }, id) =>
     !!why && {
       kind: 'release',

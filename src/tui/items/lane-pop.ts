@@ -1,4 +1,5 @@
-import { blockersOf, itemOf, shownNeed, resolveActs, stoppable } from '../../client/lane.ts'
+import { doAct } from '../../client/factory-act.ts'
+import { blockersOf, itemOf, shownNeed, resolveActs } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { notify } from '../../client/notices.ts'
 import { labOn, peekLists } from '../../client/scope.ts'
@@ -7,7 +8,7 @@ import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
-import { builderOf, type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
+import { actsOf, builderOf, type FactoryAct, type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -82,47 +83,46 @@ export function lanePop(
   const blocker = blockersOf(v, i).list.find((b) => b.open)
   const go = (p: Promise<unknown>) => p.then(again)
   const need = i && shownNeed(i),
-    q = i && { project: i.project, key: i.key }
-  const answers: Record<string, () => unknown> =
-    !q || !need
-      ? {}
-      : {
-          // the answer typed in a line; the page read again once it is in
-          ...(need.kind === 'question' && {
-            a: () =>
-              setPop({
-                k: 'rename',
-                text: `${t('factory.question')} ${need.text.replace(/\s+/g, ' ')}${need.options ? ` ${need.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
-                q: '',
-                save: (text) =>
-                  text.trim()
-                    ? call(host, 'factory.answer', { ...q, text: askAnswer(text, need.options) }).then(
-                        () => void setTimeout(again),
-                      )
-                    : Promise.resolve(),
-              }),
-          }),
-          ...(need.kind === 'dispute' && {
-            k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
-            d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
-            ...(stoppable(i!) && {
-              s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), () => go(call(host, 'factory.stop', q))),
+    send = (x: FactoryAct) => () => go(doAct(call, host, i!, x))
+  const answers: Record<string, () => unknown> = !need
+    ? {}
+    : {
+        // the answer typed in a line; the page read again once it is in
+        ...(need.kind === 'question' && {
+          a: () =>
+            setPop({
+              k: 'rename',
+              text: `${t('factory.question')} ${need.text.replace(/\s+/g, ' ')}${need.options ? ` ${need.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
+              q: '',
+              save: (text) =>
+                text.trim()
+                  ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, need.options) }).then(
+                      () => void setTimeout(again),
+                    )
+                  : Promise.resolve(),
             }),
+        }),
+        ...(need.kind === 'dispute' && {
+          k: send({ do: 'keep' }),
+          d: send({ do: 'dropCriterion' }),
+          ...(actsOf(i, at).includes('stop') && {
+            s: () => sure(setPop, t('factory.stopAsk', { key: i!.key }), send({ do: 'stop' })),
           }),
-          ...(need.kind === 'step' && {
-            a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),
-            r: () => go(call(host, 'factory.accept', { ...q, verdict: 'reject' })),
-          }),
-          ...(need.kind === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
-          ...(need.kind === 'hold'
-            && resolveOpts(i!, resolveActs(i!), {
-              host,
-              setPop,
-              call,
-              did: go,
-              after: () => void setTimeout(again),
-            })),
-        }
+        }),
+        ...(need.kind === 'step' && {
+          a: send({ do: 'choose', outcome: 'accept' }),
+          r: send({ do: 'choose', outcome: 'reject' }),
+        }),
+        ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
+        ...(need.kind === 'hold'
+          && resolveOpts(i!, resolveActs(i!), {
+            host,
+            setPop,
+            call,
+            did: go,
+            after: () => void setTimeout(again),
+          })),
+      }
   // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
   // ticket (title, description, epic: this one unless changed); the page read again after each.
   const tk = v.ticket.key,

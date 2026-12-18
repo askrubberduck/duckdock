@@ -5,7 +5,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { originKey, type Project } from '../protocol.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, fakeFetch, fakeGh, line, polls, type Req, until, type Mode } from './hostd-harness.ts'
+import { act, aTick, cleanup, fakeFetch, fakeGh, line, polls, type Req, until, type Mode } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { prIs, apiIs } = fakeGh()
@@ -241,7 +241,7 @@ test('back from waiting-human, the run starts again but its ticket is not moved 
   const { c, p, reach, list } = await rig({ tracker: 'jira', project: 'API' }, { retries: 0 }, 'noop')
   await c.call('factory.enqueue', { project: p.id, key: 'API-8' })
   await reach('API-8', 'waiting-human')
-  await c.call('factory.resolve', { project: p.id, key: 'API-8', to: 'queued' })
+  await act(c, p.id, 'API-8', { do: 'requeue' })
   await until(
     async () => (await list()).log.filter((l) => l.to === 'waiting-human').length === 2,
     10_000,

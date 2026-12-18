@@ -3,6 +3,7 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
+import { doAct } from '../client/factory-act.ts'
 import {
   chainOf,
   needWhy,
@@ -10,21 +11,21 @@ import {
   refinable,
   refine,
   failedReview,
-  reviewAgainOk,
-  reworkOk,
+  type ResolveAct,
+  resolveActs,
   type Shown,
   shownNeed,
   titleOf,
-  toPrOk,
 } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
+  waitIdOf,
+  type FactoryAct,
   type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
-  type ProjectId,
   type Session,
   type SessionId,
 } from '../protocol.ts'
@@ -60,23 +61,18 @@ type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
-  resolve: (
-    host: string,
-    k: string,
-    project: ProjectId,
-    key: string,
-    to: 'queued' | 'pr' | 'dropped' | 'reviewing',
-  ) => unknown
+  send: (host: string, i: FactoryItem, a: FactoryAct) => Promise<void>
+  sendNoted: (host: string, k: string, i: FactoryItem, a: FactoryAct) => Promise<void>
+  resolve: (host: string, k: string, i: FactoryItem, a: ResolveAct) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
-  note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
-  clear: (k: string) => () => void
+  note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
 }
 
 export const inboxOf = (
   { client, notes, going, needs, ruling, lost, proposed }: NeedsModel,
-  { openChat, setNotes, act, resolve, chatOf, prim, note, clear, where }: NeedsActions,
+  { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where }: NeedsActions,
 ): NeedEntry[] => [
   ...lost.map((p) => ({
     k: `${p.host}/${p.id}/admission`,
@@ -173,7 +169,11 @@ export const inboxOf = (
     body: () => {
       const chat = chatOf(p.host, i),
         builder = builderOf(i)?.session,
-        n: Shown | undefined = going === k ? PUSH : shownNeed(i) // its one form: what it owes (lane.ts shownNeed)
+        n: Shown | undefined = going === k ? PUSH : shownNeed(i), // its one form: what it owes (lane.ts shownNeed)
+        parked = resolveActs(i),
+        rework = parked.includes('rework'),
+        noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),
+        dk = `${k}/dispute` // a parked run shows this form and the rework's at one time
       return (
         <>
           <div
@@ -192,21 +192,10 @@ export const inboxOf = (
                     className="input"
                     aria-label={t('factory.rejectNote')}
                     placeholder={t('factory.rejectNote')}
-                    {...note(k)}
+                    {...note(k, n.id)}
                   />
                   {(['accept', 'reject'] as const).map((v) => {
-                    const f = () =>
-                      act(
-                        p.host,
-                        client
-                          .call(p.host, 'factory.accept', {
-                            project: p.id,
-                            key: i.key,
-                            verdict: v,
-                            ...(notes[k]?.trim() && { note: notes[k] }),
-                          })
-                          .then(clear(k)),
-                      )
+                    const f = () => sendNoted(p.host, k, i, { do: 'choose', outcome: v, ...noted(k) })
                     return (
                       <button
                         key={v}
@@ -228,9 +217,7 @@ export const inboxOf = (
               foot={
                 <button
                   className="btn sm solid"
-                  onClick={prim(() =>
-                    act(p.host, client.call(p.host, 'factory.accept', { project: p.id, key: i.key, verdict: 'seen' })),
-                  )}
+                  onClick={prim(() => send(p.host, i, { do: 'seen' }))}
                 >
                   {t('factory.seen')}
                 </button>
@@ -250,28 +237,17 @@ export const inboxOf = (
                     className="input"
                     aria-label={t('factory.disputeNote')}
                     placeholder={t('factory.disputeNote')}
-                    {...note(k)}
+                    {...note(dk, n.id)}
                   />
-                  {(['keep', 'drop'] as const).map((v) => {
-                    const f = () =>
-                      act(
-                        p.host,
-                        client
-                          .call(p.host, 'factory.dispute', {
-                            project: p.id,
-                            key: i.key,
-                            verdict: v,
-                            ...(notes[k]?.trim() && { note: notes[k] }),
-                          })
-                          .then(clear(k)),
-                      )
+                  {(['keep', 'dropCriterion'] as const).map((v) => {
+                    const f = () => sendNoted(p.host, dk, i, { do: v, ...noted(dk) })
                     return (
                       <button
                         key={v}
                         className={v === 'keep' ? 'btn sm solid' : 'btn sm'}
                         onClick={v === 'keep' ? prim(f) : f}
                       >
-                        {t(v === 'keep' ? 'factory.keep' : 'factory.dropCriterion')}
+                        {t(`factory.${v}`)}
                       </button>
                     )
                   })}
@@ -290,7 +266,7 @@ export const inboxOf = (
               prim={prim}
               answer={(text) => {
                 // the card's the call itself (refused: its text stays), the error shown aside
-                const a = client.call(p.host, 'factory.answer', { project: p.id, key: i.key, text })
+                const a = doAct(client.call, p.host, i, { do: 'answer', text })
                 void act(p.host, a)
                 return a
               }}
@@ -324,47 +300,35 @@ export const inboxOf = (
               <span className="muted">{t('page.need.push')}</span>
             ) : (
               // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
-              i.state === 'waiting-human' && (
+              parked.length > 0 && (
                 <>
-                  {reworkOk(i) && (
+                  {rework && (
                     <>
                       <input
                         className="input grow"
                         aria-label={t('factory.reworkNote')}
                         placeholder={t('factory.reworkNote')}
-                        {...note(k)}
+                        {...note(k, waitIdOf(i, 'rework'))}
                       />
                       <button
                         className="btn sm solid"
-                        onClick={prim(() =>
-                          act(
-                            p.host,
-                            client
-                              .call(p.host, 'factory.resolve', {
-                                project: p.id,
-                                key: i.key,
-                                to: 'rework',
-                                ...(notes[k]?.trim() && { note: notes[k] }),
-                              })
-                              .then(clear(k)),
-                          ),
-                        )}
+                        onClick={prim(() => sendNoted(p.host, k, i, { do: 'rework', ...noted(k) }))}
                       >
                         {t('factory.rework')}
                       </button>
                     </>
                   )}
-                  {reviewAgainOk(i) && (
+                  {parked.includes('reviewAgain') && (
                     <button
                       className="btn sm"
-                      onClick={() => resolve(p.host, k, p.id, i.key, 'reviewing')}
+                      onClick={() => resolve(p.host, k, i, 'reviewAgain')}
                     >
                       {t('factory.reviewAgain')}
                     </button>
                   )}
                   <button
-                    className={reworkOk(i) ? 'btn sm' : 'btn sm solid'}
-                    onClick={prim(() => resolve(p.host, k, p.id, i.key, 'queued'))}
+                    className={rework ? 'btn sm' : 'btn sm solid'}
+                    onClick={prim(() => resolve(p.host, k, i, 'requeue'))}
                   >
                     {t('factory.requeue')}
                   </button>
@@ -382,20 +346,22 @@ export const inboxOf = (
                       {t('factory.refine')}
                     </button>
                   )}
-                  {toPrOk(i) && (
+                  {parked.includes('toPr') && (
                     <button
                       className="btn sm"
-                      onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}
+                      onClick={() => resolve(p.host, k, i, 'toPr')}
                     >
                       {t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
                     </button>
                   )}
-                  <button
-                    className="btn danger sm"
-                    onClick={() => resolve(p.host, k, p.id, i.key, 'dropped')}
-                  >
-                    {t('factory.drop')}
-                  </button>
+                  {parked.includes('drop') && (
+                    <button
+                      className="btn danger sm"
+                      onClick={() => resolve(p.host, k, i, 'drop')}
+                    >
+                      {t('factory.drop')}
+                    </button>
+                  )}
                 </>
               )
             )}

@@ -51,16 +51,16 @@ export function createOnce(db: Database, now = Date.now, keep = () => Infinity) 
       .run(JSON.stringify({ r }), now(), rid)
   // A sync result stays sync: it goes out before any notification can overtake it (server.ts handle).
   const run = (method: string, rid: string, fn: () => unknown): unknown => {
-    const on = running.get(rid)
-    if (on) return on
     prune()
     const row = db
       .query<{ method: string; state: string; result: string | null; at: number }, [string]>(
         'SELECT method, state, result, at FROM once WHERE rid = ?',
       )
       .get(rid)
+    if (row && row.method !== method) throw new Error(`rid ${rid} was a ${row.method}`)
+    const on = running.get(rid)
+    if (on) return on
     if (row) {
-      if (row.method !== method) throw new Error(`rid ${rid} was a ${row.method}`)
       if (row.state !== 'done')
         throw new HostError(
           'unknown',

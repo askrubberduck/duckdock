@@ -114,7 +114,9 @@ test('a retry while the first call runs waits for it and gets its result', async
   end({ ran: 1 })
   expect([await first, await again]).toEqual([{ ran: 1 }, { ran: 1 }])
   expect(once('script.run', 'r1', run)).toEqual({ ran: 1 })
-  expect(runs).toBe(1)
+  void once('factory.act:keep', 'r2', run)
+  expect(() => once('factory.act:dropCriterion', 'r2', run)).toThrow('rid r2 was a factory.act:keep') // not joined
+  expect(runs).toBe(2)
 })
 
 test("the prune keeps every rid and unknown row; a retry after a done row's result is pruned gets kind done and runs nothing", async () => {

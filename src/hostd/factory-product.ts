@@ -880,7 +880,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
   // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,
-  // factory.class or on go). Each asked again on its state.
+  // the act class or on go). Each asked again on its state.
   const LABEL = /^\s*(?:J([1-5])\b|(one_task|clear|fits|injected|duplicate)\b)/i,
     JS = ['one_task', 'clear', 'fits', 'injected', 'duplicate']
   const labelOf = (q: string, h: Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>) => {

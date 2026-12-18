@@ -790,7 +790,7 @@ export interface Session {
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
   // A factory builder chat's open factory_ask (its item's question, FactoryItem.waits, while the item works), held in hostd's
-  // factory: project and key answer it (factory.answer).
+  // factory: project and key and id answer it (factory.act, answer).
   asking?: WaitOf<'question'> & { project: ProjectId; key: string }
   // A factory builder chat whose item waits for the human (needOf): its chat and workspace ask as an approval does.
   owes?: true

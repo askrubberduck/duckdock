@@ -18,7 +18,6 @@ import {
   type Pip,
   type Station,
   stationLabel,
-  stoppable,
   whyLine,
   roundLine,
 } from '../client/lane.ts'
@@ -31,6 +30,7 @@ import type { Card } from '../client/work.ts'
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { kindName, locale, t } from '../i18n/index.ts'
 import {
+  actsOf,
   type AskOption,
   type FactoryItem,
   type FactoryLog,
@@ -197,7 +197,10 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const keys =
       need.kind === 'hold'
         ? resolveKeys(i, resolveActs(i))
-        : [...NEED_KEYS[need.kind], ...(need.kind === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : [])]
+        : [
+            ...NEED_KEYS[need.kind],
+            ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
+          ]
             .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
             .join(' · ')
     head.push([

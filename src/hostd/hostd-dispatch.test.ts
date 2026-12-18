@@ -13,7 +13,6 @@ import {
   originKey,
   type AdapterEvent,
   type ApprovalDecision,
-  type FactoryItem,
   type Project,
   type Result,
   type Session,
@@ -21,7 +20,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from './hostd-harness.ts'
+import { act, aTick, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -185,7 +184,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   expect((await item('ENG-1')).prompt).toContain('the login form drops the password')
   await aTick() // a tick past it: still at the gate
   expect((await item('ENG-1')).state).toBe('proposed')
-  expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-1', verdict: 'go' })).toMatchObject({
+  expect(await act(c, p.id, 'ENG-1', { do: 'go' })).toMatchObject({
     state: 'queued',
     waits: [{ kind: 'blockers' }],
   })

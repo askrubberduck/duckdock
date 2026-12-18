@@ -3,8 +3,9 @@
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
 // factory.list of the chat's project is read while the chat shows a ticket (client/use-chat-lane.ts), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
-import { Fragment, type ReactNode, useState } from 'react'
+import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
+import { doAct } from '../client/factory-act.ts'
 import { readFactory } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
@@ -13,11 +14,9 @@ import {
   type Pip,
   PIP_ROLE,
   reviewLine,
-  RESOLVE_TO,
   dropAsk,
   resolveActs,
   resolveLabel,
-  reworkOk,
   roundLine,
   whyLine,
 } from '../client/lane.ts'
@@ -27,10 +26,10 @@ import { briefOf, type Card, type LaneData, needText, opens, type Pin, type Task
 import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
+  type FactoryAct,
   type FactoryItem,
   type FactoryReview,
   needOf,
-  type Params,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -47,10 +46,7 @@ import { Markdown, TicketText } from './markdown.tsx'
 import { Icon } from './ui/icons.tsx'
 import { ConfirmDialog, Fold } from './ui/ui.tsx'
 
-type Act = <M extends 'factory.resolve' | 'factory.answer' | 'factory.dispute' | 'factory.accept'>(
-  method: M,
-  p: Omit<Params<M>, 'project' | 'key'>,
-) => Promise<unknown>
+type Act = (a: FactoryAct) => Promise<unknown>
 
 // subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
 export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
@@ -64,10 +60,9 @@ export function useLane(
 ): Lane | null {
   const { lane: d, view, fl } = useChatLane(client, client.tickets.view, host, s, opts)
   if (!d) return null
-  // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text). The cast:
-  // TypeScript cannot see that a generic method's params rebuild from their parts.
-  const act: Act = (method, p) =>
-    client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as Params<typeof method>).then(
+  // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
+  const act: Act = (a) =>
+    doAct(client.call, host, d.item!, a).then(
       () => void readFactory(client.call, host, s?.workspace.projectId).catch(() => {}),
       (e: Error) => {
         notify(e)
@@ -441,15 +436,17 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${lane.item.state}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
+  // what was typed for one wait is no answer to the next
+  useEffect(() => setText(''), [n?.kind, n?.id])
   if (!i || !n || n.kind === 'approval' || n.kind === 'watch') return null // approval: the chat's own question card answers it
   const note: { note?: string } = text.trim() ? { note: text } : {},
     acts = resolveActs(i),
     asking = asks.live()
   // a button's: one call at a time, the others off meanwhile; its refusal is said already
-  const fire: Act = (m, p) => (
+  const fire: Act = (a) => (
     setBusy(true),
     lane
-      .act(m, p)
+      .act(a)
       .catch(() => {})
       .finally(() => setBusy(false))
   )
@@ -469,8 +466,8 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           const primary =
             x === 'already'
             || x === 'rework'
-            || (x === 'toPr' && !reworkOk(i))
-            || (x === 'requeue' && i.kind !== 'code' && !reworkOk(i))
+            || (x === 'toPr' && !acts.includes('rework'))
+            || (x === 'requeue' && i.kind !== 'code' && !acts.includes('rework'))
           return (
             <Fragment key={x}>
               {x === 'rework' && field(t('factory.reworkNote'))}
@@ -478,7 +475,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
                 disabled={busy}
                 className={x === 'drop' ? 'btn danger sm' : primary ? 'btn sm solid' : 'btn sm'}
                 onClick={() => {
-                  const go = () => fire('factory.resolve', { to: RESOLVE_TO[x], ...(x === 'rework' && note) })
+                  const go = () => fire({ do: x, ...(x === 'rework' && note) })
                   if (x === 'drop') asks.ask(dropAsk(i.key, go))
                   else void go()
                 }}
@@ -502,7 +499,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           <button
             className="btn sm solid"
             disabled={busy || !text.trim()}
-            onClick={() => fire('factory.answer', { text })}
+            onClick={() => fire({ do: 'answer', text })}
           >
             {t('factory.answer')}
           </button>
@@ -514,14 +511,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           <button
             disabled={busy}
             className="btn sm solid"
-            onClick={() => fire('factory.dispute', { verdict: 'keep', ...note })}
+            onClick={() => fire({ do: 'keep', ...note })}
           >
             {t('factory.keep')}
           </button>
           <button
             disabled={busy}
             className="btn sm"
-            onClick={() => fire('factory.dispute', { verdict: 'drop', ...note })}
+            onClick={() => fire({ do: 'dropCriterion', ...note })}
           >
             {t('factory.dropCriterion')}
           </button>
@@ -533,14 +530,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           <button
             disabled={busy}
             className="btn sm solid"
-            onClick={() => fire('factory.accept', { verdict: 'accept', ...note })}
+            onClick={() => fire({ do: 'choose', outcome: 'accept', ...note })}
           >
             {t('factory.accept')}
           </button>
           <button
             disabled={busy}
             className="btn sm"
-            onClick={() => fire('factory.accept', { verdict: 'reject', ...note })}
+            onClick={() => fire({ do: 'choose', outcome: 'reject', ...note })}
           >
             {t('factory.reject')}
           </button>
@@ -550,7 +547,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         <button
           disabled={busy}
           className="btn sm solid"
-          onClick={() => fire('factory.accept', { verdict: 'seen' })}
+          onClick={() => fire({ do: 'seen' })}
         >
           {t('factory.seen')}
         </button>
@@ -564,12 +561,13 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     >
       {!compact && n.kind === 'question' ? (
         <LineQuestion
+          key={n.id}
           to="human"
           question={n.text}
           options={n.options}
           unanswered={n.unanswered}
           live
-          answer={(x) => lane.act('factory.answer', { text: x })}
+          answer={(x) => lane.act({ do: 'answer', text: x })}
         />
       ) : !compact && n.kind === 'dispute' ? (
         <Dispute

@@ -48,6 +48,7 @@ const rows: Row[] = [
   ["a role's document", 'delivered', { acceptor: 'role:architect' }, 'step role:architect 3', false, ''],
   ["a role's report", 'accepted', { report: true }, 'report human 3', true, 'report'],
   ['a park', 'waiting-human', { why: because('stopped', {}) }, 'hold human 3', true, 'hold'],
+  ['a park of a commit', 'waiting-human', { sha: SHA }, `hold human 3-${SHA}`, true, 'hold'],
   ['the gate', 'proposed', {}, 'go human 3', true, ''],
   [
     'the gate, the product asked',

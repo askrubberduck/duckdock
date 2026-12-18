@@ -19,6 +19,8 @@ import {
   READY_BLOCKS,
   type FactoryItem,
   type FactoryWhy,
+  type FactoryAct,
+  type GateVerdict,
   type Params,
   type Result,
   reviewerPool,
@@ -34,6 +36,7 @@ import {
   titleOf,
 } from '../protocol.ts'
 import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type TicketView } from '../tickets.ts'
+import { still, type Effects } from './factory-acts.ts'
 import {
   autopassOf,
   byOf,
@@ -53,6 +56,12 @@ import { keysOf, said, subtasksOf, whyOf, type By, type ItemPatch, type ItemRow 
 import type { Ctx, Deps } from './factory.ts'
 
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
+
+// A gate's verdict with its fields: the human's act, or a product's and decide's.
+export type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
+  Extract<FactoryAct, { do: 'go' }>,
+  'do'
+>
 
 // What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, and an
 // item's class.
@@ -530,7 +539,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // poll, its ticket done or canceled there: dropped, done outside (its dependents' blocks() read it from the
   // tracker, cleared); open, a stale unreadable reason and its wait gone. A listing cannot say it: it holds open
   // tickets only. One in an unreadable wait: left to it; one queued again after it started (its worktree, chat, maybe
-  // a PR): the human's (factory.resolve), never dropped behind them.
+  // a PR): the human's (a parked item's acts), never dropped behind them.
   async function sync(r: ItemRow) {
     if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
     const v = await ticketOf(r.project, r.key).catch(() => null),
@@ -587,19 +596,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
   // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. revising: a
   // product's revision (reviseOf): a go of a dropped item, a kill of a queued one. conf: the decide model's p.
-  async function gateBy(
-    p: Params<'factory.gate'>,
-    by: string,
-    revising = false,
-    conf: number | null = null,
-  ): Promise<FactoryItem> {
+  async function gateBy(p: GateCall, by: string, revising = false, conf: number | null = null): Promise<FactoryItem> {
     if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase()))
       throw new Error(
         `${p.key}'s kind and blockers are its ticket's (its Kind line and blocked-by links): edit the ticket`,
       )
     if (p.blockedBy !== undefined && p.verdict !== 'go') throw new Error(`blockedBy goes with go, not ${p.verdict}`)
-    const blockers = await blockersOf(p.project, p.key.toUpperCase(), p.blockedBy)
-    const r = must(p.project, p.key.toUpperCase())
+    const at = must(p.project, p.key.toUpperCase()),
+      blockers = await blockersOf(at.project, at.key, p.blockedBy),
+      r = still(cx, at)
     if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === 'research'))
       throw new Error(
         `${r.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
@@ -653,9 +658,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
     }
-    if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
-    if (must(r.project, r.key).ver !== r.ver) throw new Error(`${r.key} moved meanwhile`)
+    if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
+    else still(cx, r)
     if (p.verdict === 'go') {
       cycleOf(r.project, r.key, blockers)
       const ruled = /^(product|decide):/.test(by) // go by product or decide: the week cap's, as a rule's
@@ -702,6 +707,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (p.class !== undefined) setClass(r, p.class, 'human')
     return mods().view(must(r.project, r.key))
   }
+  // The human's verdict at the gate (gateBy), journaled.
+  async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
+    const i = await gateBy({ ...a, project: r.project, key: r.key, verdict }, 'the human')
+    const now = must(i.project, i.key)
+    store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())
+  }
   return {
     api: {
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
@@ -729,7 +740,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             : (fence(), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
         })
         if (before === undefined) return out
-        // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
+        // each one that went to the queue, in order, before it, or last (one transaction a move, as the act rank's);
         // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
         // One at the gate or on its blockers has no place in the queue: said so too.
         const notes: PlaceNote[] = []
@@ -931,29 +942,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
                 mods().status(r.project, r.key)
               }
       },
-      // The human's class of an item not done yet.
-      setClass(p: Params<'factory.class'>): FactoryItem {
-        const r = must(p.project, p.key.toUpperCase())
-        if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
-        setClass(r, classIn(p.class), 'human')
-        return mods().view(must(r.project, r.key))
-      },
-      // The human's verdict at the gate (gateBy), journaled.
-      async gate(p: Params<'factory.gate'>): Promise<FactoryItem> {
-        const i = await gateBy(p, 'the human')
-        store.journalHuman(
-          must(i.project, i.key),
-          'gate',
-          titleOf(i.prompt),
-          p.verdict,
-          p.note?.trim() || null,
-          null,
-          '',
-          Date.now(),
-        )
-        return i
-      },
     },
+    acts: {
+      class: (r, a) => setClass(r, classIn(a.class), 'human'),
+      go: human,
+      kill: human,
+      defer: human,
+      clarify: human,
+      research: human,
+    } satisfies Partial<Effects>,
     fresh,
     file,
     raiseClass,

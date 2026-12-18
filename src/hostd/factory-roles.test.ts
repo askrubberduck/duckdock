@@ -12,10 +12,11 @@ import {
   type Workspace,
   waitOf,
   type FactoryItem,
+  isKind,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, cleanup, client, commit, fakeGh, line, start, until, seats } from './hostd-harness.ts'
+import { act, agent, aTick, cleanup, client, commit, fakeGh, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -65,7 +66,7 @@ describe("a builder's question", () => {
     })
     await expect(ask('human', 'Again?')).rejects.toThrow('a question is open already') // the rejected second ask changes nothing
     expect((await chat()).asking).toMatchObject({ text: 'Keep the v1 columns?' })
-    await c.call('factory.answer', { project: p.id, key: 'ENG-1', text: 'Keep them.' }) // its turn still runs: not sent yet
+    await act(c, p.id, 'ENG-1', { do: 'answer', text: 'Keep them.' }) // its turn still runs: not sent yet
     await until(async () => ((await chat()).asking?.by === 'line' ? true : null), 10_000, 'answered on the chat')
     expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ by: 'line' })
     expect((await chat()).owes).toBeUndefined() // answered: the human owes nothing
@@ -121,11 +122,11 @@ describe("a builder's question", () => {
       const { c, p, a, chat, cleared, reach, ask } = await asking(undefined, { maxUsd: 1 })
       await ask('human', 'Keep the v1 columns?')
       expect((await chat()).asking).toBeTruthy()
-      if (leave === 'stop') await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+      if (leave === 'stop') await act(c, p.id, 'ENG-1', { do: 'stop' })
       else a.emits[0]!({ type: 'turn_complete', costUsd: 2 }) // over $1: parked
       await cleared()
       await reach('ENG-1', 'waiting-human')
-      await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'dropped' })
+      await act(c, p.id, 'ENG-1', { do: 'drop' })
       await reach('ENG-1', 'dropped')
       expect((await chat()).asking).toBeUndefined()
       await cleanup()
@@ -233,11 +234,9 @@ describe("a role's answer", () => {
     expect(a.sends).toHaveLength(1)
   }, 20_000)
 
-  test('2: no such role: the question goes to the human; factory.answer reaches the builder; the wait is human minutes; the watchdog stays quiet', async () => {
+  test('2: no such role: the question goes to the human; the answer reaches the builder; the wait is human minutes; the watchdog stays quiet', async () => {
     const { c, p, home, item, end, ask, sent, reasons } = await asking({ watch: { silentMin: 0.001 } }, null)
-    await expect(c.call('factory.answer', { project: p.id, key: 'ENG-1', text: 'x' })).rejects.toThrow(
-      'asks the human nothing now',
-    )
+    await expect(act(c, p.id, 'ENG-1', { do: 'answer', text: 'x' })).rejects.toThrow('what this answers is closed')
     await ask('architect', 'Keep the v1 columns?')
     expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ by: 'human', text: 'Keep the v1 columns?' })
     expect((await reasons()).some((x) => x.startsWith('asked human (no role architect): Keep'))).toBe(true)
@@ -245,11 +244,7 @@ describe("a role's answer", () => {
     expect(waitOf(await item('ENG-1'), 'watch')).toBeUndefined()
     await end(0)
     openDb(home).raw.run("UPDATE factory_log SET ts = ts - 600000 WHERE reason LIKE 'asked human%'")
-    const it = await c.call<FactoryItem>('factory.answer', {
-      project: p.id,
-      key: 'eng-1',
-      text: 'Keep them.',
-    })
+    const it = await act(c, p.id, 'eng-1', { do: 'answer', text: 'Keep them.' })
     expect(waitOf(it, 'question')?.by).toBe('line') // sent once the builder's turn is over (at once, here): no longer the human's
     const next = await sent(1)
     expect(next).toContain("the human's answer")
@@ -294,10 +289,19 @@ describe("a role's answer", () => {
     await c.call('factory.role_answer', { token: r.token, text: 'a1' })
     await end(0)
     await sent(1)
+    let last: string | undefined
     for (const n of [2, 3]) {
       await ask('human', `q${n}`)
       await end(n - 1)
-      await c.call('factory.answer', { project: p.id, key: 'ENG-1', text: `a${n}` })
+      const open = waitOf(await item('ENG-1'), 'question')
+      if (last) {
+        // a late answer to q2 does not go to q3
+        const late = { project: p.id, key: 'ENG-1', wait: last, act: { do: 'answer', text: 'late' } }
+        expect(isKind(await c.call('factory.act', late).catch((e: unknown) => e), 'stale')).toBe(true)
+        expect(waitOf(await item('ENG-1'), 'question')).toEqual(open)
+      }
+      last = open?.id
+      await act(c, p.id, 'ENG-1', { do: 'answer', text: `a${n}` })
       await sent(n)
     }
     await expect(ask('human', 'q4')).rejects.toThrow('3 questions asked this attempt already')
@@ -394,13 +398,11 @@ describe("a role's answer", () => {
     await until(async () => (waitOf(await it(), 'question')?.by === 'human' ? true : null), 10_000, 'to the human')
     expect(waitOf(await it(), 'question')).toMatchObject({ by: 'human', unanswered: 'architect' })
     // a stop: the ask closes; the human's answer then moves nothing
-    await c2.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c2, p.id, 'ENG-1', { do: 'stop' })
     expect(
       (await c2.call<{ log: { reason: string | null }[] }>('factory.list', {})).log.map((x) => x.reason),
     ).toContain('ask closed (waiting-human)')
-    await expect(c2.call('factory.answer', { project: p.id, key: 'ENG-1', text: 'x' })).rejects.toThrow(
-      'asks the human nothing now',
-    )
+    await expect(act(c2, p.id, 'ENG-1', { do: 'answer', text: 'x' })).rejects.toThrow('what this answers is closed')
     expect([(await it()).state, waitOf(await it(), 'question')]).toEqual(['waiting-human', undefined])
   }, 30_000)
 

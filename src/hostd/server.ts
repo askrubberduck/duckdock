@@ -938,7 +938,7 @@ export async function startServer(
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
       if (hubPlaced(req.method, p)) member.check(p, s)
       ;(before[req.method as Method] as ((p: unknown, s: Sock) => void) | undefined)?.(p, s)
-      const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
+      const r = rid ? once('act' in p ? `${req.method}:${p.act.do}` : req.method, rid, () => h(p, s)) : h(p, s)
       const seen0 =
         req.method.startsWith('factory.') && req.method !== 'factory.list' && req.method !== 'factory.counts'
           ? () => factorySeen(true)

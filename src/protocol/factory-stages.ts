@@ -1,16 +1,14 @@
 // The factory line's states, the move table, the stations and the sets of states. Free of zod and node imports: the app bundles it.
-import type { Params } from './rpc.ts'
-
 // queued → (planning: a deep item's read-only plan, plannerPick) → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
-// kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
-// moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped, pr, already, claimed: the human's review again of its work, or working: a rework), and a pr item may be dropped by it.
+// kept | escaped (a revert of its landed SHA on the base branch within the window, or the act escape). Only hostd
+// moves an item, by its artifacts; waiting-human leaves only by the human's acts on its hold (ACTS, factory-acts.ts: to queued, dropped, pr, already, claimed: a review again of its work, or working: a rework), and a pr item may be dropped.
 // merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
-// line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
+// line agent's factory.propose) waits in the gate: the human's go (or an auto rule) queues it, defer parks it in
 // deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
 // code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → reviewing → delivered
-// (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
-// holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
+// (waits for its acceptor: the act choose, or a role's factory_accept_verdict) → accepted (off the line). delivered
+// holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by the act escape, or by the
 // role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
 // written in the tracker on its go, never run on the line (off the line). A race's twin (raceOf) drops from working,
 // claimed or reviewing: it lost, or its race is over. already: a code item whose builder found the
@@ -48,7 +46,7 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged', 'dropped'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'claimed', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework, in the builder chat; claimed: the human's review again of its work (resolve to reviewing), claimed again on its HEAD
+  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'claimed', 'merged'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; working: the human's rework, in the builder chat; claimed: the human's review again of its work (the act reviewAgain), claimed again on its HEAD
   pr: ['merged', 'closed', 'dropped', 'reviewing', 'working'], // reviewing: its PR's head moved past the reviewed commit (rereview); working: its PR conflicts with the base, the builder's to merge
   merged: ['kept', 'escaped'],
   kept: [],
@@ -57,12 +55,6 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   dropped: ['queued'], // a product's kill revised to go (factory.revise)
 }
 export const canMove = (from: FactoryState, to: FactoryState) => FACTORY_MOVES[from].includes(to)
-// factory.resolve takes only a waiting-human item, or a pr one dropped (its PR taken over outside the line: merged and
-// closed come from GitHub alone). The refusal's text, or undefined when the item may be resolved.
-export const resolveRefusal = (key: string, state: FactoryState, to: Params<'factory.resolve'>['to']) =>
-  state === 'waiting-human' || (state === 'pr' && to === 'dropped')
-    ? undefined
-    : `${key} is ${state}; only a waiting-human item is resolved, or a pr one dropped`
 // The line's stations in order (the lane draws a pip each).
 export const STATIONS = ['in', 'build', 'check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const
 export type LineStation = (typeof STATIONS)[number]
@@ -122,7 +114,7 @@ export const TREE_HELD = statesIn('treeHeld')
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
 export const LIVE = statesIn('live')
 export const STARTED = [...LIVE, ...statesIn('started')] // a blocker then holds its merge, not its start
-export const HELD = statesIn('held') // its held window may be open (factory.escape)
+export const HELD = statesIn('held') // its held window may be open (the act escape)
 export const AFTER_MERGE = statesIn('afterMerge') // a landed run's release may wait
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
 export const landed = (s: FactoryState, doc: boolean) =>

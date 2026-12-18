@@ -8,6 +8,7 @@ import {
   type FactoryAcceptor,
   type FactoryRole,
   type FactoryItem,
+  HostError,
   type Params,
   type Result,
   type Session,
@@ -18,6 +19,7 @@ import {
   type ProjectId,
   waitOf,
 } from '../protocol.ts'
+import type { Effects } from './factory-acts.ts'
 import type { Tally } from './factory-bindings.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import {
@@ -89,7 +91,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     tell,
     verdictOf,
   } = cx
-  // A document passed: it waits for its acceptor (factory.accept, a role's factory_accept_verdict), holding no wip
+  // A document passed: it waits for its acceptor (the act choose, a role's factory_accept_verdict), holding no wip
   // place; nothing is pushed.
   const deliver = (r: ItemRow) => {
     const acceptor = acceptorOf(r),
@@ -506,7 +508,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           : r.dispute
             ? (JSON.parse(r.dispute) as Dispute)
             : null
-    if (!d || d.verdict) throw new Error(`${r.key} has no open dispute`)
+    if (!d || d.verdict) throw new HostError('stale', `${r.key} has no open dispute`)
     if (p.verdict === 'drop' && fixedCriterion(r, d.text))
       throw new Error(`${d.criterion} always holds for this kind of task: it is never dropped`)
     const note = p.note?.trim() || undefined,
@@ -531,6 +533,14 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     })()
     setTimeout(() => void mods().serial(r, () => roleStep(r)))
     return mods().view(r)
+  }
+  // The human's verdict on the open dispute (disputeBy), journaled.
+  function ruled(r: ItemRow, verdict: 'keep' | 'drop', note?: string) {
+    const i = disputeBy({ project: r.project, key: r.key, verdict, note }, 'the human'),
+      d = waitOf(i, 'dispute')!,
+      now = must(r.project, r.key)
+    const matter = `${d.criterion}: ${d.text}`
+    store.journalHuman(now, 'dispute', matter, verdict, note?.trim() || null, null, d.criterion, Date.now())
   }
   return {
     api: {
@@ -663,66 +673,45 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         await acceptance(o.r, `role:${o.name}`, p.accept, note)
         return {}
       },
-      // The human's verdict on a delivered document (whoever its acceptor), or a report seen.
-      async accept(p: Params<'factory.accept'>): Promise<FactoryItem> {
-        const r = must(p.project, p.key.toUpperCase())
-        const note = p.note?.trim() || null
-        if (p.verdict === 'seen') {
-          if (r.state !== 'accepted' || !r.report) throw new Error(`${r.key} has no acceptance by a role to see`)
-          log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
-          patch(r, { report: 0 })
-          return mods().view(r)
-        }
-        // A pr item's, under [factory.merge]: the human's accept on its sha, a fact of its merge by rule (M5, M6).
-        if (r.state === 'pr' && p.verdict === 'accept' && config(r.project)?.merge) {
-          if (!r.sha) throw new Error(`${r.key} has no candidate sha to accept`)
-          patch(r, { signed: r.sha })
-          log(r, r.state, r.state, `accepted by the human at ${r.sha.slice(0, 12)}${note ? `: ${note}` : ''}`, {
-            by: 'the human',
-          })
-          return mods().view(r)
-        }
-        if (r.state !== 'delivered')
-          throw new Error(
-            `${r.key} is ${r.state}; only a delivered item is accepted or rejected${config(r.project)?.merge ? ', or a pr one accepted' : ''}`,
-          )
+    },
+    acts: {
+      // The human's verdict on a delivered document, whoever its acceptor.
+      async choose(r, { outcome, note }) {
         if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`)
-        await acceptance(r, 'human', p.verdict === 'accept', note)
-        return mods().view(must(r.project, r.key))
+        await acceptance(r, 'human', outcome === 'accept', note?.trim() || null)
+      },
+      seen(r, a) {
+        const note = a.note?.trim()
+        log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
+        patch(r, { report: 0 })
+      },
+      // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M5, M6).
+      sign(r, a) {
+        const note = a.note?.trim()
+        patch(r, { signed: r.sha })
+        log(r, r.state, r.state, `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
+          by: 'the human',
+        })
       },
       // The human's answer to a question asked of the human (answerBy), journaled.
-      answer(p: Params<'factory.answer'>): FactoryItem {
-        const i = answerBy(p, 'the human'),
-          q = waitOf(i, 'question')!
+      answer(r, { text }) {
+        const i = answerBy({ project: r.project, key: r.key, text }, 'the human'),
+          q = waitOf(i, 'question')!,
+          now = must(r.project, r.key)
         store.journalHuman(
-          must(i.project, i.key),
+          now,
           'question',
           askText({ ...q, question: q.text }),
           'answer',
           null,
-          p.text.trim(),
+          text.trim(),
           '',
           Date.now(),
         )
-        return i
       },
-      // The human's verdict on the open dispute (disputeBy), journaled.
-      dispute(p: Params<'factory.dispute'>): FactoryItem {
-        const i = disputeBy(p, 'the human'),
-          d = waitOf(i, 'dispute')!
-        store.journalHuman(
-          must(i.project, i.key),
-          'dispute',
-          `${d.criterion}: ${d.text}`,
-          p.verdict,
-          p.note?.trim() || null,
-          null,
-          d.criterion,
-          Date.now(),
-        )
-        return i
-      },
-    },
+      keep: (r, { note }) => ruled(r, 'keep', note),
+      dropCriterion: (r, { note }) => ruled(r, 'drop', note),
+    } satisfies Partial<Effects>,
     acceptorOf,
     byRole,
     deliver,

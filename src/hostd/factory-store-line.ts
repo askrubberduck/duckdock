@@ -199,7 +199,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ? AND key = ? AND class_by = 'human'
         `)
         .get(project, key)?.class,
-    // factory.rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
+    // The act rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
     queuedRanks: (project: string) =>
       raw
         .query<Pick<ItemRow, 'key' | 'rank' | 'state' | 'blocked' | 'created_at'>, Bind>(

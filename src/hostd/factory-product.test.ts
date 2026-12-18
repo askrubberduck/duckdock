@@ -19,6 +19,7 @@ import {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   cleanup,
   client,
@@ -249,9 +250,7 @@ describe("the product's decisions", () => {
     expect((await list()).projects[p.id]?.paused).toBe(true)
     expect((await reasons()).some((x) => x === 'autopass paused: 3 decisions blocked in a row')).toBe(true)
     // the human's own: a go and an enqueue
-    expect(
-      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })),
-    ).toMatchObject({
+    expect(worded(await act(c, p.id, 'FP-1', { do: 'go' }))).toMatchObject({
       state: 'queued',
       reason: 'by the human',
     })
@@ -326,7 +325,7 @@ describe("the product's decisions", () => {
     expect((await item('FP-2')).state).toBe('proposed')
     expect((await list()).decisions).toEqual([])
     // the human's own verdict is journaled too
-    await c.call('factory.gate', { project: p.id, key: 'FP-2', verdict: 'defer', note: 'next month' })
+    await act(c, p.id, 'FP-2', { do: 'defer', note: 'next month' })
     expect((await decisions())[0]).toMatchObject({
       key: 'FP-2',
       by: 'human',
@@ -362,7 +361,7 @@ describe("the product's decisions", () => {
     expect((await list()).decisions[0]).toMatchObject({ outcome: 'escalated', pending: true })
     expect(await reasons()).toContain("to human: product escalated: a data question: the owner's")
     ;(await turn(1))({ type: 'turn_complete' })
-    await c.call('factory.answer', { project: p.id, key: 'ENG-1', text: 'Keep it.' })
+    await act(c, p.id, 'ENG-1', { do: 'answer', text: 'Keep it.' })
     expect(await sent(2)).toContain("the human's answer")
     expect((await list()).decisions).toEqual([])
   }, 30_000)

@@ -71,7 +71,7 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   const sent: unknown[] = []
   let refused = false
   const call = (h: string, m: string, p: any) => {
-    if (m === 'factory.answer' && !refused)
+    if (m === 'factory.act' && !refused)
       return ((refused = true), sent.push(['refused']), Promise.reject(new Error("the line's question is closed"))) // the first: refused
     return (
       m !== 'factory.list' && sent.push([m, p]),
@@ -106,7 +106,13 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   await act(async () => button().props.onClick())
   await qsettle()
   await m.settle()
-  expect(sent).toEqual([['refused'], ['factory.answer', { project: 'p1', key: 'ENG-166', text: 'Drop legacy_id.' }]])
+  expect(sent).toEqual([
+    ['refused'],
+    [
+      'factory.act',
+      { project: 'p1', key: 'ENG-166', wait: expect.any(String), act: { do: 'answer', text: 'Drop legacy_id.' } },
+    ],
+  ])
   expect(field().props.value).toBe('')
   q.renderer.destroy()
   expect(m.v.lane!.pin.need).toBeNull() // re-read after the answer: the pin's banner is gone
@@ -274,11 +280,12 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
   const sent: unknown[] = []
   const lane: Lane = {
     ...m.v.lane!,
-    act: (method, p) => (sent.push([method, p]), Promise.resolve()),
+    act: (a) => (sent.push(a), Promise.resolve()),
     item: {
       ...m.v.lane!.item!,
       state: 'waiting-human',
       why: because('reviewFailed', { ids: 'c2' }),
+      waits: [{ kind: 'hold', by: 'human', id: '1', why: because('reviewFailed', { ids: 'c2' }) }],
       verdict: {
         run: 1,
         round: 1,
@@ -316,7 +323,7 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
       .find((e) => e.type === 'button' && e.props.children === 'Rework')!
       .props.onClick(),
   )
-  expect(sent).toEqual([['factory.resolve', { to: 'rework', note: 'mind the edge' }]])
+  expect(sent).toEqual([{ do: 'rework', note: 'mind the edge' }])
   r.renderer.destroy()
   m.done()
 })

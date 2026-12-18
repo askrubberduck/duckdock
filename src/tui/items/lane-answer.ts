@@ -1,17 +1,10 @@
-import {
-  dropAsk,
-  failedReview,
-  RESOLVE_TO,
-  resolveActs,
-  stoppable,
-  titleOf,
-  type ResolveAct,
-} from '../../client/lane.ts'
+import { doAct } from '../../client/factory-act.ts'
+import { dropAsk, failedReview, resolveActs, titleOf, type ResolveAct } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { FactoryItem } from '../../protocol.ts'
+import { actsOf, type FactoryAct, type FactoryItem } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { RESOLVE_KEYS, resolveKeys } from '../lane.ts'
@@ -34,7 +27,7 @@ export function laneAnswer(
   if (!cur || !i || !n || n.kind === 'watch' || n.kind === 'push') return false
   if (n.kind === 'approval') return (focusOn('composer'), true)
   const host = cur.host.name,
-    base = { project: i.project, key: i.key }
+    send = (x: FactoryAct) => () => did(doAct(call, host, i, x))
   const did = (x: Promise<unknown>) => run(x.then(laneBump))
   if (n.kind === 'question')
     setPop({
@@ -46,7 +39,7 @@ export function laneAnswer(
       q: '',
       save: (text) =>
         text.trim()
-          ? call(host, 'factory.answer', { ...base, text: askAnswer(text, n.options) }).then(laneBump)
+          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(laneBump)
           : Promise.reject(new Error(t('factory.answerField'))),
     })
   else if (n.kind === 'hold') {
@@ -60,7 +53,7 @@ export function laneAnswer(
       opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
     })
   } else if (n.kind === 'dispute') {
-    const stop = stoppable(i)
+    const stop = actsOf(i, now).includes('stop')
     setPop({
       k: 'choose',
       at: now,
@@ -68,10 +61,10 @@ export function laneAnswer(
       dispute: n, // /factory's block, its evidence too
       hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
       opts: {
-        k: () => did(call(host, 'factory.dispute', { ...base, verdict: 'keep' })),
-        d: () => did(call(host, 'factory.dispute', { ...base, verdict: 'drop' })),
+        k: send({ do: 'keep' }),
+        d: send({ do: 'dropCriterion' }),
         ...(stop && {
-          s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), () => did(call(host, 'factory.stop', base))),
+          s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
         }),
       },
     })
@@ -85,10 +78,10 @@ export function laneAnswer(
       hint: `↑↓ ${t('factory.scroll')} · ${n.kind === 'report' ? `s ${t('factory.seen')}` : `a ${t('factory.accept')} · r ${t('factory.reject')}`}`,
       opts:
         n.kind === 'report'
-          ? { s: () => did(call(host, 'factory.accept', { ...base, verdict: 'seen' })) }
+          ? { s: send({ do: 'seen' }) }
           : {
-              a: () => did(call(host, 'factory.accept', { ...base, verdict: 'accept' })),
-              r: () => did(call(host, 'factory.accept', { ...base, verdict: 'reject' })),
+              a: send({ do: 'choose', outcome: 'accept' }),
+              r: send({ do: 'choose', outcome: 'reject' }),
             },
     })
   return true
@@ -113,19 +106,14 @@ export function resolveOpts(
     after: () => unknown
   },
 ) {
-  const base = { project: i.project, key: i.key }
-  const to = (a: Exclude<ResolveAct, 'rework'>) => () =>
-    did(call(host, 'factory.resolve', { ...base, to: RESOLVE_TO[a] }))
+  const to = (a: Exclude<ResolveAct, 'rework'>) => () => did(doAct(call, host, i, { do: a }))
   const go: Record<ResolveAct, () => unknown> = {
     rework: () =>
       setPop({
         k: 'rename',
         text: `${i.key}: ${t('factory.reworkNote')}`,
         q: '',
-        save: (note) =>
-          call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
-            after,
-          ),
+        save: (note) => doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(after),
       }),
     already: to('already'),
     reviewAgain: to('reviewAgain'),

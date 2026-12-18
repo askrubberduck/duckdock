@@ -15,7 +15,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, cleanup, client, commit, fakeGh, ids, line, start, until, seats } from './hostd-harness.ts'
+import { act, agent, aTick, cleanup, client, commit, fakeGh, ids, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -85,8 +85,8 @@ describe("a dispute and a role's acceptance", () => {
     }
     const dispute = (criterion: string, why: string, t = token) =>
       l.c.call('factory.dispute_open', { token: t, criterion, why })
-    const decide = (verdict: string, note?: string) =>
-      l.c.call<FactoryItem>('factory.dispute', { project: l.p.id, key: 'ENG-1', verdict, ...(note && { note }) })
+    const decide = (verdict: 'keep' | 'drop', note?: string) =>
+      act(l.c, l.p.id, 'ENG-1', { do: verdict === 'keep' ? 'keep' : 'dropCriterion', ...(note && { note }) })
     const role = (n = 0, sends = 1) =>
       until(() => ((l.a.roles[n]?.sends.length ?? 0) >= sends ? l.a.roles[n]! : null), 10_000, `role message ${sends}`)
     const verdict = (t: string, p: object) => l.c.call('factory.accept_verdict', { token: t, ...p })
@@ -154,7 +154,7 @@ describe("a dispute and a role's acceptance", () => {
     await work(4)
     const j = await judge(3)
     expect(ids(j.sends[2]!)).toEqual(['c1', 'c3', 'c4']) // kept: still in
-    await expect(decide('keep')).rejects.toThrow('has no open dispute')
+    await expect(decide('keep')).rejects.toThrow('what this answers is closed')
     void token
   }, 60_000)
 
@@ -177,12 +177,10 @@ describe("a dispute and a role's acceptance", () => {
       waits: [{ kind: 'dispute', criterion: 'c2' }],
     })
     expect(b.sends).toHaveLength(0) // not judged: no defect sent
-    await c2.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c2, p.id, 'ENG-1', { do: 'stop' })
     expect((await it()).log.map((x) => x.reason)).toContain('dispute closed (waiting-human)')
     expect(waitOf((await it()).items[0]!, 'dispute')).toBeUndefined()
-    await expect(c2.call('factory.dispute', { project: p.id, key: 'ENG-1', verdict: 'drop' })).rejects.toThrow(
-      'has no open dispute',
-    )
+    await expect(act(c2, p.id, 'ENG-1', { do: 'dropCriterion' })).rejects.toThrow('what this answers is closed')
     void item
   }, 40_000)
 
@@ -254,18 +252,14 @@ describe("a dispute and a role's acceptance", () => {
       acceptor: 'role+report:architect',
       waits: [{ kind: 'report', by: 'human' }],
     })
-    await expect(c2.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).rejects.toThrow(
-      'only a delivered item',
+    await expect(act(c2, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })).rejects.toThrow(
+      'what this answers is closed',
     )
-    expect(
-      (await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'seen' })).waits,
-    ).toEqual([])
+    expect((await act(c2, p.id, 'ENG-1', { do: 'seen' })).waits).toEqual([])
     expect(
       (await c2.call<{ log: { reason: string | null }[] }>('factory.list', {})).log.map((x) => x.reason),
     ).toContain('seen by the human')
-    await expect(c2.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'seen' })).rejects.toThrow(
-      'no acceptance by a role to see',
-    )
+    await expect(act(c2, p.id, 'ENG-1', { do: 'seen' })).rejects.toThrow('what this answers is closed')
     void item
   }, 40_000)
 
@@ -281,15 +275,10 @@ describe("a dispute and a role's acceptance", () => {
     await until(async () => ((await item('ENG-1')).state === 'accepted' ? true : null), 10_000, 'accepted')
     const db = openDb(home)
     db.raw.query('UPDATE factory_items SET held_until = ?').run(Date.now() - 1000)
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'wrong' })).rejects.toThrow(
-      'past its held window',
-    )
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'wrong' })).rejects.toThrow('past its held window')
     await expect(verdict(r.token, { revert: true })).rejects.toThrow('past its held window')
     db.raw.query('UPDATE factory_items SET held_until = ?').run(Date.now() + 86_400_000)
-    expect(
-      (await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'ENG-1', reason: 'the sources were stale' }))
-        .state,
-    ).toBe('escaped')
+    expect((await act(c, p.id, 'ENG-1', { do: 'escape', reason: 'the sources were stale' })).state).toBe('escaped')
     await expect(verdict(r.token, { revert: true })).rejects.toThrow('accepted nothing to revert')
   }, 40_000)
 
@@ -299,9 +288,9 @@ describe("a dispute and a role's acceptance", () => {
       { kind: 'research', prompt: 'ENG-1: why are logins slow?', roles: null },
     )
     expect((await deliver(0, 1)).acceptor).toBe('human')
-    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
+    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     expect(await item('ENG-1')).toMatchObject({ state: 'accepted', acceptedBy: 'human', heldUntil: null })
-    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'x' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'x' })).rejects.toThrow(
       'only a merged run or a document a role accepted',
     )
   }, 30_000)
@@ -314,7 +303,7 @@ describe("a dispute and a role's acceptance", () => {
     expect((await deliver(0, 1)).acceptor).toBe('human')
     await aTick()
     expect(a.roles).toHaveLength(0) // no role chat
-    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
+    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     expect((await item('ENG-1')).acceptedBy).toBe('human')
     await expect(
       enqueueText('ENG-2', 'ENG-2: x', { kind: 'research' }, { acceptor: 'role:architect' }),
@@ -374,8 +363,7 @@ describe("a dispute and a role's acceptance", () => {
     await expect(verdict(token, { accept: true })).rejects.toThrow('no document to accept') // the builder's own
     await expect(verdict(r.token, {})).rejects.toThrow('accept must be true or false')
     expect(AGENT_METHODS).toEqual(expect.arrayContaining(['factory.dispute_open', 'factory.accept_verdict']))
-    expect(AGENT_METHODS).not.toContain('factory.dispute')
-    expect(AGENT_METHODS).not.toContain('factory.accept')
+    expect(AGENT_METHODS).not.toContain('factory.act')
     const { listed } = await import('../mcp.ts')
     const names = (...f: boolean[]) =>
       listed(true, true, ...f)
@@ -422,7 +410,7 @@ describe("a dispute and a role's acceptance", () => {
     await expect(enqueueText('ENG-1', 'ENG-1: plan it again', { kind: 'plan' })).rejects.toThrow(
       'ENG-1 waits for you to see its acceptance by architect',
     )
-    await c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'the plan skips the migration' })
+    await act(c, p.id, 'ENG-1', { do: 'escape', reason: 'the plan skips the migration' })
     expect(await item('ENG-1')).toMatchObject({ state: 'escaped', waits: [] })
     expect(await reasons()).toContain('report closed (escaped)')
     await enqueueText('ENG-1', 'ENG-1: plan it again', { kind: 'plan' })

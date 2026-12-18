@@ -23,7 +23,7 @@ import {
   ticketKey,
   token,
 } from './params-base-schema.ts'
-import { FACTORY_KINDS, GATE_VERDICTS, MAX_ASK, MAX_SUBTASKS, type Method } from './protocol.ts'
+import { FACTORY_KINDS, MAX_ASK, MAX_SUBTASKS, type Method } from './protocol.ts'
 import { bool, intRange, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A new task's title (factory_propose, a plan's subtask) and its text.
@@ -33,6 +33,45 @@ const taskTitle = typed(
   (v) => !!v.trim() && !v.includes('\n') && v.length <= 200,
 ).describe('One line')
 const taskText = chars(1, 30_000)
+// The human's act on an item (factory.act), each with its own fields; what opens it: ACTS (protocol/factory-acts.ts).
+const note = str.optional(),
+  kind = str.optional()
+const act = z.discriminatedUnion(
+  'do',
+  [
+    z.strictObject({ do: z.literal('answer'), text: filled }),
+    z.strictObject({ do: z.literal('keep'), note }),
+    z.strictObject({ do: z.literal('dropCriterion'), note }),
+    z.strictObject({ do: z.literal('choose'), outcome: str, note }),
+    z.strictObject({ do: z.literal('seen'), note }),
+    // rows: a write batch's checked rows
+    z.strictObject({
+      do: z.literal('go'),
+      note,
+      kind,
+      class: str.optional(),
+      blockedBy: keys30.optional(),
+      rows: z.array(int, { error: 'a list of rows' }).optional(),
+    }),
+    z.strictObject({ do: z.literal('kill'), note }),
+    z.strictObject({ do: z.literal('defer'), note, kind }),
+    z.strictObject({ do: z.literal('clarify'), note, kind }),
+    z.strictObject({ do: z.literal('research'), note }),
+    z.strictObject({ do: z.literal('sign'), note }),
+    z.strictObject({ do: z.literal('rework'), note: filled.optional() }), // note: to the builder
+    z.strictObject({ do: z.literal('already') }),
+    z.strictObject({ do: z.literal('reviewAgain') }),
+    z.strictObject({ do: z.literal('requeue') }),
+    z.strictObject({ do: z.literal('toPr') }),
+    z.strictObject({ do: z.literal('drop') }),
+    z.strictObject({ do: z.literal('stop') }),
+    z.strictObject({ do: z.literal('settle') }),
+    z.strictObject({ do: z.literal('escape'), reason: filled }),
+    z.strictObject({ do: z.literal('class'), class: str }),
+    z.strictObject({ do: z.literal('rank'), before: str.nullable() }),
+  ],
+  { error: 'an act with its fields' },
+)
 
 export const FACTORY_PARAMS = {
   'factory.enqueue': P({
@@ -44,7 +83,7 @@ export const FACTORY_PARAMS = {
     ).optional(),
     agent: agent.optional(),
     model: chars(1, 200).optional(),
-    before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (factory.rank's)
+    before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (as the act rank's)
     hub: hubName.optional(),
     epoch: epoch.optional(),
     ...rid,
@@ -57,35 +96,14 @@ export const FACTORY_PARAMS = {
   'factory.counts': P({}),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
-  'factory.resolve': P({
-    ...rid,
-    ...item,
-    to: oneOf(['queued', 'dropped', 'pr', 'already', 'rework', 'reviewing']),
-    note: filled.optional(),
-  }), // note: rework's, to the builder
-  'factory.stop': P({ ...rid, ...item }),
-  'factory.escape': P({ ...rid, ...item, reason: filled }),
+  'factory.act': P({ ...rid, ...item, wait: str.optional(), act }),
   'factory.release_signoff': P({
     ...rid,
     ...project,
     sha: rule<string>('7 to 40 hex digits', (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())),
   }),
-  'factory.settle': P({ ...rid, ...item }),
   'factory.metrics': P({ project: projectId.optional(), days: overZero.optional() }),
   'factory.route': P({ project: projectId.optional() }),
-  'factory.gate': P({
-    ...rid,
-    ...item,
-    verdict: oneOf(GATE_VERDICTS),
-    note: str.optional(),
-    kind: str.optional(),
-    class: str.optional(),
-    blockedBy: keys30.optional(),
-    rows: z.array(int, { error: 'a list of rows' }).optional(),
-  }),
-  'factory.class': P({ ...item, class: str }),
-  'factory.rank': P({ ...item, before: str.nullable() }),
-  'factory.accept': P({ ...rid, ...item, verdict: oneOf(['accept', 'reject', 'seen']), note: str.optional() }),
   'factory.verdict': P({
     ...token,
     criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: 'a list' }),
@@ -147,13 +165,11 @@ export const FACTORY_PARAMS = {
       )
       .optional(),
   }),
-  'factory.answer': P({ ...rid, ...item, text: filled }),
   'factory.dispute_open': P({
     ...token,
     criterion: str.describe('Its id, as the review named it (c2, say)'),
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
   }),
-  'factory.dispute': P({ ...rid, ...item, verdict: oneOf(['keep', 'drop']), note: str.optional() }),
   'factory.accept_verdict': P({
     ...token,
     accept: bool.optional(),

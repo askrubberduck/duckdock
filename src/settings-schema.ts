@@ -289,7 +289,7 @@ const factoryKindSettings = table({
 // merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
 // --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
-// protected path changed, M5), "always" (the human's accept on every one, M6: factory.accept accept on the pr item).
+// protected path changed, M5), "always" (the human's accept on every one, M6: the act sign on the pr item).
 // The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself. A started
 // item's open blockers hold its merge. serial: a code item starts only while its project has no PR open. test: run on
 // the head's PR head once it is on the base's head, after its setup, in a checkout of its own (M3).
@@ -315,7 +315,7 @@ const factoryWriteRule = z.strictObject(
   TABLE,
 )
 // human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
-// role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
+// role:, and what it accepted waits in Needs you till the human has seen it (the act seen).
 export type FactoryAcceptor = 'human' | `role:${string}` | `role+report:${string}`
 const acceptor = rule<FactoryAcceptor>(
   `"human", "role:<name>" or "role+report:<name>"`,
