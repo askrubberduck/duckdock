@@ -1,20 +1,14 @@
-// A factory item as hostd puts it on the wire, its counts, metrics, reviews, logs and events. Free of zod and node imports: the app bundles it.
+// A factory item as hostd puts it on the wire, its counts, metrics, reviews and logs. Free of zod and node imports: the app bundles it.
 import type { AskOption, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
+import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
+import type { FactoryKind, FactoryWrite } from './factory-line.ts'
+import type { FactoryClassBy } from './factory-models.ts'
+import type { FactoryState } from './factory-stages.ts'
 import type { FactoryWhy } from './factory-why.ts'
-import type {
-  DecideQuestion,
-  FactoryAdmission,
-  FactoryClassBy,
-  FactoryDecision,
-  FactoryKind,
-  FactoryState,
-  FactoryVerdict,
-  FactoryWrite,
-} from './factory.ts'
 import type { Question, UsageLimit } from './session.ts'
 
 export interface FactoryItem {
@@ -390,30 +384,20 @@ export interface FactoryLog {
   by: string | null
   p: number | null
 }
-// A project's or a provider's journal event, no item's (FactoryLog has those): the line halted (halt) and run again
-// (resume), by "the human"; a new release candidate (candidate, text: its short sha), the candidate's wait changed
-// (wait, text: the R1–R5 wait), the human's sign-off (signed, text: the sha; signed-other: a sha not the candidate's,
-// which signs nothing); a provider's first probe of an outage found it still out (probe, text: its key) and it came
-// back (back, text: its key; by: "the human", null: a probe). A provider is the host's: its events go under the project
-// that first saw the outage (Out.project), and a host's clients show them all.
-const FACTORY_EVENTS = ['halt', 'resume', 'candidate', 'wait', 'signed', 'signed-other', 'probe', 'back'] as const
-export interface FactoryEvent {
-  project: ProjectId
-  ts: number
-  what: (typeof FACTORY_EVENTS)[number]
-  text: string | null
-  by: string | null
+// One criterion's answer; text: the criterion, as hostd put it to the reviewer.
+export interface FactoryCriterion {
+  id: string
+  text: string
+  pass: boolean
+  evidence: string
 }
-// A project's line halted (factory.halt on): when, and by whom (as FactoryLog.by: "the human").
-export type FactoryHalt = { at: number; by: string }
-// A project's [factory.release] line (cut): next, the tag its candidate gets (the last version tag's last number +1;
-// null: no tag, or a tail not a number); sha: the candidate while line runs join it, else null; tags: the last 3 version
-// tags merged into origin's head, newest first, their commit, n the line's tickets released in it.
-export type FactoryReleases = {
-  next: string | null
+// A review's answer for one round (each claimed → reviewing is one); sha: the HEAD it reviewed.
+export interface FactoryVerdict {
+  run: number
+  round: number
   sha: string | null
-  tags: { tag: string; sha: string; n: number }[]
+  pass: boolean
+  criteria: FactoryCriterion[]
+  notes: string
+  ts: number
 }
-// The item a host's tick starts once a place frees: its project and key; full: queued ones, none can start now
-// (halted, waiting, blocked, the provider out); empty: none queued.
-export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'

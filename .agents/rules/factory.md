@@ -1,8 +1,6 @@
 ---
 paths:
-  - "src/protocol/factory.ts"
-  - "src/protocol/factory-item.ts"
-  - "src/protocol/factory-why.ts"
+  - "src/protocol/factory-*.ts"
   - "src/protocol/rpc-factory.ts"
   - "src/params-factory-schema.ts"
   - "src/hostd/server-factory.ts"

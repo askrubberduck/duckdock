@@ -1,29 +1,20 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
 import type { FactorySettings } from '../settings-schema.ts'
+import type { FactoryAdmission, FactoryDecision, FactoryWatchEval } from './factory-decisions.ts'
+import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
-  FactoryEvent,
-  FactoryHalt,
   FactoryItem,
   FactoryLesson,
   FactoryLog,
   FactoryMetrics,
-  FactoryNext,
   FactoryReady,
-  FactoryReleases,
   FactoryReview,
   FactoryRoute,
 } from './factory-item.ts'
-import type {
-  FactoryAdmission,
-  FactoryDecision,
-  FactoryRoom,
-  FactoryState,
-  FactoryWatchEval,
-  PlaceNote,
-  ProviderOut,
-} from './factory.ts'
+import type { FactoryEvent, FactoryHalt, FactoryNext, FactoryReleases, PlaceNote, ProviderOut } from './factory-line.ts'
+import type { FactoryState } from './factory-stages.ts'
 
 export interface FactoryMethods {
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and

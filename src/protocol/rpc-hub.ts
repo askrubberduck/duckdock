@@ -1,6 +1,6 @@
 // JSON-RPC methods of the hub domain: name -> result (rpc.ts Methods).
 import type { FoundMcp } from './adapter.ts'
-import type { HubClaim } from './factory.ts'
+import type { HubClaim } from './factory-hub.ts'
 import type { McpLayer, TrackerReply } from './tracker.ts'
 
 export interface HubMethods {
