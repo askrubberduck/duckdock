@@ -16,7 +16,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { FACTORY_LOOK } from '../../client/look.ts'
+import { placeLook, placeWord } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Place } from '../../protocol.ts'
@@ -602,7 +602,7 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
   )
 }
 
-// A ticket by its key: its factory state when known (a dot coloured by FACTORY_LOOK, the state's word unless bare),
+// A ticket by its key: its factory state when known (a dot coloured by placeLook, the state's word unless bare),
 // its title on hover; open: opens it.
 export const TicketChip = ({
   k,
@@ -625,9 +625,9 @@ export const TicketChip = ({
     disabled={!open}
     onClick={open}
   >
-    {state && <i className={FACTORY_LOOK[state].role} />}
+    {state && <i className={placeLook(state).role} />}
     {k}
-    {state && !bare && <span>{t(`factory.at.${state}`)}</span>}
+    {state && !bare && <span>{placeWord(state)}</span>}
   </button>
 )
 

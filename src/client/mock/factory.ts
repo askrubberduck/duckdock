@@ -4,6 +4,7 @@ import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft } from '../
 import {
   because,
   LINE,
+  lineOf,
   nextOf,
   reaches,
   actsOf,
@@ -90,13 +91,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
   const release = createRelease(cx, fItems, fEvents)
+  const hostOf = (i: LineItem) => cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name // a project is on one host
+  const settingsOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective
+  const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i), []).line ?? LINE
   const rulesOf = (i: LineItem) => {
-    const c = lineOf(cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name, i) // a project is on one host
+    const c = settingsOf(hostOf(i), i).factory
     return { check: !!c?.check?.length, merge: !!c?.merge }
   }
   const factsOf = (i: LineItem) => ({ ...factsIn(i, rulesOf(i)), retryLeft: retryLeft(i) })
   const fMove = (i: LineItem, to: Place, why: FactoryWhy | null, by: string | null = null) => {
-    if (!reaches(LINE, placeOf(i), to, factsOf(i)))
+    if (!reaches(stepsIn(i), placeOf(i), to, factsOf(i)))
       throw new Error(`factory item ${i.key} cannot go from ${placeOf(i)} to ${to}`)
     const reason = why && whyText(why)
     fLog.push({
@@ -118,7 +122,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fMove(i, 'queued', HUMAN, 'the human')
     i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
   }
-  const lineOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective.factory
   const openPr = (i: LineItem) => {
     if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
     fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
@@ -129,6 +132,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     return shownItem(i, {
       merges,
       check,
+      line: stepsIn(i),
       signoff: release.of(i.project).signoff ?? null,
       decision:
         fDecisions
@@ -153,7 +157,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     })
   const setClass = (host: string, i: LineItem, cls: string) => {
     classIn(cls)
-    const l = classLimits(cls, lineOf(host, i))
+    const l = classLimits(cls, settingsOf(host, i).factory)
     // as hostd's view: a document's at least one
     Object.assign(i, { class: cls, classBy: 'human', limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) } })
   }
@@ -215,7 +219,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
         i.acceptedBy = 'human'
       } else {
-        const { to, spends } = nextOf(LINE, 'accept', 'reject', factsOf(i))
+        const { to, spends } = nextOf(stepsIn(i), 'accept', 'reject', factsOf(i))
         fMove(i, to, because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
         if (spends) i.attempts++
       }
@@ -287,7 +291,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
       if (!i.workspace) throw new Error(`${i.key}'s workspace is gone: queue it again`)
       if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
-      const { to } = nextOf(LINE, 'build', 'pass', factsOf(i)) // judged as its builder's claim is
+      const { to } = nextOf(stepsIn(i), 'build', 'pass', factsOf(i)) // judged as its builder's claim is
       if (to === 'pr') return openPr(i)
       fMove(i, to, HUMAN, 'the human')
       if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }

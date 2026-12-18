@@ -59,13 +59,17 @@ import {
   isAfterMerge,
   isStep,
   hasPr,
-  lineOf,
   type Standing,
   type StepId,
+  baseOf,
+  isOwn,
+  nameOf,
+  type OwnStep,
+  walkOf,
   type LineStep,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
+import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role, itemWord } from './look.ts'
 import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
@@ -177,7 +181,7 @@ export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]
 // Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
-const heldNow = (i: FactoryItem) => placeOf(i) === 'window' || inWindow(i, Date.now())
+const heldNow = (i: FactoryItem) => baseOf(placeOf(i)) === 'window' || inWindow(i, Date.now())
 
 // A direct enqueue on here of a key another host's line has now (lines: each host's factory.list items): the warning,
 // else null. A hub places a ticket on one host; the human's own enqueue may still put it on a second.
@@ -240,7 +244,7 @@ function laneOf(i: FactoryItem): Lane {
   if (takesWip(placeOf(i))) return 'running'
   if (placeOf(i) === 'queued') return rankable(i) ? 'queued' : 'blocked'
   if (atGate(placeOf(i))) return 'queued'
-  if (hasPr(placeOf(i)) || placeOf(i) === 'accept' || placeOf(i) === 'window') return 'held'
+  if (hasPr(placeOf(i)) || placeOf(i) === 'accept' || baseOf(placeOf(i)) === 'window') return 'held'
   return 'done'
 }
 // A project's queue (protocol.ts queueOf), as hostd starts and ranks it: where its rows move to (the act rank).
@@ -358,7 +362,7 @@ export function standing(
                         ? t('factory.acceptedBy', { who: i.acceptedBy.slice(5) })
                         : at === 'escaped'
                           ? t('factory.lane.escaped', { why: whyLine(i.why) })
-                          : t(`factory.at.${at}`)
+                          : itemWord(i)
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
@@ -383,14 +387,15 @@ export const unowned = (i: FactoryItem) =>
 // log, the events DD-36's status comment is made of) as one lane.
 
 // A ticket the line has no item for: its pips by its tracker category, on a plain code item's line.
-const CODE_LINE = lineOf({ doc: false, plan: false, reviewers: 1, check: true, merge: false })
+const CODE_LINE = walkOf({ doc: false, plan: false, reviewers: 1, check: true, merge: false })
 const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
   const n = x?.category === 'done' ? CODE_LINE.length : x?.category === 'started' ? 0 : -1
   return CODE_LINE.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
 }
 // Its pips' steps in words.
-export const pipsTitle = (i?: Pick<FactoryItem, 'steps'>) =>
-  i ? i.steps.map((s) => s.title ?? t(`lane.st.${s.id}`)).join(' · ') : CODE_LINE.map((s) => t(s.title)).join(' · ')
+const stepWords = (xs: readonly Pick<LineStep, 'id' | 'title'>[]) =>
+  xs.map((s) => (isOwn(s.id) ? (s.title ?? nameOf(s.id)) : t(`lane.st.${s.id}`))).join(' · ')
+export const pipsTitle = (i?: Pick<FactoryItem, 'steps'>) => (i ? stepWords(i.steps) : stepWords(CODE_LINE))
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
 
 // What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
@@ -480,6 +485,7 @@ export const whoOf = (s: Station, i: FactoryItem) =>
   s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? agentOf(i) : null) ?? t('factory.card.line')
 export interface Station {
   kind: StationKind
+  title?: string // a project's step's (LineStep)
   mark: 'd' | 'c' | 'w' | 'x' | 'h' | 'f' // w: current, waiting for you (a pip's w)
   gate?: GateVerdict // a gate step's verdict (pathOf)
   by?: string // who decided its move, worded (byText); absent: the line's own
@@ -501,6 +507,11 @@ export interface Station {
 }
 // A review station's mark by its role (look.ts REVIEW_ROLE): approved done, changes asked failed, else current.
 const REVIEW_MARK = { ok: 'd', err: 'x', warn: 'c' } as const
+// A project's step: its title, else its name.
+export const stationWord = (s: Pick<Station, 'kind' | 'title'>) =>
+  s.kind.includes('/')
+    ? (s.title ?? nameOf(s.kind as OwnStep))
+    : t(`page.st.${s.kind as Exclude<StationKind, OwnStep>}`)
 export const stationLabel = (s: Station) =>
   s.kind === 'run'
     ? t('page.st.run', { n: s.run ?? 1 })
@@ -508,7 +519,7 @@ export const stationLabel = (s: Station) =>
       ? t('lane.card.review', { round: s.review.round })
       : s.kind === 'ws'
         ? (s.ws!.ws.branch ?? s.ws!.ws.name)
-        : t(`page.st.${s.kind}`)
+        : stationWord(s)
 // A journal move's station on the rail: its step past build (in and the run have their own); hold: the human's, a park,
 // not a step. An end is its line's last one.
 const stationOf = (p: Place): StationKind | undefined =>
@@ -687,9 +698,9 @@ export function railOf(
         ((s.mark = 'x'), (s.reason = next.reason))
       // window: its PR merged (the merge station, its SHA; the line's own step stands there already), then its window
       const m: Station | undefined =
-        r.to === 'window'
+        baseOf(r.to) === 'window' && !(r.from && baseOf(r.from) === 'window')
           ? {
-              ...(r.from === 'merge' && prev?.kind === 'merge' ? st.pop()! : { kind: 'merge', run }),
+              ...(prev?.kind === 'merge' ? st.pop()! : { kind: 'merge', run }),
               ts: r.ts,
               reason: r.reason,
               mark: 'd',

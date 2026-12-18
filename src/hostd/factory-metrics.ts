@@ -34,8 +34,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   // them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
   const settingsErrorOf = (id: ProjectId) => {
     try {
-      settings.effective(id)
-      return undefined
+      const s = settings.effective(id)
+      return s.factory && cx.lineOf(id).error
     } catch (e) {
       return settings.errorText(id, e).replace(/^project settings: /, '')
     }

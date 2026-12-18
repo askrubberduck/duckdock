@@ -30,7 +30,17 @@ import type {
   ToolStatus,
   ForgeCli,
 } from '../protocol.ts'
-import { CHECKPOINT_EVERY, originKey, type Place } from '../protocol.ts'
+import {
+  type BasePlace,
+  baseOf,
+  CHECKPOINT_EVERY,
+  type FactoryItem,
+  isOwn,
+  nameOf,
+  originKey,
+  type Place,
+  placeOf,
+} from '../protocol.ts'
 import type { RemoteStatus } from '../serve-schema.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
@@ -104,7 +114,7 @@ export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Ro
 
 // A factory item's place (its words: factory.at.*): its glyph and role, the app's badge and the TUI's pip alike.
 // A PR's states are GitHub's.
-export const FACTORY_LOOK: Record<Place, { glyph: string; role: Role }> = {
+export const FACTORY_LOOK: Record<BasePlace, { glyph: string; role: Role }> = {
   proposed: { glyph: '◇', role: 'warn' },
   deferred: { glyph: '◇', role: 'muted' },
   queued: { glyph: '○', role: 'muted' },
@@ -125,6 +135,13 @@ export const FACTORY_LOOK: Record<Place, { glyph: string; role: Role }> = {
   closed: { glyph: '✕', role: 'gh-danger' },
   dropped: { glyph: '–', role: 'muted' },
 }
+// A project's own step looks as the built-in one that it shares its place with. Its word: its title, where the item's
+// steps give it, else its name.
+export const placeLook = (p: Place) => FACTORY_LOOK[baseOf(p)]
+export const placeWord = (p: Place, steps: FactoryItem['steps'] = []) =>
+  isOwn(p) ? (steps.find((s) => s.id === p)?.title ?? nameOf(p)) : t(`factory.at.${p}`)
+export const itemWord = (i: Parameters<typeof placeOf>[0] & { steps?: FactoryItem['steps'] }) =>
+  placeWord(placeOf(i), i.steps)
 // A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },

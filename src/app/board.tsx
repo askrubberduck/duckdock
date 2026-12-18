@@ -31,7 +31,7 @@ import {
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { titleOf } from '../client/lane.ts'
-import { AGENT_NAME, clock } from '../client/look.ts'
+import { AGENT_NAME, clock, itemWord } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -454,7 +454,7 @@ export function Board({
           {item && (
             <div className="toolbar xs">
               <div className="hrow gap-4">
-                {fact('board.state', t(`factory.at.${placeOf(item)}`))}
+                {fact('board.state', itemWord(item))}
                 {fact('board.builder', builder && (builder.title || builder.id))}
                 {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
                 {fact(

@@ -7,12 +7,13 @@ import {
   type FactoryItem,
   type FactoryReleases,
   type FactorySettings,
-  type Place,
   type ProviderOut,
   rankable,
   waitOf,
   placeOf,
   hasPr,
+  type BasePlace,
+  baseOf,
 } from '../protocol.ts'
 import { decidingOf, heldWindow, openBlockers, queueIn, roleName, stagesOf } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
@@ -74,7 +75,7 @@ export interface FmtCtx {
   now?: number
 }
 
-const PHASE: Record<Exclude<Place, 'hold'>, Phase> = {
+const PHASE: Record<Exclude<BasePlace, 'hold'>, Phase> = {
   proposed: 'GATE',
   deferred: 'GATE',
   queued: 'QUEUE',
@@ -95,11 +96,11 @@ const PHASE: Record<Exclude<Place, 'hold'>, Phase> = {
   dropped: 'DONE',
 }
 const phaseOf = (i: FactoryItem): Phase =>
-  (placeOf(i) === 'window' || placeOf(i) === 'kept') && waitOf(i, 'release') && !i.release
+  (baseOf(placeOf(i)) === 'window' || placeOf(i) === 'kept') && waitOf(i, 'release') && !i.release
     ? 'RELEASE'
     : placeOf(i) === 'dropped' && waitOf(i, 'go')?.by === 'ticket'
       ? 'BACKLOG' // back to its author
-      : PHASE[placeOf({ phase: i.phase, step: i.step, end: i.end }) as Exclude<Place, 'hold'>] // a held one's: its step's
+      : PHASE[baseOf(placeOf({ phase: i.phase, step: i.step, end: i.end })) as Exclude<BasePlace, 'hold'>] // a held one's: its step's
 
 // A span as a board code: 40s, 3m, 2h, 5d.
 const dur = (ms: number) => {

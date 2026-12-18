@@ -16,6 +16,7 @@ import {
   titleOf,
   placeOf,
   isLive,
+  isJudging,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
 import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
@@ -41,6 +42,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     advance,
     leads,
     transition,
+    walks,
     must,
     hold,
     judge,
@@ -97,7 +99,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
   const start = (r: ItemRow) =>
     mods().serial(r, async () => {
       const c = config(r.project)
-      if (!c || halted(r.project)) return
+      if (!c || halted(r.project) || (placeOf(r) === 'queued' && !cx.lineOf(r.project).line)) return
       const outs = await mods().outsOf(c, r.project),
         b = author(r, 'picked', c, outs)
       if (!b) return hold(r, noBuilder(c, r.class)) // linePick's null
@@ -109,7 +111,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        const p = r.plan || store.movedSince(r, (p) => p === 'build', 0) ? null : await mods().planPick(r, c) // planned once a run, before it builds
+        const p =
+          !walks(r, 'plan') || r.plan || store.movedSince(r, (p) => p === 'build', 0)
+            ? null
+            : await mods().planPick(r, c) // planned once a run, before it builds
         if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
@@ -222,6 +227,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
             })
           ).stdout
         : ''
+    const diff = await mods().diffAt(r, st, st.head?.sha) // what its line's when reads
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
       at = must(r.project, r.key)
@@ -243,6 +249,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       })
     if (act === 'waitBg') return void mods().waitBg(now.id)
     if (act === 'claim') {
+      if (!diff) return void hold(r, because('unlisted', {}))
+      patch(r, diff)
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
       // done already (factory_already, no commits): the base is the candidate; commits made it a usual one
@@ -264,16 +272,16 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
             ),
           ),
         }
-      // No step judges it: it goes from its build to its PR. Cut short (a restart, a halt), the turn is judged but the
+      // No step judges it: it goes from its build to its PR, or a document to its acceptor. Cut short (a restart, a halt), the turn is judged but the
       // item still builds: the tick judges it again (owed).
-      const direct = leads(r, outcome) === 'pr'
+      const direct = !isJudging(leads(r, outcome))
       const claim = () =>
         direct
           ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why && whyText(why)), true)
           : advance(r, outcome, why, f)
       if (!(judged ? claim() : judge(r, seq, claim))) return
       if (!direct) return mods().step(r)
-      return (await mods().unreviewed(r, c, false)) ? mods().pr(r) : undefined
+      return (await mods().unreviewed(r, c, false)) ? mods().onward(r) : undefined
     }
     if (act === 'none') return
     const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`

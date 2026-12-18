@@ -30,7 +30,7 @@ import { namedRun, runCheck } from './scripts.ts'
 
 // The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
-  const { advance, config, db, get, gitEnv, halted, leads, log, must, settings, store, ticketOf, verdictOf } = cx
+  const { advance, config, db, get, gitEnv, halted, leads, log, must, settings, store, ticketOf, verdictOf, walks } = cx
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -231,9 +231,12 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   }
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).
   const mergeQueue = () => {
-    const all = mergeQueueOf(store.inPr(), (r) => r.created_at),
+    const all = mergeQueueOf(
+        store.inPr().filter((r) => walks(r, 'merge')),
+        (r) => r.created_at,
+      ),
       q: typeof all = {}
-    for (const x of db.projects()) if (all[x.id] && config(x.id)?.merge) q[x.id] = all[x.id]
+    for (const x of db.projects()) if (all[x.id]) q[x.id] = all[x.id]
     return q
   }
   return { mergeStep, setWait, mergeQueue }

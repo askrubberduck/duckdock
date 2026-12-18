@@ -828,6 +828,47 @@ test("decision providers: the host's checked; watch.model and decide.model take 
   }
 })
 
+test('a stored factory line that does not parse says so where it applies, refuses no other write, and goes with the write that mends it', async () => {
+  const home = await temp(),
+    db = openDb(home),
+    id = asProjectId('p1'),
+    src = await repo({}),
+    bad = { steps: { review: { when: { label: 'ui' } } } } as never,
+    said = 'factory.steps.review.when.label'
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  db.setSettings('host', { factory: bad })
+  db.setSettings(`local:${id}`, { factory: bad })
+  const s = createSettings(db, home, () => {}),
+    error = () => s.get({ project: id }).effective.lineError
+  expect(error()).toBe(`unknown setting host.${said}`)
+  // a deny rule goes in; the table stays as it was
+  const rules = { rm: { decision: 'deny' as const, prefix: [['rm']] } }
+  expect(s.setHost({ patch: { permissions: { rules } } })).toMatchObject({ permissions: { rules }, factory: bad })
+  expect(s.setLocal({ project: id, patch: { permissions: { rules } } }).factory).toEqual(bad)
+  expect(error()).toBe(`unknown setting host.${said}`)
+  expect(() => s.setHost({ patch: { branchPrefix: 1 } })).toThrow('host.branchPrefix')
+  expect(() => s.setHost({ patch: { factory: { steps: { check: { off: true } } } } })).toThrow(said)
+  s.setHost({ patch: { factory: { steps: null } } })
+  expect(error()).toBe(`unknown setting local.${said}`)
+  s.setLocal({ project: id, patch: { factory: null } })
+  expect(error()).toBeUndefined()
+
+  // dock.json's, from its start: every project's, or its repository's alone
+  const started = (dock: object) => {
+    db.setSettings('dock', dock)
+    const n = createSettings(db, home, () => {})
+    return [n, n.get({ project: id }).effective.lineError] as const
+  }
+  const [n, all] = started({ factory: bad })
+  expect(all).toBe(`unknown setting dock.${said}`)
+  n.setDock({ dock: {} })
+  expect(n.get({ project: id }).effective.lineError).toBeUndefined()
+  expect(started({ repos: { 'github.com/me/x': { factory: bad } } })[1]).toBeUndefined()
+  await git(src, ['remote', 'add', 'origin', 'git@github.com:me/x.git'])
+  db.setSettings(`mode:${id}`, { mode: 'trusted' })
+  expect(started({ repos: { 'github.com/me/x': { factory: bad } } })[1]).toContain(said)
+})
+
 test('before 0.10.0: a stored [typesafe] reads as [decision.typesafe] from the start; a patch of it goes there too', async () => {
   const home = await temp(),
     db = openDb(home)

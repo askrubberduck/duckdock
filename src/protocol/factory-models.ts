@@ -33,11 +33,12 @@ export const FACTORY_CLASSES: Record<
 const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
 export type LineTask = keyof NonNullable<FactorySettings['tasks']>
 export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
-// The models the line runs a task on: its own (factory.tasks.code for code and routine), else the matrix row's, else
+// The models the line runs a task on: its own (factory.tasks.code for code and routine), else the matrix row's (a review's: the one that
+// steps.review.row names), else
 // FACTORY_REVIEWERS for a review, code's for routine; code: [], any agent that is on (linePick).
 export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask | 'routine'): LineModel[] => {
   const own = s.factory?.tasks?.[k === 'review' ? 'review' : 'code'],
-    row = taskRows(s.tasks)[k]!.models
+    row = taskRows(s.tasks)[(k === 'review' && s.factory?.steps?.review?.row) || k]?.models
   if (own?.length) return own
   if (row?.length) return row
   return k === 'review' ? FACTORY_REVIEWERS : k === 'routine' ? lineModels(s, 'code') : []

@@ -1,4 +1,4 @@
-import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf } from '../protocol.ts'
+import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf, isJudging } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
 import { isDoc } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
@@ -122,8 +122,10 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`)
           still(cx, r)
           // The human's accept on the sha that the card showed ([factory.merge] M5, M6); a later commit opens unsigned.
-          const head = st.head?.sha ?? null
-          patch(r, { sha: head, signed: head === r.sha ? head : null })
+          const head = st.head?.sha ?? null,
+            diff = await mods().diffAt(r, st, head)
+          still(cx, r)
+          patch(r, { ...diff, sha: head, signed: head === r.sha ? head : null })
           log(r, placeOf(r), placeOf(r), 'to PR by the human', BY)
           const verdict = verdictOf(r)
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
@@ -141,8 +143,11 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const st = await sessions.workspaceStatus({ id: w.id })
         if (!isDoc(r) && !st.ahead)
           throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
-        const now = parked(r),
-          to = leads(now, 'pass', 'build'), // judged as its builder's claim is
+        const diff = await mods().diffAt(r, st, st.head?.sha)
+        if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
+        const now = parked(r)
+        patch(now, diff)
+        const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
           f = {
             sha: st.head?.sha ?? null,
             criteria: null,
@@ -153,7 +158,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
             stall: 0,
             chain: chainMark(now),
           }
-        if (to !== 'pr') {
+        if (isJudging(to)) {
           if (transition(now, to, HUMAN, f, BY)) mods().again(now)
           return
         }
@@ -161,7 +166,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
         patch(now, f)
         await going(now, async () => {
-          if (await mods().unreviewed(now, c, false, true)) await mods().pr(now)
+          if (await mods().unreviewed(now, c, false, true)) await mods().onward(now)
         })
       },
       // The human's one more attempt on a parked item: the same chat gets what failed (a failed review's park) or the

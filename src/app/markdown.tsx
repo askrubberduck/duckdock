@@ -19,9 +19,10 @@ import {
 
 import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
+import { itemWord } from '../client/look.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
-import { type FactoryItem, placeOf, type Standing } from '../protocol.ts'
+import type { FactoryItem, Standing } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
@@ -96,9 +97,7 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
             {x && <span className="muted">· {TRACKER_NAME[x.tracker]}</span>}
           </span>
           {x && <span className="strong">{x.title}</span>}
-          {item && (
-            <span className="muted">{t('ticket.link.factory', { state: t(`factory.at.${placeOf(item)}`) })}</span>
-          )}
+          {item && <span className="muted">{t('ticket.link.factory', { state: itemWord(item) })}</span>}
           <span className="muted">
             {url ? t('ticket.link.tip', { tracker: TRACKER_NAME[x!.tracker] }) : t('ticket.link.open')}
           </span>

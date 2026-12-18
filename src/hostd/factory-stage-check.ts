@@ -13,7 +13,8 @@ export function createCheck(cx: Deps, mods: () => Ctx) {
     const dir = db.workspace(r.workspace!)?.dir
     if (!dir) return hold(r, because('workspaceGone', {}))
     store.dropFlakes(r) // a restart's: this run of the round's check records its own
-    const out = await runCheck(settings, r.project, names, dir, limits.factoryCheckMs)
+    const minutes = cx.stepsIn(r).find((s) => s.id === 'check')?.minutes
+    const out = await runCheck(settings, r.project, names, dir, minutes ? minutes * 60_000 : limits.factoryCheckMs)
     if (!apply(r)) return
     if (!out.failed) {
       raw.transaction(() => {

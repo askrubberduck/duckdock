@@ -33,15 +33,15 @@ import {
   ws,
 } from './params-base-schema.ts'
 import { FORGE_KINDS, MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
-import { bool, httpsUrl, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+import { bool, HIDDEN, httpsUrl, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
-// a browser. The length first and a pattern that cannot backtrack, as httpsUrl. No format character (\p{Cf}: a bidi
-// override would show the human another link than the one that opens).
+// a browser. The length first and a pattern that cannot backtrack, as httpsUrl. Nothing HIDDEN: a bidi override would
+// show the human another link than the one that opens.
 const webUrl = typed(
   (e) => z.string(e),
   'an http(s) URL of up to 2000 characters',
-  (v) => v.length <= 2000 && /^https?:\/\/[^\s/\x00-\x1f\x7f-\x9f\p{Cf}][^\s\x00-\x1f\x7f-\x9f\p{Cf}]*$/iu.test(v),
+  (v) => v.length <= 2000 && /^https?:\/\/[^\s/]\S*$/i.test(v) && !HIDDEN.test(v),
 )
 
 export const WORKSPACE_PARAMS = {

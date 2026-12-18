@@ -9,7 +9,9 @@ import type { KitRef } from './kits.ts'
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
-export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
+// lineError: a layer's factory line does not parse (settings-schema.ts parse): lineOf says it, and none of its tables
+// counts.
+export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string; lineError?: string }
 // The project settings whose inherited value a client shows (SettingsView.under), each with its default filled in.
 export type Inherited = Required<
   Pick<

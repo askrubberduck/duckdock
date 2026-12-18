@@ -20,8 +20,9 @@ import {
   stationLabel,
   whyLine,
   roundLine,
+  stationWord,
 } from '../client/lane.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
@@ -37,7 +38,6 @@ import {
   type FactoryReview,
   type FactoryWrite,
   type ProjectId,
-  placeOf,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
@@ -170,7 +170,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       ...pips(pagePips(i, x)),
       [
         `  ${[
-          i ? t(`factory.at.${placeOf(i)}`) : x.state,
+          i ? itemWord(i) : x.state,
           i?.review && roundLine(i.review),
           crits.length && !i?.review && `${t('page.criteria')} ${passed}/${crits.length}`, // a round under way: not its count
           spent(c.turns ?? i?.turns ?? 0, d.cost ?? 0, true),
@@ -263,12 +263,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       [[t('page.subtasks').toUpperCase(), 'muted']],
       ...(v.children ?? []).map((k): Line => {
         const o = d.kids(k.key)
-        return [
-          [` ${k.key} `],
-          [`${k.title} `],
-          ...pips(pagePips(o, k)),
-          [` ${o ? t(`factory.at.${placeOf(o)}`) : k.state}`, 'muted'],
-        ]
+        return [[` ${k.key} `], [`${k.title} `], ...pips(pagePips(o, k)), [` ${o ? itemWord(o) : k.state}`, 'muted']]
       }),
       ...(checks.length
         ? [
@@ -302,7 +297,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   for (const s of rail.filter((y) => y.mark !== 'f')) {
     const label = stationLabel(s)
     const detail = s.folded
-      ? s.folded.map((y) => `${y.mark === 'x' ? '✕' : '✓'} ${t(`page.st.${y.kind}`)}`).join(' · ')
+      ? s.folded.map((y) => `${y.mark === 'x' ? '✕' : '✓'} ${stationWord(y)}`).join(' · ')
       : s.kind === 'run' && s.item
         ? spent(s.item.turns, s.item.costUsd, true)
         : s.review
@@ -367,7 +362,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           ]),
       )
   }
-  exec.push(...ahead.map((s): Line => [MARK('f'), [` ${t(`page.st.${s.kind}`)}`, 'muted']])) // one a line, as the stations behind
+  exec.push(...ahead.map((s): Line => [MARK('f'), [` ${stationWord(s)}`, 'muted']])) // one a line, as the stations behind
 
   const fitx = (l: Line, w: number): Line =>
     timed.has(l) && l.at(-1)![0].length < w ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w)

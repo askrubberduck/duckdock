@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import type { FactorySettings } from '../settings-schema.ts'
 import {
   canMove,
   hasPr,
@@ -24,9 +25,13 @@ import {
   placeOf,
   reaches,
   standingAt,
+  type StepId,
   stepsOf,
   takesWip,
+  walkOf,
 } from './factory-steps.ts'
+import type { When, WhenFacts } from './factory-when.ts'
+import { whenOf } from './factory-when.ts'
 
 // What hostd counts, polls and refuses by, as the line's positions give it: a step moved or put in shows here.
 test('what each place means, from its position on the line', () => {
@@ -81,7 +86,7 @@ test.each<[string, Partial<LineFacts>, string]>([
   ['a document', { doc: true }, 'build review accept'],
 ])('the line of %s', (_, o, want) =>
   expect(
-    lineOf({ ...code, ...o })
+    walkOf({ ...code, ...o })
       .map((s) => s.id)
       .join(' '),
   ).toBe(want),
@@ -161,3 +166,177 @@ test.each<[string, Exclude<Place, 'hold'>, Partial<Went>, string]>([
   for (const s of steps)
     if (s.outcome && !isEnd(p)) expect(LINE.find((x) => x.id === s.id)!.outcomes).toContain(s.outcome)
 })
+
+type Steps = NonNullable<FactorySettings['steps']>
+const project = (steps: Steps) => ({
+  factory: { merge: {}, steps },
+  scripts: { run: { scan: { command: 'scan' }, risk: { command: 'risk' } } },
+  roles: { designer: { agent: 'claude' as const, brief: 'b' } },
+})
+const made = (steps: Steps) => lineOf(project(steps), ['run', 'ask'])
+const scan = { run: ['scan'] }
+
+test.each<[string, Steps, string]>([
+  ['no steps of its own', {}, 'plan build check review pr merge window accept'],
+  [
+    'one after each place: its word is the place and its name',
+    {
+      a: { after: 'plan', ...scan },
+      b: { after: 'build', ...scan },
+      c: { after: 'review', ...scan },
+      d: { after: 'pr', ...scan },
+      e: { after: 'merge', ...scan },
+    },
+    'plan plan/a build check/b check review review/c pr pr/d merge window/e window accept',
+  ],
+  [
+    'before, and by another own step, in the order of the settings',
+    {
+      legal: { after: 'risk', ask: 'human' },
+      risk: { before: 'review', run: ['risk'] },
+      x: { after: 'risk', ...scan },
+      y: { before: 'legal', ...scan },
+    },
+    'plan build check check/risk check/y check/legal check/x review pr merge window accept',
+  ],
+])('the line of a project with %s', (_, steps, want) =>
+  expect(
+    made(steps)
+      .line?.map((s) => s.id)
+      .join(' '),
+  ).toBe(want),
+)
+
+test.each<[Steps, string]>([
+  [{ docs: { after: 'lint', ...scan } }, 'docs.after must be a step of the line'],
+  [{ docs: { ...scan } }, 'docs must be a step with one of after and before'],
+  [{ docs: { after: 'build' } }, 'docs must be a step with one of run and ask'],
+  [{ docs: { after: 'window', ...scan } }, 'docs.after must be a step up to merge'],
+  [{ docs: { before: 'plan', ...scan } }, 'docs.before must be a step after plan'],
+  [
+    { a: { after: 'b', ...scan }, b: { after: 'a', ...scan } },
+    'a.after must be a step that does not stand by this one',
+  ],
+  [{ sec: { after: 'check', run: ['rm -rf /'] } }, 'sec.run must be names of [scripts.run]'],
+  [{ sec: { after: 'check', ask: 'role:boss' } }, 'sec.ask must be a role of [roles]'],
+  [{ build: { off: true } }, 'build.off must be left out: the line always has build'],
+  [{ pr: { off: true } }, 'pr.off must be left out: the line always has pr'],
+  [{ check: { run: ['scan'] } }, 'check.run must be left out: check is a built-in step'],
+  [{ review: { row: 'none' } }, 'review.row must be a row of the model matrix'],
+  // Z1: no merge of work that no one reviewed
+  [{ review: { off: true } }, 'review.off must be false: [factory.merge] merges reviewed work alone'],
+  [
+    { d: { after: 'review', ask: 'human', outcomes: ['ok', 'redo'], on: { redo: 'nowhere' } } },
+    'd.on.redo must be a step, "hold" or "end"',
+  ],
+  [
+    { d: { after: 'review', ...scan, on: { low: 'hold' } } },
+    "d.on.low must be left out: the step's outcomes are pass, fail",
+  ],
+  [{ d: { after: 'build', ...scan, on: { fail: 'pr' } } }, 'd.on.fail must be no step past review'],
+  [
+    { d: { after: 'merge', ...scan, on: { fail: 'window' } }, e: { after: 'd', ...scan, on: { fail: 'd' } } },
+    'e.on.fail must be a later step or "hold": the work has landed',
+  ],
+  [
+    { d: { after: 'review', ...scan, outcomes: ['merged'] } },
+    'd.outcomes must be without "merged": a word of the line\'s own',
+  ],
+  [
+    { d: { after: 'plan', ...scan, when: { paths: 'src/**' } } },
+    'd.when must be without paths and lines before the build',
+  ],
+  [
+    { d: { after: 'check', ...scan, when: { steps: { late: 'pass' } } }, late: { after: 'review', ...scan } },
+    "d.when.steps.late must be left out: no earlier step of the project's has this name",
+  ],
+])('a line that cannot be: %j', (steps, want) => expect(made(steps).error).toBe(`factory.steps.${want}`))
+
+test("a project's steps on the way: an outcome's goal, a step passed over, the attempts and the forge", () => {
+  const { line } = made({
+    sec: { after: 'build', ...scan, when: { labels: 'auth' } },
+    risk: { before: 'review', run: ['risk'], outcomes: ['low', 'high'] },
+    legal: { after: 'risk', ask: 'human', when: { steps: { risk: 'high' } } },
+    design: { after: 'review', ask: 'role:designer', outcomes: ['ok', 'redo', 'stop'], on: { stop: 'end' } },
+    pre: { after: 'pr', ...scan },
+    stage: { after: 'merge', ...scan },
+  })
+  const f = (about: Partial<WhenFacts> = {}, o: Partial<LineFacts> & { retryLeft?: boolean } = {}) => ({
+    ...code,
+    retryLeft: true,
+    ...o,
+    about: { ...facts, ...about },
+  })
+  const to = (step: StepId, outcome: string, x = f()) => {
+    const n = nextOf(line!, step, outcome, x)
+    return `${n.to}${n.spends ? '!' : ''}`
+  }
+  expect([to('build', 'pass'), to('build', 'pass', f({ labels: ['Auth'] }))]).toEqual(['check', 'check/sec'])
+  expect([
+    to('check/risk', 'high', f({ steps: { risk: 'high' } })),
+    to('check/risk', 'low', f({ steps: { risk: 'low' } })),
+  ]).toEqual(['check/legal', 'review'])
+  // Z5: each way back takes an attempt, the human's with none left
+  expect([to('check/risk', 'fail'), to('check/risk', 'fail', f({}, { retryLeft: false }))]).toEqual(['build!', 'hold'])
+  expect(['ok', 'redo', 'stop'].map((o) => to('review/design', o))).toEqual(['pr', 'build!', 'dropped'])
+  expect([to('pr', 'pass'), to('pr', 'moved'), to('pr', 'merged')]).toEqual(['pr/pre', 'check', 'window/stage'])
+  expect([to('pr/pre', 'pass'), to('pr/pre', 'merged'), to('pr/pre', 'moved', f({ labels: ['auth'] }))]).toEqual([
+    'merge',
+    'window/stage',
+    'check/sec',
+  ])
+  expect([to('window/stage', 'pass'), to('window/stage', 'fail')]).toEqual(['window', 'hold'])
+  // with no rule to merge it, nothing of the project's stands between its PR and the human's merge
+  expect(walkOf(f({}, { merge: false }), null, line).map((s) => s.id)).not.toContain('pr/pre')
+  expect(
+    stepsOf({ phase: 'running', step: 'review/design', end: null }, { ...f(), ...none }, line).find(
+      (s) => s.mark === 'now',
+    ),
+  ).toMatchObject({ id: 'review/design', title: 'design', type: 'ask' })
+})
+
+test("a step and an outcome named as Object's own keys are words like any other", () => {
+  const { line, error } = made({
+    constructor: { after: 'build', ...scan, outcomes: ['constructor', 'fail'] },
+    late: { after: 'constructor', ...scan, when: { steps: { constructor: 'pass' } } },
+  })
+  expect(error).toBeUndefined()
+  const x = { ...code, retryLeft: true, about: facts }
+  expect(nextOf(line!, 'check/constructor', 'constructor', x).to).toBe('check')
+  expect(made({ a: { after: 'constructor', ...scan } }).error).toBe('factory.steps.a.after must be a step of the line')
+})
+
+const facts: WhenFacts = {
+  kind: 'code',
+  class: 'standard',
+  source: 'tracker:Ready',
+  labels: ['api', 'ops'],
+  parent: 'ENG-1',
+  priority: 'High',
+  touches: (g) => g === 'src/auth/**',
+  lines: 120,
+  steps: { risk: 'high' },
+  facts: { score: '82', team: 'core' },
+}
+test.each<[When | undefined, boolean, Partial<WhenFacts>?]>([
+  [undefined, true],
+  [{}, true],
+  [{ kind: 'code', class: ['deep', 'standard'] }, true],
+  [{ kind: 'code', class: 'deep' }, false], // all the keys
+  [{ source: 'tracker' }, true],
+  [{ labels: ['hotfix', 'API'] }, true], // one of a list
+  [{ labels: 'hotfix' }, false],
+  [{ priority: 'high', parent: 'eng-1' }, true],
+  [{ parent: 'eng-1' }, false, { parent: null }],
+  [{ paths: ['docs/**', 'src/auth/**'] }, true],
+  [{ lines: { over: 100, under: 200 } }, true],
+  [{ lines: { over: 120 } }, false],
+  [{ lines: { under: 200 } }, false, { lines: null }], // no commit yet
+  [{ steps: { risk: ['high', 'fail'] } }, true],
+  [{ steps: { risk: 'high' } }, false, { steps: {} }],
+  [{ facts: { score: { over: 50 }, team: 'core' } }, true],
+  [{ facts: { team: { over: 50 } } }, false], // not a number
+  [{ not: { labels: 'hotfix' } }, true],
+  [{ kind: 'code', not: { class: 'standard', labels: 'ops' } }, false],
+  [{ not: { class: 'standard', labels: 'hotfix' } }, true], // not all of them hold
+])('when %j is %p', (w, want, o = {}) => expect(whenOf(w, { ...facts, ...o })).toBe(want))

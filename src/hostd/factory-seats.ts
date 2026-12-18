@@ -3,20 +3,20 @@ import {
   because,
   configText,
   FACTORY_PROTECTED,
-  reviewerOrder,
   type FactoryWhy,
   type Result,
   placeOf,
+  readsDiff,
 } from '../protocol.ts'
 import { fallbackOf, isDoc, RISK, risksOf, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
-import { chainOf, type ItemRow } from './factory-store.ts'
+import { chainOf, type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 
 // The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
 // seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
-  const { db, log, must, settings, store } = cx
+  const { db, judgesOf, log, must, settings, store } = cx
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
     r: ItemRow,
@@ -45,6 +45,25 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
       ? `${settings.remote(r.project)}/${base}`
       : base
+  const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
+    if (isDoc(r) || !cx.stepsIn(r).some((s) => readsDiff(s.only))) return {}
+    const dir = db.workspace(r.workspace!)?.dir,
+      from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
+    const out =
+      dir && from && sha
+        ? await git(dir, ['diff', '--numstat', '--no-renames', '-z', `${from}...${sha}`], {}, gitLimits.shortMs).catch(
+            () => null,
+          )
+        : null
+    if (out === null) return null
+    const rows = out.split('\0').flatMap((l) => (l ? [l.split('\t')] : []))
+    return {
+      diff: JSON.stringify({
+        paths: rows.map((x) => x.slice(2).join('\t')),
+        lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0), // a binary's: -
+      } satisfies ReturnType<typeof diffOf>),
+    }
+  }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,
   // when the caller has it. The paths of an escape of the last RISK.escapeMs: its landed commit's against its first
@@ -83,7 +102,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
         diverged: chainOf(r).some((x) => x.why),
       })
     const builder = AGENT_TRAITS[builtBy(r, c)].anthropic,
-      pool = reviewerOrder(c, 'claude').filter((e) => AGENT_TRAITS[e.agent].anthropic !== builder),
+      pool = judgesOf(r, 'claude').filter((e) => AGENT_TRAITS[e.agent].anthropic !== builder),
       out = await Promise.all(
         pool.map(async (e) => !settings.agentOn(e.agent) || !!(await mods().outFor(e.agent, r.project))),
       ),
@@ -102,12 +121,12 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
   // The review entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {
-    const order = reviewerOrder(c, builtBy(r, c))
+    const order = judgesOf(r, builtBy(r, c))
     const out = await Promise.all(
         order.map(async (e) => !settings.agentOn(e.agent) || !!(await mods().outFor(e.agent, r.project))),
       ),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }
-  return { touched, riskOf, seat }
+  return { touched, riskOf, diffAt, seat }
 }

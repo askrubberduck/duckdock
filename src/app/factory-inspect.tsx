@@ -6,9 +6,9 @@ import type { ReactNode } from 'react'
 import { useReady, useReviews } from '../client/factory-reads.ts'
 import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../client/inspect.ts'
 import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../client/lane.ts'
-import { AGENT_NAME } from '../client/look.ts'
+import { AGENT_NAME, itemWord } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { type FactoryItem, waitOf, placeOf } from '../protocol.ts'
+import { type FactoryItem, waitOf } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
@@ -232,7 +232,7 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
             >
               <span className="muted">{i.key}</span>
               <span>
-                {titleOf(i)} · {t(`factory.at.${placeOf(i)}`)}
+                {titleOf(i)} · {itemWord(i)}
               </span>
             </div>
           ))}

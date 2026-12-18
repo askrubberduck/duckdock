@@ -51,6 +51,7 @@ import {
   type Standing,
   isJudging,
   type LineFacts,
+  type WhenFacts,
   hasPr,
 } from '../protocol.ts'
 import {
@@ -78,7 +79,7 @@ import type {
   RunRow,
   WatchEvalRow,
 } from './factory-store.ts'
-import { whyOf } from './factory-store.ts'
+import { diffOf, keysOf, whyOf } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 import { priceOf } from './prices.ts'
 
@@ -113,14 +114,31 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 // highest). Never fewer than the class's; a class with none stays unreviewed.
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'risk'>, c: FactoryConfig, doc: boolean) =>
   ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
-// What its own line is made of (protocol.ts lineOf). plan: a class with one till it builds, then whether it got one.
+// What its own line is made of (protocol.ts walkOf). plan: a class with one till it builds, then whether it got one.
 export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
   doc: isDoc(r),
   plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
   reviewers: c ? seatsOf(r, c, isDoc(r)) : 0,
   check: !!c?.check?.length,
   merge: !!c?.merge,
+  about: whenFacts(r),
 })
+// What a step's when reads of it (protocol/factory-when.ts).
+const whenFacts = (r: ItemRow): WhenFacts => {
+  const diff = diffOf(r.diff)
+  return {
+    kind: r.kind,
+    class: r.class ?? FACTORY_CLASS,
+    source: r.source,
+    labels: keysOf(r.labels),
+    parent: r.parent,
+    priority: r.priority,
+    touches: (g) => !!diff?.paths.some((p) => new Bun.Glob(g).match(p)),
+    lines: diff?.lines ?? null,
+    steps: {},
+    facts: {},
+  }
+}
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
 export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>
   isJudging(placeOf(r)) && r.criteria !== null
@@ -690,6 +708,8 @@ export const readOf = (ks: Kinds, v: TicketView) => {
     parent_title: (v.parent && v.parentTitle) || null,
     at: v.ticket.updatedAt,
     desc: descOf(v),
+    labels: JSON.stringify(v.labels ?? []),
+    priority: v.priority ?? null,
     spec: specOf(k.kind, own),
     links: v.blockedBy ?? [],
     blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))],
