@@ -3,9 +3,10 @@
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from 'react'
 
+import { useSlowTick } from '../client/clock.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { AGENT_NAME, clock } from '../client/look.ts'
-import { creditsText, paceState, railWindows, resetText, windowLabel } from '../client/models.ts'
+import { creditsText, paceState, railWindows, resetText, windowLabel, windowPace } from '../client/models.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
 import {
@@ -47,6 +48,7 @@ import {
   AGENTS,
   type AgentKind,
   type AgentUsage,
+  type UsageWindow,
   type Project,
   type ProjectId,
   type PullRequest,
@@ -1242,68 +1244,81 @@ const limitsRowTip = (agent: AgentKind, u: AgentUsage) =>
     .filter(Boolean)
     .join('\n')
 
-// The rail's limits strip: a head with the windows' names, then every agent on this host with its used share in
-// each, the 5-hour window then the week. A click opens the Accounts page. The number turns red only when spent.
+// A window's bar: its used share, a tick at the share of its time passed (the even pace), the use past it in warn;
+// all red once spent.
+function LimitBar({ w, now }: { w: UsageWindow | null; now: number }) {
+  const state = w && paceState(w, now)
+  const done = state === 'done'
+  if (!w || (w.usedPercent == null && !done)) return <i className="lim-bar none" />
+  const pace = windowPace(w, now)
+  const used = done ? 100 : Math.min(100, Math.max(0, w.usedPercent ?? 0))
+  const mark = pace === null ? null : pace * 100
+  const ahead = state === 'ahead' && mark !== null
+  return (
+    <i className={`lim-bar${done ? ' done' : ''}`}>
+      <i style={{ width: `${ahead ? mark : used}%` }} />
+      {ahead && (
+        <i
+          className="ahead"
+          style={{ left: `${mark}%`, width: `${used - mark}%` }}
+        />
+      )}
+      {mark !== null && (
+        <i
+          className="mark"
+          style={{ left: `${mark}%` }}
+        />
+      )}
+    </i>
+  )
+}
+
+// The rail's limits strip: a row of agents, each a glyph and two bars, the 5-hour window over the week. The numbers are
+// in the agent's hint. A click opens the Accounts page.
 function Limits({ curHost, open }: { curHost: string; open: () => void }) {
   const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
+  useSlowTick(!!usage) // the ticks move on with the time
+  const now = Date.now()
   const rows = AGENTS.flatMap((agent) => {
     const u = usage?.[agent]
     const cells = u ? railWindows(u.windows) : []
     return u && cells.some(Boolean) ? [{ agent, u, cells }] : []
   })
   if (!rows.length) return null
-  // a column's name: its window's, without a model group's ("5h:Claude and GPT" is the 5-hour column)
-  const heads = [0, 1].map(
-    (i) =>
-      rows
-        .map((r) => r.cells[i])
-        .find(Boolean)
-        ?.label.split(':')[0],
-  )
   return (
     <button
       type="button"
       className="limits-bar"
       onClick={open}
     >
-      <span
-        className="lim-item lim-head"
-        title={t('usage.tab.accounts')}
-      >
-        <span />
-        {heads.map((l, i) => (
-          <span key={i}>{l && windowLabel(l)}</span>
-        ))}
-      </span>
-      {rows.map(({ agent, u, cells }) => (
-        <span
-          key={agent}
-          className="lim-item"
-          title={limitsRowTip(agent, u)}
-        >
+      {rows.map(({ agent, u, cells }) => {
+        const tip = limitsRowTip(agent, u)
+        return (
           <span
-            className="lim-ag"
+            key={agent}
+            className="lim-item"
+            title={tip}
             role="img"
-            aria-label={AGENT_NAME[agent]}
+            aria-label={tip}
           >
-            <AgentGlyph
-              agent={agent}
-              size={12}
-            />
+            <span className="lim-ag">
+              <AgentGlyph
+                agent={agent}
+                size={12}
+              />
+            </span>
+            <span className="lim-bars">
+              {cells.map((w, i) => (
+                <LimitBar
+                  key={w?.label ?? i}
+                  w={w}
+                  now={now}
+                />
+              ))}
+            </span>
           </span>
-          {cells.map((w, i) => {
-            const pct = w?.usedPercent == null ? null : Math.min(100, Math.max(0, Math.round(w.usedPercent)))
-            return (
-              <span
-                key={w?.label ?? i}
-                className={`lim-win mono${pct === null ? ' muted' : pct >= 100 ? ' err' : ''}`}
-              >
-                {pct === null ? '—' : `${pct}%`}
-              </span>
-            )
-          })}
-        </span>
-      ))}
+        )
+      })}
     </button>
   )
 }
