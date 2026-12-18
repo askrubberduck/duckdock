@@ -101,6 +101,7 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 
 - A project's own `.duckdock/settings.toml` (scripts, env, prompt) applies only after you approved that
   exact content, or marked the project trusted. An edited file waits for approval again.
+  It also shapes the project's factory line: [docs/factory.md](docs/factory.md).
 - Setup and teardown are `[scripts.setup]` and `[scripts.teardown]` with a `command`.
 - A run script is `[scripts.run.<id>]` with `command` and optional `cwd`, `default` and `title` (the name shown instead of the id).
 - `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent: the host's own value, else the one its
@@ -172,6 +173,7 @@ stop; the chats resume afterwards.
 ## Read next
 
 - [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
+- [docs/factory.md](docs/factory.md): the steps, the rules and the hooks that a project adds to the factory line.
 - [docs/remote.md](docs/remote.md): the remote panel for a phone, what a paired device may do, and
   what the panel does not protect against.
 - [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.
