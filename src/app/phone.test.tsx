@@ -19,7 +19,7 @@ import { setLinks, syncLoadout } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { sidePane } from './panes/side.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
-import { focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
+import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { HostKeep, OverviewTab } from './settings-host.tsx'
 import { EnvAll } from './settings-vault.tsx'
@@ -399,6 +399,16 @@ test("a paired device: an event's part not shown says so, with no open (session.
     null,
     `${t('diff.revert')}…`,
   ])
+})
+
+// iOS 26 ends an old home-screen icon's page 47 px short of the bottom; a new icon's page is as short but starts lower.
+test('the cut web view: only an old icon, its page under the status bar and short of the screen', () => {
+  const at = (e: Partial<CutEvent>) => cut({ standalone: true, kb: false, safeTop: 47, inner: 797, screen: 844, ...e })
+  expect(at({})).toBe(true)
+  expect(at({ safeTop: 0 })).toBe(false) // a new icon: its opaque status bar is over the page
+  expect(at({ inner: 844 })).toBe(false) // edge to edge
+  expect(at({ standalone: false })).toBe(false) // a browser tab: its toolbars
+  expect(at({ kb: true, inner: 450 })).toBe(false) // the keyboard
 })
 
 // The keyboard told from the visual viewport's events (kbNext): each a sequence a device goes through, and html.kb after each.

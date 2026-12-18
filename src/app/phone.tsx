@@ -54,6 +54,16 @@ const editable = (e: Element | null) =>
   !!e
   && (e.matches('textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range])')
     || (e as HTMLElement).isContentEditable)
+// A home-screen icon added before 0.10.0 keeps its translucent status bar. iOS 26 (WebKit bug 313800) then ends the web
+// view a status bar's height above the screen's bottom edge: the home bar is in that strip, out of the page's reach, so
+// no bottom inset is due. A newer icon's opaque status bar makes the page as short, but it reaches the bottom: only its
+// top inset, 0, tells the two apart. On its side neither has a top inset, so a cut there is not seen and the bottom inset stays.
+export type CutEvent = { standalone: boolean; kb: boolean; safeTop: number; inner: number; screen: number }
+export const cut = (e: CutEvent) => e.standalone && !e.kb && e.safeTop > 0 && e.screen - e.inner > 20
+const standalone = () =>
+  !!globalThis.matchMedia?.('(display-mode: standalone)').matches
+  || (navigator as Navigator & { standalone?: boolean }).standalone === true
+
 // The page's state for the stylesheet (main.tsx's effect, the pairing screen's; returns its undo): html.phone or
 // html.tablet (and html.slim below WIDE), and on either the visual viewport as --vvh/--vvt (the keyboard shrinks it, not 100dvh) and html.kb while the keyboard is
 // up (kbNext); the stylesheet sizes to --vvh only then.
@@ -77,6 +87,17 @@ export function phoneDoc(d: Device) {
     root.style.setProperty('--vvh', `${vv.height}px`)
     root.style.setProperty('--vvt', `${vv.offsetTop ?? 0}px`)
     root.classList.toggle('kb', s.kb)
+    root.classList.toggle(
+      'cut',
+      d === 'phone'
+        && cut({
+          standalone: standalone(),
+          kb: s.kb,
+          safeTop: parseFloat(globalThis.getComputedStyle?.(root).getPropertyValue('--safe-t') ?? '') || 0, // none in tests
+          inner: innerHeight,
+          screen: Math.max(globalThis.screen?.width ?? 0, globalThis.screen?.height ?? 0),
+        }),
+    )
     root.classList.toggle('slim', d === 'tablet' && innerWidth < WIDE)
   }
   let later: ReturnType<typeof setTimeout> | undefined
@@ -92,6 +113,6 @@ export function phoneDoc(d: Device) {
     clearTimeout(later)
     root.style.removeProperty('--vvh')
     root.style.removeProperty('--vvt')
-    root.classList.remove('phone', 'tablet', 'slim', 'kb')
+    root.classList.remove('phone', 'tablet', 'slim', 'kb', 'cut')
   }
 }
