@@ -16,7 +16,7 @@ import { nativeEnded } from '../client/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
 import type { Project, Result, Session, Workspace, WorkspaceTerm } from '../protocol.ts'
 import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
-import { cleanup, client, repo, start, until } from './hostd-harness.ts'
+import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
 const was = process.env.TMUX_TMPDIR
@@ -80,6 +80,91 @@ test.skipIf(!Bun.which('tmux'))(
       await until(async () => (await names()).length === named.length, 10_000, 'all run')
       expect(await names()).toEqual(named)
       expect(JSON.stringify(await list())).not.toContain('hunter2')
+    } finally {
+      run(['tmux', '-L', 'duckdock', 'kill-server'])
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  },
+  60_000,
+)
+
+// An archive or a remove left the chat's own TUI running, its workspace gone: for days it wrote its files into the dir
+// again.
+test.skipIf(!Bun.which('tmux'))(
+  "archive and remove refuse a chat open in its agent's terminal; force ends it, and the workspace's terminals",
+  async () => {
+    const tmp = mkdtempSync('/tmp/dd-ends-')
+    process.env.TMUX_TMPDIR = tmp
+    const env = { ...process.env, TMUX: undefined, TERM: 'xterm-256color' }
+    const run = (argv: string[]) => Bun.spawnSync(argv, { env })
+    const open = (name: string, dir: string, cmd: string[]) =>
+      expect(run(tmuxNew(name, dir, cmd).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
+    const runs = (name: string) => run(tmuxHas(name)).exitCode === 0
+    try {
+      const { call } = await client((await start(await temp())).path)
+      const p = await call<Project>('project.add', { path: await repo() })
+      const released = async (workspace: string) => {
+        const s = await call<Session>('session.create', { workspace, agent: 'claude', permission: 'ask' })
+        await call('session.release', { session: s.id })
+        return s
+      }
+      // as an agent does on its hangup: its last files, then its end
+      const tui = (s: Session) => {
+        const dir = s.workspace.dir
+        open(nativeName(s.id), dir, [
+          'sh',
+          '-c',
+          `trap 'sleep 0.3; mkdir -p ${dir}/.omc; exit' HUP; touch ${dir}/up; while :; do sleep 0.05; done`,
+        ])
+      }
+      const up = (w: Workspace) => until(() => existsSync(join(w.dir, 'up')), 5000, 'the TUI runs')
+      const make = () => call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+
+      const status = async (s: Session) => (await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status
+      const w = await make()
+      for (const method of ['session.archive', 'session.remove'] as const) {
+        const s = await released(w.id)
+        tui(s)
+        await up(w)
+        await expect(call(method, { session: s.id })).rejects.toMatchObject({ kind: 'busy' })
+        expect(runs(nativeName(s.id))).toBe(true)
+        await call(method, { session: s.id, force: true })
+        expect(runs(nativeName(s.id))).toBe(false)
+        if (method === 'session.archive') {
+          expect(await status(s)).toBe('idle') // released, its pane would start the TUI again
+          await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
+        }
+        rmSync(join(w.dir, 'up'))
+      }
+
+      for (const method of ['workspace.archive', 'workspace.remove'] as const) {
+        const x = await make(),
+          s = await released(x.id)
+        tui(s)
+        await up(x)
+        // a shell with a program in front that ignores the hangup
+        open(termName(x.id, 1), x.dir, ['sh'])
+        const held = `sh -c 'trap "" HUP; echo $$ > held; while :; do mkdir -p ${x.dir}/.late; sleep 0.05; done'`
+        const keys = ['send-keys', '-t', `=${termName(x.id, 1)}:`, held, 'Enter']
+        expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
+        await until(() => existsSync(join(x.dir, '.late')), 5000, 'the program runs')
+        const pid = Number(readFileSync(join(x.dir, 'held'), 'utf8'))
+        await expect(call('workspace.export', { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
+        await expect(call(method, { id: x.id })).rejects.toMatchObject({ kind: 'busy' })
+        expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([true, true, true])
+        await call(method, { id: x.id, force: true })
+        expect([runs(nativeName(s.id)), runs(termName(x.id, 1)), existsSync(x.dir)]).toEqual([false, false, false])
+        expect(() => process.kill(pid, 0)).toThrow()
+        if (method === 'workspace.archive') {
+          expect(await status(s)).toBe('idle')
+          await expect(call('session.release', { session: s.id })).rejects.toThrow(/is archived/)
+        }
+      }
+      // a shell at its prompt holds nothing, and goes too
+      const idle = await make()
+      open(termName(idle.id, 1), idle.dir, ['sh'])
+      await call('workspace.remove', { id: idle.id })
+      expect(runs(termName(idle.id, 1))).toBe(false)
     } finally {
       run(['tmux', '-L', 'duckdock', 'kill-server'])
       rmSync(tmp, { recursive: true, force: true })

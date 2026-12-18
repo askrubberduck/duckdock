@@ -55,13 +55,14 @@ export interface WorkspaceMethods {
   // Removes its chats; worktree: also the worktree, checkpoints and the branch workspace.create made (renamed or not). Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
   // old tip; known only until hostd restarts.
-  // Refused while a chat works or awaits approval or a script runs, unless force; uncommitted work is saved to
+  // Refused while a chat works, awaits approval or runs in its agent's own TUI, or a script or a terminal's program
+  // runs, unless force, which ends them (a program started in a terminal after that check ends too); uncommitted work is saved to
   // refs/duckdock-checkpoints/removed-<id> first (kept).
   'workspace.remove': {}
   // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
-  // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
-  // approval or a script runs, unless force; and during a merge or rebase.
+  // and chats stay: chats can be read, not sent to; scripts don't run. Refused as workspace.remove is, unless force; and
+  // during a merge or rebase.
   // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
   // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
   // movedTo: kept on the row until restore.
@@ -141,7 +142,8 @@ export interface WorkspaceMethods {
   // workspace takes one back.
   'workspace.history': { agent: AgentKind; agentSessionId: string; title: string; at: number; kind: ChatKind }[]
   // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
-  // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
+  // approval, or what workspace.archive would end in a terminal runs (the move's last step archives it), or a script
+  // runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
   // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
   // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
   // their events, as a JSON MovedChat[] blob (empty array without).

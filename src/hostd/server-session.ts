@@ -97,8 +97,13 @@ export function sessionHandlers({
     },
     'session.release': sessions.release,
     'session.reclaim': sessions.reclaim,
-    'session.remove': sessions.remove,
+    'session.remove': async (p) => {
+      if (!p.force) await sessions.notInTui(p.session, 'remove')
+      return sessions.remove(p)
+    },
     async 'session.archive'(p) {
+      // before the line's check: an item could take the chat during this await
+      if (!p.force && !db.get(p.session)?.archivedAt) await sessions.notInTui(p.session, 'archive')
       const s = db.get(p.session)
       if (s && line.onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
       await sessions.archive(p) // its subchats too

@@ -76,7 +76,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         mods().notDelivering(src)
         mods().eventAt(src, p.copy.seq, src.lastSeq)
       } else {
-        const why = mods().busyWhy(w.id)
+        // its archive at the move's end refuses them too: here nothing is copied yet
+        const why = mods().busyWhy(w.id, (await mods().termsIn(w.id)).why)
         if (why) throw new HostError('busy', why)
       }
       await mods().notBusy(mods().dirOf(w), w.dir)

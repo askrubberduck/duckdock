@@ -13,6 +13,7 @@ import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../..
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
+import { forced } from '../items/pop.ts'
 import { SLASH } from '../keys.ts'
 import { run, wsId } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
@@ -86,13 +87,7 @@ export function useWsOps(m: WsOpsModel) {
       opts: { a: () => archive(host, w), r: remove },
     })
   }
-  // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what force
-  // does, then retries with it.
-  const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) =>
-    go(false).catch((e) => {
-      if (!isKind(e, 'busy')) throw e
-      setPop({ k: 'choose', text: ask, opts: { y: () => go(true) }, at: Date.now() })
-    })
+  const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) => forced(setPop, go, ask)
   const archive = (host: string, w: Workspace) =>
     run(
       orForce(
@@ -107,8 +102,12 @@ export function useWsOps(m: WsOpsModel) {
   // chat in a live worktree also offers archiving that workspace (a).
   function archiveChat(host: string, s: Session) {
     const y = () =>
-      call(host, 'session.archive', { session: s.id }).then(
-        () => (setWsPick(null), notify(t('toast.archived', { name: s.title }))),
+      orForce(
+        (force) =>
+          call(host, 'session.archive', { session: s.id, ...(force && { force }) }).then(
+            () => (setWsPick(null), notify(t('toast.archived', { name: s.title }))),
+          ),
+        t('confirm.archiveChatTerm', { title: s.title }),
       )
     const h = state.hosts.find((x) => x.name === host),
       n = h ? runningSubs(h, s.id).length : 0
@@ -124,7 +123,11 @@ export function useWsOps(m: WsOpsModel) {
   }
   // d on an archived chat's row: removes it for good after a y.
   function removeChat(host: string, s: Session) {
-    const y = () => call(host, 'session.remove', { session: s.id }).then(() => setWsPick(null))
+    const y = () =>
+      orForce(
+        (force) => call(host, 'session.remove', { session: s.id, ...(force && { force }) }).then(() => setWsPick(null)),
+        t('confirm.removeChatTerm', { title: s.title }),
+      )
     setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
   }
   // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.

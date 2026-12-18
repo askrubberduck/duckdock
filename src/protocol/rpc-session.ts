@@ -119,12 +119,13 @@ export interface SessionMethods {
   // Stops one running background task; its end arrives as a Session.tasks update.
   'session.stopTask': {}
   'session.mcpRestart': {}
-  // Hand the agent session to a native TUI and back.
+  // Hand the agent session to a native TUI and back. Refused for an archived chat.
   // exe: the agent's executable on the host (its settings path, else PATH); cmd: its TUI's argv, with the chat's MCP
   // servers (a hostd before 0.9.1 sends none: the client builds it)
   'session.release': { agentSessionId: string | null; dir: string; exe?: string; cmd?: string[] }
   'session.reclaim': {}
-  // Removes the chat only; its workspace stays.
+  // Removes the chat only; its workspace stays. Refused (kind busy) while it or a subchat runs in its agent's own TUI,
+  // unless force, which ends that TUI. Archive too; the factory's own archive of an item's chat ends it unasked.
   'session.remove': {}
   // Archive stops the chat's agent (mid-turn too) and keeps its transcript; restore lets it go on, the same agent
   // session. Archive refuses a chat a factory item on the line holds; restore one in an archived workspace.

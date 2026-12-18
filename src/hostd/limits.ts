@@ -27,6 +27,7 @@ export const limits = {
   factoryReleaseMs: 60 * 60_000,
   askIdleMs: ASK_IDLE, // a kit run's output still this long, its last line not ended: a question (host-ops.ts execPty)
   askMs: ASK_MS, // how long it waits for the answer
+  termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit
 }
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
 // of the cap, so a reply never hits it.

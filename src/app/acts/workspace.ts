@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { tabbed } from '../../client/children.ts'
+import { unlessBusy } from '../../client/force.ts'
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
 import { lastChatOf } from '../../client/layout-domain.ts'
@@ -14,7 +15,7 @@ import { chatMark, folderWs, key, rows, select, wsLabel, removeProjectText, type
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { isKind, type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
+import { type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
 import type { Ticket } from '../../tickets-shared.ts'
 import type { WsClient } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
@@ -114,22 +115,17 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.flashWs(key(host, w.id))
     return w
   }
-  // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks
-  // again (ask: an overlay's own confirm, main's would replace it).
-  const unlessBusy = (
+  // ask: an overlay's own confirm, main's would replace it.
+  const orForce = (
     go: (force: boolean) => Promise<unknown>,
     text: string,
     label: string,
     ask: Confirm = (text, label, act) => deps.setOverlay({ k: 'confirm', text, label, act }),
-  ) =>
-    go(false).catch((e: Error) => {
-      if (!isKind(e, 'busy')) throw e
-      ask(text, label, () => go(true))
-    })
+  ) => unlessBusy(go, (yes) => ask(text, label, yes))
   // At once, Undo in its toast restores it (the branch and chats are kept); a busy one still asks.
   const archiveWs = (h: HostState, w: Workspace, ask?: Confirm) =>
     run(
-      unlessBusy(
+      orForce(
         (force) =>
           deps
             .call(h.name, 'workspace.archive', { id: w.id, ...(force && { force }) })
@@ -206,7 +202,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   // A dirty tree is saved to a checkpoint either way.
   const removeWs = (h: HostState, w: Workspace) =>
-    unlessBusy(
+    orForce(
       (force) => deps.call(h.name, 'workspace.remove', { id: w.id, ...(force && { force }) }),
       t('confirm.removeWsBusy', { name: wsLabel(w) }),
       t('confirm.removeWsForce'),

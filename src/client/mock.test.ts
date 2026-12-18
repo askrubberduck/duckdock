@@ -3,6 +3,7 @@ import { expect, setSystemTime, test } from 'bun:test'
 import { asProjectId } from '../ids.ts'
 import { type DockSettings, type HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { nativeName, tmuxNew } from '../tmux.ts'
 import { applyRow } from './host-rows.ts'
 import { createMockClient, mockLimits, mockTickets } from './mock.ts'
 
@@ -450,6 +451,30 @@ test("the mock's hosts updates name what changed: a copy folded from them equals
     expect(rows).toBeGreaterThan(10)
   } finally {
     mockLimits.speed = speed
+  }
+})
+
+test("a chat open in its agent's terminal holds the mock's archive and remove as hostd's; force ends that terminal", async () => {
+  const c = createMockClient(),
+    h = 'local'
+  const project = (await c.call(h, 'project.add', { path: '/Users/me/code/held' })).id
+  const opened = async () => {
+    const w = await c.call(h, 'workspace.create', { project, mode: 'worktree' }),
+      s = await c.call(h, 'session.create', { workspace: w.id, agent: 'claude' })
+    await c.call(h, 'session.release', { session: s.id })
+    let ended = 0
+    const exit = () => void ended++
+    const o = { cols: 80, rows: 24, by: 'mac', env: {}, data() {}, size() {}, room: () => true, exit }
+    c.terminal!({ ...o, host: h, argv: tmuxNew(nativeName(s.id), '/') })
+    return { id: w.id, session: s.id, ended: () => ended }
+  }
+  for (const m of ['session.archive', 'session.remove', 'workspace.archive', 'workspace.remove'] as const) {
+    const x = await opened()
+    const go = (force?: true) => c.call(h, m, { id: x.id, session: x.session, ...(force && { force }) })
+    expect(isKind(await go().catch((e: unknown) => e), 'busy')).toBe(true)
+    expect([(await c.call(h, 'host.terms', {})).sessions, x.ended()]).toEqual([[x.session], 0])
+    await go(true)
+    expect([(await c.call(h, 'host.terms', {})).sessions, x.ended()]).toEqual([[], 1])
   }
 })
 

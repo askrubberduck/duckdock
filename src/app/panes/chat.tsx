@@ -427,7 +427,10 @@ export const chatBody = (
           {!pendingSend && place}
           {composerEl}
         </div>
-      ) : cur?.session.status === 'released' && !isRemote ? (
+      ) : cur?.session.status === 'released'
+        && !cur.session.archivedAt
+        && !cur.session.workspace.archivedAt
+        && !isRemote ? (
         <Boundary key={cur.key}>
           <NativePane
             row={cur}
