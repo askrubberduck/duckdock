@@ -11,6 +11,7 @@ import {
   type FactoryItem,
   type FactoryMetrics,
   type Project,
+  type Result,
   type SettingsView,
   type Workspace,
 } from '../protocol.ts'
@@ -243,7 +244,7 @@ describe("the product's decisions", () => {
       )
       m.emits.at(-1)!({ type: 'turn_complete' })
     }
-    expect((await list()).paused).toEqual([p.id])
+    expect((await list()).projects[p.id]?.paused).toBe(true)
     expect((await reasons()).some((x) => x === 'autopass paused: 3 decisions blocked in a row')).toBe(true)
     // the human's own: a go and an enqueue
     expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })).toMatchObject({
@@ -278,7 +279,7 @@ describe("the product's decisions", () => {
     expect(bodies.length).toBe(n) // no watch while paused
     expect(d.pending).toBe(true)
     await c.call('factory.resume', { project: p.id })
-    expect((await list()).paused).toEqual([])
+    expect((await list()).projects[p.id]?.paused).toBeUndefined()
   }, 60_000)
 
   test("4: without a watch the product's decision waits for the human: confirm puts it in effect, a no leaves the matter to the human", async () => {
@@ -478,14 +479,14 @@ describe("the product's decisions", () => {
       hash: (await c2.call<SettingsView>('settings.get', { project: q.id })).trust!.hash,
     })
     expect(
-      (await c2.call<{ configured: Record<string, any> }>('factory.list', { project: q.id })).configured[q.id].product,
+      (await c2.call<Result<'factory.list'>>('factory.list', { project: q.id })).projects[q.id]?.config?.product,
     ).toEqual({ role: 'pm' })
     writeFileSync(
       join(src, '.duckdock/settings.toml'),
       '[factory]\nwip = 1\n[factory.product]\nrole = "pm"\ngoal = "anything goes"\n[roles.pm]\nagent = "claude"\nbrief = "b"\n',
     )
     expect(
-      (await c2.call<{ configured: Record<string, any> }>('factory.list', { project: q.id })).configured[q.id],
+      (await c2.call<Result<'factory.list'>>('factory.list', { project: q.id })).projects[q.id]!.config,
     ).toBeUndefined()
   }, 30_000)
 

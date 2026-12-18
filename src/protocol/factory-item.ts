@@ -5,7 +5,7 @@ import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
 import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
-import type { FactoryKind, FactoryWrite } from './factory-line.ts'
+import type { FactoryKind, FactoryWrite, LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import type { FactoryState } from './factory-stages.ts'
 import type { FactoryWhy } from './factory-why.ts'
@@ -111,7 +111,7 @@ export interface FactoryItem {
   updatedAt: number
 }
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, decisions, lessons and
-// admission cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
+// projects cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
 // is one too.
 export type CountedItem = Pick<
   FactoryItem,
@@ -136,22 +136,21 @@ export type CountedItem = Pick<
   | 'mergeWhy'
   | 'releaseWhy'
 >
+export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'> & {
+  admission?: Pick<FactoryAdmission, 'lost'>
+}
 export interface FactoryCounted {
   items: CountedItem[]
   decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
-  admission: Record<string, Pick<FactoryAdmission, 'lost'>>
-  signoff?: Record<string, string> // factory.list's: by project, the release candidate waiting for the human's sign-off
-  settingsError?: Record<ProjectId, string> // by project whose settings do not read (a broken trusted file): errorText
+  projects: Record<ProjectId, CountedProject>
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
   items: FactoryItem[]
   decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
-  admission: Record<string, FactoryAdmission>
-  signoff?: Record<string, string>
-  settingsError?: Record<ProjectId, string>
+  projects: Record<ProjectId, CountedProject>
 }): FactoryCounted => ({
   items: r.items.map((i) => ({
     project: i.project,
@@ -177,9 +176,16 @@ export const counted = (r: {
   })),
   decisions: r.decisions,
   lessons: r.lessons.map((l) => ({ id: l.id })),
-  admission: Object.fromEntries(Object.entries(r.admission).map(([k, a]) => [k, { lost: a.lost }])),
-  ...(r.signoff && { signoff: r.signoff }),
-  ...(r.settingsError && { settingsError: r.settingsError }),
+  projects: Object.fromEntries(
+    Object.entries(r.projects).map(([id, { admission, signoff, settingsError }]) => [
+      id,
+      {
+        ...(admission && { admission: { lost: admission.lost } }),
+        ...(signoff && { signoff }),
+        ...(settingsError !== undefined && { settingsError }),
+      },
+    ]),
+  ),
 })
 // Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
 // accept, a report, a park, a watch; never while busy (its To PR under way: nothing to answer till it lands or fails;

@@ -143,8 +143,9 @@ export const owesYou = (
 // human owes (owesYou), a release's sign-off once a project, its chats waiting for an approval, and a project whose
 // settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
-  const ds = r.decisions ?? []
-  const owed = r.items.filter((i) => owesYou(i, ds, r.signoff?.[i.project])),
+  const ds = r.decisions,
+    ps = Object.values(r.projects)
+  const owed = r.items.filter((i) => owesYou(i, ds, r.projects[i.project]?.signoff)),
     signing = owed.filter((i) => !owesYou(i, ds)) // the release's sign-off alone: one a project
   // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
   // and its chats, unless its entry is the release's sign-off alone (a chat's approval is its own act then)
@@ -152,14 +153,14 @@ export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id
   const inItem = (d: FactoryDecision) => !d.question && owed.some((i) => of(d, i)),
     theirs = new Set(owed.filter((i) => !signing.includes(i)).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
   return (
-    Object.values(r.admission ?? {}).filter((a) => a.lost).length
-    + (r.lessons ?? []).length
+    ps.filter((p) => p.admission?.lost).length
+    + r.lessons.length
     + ds.filter((d) => d.pending && !inItem(d)).length
     + owed.length
     - signing.length
     + new Set(signing.map((i) => i.project)).size
     + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
-    + Object.keys(r.settingsError ?? {}).length
+    + ps.filter((p) => p.settingsError !== undefined).length
   )
 }
 // A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.
@@ -170,7 +171,7 @@ export const factoryCounts = (r: FactoryCounted, sessions?: readonly Pick<Sessio
 
 // The line's places over the hosts shown: their wip caps summed (null: a host has none).
 export const wipMax = (lists: Result<'factory.list'>[]) =>
-  lists.every((r) => r.slots.wip != null) ? lists.reduce((n, r) => n + (r.slots.wip ?? 0), 0) : null
+  lists.every((r) => r.host.wip != null) ? lists.reduce((n, r) => n + (r.host.wip ?? 0), 0) : null
 
 // A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank. range: a
 // fixed scale instead, a value past it clamped.
@@ -187,14 +188,11 @@ export const spark = (v: (number | null)[], range?: [number, number]) => {
 }
 
 // The projects a host's line shows: set up, with items, halted or paused.
-export const lineProjects = (r: Result<'factory.list'>) => [
-  ...new Set([
-    ...Object.keys(r.configured).map(asProjectId),
-    ...r.items.map((i) => i.project),
-    ...Object.keys(r.halted).map(asProjectId),
-    ...r.paused,
-  ]),
-]
+export const lineProjects = (r: Result<'factory.list'>) => {
+  const having = (k: 'config' | 'halted' | 'paused') =>
+    Object.entries(r.projects).flatMap(([id, p]) => (p[k] ? [asProjectId(id)] : []))
+  return [...new Set([...having('config'), ...r.items.map((i) => i.project), ...having('halted'), ...having('paused')])]
+}
 // A halt as the line shows it: who, and when.
 export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
 

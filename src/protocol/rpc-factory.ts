@@ -1,7 +1,6 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
-import type { FactorySettings } from '../settings-schema.ts'
-import type { FactoryAdmission, FactoryDecision, FactoryWatchEval } from './factory-decisions.ts'
+import type { FactoryDecision, FactoryWatchEval } from './factory-decisions.ts'
 import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
@@ -13,7 +12,7 @@ import type {
   FactoryReview,
   FactoryRoute,
 } from './factory-item.ts'
-import type { FactoryEvent, FactoryHalt, FactoryNext, FactoryReleases, PlaceNote, ProviderOut } from './factory-line.ts'
+import type { FactoryEvent, FactoryNext, LineProject, PlaceNote, ProviderOut } from './factory-line.ts'
 import type { FactoryState } from './factory-stages.ts'
 
 export interface FactoryMethods {
@@ -53,25 +52,21 @@ export interface FactoryMethods {
   // dropped as moved already: as it is. A started one is refused with kind started; one whose start or judgment runs
   // now, with kind busy (the hub asks again). Only the hub's connection, with its epoch (hub.join).
   'factory.release': FactoryItem
+  // projects: each of the host's projects, its line's facts (LineProject). host: wip, its cap over all its projects
+  // (null none), and next, its next start (FactoryNext). events: the last 200 (FactoryEvent), oldest first. decisions:
+  // of the matters still open, those pending (the human's), under way, or decide's answers (listed). lessons: those
+  // proposed (the human's to approve). providers: the host's out ones. A fact of one project goes into LineProject, one
+  // of the host into host: the factory notification (server.ts factorySeen) then sees it.
   'factory.list': {
     items: FactoryItem[]
+    projects: Record<ProjectId, LineProject>
+    host: { wip: number | null; next: FactoryNext }
     log: FactoryLog[]
     events: FactoryEvent[]
-    halted: Record<ProjectId, FactoryHalt>
-    next: FactoryNext
-    paused: ProjectId[]
     decisions: FactoryDecision[]
-    configured: Record<string, FactorySettings>
-    admission: Record<string, FactoryAdmission>
     lessons: FactoryLesson[]
-    signoff?: Record<string, string>
-    settingsError?: Record<ProjectId, string> // FactoryCounted's
     providers: ProviderOut[]
-    slots: { wip: number | null; held: Record<ProjectId, number> }
-    week: Record<ProjectId, number>
-    mergeQueue: Partial<Record<ProjectId, string[]>>
-    releases: Partial<Record<ProjectId, FactoryReleases>>
-  } // events: the last 200 (FactoryEvent), oldest first; releases: by project with a [factory.release] rule, its candidate and last tags (FactoryReleases); mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: of the matters still open, those pending (the human's), under way, or decide's answers (listed); admission: by project with a watch model
+  }
   // factory.list cut to what its counts read (FactoryCounted): no log, events or verdicts. The closed Factory's
   // watcher and serve's push read it.
   'factory.counts': FactoryCounted

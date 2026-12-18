@@ -121,17 +121,19 @@ describe('enqueue to a PR and its end', () => {
     const l = await line('held')
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
     await l.c.call('secret.set', { name: 'PROBE', value: 'probe_secret_o4' })
-    expect((await l.list()).settingsError).toEqual({})
+    expect((await l.list()).projects[l.p.id]?.settingsError).toBeUndefined()
     mkdirSync(join(l.src, '.duckdock'), { recursive: true })
     const toml = join(l.src, '.duckdock/settings.toml')
     writeFileSync(toml, 'probe_secret_o4 = 1\nprobe_secret_o4 = 2\n')
-    const error = (await l.list()).settingsError?.[l.p.id]
+    const error = (await l.list()).projects[l.p.id]?.settingsError
     expect(error).toStartWith('.duckdock/settings.toml:') // strict's "project settings: " left out: the row names it
     expect(error).toContain('${secret:PROBE}')
     expect(error).not.toContain('probe_secret_o4')
-    expect((await l.c.call<Result<'factory.counts'>>('factory.counts', {})).settingsError).toEqual({ [l.p.id]: error! })
+    expect((await l.c.call<Result<'factory.counts'>>('factory.counts', {})).projects[l.p.id]?.settingsError).toBe(
+      error!,
+    )
     writeFileSync(toml, '')
-    expect((await l.list()).settingsError).toEqual({})
+    expect((await l.list()).projects[l.p.id]?.settingsError).toBeUndefined()
   })
 
   // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
@@ -230,7 +232,7 @@ describe('enqueue to a PR and its end', () => {
 
   test('wip: one chat at a time; halt holds the queue, when and by whom; the next start', async () => {
     const { c, p, list, reach } = await line('hang', { wip: 1 })
-    expect((await list()).next).toBe('empty')
+    expect((await list()).host.next).toBe('empty')
     for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
     await reach('ENG-7', 'working')
     // working comes first, its worktree and chat after
@@ -243,18 +245,18 @@ describe('enqueue to a PR and its end', () => {
     expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
     expect(await c.call<Session[]>('session.list')).toHaveLength(1)
 
-    expect((await list()).next).toEqual({ project: p.id, key: 'ENG-8' }) // once ENG-7's place frees
+    expect((await list()).host.next).toEqual({ project: p.id, key: 'ENG-8' }) // once ENG-7's place frees
 
     const at = Date.now()
     await c.call('factory.halt', { project: p.id, on: true })
     const l = await list()
-    expect(l.halted).toEqual({ [p.id]: { at: expect.any(Number), by: 'the human' } })
-    expect(l.halted[p.id]!.at).toBeGreaterThanOrEqual(at)
-    expect(l.next).toBe('full') // queued, none can start
+    expect(l.projects[p.id]!.halted).toEqual({ at: expect.any(Number), by: 'the human' })
+    expect(l.projects[p.id]!.halted!.at).toBeGreaterThanOrEqual(at)
+    expect(l.host.next).toBe('full') // queued, none can start
     await c.call('factory.halt', { project: p.id, on: false })
     await c.call('factory.halt', { project: p.id, on: false }) // no change: no event
-    expect((await list()).halted).toEqual({})
-    expect((await list()).next).toEqual({ project: p.id, key: 'ENG-8' })
+    expect((await list()).projects[p.id]!.halted).toBeUndefined()
+    expect((await list()).host.next).toEqual({ project: p.id, key: 'ENG-8' })
     expect((await list()).events.map((e) => [e.what, e.by])).toEqual([
       ['halt', 'the human'],
       ['resume', 'the human'],
@@ -480,34 +482,32 @@ describe('enqueue to a PR and its end', () => {
     writeFileSync(join(src, '.duckdock/settings.toml'), '[factory]\nwip = 9\nmaxUsd = 500\n') // never trusted
     const p = await c.call<Project>('project.add', { path: src })
     await tracker(c)
-    const configured = async () => (await c.call<{ configured: Record<string, object> }>('factory.list', {})).configured
-    expect(await configured()).toEqual({})
+    const config = async () => (await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.config
+    expect(await config()).toBeUndefined()
     await c.call('settings.setLocal', {
       project: p.id,
       patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, heldDays: 7 } },
     })
-    expect(await configured()).toEqual({
-      [p.id]: {
-        wip: 1,
-        maxTurns: 30,
-        maxUsd: 10,
-        tasks: {
-          code: [],
-          review: [{ agent: 'codex' }, { agent: 'claude' }],
-          routine: [],
-          plan: { models: [] },
-          opinion: { models: [], other: true },
-        },
-        heldDays: 7,
-        weekUsd: 20,
+    expect<unknown>(await config()).toEqual({
+      wip: 1,
+      maxTurns: 30,
+      maxUsd: 10,
+      tasks: {
+        code: [],
+        review: [{ agent: 'codex' }, { agent: 'claude' }],
+        routine: [],
+        plan: { models: [] },
+        opinion: { models: [], other: true },
       },
+      heldDays: 7,
+      weekUsd: 20,
     })
     const v = await c.call<SettingsView>('settings.get', { project: p.id })
     expect([v.file, v.from?.['factory.wip']]).toEqual([{ factory: { wip: 9, maxUsd: 500 } }, 'local']) // shown, not applied
     await c.call('factory.halt', { project: p.id, on: true }) // enqueued, not started
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
     await c.call('settings.setLocal', { project: p.id, patch: { factory: null } })
-    expect(await configured()).toEqual({})
+    expect(await config()).toBeUndefined()
   })
 
   // R1: the turn's trigger went with the old hostd; the tick judges the chat's unjudged turn, and only once.
@@ -976,15 +976,55 @@ describe('the factory notification', () => {
     openDb(home).setSettings(`factory:${p.id}`, { paused: true }) // a write hostd did not make
     await until(() => (said() > n ? true : null), 5_000, 'the other connection said')
   })
+
+  // A fact that no item carries: the spent of a run in factory_runs, let go by a rule.
+  test("the week's spend changes, and the notice goes out", async () => {
+    const { c, p, home, list } = await line('held')
+    const said = () => c.notes.filter((n) => n.method === 'factory').length
+    const db = openDb(home)
+    db.raw.run("INSERT INTO factory_runs (project, key, run, state, spent, ts) VALUES (?, 'FP-9', 1, 'merged', 1, ?)", [
+      p.id,
+      Date.now(),
+    ])
+    db.raw.run(
+      "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', ?)",
+      [p.id, Date.now()],
+    )
+    await until(async () => ((await list()).projects[p.id]?.week === 1 ? true : null), 5_000, 'the spend listed')
+    await aTick()
+    await aTick()
+    const n = said()
+    db.raw.run("UPDATE factory_runs SET spent = 4 WHERE key = 'FP-9'")
+    await until(() => (said() > n ? true : null), 5_000, 'the spend said')
+    expect((await list()).projects[p.id]?.week).toBe(4)
+  })
+
+  // A fact of the host alone: its list is the same one to both projects.
+  test("the host's wip changes, and one notice goes out, whatever the number of projects", async () => {
+    const { c, list } = await line('held')
+    await c.call('project.add', { path: (await moveRig()).src })
+    const said = () => c.notes.filter((n) => n.method === 'factory').length
+    await until(() => (said() >= 2 ? true : null), 5_000, 'the first pass, which says each project')
+    const n = said()
+    await c.call('settings.setHost', { patch: { factory: { wip: 5 } } })
+    await until(() => (said() > n ? true : null), 5_000, 'the wip said')
+    await aTick()
+    expect((await list()).host.wip).toBe(5)
+    expect(said()).toBe(n + 1)
+  })
 })
 
-// factory.list's slots: the host's wip cap and the places held by project, over all its projects (factory-engine held).
+// factory.list's host.wip and each project's held: the host's wip cap and the places held by project, over all its projects (factory-engine held).
 describe("the host's places", () => {
   test("two projects under the host's wip 2: held is what tick started, by project, even listed for one", async () => {
     const { c, p, enqueue, reach, list, tk } = await line('hang', { wip: 2 })
     const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
     await c.call('settings.setLocal', { project: q.id, patch: { factory: { wip: 2 } } })
-    expect((await list()).slots).toEqual({ wip: null, held: {} })
+    const places = async () => {
+      const { host, projects } = await list()
+      return [host.wip, projects[p.id]?.held, projects[q.id]?.held]
+    }
+    expect(await places()).toEqual([null, 0, 0])
     await c.call('settings.setHost', { patch: { factory: { wip: 2 } } })
     await enqueue('ENG-1')
     await reach('ENG-1', 'working')
@@ -996,7 +1036,7 @@ describe("the host's places", () => {
     const working = (project: string) =>
       all.items.filter((x: FactoryItem) => x.project === project && x.state === 'working').length
     expect([working(p.id), working(q.id)]).toEqual([1, 1]) // the host's two places, one each
-    expect((await list()).slots).toEqual({ wip: 2, held: { [p.id]: 1, [q.id]: 1 } })
+    expect(await places()).toEqual([2, 1, 1])
   }, 30_000)
 })
 

@@ -70,7 +70,7 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
     items: [item('N1', 'waiting-human'), item('Q1', 'queued'), item('G1', 'proposed'), item('G2', 'deferred')],
     lessons: [{ id: 1 }],
     decisions: [{ pending: true }, { pending: false }],
-    admission: { p: { lost: true }, q: { lost: false } },
+    projects: { p: { admission: { lost: true } }, q: { admission: { lost: false } } },
   } as never
   expect(factoryCounts(r)).toEqual({ needs: 5, gate: 2 }) // G1, proposed, waits for the human's go
 })
@@ -79,10 +79,11 @@ test("DD-165: a proposal decide was unsure of, no product asked, is the human's 
   const p = asProjectId('p1'),
     g = factoryItem(p, 'DD-1', 'proposed', now),
     asked = decision({ outcome: 'asked' }) // the product took the matter: its, not the human's
-  const counts = (decisions: FactoryDecision[]) => factoryCounts({ items: [g], decisions } as never).needs
+  const counts = (decisions: FactoryDecision[]) =>
+    factoryCounts({ items: [g], decisions, lessons: [], projects: {} }).needs
   expect([counts([unsureClass()]), counts([unsureClass(), asked]), counts([])]).toEqual([1, 0, 1])
   // not ready: its author's, not counted
-  expect(factoryCounts({ items: [{ ...g, notReady: true }], decisions: [] } as never).needs).toBe(0)
+  expect(factoryCounts({ items: [{ ...g, notReady: true }], decisions: [], lessons: [], projects: {} }).needs).toBe(0)
   // the card names the same party: the human's go, the product while it decides
   const card = (decisions: FactoryDecision[]) => fmtText(g, { now, decisions }).replace(/ +/g, ' ')
   expect(card([unsureClass()])).toMatch(/^GATE YOU put on line\?/)
@@ -96,7 +97,7 @@ test('needsYou: one rule for what needs you', () => {
     g = factoryItem(p, 'DD-1', 'proposed', now),
     w = factoryItem(p, 'DD-2', 'waiting-human', now, { session: 'b2' as never })
   const n = (items: FactoryItem[], decisions: FactoryDecision[] = [], sessions: object[] = []) =>
-    needsYou({ items, decisions, lessons: [], admission: {} }, sessions as never)
+    needsYou({ items, decisions, lessons: [], projects: {} }, sessions as never)
   expect(n([g])).toBe(1) // ready, no one deciding: the human's go
   expect(n([{ ...g, notReady: true }])).toBe(0) // not ready: its author's
   expect(n([g], [decision({ outcome: 'asked' })])).toBe(0) // the product decides it
@@ -114,10 +115,10 @@ test('needsYou: one rule for what needs you', () => {
       items: [],
       decisions: [],
       lessons: [{ id: 1 }],
-      admission: { p1: { lost: true }, p2: { lost: false } },
+      projects: { [p]: { admission: { lost: true } }, [asProjectId('p2')]: { admission: { lost: false } } },
     }),
   ).toBe(2) // a proposed lesson, a lost admission
-  expect(factoryCounts({ items: [g, w], decisions: [], lessons: [], admission: {} }, chats as never)).toEqual({
+  expect(factoryCounts({ items: [g, w], decisions: [], lessons: [], projects: {} }, chats as never)).toEqual({
     needs: 3,
     gate: 1,
   })
@@ -127,9 +128,11 @@ test('needsYou: one rule for what needs you', () => {
 test('needsYou: a project whose settings do not read counts once', () => {
   const p = asProjectId('p1'),
     g = factoryItem(p, 'DD-1', 'proposed', now)
-  const r = { items: [g], decisions: [], lessons: [], admission: {} }
-  expect(needsYou({ ...r, settingsError: { [p]: 'x', [asProjectId('p2')]: 'y' } })).toBe(3)
-  expect(factoryCounts({ ...r, settingsError: { [p]: 'x' } })).toEqual({ needs: 2, gate: 1 })
+  const r = { items: [g], decisions: [], lessons: [], projects: {} }
+  expect(
+    needsYou({ ...r, projects: { [p]: { settingsError: 'x' }, [asProjectId('p2')]: { settingsError: 'y' } } }),
+  ).toBe(3)
+  expect(factoryCounts({ ...r, projects: { [p]: { settingsError: 'x' } } })).toEqual({ needs: 2, gate: 1 })
 })
 
 // The human's decisions O1 and O2 (2026-11-23): Needs you counts a merge-PR sign, a release's sign-off once a project
@@ -144,10 +147,10 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
   const busy = factoryItem(p, 'DD-5', 'waiting-human', now, { busy: 'pr' })
   const n = (items: FactoryItem[], o: object = {}) =>
-    needsYou({ items, decisions: [], lessons: [], admission: {}, ...o })
+    needsYou({ items, decisions: [], lessons: [], projects: {}, ...o })
   expect(n([merge])).toBe(1)
   expect(n([{ ...merge, signed: sha }])).toBe(0) // signed: the rule's
-  expect(n(rel, { signoff: { [p]: 'abc1234', [q]: 'def5678' } })).toBe(2) // one a project
+  expect(n(rel, { projects: { [p]: { signoff: 'abc1234' }, [q]: { signoff: 'def5678' } } })).toBe(2) // one a project
   expect(n(rel)).toBe(0) // no candidate waits for the sign-off
   expect(n([busy])).toBe(0)
   expect(needOf(busy)).toEqual({ k: 'busy' }) // shown as it is, not counted
@@ -161,19 +164,19 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
   const chat = [{ id: 'b6', status: 'needs-approval' }] as never
   expect(
-    needsYou({ items: [{ ...merge, session: 'b6' as never }], decisions: [], lessons: [], admission: {} }, chat),
+    needsYou({ items: [{ ...merge, session: 'b6' as never }], decisions: [], lessons: [], projects: {} }, chat),
   ).toBe(1)
   // ...but a release's sign-off is the project's one entry: its items' chats awaiting approval count each
   const chats2 = [
     { id: 'r2', status: 'needs-approval' },
     { id: 'r3', status: 'needs-approval' },
   ] as never
-  const so = { signoff: { [p]: 'abc1234' } }
+  const projects = { [p]: { signoff: 'abc1234' } }
   const relChats = [
     { ...rel[0]!, session: 'r2' as never },
     { ...rel[1]!, session: 'r3' as never },
   ]
-  expect(needsYou({ items: relChats, decisions: [], lessons: [], admission: {}, ...so }, chats2)).toBe(3)
+  expect(needsYou({ items: relChats, decisions: [], lessons: [], projects }, chats2)).toBe(3)
   // every pending product decision of an owed item's run is that item's entry, not only the latest
   expect(n([work], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
   const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')

@@ -3,7 +3,8 @@
 // key, the frontends draw it while it is new (ageOf). A row's key: host/project/key; a project's: host/project; a
 // provider's: host/agent:account; a tag's: host/project/tag.
 import { ttlCache } from '../cache.ts'
-import type { FactoryItem, ProjectId, Result } from '../protocol.ts'
+import { asProjectId } from '../ids.ts'
+import type { FactoryItem, Result } from '../protocol.ts'
 import { RUNNING } from '../protocol.ts'
 import { eventId, logId } from './factory-log.ts'
 import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } from './lane.ts'
@@ -45,7 +46,7 @@ const scaleOf = (i: FactoryItem): string[] =>
         ? factsOf(i.releaseWhy, RELEASE_FACTS).map((f) => f.mark)
         : []
 
-type List = Pick<Result<'factory.list'>, 'items' | 'halted' | 'decisions' | 'providers' | 'releases' | 'configured'>
+type List = Pick<Result<'factory.list'>, 'items' | 'projects' | 'decisions' | 'providers'>
   & Partial<Pick<Result<'factory.list'>, 'log' | 'events'>>
 export function noteMotion(host: string, prev: List | undefined, next: List, now = Date.now()) {
   if (!prev) return
@@ -54,7 +55,10 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
     joined = new Set(candidateOf(prev.items).map((i) => `${i.project}/${i.key}`)),
     decided = new Set(prev.decisions.map((d) => d.id)),
     // a project the last read had: a row new to it arrives; a project new to the host (or the screen) just shows
-    known = new Set([...prev.items.map((i) => i.project), ...Object.keys(prev.configured)])
+    known = new Set([
+      ...prev.items.map((i) => i.project),
+      ...Object.keys(prev.projects).filter((p) => prev.projects[asProjectId(p)]!.config),
+    ])
   for (const i of next.items) {
     const ik = `${i.project}/${i.key}`,
       k = `${host}/${ik}`,
@@ -74,21 +78,22 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
     }
     // where it stands, its counts aside (turns, ago, its place in the queue): a healthy build's turns retype nothing
     const doing = (x: FactoryItem, l: List) =>
-      standing(x, l.items, l.configured[x.project], now).text.replace(/\d+/g, '#')
+      standing(x, l.items, l.projects[x.project]?.config, now).text.replace(/\d+/g, '#')
     if (doing(o, prev) !== doing(i, next)) note('doing', k)
   }
   for (const i of candidateOf(next.items))
     if (!joined.has(`${i.project}/${i.key}`)) note('join', `${host}/${i.project}/${i.key}`)
   for (const d of next.decisions) if (!decided.has(d.id)) note('decide', `${host}/${d.project}/${d.key}`)
-  for (const p of Object.keys(next.halted)) if (!(p in prev.halted)) note('flash', `${host}/${p}`)
   const waits = new Map(prev.providers.map((x) => [x.key, x.waits]))
   for (const x of next.providers) if ((waits.get(x.key) ?? Infinity) < x.waits) note('probe', `${host}/${x.key}`)
   const read = new Set([...(prev.log ?? []).map(logId), ...(prev.events ?? []).map(eventId)])
   for (const id of [...(next.log ?? []).map(logId), ...(next.events ?? []).map(eventId)])
     if (!read.has(id)) note('log', `${host}/${id}`)
-  for (const [p, r] of Object.entries(next.releases)) {
-    const had = new Set((prev.releases[p as ProjectId]?.tags ?? []).map((x) => x.tag))
-    for (const x of r?.tags ?? []) if (!had.has(x.tag)) note('tag', `${host}/${p}/${x.tag}`)
+  for (const [p, { halted, releases }] of Object.entries(next.projects)) {
+    const o = prev.projects[asProjectId(p)]
+    if (halted && !o?.halted) note('flash', `${host}/${p}`)
+    const had = new Set((o?.releases?.tags ?? []).map((x) => x.tag))
+    for (const x of releases?.tags ?? []) if (!had.has(x.tag)) note('tag', `${host}/${p}/${x.tag}`)
   }
 }
 // ms since the motion was noted for k; Infinity: none within MOTION_MS. litOf: the glyphs a beam lit.

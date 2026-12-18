@@ -1,19 +1,17 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { because, type FactoryDecision, type FactoryItem, type ProviderOut, type Result } from '../protocol.ts'
-import { factoryItem } from './lane-fixture.ts'
+import { because, type FactoryDecision, type FactoryItem, type ProviderOut } from '../protocol.ts'
+import { factoryItem, lineProject } from './lane-fixture.ts'
 import { ageOf, litOf, noteMotion } from './motion.ts'
 
 const p = asProjectId('p1')
 type L = Parameters<typeof noteMotion>[2]
 const list = (items: FactoryItem[], o: Partial<L> = {}): L => ({
   items,
-  halted: {},
+  projects: {},
   decisions: [],
   providers: [],
-  releases: {},
-  configured: {},
   ...o,
 })
 const verdict: FactoryItem['verdict'] = { run: 1, round: 1, sha: 'abc', pass: true, criteria: [], notes: '', ts: 0 }
@@ -47,7 +45,7 @@ test('a row flashes on a question, an acceptance or a stop; a project as its lin
         { ...c, state: 'waiting-human' },
       ],
       {
-        halted: { [p]: { at: 0, by: 'the human' } },
+        projects: { [p]: lineProject({ halted: { at: 0, by: 'the human' } }) },
       },
     ),
     at,
@@ -83,10 +81,12 @@ test('a station beams on its scale, lit the glyphs that changed; arrivals, drops
   const prov = (waits: number): ProviderOut[] => [
     { key: 'claude:a', agent: 'claude', account: 'a', until: 0, reason: 'out', waits },
   ]
-  const rel = (t: (typeof tags)[]): Result<'factory.list'>['releases'] => ({ [p]: { next: null, sha: null, tags: t } })
+  const rel = (t: (typeof tags)[]): L['projects'] => ({
+    [p]: lineProject({ releases: { next: null, sha: null, tags: t } }),
+  })
   noteMotion(
     'h',
-    list([pr, gone, run], { providers: prov(2), releases: rel([]) }),
+    list([pr, gone, run], { providers: prov(2), projects: rel([]) }),
     list(
       [
         { ...pr, mergeWhy: because('M4', { n: 1 }) },
@@ -94,7 +94,7 @@ test('a station beams on its scale, lit the glyphs that changed; arrivals, drops
         { ...run, releaseWhy: because('R2', { list: 'X escaped', key: 'X' }) },
         factoryItem(p, 'B-4', 'proposed', 0),
       ],
-      { decisions: [d], providers: prov(3), releases: rel([tags]) },
+      { decisions: [d], providers: prov(3), projects: rel([tags]) },
     ),
     at,
   )

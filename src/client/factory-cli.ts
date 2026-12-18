@@ -112,8 +112,8 @@ export async function main(argv: string[]) {
 
   if (cmd === 'list') {
     const r = await call('factory.list', project ? { project: pid(project) } : {})
-    for (const p of projects.filter((p) => r.items.some((i) => i.project === p.id) || p.id in r.halted)) {
-      console.log(`${p.name}${p.id in r.halted ? ' (halted)' : ''}`)
+    for (const p of projects.filter((p) => r.items.some((i) => i.project === p.id) || r.projects[p.id]?.halted)) {
+      console.log(`${p.name}${r.projects[p.id]?.halted ? ' (halted)' : ''}`)
       for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`)
     }
   } else if (cmd === 'enqueue' && rest.length === 1) {

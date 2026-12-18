@@ -1,7 +1,6 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
-import { asProjectId } from '../../ids.ts'
 import {
   because,
   canMove,
@@ -49,6 +48,7 @@ import type {
   FactoryLesson,
   FactoryLog,
   FactoryState,
+  LineProject,
   ProjectId,
   Session,
   SessionId,
@@ -114,24 +114,24 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       throw new Error('no agents in mock mode')
     },
     'factory.list': (host, p) => {
-      const ids = H(host)
-        .projects.map((x) => x.id)
-        .filter((id) => !p.project || id === p.project) // ids are unique across hosts
-      const named: readonly string[] = ids // fAdmission's keys
-      const mine = fItems.filter((i) => ids.includes(i.project))
+      // As hostd's: a project filters the rows alone; the records and the next start are of all the host's projects.
+      const all = H(host).projects.map((x) => x.id),
+        ids = all.filter((id) => !p.project || id === p.project) // ids are unique across hosts
+      const mine = fItems.filter((i) => all.includes(i.project))
       // hostd's next start, its turns between projects aside: the first queued of a running line
       const first = queueOf(mine, (x) => x.createdAt).find((i) => !fHalted.has(i.project))
       return {
-        items: mine,
+        items: mine.filter((i) => ids.includes(i.project)),
         log: fLog.filter((l) => ids.includes(l.project)),
         events: fEvents.filter((e) => ids.includes(e.project)),
-        halted: Object.fromEntries([...fHalted].filter(([id]) => ids.includes(id))),
-        next: first
-          ? { project: first.project, key: first.key }
-          : mine.some((i) => i.state === 'queued')
-            ? 'full'
-            : 'empty',
-        paused: [...fPaused].filter((id) => ids.includes(id)),
+        host: {
+          wip: mods().hostOf(host)?.factory?.wip ?? null, // hostd's: the host settings'
+          next: first
+            ? { project: first.project, key: first.key }
+            : mine.some((i) => i.state === 'queued')
+              ? 'full'
+              : 'empty',
+        },
         decisions: fDecisions.filter(
           (d) =>
             ids.includes(d.project)
@@ -142,44 +142,33 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
                 (i) => i.project === d.project && i.key === d.key && i.run === d.run && GATE.includes(i.state),
               )),
         ),
-        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => named.includes(id))),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
-        slots: {
-          wip: mods().hostOf(host)?.factory?.wip ?? null, // hostd's: the host settings'
-          // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
-          held: fItems.reduce<Record<ProjectId, number>>(
-            (n, i) => (
-              [...RUNNING, 'waiting-human'].includes(i.state)
-                && holds(i, new Set())
-                && (n[i.project] = (n[i.project] ?? 0) + 1),
-              n
-            ),
-            {},
-          ),
-        },
-        // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
-        week: Object.fromEntries(
-          ids.map((id) => [
-            id,
-            mine
-              .filter((i) => i.project === id && i.source !== 'human' && !GATE.includes(i.state))
-              .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
-              .reduce((n, i) => n + i.costUsd, 0),
-          ]),
-        ),
-        ...release.list(ids),
-        // hostd's mergeQueue: by project with a [factory.merge] rule
-        mergeQueue: Object.fromEntries(
-          Object.entries(mergeQueueOf(mine, (x) => x.createdAt)).filter(
-            ([id]) => cx.call(host, 'settings.get', { project: asProjectId(id) }).effective.factory?.merge,
-          ),
-        ),
-        configured: Object.fromEntries(
-          ids
-            .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective] as const)
-            .filter(([, e]) => e.factory)
-            .map(([id, e]) => [id, factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks))]),
+        projects: Object.fromEntries(
+          all.map((id): [ProjectId, LineProject] => {
+            const its = mine.filter((i) => i.project === id),
+              e = cx.call(host, 'settings.get', { project: id }).effective,
+              halted = fHalted.get(id)
+            return [
+              id,
+              {
+                ...(e.factory && { config: factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks)) }),
+                ...(halted && { halted }),
+                ...(fPaused.has(id) && { paused: true }),
+                // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
+                held: its.filter((i) => [...RUNNING, 'waiting-human'].includes(i.state) && holds(i, new Set())).length,
+                // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
+                week: its
+                  .filter((i) => i.source !== 'human' && !GATE.includes(i.state))
+                  .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
+                  .reduce((n, i) => n + i.costUsd, 0),
+                // hostd's mergeQueue: with a [factory.merge] rule
+                mergeQueue: (e.factory?.merge && mergeQueueOf(its, (x) => x.createdAt)[id]) || [],
+                ...(fAdmission[id] && { admission: fAdmission[id] }),
+                ...release.of(id),
+              },
+            ]
+          }),
         ),
       }
     },
@@ -382,7 +371,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     // hostd's room: the git projects with an origin, their line as the mock holds it; the builder's account: the
     // mock's of its agent.
     'factory.room': (host) => {
-      const held = cx.call(host, 'factory.list', {}).slots.held
+      const line = cx.call(host, 'factory.list', {}).projects
       const projects = H(host).projects.flatMap((x) => {
         const origin = x.approvedOrigin && originKey(x.approvedOrigin) // hostd's room: the approved one
         if (!origin) return []
@@ -403,7 +392,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             factory: !!b,
             intake: c?.intake?.status ?? null,
             wip: c?.wip ?? FACTORY_DEFAULTS.wip,
-            held: held[x.id] ?? 0,
+            held: line[x.id]?.held ?? 0,
             queued: mine.filter((i) => i.state === 'queued').length,
             halted: fHalted.has(x.id),
             keys: mine.filter((i) => !OFF_LINE.includes(i.state)).map((i) => i.key),
@@ -414,7 +403,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return {
         hub: ((h) => (h?.name ? { name: h.name, epoch: h.epoch } : null))(mods().hostOf(host)?.hub),
         wip: mods().hostOf(host)?.factory?.wip ?? null,
-        held: Object.values(held).reduce((a, b) => a + b, 0),
+        held: Object.values(line).reduce((n, x) => n + x.held, 0),
         queued: projects.reduce((a, x) => a + x.queued, 0),
         out: mockOut.filter((x) => x.host === host).map((x) => ({ agent: x.out.agent, account: x.out.account })),
         projects,

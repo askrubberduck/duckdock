@@ -47,7 +47,7 @@ export function EnqueueForm({
   // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
   // picked yet (no host was up when the form opened): the first that comes.
   const o = opts.find((x) => x.v === proj)
-  const bare = (x: (typeof opts)[number]) => !!lists[x.h] && !lists[x.h]!.configured[x.p.id]
+  const bare = (x: (typeof opts)[number]) => !!lists[x.h] && !lists[x.h]!.projects[x.p.id]?.config
   useEffect(() => void (!proj && opts[0] && setProj(opts[0].v)), [proj, opts[0]?.v])
   const asked = useRef('') // the project and key on screen: a card arriving for others is dropped
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`

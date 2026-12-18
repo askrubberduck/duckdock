@@ -4,6 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts } from './factory-screen.ts'
+import { lineProject } from './lane-fixture.ts'
 import { needsYou, queueIn, titleOf } from './lane.ts'
 import { createMockClient } from './mock.ts'
 
@@ -44,20 +45,26 @@ test('the factory screen: one model for both frontends, case by case', async () 
   // WIP: a host's cap once, however many of its projects show
   const two: Result<'factory.list'> = {
     ...r,
-    slots: { ...r.slots, wip: 2 },
-    configured: { ...r.configured, [p3]: r.configured[p1]! },
+    host: { ...r.host, wip: 2 },
+    projects: { ...r.projects, [p3]: lineProject({ config: r.projects[p1]!.config! }) },
   }
   const w = factoryScreen({ local: two }, hosts(['local']), Date.now())
   expect(w.projects.length).toBe(2)
   expect(w.cells.find((x) => x.id === 'work')!.text).toMatch(/\/2$/)
 
   // empty: once every connected host answered and no project is on a line; before, it loads
-  const none: Result<'factory.list'> = { ...r, items: [], configured: {}, halted: {}, paused: [] }
+  const none: Result<'factory.list'> = { ...r, items: [], projects: {} }
   expect(factoryScreen({ local: none }, hosts(['local']), 0).none).toBe(true)
   expect(factoryScreen({ local: none }, hosts(['local', 'server-1']), 0).none).toBe(false)
 
   // broken settings: a project its host knows, the picked one's alone
-  const bad = { ...r, settingsError: { [p1]: 'bad toml', [asProjectId('p9')]: 'bad toml' } }
+  const bad = {
+    ...r,
+    projects: {
+      [p1]: { ...r.projects[p1]!, settingsError: 'bad toml' },
+      [asProjectId('p9')]: lineProject({ settingsError: 'bad toml' }),
+    },
+  }
   const broken = (project?: string) =>
     factoryScreen({ local: bad }, hosts(['local']), 0, { project }).broken.map((b) => b.id)
   expect([broken(), broken('local/p1'), broken('server-1/p2')]).toEqual([[p1], [p1], []])

@@ -98,7 +98,10 @@ test("a paused autopass: its badge in its project's submenu of the menu, and Res
   const call = (h: string, m: string, p: any) => (
     calls.push([m, p]),
     m === 'factory.list'
-      ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, paused: h === 'local' ? ['p1'] : [] }))
+      ? mock.call(h, m as never, p as never).then((r: any) => ({
+          ...r,
+          projects: h === 'local' ? { ...r.projects, p1: { ...r.projects.p1, paused: true } } : r.projects,
+        }))
       : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
@@ -122,17 +125,21 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
     m === 'factory.list' && lost
       ? mock.call(h, m as never, p as never).then((r: any) => ({
           ...r,
-          admission:
+          projects:
             h === 'local'
               ? {
+                  ...r.projects,
                   p1: {
-                    ...r.admission.p1,
-                    admitted: false,
-                    lost: true,
-                    eval: { ...r.admission.p1.eval, agree: 7, weekly: true },
+                    ...r.projects.p1,
+                    admission: {
+                      ...r.projects.p1.admission,
+                      admitted: false,
+                      lost: true,
+                      eval: { ...r.projects.p1.admission.eval, agree: 7, weekly: true },
+                    },
                   },
                 }
-              : {},
+              : r.projects,
         }))
       : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )

@@ -524,7 +524,7 @@ test('a shutdown with hold: its next start resends no cut delivery and halts the
   db.appendEvent(to.id, { type: 'user', text: 'task', relay: 'm1' })
   db.close()
   const halted = async () =>
-    (await c.call<Result<'factory.list'>>('factory.list', { project: p.id })).halted[p.id]?.by ?? null
+    (await c.call<Result<'factory.list'>>('factory.list', { project: p.id })).projects[p.id]?.halted?.by ?? null
   c = await client((await start(home, m.factory)).path)
   expect(await halted()).toBe('the human')
   await aTick()

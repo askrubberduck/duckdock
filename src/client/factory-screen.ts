@@ -32,18 +32,12 @@ const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: Sc
   r,
   name: h.projectsOf(host).find((p) => p.id === id)?.name ?? id,
   views: h.viewsOf?.(host, id) ?? [],
-  halted: r.halted[id],
-  paused: r.paused.includes(id),
-  config: r.configured[id],
+  week: 0,
+  ...r.projects[id],
   items: r.items.filter((i) => i.project === id),
   log: r.log.filter((l) => l.project === id),
   events: r.events.filter((e) => e.project === id),
   decisions: r.decisions.filter((d) => d.project === id),
-  admission: r.admission[id],
-  signoff: r.signoff?.[id],
-  releases: r.releases?.[id],
-  week: r.week[id] ?? 0,
-  mergeQueue: r.mergeQueue[id],
 })
 export type ScreenProject = ReturnType<typeof projectOf>
 // A ticket on the screen: its project, its item and its words; k: host/project/key.
@@ -87,9 +81,7 @@ const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
   items: r.items.filter((i) => i.project === id),
   decisions: r.decisions.filter((d) => d.project === id),
   lessons: r.lessons.filter((l) => l.project === id),
-  admission: r.admission[id] ? { [id]: r.admission[id] } : {},
-  ...(r.signoff?.[id] && { signoff: { [id]: r.signoff[id] } }),
-  ...(r.settingsError?.[id] && { settingsError: { [id]: r.settingsError[id] } }),
+  projects: r.projects[id] ? { [id]: r.projects[id] } : {},
 })
 
 // The screen over lists: project, the one picked (host/id; none: all).
@@ -156,7 +148,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   // A project whose settings do not read (hostd's settingsError), of those its host knows: the picked one's alone.
   const broken = shown.flatMap(([host, r]) =>
     h.projectsOf(host).flatMap(({ id, name }) => {
-      const error = r.settingsError?.[id]
+      const error = r.projects[id]?.settingsError
       return error && (!o.project || o.project === `${host}/${id}`) ? [{ host, id, name, error }] : []
     }),
   )

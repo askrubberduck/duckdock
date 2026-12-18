@@ -676,8 +676,9 @@ export async function startServer(
   // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
   // moved: another connection's commit (data_version), the factory tables' own writes (rev), a project's settings rows,
   // file or git config (settings.stamp), an item going to PR (memory); a chat's events and rows move none of them.
-  // Every FACTORY_FULL_MS a full pass anyway, for an item's usageLimit, which moves none of these: its chat's limit row,
-  // written in sessions, and canSchedule, false once resetAt passes with no write (sessions-limits.ts limitOf).
+  // Every FACTORY_FULL_MS a full pass anyway, for what moves with none of these: an item's usageLimit (its chat's limit
+  // row, written in sessions, and canSchedule, false once resetAt passes with no write: sessions-limits.ts limitOf),
+  // and, by the clock or the line's memory alone, a project's week and held and the host's next.
   const factoryMarks = new Map<string, number | bigint>()
   let factoryGate = '',
     factoryAt = 0
@@ -689,29 +690,20 @@ export async function startServer(
     if (!all && g === factoryGate && Date.now() - factoryAt < FACTORY_FULL_MS) return
     factoryGate = g
     factoryAt = Date.now()
-    const l = line.list({}),
-      by = <T extends { project: string }>(xs: T[]) => Map.groupBy(xs, (x): string => x.project),
-      [items, log, decisions, lessons] = [by(l.items), by(l.log), by(l.decisions), by(l.lessons)]
-    for (const { id } of ps) {
-      const m = Bun.hash(
-        JSON.stringify([
-          items.get(id) ?? [],
-          log.get(id) ?? [],
-          decisions.get(id) ?? [],
-          lessons.get(id) ?? [],
-          l.configured[id],
-          l.settingsError?.[id],
-          l.admission[id],
-          l.signoff?.[id],
-          l.releases[id],
-          l.halted[id],
-          l.paused.includes(id),
-          l.providers,
-        ]),
-      )
-      if (factoryMarks.get(id) !== m) broadcast('factory', { project: id })
-      factoryMarks.set(id, m)
+    // By construction every field of the list: a project's record, its rows of each list (lists: any field but the named
+    // ones), and the host's out providers. No stamp stands for the rows: a renamed key or a moved secret changes old ones.
+    const { projects, host, providers, ...lists } = line.list({}),
+      rows = Object.values(lists).map((xs: readonly { project: ProjectId }[]) => Map.groupBy(xs, (x) => x.project))
+    const moved = (key: string, x: unknown) => {
+      const m = Bun.hash(JSON.stringify(x)),
+        was = factoryMarks.get(key)
+      factoryMarks.set(key, m)
+      return was !== m
     }
+    const told = ps.filter(({ id }) => moved(id, [projects[id], rows.map((r) => r.get(id) ?? []), providers]))
+    // The host's own facts are one list's to every project: one notice, when no project's said it.
+    if (moved('', host) && !told.length) told.push(...ps.slice(0, 1))
+    for (const { id } of told) broadcast('factory', { project: id })
   }
   life.every(2000, () => factorySeen(), { unref: true })
   life.every(limits.usagePollMs, pollUsage, { unref: true })

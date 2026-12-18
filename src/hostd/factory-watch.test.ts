@@ -11,6 +11,7 @@ import {
   type FactoryItem,
   type FactoryMetrics,
   type FactoryWatchEval,
+  type Result,
   type Session,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -394,7 +395,7 @@ describe("revisions and the watch's admission", () => {
           [l.p.id, `FP-${100 + i}`, `${x} task`, outcome, journal, Date.now(), Date.now()],
         )
     }
-    const admission = async () => (await l.list()).admission[l.p.id]!
+    const admission = async () => (await l.list()).projects[l.p.id]!.admission!
     return { ...l, db, token, propose, pm, decide, revise, decisions, latest, killed, record, admission }
   }
 
@@ -530,8 +531,11 @@ describe("revisions and the watch's admission", () => {
         "FP-2 the human's",
       ),
     ).toMatchObject({ watch: { answer: 'no' } })
-    expect((await list()).admission).toMatchObject({
-      [d.project]: { model: WATCH, eval: null, admitted: false, lost: false },
+    expect((await list()).projects[d.project]?.admission).toMatchObject({
+      model: WATCH,
+      eval: null,
+      admitted: false,
+      lost: false,
     })
   }, 30_000)
 
@@ -592,7 +596,9 @@ describe("revisions and the watch's admission", () => {
     db.run('UPDATE factory_watch_evals SET at = at - ?', [8 * 86_400_000])
     const a = await until(
       async () =>
-        ((x) => (x?.lost ? x : null))((await c2.call<any>('factory.list', { project: p.id })).admission[p.id]),
+        ((x) => (x?.lost ? x : null))(
+          (await c2.call<Result<'factory.list'>>('factory.list', { project: p.id })).projects[p.id]?.admission,
+        ),
       10_000,
       'the admission lost',
     )
