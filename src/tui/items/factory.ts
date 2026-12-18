@@ -351,11 +351,10 @@ function historyLines({ i, p }: Tok): Cell[][] {
 // or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
 export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {
   const {
-      p: { host, r, id: project, name },
+      p: { host, r, id: project, name, config: c, signoff: so, halted },
       i,
     } = x,
-    base = { project, key: i.key },
-    c = r.configured[project]
+    base = { project, key: i.key }
   const { call, run, setPop } = a
   const title = `${i.key} · ${name} · ${kindName(i.kind)}`
   const acts: [string, string, () => unknown][] = []
@@ -372,7 +371,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const need = needOf({ ...i, busy: undefined })
   const d = stagesOf(r.decisions ?? [], i).product, // fmt's: this run's
     ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
-  const so = r.signoff?.[project]
   let doc: string | undefined, card: string | undefined
   // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
   // as the agent wrote them (shown, never rendered)
@@ -538,7 +536,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const ws = itemWorkspace(host, i)
   if (ws) act('D', t('factory.card.diff'), () => a.changesOf(host, ws.id))
   // h: its project halted, or resumed (A: the whole line)
-  const halt = !!r.halted[project]
+  const halt = !!halted
   act('h', t(halt ? 'factory.resume' : 'factory.halt'), () =>
     run(call(host, 'factory.halt', { project, on: !halt }).then(reload(a, host))),
   )

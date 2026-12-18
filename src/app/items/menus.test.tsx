@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { factoryScreen } from '../../client/factory-screen.ts'
-import { factoryItem } from '../../client/lane-fixture.ts'
+import { factoryItem, lineProject } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { groups } from '../../client/sidebar.ts'
 import { key } from '../../client/store.ts'
@@ -114,10 +114,9 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   const [p] = projectsIn({
     ...r,
     items: [run],
-    halted: {},
-    paused: [id],
-    admission: {},
-    configured: { p1: { watch: { model: { agent: 'claude', model: 'm1' } } } },
+    projects: {
+      [id]: lineProject({ paused: true, config: { watch: { model: { agent: 'claude', model: 'm1' } } } as never }),
+    },
   })
   if (!p) throw new Error('no project')
   const acts: LineMenuActions = {

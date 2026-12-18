@@ -61,12 +61,8 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
     ],
     decisions: [{ id: 'd1', pending: true, matter: 'Which vendor?' }],
     lessons: [],
-    admission: {},
+    projects: {},
     log: [],
-    halted: {},
-    next: 'empty',
-    paused: [],
-    configured: {},
   } as unknown as Result<'factory.list'>
   const n = needsYou(list)
   expect(n).toBe(3)

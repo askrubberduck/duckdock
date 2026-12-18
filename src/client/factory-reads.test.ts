@@ -61,7 +61,7 @@ test('readers of one list share one read and one timer, and a push re-reads only
     // server-1's line changes: its push re-reads server-1's list alone
     await c.call('server-1', 'factory.halt', { project: p2, on: true })
     await until(() => n(reads, 'server-1 p2') === 2, 5000, "server-1's read again")
-    await until(() => answer('server-1', 'p2')?.v?.halted[p2], 5000, 'the halt shown')
+    await until(() => answer('server-1', 'p2')?.v?.projects[p2]?.halted, 5000, 'the halt shown')
     expect(n(reads, 'local p1')).toBe(1)
   } finally {
     act(() => s.renderer.destroy())

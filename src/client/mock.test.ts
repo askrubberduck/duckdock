@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type DockSettings, type HostError, isKind, ONCE_MS } from '../protocol.ts'
+import { type DockSettings, type HostError, isKind, type LineProject, ONCE_MS, type Result } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
 import { applyRow } from './host-rows.ts'
@@ -9,18 +9,22 @@ import { createMockClient, mockLimits, mockTickets } from './mock.ts'
 
 const KEY = 'ssh-ed25519 AAAAtest duckdock-hub' // a hub's
 
+const having = (l: Result<'factory.list'>, f: (x: LineProject) => unknown) =>
+  Object.entries(l.projects).flatMap(([id, x]) => (f(x) ? [id] : []))
+
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})
   const prs = (p: string) => l.items.filter((i) => i.project === p && i.state === 'pr').map((i) => i.key)
-  expect(l.mergeQueue[asProjectId('p1')]).toEqual(prs('p1')) // p1 has a rule
-  expect(Object.keys(l.mergeQueue)).toEqual(['p1'])
+  expect(l.projects[asProjectId('p1')]?.mergeQueue).toEqual(prs('p1')) // p1 has a rule
+  expect(having(l, (x) => x.mergeQueue.length)).toEqual(['p1'])
 })
 
 test("DD-126: the mock's factory.list carries p1's release line as hostd's: its next tag, candidate and last tags", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})
-  expect(Object.keys(l.releases)).toEqual(['p1']) // p1 has a rule
-  expect(l.releases[asProjectId('p1')]).toMatchObject({ next: 'v0.4.13', sha: l.signoff?.p1 })
-  expect(l.releases[asProjectId('p1')]?.tags.map((x) => [x.tag, x.n])).toEqual([
+  expect(having(l, (x) => x.releases)).toEqual(['p1']) // p1 has a rule
+  const p1 = l.projects[asProjectId('p1')]
+  expect(p1?.releases).toMatchObject({ next: 'v0.4.13', sha: p1?.signoff })
+  expect(p1?.releases?.tags.map((x) => [x.tag, x.n])).toEqual([
     ['v0.4.12', 1],
     ['v0.4.11', 0],
   ])

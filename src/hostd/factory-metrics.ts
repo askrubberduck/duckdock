@@ -5,6 +5,7 @@ import {
   OFF_LINE,
   originKey,
   type FactoryCounted,
+  type LineProject,
   type FactoryRoom,
   type FactoryRoute,
   type FactoryKind,
@@ -25,28 +26,56 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId): FactoryRoute =>
     routeFrom(project, store.movesIn(project), [...store.runsIn(project), ...store.itemsIn(project)], Date.now())
-  // factory.list's and factory.counts': the open matters' decisions, the proposed lessons, admission by project.
+  // factory.list's and factory.counts': the open matters' decisions.
   const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
-  const admissionOf = (ps: { id: ProjectId }[]) =>
-    Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a))
-  // By project, the release candidate waiting for the human's sign-off (R5).
-  const signoffOf = (ps: { id: ProjectId }[]): Record<string, string> =>
-    Object.fromEntries(
-      ps.flatMap((x) => ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting)),
-    )
-  // By project whose settings do not read (a broken trusted file), its error as it leaves hostd: the line runs
-  // without them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
-  const settingsErrorOf = (ps: { id: ProjectId }[]): Record<ProjectId, string> =>
-    Object.fromEntries(
-      ps.flatMap((x) => {
-        try {
-          settings.effective(x.id)
-          return []
-        } catch (e) {
-          return [[x.id, settings.errorText(x.id, e).replace(/^project settings: /, '')]]
-        }
-      }),
-    )
+  // A project whose settings do not read (a broken trusted file): its error as it leaves hostd. The line runs without
+  // them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
+  const settingsErrorOf = (id: ProjectId) => {
+    try {
+      settings.effective(id)
+      return undefined
+    } catch (e) {
+      return settings.errorText(id, e).replace(/^project settings: /, '')
+    }
+  }
+  // Each project's facts that factory.counts reads too (CountedProject); signoff: the release candidate waiting for the human's (R5).
+  const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'admission' | 'signoff'> => {
+    const settingsError = settingsErrorOf(id),
+      admission = mods().admissionOf(id),
+      signoff = config(id)?.release?.signoff && switches(id).awaiting
+    return {
+      ...(settingsError !== undefined && { settingsError }),
+      ...(admission && { admission }),
+      ...(signoff && { signoff }),
+    }
+  }
+  const byProject = <T>(f: (id: ProjectId) => T): Record<ProjectId, T> =>
+    Object.fromEntries(db.projects().map((x) => [x.id, f(x.id)]))
+  const projectsNow = () => {
+    const held = mods().held(),
+      queues = mods().mergeQueue()
+    return byProject((id): LineProject => {
+      const c = config(id),
+        { halted: halt, rel } = switches(id)
+      return {
+        ...(c && { config: c }),
+        ...(halt && { halted: halt }),
+        ...(paused(id) && { paused: true }),
+        held: held[id] ?? 0,
+        week: c ? mods().weekSpent(id) : 0,
+        mergeQueue: queues[id] ?? [],
+        ...owedIn(id),
+        ...(rel
+          && c?.release && {
+            releases: {
+              next: nextTag(rel.tags[0]?.tag ?? null),
+              sha: rel.cand,
+              tags: rel.tags.map((t) => ({ ...t, n: store.releasedIn(id, t.tag) })),
+            },
+          }),
+      }
+    })
+  }
   return {
     api: {
       // What a hub places by (protocol.ts FactoryRoom): the git projects with an origin, as the line holds them now.
@@ -111,43 +140,15 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           by: r.by,
           p: r.p,
         })) // a question's or answer's gist: an agent's
-        const ps = db.projects()
-        const decisions = decisionsOf(p.project)
-        const lessons = store.listLessons(p.project).map(mods().lessonOf)
         return {
           items,
+          projects: projectsNow(),
+          host: { wip: db.settings('host').factory?.wip ?? null, next: mods().next() },
           log,
           events: store.listEvents(p.project).map((e) => ({ ...e, text: e.text && settings.redactStored(e.text) })),
-          halted: Object.fromEntries(ps.flatMap((x) => ((h) => (h ? [[x.id, h]] : []))(switches(x.id).halted))),
-          next: mods().next(),
-          paused: ps.filter((x) => paused(x.id)).map((x) => x.id),
-          decisions,
-          configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
-          mergeQueue: mods().mergeQueue(),
-          week: Object.fromEntries(ps.filter((x) => config(x.id)).map((x) => [x.id, mods().weekSpent(x.id)])),
-          admission: admissionOf(ps),
-          lessons,
-          signoff: signoffOf(ps),
-          settingsError: settingsErrorOf(ps),
-          releases: Object.fromEntries(
-            ps.flatMap((x) =>
-              ((r) =>
-                r && config(x.id)?.release
-                  ? [
-                      [
-                        x.id,
-                        {
-                          next: nextTag(r.tags[0]?.tag ?? null),
-                          sha: r.cand,
-                          tags: r.tags.map((t) => ({ ...t, n: store.releasedIn(x.id, t.tag) })),
-                        },
-                      ],
-                    ]
-                  : [])(switches(x.id).rel),
-            ),
-          ),
+          decisions: decisionsOf(p.project),
+          lessons: store.listLessons(p.project).map(mods().lessonOf),
           providers: store.providersOut().map(({ project: _, ...x }) => x),
-          slots: { wip: db.settings('host').factory?.wip ?? null, held: mods().held() },
         }
       },
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
@@ -160,9 +161,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           ),
           decisions: decisionsOf(),
           lessons: store.listLessons(undefined),
-          admission: admissionOf(db.projects()),
-          signoff: signoffOf(db.projects()),
-          settingsError: settingsErrorOf(db.projects()),
+          projects: byProject(owedIn),
         }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {

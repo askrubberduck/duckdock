@@ -7,6 +7,7 @@ import {
   type FactoryItem,
   type FactoryLog,
   type FactoryState,
+  type LineProject,
   type Project,
   type ProjectId,
   type Session,
@@ -181,6 +182,8 @@ export const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
     updatedAt: T0 + 91 * 60_000,
     ...o,
   })
+
+export const lineProject = (o: Partial<LineProject> = {}): LineProject => ({ held: 0, week: 0, mergeQueue: [], ...o })
 
 // A decision on an item's matter (factory.list's decisions): the gate's of DD-1 in p1, run 1, by default.
 export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => ({

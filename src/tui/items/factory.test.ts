@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts'
+import { decision, factoryItem, lineProject, unsureClass } from '../../client/lane-fixture.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
@@ -15,18 +15,11 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
   items,
   log: [],
   events: [],
-  halted: {},
-  next: 'empty',
-  paused: [],
+  projects: { [p1]: lineProject({ config: {} }) },
+  host: { wip: 3, next: 'empty' },
   decisions: [],
-  configured: { [p1]: {} },
-  admission: {},
   lessons: [],
   providers: [],
-  slots: { wip: 3, held: {} },
-  week: {},
-  mergeQueue: {},
-  releases: {},
   ...o,
 })
 const none = () => {}
@@ -81,7 +74,7 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
 test("the board's YOU: Needs you whole, the card-less ones too", () => {
   const fac = {
     box: list([factoryItem(p1, 'DD-1', 'waiting-human', 0)], {
-      admission: { p1: { lost: true } } as never,
+      projects: { [p1]: lineProject({ config: {}, admission: { lost: true } as never }) },
       lessons: [{ id: 1 }] as never,
     }),
   }
@@ -190,13 +183,14 @@ test("the card's D: its workspace's changes, by workspace, only while its host l
 })
 test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async () => {
   const m = card(factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', mergeWhy: because('M6', { sha: 'abc1234' }) }), {
-    configured: { [p1]: { merge: {} } as never },
+    projects: { [p1]: lineProject({ config: { merge: {} } as never }) },
   })
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.accept', { project: p1, key: 'DD-1', verdict: 'accept' }])
   const r = card(factoryItem(p1, 'DD-1', 'merged', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
-    signoff: { [p1]: 'def5678' },
-    releases: { [p1]: { next: 'v1.3.0', tags: [] } as never },
+    projects: {
+      [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
+    },
   })
   expect(txt(r.c.fmt!)).toBe('RELEASE  YOU  sign off v1.3.0')
   await pick(r.c, 'l')
@@ -307,7 +301,9 @@ test('the card: h halts its project, or resumes it', async () => {
   expect(run.c.hint).toContain('h Halt')
   await pick(run.c, 'h')
   expect(run.calls[0]).toEqual(['box', 'factory.halt', { project: p1, on: true }])
-  const held = card(factoryItem(p1, 'DD-1', 'queued', 0), { halted: { [p1]: { by: 'human', ts: 0 } as never } })
+  const held = card(factoryItem(p1, 'DD-1', 'queued', 0), {
+    projects: { [p1]: lineProject({ config: {}, halted: { by: 'human', at: 0 } }) },
+  })
   expect(held.c.hint).toContain('h Resume')
   await pick(held.c, 'h')
   expect(held.calls[0]).toEqual(['box', 'factory.halt', { project: p1, on: false }])

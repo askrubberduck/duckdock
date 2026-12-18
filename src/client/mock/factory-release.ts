@@ -1,8 +1,7 @@
 // local's [factory.release] on demo (p1): the candidate, its last tags and the human's sign-off on it.
 
-import { asProjectId } from '../../ids.ts'
 import { because } from '../../protocol.ts'
-import type { FactoryEvent, FactoryItem, ProjectId } from '../../protocol.ts'
+import type { FactoryEvent, FactoryItem, LineProject, ProjectId } from '../../protocol.ts'
 import type { Deps, Handlers } from './index.ts'
 
 // The candidate (origin's main head) waiting for the human's sign-off (R5).
@@ -12,13 +11,14 @@ export function createRelease(cx: Deps, fItems: FactoryItem[], fEvents: FactoryE
   const { H } = cx
   let signed = false // no longer offered
   return {
-    // factory.list's: the sign-off it waits for, and hostd's releases: by project with a [factory.release] rule (p1's),
-    // the candidate and its last tags
-    list: (ids: ProjectId[]) => ({
-      ...(!signed && ids.includes(asProjectId('p1')) && { signoff: { p1: CANDIDATE } }),
-      releases: ids.includes(asProjectId('p1'))
-        ? {
-            p1: {
+    // A project's in factory.list: the sign-off its release waits for, and hostd's releases, with a [factory.release]
+    // rule (p1's): the candidate and its last tags
+    of: (id: ProjectId): Pick<LineProject, 'signoff' | 'releases'> =>
+      id !== 'p1'
+        ? {}
+        : {
+            ...(!signed && { signoff: CANDIDATE }),
+            releases: {
               next: 'v0.4.13',
               sha: CANDIDATE,
               tags: [
@@ -29,9 +29,7 @@ export function createRelease(cx: Deps, fItems: FactoryItem[], fEvents: FactoryE
                 n: new Set(fItems.filter((i) => i.project === 'p1' && i.release === x.tag).map((i) => i.key)).size,
               })),
             },
-          }
-        : {},
-    }),
+          },
     api: {
       'factory.release_signoff': (host, p) => {
         if (!H(host).projects.some((x) => x.id === p.project)) throw new Error(`no project ${p.project}`)

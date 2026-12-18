@@ -208,12 +208,8 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   const list = () => ({
     items: [it],
     log,
-    halted: {},
-    next: 'empty',
-    paused: [],
+    projects: {},
     decisions: [],
-    configured: {},
-    admission: {},
     lessons: [],
   })
   const client = {
@@ -370,12 +366,8 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
         ? {
             items: [it],
             log: rows,
-            halted: {},
-            next: 'empty',
-            paused: [],
+            projects: {},
             decisions: [],
-            configured: {},
-            admission: {},
             lessons: [],
           }
         : m === 'factory.reviews'
@@ -661,12 +653,8 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
         ? {
             items: [it],
             log,
-            halted: {},
-            next: 'empty',
-            paused: [],
+            projects: {},
             decisions: [],
-            configured: {},
-            admission: {},
             lessons: [],
           }
         : (mock.call as any)(h, m, p),

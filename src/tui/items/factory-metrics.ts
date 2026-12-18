@@ -75,8 +75,8 @@ export function metricsOf(
                 label: name(h, id),
                 m,
                 route: met.routes[h]?.find((x) => x.project === id),
-                week: fac[h]!.week[id] ?? 0,
-                cap: fac[h]!.configured[id]?.weekUsd,
+                week: fac[h]!.projects[id]?.week ?? 0,
+                cap: fac[h]!.projects[id]?.config?.weekUsd,
               },
             ]
           : []

@@ -126,7 +126,7 @@ export function Item({
   const kinds = kindsFor(
     c.projects
       .flatMap((g) => g.on)
-      .map(({ h, p }) => lists[h.name]?.configured[p.id])
+      .map(({ h, p }) => lists[h.name]?.projects[p.id]?.config)
       .find(Boolean),
   )
   const chatOf = (id: string | null) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)

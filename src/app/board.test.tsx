@@ -71,7 +71,13 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       calls.push([m, p])
       if (m === 'board.list') return posts.toReversed()
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, parent: p.parent ?? null })
-      if (m === 'factory.list') return { items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }] }
+      if (m === 'factory.list')
+        return {
+          items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }],
+          projects: {},
+          decisions: [],
+          lessons: [],
+        }
       if (m === 'channel.list') return []
       return {}
     },
@@ -265,7 +271,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
       calls.push([m, p])
       if (m === 'board.list') return posts.toReversed()
       if (m === 'channel.list') return [ch]
-      if (m === 'factory.list') return { items: [] }
+      if (m === 'factory.list') return { items: [], projects: {}, decisions: [], lessons: [] }
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, channel: p.channel })
       if (m === 'channel.join') return { ...ch, members: [ch.members[0]!, { member: 'human', ts: 1, joined: true }] }
       return {}

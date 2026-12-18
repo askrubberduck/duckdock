@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from '../protocol.ts'
+import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Result, type Session } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -213,12 +213,15 @@ describe('the merge facts', () => {
     view()
     const wait = 'waits for ENG-0 (merge queue)'
     await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
-    expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
+    expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual([
+      'ENG-0',
+      'ENG-1',
+    ])
     expect(merges()).toEqual([])
     db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")
     await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
     expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
-    expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-1'])
+    expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.mergeQueue).toEqual(['ENG-1'])
   }, 30_000)
 
   test("a started item's open blocker holds its merge; once the blocker's ticket is done, it merges", async () => {
@@ -895,7 +898,7 @@ describe('the release', () => {
     const { c, p, shows, head, list, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0', signoff: true })
     const at = await head()
     await shows(`waits for R5 (the human's sign-off on ${at})`)
-    expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
+    expect((await list()).projects[p.id]?.signoff?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
     expect((await item('ENG-1')).releaseWhy).toEqual({ code: 'R5', args: { sha: at } })
     await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
     await polls(3)
@@ -904,7 +907,7 @@ describe('the release', () => {
       'sha must be 7 to 40 hex digits',
     )
     await c.call('factory.release_signoff', { project: p.id, sha: at })
-    expect((await list()).signoff?.[p.id]).toBeUndefined()
+    expect((await list()).projects[p.id]?.signoff).toBeUndefined()
     await shows('v0.2.0')
     // the journal's: one candidate, each sign-off, a wait once a change (never once a poll, nor once an item)
     const ev = (await list()).events
@@ -927,16 +930,16 @@ describe('the release', () => {
     await shows(`waits for R5 (the human's sign-off on ${await head()})`)
     const sha = async (ref: string) => (await git(src, ['rev-parse', `${ref}^{commit}`])).trim()
     const first = { tag: 'v0.1.0', sha: await sha('v0.1.0'), n: 0 }
-    expect((await list()).releases[p.id]).toEqual({ next: 'v0.1.1', sha: await sha('HEAD'), tags: [first] })
+    expect((await list()).projects[p.id]?.releases).toEqual({ next: 'v0.1.1', sha: await sha('HEAD'), tags: [first] })
     await c.call('factory.release_signoff', { project: p.id, sha: await head() })
     await shows('v0.2.0')
     const shipped = { tag: 'v0.2.0', sha: await sha('v0.2.0'), n: 1 } // an annotated tag: its commit
     await until(
-      async () => ((await list()).releases[p.id]?.tags[0]?.n === 1 ? true : null),
+      async () => ((await list()).projects[p.id]?.releases?.tags[0]?.n === 1 ? true : null),
       15_000,
       'v0.2.0 in releases',
     )
-    expect((await list()).releases[p.id]).toEqual({ next: 'v0.2.1', sha: null, tags: [shipped, first] })
+    expect((await list()).projects[p.id]?.releases).toEqual({ next: 'v0.2.1', sha: null, tags: [shipped, first] })
   }, 30_000)
 
   test('a revert in the held window escapes the item and blocks the release (R2) till it is settled', async () => {

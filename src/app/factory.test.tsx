@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { bindHosts } from '../client/host-domain.ts'
-import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
+import { decision, factoryItem, lineProject, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { scope } from '../client/scope.ts'
@@ -711,7 +711,7 @@ test('no settings apply: the line names the projects whose items run without the
 
   const call = async (h: string, k: string, p: unknown) => {
     const r = await mock.call(h as never, k as never, p as never)
-    return k === 'factory.list' ? { ...(r as object), items: [], configured: {}, halted: {}, paused: [] } : r
+    return k === 'factory.list' ? { ...(r as object), items: [], projects: {} } : r
   }
   const none = await mount({ tickets: mockTickets(), call } as never, {
     setUp: (h, p) => void setUps.push(`${h}/${p}`),
@@ -731,9 +731,13 @@ test('a broken settings file: its row under the bar opens the project settings; 
   state.hosts = mock.hosts()
   const opened: string[] = [],
     counts: FactoryCounts[] = []
+  const broke = (r: Result<'factory.list'>) => {
+    const p1 = asProjectId('p1')
+    return { ...r, projects: { ...r.projects, [p1]: { ...r.projects[p1]!, settingsError: 'line 2: dup key' } } }
+  }
   const call = async (h: string, k: string, p: unknown) => {
     const r = await mock.call(h as never, k as never, p as never)
-    return k === 'factory.list' && h === 'local' ? { ...(r as object), settingsError: { p1: 'line 2: dup key' } } : r
+    return k === 'factory.list' && h === 'local' ? broke(r as Result<'factory.list'>) : r
   }
   const plain = await mount({ tickets: mockTickets(), call: mock.call } as never, {
     onCounts: (n) => counts.push(n),
@@ -1149,7 +1153,7 @@ test("DD-165: a proposal decide was unsure of is the human's go, counted for the
     return {
       ...l,
       items: [factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0)],
-      admission: {},
+      projects: { [p1]: lineProject() },
       lessons: [],
       decisions: [
         unsureClass(),
@@ -1184,7 +1188,7 @@ test("the page's count for the sidebar: needsYou's number", async () => {
     return {
       ...l,
       items: [factoryItem(p1, 'DD-1', 'waiting-human', 0)],
-      admission: { [p1]: { lost: true } } as never,
+      projects: { [p1]: lineProject({ admission: { lost: true } as never }) },
       lessons: [],
       decisions: [],
     }
