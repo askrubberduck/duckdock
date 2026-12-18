@@ -18,6 +18,7 @@ import {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   allBack,
   aTick,
@@ -40,7 +41,7 @@ import {
 afterEach(cleanup)
 const { ghReset } = fakeGh()
 
-// The factory line's watchdog and Needs you (factory.ts watchOf, ask, outage, factory.stop): on scripted agents.
+// The factory line's watchdog and Needs you (factory.ts watchOf, ask, outage, the act stop): on scripted agents.
 describe('the watchdog', () => {
   const OVERLOADED = 'claude: API Error: 529 overloaded'
 
@@ -143,9 +144,9 @@ describe('the watchdog', () => {
     // as soon as start has moved it: it is then in workspaceCreate
     const it = await until(
       () =>
-        c
-          .call<FactoryItem>('factory.stop', { project: p.id, key: 'ENG-1' })
-          .catch((e) => (String(e.message).includes('is queued') ? null : Promise.reject(e))),
+        act(c, p.id, 'ENG-1', { do: 'stop' }).catch((e) =>
+          String(e.message).includes('is queued') ? null : Promise.reject(e),
+        ),
       10_000,
       'working',
     )
@@ -159,7 +160,7 @@ describe('the watchdog', () => {
       0,
       'waiting-human',
     ])
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (a.sends.length ? true : null), 10_000, 'its prompt')
     expect(a.sends[0]).toEndWith(
       '---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok',
@@ -213,11 +214,11 @@ describe('the watchdog', () => {
     expect([(await item()).state, (await item()).waits]).toEqual(['working', []])
   }, 30_000)
 
-  test("factory.stop parks a working item and interrupts its chat; the interrupted turn's end moves nothing; no agent may call it", async () => {
-    expect(AGENT_METHODS).not.toContain('factory.stop')
+  test("stop parks a working item and interrupts its chat; the interrupted turn's end moves nothing; no agent may call it", async () => {
+    expect(AGENT_METHODS).not.toContain('factory.act')
     const { a, c, p, item, list } = await held()
-    await expect(c.call('factory.stop', { project: p.id, key: 'ENG-2' })).rejects.toThrow('no factory item ENG-2')
-    const it = worded(await c.call<FactoryItem>('factory.stop', { project: p.id, key: 'eng-1' }))
+    await expect(act(c, p.id, 'ENG-2', { do: 'stop' })).rejects.toThrow('no factory item ENG-2')
+    const it = worded(await act(c, p.id, 'eng-1', { do: 'stop' }))
     expect([it.state, it.reason, a.interrupts()]).toEqual(['waiting-human', 'stopped by the human', 1])
     a.emits[0]!({ type: 'turn_complete' })
     await aTick()
@@ -228,7 +229,7 @@ describe('the watchdog', () => {
       attempts: 0,
     })
     expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'waiting-human'])
-    await expect(c.call('factory.stop', { project: p.id, key: 'ENG-1' })).rejects.toThrow(
+    await expect(act(c, p.id, 'ENG-1', { do: 'stop' })).rejects.toThrow(
       'only a planning, working, claimed or reviewing item is stopped',
     )
   }, 20_000)
@@ -280,7 +281,7 @@ describe('the watchdog', () => {
 
   test("a stopped item's builder turn that ends after the stop still counts its dollars, nothing else", async () => {
     const { a, c, p, item, home } = await held()
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
     a.emits[0]!({ type: 'turn_complete', costUsd: 4 })
     await until(async () => ((await item('ENG-1')).costUsd === 4 ? true : null), 10_000, 'its dollars')
     expect([
@@ -304,8 +305,8 @@ describe('the watchdog', () => {
 
   test("a turn's dollars go to the run whose chat it is, whatever it does now: stopped and dropped, then enqueued again over", async () => {
     const { a, c, p, item, home, it } = await held()
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'dropped' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
+    await act(c, p.id, 'ENG-1', { do: 'drop' })
     a.emits[0]!({ type: 'turn_complete', costUsd: 4 }) // the stopped turn ends late (its end checkpoint)
     await until(async () => ((await item('ENG-1')).costUsd === 4 ? true : null), 10_000, 'its dollars')
     await c.call('factory.halt', { project: p.id, on: true })
@@ -324,7 +325,7 @@ describe('the watchdog', () => {
       a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
       await until(async () => (waitOf(await item('ENG-1'), 'approval') ? true : null), 10_000, 'the ask')
       if (out === 'remove') await c.call('session.remove', { session: it.session })
-      else await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+      else await act(c, p.id, 'ENG-1', { do: 'stop' })
       await reach('ENG-1', 'waiting-human')
       expect([
         waitOf(await item('ENG-1'), 'approval'),
@@ -501,8 +502,8 @@ describe("revisions and the watch's admission", () => {
     )
     // queued again, once started (the line halted: it stays queued): started all the same
     await c.call('factory.halt', { project: p.id, on: true })
-    await c.call('factory.stop', { project: p.id, key: 'FP-1' })
-    await c.call('factory.resolve', { project: p.id, key: 'FP-1', to: 'queued' })
+    await act(c, p.id, 'FP-1', { do: 'stop' })
+    await act(c, p.id, 'FP-1', { do: 'requeue' })
     await expect(revise(m, go.id, 'kill', 'on second thought')).rejects.toThrow(
       'its go to kill before the task starts (FP-1 is queued, decided go)',
     )
@@ -822,7 +823,7 @@ describe("revisions and the watch's admission", () => {
         ts,
       }),
     ])
-    await c.call('factory.dispute', { project: p.id, key: 'ENG-1', verdict: 'keep', note: 'c2 stays' })
+    await act(c, p.id, 'ENG-1', { do: 'keep', note: 'c2 stays' })
     expect(
       (db.query('SELECT pending FROM factory_decisions WHERE id = ?').get(waiting) as { pending: number }).pending,
     ).toBe(1)

@@ -10,9 +10,11 @@ import {
   type Result,
   type Session,
   type Workspace,
+  type GateVerdict,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import {
+  act,
   aTick,
   cleanup,
   fakeFetch,
@@ -140,8 +142,8 @@ describe('a proposal through the gate', () => {
     expect((await list()).items).toHaveLength(2)
   }, 20_000)
 
-  test("factory.gate: go queues, clarify keeps it with the note, defer parks it, kill drops it; the human's alone", async () => {
-    expect(AGENT_METHODS).not.toContain('factory.gate')
+  test("the gate's verdicts: go queues, clarify keeps it with the note, defer parks it, kill drops it; the human's alone", async () => {
+    expect(AGENT_METHODS).not.toContain('factory.act')
     expect(AGENT_METHODS).toContain('factory.propose')
     const { c, p, propose, item, list } = await builder()
     await propose('a')
@@ -150,10 +152,10 @@ describe('a proposal through the gate', () => {
       'FP-1 is already on the line (proposed)',
     )
     for (const x of ['b', 'c']) await propose(x)
-    const gate = async (key: string, verdict: string, note?: string) =>
-      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key, verdict, ...(note && { note }) }))
+    const gate = async (key: string, verdict: GateVerdict, note = '') =>
+      worded(await act(c, p.id, key, { do: verdict, note }))
     expect(await gate('fp-1', 'go')).toMatchObject({ key: 'FP-1', state: 'queued', reason: 'by the human' })
-    await expect(gate('FP-1', 'go')).rejects.toThrow('FP-1 is queued; only a proposed or deferred item is at the gate')
+    await expect(gate('FP-1', 'go')).rejects.toThrow('FP-1 is queued: only a proposed or deferred item is at the gate')
     await expect(gate('FP-2', 'clarify')).rejects.toThrow('clarify needs a note')
     expect(await gate('FP-2', 'clarify', 'which store?')).toMatchObject({
       state: 'proposed',
@@ -163,7 +165,6 @@ describe('a proposal through the gate', () => {
     await expect(gate('FP-3', 'clarify', 'x')).rejects.toThrow('FP-3 is deferred')
     expect(await gate('FP-3', 'kill', 'not now')).toMatchObject({ state: 'dropped', reason: 'not now' })
     await expect(gate('ENG-1', 'kill')).rejects.toThrow('ENG-1 is working')
-    await expect(gate('FP-2', 'maybe')).rejects.toThrow('verdict must be "go"')
     expect((await list()).log.filter((l) => l.key !== 'ENG-1').map((l) => `${l.key} ${l.from} ${l.to}`)).toEqual([
       'FP-1 null proposed',
       'FP-2 null proposed',
@@ -218,7 +219,7 @@ describe('a proposal through the gate', () => {
     db.raw.run("UPDATE factory_items SET spent = 2.5 WHERE key = 'FP-1'")
     expect(await item((await propose('b')).key)).toMatchObject({ state: 'proposed', reason: 'week cap ($2.5 of $5)' })
     expect((await c.call<Result<'factory.list'>>('factory.list', {})).projects[p.id]?.week).toBe(2.5) // the clients' Ways in
-    expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-2', verdict: 'go' })).toMatchObject({
+    expect(await act(c, p.id, 'FP-2', { do: 'go' })).toMatchObject({
       state: 'queued',
     })
     expect(
@@ -250,7 +251,7 @@ describe('a proposal through the gate', () => {
     await mapped(c, p)
     await propose('Extract the store')
     await propose('b')
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })
+    await act(c, p.id, 'FP-1', { do: 'go' })
     const it = await until(async () => (await item('ENG-42')) ?? null, 10_000, "under the ticket's key")
     expect(it).toMatchObject({
       state: 'queued',
@@ -276,7 +277,7 @@ describe('a proposal through the gate', () => {
       'queued queued ticket for FP-1',
     ])
     fail = new Response('{}', { status: 503 })
-    await c.call('factory.gate', { project: p.id, key: 'FP-2', verdict: 'go' })
+    await act(c, p.id, 'FP-2', { do: 'go' })
     await until(
       async () => (await list()).log.find((l) => l.key === 'FP-2' && l.reason?.startsWith('tracker:')) ?? null,
       10_000,
@@ -336,7 +337,7 @@ describe('a proposal through the gate', () => {
     held = new Promise((r) => (release = r))
     await propose('a')
     await propose('b')
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' })
+    await act(c, p.id, 'FP-1', { do: 'go' })
     await until(() => creates() === 1 || null, 10_000, "FP-1's create out")
     const db = openDb(home),
       fileOf = (k: string) =>
@@ -520,7 +521,7 @@ describe('the intake', () => {
     const { c, p, tk, why, status } = await rig({ intake: { status: 'Ready' } })
     tk.put('ENG-1', 'Unclear.', READY)
     await why('ENG-1', 'no auto rule matches')
-    await c.call('factory.gate', { project: p.id, key: 'ENG-1', verdict: 'clarify', note: 'which screen?' })
+    await act(c, p.id, 'ENG-1', { do: 'clarify', note: 'which screen?' })
     await until(
       () => status('ENG-1').includes('not ready: clarify: which screen?') || null,
       10_000,
@@ -556,9 +557,7 @@ describe('the intake', () => {
     tk.put('ENG-50', 'A child.', { category: 'started', state: 'In Progress' }) // outside the intake status: the epic's go alone puts it on
     tk.put('ENG-5', 'An epic.', { ...READY, children: ['ENG-50'] })
     await why('ENG-5', 'not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own')
-    expect(
-      worded(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-5', verdict: 'go' })),
-    ).toMatchObject({
+    expect(worded(await act(c, p.id, 'ENG-5', { do: 'go' }))).toMatchObject({
       state: 'dropped',
       reason: 'split into its tickets: ENG-50',
     })

@@ -25,7 +25,8 @@ export interface WaitData {
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.
   outage: { agent: AgentKind | null; session?: SessionId; limit?: UsageLimit }
   blockers: { keys: string[] } // blockedBy, not all cleared yet
-  merge: { why: FactoryWhy } // a [factory.merge] fact (M1–M9) or the merge queue
+  // a [factory.merge] fact (M1–M9) or the merge queue, null: none read yet. sign: the human may accept its sha
+  merge: { why: FactoryWhy | null; sign?: true }
   release: { why: FactoryWhy } // a [factory.release] fact (R2–R5)
 }
 export type WaitKind = keyof WaitData

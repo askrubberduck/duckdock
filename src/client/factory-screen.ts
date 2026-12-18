@@ -14,7 +14,7 @@ import {
   waitOf,
 } from '../protocol.ts'
 import { board, fmt, oneSignoff, type Fmt, type FmtCtx } from './fmt.ts'
-import { acceptable, factoryCounts, lineProjects, needsYou, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
+import { factoryCounts, lineProjects, needsYou, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
 // What the screen knows of the hosts: the connected ones, each one's projects and chats (Needs you counts a chat
@@ -66,7 +66,7 @@ export function questionOf({ p, i, f }: ScreenTok, why?: string) {
     dispute = waitOf(i, 'dispute')
   return GATE.includes(i.state)
     ? t('factory.q.gate', { title: titleOf(i) })
-    : i.state === 'pr' && acceptable(i, p.config)
+    : waitOf(i, 'merge')?.sign
       ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })
       : f.phase === 'RELEASE' && p.signoff
         ? t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })

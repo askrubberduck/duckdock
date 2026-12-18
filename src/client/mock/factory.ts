@@ -4,7 +4,9 @@ import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/fa
 import {
   because,
   canMove,
-  resolveRefusal,
+  actsOf,
+  inWindow,
+  refusalOf,
   queueOf,
   whyText,
   mergeQueueOf,
@@ -39,6 +41,8 @@ import {
   waitOf,
 } from '../../protocol.ts'
 import type {
+  ActId,
+  FactoryAct,
   FactoryWhy,
   FactoryAdmission,
   FactoryCounted,
@@ -57,7 +61,6 @@ import type {
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
 import { lineItem, type LineItem, shownItem } from '../lane-fixture.ts'
-import { escapable, reviewAgainOk, reworkOk } from '../lane.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createRelease } from './factory-release.ts'
 import { seedFactory } from './factory-seed.ts'
@@ -106,9 +109,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fMove(i, 'queued', HUMAN, 'the human')
     i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
   }
+  const lineOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective.factory
   // hostd's view: the item with its waits.
   const shown = (i: LineItem) =>
     shownItem(i, {
+      merges: !!lineOf(cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name, i)?.merge, // a project is on one host
       signoff: release.of(i.project).signoff ?? null,
       decision:
         fDecisions
@@ -116,6 +121,195 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           .sort((a, b) => b.id - a.id)[0] ?? null,
     })
   seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons)
+
+  // A step of the human's that leaves the item where it is, in its journal.
+  const said = (i: LineItem, reason: string, by: string | null = 'the human') =>
+    fLog.push({
+      project: i.project,
+      key: i.key,
+      run: i.run,
+      ts: Date.now(),
+      from: i.state,
+      to: i.state,
+      reason,
+      by,
+      p: null,
+    })
+  const setClass = (host: string, i: LineItem, cls: string) => {
+    classIn(cls)
+    const l = classLimits(cls, lineOf(host, i))
+    // as hostd's view: a document's at least one
+    Object.assign(i, { class: cls, classBy: 'human', limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) } })
+  }
+  // The verdict on the dispute: its builder told, the verdict on its user event (hostd's disputeReply).
+  const ruled = (host: string, i: LineItem, verdict: 'keep' | 'drop', text?: string) => {
+    const d = i.dispute!,
+      note = text?.trim()
+    said(i, `dispute ${verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`)
+    if (verdict === 'drop') said(i, `criterion dropped: ${d.text}`, null)
+    const s = H(host).sessions.find((x) => x.id === i.session)
+    if (s) {
+      const body =
+        verdict === 'drop'
+          ? `the human dropped criterion ${d.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
+          : `the human keeps criterion ${d.criterion}: ${note || 'it stays'}. Carry on with your task: meet it.`
+      mods().push(host, s.id, {
+        type: 'user',
+        text: `duckdock factory: ${body}`,
+        origin: { kind: 'factory', note: 'answer', ticket: i.key, dispute: { criterion: d.criterion, verdict }, body },
+      })
+    }
+    Object.assign(i, { dispute: null, updatedAt: Date.now() })
+  }
+  // The gate's fields that go with a verdict.
+  const gateKind = (i: LineItem, a: { kind?: string; blockedBy?: string[] }) => {
+    if ((a.kind || a.blockedBy) && !i.key.startsWith('FP-'))
+      throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
+    if (a.kind) i.kind = a.kind
+  }
+  const noteText = (note?: string) => (note?.trim() ? `: ${note.trim()}` : '')
+  const noteWhy = (note?: string) => (note?.trim() ? because('other', { text: note.trim() }) : HUMAN)
+  // Each of the human's acts, as hostd's (its Effects): the checks hostd's I/O makes are these facts here.
+  const effects: {
+    [K in ActId]: (host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>) => unknown
+  } = {
+    answer: (host, i, { text }) => {
+      said(i, `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`)
+      const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
+      if (s) {
+        // its chat's question closed, the answer the builder's next message (hostd's reply)
+        delete s.asking
+        const body = text.trim(),
+          msg = `duckdock factory: the human's answer to your question:\n\n---\n${body}\n---\n\nCarry on with your task.`
+        mods().push(host, s.id, {
+          type: 'user',
+          text: msg,
+          origin: { kind: 'factory', note: 'answer', ticket: i.key, reply: { by: 'human' }, body },
+        })
+        mods().play(host, s.id, mods().turn(host, s.id, msg, false))
+      }
+      Object.assign(i, { asking: null, updatedAt: Date.now() })
+    },
+    keep: (host, i, { note }) => ruled(host, i, 'keep', note),
+    dropCriterion: (host, i, { note }) => ruled(host, i, 'drop', note),
+    choose: (_, i, a) => {
+      if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
+      const note = a.note?.trim() ?? ''
+      if (a.outcome === 'accept') {
+        fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
+        i.acceptedBy = 'human'
+      } else {
+        fMove(i, 'working', because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note }), 'the human')
+        i.attempts++
+      }
+    },
+    seen: (_, i, { note }) => (said(i, `seen by the human${noteText(note)}`), (i.report = false)),
+    go: (host, i, a) => {
+      gateKind(i, a)
+      if (a.class !== undefined) setClass(host, i, a.class)
+      fMove(i, 'queued', noteWhy(a.note), 'the human')
+      if (a.blockedBy?.length) Object.assign(i, { blockedBy: a.blockedBy, blocked: true })
+    },
+    kill: (_, i, { note }) => fMove(i, 'dropped', noteWhy(note), 'the human'),
+    defer: (_, i, a) => (gateKind(i, a), fMove(i, 'deferred', noteWhy(a.note), 'the human')),
+    clarify: (_, i, a) => {
+      if (i.state !== 'proposed') throw new Error(`${i.key} is deferred; go it first`)
+      const note = a.note?.trim()
+      if (!note) throw new Error('clarify needs a note: what to clarify')
+      gateKind(i, a)
+      said(i, `clarify: ${note}`)
+      i.why = because('clarify', { note })
+    },
+    research: (_, i) => {
+      if (i.writes)
+        throw new Error(
+          `${i.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
+        )
+      const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
+      fItems.push({
+        ...i,
+        key,
+        state: 'queued',
+        kind: 'research',
+        doc: true,
+        limits: { ...i.limits, reviewers: seatsFor(i.limits.reviewers, true) }, // a document's, as hostd's view
+        source: 'human',
+        spawnedFrom: i.key,
+        why: null,
+        prompt: `Research: ${i.prompt.split('\n')[0]}\n\n${i.prompt}`,
+        url: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      fLog.push({
+        project: i.project,
+        key,
+        run: 1,
+        ts: Date.now(),
+        from: null,
+        to: 'queued',
+        reason: `research for ${i.key}`,
+        by: 'the human',
+        p: null,
+      })
+      if (i.state === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
+    },
+    sign: (_, i, { note }) => {
+      said(i, `accepted by the human at ${i.sha!.slice(0, 12)}${noteText(note)}`)
+      Object.assign(i, { signed: i.sha, mergeWhy: null })
+    },
+    rework: (_, i) => {
+      if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
+      fMove(i, 'working', HUMAN, 'the human')
+    },
+    already: (_, i) => {
+      if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
+      fMove(i, 'already', HUMAN, 'the human')
+    },
+    reviewAgain: (_, i) => {
+      if (i.doc && !i.result) throw new Error(`${i.key} has no document handed in: queue it again`)
+      if (!i.workspace) throw new Error(`${i.key}'s workspace is gone: queue it again`)
+      if (!offers(i, 'reviewAgain')) throw new Error(`${i.key} has no commits ahead of the base branch`)
+      // hostd claims it again, then its step starts a new round
+      fMove(i, 'claimed', HUMAN, 'the human')
+      fMove(i, 'reviewing', null)
+      i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
+    },
+    requeue: (_, i) => fMove(i, 'queued', HUMAN, 'the human'),
+    toPr: (_, i) => {
+      if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
+      if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)
+      if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
+      fMove(i, 'pr', because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
+    },
+    drop: (_, i) => fMove(i, 'dropped', HUMAN, 'the human'),
+    stop: (_, i) => (fMove(i, 'waiting-human', because('stopped', {}), 'the human'), (i.ask = null)),
+    settle: (_, i) => {
+      if (i.state !== 'escaped') throw new Error(`${i.key} has no escaped run to settle`)
+      said(i, 'settled by the human')
+      i.unsettled = undefined
+    },
+    escape: (_, i, { reason }) => {
+      if (!inWindow(i, Date.now()))
+        throw new Error(
+          `${i.key} is ${HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+        )
+      fMove(i, 'escaped', because('other', { text: reason }), 'the human')
+    },
+    class: (host, i, a) => setClass(host, i, a.class),
+    rank: (_, i, { before }) => {
+      const queue = queueOf(
+        fItems.filter((x) => x.project === i.project),
+        (x) => x.createdAt,
+      )
+      const ranks = rerank(queue, i.key, before?.toUpperCase() ?? null)
+      if (!ranks) throw new Error(`${before} is not queued in this project`)
+      for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
+    },
+  }
+  const offers = (i: LineItem, act: ActId) => actsOf(shown(i), Date.now()).includes(act)
+  const run = <K extends ActId>(host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>, id: K) =>
+    effects[id](host, i, a)
 
   const api = {
     'factory.counts': (host): FactoryCounted => counted(api['factory.list'](host, {})),
@@ -451,36 +645,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       fMove(i, 'dropped', because('moved', { to: p.to }))
       return shown(i)
     },
-    'factory.resolve': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i) throw new Error(`${p.key} is not waiting for you`)
-      const refusal = resolveRefusal(i.key, i.state, p.to)
-      if (refusal) throw new Error(refusal)
-      if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
-      if (p.to === 'rework' && !reworkOk(shown(i))) throw new Error(`${p.key}'s builder chat is gone: queue it again`)
-      if (p.to === 'reviewing' && p.note) throw new Error(`${p.key}: a review again takes no note`)
-      if (p.to === 'reviewing' && i.doc && !i.result)
-        throw new Error(`${p.key} has no document handed in: queue it again`)
-      if (p.to === 'reviewing' && !i.workspace) throw new Error(`${p.key}'s workspace is gone: queue it again`)
-      if (p.to === 'reviewing' && !reviewAgainOk(i)) throw new Error(`${p.key} has no commits ahead of the base branch`)
-      if (p.to === 'pr' && i.doc)
-        throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
-      if (p.to === 'pr' && !i.workspace) throw new Error(`${i.key} has no workspace branch`)
-      if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
-      else if (p.to === 'reviewing') {
-        // hostd claims it again, then its step starts a new round
-        fMove(i, 'claimed', HUMAN, 'the human')
-        const round = (i.verdict?.round ?? 0) + 1
-        fMove(i, 'reviewing', null)
-        i.review = { round, seat: 0, seats: 1 }
-      } else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
+    'factory.act': (host, p) => {
+      const key = p.key.toUpperCase(),
+        i = fItems.find((x) => x.project === p.project && x.key === key)
+      if (!i) throw new Error(`no factory item ${key} in project ${p.project}`)
+      const no = refusalOf(shown(i), p.act, p.wait)
+      if (no) throw new HostError(no.kind, no.text)
+      run(host, i, p.act, p.act.do)
       return shown(i)
-    },
-    'factory.stop': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || !RUNNING.includes(i.state)) throw new Error(`${p.key} is not running`)
-      fMove(i, 'waiting-human', because('stopped', {}), 'the human')
-      return shown(Object.assign(i, { ask: null }))
     },
     // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
     'factory.reviews': (host, p) =>
@@ -517,32 +689,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               findings: [],
             },
           ],
-    'factory.escape': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || !escapable(i))
-        throw new Error(
-          `${p.key} is ${!i ? 'not on the line' : HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
-        )
-      fMove(i, 'escaped', because('other', { text: p.reason }), 'the human')
-      return shown(i)
-    },
     ...release.api,
-    'factory.settle': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (i?.state !== 'escaped') throw new Error(`${p.key} has no escaped run to settle`)
-      fLog.push({
-        project: i.project,
-        key: i.key,
-        run: i.run,
-        ts: Date.now(),
-        from: i.state,
-        to: i.state,
-        reason: 'settled by the human',
-        by: 'the human',
-        p: null,
-      })
-      return shown(Object.assign(i, { unsettled: undefined }))
-    },
     ...createMetrics(cx, fItems, fDecisions),
     'factory.verdict': () => {
       throw new Error('no reviewer chats in the demo')
@@ -564,34 +711,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     'factory.plan': () => {
       throw new Error('no line agents in the demo')
-    },
-    'factory.answer': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (i?.state !== 'working' || i.asking?.to !== 'human') throw new Error(`${p.key} asks the human nothing now`)
-      fLog.push({
-        project: i.project,
-        key: i.key,
-        run: i.run,
-        ts: Date.now(),
-        from: i.state,
-        to: i.state,
-        reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${gist(p.text)}`,
-        by: 'the human',
-        p: null,
-      })
-      const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
-      if (s) {
-        // its chat's question closed, the answer the builder's next message (hostd's reply)
-        delete s.asking
-        const text = `duckdock factory: the human's answer to your question:\n\n---\n${p.text.trim()}\n---\n\nCarry on with your task.`
-        mods().push(host, s.id, {
-          type: 'user',
-          text,
-          origin: { kind: 'factory', note: 'answer', ticket: i.key, reply: { by: 'human' }, body: p.text.trim() },
-        })
-        mods().play(host, s.id, mods().turn(host, s.id, text, false))
-      }
-      return shown(Object.assign(i, { asking: null, updatedAt: Date.now() }))
     },
     'factory.dispute_open': () => {
       throw new Error('no line agents in the demo')
@@ -651,204 +770,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ...(p.text?.trim() && { text: p.text.trim() }),
         updatedAt: Date.now(),
       })
-    },
-    'factory.dispute': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (i?.state !== 'working' || !i.dispute) throw new Error(`${p.key} has no open dispute`)
-      const note = p.note?.trim()
-      fLog.push({
-        project: i.project,
-        key: i.key,
-        run: i.run,
-        ts: Date.now(),
-        from: i.state,
-        to: i.state,
-        reason: `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`,
-        by: 'the human',
-        p: null,
-      })
-      if (p.verdict === 'drop')
-        fLog.push({
-          project: i.project,
-          key: i.key,
-          run: i.run,
-          ts: Date.now(),
-          from: i.state,
-          to: i.state,
-          reason: `criterion dropped: ${i.dispute.text}`,
-          by: null,
-          p: null,
-        })
-      const s = H(host).sessions.find((x) => x.id === i.session)
-      if (s) {
-        // the builder told, its verdict on its user event (hostd's disputeReply)
-        const body =
-          p.verdict === 'drop'
-            ? `the human dropped criterion ${i.dispute.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
-            : `the human keeps criterion ${i.dispute.criterion}: ${note || 'it stays'}. Carry on with your task: meet it.`
-        mods().push(host, s.id, {
-          type: 'user',
-          text: `duckdock factory: ${body}`,
-          origin: {
-            kind: 'factory',
-            note: 'answer',
-            ticket: i.key,
-            dispute: { criterion: i.dispute.criterion, verdict: p.verdict },
-            body,
-          },
-        })
-      }
-      return shown(Object.assign(i, { dispute: null, updatedAt: Date.now() }))
-    },
-    'factory.accept': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (p.verdict === 'seen') {
-        if (i?.state !== 'accepted' || !i.report) throw new Error(`${p.key} has no acceptance by a role to see`)
-        fLog.push({
-          project: i.project,
-          key: i.key,
-          run: i.run,
-          ts: Date.now(),
-          from: i.state,
-          to: i.state,
-          reason: 'seen by the human',
-          by: 'the human',
-          p: null,
-        })
-        return shown(Object.assign(i, { report: false }))
-      }
-      if (i?.state === 'pr' && p.verdict === 'accept' && i.sha) {
-        // [factory.merge]: the human's accept on its sha
-        fLog.push({
-          project: i.project,
-          key: i.key,
-          run: i.run,
-          ts: Date.now(),
-          from: i.state,
-          to: i.state,
-          reason: `accepted by the human at ${i.sha.slice(0, 12)}`,
-          by: 'the human',
-          p: null,
-        })
-        return shown(Object.assign(i, { signed: i.sha, mergeWhy: null }))
-      }
-      if (i?.state !== 'delivered') throw new Error(`${p.key} is not delivered`)
-      const note = p.note?.trim()
-      if (p.verdict === 'accept')
-        (fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human'),
-          (i.acceptedBy = 'human'))
-      else {
-        fMove(
-          i,
-          'working',
-          because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note: note ?? '' }),
-          'the human',
-        )
-        i.attempts++
-      }
-      return shown(i)
-    },
-    'factory.class': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i) throw new Error(`${p.key} is not on the line`)
-      if (OFF_LINE.includes(i.state)) throw new Error(`${i.key} is ${i.state}: its class is settled`)
-      const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
-      classIn(p.class)
-      const l = classLimits(p.class, f)
-      return shown(
-        Object.assign(i, {
-          class: p.class,
-          classBy: 'human' as const,
-          limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) }, // as hostd's view: a document's at least one
-        }),
-      )
-    },
-    'factory.rank': (host, p) => {
-      const key = p.key.toUpperCase(),
-        i = fItems.find((x) => x.project === p.project && x.key === key)
-      if (!i) throw new Error(`no factory item ${key} in project ${p.project}`)
-      if (!rankable(i)) throw new Error(`${i.key} is ${i.blocked ? 'blocked' : i.state}: only a queued item is ordered`)
-      const queue = queueOf(
-        fItems.filter((x) => x.project === p.project),
-        (x) => x.createdAt,
-      )
-      const ranks = rerank(queue, i.key, p.before?.toUpperCase() ?? null)
-      if (!ranks) throw new Error(`${p.before} is not queued in this project`)
-      for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
-      return shown(i)
-    },
-    'factory.gate': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || !GATE.includes(i.state)) throw new Error(`${p.key} is not at the gate`)
-      const note = p.note?.trim()
-      if (p.verdict === 'clarify') {
-        if (!note) throw new Error('clarify needs a note: what to clarify')
-        fLog.push({
-          project: i.project,
-          key: i.key,
-          run: i.run,
-          ts: Date.now(),
-          from: i.state,
-          to: i.state,
-          reason: `clarify: ${note}`,
-          by: 'the human',
-          p: null,
-        })
-        return shown(Object.assign(i, { why: because('clarify', { note }) }))
-      }
-      if ((p.kind || p.blockedBy) && !i.key.startsWith('FP-'))
-        throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
-      if (p.kind) i.kind = p.kind
-      if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
-      const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
-      if (p.class !== undefined) classIn(p.class)
-      if (p.class) {
-        const l = classLimits(p.class, f)
-        Object.assign(i, {
-          class: p.class,
-          classBy: 'human',
-          limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) },
-        })
-      }
-      if (p.verdict === 'research') {
-        const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
-        fItems.push({
-          ...i,
-          key,
-          state: 'queued',
-          kind: 'research',
-          doc: true,
-          limits: { ...i.limits, reviewers: seatsFor(i.limits.reviewers, true) }, // a document's, as hostd's view
-          source: 'human',
-          spawnedFrom: i.key,
-          why: null,
-          prompt: `Research: ${i.prompt.split('\n')[0]}\n\n${i.prompt}`,
-          url: null,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        })
-        fLog.push({
-          project: i.project,
-          key,
-          run: 1,
-          ts: Date.now(),
-          from: null,
-          to: 'queued',
-          reason: `research for ${i.key}`,
-          by: 'the human',
-          p: null,
-        })
-        if (i.state === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
-        return shown(i)
-      }
-      fMove(
-        i,
-        p.verdict === 'go' ? 'queued' : p.verdict === 'defer' ? 'deferred' : 'dropped',
-        note ? because('other', { text: note }) : HUMAN,
-        'the human',
-      )
-      if (p.verdict === 'go' && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true })
-      return shown(i)
     },
     // A view builds at once here, its end told as hostd's; its serve is the workspace's last port (else 20009).
     'view.run': (host, p) => {

@@ -125,7 +125,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (over) return hold(r, over)
       const was = chat(r)
       if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r, 'builder') // failed or gone: a new chat, in the same worktree
-      // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
+      // Stopped (the human's stop) during an await: what was made is kept, and nothing more is done.
       const state = r.state,
         on = () => must(r.project, r.key).state === state
       // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.

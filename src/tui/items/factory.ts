@@ -1,3 +1,4 @@
+import { doAct } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -35,6 +36,7 @@ import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
   builderOf,
+  type FactoryAct,
   GATE,
   rankable,
   type Params,
@@ -317,8 +319,7 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
     ...(rankable(x.i) && {
       shift: (d: -1 | 1) => {
         const before = rankBefore(x.p.r.items, x.i, d)
-        if (before !== undefined)
-          a.run(a.call(x.p.host, 'factory.rank', { project: x.p.id, key: x.i.key, before }).then(reload(a, x.p.host)))
+        if (before !== undefined) a.run(doAct(a.call, x.p.host, x.i, { do: 'rank', before }).then(reload(a, x.p.host)))
       },
     }),
   }))
@@ -363,13 +364,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const title = `${i.key} · ${name} · ${kindName(i.kind)}`
   const acts: [string, string, () => unknown][] = []
   const act = (k: string, label: string, f: () => unknown) => acts.push([k, label, f])
-  const send =
-    <M extends 'factory.accept' | 'factory.dispute' | 'factory.gate' | 'factory.resolve'>(
-      m: M,
-      p: Omit<Params<M>, 'project' | 'key'>,
-    ) =>
-    () =>
-      run(call(host, m, { ...base, ...p } as Params<M>))
+  const send = (x: FactoryAct) => () => run(doAct(call, host, i, x))
   const chat = state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === builderOf(i)?.session)
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
   const q = waitOf(i, 'question'),
@@ -396,18 +391,15 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       t('factory.answer'),
       asked(q?.text.replace(/\s+/g, ' ') ?? '', (text) =>
         text.trim()
-          ? call(host, 'factory.answer', {
-              ...base,
-              text: askAnswer(text, q?.options),
-            }).then(reload(a, host))
+          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, q?.options) }).then(reload(a, host))
           : Promise.reject(new Error(t('factory.answerField'))),
       ),
     ],
-    keep: () => ['k', t('factory.keep'), send('factory.dispute', { verdict: 'keep' })],
-    dropCriterion: () => ['d', t('factory.dropCriterion'), send('factory.dispute', { verdict: 'drop' })],
-    accept: () => ['a', t('factory.accept'), send('factory.accept', { verdict: 'accept' })],
-    reject: () => ['r', t('factory.reject'), send('factory.accept', { verdict: 'reject' })],
-    seen: () => ['s', t('factory.seen'), send('factory.accept', { verdict: 'seen' })],
+    keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
+    dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
+    accept: () => ['a', t('factory.accept'), send({ do: 'choose', outcome: 'accept' })],
+    reject: () => ['r', t('factory.reject'), send({ do: 'choose', outcome: 'reject' })],
+    seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
     confirm: () => [
       'y',
       t('factory.confirm'),
@@ -422,38 +414,28 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     go: () => [
       'g',
       t('factory.go'),
-      send('factory.gate', {
-        verdict: 'go',
+      send({
+        do: 'go',
         ...(i.writes && { rows: i.writes.flatMap((w, n) => (w.changed ? [] : [n])) }),
       }),
     ],
-    goAll: () => [
-      'G',
-      t('factory.writes.goAll'),
-      send('factory.gate', { verdict: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
-    ],
+    goAll: () => ['G', t('factory.writes.goAll'), send({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) })],
     // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
     kill: () => [
       gateKey.kill!,
       t('factory.kill'),
-      () => sure(setPop, t('factory.killAsk', { key: i.key }), send('factory.gate', { verdict: 'kill' })),
+      () => sure(setPop, t('factory.killAsk', { key: i.key }), send({ do: 'kill' })),
     ],
-    defer: () => [gateKey.defer!, t('factory.defer'), send('factory.gate', { verdict: 'defer' })],
-    research: () => [gateKey.research!, t('factory.research'), send('factory.gate', { verdict: 'research' })],
+    defer: () => [gateKey.defer!, t('factory.defer'), send({ do: 'defer' })],
+    research: () => [gateKey.research!, t('factory.research'), send({ do: 'research' })],
     clarify: () => [
       gateKey.clarify!,
       t('factory.clarify'),
       asked(t('factory.clarifyNote'), (note) =>
-        call(host, 'factory.gate', { ...base, verdict: 'clarify', ...(note.trim() && { note: note.trim() }) }).then(
-          reload(a, host),
-        ),
+        doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(reload(a, host)),
       ),
     ],
-    acceptSha: () => [
-      'a',
-      t('factory.accept.sha', { sha: short(i.sha!) }),
-      send('factory.accept', { verdict: 'accept' }),
-    ],
+    sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
     signoff: () => [
       'l',
       t('factory.signoff', { sha: short(so!) }),
@@ -465,39 +447,37 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       'r',
       t('factory.rework'),
       asked(t('factory.reworkNote'), (note) =>
-        call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
-          reload(a, host),
-        ),
+        doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
       ),
     ],
-    already: () => ['a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' })],
-    reviewAgain: () => ['R', t('factory.reviewAgain'), send('factory.resolve', { to: 'reviewing' })],
-    requeue: () => ['q', t('factory.requeue'), send('factory.resolve', { to: 'queued' })],
+    already: () => ['a', t('factory.doneAlready'), send({ do: 'already' })],
+    reviewAgain: () => ['R', t('factory.reviewAgain'), send({ do: 'reviewAgain' })],
+    requeue: () => ['q', t('factory.requeue'), send({ do: 'requeue' })],
     toPr: () => [
       'p',
       t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-      () => (notify(`${i.key}: ${t('lane.need.push')}`), send('factory.resolve', { to: 'pr' })()),
+      () => (notify(`${i.key}: ${t('lane.need.push')}`), send({ do: 'toPr' })()),
     ],
     drop: () => [
       'd',
       t('factory.drop'),
       () => {
-        const d = dropAsk(i.key, send('factory.resolve', { to: 'dropped' }))
+        const d = dropAsk(i.key, send({ do: 'drop' }))
         sure(setPop, d.text, d.act)
       },
     ],
     stop: () => [
       'x',
       t('factory.stop'),
-      () => sure(setPop, t('factory.stopAsk', { key: i.key }), () => run(call(host, 'factory.stop', base))),
+      () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
     ],
-    settle: () => ['u', t('factory.settle'), () => run(call(host, 'factory.settle', base).then(reload(a, host)))],
+    settle: () => ['u', t('factory.settle'), () => run(doAct(call, host, i, { do: 'settle' }).then(reload(a, host)))],
     escape: () => [
       'e',
       t('factory.escape'),
       asked(t('factory.escapeWhy'), (why) =>
         why.trim()
-          ? call(host, 'factory.escape', { ...base, reason: why.trim() }).then(reload(a, host))
+          ? doAct(call, host, i, { do: 'escape', reason: why.trim() }).then(reload(a, host))
           : Promise.reject(new Error(t('factory.escapeWhy'))),
       ),
     ],
@@ -511,14 +491,11 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           at: Date.now(),
           text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
           hint: names.map((y, n) => `${n + 1} ${y}`).join(' · '),
-          opts: Object.fromEntries(
-            names.map((y, n) => [String(n + 1), () => run(call(host, 'factory.class', { ...base, class: y }))]),
-          ),
+          opts: Object.fromEntries(names.map((y, n) => [String(n + 1), send({ do: 'class', class: y })])),
         }),
     ],
   }
-  for (const k of actsFor(i, { config: c, ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
-    act(...ACT[k]())
+  for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now)) act(...ACT[k]())
   // its views: v opens the one, or chooses among several
   const vns = a.viewsOf(host, project),
     vopen = (name: string) => a.openView(host, { ...base, name })

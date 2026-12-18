@@ -80,3 +80,6 @@ paths:
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
 - A new reason to wait is a row in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
   (`src/hostd/factory-waits.ts`), never a new item field.
+- A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,
+  and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A screen sends
+  it with `doAct` and the item that it drew.

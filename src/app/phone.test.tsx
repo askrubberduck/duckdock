@@ -292,7 +292,7 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   state.hosts = mock.hosts()
   const client = {
     tickets: mockTickets(),
-    call: (h: string, k: string, p: any) => (k === 'factory.escape' && sent.push(p), (mock.call as any)(h, k, p)),
+    call: (h: string, k: string, p: any) => (k === 'factory.act' && sent.push(p), (mock.call as any)(h, k, p)),
   } as never
   ;(width(390), asRemote(true))
   const m = await mount(client)
@@ -315,7 +315,7 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   await m.settle()
   await act(async () => send().props.onClick())
   await m.settle()
-  expect(sent).toEqual([{ project: 'p1', key: 'ENG-158', reason: 'the redirect loops again' }])
+  expect(sent).toEqual([{ project: 'p1', key: 'ENG-158', act: { do: 'escape', reason: 'the redirect loops again' } }])
   expect(m.stateOf('ENG-158')).toBe('escaped')
   m.done()
 })

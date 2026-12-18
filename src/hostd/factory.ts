@@ -59,10 +59,11 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
+import { createActs } from './factory-acts.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
 import { createEngine } from './factory-engine.ts'
-import { createGate } from './factory-gate.ts'
+import { createGate, type GateCall } from './factory-gate.ts'
 import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
@@ -226,9 +227,9 @@ export type Ctx = Deps & {
     globs: string[],
   ): Promise<FactoryWhy | null>
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
-  // factory-human.ts: the human's resolve, stop, rank and halt; the To PR calls under way.
+  // factory-human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
-  prGoing(r: Pick<ItemRow, 'project' | 'key'>): boolean
+  prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
   outsOf(c: FactoryConfig, project: ProjectId, agents?: readonly AgentKind[]): Promise<Set<AgentKind>>
@@ -275,7 +276,7 @@ export type Ctx = Deps & {
   ): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
-  gateBy(p: Params<'factory.gate'>, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
+  gateBy(p: GateCall, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
   fixClass(r: ItemRow, answer?: string): void
@@ -574,16 +575,17 @@ export function createFactory({
   const rc = createRace(deps, mods)
   const { api: plans, ...pl } = createPlan(deps, mods)
   const st = createSeats(deps, mods)
-  const { api: human, ...hu } = createHuman(deps, mods)
+  const { api: human, acts: humanActs, ...hu } = createHuman(deps, mods)
   const out = createOutage(deps, mods)
-  const { api: roles, ...o } = createRoles(deps, mods)
-  const { api: gate, ...g } = createGate(deps, mods)
+  const { api: roles, acts: roleActs, ...o } = createRoles(deps, mods)
+  const { api: gate, acts: gateActs, ...g } = createGate(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
-  const { api: release, prPoll, ...rl } = createRelease(deps, mods)
+  const { api: release, acts: releaseActs, prPoll, ...rl } = createRelease(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
+  const acts = createActs(deps, mods, { ...humanActs, ...roleActs, ...gateActs, ...releaseActs })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
     ...bu,
@@ -658,6 +660,7 @@ export function createFactory({
     ...chats,
     ...plans,
     ...human,
+    ...acts,
     ...roles,
     ...gate,
     ...writes,

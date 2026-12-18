@@ -19,6 +19,7 @@ import {
   type SettingsView,
   type Workspace,
   type WorkspaceStatus,
+  type GateVerdict,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { acceptanceOf } from '../tickets.ts'
@@ -28,6 +29,7 @@ import { CLOSE, closeness, criteriaOf, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   aTick,
   cleanup,
@@ -91,15 +93,8 @@ describe('a document kind', () => {
     const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `turn ${n + 1}`)
     const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: 'turn_complete', costUsd })
     const hand = (text: string, t = token) => l.c.call('factory.result', { token: t, text })
-    const accept = async (verdict: string, note?: string) =>
-      worded(
-        await l.c.call<FactoryItem>('factory.accept', {
-          project: l.p.id,
-          key: 'ENG-1',
-          verdict,
-          ...(note && { note }),
-        }),
-      )
+    const accept = async (outcome: string, note?: string) =>
+      worded(await act(l.c, l.p.id, 'ENG-1', { do: 'choose', outcome, ...(note && { note }) }))
     // The reviewer's verdict on its round-th brief (one reviewer chat, kept across rounds), its turn then ended.
     const judge = async (round: number, pass = true) => {
       const i = await until(
@@ -160,9 +155,11 @@ describe('a document kind', () => {
       10_000,
       'ENG-2 working',
     )
-    expect(
-      worded(await c2.call<FactoryItem>('factory.accept', { project: p.id, key: 'eng-1', verdict: 'accept' })),
-    ).toMatchObject({ state: 'accepted', result: DOC, reason: 'by the human' })
+    expect(worded(await act(c2, p.id, 'eng-1', { do: 'choose', outcome: 'accept' }))).toMatchObject({
+      state: 'accepted',
+      result: DOC,
+      reason: 'by the human',
+    })
     const { log } = await c2.call<{ log: { key: string; to: string }[] }>('factory.list', {})
     expect(log.filter((l) => l.key === 'ENG-1').map((l) => l.to)).toEqual([
       'proposed',
@@ -236,9 +233,7 @@ describe('a document kind', () => {
     await end(0)
     await judge(1)
     const d = await reach('ENG-1', 'delivered')
-    await expect(c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'maybe' })).rejects.toThrow(
-      'verdict must be "accept", "reject" or "seen"',
-    )
+    await expect(accept('maybe')).rejects.toThrow('outcome must be one of accept, reject')
     const r = await accept('reject', 'cite the profile')
     expect(r).toMatchObject({
       state: 'working',
@@ -286,11 +281,9 @@ describe('a document kind', () => {
       prompt: 'do it\n\n## Acceptance criteria\n- the router no longer reads cookies',
       kind: 'plan',
     })
-    const gate = async (key: string, verdict: string, o: object = {}) =>
-      worded(await l.c.call<FactoryItem>('factory.gate', { project: l.p.id, key, verdict, ...o }))
-    await expect(gate('FP-1', 'research', { kind: 'code' })).rejects.toThrow(
-      'kind goes with go, clarify or defer, not research',
-    )
+    const gate = async (key: string, verdict: GateVerdict, o: object = {}) =>
+      worded(await act(l.c, l.p.id, key, { do: verdict, ...o }))
+    await expect(gate('FP-1', 'research', { kind: 'code' })).rejects.toThrow('unknown setting act.kind')
     expect(await gate('FP-1', 'research')).toMatchObject({ state: 'deferred', reason: 'after FP-2', kind: 'plan' })
     const r = await l.item('FP-2')
     expect(r).toMatchObject({ state: 'queued', kind: 'research', spawnedFrom: 'FP-1', source: 'human' })
@@ -320,10 +313,10 @@ describe('a document kind', () => {
     await enqueue('ENG-2', 'x', { title: 'fix it' })
     expect(await reach('ENG-2', 'pr')).toMatchObject({ kind: 'code', result: null })
     expect(a.sends[0]).toContain('Commit your work')
-    await expect(c.call('factory.accept', { project: p.id, key: 'ENG-2', verdict: 'accept' })).rejects.toThrow(
-      'ENG-2 is pr; only a delivered item is accepted or rejected',
+    await expect(act(c, p.id, 'ENG-2', { do: 'choose', outcome: 'accept' })).rejects.toThrow(
+      'ENG-2 is pr: what this answers is closed',
     )
-    expect(AGENT_METHODS).not.toContain('factory.accept')
+    expect(AGENT_METHODS).not.toContain('factory.act')
   }, 20_000)
 
   test("accept with the repo's tracker: the document as a comment, then done; tracker = false: neither; a halt refuses both verdicts", async () => {
@@ -397,7 +390,7 @@ describe('a document kind', () => {
     await end(0)
     await judge(1, false)
     expect(await reach('ENG-1', 'waiting-human')).toMatchObject({ reason: 'review failed: c1', result: null })
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    await act(c, p.id, 'ENG-1', { do: 'requeue' })
     // judged as its chat stands: no document of this stint
     expect((await reach('ENG-1', 'waiting-human')).reason).toBe('defect: no result document')
     expect(a.revs[0]!.sends).toHaveLength(1)
@@ -529,7 +522,7 @@ describe('the route', () => {
     })
     i.emits.at(-1)!({ type: 'turn_complete' })
     expect(await reach('ENG-1', 'delivered')).toMatchObject({ kind: 'security-review', acceptor: 'human' })
-    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
+    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'security-review', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
   }, 30_000)
@@ -718,7 +711,7 @@ describe('the route', () => {
     await until(() => l.a.sends[1] ?? null, 10_000, 'the retry')
     await l.c.call('session.remove', { session: (await l.item('ENG-1')).session })
     await l.reach('ENG-1', 'waiting-human')
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await until(() => (models.length > 1 ? true : null), 10_000, 'the new chat')
     expect(models[1]).toBe('claude-opus-h-1')
   }, 30_000)
@@ -755,7 +748,7 @@ describe('the route', () => {
     expect(parked.why).toEqual({ code: 'agentOff', args: { agent: 'claude' } })
     expect(l.a.sends).toEqual([])
     await l.c.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
     await l.reach('ENG-1', 'working')
   }, 30_000)
 
@@ -792,8 +785,8 @@ describe('the route', () => {
     const db = openDb(l.home).raw
     await l.enqueue('ENG-1', 'x', { title: 'fix it' })
     const late = await until(() => l.a.emits[0] ?? null, 10_000, 'its turn')
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.c.call('factory.halt', { project: l.p.id, on: true })
     await l.enqueue('ENG-1', 'x', { title: 'fix it again' }) // run 2, not started
     late({ type: 'turn_complete', model: 'claude-opus-5-5' })
@@ -990,13 +983,13 @@ describe('lessons', () => {
     await l.reach('ENG-1', 'kept')
     expect(await counts(l)).toEqual({ L12: 'active +1 -0', L1: 'active +0 -0' })
     await merged(l, 'ENG-2', 'fix 2\n\nlessons: l1, L120')
-    await l.c.call('factory.escape', { project: l.p.id, key: 'ENG-2', reason: 'broke logins' })
+    await act(l.c, l.p.id, 'ENG-2', { do: 'escape', reason: 'broke logins' })
     await until(async () => ((await lessons(l)).length === 3 ? true : null), 10_000, "the escape's lesson")
     expect(bodies[0]!.text).toContain('What happened (escaped)')
     expect(bodies[0]!.text).toContain('escaped: broke logins')
     expect(await counts(l)).toEqual({ L13: 'proposed +0 -0', L12: 'active +1 -0', L1: 'active +0 -1' }) // harmed once: kept on
     await merged(l, 'ENG-3', 'fix 3\n\nlessons: L1')
-    await l.c.call('factory.escape', { project: l.p.id, key: 'ENG-3', reason: 'broke logins again' })
+    await act(l.c, l.p.id, 'ENG-3', { do: 'escape', reason: 'broke logins again' })
     await until(() => (lessonLog(l).length === 6 ? true : null), 10_000, "the second escape's duplicate")
     expect(await counts(l)).toEqual({ L13: 'proposed +0 -0', L12: 'active +1 -0', L1: 'retired +0 -2' })
     expect(lessonLog(l)).toEqual([
@@ -1035,7 +1028,7 @@ describe('lessons', () => {
     const drop = async (key: string, prompt: string) => {
       await l.enqueueText(key, prompt)
       await l.reach(key, 'pr')
-      await l.c.call('factory.resolve', { project: l.p.id, key, to: 'dropped' })
+      await act(l.c, l.p.id, key, { do: 'drop' })
     }
     await drop('ENG-1', 'ENG-1: fix the login redirect once more on page 1') // its own earlier run: the likest of all
     expect(await first(l, 'ENG-1: fix the login redirect once more on page 1')).not.toContain('similar past tasks') // nothing ended before it
@@ -1072,7 +1065,7 @@ describe('lessons', () => {
       patch: { roles: { pm: { agent: 'claude', model: 'opus-pm', brief: 'You own the roadmap.' } } },
     })
     await merged(l, 'ENG-1', 'fix 1')
-    await l.c.call('factory.escape', { project: l.p.id, key: 'ENG-1', reason: 'broke logins' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'escape', reason: 'broke logins' })
     await until(async () => ((await lessons(l)).length ? true : null), 10_000, "the escape's lesson")
     expect(bodies.map((b) => b.model)).toEqual(['opus-pm'])
   }, 30_000)
@@ -1089,7 +1082,7 @@ describe('lessons', () => {
     expect(bodies[0]!.text).toContain('ENG-1: fix the login redirect zzz')
     expect(bodies[0]!.text).not.toContain('tok-')
     await l.reach('ENG-1', 'waiting-human')
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-3', 'x', { title: 'fix the login redirect again' })
     const m = await first(l, 'ENG-3: fix the login redirect again')
     expect(m).toContain('- ENG-1 (ENG-1: fix the login redirect zzz')
@@ -1103,8 +1096,8 @@ describe('lessons', () => {
     await l.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     await l.c.call('factory.ask', { token, to: 'human', question: 'Which keycloak realm?' })
-    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-2', 'x', { title: 'keycloak setup' })
     expect(await first(l, 'ENG-2: keycloak setup')).toContain(
       '- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human',
@@ -1124,7 +1117,7 @@ describe('lessons', () => {
     })
     i.emits[0]!({ type: 'turn_complete' })
     await f.reach('ENG-1', 'waiting-human')
-    await f.c.call('factory.resolve', { project: f.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(f.c, f.p.id, 'ENG-1', { do: 'drop' })
     for (const [key, prompt] of [
       ['ENG-2', 'ENG-2: SAML signing'],
       ['ENG-3', 'ENG-3: kerberos renewal'],
@@ -1163,7 +1156,7 @@ describe('lessons', () => {
     expect(bodies[0]!.text).toContain('the test printed ')
     expect(bodies[0]!.text).not.toContain(OLD)
     await l.reach('ENG-1', 'waiting-human')
-    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     const row = openDb(l.home).raw.query('SELECT why, more FROM factory_search').get() as { why: string; more: string }
     expect(row.more).toContain('the test printed ')
     expect(JSON.stringify(row)).not.toContain(OLD)

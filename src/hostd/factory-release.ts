@@ -11,7 +11,6 @@ import {
   OFF_LINE,
   whyText,
   type FactoryRelease,
-  type FactoryItem,
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryState,
@@ -24,6 +23,7 @@ import {
   forgeInfo,
 } from '../protocol.ts'
 import { blockerCleared, type Ticket } from '../tickets.ts'
+import type { Effects } from './factory-acts.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import {
   blockerWhy,
@@ -645,7 +645,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
   // order: R1 a line run landed since the last version tag; R2 none of them escaped, nor any since the tag, unless
-  // settled (factory.settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
+  // settled (the act settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
   // R4 the rule's test passed there (once a candidate, recorded); R5 the human's sign-off on it. All met: the recipe,
   // once a candidate (recorded before it runs: a restart never runs it twice), and the version tag that contains the
   // candidate on each included item (status writes it to its ticket); no recipe: "ready". Each included item's ticket
@@ -812,7 +812,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     return hit && { ...hit, base, url: own, own: pr?.state === 'open' ? own : null } // url: its own PR, as read
   }
   // Its own open PR closed first (a failure: the next poll's, the item stays); then merged as its own PR's merge would
-  // be (held from the merge, its ticket done), and its chats mid-turn interrupted after the move, as factory.stop: their
+  // be (held from the merge, its ticket done), and its chats mid-turn interrupted after the move, as the act stop: their
   // turns' ends find no running item. A move refused after the close: the next poll finds its own PR closed and lands.
   // Its own PR changed since the read (one opened meanwhile): nothing, the next poll reads it.
   async function land(r: ItemRow, l: Exclude<Awaited<ReturnType<typeof landedOf>>, null | 'failed'>, dir: string) {
@@ -947,18 +947,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       reviews: (p: Params<'factory.reviews'>): Promise<FactoryReview[]> => reviewsOf(p.project, p.key.toUpperCase()),
-      // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
-      escape(p: Params<'factory.escape'>): FactoryItem {
-        const it = must(p.project, p.key.toUpperCase())
-        const r = store.heldOf(it.project, it.key)
-        if (!r || r.held_until! <= Date.now())
-          throw new Error(
-            `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
-          )
-        decide(r, 'escaped', because('other', { text: p.reason.trim() }), { by: 'the human' })
-        return mods().view(must(it.project, it.key))
-      },
-      // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
+      // [factory.release]: the human's sign-off on the candidate (cut).
       release_signoff(p: Params<'factory.release_signoff'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
         const signed = p.sha.trim().toLowerCase()
@@ -968,16 +957,25 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         setTimeout(prPoll)
         return {}
       },
-      settle(p: Params<'factory.settle'>): FactoryItem {
-        const it = must(p.project, p.key.toUpperCase())
+    },
+    acts: {
+      // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs).
+      escape(it, { reason }) {
+        const r = store.heldOf(it.project, it.key)
+        if (!r || r.held_until! <= Date.now())
+          throw new Error(
+            `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+          )
+        decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
+      },
+      settle(it) {
         const r = it.state === 'escaped' ? it : store.escapedRun(it.project, it.key)
         if (!r) throw new Error(`${it.key} has no escaped run to settle`)
         log(r, 'escaped', 'escaped', 'settled by the human', { by: 'the human' })
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
         setTimeout(prPoll)
-        return mods().view(must(it.project, it.key))
       },
-    },
+    } satisfies Partial<Effects>,
     comment,
     forge,
     fetchOf,

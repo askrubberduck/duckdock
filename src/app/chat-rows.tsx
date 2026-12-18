@@ -222,7 +222,7 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
   )
 }
 
-// The chat's open factory_ask (Session.asking) and how the human answers it (factory.answer); last: the chat's latest
+// The chat's open factory_ask (Session.asking) and how the human answers it (the act answer); last: the chat's latest
 // factory_ask call, the one it is.
 export const LineAsk = createContext<{ asking?: Session['asking']; answer?: (text: string) => unknown; last?: string }>(
   {},

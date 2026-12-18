@@ -73,7 +73,7 @@ export const chipMenu = (
 ): MenuItems =>
   projects.map((p) => ({ label: t('factory.pool.putIn', { project: p.name }), title: key, act: () => put(p) }))
 
-// A queued ticket's place in its project's queue without a drag (factory.rank's before): up, down, to the top; an end
+// A queued ticket's place in its project's queue without a drag (the act rank's before): up, down, to the top; an end
 // disables its own. Not in the queue: none.
 export const rankMenu = (
   { items, i }: { items: FactoryItem[]; i: FactoryItem },

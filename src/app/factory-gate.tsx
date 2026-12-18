@@ -6,7 +6,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { CLASS_NAMES, gateVerdicts, whyLine } from '../client/lane.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryItem, FactoryKind, GateVerdict } from '../protocol.ts'
+import { waitIdOf, type FactoryItem, type FactoryKind, type GateVerdict } from '../protocol.ts'
 import { WriteRows } from './factory-enqueue.tsx'
 import { ViewButtons, type FactoryProject } from './factory-parts.tsx'
 import { kbd } from './keys.ts'
@@ -23,7 +23,7 @@ type GateActions = {
   setClasses: Dispatch<SetStateAction<Record<string, string>>>
   setOff: Dispatch<SetStateAction<Record<string, number[]>>>
   prim: (f: () => unknown) => () => unknown
-  note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
+  note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
   checked: (x: GateEntry) => number[]
   verdict: (x: GateEntry, v: GateVerdict) => unknown
@@ -119,7 +119,7 @@ export const gateForm = (
       className="input"
       aria-label={t('factory.note')}
       placeholder={t('factory.note')}
-      {...note(g.k)}
+      {...note(g.k, waitIdOf(g.i, 'go'))}
     />
     <div className="vstack">
       <div

@@ -230,7 +230,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       waits: waitsOf({
         ...i,
         ver: r.ver,
-        busy: mods().prGoing(r),
+        busy: !!mods().prGoing(r),
         asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },
         dispute: d && { ...d, why: settings.redactStored(d.why), evidence: settings.redactStored(d.evidence) },
         ask: askOf(r.ask),
@@ -239,6 +239,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         blocked: !!r.blocked,
         waitUntil: r.wait_until,
         limit: limit ?? null,
+        merges: !!config(r.project)?.merge,
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
         signoff: mods().signoffOf(r.project) || null,

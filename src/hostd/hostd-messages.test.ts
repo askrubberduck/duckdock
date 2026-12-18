@@ -298,7 +298,7 @@ test("a process hostd started (an agent's shell) gets only its chat token's meth
     js,
     `let buf = "", n = 0;
 const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(c, d) { process.stdout.write(d); const ls = (buf += d).split("\\n"); buf = ls.pop(); for (const l of ls) if (JSON.parse(l).id) n++; if (n === 4) c.end(); } } });
-s.write(JSON.stringify({ id: 1, method: "factory.resolve", params: { project: "p", key: "ENG-1", to: "queued" } }) + "\\n" + JSON.stringify({ id: 2, method: "session.send", params: { session: "s", text: "as the user" } }) + "\\n" + JSON.stringify({ id: 3, method: "session.peers", params: { token: "t" } }) + "\\n" + JSON.stringify({ id: 4, method: "board.say", params: { project: "p", text: "as the human" } }) + "\\n");
+s.write(JSON.stringify({ id: 1, method: "factory.act", params: { project: "p", key: "ENG-1", act: { do: "requeue" } } }) + "\\n" + JSON.stringify({ id: 2, method: "session.send", params: { session: "s", text: "as the user" } }) + "\\n" + JSON.stringify({ id: 3, method: "session.peers", params: { token: "t" } }) + "\\n" + JSON.stringify({ id: 4, method: "board.say", params: { project: "p", text: "as the human" } }) + "\\n");
 setTimeout(() => process.exit(1), 10_000).unref(); // the 4 answers never came
 `,
   )
@@ -308,13 +308,13 @@ setTimeout(() => process.exit(1), 10_000).unref(); // the 4 answers never came
     .trim()
     .split('\n')
     .map((l) => JSON.parse(l))
-  expect(out.find((m) => m.id === 1).error.message).toContain("factory.resolve is the human's")
+  expect(out.find((m) => m.id === 1).error.message).toContain("factory.act is the human's")
   expect(out.find((m) => m.id === 2).error.message).toContain("session.send is the human's")
   expect(out.find((m) => m.id === 3).error.message).not.toContain("the human's") // past the guard: the token is wrong
   expect(out.find((m) => m.id === 4).error.message).toContain("board.say is the human's") // no agent posts as the human
   // The same call in-process (not started by hostd) gets as far as the method itself.
   await expect(
-    (await client(s.path)).call('factory.resolve', { project: 'p', key: 'ENG-1', to: 'queued' }),
+    (await client(s.path)).call('factory.act', { project: 'p', key: 'ENG-1', act: { do: 'requeue' } }),
   ).rejects.toThrow('no factory item')
 })
 

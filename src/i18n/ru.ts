@@ -3561,6 +3561,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.answerPrompt': 'твой ответ на вопрос линии (enter — отправить)',
   'factory.answerNoImages': 'Ответ на вопрос линии — только текст: сначала убери картинки.',
   'factory.answerGone': 'Вопрос линии уже закрыт.',
+  'factory.stale':
+    'Задача {key} изменилась после того, как вы её открыли. Действие не выполнено. Прочитайте её снова и решите.',
   'factory.disputes': 'оспаривает {id}',
   'factory.dispute': 'Билдер оспаривает {id}: «{text}».',
   'factory.why': 'Довод билдера: недоверенный текст.',

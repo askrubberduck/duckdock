@@ -19,12 +19,7 @@ export interface FactoryMethods {
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
-  // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
-  // again, in the same chat, with fresh limits), dropped, or pr (a code item only, its branch with commits ahead and a
-  // clean tree, the line not halted: its HEAD pushed and a draft PR opened as the line does, over the reviewer's
-  // verdict; else an error naming why); a pr item to dropped. stop: a working, claimed or
-  // reviewing item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
-  // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
+  // delivered, a push, a gh call) finishes. act: the human's act on an item (below). metrics: by project, days default 7, from the line's own tables.
   // The ticket says what and when it is done, the line how and by whom: hostd reads key's ticket through the repo's
   // mapped tracker (none, or unreadable: refused): its text the prompt, its kind the description's "Kind: <name>" line (a
   // kind of the project's, else refused), its criteria the list under the description's "Acceptance criteria" heading,
@@ -73,36 +68,39 @@ export interface FactoryMethods {
   'factory.halt': {}
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': FactoryReview[]
-  'factory.resolve': FactoryItem
-  'factory.stop': FactoryItem
-  'factory.escape': FactoryItem
-  // [factory.release]'s human facts: signoff, the human's sign-off on the release candidate (its sha, 7 to 40 hex: one
-  // that is not the candidate signs nothing); settle, the key's newest escaped run settled (it no longer blocks a release).
+  // The human's act on an item (ACTS, factory-acts.ts), never an agent's. wait: the id of the wait it answers, as the
+  // human saw it. A closed wait, or another one open in its place: kind stale, nothing done. The answer is the item.
+  //   answer: to the builder's question. keep, dropCriterion: on its dispute; keep tells the builder, with the note;
+  //   dropCriterion takes the criterion out of this run's reviews from the next round on.
+  //   choose: an outcome of a delivered document (the wait's outcomes). accept: to accepted (its ticket, with the tracker
+  //   on, gets the document as a comment and goes to done). reject: back to working in the same chat with the note, an
+  //   attempt (past retries: waiting-human). Refused while the line is halted. seen: a role's acceptance seen.
+  //   At the gate: go queues it (an agent's FP-<n> gets a ticket in the repo's mapped tracker first, and its key; none
+  //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
+  //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
+  //   queued at once, this one deferred (reason "after FP-<n>"). A clarify whose note starts with J1–J5 or a question's
+  //   name (one_task, clear, fits, injected, duplicate) is the human's no to that question (FactoryWatchEval.question).
+  //   kind: an FP-<n>'s kind from now on. class: the human's class. blockedBy: an FP-<n>'s, each on the line or a ticket
+  //   of the mapped tracker, no cycle; a ticket's kind and blockers are its own: refused. rows: a write batch's checked
+  //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
+  //   since its proposal refuses the go (marked changed).
+  //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M5, M6); nothing moves.
+  //   A waiting-human item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
+  //   chat, with what failed and the note. reviewAgain: a new round on its work as it stands. already: its builder's
+  //   claim taken. toPr: a code item only, its branch with commits ahead and a clean tree, the line not halted: its HEAD
+  //   pushed and a draft PR opened as the line does, over the reviewer's verdict; a repeat joins the one under way. drop:
+  //   to dropped, a pr item too.
+  //   stop: a running item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window
+  //   to escaped (the human saw it reverted or broken; it may be one the key was enqueued again over).
+  //   settle: the key's newest escaped run settled (it no longer blocks a release). class: the human's class of an item
+  //   not done, its limits from the next check. rank: a queued item's order within its project's queue (rerank): before
+  //   another queued key, null: last.
+  'factory.act': FactoryItem
+  // [factory.release]: the human's sign-off on the release candidate (its sha, 7 to 40 hex: one that is not the
+  // candidate signs nothing).
   'factory.release_signoff': {}
-  'factory.settle': FactoryItem
   'factory.metrics': FactoryMetrics[]
   'factory.route': FactoryRoute[] // by project, as metrics; the human's
-  // The gate's verdict on a proposed (or deferred) item: go queues it (an agent's FP-<n> gets a ticket in the repo's
-  // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
-  // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
-  // its prompt asks to look into this one's text first) queued at once, this one deferred (reason "after FP-<n>").
-  // A clarify whose note starts with J1–J5 or a question's name (one_task, clear, fits, injected, duplicate) is the
-  // human's no to that question (FactoryWatchEval.question). kind: an FP-<n>'s kind from now on (not with research or kill). class: the human's
-  // class (FactoryItem.class), with go only. blockedBy: an FP-<n>'s, with go only: each on the
-  // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
-  // never an agent's. rows: a write batch's checked rows (indexes of writes; default every one), with go only, written
-  // in order; a checked row whose ticket changed in the tracker since its proposal refuses the go (marked changed).
-  'factory.gate': FactoryItem
-  // The human's class of an item not done (FactoryItem.class); its limits from the next check. The human's; never an agent's.
-  'factory.class': FactoryItem
-  // The human's order of a queued item within its project's queue (rerank): before another queued key, null: last.
-  'factory.rank': FactoryItem
-  // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
-  // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
-  // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (its report wait)
-  // seen. Under [factory.merge], accept on a pr item: the human's accept on its sha (FactoryMerge M5, M6), nothing moves.
-  // The human's; never an agent's: a role's is factory.accept_verdict.
-  'factory.accept': FactoryItem
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the reviewer chat of an item in
   // reviewing, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
@@ -139,17 +137,12 @@ export interface FactoryMethods {
   // order; refused when one repeats a task on the line): the task is too big for one PR. Its turn's end then puts each on the
   // gate as an FP-<n>, each blocked by the one before, and drops the item (why planSplit), as an epic's split.
   'factory.plan': {}
-  // The human's answer to an item's question asked of the human (its question wait). Never an agent's.
-  'factory.answer': FactoryItem
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
   // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
   'factory.dispute_open': {}
-  // The human's verdict on an open dispute: keep (the builder told, with the note) or drop (the criterion is out of
-  // this run's reviews from the next round on). Never an agent's.
-  'factory.dispute': FactoryItem
   // The MCP server's factory_accept_verdict, token as tracker.call's: only the acceptor role's chat of a delivered item
-  // (accept: as factory.accept's accept or reject, by role:<name>); revert: the item it accepted, in its held window,
+  // (accept: as the human's choose, by role:<name>); revert: the item it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
   'factory.accept_verdict': {}
   // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it

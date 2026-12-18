@@ -8,16 +8,17 @@ import { join } from 'node:path'
 import * as claude from '../adapters/claude.ts'
 import {
   type FactoryDecision,
-  type FactoryItem,
   type FactoryReady,
   type FactoryWatchEval,
   type TrackerArgs,
   type Workspace,
+  waitIdOf,
   waitOf,
+  type GateVerdict,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeFetch, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
+import { act, aTick, cleanup, commit, fakeFetch, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -328,7 +329,7 @@ describe('fast decisions', () => {
       'duplicate',
       'class',
     ])
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'kill' })
+    await act(c, p.id, 'FP-1', { do: 'kill' })
     expect(await listed()).toEqual([])
   }, 30_000)
 
@@ -478,8 +479,8 @@ describe('fast decisions', () => {
     answers = () => OK
     await propose('a')
     await fast(6)
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'clarify', note: 'J2: c1 cannot be checked' })
-    await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' }) // later: only the human's first answer after the decision counts
+    await act(c, p.id, 'FP-1', { do: 'clarify', note: 'J2: c1 cannot be checked' })
+    await act(c, p.id, 'FP-1', { do: 'go' }) // later: only the human's first answer after the decision counts
     answers = () => ({ ...OK, clear: { noul: 0.04 } })
     const e = await c.call<FactoryWatchEval[]>('factory.decide_eval', { project: p.id })
     expect(e.map((x) => [x.question, x.n, x.agree])).toEqual([
@@ -577,8 +578,8 @@ describe("a line chat's tracker writes", () => {
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
     const write = <T = { proposed: string; why: string }>(op: string, args: object) =>
       l.c.call<T>('tracker.call', { token, op, args })
-    const gate = (key: string, verdict: string, more: object = {}) =>
-      l.c.call<FactoryItem>('factory.gate', { project: l.p.id, key, verdict, ...more })
+    const gate = (key: string, verdict: GateVerdict, more: object = {}) =>
+      act(l.c, l.p.id, key, { do: verdict, ...more })
     return { ...l, token, wrote, write, gate }
   }
 
@@ -592,7 +593,7 @@ describe("a line chat's tracker writes", () => {
     expect(
       (await write('edit', { key: 'ENG-2', body: 'Kind: research\n\nx\n\n## Acceptance criteria\n- ok' })).proposed,
     ).toBe('FP-1')
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await act(c, p.id, 'ENG-1', { do: 'stop' })
     await reach('ENG-1', 'waiting-human')
     expect((await write('link', { key: 'ENG-1', relates: ['ENG-2'] })).proposed).toBe('FP-1')
     const fp = await item('FP-1')
@@ -610,7 +611,7 @@ describe("a line chat's tracker writes", () => {
     await expect(write('comment', { key: 'ENG-1', text: ' ' })).rejects.toThrow(
       'args.text must be 1 to 30000 characters',
     )
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'dropped' })
+    await act(c, p.id, 'ENG-1', { do: 'drop' })
     await reach('ENG-1', 'dropped')
     await expect(write('comment', { key: 'ENG-1', text: 'late' })).rejects.toThrow(
       'ticket_comment: this chat builds no item now',
@@ -638,13 +639,18 @@ describe("a line chat's tracker writes", () => {
   }, 30_000)
 
   test('the go writes the checked rows in order, the edit held to its ticket as proposed; applied with what ran, one note to the chat', async () => {
-    const { a, reach, item, write, gate, wrote, list } = await builder()
+    const { a, c, p, reach, item, write, gate, wrote, list } = await builder()
     await reach('ENG-1', 'working')
     await write('comment', { key: 'ENG-1', text: 'one' })
+    const seen = waitIdOf(await item('FP-1'), 'go')
     await write('comment', { key: 'ENG-3', text: 'skipped' })
+    // a go on the batch as it was before its last row
+    await expect(
+      c.call('factory.act', { project: p.id, key: 'FP-1', wait: seen, act: { do: 'go' } }),
+    ).rejects.toMatchObject({ kind: 'stale' })
     await write('edit', { key: 'ENG-2', title: 'Better' })
     await expect(gate('FP-1', 'go', { rows: [3] })).rejects.toThrow('rows must be distinct rows of FP-1, 0 to 2')
-    await expect(gate('FP-1', 'defer', { rows: [0] })).rejects.toThrow('rows go with go on a batch of tracker writes')
+    await expect(gate('FP-1', 'defer', { rows: [0] })).rejects.toThrow('unknown setting act.rows')
     await expect(gate('FP-1', 'research')).rejects.toThrow(
       'FP-1 is a batch of tracker writes, applied on go and never run',
     )
@@ -838,7 +844,7 @@ describe("a line chat's tracker writes", () => {
     await write('link', { key: 'ENG-1', relates: ['ENG-2'] }) // moves ENG-2 on too
     await write('comment', { key: 'ENG-2', text: 'after the link' })
     await write('comment', { key: 'ENG-1', text: 'after its status' })
-    await c.call('factory.stop', { project: p.id, key: 'ENG-1' }) // its status comment rewritten
+    await act(c, p.id, 'ENG-1', { do: 'stop' }) // its status comment rewritten
     await reach('ENG-1', 'waiting-human')
     await aTick()
     await gate('FP-1', 'go')

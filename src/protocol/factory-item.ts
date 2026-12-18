@@ -46,8 +46,8 @@ export interface FactoryItem {
   pr?: { url: string; n?: number } // its PR, while its why is the PR; n: its number, absent when its URL has none
   waits: Wait[] // what it waits for and who holds it, the first the most important; none: it moves by itself
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
-  // one the human accepted (factory.accept on a pr item, a resolve to pr);
-  // unsettled: its key's newest escaped run blocks a release (R2) till settled (factory.settle).
+  // one the human accepted (the acts sign and toPr);
+  // unsettled: its key's newest escaped run blocks a release (R2) till settled (the act settle).
   sha?: string | null
   signed?: string | null
   release?: string | null // the version tag its landed commit first shipped in
@@ -59,7 +59,7 @@ export interface FactoryItem {
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>").
   // maxUsd, maxTurns: its own limits under its class's (an auto rule's), null: its class's.
   // class: its class (FACTORY_CLASSES), set once: by decide at the gate, else the default (kind: a kind's, before 0.11.0),
-  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (go, factory.class)
+  // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
   spawnedFrom: string | null
@@ -77,7 +77,7 @@ export interface FactoryItem {
   maxTurns: number | null
   class: string | null
   classBy: FactoryClassBy | null
-  rank: number // its place among its project's queued items: lower starts first, then createdAt (factory.rank)
+  rank: number // its place among its project's queued items: lower starts first, then createdAt (the act rank)
   limits: { maxUsd: number; maxTurns: number; reviewers: number }
   views?: ViewState[] // its views' last builds, this run's; absent: none ran
   createdAt: number

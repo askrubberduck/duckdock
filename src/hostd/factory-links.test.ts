@@ -18,6 +18,7 @@ import { type Ticket } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   aTick,
   cleanup,
@@ -89,7 +90,7 @@ describe('blockers and cycles', () => {
     openDb(home).raw.run("UPDATE factory_items SET state = 'delivered' WHERE key = 'ENG-1'") // its review passed
     await enqueue('ENG-2', ['ENG-1'])
     await why('ENG-2', 'waits for ENG-1 (delivered)')
-    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
+    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     await left('ENG-2')
     await cleared('ENG-2', 'ENG-1')
   }, 30_000)
@@ -184,26 +185,26 @@ describe('blockers and cycles', () => {
       tk.put(key, items[0]!.body, { title: items[0]!.title })
       return { created: [{ ref: 'p', key, url: `https://tracker.test/${key}` }] }
     }
-    await c.call('factory.gate', { project: p.id, key: two, verdict: 'go', blockedBy: [one] })
+    await act(c, p.id, two, { do: 'go', blockedBy: [one] })
     await reach('ENG-42', 'queued')
-    await expect(
-      c.call('factory.gate', { project: p.id, key: one, verdict: 'go', blockedBy: ['ENG-42'] }),
-    ).rejects.toThrow(`blockedBy makes a cycle: ${one} → ENG-42 → ${one}`)
+    await expect(act(c, p.id, one, { do: 'go', blockedBy: ['ENG-42'] })).rejects.toThrow(
+      `blockedBy makes a cycle: ${one} → ENG-42 → ${one}`,
+    )
     expect((await item(one)).state).toBe('proposed')
-    await expect(
-      c.call('factory.gate', { project: p.id, key: 'ENG-3', verdict: 'go', blockedBy: ['ENG-1'] }),
-    ).rejects.toThrow("ENG-3's kind and blockers are its ticket's")
+    await expect(act(c, p.id, 'ENG-4', { do: 'go', blockedBy: ['ENG-1'] })).rejects.toThrow(
+      "ENG-4's kind and blockers are its ticket's",
+    )
     tk.strict = true
-    await expect(
-      c.call('factory.gate', { project: p.id, key: one, verdict: 'go', blockedBy: ['ENG-99'] }),
-    ).rejects.toThrow('blocker ENG-99 is neither on the line nor in the tracker')
+    await expect(act(c, p.id, one, { do: 'go', blockedBy: ['ENG-99'] })).rejects.toThrow(
+      'blocker ENG-99 is neither on the line nor in the tracker',
+    )
     tk.fail = 'linear: no issue ENG-99'
-    await expect(
-      c.call('factory.gate', { project: p.id, key: one, verdict: 'go', blockedBy: ['ENG-99'] }),
-    ).rejects.toThrow('blocker ENG-99: linear: no issue ENG-99')
+    await expect(act(c, p.id, one, { do: 'go', blockedBy: ['ENG-99'] })).rejects.toThrow(
+      'blocker ENG-99: linear: no issue ENG-99',
+    )
     tk.fail = null
     // the blocker filed after its dependent: no tracker link names an FP-<n>, the gate's wait is kept under its new key
-    await c.call('factory.gate', { project: p.id, key: one, verdict: 'go' })
+    await act(c, p.id, one, { do: 'go' })
     await reach('ENG-43', 'queued')
     await why('ENG-42', 'waits for ENG-43 (queued)')
     expect((await item('ENG-42')).blockedBy).toEqual(['ENG-43'])
@@ -366,7 +367,7 @@ describe("an item's views", () => {
     expect(seen[0]!.text).toBe('gate[]')
     const { port } = await c.call<{ port: number }>('view.open', { project: p.id, key: 'ENG-2', name: 'map' })
     expect((await fetch(`http://127.0.0.1:${port}/README.md`)).status).toBe(200) // origin's head, checked out
-    await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-2', verdict: 'kill' })
+    await act(c, p.id, 'ENG-2', { do: 'kill' })
     await until(() => (existsSync(dir) ? null : true), 10_000, 'the gate worktree removed')
   })
 
@@ -457,7 +458,7 @@ describe("an item's views", () => {
     await enqueue('ENG-6', 'x', { kind: null })
     await until(() => (held.length ? true : null), 10_000, "a's build holding the gate")
     expect((await item('ENG-6')).views?.find((v) => v.name === 'b')?.state).toBe('building')
-    await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-6', verdict: 'kill' })
+    await act(c, p.id, 'ENG-6', { do: 'kill' })
     held.splice(0).forEach((f) => f())
     await until(
       async () => ((await item('ENG-6')).views?.some((v) => v.name === 'b') ? null : true),

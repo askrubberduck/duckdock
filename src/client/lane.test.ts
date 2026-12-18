@@ -28,7 +28,6 @@ import {
   view,
 } from './lane-fixture.ts'
 import {
-  acceptable,
   actsFor,
   type CardAct,
   roundLine,
@@ -40,7 +39,6 @@ import {
   checklistOf,
   critsOf,
   elsewhere,
-  escapable,
   refusalText,
   factGlyph,
   factoryCounts,
@@ -68,7 +66,6 @@ import {
   rungsOf,
   stagesOf,
   standing,
-  toPrOk,
 } from './lane.ts'
 import { lookOf } from './look.ts'
 
@@ -275,25 +272,6 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   )
 })
 
-test("the human's accept on a pr item's sha: only under [factory.merge], till it has it", () => {
-  const pr = item('P', 'pr', { sha: 'abc1234' })
-  expect([
-    acceptable(pr, {}),
-    acceptable(pr, { merge: {} }),
-    acceptable({ ...pr, signed: 'abc1234' }, { merge: {} }),
-    acceptable({ ...pr, sha: null }, { merge: {} }),
-  ]).toEqual([false, true, false, false])
-})
-
-test("To PR: a workspace's branch of an item hostd does not deliver as a document, whatever the kind", () => {
-  const w = item('W', 'waiting-human', { workspace: asWorkspaceId('ws1') })
-  expect([
-    toPrOk(w),
-    toPrOk({ ...w, workspace: null }),
-    toPrOk({ ...w, kind: 'doc', doc: true }),
-    toPrOk({ ...w, kind: 'doc' }),
-  ]).toEqual([true, false, false, true])
-})
 test('the stage pips: done up to its station, current there (waiting for you: w), failed in red, held while its window is open', () => {
   const p = (i: FactoryItem) =>
     pipsOf(i)
@@ -487,12 +465,6 @@ test("one state machine: deliver only from reviewing; landed by the item's done"
   expect([landed('accepted', true), landed('merged', true)]).toEqual([true, false])
   const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })
   expect(openBlockers(blocked, [blocked, item('D', 'accepted', { doc: true }), item('C', 'accepted')])).toEqual(['C'])
-  expect([
-    escapable(item('M', 'merged', { heldUntil: now + 1 }), now),
-    escapable(item('A', 'accepted', { heldUntil: now + 1 }), now),
-    escapable(item('A', 'accepted', { heldUntil: now - 1 }), now),
-    escapable(item('K', 'kept', { heldUntil: now + 1 }), now),
-  ]).toEqual([true, true, false, false])
 })
 
 // A queue row's path (pathOf): journal rows of one item, m minutes in.
@@ -965,7 +937,6 @@ test("a factory card's acts (actsFor): one row a case", () => {
     sid = asSessionId('c1'),
     failed = { run: 1, pass: false, criteria: [] } as never
   const i = (state: FactoryState, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
-  const merge = { merge: {} } as never
   const write = (changed: boolean) => ({ changed }) as never
   const rows: [string, FactoryItem, Parameters<typeof actsFor>[1], CardAct[]][] = [
     ['a proposal', i('proposed'), {}, ['go', 'kill', 'defer', 'clarify', 'research', 'class']],
@@ -985,7 +956,7 @@ test("a factory card's acts (actsFor): one row a case", () => {
       {},
       ['answer', 'stop', 'class'],
     ],
-    ['a PR to accept', i('pr', { sha: 'abc' }), { config: merge }, ['acceptSha', 'drop', 'class']],
+    ['a PR to accept', i('pr', { sha: 'abc', merges: true }), {}, ['sign', 'drop', 'class']],
     ['a PR, no merge rule', i('pr', { sha: 'abc' }), {}, ['drop', 'class']],
     ['its release to sign', i('kept'), { signoff: true }, ['signoff']],
     ['a decision to confirm', i('working'), { ruling: true }, ['confirm', 'rejectDecision', 'stop', 'class']],
