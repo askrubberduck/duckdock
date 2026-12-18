@@ -1,4 +1,5 @@
 // Hubs and kit libraries: epochs, join and leave rules, library marks. Free of zod and node imports: the app bundles it.
+import type { MachineId } from '../kit-schema.ts'
 
 // A member's hub as it keeps it (HostSettings.hub): its name (none: no hub) and its epoch, the newest a join or a
 // leave brought. moveHub (client/hub.ts) gives each move the hosts' greatest epoch + 1.
@@ -15,12 +16,21 @@ export const hubPlaced = (m: string, p: object): p is { hub?: string; epoch?: nu
   m === 'factory.release' || (m === 'factory.enqueue' && 'hub' in p && p.hub !== undefined)
 export const inHubEpoch = (h: HubEpoch | undefined, p: { hub?: string; epoch?: number }) =>
   !!h?.name && (p.hub === undefined || p.hub === h.name) && p.epoch === h.epoch
+// The library format this build reads and writes: 2, its groups hold folders. A hostd before 0.11.0 reports none: 1.
+// A library moves only where its content is read (readsLibrary): a new kind of content takes the next number here.
+export const LIBRARY_FORMAT = 2
+export const FOLDERS_FORMAT = 2 // the one that group folders take: it stays as LIBRARY_FORMAT grows
+export const readsLibrary = (format = 1, needs = 1) => needs <= format
 // A kit library's id and marks (hostd/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
 // to; pendingId, that library's id (none: a source off line, or 'unknown'). move: the move's id; a library that waits
 // without one takes no copy. wiped: its vault is erased. wipe: the sources before it still to be erased, each with the
-// move it was frozen for. holds: kits or secrets are kept here.
+// move it was frozen for. holds: kits, secrets or group folders are kept here.
+// id: made once on each hostd, kept through a move, a wipe and a fresh start: the machine's lasting id. format: the
+// newest it reads; needs: the format what it holds takes, none: any.
 export type LibraryState = {
-  id: string
+  id: MachineId
+  format?: number // absent before 0.11.0
+  needs?: number
   pending?: string
   pendingId?: string
   frozen?: true

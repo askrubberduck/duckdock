@@ -74,9 +74,15 @@ paths:
 - A library marked `pending` (a hub's move) places, drops and takes nothing until its copy lands.
 - The vault moves only through `moveLibrary` (`src/client/kit-sync.ts`): freeze the old source, copy, then wipe it.
   hostd exports only a frozen library and imports only into an empty one that waits for that very move. Never wipe
-  one that is not frozen for it. If both sides hold kits or secrets, refuse with kind `choose`. Only Start again and
+  one that is not frozen for it. If both sides hold kits, secrets or group folders, refuse with kind `choose`. Only Start again and
   the wipe after a landed copy erase.
   The marks (`src/hostd/library-marks.ts`, for hostd and the mock) name a library by its id: `local` is another
   computer for each client. Never freeze, copy or wipe by the alias alone.
+- A library moves only to a hostd that reads what it holds: `readsLibrary` (`src/protocol/hub.ts`) compares the
+  target's `LibraryState.format` with the source's `needs`. New content in the library's files raises `LIBRARY_FORMAT`,
+  never adds a flag. A library without it still moves to the previous release.
+- A group's folders (`src/protocol/folders.ts`) name a machine by `MachineId`, its hostd's `LibraryState.id`, never by
+  a host's name. `folderPathOk` is closed: a path under `~` or a known root, any other is refused. Compare its names
+  through `fold` alone, as a disk does. Never add the name of one program's folder to it.
 - A member edits `authorized_keys` only from a hostd in the default `~/.duckdock`: tests run with the real HOME.
 - The vault and its files do not go into the archive (`hidden`, by device and inode).

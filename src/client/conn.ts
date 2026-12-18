@@ -19,10 +19,12 @@ import {
   type HostInfo,
   isKind,
   atWork,
+  FOLDERS_FORMAT,
   type Method,
   type Notifications,
   ONCE,
   type Params,
+  readsLibrary,
   type Result,
   rpcError,
   type RpcResponse,
@@ -667,6 +669,14 @@ export function createClient(
             || (method === 'workspace.create' && 'ticket' in params && params.ticket))
         )
           throw new HostError('refused', tr('ticket.upgrade'))
+        // a 0.10 hostd drops the folders without a word
+        if (
+          method === 'group.put'
+          && 'folders' in params
+          && params.folders
+          && !readsLibrary((await rpc('library.state', {})).format, FOLDERS_FORMAT)
+        )
+          throw new HostError('refused', tr('folders.upgrade', { host: name }))
         if (method === 'term.attach') throw new HostError('refused', 'a terminal takes a connection of its own')
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.

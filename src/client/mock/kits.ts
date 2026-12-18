@@ -3,8 +3,8 @@
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
 import * as rules from '../../hostd/library-marks.ts'
 import type { Marks } from '../../hostd/library-marks.ts'
-import { asGroupId } from '../../ids.ts'
-import { SECRET_NAME, vaultFile } from '../../kit-schema.ts'
+import { asGroupId, asMachineId } from '../../ids.ts'
+import { SECRET_NAME, folderPatch, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
   encodeKit,
@@ -43,7 +43,10 @@ import {
   reservedSecret,
   VAULT_FILE,
   type VaultEntry,
+  groupsNeed,
+  withoutFolders,
 } from '../../protocol.ts'
+import { parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
 
@@ -169,7 +172,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ready: new Map(),
       groups: new Map(),
       approved: new Map(),
-      marks: { id: crypto.randomUUID() },
+      marks: { id: asMachineId(crypto.randomUUID()) },
     }),
     libs.get(host)!)
   // As hostd's groups.json: made with its main on the first read.
@@ -330,7 +333,14 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
     }
   }
-  const holds = (host: string) => libOf(host).bytes.size > 0 || libOf(host).ready.size > 0 || vaultOf(host).size > 0
+  const contents = (host: string): rules.Held => {
+    const { hg, bytes, ready } = libOf(host), // a look makes no groups
+      needs = hg && groupsNeed(hg)
+    return {
+      holds: !!needs || bytes.size > 0 || ready.size > 0 || vaultOf(host).size > 0,
+      needs,
+    }
+  }
   // As hostd's: a library waiting for its copy takes no change.
   const notPending = (host: string) => {
     rules.notPending(libOf(host).marks)
@@ -358,7 +368,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {
         dir: mods().hostOf(host)?.kits?.dir ?? '/home/mock/.duckdock/kits', // its files move with it: nothing on disk here
         kits: kits.filter((k) => !k.missing || l.groups.has(k.name)), // as hostd's
-        ...rules.stateOf(l.marks, holds(host)),
+        ...rules.stateOf(l.marks, contents(host)),
       }
     },
     'kit.get': (host, p) => {
@@ -494,11 +504,12 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'group.put': (host, p) => {
       notPending(host)
-      const g = groupsOf(libOf(host))
+      const l = libOf(host),
+        g = groupsOf(l)
       if (p.id && !Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
-      const id = p.id ?? asGroupId(crypto.randomUUID()),
-        was = g.groups[id]
-      g.groups[id] = putGroup(was, p)
+      if (p.folders) parse(folderPatch, p.folders, 'folders') // hostd's params parse
+      const id = p.id ?? asGroupId(crypto.randomUUID())
+      l.hg = putGroup(g, id, p)
       changed(host, true)
       return { id }
     },
@@ -523,17 +534,24 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'kit.pending': (host, p) => {
       const l = libOf(host),
-        now = rules.marked(l.marks, p, holds(host))
+        now = rules.marked(l.marks, p, contents(host))
       if (now === l.marks) return {}
-      // as hostd's: null starts the library again empty, its vault too
+      // as hostd's: null starts the library again empty, its vault too; its groups stay, with no folders
       if (p.from === null) {
-        libs.set(host, { bytes: new Map(), ready: new Map(), groups: new Map(), approved: new Map(), marks: now })
+        libs.set(host, {
+          bytes: new Map(),
+          ready: new Map(),
+          groups: new Map(),
+          ...(l.hg && { hg: withoutFolders(l.hg) }),
+          approved: new Map(),
+          marks: now,
+        })
         vaultOf(host).clear()
       } else l.marks = now
       changed(host, true)
       return {}
     },
-    'library.state': (host) => rules.stateOf(libOf(host).marks, holds(host)),
+    'library.state': (host) => rules.stateOf(libOf(host).marks, contents(host)),
     // The snapshot: the library itself, by a token of its own (the mock keeps no files).
     'library.export': (host, p) => {
       const l = libOf(host),
@@ -547,14 +565,14 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const snap = snaps.get(take(host, p.token).toString())
       if (!snap) throw new Error('not a library snapshot')
       const from = snap.lib,
-        was = libOf(host).marks,
-        marks = rules.imported(was, snap.move, holds(host))
+        { hg, marks: was } = libOf(host),
+        marks = rules.imported(was, snap.move, contents(host).holds)
       if (marks === was) return {}
       libs.set(host, {
         bytes: new Map(from.bytes),
         ready: new Map(from.ready),
         groups: new Map(from.groups),
-        ...(from.hg && { hg: structuredClone(from.hg) }),
+        ...(from.hg ? { hg: structuredClone(from.hg) } : hg && { hg: withoutFolders(hg) }), // none: its own, as hostd's
         approved: new Map(from.approved),
         marks,
       })

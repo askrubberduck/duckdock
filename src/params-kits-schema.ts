@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 import { SETUP_ITEMS, type SetupId } from './client/setup-kit.ts'
-import { SECRET_NAME, kitManifest, kitName, marketSource } from './kit-schema.ts'
+import { SECRET_NAME, folderPatch, kitManifest, kitName, marketSource } from './kit-schema.ts'
 import {
   P,
   agent,
@@ -13,6 +13,7 @@ import {
   hex64,
   kitAgent,
   nonNeg,
+  posInt,
   readsGroups,
   token,
   vaultPath,
@@ -117,14 +118,15 @@ export const KIT_PARAMS = {
       .optional(),
   }),
   'kit.assign': P({ name: kitName, groups }),
-  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; env, mcp: patches by name (null
-  // takes one out), so two writers lose none of each other's; delete: never main.
+  // Host groups on the kits' source (hostd/kit-library.ts). put: no id makes one; env, mcp, folders: patches by name
+  // (null takes one out), so two writers lose none of each other's; delete: never main.
   'group.list': P({}),
   'group.put': P({
     id: groupId.optional(),
     name: chars(1, 100).optional(),
     env: envPatch.optional(),
     mcp: z.record(mcpName, mcpServer.nullable(), { error: 'a table' }).optional(),
+    folders: folderPatch.optional(),
   }),
   'group.delete': P({ id: groupId }),
   'kit.remove': P({ name: kitName }),
@@ -135,6 +137,7 @@ export const KIT_PARAMS = {
     move: str.optional(),
     self: str.optional(),
     op: oneOf(['freeze', 'unfreeze', 'cancel', 'lift']).optional(),
+    format: posInt.optional(), // freeze: the target's LibraryState.format (a client before 0.11.0 sends none)
     seen: P({ pending: str.optional(), move: str.optional() }).optional(), // from null: the marks shown (none: live)
   }).refine((p) => p.from !== null || !p.op, { error: 'op needs from' }),
   'library.state': P({}),

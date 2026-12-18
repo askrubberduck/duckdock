@@ -62,10 +62,10 @@ export interface KitMethods {
   'group.delete': {}
   // A hub's move (client/hub.ts moveHub, kit-sync.ts moveLibrary), so that the vault is always whole in one place. The
   // rules: hostd/library-marks.ts. pending: this library waits for from's copy of that move (null: the human's fresh start,
-  // its kits and vault erased; refused on a frozen one, and kind stale when its marks are not the ones seen). Ops: freeze, on the old source: it moves to from; unfreeze: it
+  // its kits and vault erased; refused on a frozen one, and kind stale when its marks are not the ones seen). Ops: freeze, on the old source: it moves to from (refused if from's format does not take what it holds); unfreeze: it
   // serves again; cancel: it waits no more, yet stays no source; lift: its wait undone. state: its id and marks. export:
   // the whole library of a frozen one as a blob (its kits, their ready versions, kits.json, the vault). import: into
-  // the one that waits for that very move; done already: nothing. Kind choose, pending and import: kits or secrets are
+  // the one that waits for that very move; done already: nothing. Kind choose, pending and import: kits, secrets or folders are
   // kept here, no copy lands over them. wipe: a frozen one's vault erased once its copy landed, its mark kept.
   // wiped: that library's wipe is done (the new source's wipe list).
   'kit.pending': {}

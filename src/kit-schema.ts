@@ -6,6 +6,7 @@ import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { PKG_NAME } from './install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
+import { folderPathOk } from './protocol/folders.ts'
 import { SECRET_ONLY } from './protocol/secret-ref.ts'
 import { groupId, httpsUrl, mcpServer, mcpName, rule, isStr, sharedEnvSchema, upTo } from './settings-schema.ts'
 
@@ -119,10 +120,13 @@ const host = rule<string>('a host name', isStr)
 const id = rule<string>('a library id', isStr)
 const move = rule<string>('a move id', isStr)
 const wipes = z.array(z.strictObject({ host, id, move }, TABLE), { error: 'a list of libraries' })
+// A hostd's lasting id, a uuid (library.json's own id).
+const machineId = rule<string>('a machine id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'MachineId'>()
+export type MachineId = z.infer<typeof machineId>
 // <home>/library.json: the library's own id, made once, and its marks (hostd/library-marks.ts).
 export const libraryJson = z.strictObject(
   {
-    id,
+    id: machineId,
     // the source it waits for, or with frozen the target it moves to. No id: a source off line, bound on first sight.
     // move: the move's, the one copy that may land; none: a stopped move, or a source not known
     pending: z.strictObject({ host, id: id.optional(), move: move.optional() }, TABLE).optional(),
@@ -136,7 +140,7 @@ export const libraryJson = z.strictObject(
 // it is and of which move.
 export const librarySnapshot = z.strictObject(
   {
-    move: z.strictObject({ id, move, wipe: wipes }, TABLE),
+    move: z.strictObject({ id: machineId, move, wipe: wipes }, TABLE),
     files: z.record(
       rule<string>('a library file', (k) => isStr(k) && LIBRARY_FILE.test(k)),
       rule<string>('base64', isStr),
@@ -172,6 +176,33 @@ export const vaultJson = z.strictObject(
   },
   TABLE,
 )
+// A folder that a group's machines share. path: on each of them; own: a machine's own path, and a machine out of the
+// group that takes part (no path: the common one). ignore: the patterns it leaves out. The paths' rules:
+// protocol/folders.ts.
+const folderPath = rule<string>(
+  'a folder under ~, /home/<name>, /Users/<name>, /root, /data, /opt, /srv, /mnt/<disk>, /media/<user>/<disk> or /Volumes/<disk>, not one of these itself; no hidden folder at the top of ~ (~/.config too), nor anywhere in a path from /; the same for Library; no system folder or home on a disk; no .ssh, .duckdock, . or .. part, no // or / at the end',
+  folderPathOk,
+)
+const ignorePattern = rule<string>(
+  'a pattern of 1 to 256 characters on one line',
+  (v) => isStr(v) && !!v.trim() && v.length <= 256 && !/[\x00-\x1f\x7f-\x9f]/.test(v),
+)
+// A key of groups.json's folders: no /, newline or __proto__ (zod drops that one without a word).
+const folderName = rule<string>(
+  'a name of letters, digits, - and _, up to 64',
+  (v) => isStr(v) && /^[A-Za-z0-9][\w-]{0,63}$/.test(v),
+)
+const groupFolder = z.strictObject(
+  {
+    path: folderPath,
+    ignore: z.array(ignorePattern, { error: 'a list of patterns' }).max(200).optional(),
+    own: z.record(machineId, z.strictObject({ path: folderPath.optional() }, TABLE), TABLE).optional(),
+  },
+  TABLE,
+)
+export type GroupFolder = z.infer<typeof groupFolder>
+// group.put's folders: by name, null takes one out (hostd's params and the mock parse it).
+export const folderPatch = z.record(folderName, groupFolder.nullable(), TABLE)
 // The library's groups.json (hostd/kit-library.ts, protocol/groups.ts HostGroups), beside kits.json.
 export const groupsJson = z
   .strictObject(
@@ -184,6 +215,7 @@ export const groupsJson = z
             name: rule<string>('a name', (v) => isStr(v) && !!v.trim()),
             env: sharedEnvSchema,
             mcp: z.record(mcpName, mcpServer, TABLE),
+            folders: z.record(folderName, groupFolder, TABLE).optional(),
             at: rule<number>('a time', (v) => typeof v === 'number'),
           },
           TABLE,

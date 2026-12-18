@@ -2,12 +2,16 @@
 // shared env and MCP servers go to a group; a host takes its group's (HostSettings.group). Free of zod and node
 // imports: the app bundles it.
 import type { DockSettings, GroupId, HostSettings } from '../settings-schema.ts'
+import { type GroupFolder, MAX_FOLDERS, noFolderClash } from './folders.ts'
+import { FOLDERS_FORMAT } from './hub.ts'
 
-// A group: its name (not its key: a rename moves nothing), its env and MCP servers for its hosts (settings.group).
+// A group: its name (not its key: a rename moves nothing), its env and MCP servers for its hosts (settings.group), the
+// folders its hosts share (protocol/folders.ts) by their names.
 export type HostGroup = {
   name: string
   env: NonNullable<DockSettings['env']>
   mcp: NonNullable<HostSettings['mcp']>
+  folders?: Record<string, GroupFolder> // none: no key, a 0.10 hostd reads groups.json strictly
   at: number
 }
 // groups.json: main, the group of a host that names none; it is never deleted.
@@ -25,22 +29,42 @@ export const firstGroups = (main: GroupId): HostGroups => ({
   main,
   groups: { [main]: { name: MAIN_NAME, env: {}, mcp: {}, at: Date.now() } },
 })
-// group.put over a group (was: none for a new one): its name, else the old one, else Group; its env and MCP servers
-// patched by name (hostd and the mock).
-export const putGroup = (
-  was: HostGroup | undefined,
+// group.put on group id (a new one too): its name, else the old one, else Group; its env, MCP servers and folders
+// patched by name (hostd and the mock). Folders that are too many or that clash are refused.
+export function putGroup(
+  g: HostGroups,
+  id: GroupId,
   p: {
     name?: string
     env?: Readonly<Record<string, string | null>>
     mcp?: Readonly<Record<string, HostGroup['mcp'][string] | null>>
+    folders?: Readonly<Record<string, GroupFolder | null>>
   },
-): HostGroup => ({
-  name: p.name ?? was?.name ?? 'Group',
-  env: patched(was?.env ?? {}, p.env),
-  mcp: patched(was?.mcp ?? {}, p.mcp),
-  at: Date.now(),
+): HostGroups {
+  const was = g.groups[id],
+    folders = patched(was?.folders ?? {}, p.folders)
+  if (Object.keys(folders).length > MAX_FOLDERS) throw new Error(`a group holds at most ${MAX_FOLDERS} folders`)
+  const now: HostGroup = {
+    name: p.name ?? was?.name ?? 'Group',
+    env: patched(was?.env ?? {}, p.env),
+    mcp: patched(was?.mcp ?? {}, p.mcp),
+    ...(Object.keys(folders).length && { folders }),
+    at: Date.now(),
+  }
+  const next = { ...g, groups: { ...g.groups, [id]: now } }
+  if (p.folders) noFolderClash(next)
+  return next
+}
+// The library format that groups.json takes (LibraryState.needs): none, any hostd reads it.
+export const groupsNeed = (g: HostGroups) =>
+  Object.values(g.groups).some((x) => x.folders) ? FOLDERS_FORMAT : undefined
+// A library started again empty, or one a copy with no groups lands on: its groups stay, their folders go (hostd and
+// the mock). Left there, they would count as kept (holds) and sync on. The files on disk stay.
+export const withoutFolders = (g: HostGroups): HostGroups => ({
+  ...g,
+  groups: Object.fromEntries(Object.entries(g.groups).map(([id, { folders: _, ...x }]) => [id, x])),
 })
-// An env or mcp patch over a group's: a value sets its name, null takes it out.
+// An env, mcp or folders patch over a group's: a value sets its name, null takes it out.
 function patched<T>(was: Readonly<Record<string, T>>, p: Readonly<Record<string, T | null>> | undefined) {
   const r = { ...was }
   for (const [k, v] of Object.entries(p ?? {}))

@@ -138,6 +138,26 @@ process.exit(0)`,
   }
 }, 30_000)
 
+// before 0.11.0: hostd's params drop folders without a word.
+test('group folders never go to a 0.10 hostd: the put is refused, and one without folders goes through', async () => {
+  const x = setup({ local: [], box: [] })
+  x.local.answers['library.state'] = { id: 'lib' }
+  try {
+    await inBunAsync(
+      `const c = (await import(${JSON.stringify(join(import.meta.dir, 'conn.ts'))})).createClient(['local'])
+while (!c.hosts()[0].connected) await Bun.sleep(20)
+const e = await c.call('local', 'group.put', { folders: { notes: { path: '~/notes' } } }).then(() => null, (e) => e)
+if (e?.kind !== 'refused') throw new Error('folders went through: ' + e)
+await c.call('local', 'group.put', { name: 'gpu' })
+process.exit(0)`,
+      x.env,
+    )
+    expect(x.local.calls.filter(([m]) => m === 'group.put')).toEqual([['group.put', { name: 'gpu' }]])
+  } finally {
+    x.stop()
+  }
+}, 30_000)
+
 test('duckdock host rm: its hub lets the host go, it erases, and it is off the list; a hub that answers stays', async () => {
   const x = setup({ local: ['box'], box: [] })
   try {

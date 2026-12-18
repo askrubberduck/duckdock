@@ -1,0 +1,109 @@
+// A host group's folders (groups.json, HostGroup.folders): each is the same on every machine that takes part. Free of
+// zod and node imports: the app bundles it.
+import { asMachineId } from '../ids.ts'
+import type { GroupFolder, MachineId } from '../kit-schema.ts'
+import type { HostGroups } from './groups.ts'
+
+// MachineId: a hostd's lasting id, LibraryState.id (a host's name is each computer's own: "local").
+export type { GroupFolder, MachineId }
+
+// Names as a disk compares them: macOS's ignores case by Unicode's full folding (ſ is s, ß is ss) and how an accent is
+// written, HFS+ also characters that show nothing. Only to compare, never to store.
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase()
+
+// A folder's path (GroupFolder's path and own; kit-schema.ts checks it). A two-way sync spreads what is there to every
+// machine and takes their changes back, and no machine reads another's disk, so the rule is textual, and closed: a path
+// under ~ or one of ROOTS, and any other is refused. Programs keep keys, settings and autostart in a home's hidden
+// folders and its Library: none at the first level under ~. Elsewhere the text does not tell where a home starts, so
+// none at any depth; and outside a home no system folder or home at any depth, as a disk may hold a whole system.
+// Each machine still has to check its own real path before it syncs, one in its real home as ~.
+// The parts that a path under each root has at least: a home, a disk or a root itself is no folder.
+const ROOTS = new Map([
+  ['root', 2],
+  ['home', 3],
+  ['users', 3],
+  ['data', 2],
+  ['opt', 2],
+  ['srv', 2],
+  ['mnt', 3],
+  ['volumes', 3],
+  ['media', 4], // /media/<user>/<disk>
+])
+const HOMES = new Set(['root', 'home', 'users'])
+const SYSTEM = new Set([
+  ...HOMES,
+  'bin',
+  'boot',
+  'dev',
+  'etc',
+  'lib',
+  'lib32',
+  'lib64',
+  'libx32',
+  'proc',
+  'run',
+  'sbin',
+  'sys',
+  'tmp',
+  'usr',
+  'var',
+  'private',
+  'system',
+  'applications',
+  'volumes',
+  'cores',
+  'snap',
+  'nix',
+  'sysroot',
+  'ostree',
+  'windows',
+])
+const secret = (x: string) => x.startsWith('.') || x === 'library'
+export function folderPathOk(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length > 1024 || /[\x00-\x1f\x7f-\x9f]/.test(v)) return false
+  const m = /^(~?)\/(.+)$/.exec(v)
+  if (!m) return false
+  const parts = fold(m[2]!).split('/'),
+    [top = '', ...rest] = parts
+  if (parts.some((x) => !x.trim() || ['.', '..', '.ssh', '.duckdock'].includes(x))) return false
+  if (m[1]) return !secret(top)
+  if (parts.length < (ROOTS.get(top) ?? Infinity) || rest.some(secret)) return false
+  return HOMES.has(top) || !rest.some((x) => SYSTEM.has(x))
+}
+export const MAX_FOLDERS = 50 // in a group: each is a pair to sync with every machine of it
+
+const folderOn = (f: GroupFolder, machine: MachineId) => f.own?.[machine]?.path ?? f.path
+
+// Two folders on one machine never coincide or nest: one group's files would get into another's. Throws on a clash that
+// the text shows: the common paths in one group, and the paths of a machine that both folders name in own. Which group
+// a machine is in, and where a link or ~ leads, the text does not tell: the center and the machine check that.
+export function noFolderClash({ groups }: HostGroups) {
+  const all = Object.values(groups).flatMap((g) =>
+    Object.entries(g.folders ?? {}).map(([name, f]) => ({ g, f, name: `${name} (${g.name})` })),
+  )
+  all.forEach((a, i) => {
+    for (const b of all.slice(i + 1)) {
+      const both = Object.keys(a.f.own ?? {})
+        .map(asMachineId)
+        .filter((m) => b.f.own?.[m])
+      const pairs = both.map((m) => [folderOn(a.f, m), folderOn(b.f, m)] as const)
+      if (a.g === b.g) pairs.push([a.f.path, b.f.path])
+      const hit = pairs.find(([x, y]) => nested(x, y))
+      if (hit)
+        throw new Error(
+          `folders ${a.name} and ${b.name} meet on one machine: ${hit[0]} and ${hit[1]}. Choose paths that are not the same and not one inside the other`,
+        )
+    }
+  })
+}
+const nested = (a: string, b: string) => {
+  const x = `${fold(a)}/`,
+    y = `${fold(b)}/`
+  return x.startsWith(y) || y.startsWith(x)
+}

@@ -5,7 +5,7 @@ import { HostError, HUB_KEY, isKind, type Method, type Params, type Result } fro
 import { ssh } from './deploy.ts'
 import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
 import { kitSource, refuseHub } from './kit-look.ts'
-import { moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
+import { canTake, moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
 import { readOff, writeHubTook } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
 import type { Client, HostState } from './types.ts'
@@ -74,7 +74,7 @@ export const checkMembers = (members: string[]) =>
 // marked as waiting for the old one's library and the old one is frozen, so no other client can bring its own; undone
 // if the host refuses. Then kit-sync's moveLibrary copies it and erases the old vault. An old source off line: kit-sync
 // does all that at its next connect.
-// A copy lands only where nothing is kept. Both hold kits or secrets: refused before anything changes (kind choose). The
+// A copy lands only where nothing is kept. Both hold kits, secrets or folders: refused before anything changes (kind choose). The
 // old source holds none: the new one's own library serves as it is, nothing is copied or marked. The old source does not
 // answer: the same, only as the human confirmed (own); else refused too, HostError.host names that source.
 // Refused while the source itself waits for its copy: moving on would copy an empty vault. A move that stopped half
@@ -126,7 +126,7 @@ export async function moveHub(
     const choose = () =>
       new HostError(
         'choose',
-        `both ${src} and ${to} hold kits or secrets: choose which to keep, and start again on the other (its Kits page)`,
+        `both ${src} and ${to} hold kits, secrets or group folders: choose which to keep, and start again on the other (its Kits page)`,
       )
     if (lib?.id === there.id) {
       // one machine under two names: its library stays where it is
@@ -155,20 +155,23 @@ export async function moveHub(
         if (!lib && !own)
           throw new HostError(
             'choose',
-            `${src ?? 'the old hub'} does not answer, and ${to} holds kits or secrets: the hosts would get those of ${to}, and lose the others. Nothing is copied`,
+            `${src ?? 'the old hub'} does not answer, and ${to} holds kits, secrets or group folders: the hosts would get those of ${to}, and lose the others. Nothing is copied`,
             src ?? 'unknown',
           )
       } else {
+        if (lib) canTake(lib, there, to)
         const move = crypto.randomUUID()
         const mark = { from: src ?? 'unknown', ...(lib && { id: lib.id }), ...(src && { move }) }
         await call(to, 'kit.pending', mark)
         undo = async () => void (await call(to, 'kit.pending', { ...mark, op: 'lift' }))
         if (lib) {
           const at = { from: to, id: there.id, move }
-          await call(src!, 'kit.pending', { ...at, self: lib.id, op: 'freeze' }).catch(async (e) => {
-            if (!gone(e)) await undo()
-            throw e
-          })
+          await call(src!, 'kit.pending', { ...at, self: lib.id, op: 'freeze', format: there.format }).catch(
+            async (e) => {
+              if (!gone(e)) await undo()
+              throw e
+            },
+          )
           const lift = undo
           undo = async () => {
             await lift() // first: a late import is refused

@@ -299,6 +299,84 @@ test('two Macs: the other one, on line while the hub is being set, finds the sou
   expect([two.kept('a'), two.kept('local'), one.bare('local')]).toEqual([['ONE'], ['TWO'], true])
 })
 
+// Folders alone are kept too: the move asks which library to keep, and Start again takes them out, with the groups left.
+// A copy with no groups.json (an older source's) lands on a wiped library without its old folders. Each library keeps
+// its id through it all: a folder's own names a machine by it.
+test('a library with folders alone refuses a copy till Start again; a copy with no groups leaves no old folders', async () => {
+  const d = await dock('local', 'a', 'b')
+  const groups = async (h: string) => Object.values((await d.call(h, 'group.list', {})).groups)
+  const ids = async () => [(await d.lib('local')).id, (await d.lib('a')).id]
+  const was = await ids()
+  const folders = { notes: { path: '~/notes' } }
+  await d.put('local', 'TOK')
+  await d.call('a', 'group.put', { name: 'gpu', env: { A: '1' }, folders })
+  await expect(d.move('a')).rejects.toMatchObject({ kind: 'choose' })
+  await d.fresh('a')
+  expect((await groups('a')).map((g) => [g.name, g.env, g.folders])).toEqual([
+    ['Main', {}, undefined],
+    ['gpu', { A: '1' }, undefined],
+  ])
+  await d.call('local', 'group.put', { name: 'work', folders })
+  await d.move('a')
+  expect([d.kept('a'), (await groups('a')).find((g) => g.name === 'work')?.folders]).toEqual([['TOK'], folders])
+  // back, from a source that has no groups.json: local still has its old one
+  rmSync(join(d.at.a!.home, 'kits/groups.json'))
+  await d.move(null)
+  expect((await groups('local')).map((g) => [g.name, g.folders])).toEqual([
+    ['Main', undefined],
+    ['work', undefined],
+  ])
+  expect(await ids()).toEqual(was)
+})
+
+// before 0.11.0: a hostd reports no format, and a client sends none. The old side is this hostd seen through one.
+test('a library with folders moves neither to a 0.10 hostd nor through a 0.10 client; one without them does', async () => {
+  const d = await dock('local', 'a', 'b')
+  const asked: string[] = []
+  const old =
+    (host: string | null): Call =>
+    async (h, m, p) => {
+      asked.push(m)
+      const { format: _, ...sent } = p as { format?: number }
+      const r = await d.call(h, m, (host ? p : sent) as never)
+      if (m === 'library.state' && h === host) delete (r as { format?: number }).format
+      return r
+    }
+  const move = (call: Call) =>
+    moveHub(call, d.hosts(), 'a', false, able).catch((e: Error) => {
+      if (!e.message.startsWith('hub members not set up')) throw e
+    })
+  const marks = async () => [(await d.lib('local')).frozen, (await d.lib('a')).pending]
+  const { main } = await d.call('local', 'group.list', {})
+  await d.put('local', 'TOK')
+  await d.call('local', 'group.put', { id: main, folders: { notes: { path: '~/notes' } } })
+  await expect(move(old('a'))).rejects.toMatchObject({ kind: 'refused' })
+  expect(new Set(asked)).toEqual(new Set(['library.state'])) // nothing changed
+  await expect(move(old(null))).rejects.toMatchObject({ kind: 'refused' })
+  expect(await marks()).toEqual([undefined, undefined])
+  await d.call('local', 'group.put', { id: main, folders: { notes: null } })
+  await move(old('a'))
+  expect([d.kept('a'), d.bare('local')]).toEqual([['TOK'], true])
+})
+
+test('a hub set while the source with folders was off line: the copy waits for its update, the source is not frozen', async () => {
+  const d = await dock('local', 'a', 'b')
+  await d.move('a')
+  const { id } = await d.call('a', 'group.put', { name: 'gpu', folders: { notes: { path: '~/notes' } } })
+  on.off.add('a')
+  await d.move('b')
+  on.off.clear()
+  const old: Call = async (h, m, p) => {
+    const r = await d.call(h, m, p)
+    if (m === 'library.state' && h === 'b') delete (r as { format?: number }).format
+    return r
+  }
+  await expect(moveLibrary(old, 'a', 'b')).rejects.toMatchObject({ kind: 'refused' })
+  expect((await d.lib('a')).frozen).toBeUndefined()
+  await moveLibrary(d.call, 'a', 'b') // updated
+  expect((await d.call('b', 'group.list', {})).groups[id]?.folders).toEqual({ notes: { path: '~/notes' } })
+})
+
 test("an old source off line is bound on first sight; this computer's library, never by its name", async () => {
   const d = await dock('local', 'a', 'b')
   await expect(d.call('a', 'kit.pending', { from: 'local' })).rejects.toThrow('its library id is needed')

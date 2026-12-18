@@ -6,6 +6,7 @@ import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
+import { createMockClient } from '../client/mock.ts'
 import type { Call } from '../client/move.ts'
 import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
@@ -958,6 +959,14 @@ test('host groups: put makes one, delete refuses main, a deleted group leaves it
   await c.call('group.put', { id, env: { B: '2', A: null } })
   const g = (await c.call<any>('group.list')).groups[id]
   expect([g.name, g.env]).toEqual(['Reviews', { STAGE: 'review', B: '2' }])
+  // folders by name too; the last one out takes the key with it: a 0.10 hostd reads groups.json strictly
+  const data = { path: '/srv/data', ignore: ['*.tmp'], own: { [crypto.randomUUID()]: { path: '~/data' } } }
+  await c.call('group.put', { id, folders: { notes: { path: '~/notes' } } })
+  await c.call('group.put', { id, folders: { data } })
+  await c.call('group.put', { id, folders: { notes: null } })
+  expect((await c.call<any>('group.list')).groups[id].folders).toEqual({ data })
+  await c.call('group.put', { id, folders: { data: null } })
+  expect('folders' in (await c.call<any>('group.list')).groups[id]).toBe(false)
   await expect(c.call('group.put', { id: crypto.randomUUID() })).rejects.toThrow('no group')
   await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), groups: [m, id] })
   await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't', groups: [id] })
@@ -968,6 +977,69 @@ test('host groups: put makes one, delete refuses main, a deleted group leaves it
     (await c.call<any>('kit.list', { groups: true })).kits[0].groups,
     (await c.call<any>('vault.list', { groups: true })).entries[0].groups,
   ]).toEqual([[m], [m], []])
+})
+
+// What group.put refuses of folders, over hostd and the mock alike. own names a machine, by its hostd's lasting id.
+test('group folders: a path of a system, a home or a key, and two folders that meet on one machine, are refused', async () => {
+  const { c } = await rig(),
+    mock = createMockClient(),
+    [mac, other] = [crypto.randomUUID(), crypto.randomUUID()]
+  // one of each kind: not under ~ or a known root, a . or .. part, an empty one, a control character, a system folder, a
+  // home or a disk itself, a hidden folder or Library in one, .ssh and .duckdock anywhere, a name that only a disk folds
+  const bad = ['notes', '~', '~/a/../..', '~/x/', '~/x\x7f', '/etc/ssh', '/tmp/x', '/home/me', '/Volumes/disk'].concat([
+    '~/.Config/nvim',
+    '/root/.aws',
+    '~/library/Keychains',
+    '/Volumes/disk/.hidden',
+    '/Volumes/disk/Users/me/.aws',
+    '/Volumes/disk/etc',
+    '/home/.x/me/code',
+    '/srv/.SSH/x',
+    '~/a/.duckdock',
+    '/constructor/data',
+    '/mnt/disk/home/me/code',
+    '/media/me/disk',
+    '/home/org/me/.aws',
+    '/Uſers/me',
+    '~/a/.ßh',
+    '~/Librar\u200cy/x',
+  ])
+  const good = {
+    a: { path: '~/code/x/.github' },
+    b: { path: '/Volumes/disk/photos' },
+    c: { path: '/data/notes' },
+    d: { path: '/media/me/disk/photos' },
+  }
+  for (const call of [
+    (m: string, p: object) => c.call<any>(m, p),
+    (m: string, p: object) => mock.call('server-1', m as 'group.put', p) as Promise<any>,
+  ]) {
+    const { main } = await call('group.list', {})
+    const { id } = await call('group.put', { name: 'gpu' })
+    const put = (group: string, folders: object) => call('group.put', { id: group, folders })
+    for (const path of bad) {
+      await expect(put(id, { x: { path } })).rejects.toThrow('a folder under')
+      await expect(put(id, { x: { path: '~/x', own: { [mac]: { path } } } })).rejects.toThrow('a folder under')
+    }
+    await put(id, good)
+    await put(id, { a: null, b: null, c: null, d: null })
+    await expect(put(id, { 'a/b': { path: '~/x' } })).rejects.toThrow('a name of letters')
+    await expect(put(id, { x: { path: '~/x', own: { local: {} } } })).rejects.toThrow('a machine id')
+
+    await put(main, { src: { path: '~/code', own: { [mac]: { path: '~/work' } } } })
+    const meet = 'meet on one machine'
+    await expect(put(main, { b: { path: '~/code' } })).rejects.toThrow(meet)
+    await expect(put(main, { b: { path: '~/Code/lib' } })).rejects.toThrow(meet)
+    await expect(put(main, { b: { path: '~/café' }, c: { path: '~/cafe\u0301/x' } })).rejects.toThrow(meet)
+    await expect(put(main, { b: { path: '~/b' }, c: { path: '~/b/c' } })).rejects.toThrow(meet)
+    await expect(put(id, { b: { path: '~/b', own: { [mac]: { path: '~/work/b' } } } })).rejects.toThrow(meet)
+    await expect(put(id, { b: { path: '~/work', own: { [mac]: {} } } })).rejects.toThrow(meet)
+    // the same text on other machines, and a name that only starts alike
+    await put(id, { b: { path: '~/code', own: { [other]: { path: '~/work' } } } })
+    await put(main, { code2: { path: '~/code2', own: { [mac]: { path: '~/work2' } } } })
+    const { groups } = await call('group.list', {})
+    expect([Object.keys(groups[main].folders), Object.keys(groups[id].folders)]).toEqual([['src', 'code2'], ['b']])
+  }
 })
 
 test("vault.put writes under $HOME only: not over the host's own file unasked, not through a link, not in duckdock's home", async () => {
