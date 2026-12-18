@@ -18,12 +18,21 @@ html.kb {
   --inset-b: 0px;
   --frame-h: var(--vvh, 100dvh);
 }
+/* html.cut (phone.tsx cut): iOS ends the page above the home bar, so no inset is due */
+html.cut {
+  --inset-b: 0px;
+}
 html:is(.phone, .tablet) {
   background: var(--surface-1);
 }
 html.phone {
   background: var(--bg);
   --band: 0px;
+}
+/* the strip under a cut page takes the canvas's colour: the composer's at rest, while the
+   composer shows (Settings and the .on-work pages cover it, still mounted) */
+html.phone.cut:not(:has(.settings-screen)):has(.app:not(.pane-side, .on-work) .dock-comp) {
+  background: var(--surface-1);
 }
 html.tablet {
   --touch: 44px;
