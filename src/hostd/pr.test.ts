@@ -823,24 +823,56 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
   await expect(call('pr.view', { project: p.id, number: -1 })).rejects.toThrow('number must be a positive integer')
 })
 
-test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's job or run url; other urls refused", async () => {
+test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's job or run url; a url that is no CI job of the PR refused", async () => {
   const src = await mainRepo()
+  const upstream = 'https://github.com/up/r/actions/runs/31/job/32'
+  const job = (detailsUrl: string) => ({
+    __typename: 'CheckRun',
+    name: 'unit',
+    status: 'COMPLETED',
+    conclusion: 'FAILURE',
+    detailsUrl,
+  })
   const log = await gh({
+    view: {
+      8: { body: '', statusCheckRollup: [job('https://github.com/o/r/actions/runs/11/job/22'), job('https://ci/1')] },
+      9: { body: '', statusCheckRollup: [job(upstream)] }, // a fork's PR: its jobs run in the upstream
+    },
     log: Array.from({ length: 12 }, (_, i) => `test\tRun tests\tline ${i + 1}`).join('\n') + '\n\n',
   })
   const { call } = await hostd()
   const p = await call<Project>('project.add', { path: src })
   const r = await call<Result<'pr.checkLog'>>('pr.checkLog', {
     project: p.id,
+    number: 8,
     url: 'https://github.com/o/r/actions/runs/11/job/22',
   })
   expect(r.tail.split('\n')).toEqual(Array.from({ length: 8 }, (_, i) => `test\tRun tests\tline ${i + 5}`))
   expect(log().at(-1)).toEqual(['run', 'view', '--job', '22', '-R', 'o/r', '--log-failed'])
-  await call('pr.checkLog', { project: p.id, url: 'https://github.com/o/r/actions/runs/11' })
+  await call('pr.checkLog', { project: p.id, number: 8, url: 'https://github.com/o/r/actions/runs/11' })
   expect(log().at(-1)).toEqual(['run', 'view', '11', '-R', 'o/r', '--log-failed'])
-  await expect(call('pr.checkLog', { project: p.id, url: 'https://ci/1' })).rejects.toThrow(
-    'not a GitHub Actions check',
-  )
+  await call('pr.checkLog', { project: p.id, number: 9, url: upstream })
+  expect(log().at(-1)).toEqual(['run', 'view', '--job', '32', '-R', 'up/r', '--log-failed'])
+  // another repository of the same login, another run, another PR's job, another CI: no log and no rerun of them
+  const asked = () => log().filter((a) => a[0] === 'run').length
+  const n = asked()
+  for (const url of [
+    'https://github.com/o/secret/actions/runs/11/job/22',
+    'https://github.com/o/r/actions/runs/12',
+    upstream,
+    'https://ci/1',
+  ])
+    for (const m of ['pr.checkLog', 'pr.rerun'] as const) {
+      const e = await call(m, { project: p.id, number: 8, url }).catch((x: Error) => x)
+      expect(e).toMatchObject({ message: expect.stringContaining('not a CI job of this PR') })
+    }
+  expect(asked()).toBe(n)
+  // before 0.11.0: no number, so the PR is one viewed here
+  const old = { project: p.id, url: 'https://github.com/o/r/actions/runs/11/job/22' }
+  const unread = await call('pr.checkLog', old).catch((x: Error) => x)
+  expect(unread).toMatchObject({ message: expect.stringContaining('not a CI job of this PR') })
+  await call('pr.view', { project: p.id, number: 8 })
+  expect((await call<Result<'pr.checkLog'>>('pr.checkLog', old)).tail).toBe(r.tail)
 })
 
 test("pr.rerun: gh run rerun by the check's job or run url, else each failed Actions run once; a rerun check reads pending until GitHub starts it", async () => {
@@ -888,7 +920,7 @@ test("pr.rerun: gh run rerun by the check's job or run url, else each failed Act
   expect(reruns().at(-1)).toEqual(['run', 'rerun', '11', '--failed', '-R', 'o/r'])
   expect(await states()).toEqual(['pending', 'pending', 'fail', 'fail', 'pass', 'fail'])
   await expect(call('pr.rerun', { project: p.id, number: 8, url: 'https://ci/1' })).rejects.toThrow(
-    'not a GitHub Actions check',
+    'not a CI job of this PR',
   )
 
   // every failed run once; run 12 refused: run 11's jobs still read pending, run 12's fail

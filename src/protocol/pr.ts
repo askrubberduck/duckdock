@@ -53,6 +53,18 @@ export const checksSum = (cs: PrCheck[]): PullRequest['checks'] =>
         ? 'pending'
         : 'pass'
 
+// Whether url names a CI job among a PR's checks, or a GitHub Actions run of one: what pr.checkLog and pr.rerun take
+// (hostd's and the mock's). The host's token may reach other repositories, and a client names no job of theirs.
+export function isPrJob(checks: PrCheck[], url: string) {
+  const a = actionsRun(url)
+  return checks.some((c) => {
+    if (!c.actions || !c.url) return false
+    const b = a && actionsRun(c.url)
+    return a ? b?.repo === a.repo && b.run === a.run && (!a.job || b.job === a.job) : c.url === url
+  })
+}
+export const NOT_PR_JOB = 'not a CI job of this PR'
+
 // The checks a pr.rerun reruns (hostd's and the mock's): a job url, that job; a GitHub Actions run url, that run's
 // failed jobs; no url, every failed check that reruns (actions).
 export function rerunPicks(checks: PrCheck[], url?: string): PrCheck[] {

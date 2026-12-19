@@ -180,7 +180,7 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
       [`GET ${L}/%7Bb%7D/log`]: store.url,
     })
     const url = v.checks[0]!.url!
-    expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, url })).toEqual({
+    expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, number: 7, url })).toEqual({
       tail: '+ bun test\nboom',
     })
     expect(auths).toEqual([null])
