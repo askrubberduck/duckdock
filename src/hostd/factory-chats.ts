@@ -14,7 +14,7 @@ import {
   watchNote,
   type Act,
 } from './factory-policy.ts'
-import { askingOf, askOf, said, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
+import { askingOf, askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
@@ -197,7 +197,9 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       })
     }
     if (s.status !== 'error' && s.status !== 'needs-approval') return
-    if (w && (s.status === 'error' ? !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
+    // Its failed chat shows again (a rename, a diff read late): the outage it waits out already, not a new one.
+    const known = w?.wait_until && !sessions.limitOf(s.id) && whyOf(w.why)?.code === 'outage'
+    if (w && (s.status === 'error' ? !known && !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
       hold(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     mods().onProductSession(s)
