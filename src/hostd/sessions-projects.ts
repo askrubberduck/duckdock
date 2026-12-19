@@ -7,7 +7,6 @@ import {
   cleanName,
   dirName,
   knownForge,
-  type ForgeKind,
   FORGES,
   ghShorthand,
   HostError,
@@ -135,12 +134,6 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
   }
   // forge.repos by forge and owner ('': the login's), 60 s; a create clears its owner's.
   const repoLists = ttlCache<Promise<Result<'forge.repos'>>>(60_000, 50)
-  // A forge whose port lists, clones and makes repositories (cap repos); another is refused, kind forge.
-  const reposOn = (kind: ForgeKind) => {
-    const f = FORGE_PORTS[kind]
-    if (!f.caps.includes('repos')) throw new HostError('forge', `${FORGES[kind].name} has no repositories here yet`)
-    return f
-  }
 
   const api = {
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),
@@ -154,9 +147,8 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       return out
     },
     // With the host env (its credentials); errors redacted like target()'s. The folder is made first (its leading
-    // ones too, kept: another call may share them), so a failed clone removes only that folder. A URL of a known forge
-    // with the repos cap that git cannot clone (a host with no ssh key or known_hosts entry) goes through its CLI's
-    // login next.
+    // ones too, kept: another call may share them), so a failed clone removes only that folder. A known forge's URL
+    // that git cannot clone (a host with no ssh key or known_hosts entry) goes through its port's login next.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
       const abs = absPath(p.path)
@@ -179,9 +171,9 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
                 : `git clone: exit ${r.code}`
             // only a known forge's host (never another host's URL to gh, never a host that reads as a flag)
             const k = originKey(p.url),
-              kind = k && /^[\w][\w.-]*\/[\w.-]+\/[\w./-]+$/.test(k) ? knownForge(k.split('/')[0]!) : null,
+              kind = k && /^[\w][\w.-]*\/[\w.%-]+\/[\w./%-]+$/.test(k) ? knownForge(k.split('/')[0]!) : null,
               f = kind ? FORGE_PORTS[kind] : null
-            if (!k || !f?.caps.includes('repos')) throw new Error(why)
+            if (!k || !f) throw new Error(why)
             rmSync(abs, { recursive: true, force: true })
             mkdirOne(abs, p.path)
             await f.clone(h.env, k, abs).catch((e: Error) => {
@@ -205,11 +197,12 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
     // The forge CLI's errors keep their kind, redacted like target()'s.
     forgeRepos(p: Params<'forge.repos'>) {
       const h = settings.hostEnv(),
-        f = reposOn(p.forge)
+        f = FORGE_PORTS[p.forge]
       return repoLists
         .once(`${p.forge}\0${p.owner ?? ''}`, false, async (): Promise<Result<'forge.repos'>> => {
-          const owners = await f.owners(h.env)
-          return { owners, repos: await f.repos(h.env, p.owner ?? owners[0]!) }
+          const owners = await f.owners(h.env),
+            owner = p.owner ?? owners[0]
+          return { owners, repos: owner ? await f.repos(h.env, owner) : [] }
         })
         .catch((e: unknown) => {
           throw hidden(h.secrets, e)
@@ -224,7 +217,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
       const h = settings.hostEnv()
       const to = p.forge,
-        f = to && reposOn(to.kind),
+        f = to && FORGE_PORTS[to.kind],
         repo = to && `${to.owner}/${p.name}`
       if (f && repo) {
         const missing = await f.missing(h.env, repo).catch((e: unknown) => {

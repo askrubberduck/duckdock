@@ -43,7 +43,7 @@ export const HOST_PARAMS = {
   'forge.repos': P({ forge: oneOf(FORGE_KINDS), owner: forgeOwner.optional() }).refine(
     (p) => ownerOnForge(p.forge, p.owner),
     {
-      error: 'owner must be a GitHub owner',
+      error: "owner must be an owner's name on that forge",
     },
   ),
   'host.status': P(refresh),

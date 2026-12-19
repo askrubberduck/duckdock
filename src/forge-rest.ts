@@ -1,8 +1,11 @@
 // What the forge ports share: one REST call of a port with no CLI (JSON in and out, the token in a header), and the
 // pieces every port but gh's needs.
+import { homedir } from 'node:os'
+
 import type { ForgeCx, ForgePort } from './forges.ts'
+import { gitLimits, netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
-import { HostError, prNumber } from './protocol.ts'
+import { FORGE_TOKENS, HostError, noToken, prNumber, type TokenForge } from './protocol.ts'
 
 // A variable as a CLI port's process gets it: the host env layer over hostd's own.
 export const envOf = (cx: ForgeCx, k: string) => cx.env[k] ?? process.env[k]
@@ -40,7 +43,7 @@ export async function rest(a: RestApi, method: string, path: string, body?: obje
     if (!r.ok || accept === JSON_TYPE) throw fail(`HTTP ${r.status}, not JSON`)
   }
   if (r.ok) return { json, text, headers: r.headers }
-  throw fail(a.said(json) || `HTTP ${r.status}`)
+  throw Object.assign(fail(a.said(json) || `HTTP ${r.status}`), { status: r.status })
 }
 
 // Every page of a list, read by the place the last one named (none: the first). Past PAGES pages, refused: a merge
@@ -118,3 +121,60 @@ export const rerunEach = (rerun: ForgePort['rerun']): ForgePort['rerunFailed'] =
 // A call its port has no cap for.
 export const cannot = (name: string, what: string) => () =>
   Promise.reject(new HostError('forge', `${name} cannot ${what} yet`))
+
+// The token of a forge with no CLI, from the env.
+export function tokenOf(cx: ForgeCx, kind: TokenForge) {
+  const token = envOf(cx, FORGE_TOKENS[kind].env[0])
+  if (!token) throw new HostError('forge', noToken(kind))
+  return token
+}
+
+// The context of a call on no project: an owner's repositories.
+export const homeCx = (env: Record<string, string>, repo: string | null = null): ForgeCx => ({
+  cwd: homedir(),
+  env,
+  repo,
+  onOrigin: true,
+})
+
+// Whether a repository's read (x) finds none: missing, or hidden from this token.
+export const absent = (x: Promise<unknown>) =>
+  x.then(
+    () => false,
+    (e: Error & { status?: number }) => e.status === 404 || Promise.reject(e),
+  )
+
+// owner/name, the owner's own path kept whole.
+export const ownerName = (repo: string): [owner: string, name: string] => {
+  const i = repo.lastIndexOf('/')
+  return [repo.slice(0, i), repo.slice(i + 1)]
+}
+
+// git's credential for one clone or push: a helper (args: -c …) and what it reads from the env.
+export interface GitLogin {
+  args: string[]
+  env?: Record<string, string>
+}
+// A token as git's password, for url's host alone, from the env: in no argument and no config. Each of these forges
+// takes this user name with a token (Bitbucket names it, Azure and SourceCraft take any).
+export const tokenLogin = (url: string, token: string): GitLogin => ({
+  args: [
+    ...['-c', 'credential.helper='],
+    '-c',
+    `credential.${new URL(url).origin}.helper=!f() { test "$1" = get && echo username=x-token-auth && echo "password=$DUCKDOCK_GIT_TOKEN"; }; f`,
+  ],
+  env: { DUCKDOCK_GIT_TOKEN: token },
+})
+async function net(what: string, cx: ForgeCx, login: GitLogin, args: string[]) {
+  const env = { ...netEnv(cx.env), ...login.env }
+  const r = await runFile(['git', ...login.args, ...args], { cwd: cx.cwd, env, timeoutMs: gitLimits.longMs })
+  if (r.code !== 0) throw new Error(`git ${what}: ${r.stderr.trim() || `exit ${r.code}`}`)
+}
+export const cloneAs = (env: Record<string, string>, login: GitLogin, url: string, dir: string) =>
+  net('clone', homeCx(env), login, ['clone', '-q', '--', url, dir])
+// dir's origin set to a new repository, and its first push.
+export async function publish(env: Record<string, string>, login: GitLogin, url: string, dir: string) {
+  const cx = { ...homeCx(env), cwd: dir }
+  await net('remote', cx, { args: [] }, ['remote', 'add', 'origin', url])
+  await net('push', cx, login, ['push', '-q', '-u', 'origin', 'HEAD'])
+}

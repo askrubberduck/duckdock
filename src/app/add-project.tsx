@@ -17,7 +17,7 @@ import {
   ghShorthand,
   isKind,
   type Project,
-  REPO_FORGES,
+  FORGE_KINDS,
   type Result,
   type Workspace,
 } from '../protocol.ts'
@@ -129,7 +129,7 @@ export function AddProject({
   const source = src.trim()
   const short = ghShorthand(source)
   const url = isUrl(source)
-  const forge = forgeBy[host] ?? REPO_FORGES[0] ?? 'github',
+  const forge = forgeBy[host] ?? 'github',
     forgeName = FORGES[forge].name,
     ownerKey = `${host}\0${forge}`
   const gh = useForgeRepos(call, mode === 'folder' ? null : host, forge, ownerBy[ownerKey])
@@ -385,20 +385,19 @@ export function AddProject({
     const ready = !!source && dirName(name) && !busy && hits !== null
     const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
     const others = state.hosts.filter((x) => x.connected && x.name !== host)
-    const chips = (gh.owners.length > 0 || others.length > 0 || REPO_FORGES.length > 1) && (
+    const chips = (
       <div className="chips">
-        {REPO_FORGES.length > 1
-          && REPO_FORGES.map((k) => (
-            <button
-              key={k}
-              className={`chip${!from && k === forge ? ' on' : ''}`}
-              onMouseDown={keepFocus}
-              onClick={() => (setForge({ ...forgeBy, [host]: k }), setFrom({ ...fromBy, [host]: '' }))}
-            >
-              {FORGES[k].name}
-            </button>
-          ))}
-        {REPO_FORGES.length > 1 && gh.owners.length > 0 && <span className="muted">·</span>}
+        {FORGE_KINDS.map((k) => (
+          <button
+            key={k}
+            className={`chip${!from && k === forge ? ' on' : ''}`}
+            onMouseDown={keepFocus}
+            onClick={() => (setForge({ ...forgeBy, [host]: k }), setFrom({ ...fromBy, [host]: '' }))}
+          >
+            {FORGES[k].name}
+          </button>
+        ))}
+        {gh.owners.length > 0 && <span className="muted">·</span>}
         {gh.owners.map((o) => (
           <button
             key={o}
@@ -661,14 +660,12 @@ export function AddProject({
             />
             {t('add.github', { forge: forgeName })}
           </label>
-          {REPO_FORGES.length > 1 && (
-            <Seg
-              value={forge}
-              onChange={(k) => setForge({ ...forgeBy, [host]: k })}
-              label={t('add.forge')}
-              options={REPO_FORGES.map((k) => ({ value: k, label: FORGES[k].name }))}
-            />
-          )}
+          <Seg
+            value={forge}
+            onChange={(k) => setForge({ ...forgeBy, [host]: k })}
+            label={t('add.forge')}
+            options={FORGE_KINDS.map((k) => ({ value: k, label: FORGES[k].name }))}
+          />
           {owner && (
             <Seg
               value={owner}
@@ -677,7 +674,7 @@ export function AddProject({
               options={gh.owners.map((o) => ({ value: o, label: o }))}
             />
           )}
-          {on && !owner && <span className="muted">{t('common.loading')}</span>}
+          {on && !owner && !gh.repos && <span className="muted">{t('common.loading')}</span>}
         </div>
         {ghErr && (
           <div className={`banner ${isKind(gh.err, 'gh') || isKind(gh.err, 'forge') ? 'warn' : 'err'}`}>

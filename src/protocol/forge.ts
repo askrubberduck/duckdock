@@ -22,6 +22,21 @@ export const SCM_TOOLS = ['git', ...FORGE_CLIS] as const
 export type ScmTool = (typeof SCM_TOOLS)[number]
 export const isForgeCli = (t: string): t is ForgeCli => (FORGE_CLIS as readonly string[]).includes(t)
 
+// Each forge whose port has no CLI: the host env variables that sign it in, its token first; what: what the token is.
+export const FORGE_TOKENS = {
+  azure: { env: ['AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_ORG'], what: 'a personal access token' },
+  sourcecraft: { env: ['SOURCECRAFT_TOKEN'], what: 'a personal access token' },
+  bitbucket: {
+    env: ['BITBUCKET_TOKEN', 'BITBUCKET_EMAIL'],
+    what: 'an API token with BITBUCKET_EMAIL, or an access token',
+  },
+} as const
+export type TokenForge = keyof typeof FORGE_TOKENS
+export const isTokenForge = (k: ForgeKind): k is TokenForge => k in FORGE_TOKENS
+// Such a forge's refusal of a call on a host with no token for it (hostd's and the mock's).
+export const noToken = (k: TokenForge) =>
+  `${FORGES[k].name}: set ${FORGE_TOKENS[k].env[0]} in this host's env (${FORGE_TOKENS[k].what})`
+
 // A forge's login on a host (HostStatus.forges): its CLI's, by the forge hosts it signed in to (gh: github.com;
 // glab: gitlab.com and the human's own GitLabs).
 export interface ForgeAuth extends AgentAuth {
@@ -30,9 +45,8 @@ export interface ForgeAuth extends AgentAuth {
 
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
 // resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head; draft:
-// draft PRs; repos: list the login's owners and repositories, clone one, make a private one (forge.repos,
-// project.create's forge); stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack).
-export const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'repos', 'stack'] as const
+// draft PRs; stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack).
+export const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'stack'] as const
 export type ForgeCap = (typeof FORGE_CAPS)[number]
 
 // The cap each PR call needs: hostd (prs.ts) and the mock refuse the call without it, kind forge.
@@ -76,7 +90,7 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   gitlab: {
     name: 'GitLab',
-    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'repos'],
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft'],
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
@@ -106,9 +120,6 @@ export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
   caps: [...FORGES[kind].caps],
   supported: true,
 })
-
-// The forges whose port lists, clones and makes repositories (Add project's choices).
-export const REPO_FORGES = FORGE_KINDS.filter((k) => FORGES[k].caps.includes('repos'))
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
 export function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {

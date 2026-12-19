@@ -2,37 +2,43 @@
 // BITBUCKET_EMAIL (Basic), or a workspace or repository access token alone (Bearer). BITBUCKET_API names another API
 // base (default https://api.bitbucket.org/2.0).
 import { bitbucket as BB, type BbComment, type BbPull } from './external-bitbucket-schema.ts'
-import { cannot, envOf, headBranch, logTail, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
-import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import {
-  FORGES,
-  HostError,
-  type PrCheck,
-  type PrNote,
-  type PrReviewer,
-  type PrThread,
-  type PullRequest,
-} from './protocol.ts'
+  absent,
+  cannot,
+  cloneAs,
+  envOf,
+  headBranch,
+  homeCx,
+  logTail,
+  pages,
+  prRef,
+  publish,
+  rest,
+  settle,
+  subjectOf,
+  tokenLogin,
+  tokenOf,
+} from './forge-rest.ts'
+import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
+import { FORGES, type PrCheck, type PrNote, type PrReviewer, type PrThread, type PullRequest } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const NAME = FORGES.bitbucket.name
 
 // The repository's workspace and slug (bitbucket.org/workspace/repo).
 function where(cx: ForgeCx) {
-  const [, ws, repo] = (cx.repo ?? '').split('/')
-  if (!ws || !repo) throw new Error(`${NAME}: the project has no ${NAME} repository`)
+  const [, ws, repo, more] = (cx.repo ?? '').split('/')
+  if (!ws || !repo || more) throw new Error(`${NAME}: the project has no ${NAME} repository`)
   const at = `/repositories/${encodeURIComponent(ws)}/${encodeURIComponent(repo)}`
   return { at, pulls: `${at}/pullrequests`, web: `https://bitbucket.org/${ws}/${repo}` }
 }
+// A repository by its name (workspace/slug): the API's path, its slug in lower case, and its clone URL.
+const repoAt = (repo: string) => `/repositories/${repo.toLowerCase().split('/').map(encodeURIComponent).join('/')}`
+const gitUrl = (repo: string) => `https://bitbucket.org/${repo}.git`
 const baseOf = (cx: ForgeCx) => (envOf(cx, 'BITBUCKET_API') || 'https://api.bitbucket.org/2.0').replace(/\/+$/, '')
 async function call(cx: ForgeCx, method: string, path: string, body?: object, accept?: string) {
-  const token = envOf(cx, 'BITBUCKET_TOKEN'),
+  const token = tokenOf(cx, 'bitbucket'),
     email = envOf(cx, 'BITBUCKET_EMAIL')
-  if (!token)
-    throw new HostError(
-      'forge',
-      `${NAME}: set BITBUCKET_TOKEN in this host's env (an API token with BITBUCKET_EMAIL, or an access token)`,
-    )
   return rest(
     {
       name: NAME,
@@ -387,9 +393,37 @@ export const bitbucketForge: ForgePort = {
     }
   },
   refspec: headBranch(NAME),
-  owners: cannot(NAME, 'list owners'),
-  repos: cannot(NAME, 'list repositories'),
-  missing: cannot(NAME, 'check a repository'),
-  clone: cannot(NAME, 'clone'),
-  createRepo: cannot(NAME, 'create a repository'),
+  // The workspaces of the token's account: an access token, of a workspace or a repository, has none to list.
+  owners: async (env) =>
+    (
+      await every(homeCx(env), '/user/workspaces?pagelen=100', (x) => parse(BB.workspaces, x, `${NAME} workspaces`))
+    ).map((x) => x.workspace.slug),
+  // shortcut: one page of 100, the latest changed first; page when a workspace has more.
+  async repos(env, owner) {
+    const x = await api(
+      homeCx(env),
+      'GET',
+      `/repositories/${encodeURIComponent(owner)}?role=member&sort=-updated_on&pagelen=100`,
+    )
+    return parse(BB.repos, x, `${NAME} repositories`).values.map((r) => ({
+      name: r.full_name,
+      source: gitUrl(r.full_name),
+      private: r.is_private !== false,
+      updatedAt: r.updated_on ?? '',
+      description: r.description ?? '',
+    }))
+  },
+  missing: (env, repo) => absent(api(homeCx(env), 'GET', repoAt(repo))),
+  clone(env, repo, dir) {
+    const cx = homeCx(env, repo),
+      url = `${where(cx).web}.git`
+    return cloneAs(env, tokenLogin(url, tokenOf(cx, 'bitbucket')), url, dir)
+  },
+  async createRepo(env, repo, dir) {
+    const cx = homeCx(env),
+      url = gitUrl(repo.toLowerCase())
+    await api(cx, 'POST', repoAt(repo), { scm: 'git', is_private: true })
+    await publish(env, tokenLogin(url, tokenOf(cx, 'bitbucket')), url, dir)
+    return url.replace(/\.git$/, '')
+  },
 }

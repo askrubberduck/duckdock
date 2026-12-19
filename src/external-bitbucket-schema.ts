@@ -62,6 +62,8 @@ export const bitbucket = {
       updated_on: s.nullish(),
     }),
   ),
+  workspaces: page(obj({ workspace: obj({ slug: s }) })),
+  repos: page(obj({ full_name: s, is_private: b.nullish(), updated_on: s.nullish(), description: s.nullish() })),
   steps: page(
     obj({
       uuid: s, // in braces
