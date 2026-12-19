@@ -4670,7 +4670,8 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.actions': 'Действия',
   'kits.onOf': 'на {n} из {of}',
   'kits.remove': 'Удалить кит',
-  'kits.removeAsk': 'Удалить {name}? duckdock снимет его со всех хостов. Правленый вами файл останется.',
+  'kits.removeAsk':
+    'Удалить {name}? duckdock снимет его со всех хостов вместе с плагинами, которые он установил. Правленый вами файл останется.',
   'kits.parts': 'Состав',
   'kits.skills': 'скилы: {n}',
   'kits.agents': 'агенты: {n}',

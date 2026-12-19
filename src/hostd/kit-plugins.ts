@@ -1,11 +1,17 @@
 // A kit's [[plugins]] on this host, through their agents' CLIs (hostd/marketplaces.ts says which are there): the
 // marketplace added first when the CLI lacks it and the kit names a source, then plugin@marketplace (agy: the plugin's
-// folder, from the marketplace's copy) installed.
+// folder, from the marketplace's copy) installed. One that a kit installed (kit_plugins) is uninstalled once no kit here
+// names it; one that was there before is the human's, and stays.
+import type { Database } from 'bun:sqlite'
+
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import type { Kit } from '../kit.ts'
 import type { AgentKind, KitTool } from '../protocol.ts'
-import type { KitEnv, KitSteps } from './kit-steps.ts'
+import { exec } from './host-ops.ts'
+import { type KitEnv, type KitSteps, PKG_MS } from './kit-steps.ts'
 import type { Marketplaces } from './marketplaces.ts'
+import { userHome } from './proc.ts'
+import { table } from './schema.ts'
 
 export type KitPlugin = NonNullable<Kit['manifest']['plugins']>[number]
 const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({
@@ -15,25 +21,48 @@ const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({
   state,
 })
 
+type Row = Pick<KitPlugin, 'agent' | 'name' | 'marketplace'>
+const traitsOf = (a: AgentKind): NonNullable<AgentTraits['plugins']> => AGENT_TRAITS[a].plugins!
+
 export function createKitPlugins(o: {
+  raw: Database
+  env: (secrets: string[]) => KitEnv
+  lines: (extra: Record<string, string>) => [string, string][]
   steps: KitSteps
   plugins: Pick<Marketplaces, 'cli' | 'present' | 'listed' | 'connected' | 'pluginDir' | 'refresh'>
   on: (a: AgentKind) => boolean // the agent is on for this host (agentOn): its plugins go
 }) {
   const { say, tool } = o.steps
-  const there = (p: KitPlugin) => o.plugins.present(p.agent, p.name, p.marketplace)
+  table(
+    o.raw,
+    `
+    CREATE TABLE IF NOT EXISTS kit_plugins (
+      agent TEXT NOT NULL,
+      name TEXT NOT NULL,
+      marketplace TEXT NOT NULL,
+      PRIMARY KEY (agent, name, marketplace)
+    )
+  `,
+  )
+  const q = {
+    all: o.raw.query<Row, []>('SELECT * FROM kit_plugins'),
+    add: o.raw.query('INSERT OR IGNORE INTO kit_plugins (agent, name, marketplace) VALUES (?, ?, ?)'),
+    del: o.raw.query('DELETE FROM kit_plugins WHERE agent = ? AND name = ? AND marketplace = ?'),
+  }
+  const there = (p: Row) => o.plugins.present(p.agent, p.name, p.marketplace)
   async function install(name: string, p: KitPlugin, env: KitEnv, retry: ReadonlySet<string>) {
     const x = toolOf(p, 'running'),
       cli = o.plugins.cli(p.agent)
     if (!cli) return o.steps.pass(name, x)
     await o.plugins.listed(p.agent)
-    const tr: NonNullable<AgentTraits['plugins']> = AGENT_TRAITS[p.agent].plugins!
+    const tr = traitsOf(p.agent)
     await tool(name, x, {
       there: () => there(p),
       retry,
       env,
       argv: [cli],
       go: async (step, a) => {
+        const had = there(p) // the human's, installed since the last run failed
         const run = (argv: string[]) => step([cli, ...argv.slice(1)], [cli, ...argv.slice(1)])
         const add = tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace)
         let ok = !add || (await run([...tr.add!, p.source!]))
@@ -47,6 +76,7 @@ export function createKitPlugins(o: {
           ok = !!target && (await run([...tr.install, target]))
         }
         await o.plugins.refresh(p.agent)
+        if (!had && there(p)) q.add.run(p.agent, p.name, p.marketplace)
         return ok
       },
     })
@@ -61,6 +91,38 @@ export function createKitPlugins(o: {
     },
     install: async (name: string, list: readonly KitPlugin[], env: KitEnv, retry: ReadonlySet<string>) => {
       for (const p of list) await install(name, p, env, retry)
+    },
+    // The plugins a kit installed that wanted (every kit's here) no longer names: uninstalled. One whose agent's CLI is
+    // not here, or whose removal failed (false), is tried again at the next sweep.
+    sweep: async (wanted: readonly KitPlugin[], say: (s: string) => void) => {
+      let ok = true
+      for (const r of q.all.all()) {
+        const tr = traitsOf(r.agent)
+        const same = (p: KitPlugin) =>
+          p.agent === r.agent && p.name === r.name && (!!tr.dir || p.marketplace === r.marketplace)
+        if (wanted.some(same)) continue
+        await o.plugins.refresh(r.agent)
+        const cli = o.plugins.cli(r.agent)
+        if (!cli) continue // what it has is not known
+        if (there(r)) {
+          const env = o.env([])
+          const argv = [cli, ...tr.uninstall.slice(1), tr.dir ? r.name : `${r.name}@${r.marketplace}`]
+          const code = await exec(argv, {
+            cwd: userHome(),
+            env: env.env,
+            ms: PKG_MS,
+            say,
+            lines: () => o.lines(env.secrets),
+          })
+          await o.plugins.refresh(r.agent)
+          if (code !== 0 && there(r)) {
+            ok = false
+            continue
+          }
+        }
+        q.del.run(r.agent, r.name, r.marketplace)
+      }
+      return ok
     },
   }
 }
