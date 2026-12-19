@@ -11,7 +11,7 @@ import type { Kit } from '../kit.ts'
 import type { AgentKind, KitScript, KitTool } from '../protocol.ts'
 import { runPath, sys } from './host-ops.ts'
 import { createKitBins } from './kit-bins.ts'
-import { createKitPlugins } from './kit-plugins.ts'
+import { createKitPlugins, type KitPlugin } from './kit-plugins.ts'
 import { createKitScript } from './kit-script.ts'
 import { createKitSteps, type KitEnv, keyOf, PKG_MS } from './kit-steps.ts'
 import type { Marketplaces } from './marketplaces.ts'
@@ -170,6 +170,9 @@ export function createKitRun(o: {
       const s = script.state(name, kit)
       return { tools: toolsOf(name, kit), ...(s && { script: s }) }
     },
+    // The plugins no kit here names any more (wanted: those they name): uninstalled. kit: whose log takes it.
+    sweep: (wanted: KitPlugin[], kit?: string) =>
+      plugins.sweep(wanted, kit === undefined ? () => {} : (s) => say(kit, s)),
     answer: steps.answer,
     log: steps.log,
     drop(name: string) {

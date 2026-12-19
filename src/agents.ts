@@ -76,9 +76,10 @@ export interface AgentTraits {
   // claude's Agent tool's enums (sdk-tools AgentInput); null: any id, any effort.
   subagentTakes: { models: readonly string[]; efforts: readonly string[] } | null
   // Its plugins (kit.toml [[plugins]], hostd/kit-run.ts): its CLI's argv to add a marketplace (null: it has none; it
-  // takes Claude's) and to install plugin@marketplace; dir: install takes the plugin's folder, not plugin@marketplace.
+  // takes Claude's), to install plugin@marketplace and to uninstall it; dir: install takes the plugin's folder and uninstall
+  // its name alone, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).
-  plugins: { add: string[] | null; install: string[]; dir?: true } | null
+  plugins: { add: string[] | null; install: string[]; uninstall: string[]; dir?: true } | null
   // The marketplaces duckdock knows for its CLI (src/marketplaces.ts); null: it adds none of its own.
   markets: { name: string; source: string }[] | null
   // Its kit editor reads the host's own skills of it (kit.capturable).
@@ -143,7 +144,11 @@ export const AGENT_TRAITS = {
     longMcp: true,
     sharedServer: false,
     subagentTakes: { models: ['sonnet', 'opus', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-    plugins: { add: ['claude', 'plugin', 'marketplace', 'add'], install: ['claude', 'plugin', 'install'] },
+    plugins: {
+      add: ['claude', 'plugin', 'marketplace', 'add'],
+      install: ['claude', 'plugin', 'install'],
+      uninstall: ['claude', 'plugin', 'uninstall'],
+    },
     markets: [
       { name: DUCK_MARKET, source: 'askrubberduck/skills' },
       { name: 'claude-plugins-official', source: 'anthropics/claude-plugins-official' },
@@ -200,7 +205,11 @@ export const AGENT_TRAITS = {
     longMcp: true,
     sharedServer: true,
     subagentTakes: null,
-    plugins: { add: ['codex', 'plugin', 'marketplace', 'add'], install: ['codex', 'plugin', 'add'] },
+    plugins: {
+      add: ['codex', 'plugin', 'marketplace', 'add'],
+      install: ['codex', 'plugin', 'add'],
+      uninstall: ['codex', 'plugin', 'remove'],
+    },
     markets: [
       { name: DUCK_MARKET, source: 'askrubberduck/skills' },
       { name: 'caveman', source: 'JuliusBrussee/caveman' },
@@ -308,7 +317,7 @@ export const AGENT_TRAITS = {
     sharedServer: false,
     subagentTakes: null,
     // agy plugin install takes a folder (a Claude plugin's too); it has no marketplace of its own
-    plugins: { add: null, install: ['agy', 'plugin', 'install'], dir: true },
+    plugins: { add: null, install: ['agy', 'plugin', 'install'], uninstall: ['agy', 'plugin', 'uninstall'], dir: true },
     markets: null,
     capture: false,
     kitNote: 'ke.agyNote',

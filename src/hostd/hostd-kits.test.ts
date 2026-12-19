@@ -1,6 +1,16 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
@@ -606,6 +616,97 @@ test('a kit plugin: its edit waits for approval, its apply adds the marketplace 
     })
   } finally {
     process.env.PATH = PATH
+  }
+})
+
+// A claude CLI first on PATH that keeps its installed plugins as files: uninstall fails while <user>/stuck is there.
+function fakeClaude(user: string) {
+  const bin = join(user, 'fake-claude'),
+    log = join(user, 'claude.log')
+  mkdirSync(bin)
+  writeFileSync(log, '')
+  writeFileSync(
+    join(bin, 'claude'),
+    `#!/bin/sh
+p="$CLAUDE_CONFIG_DIR/plugins"; mkdir -p "$p/have"
+case "$*" in
+  *" list --json") echo '[]'; exit ;;
+  "plugin install "*) [ ! -e "${user}/offline" ] || { echo offline; exit 1; }; : > "$p/have/$3" ;;
+  "plugin uninstall "*) [ ! -e "${user}/stuck" ] || { echo "cannot remove $3"; exit 1; }; rm "$p/have/$3" ;;
+esac
+echo "$2 $3" >> "${log}"
+l=; for f in "$p/have"/*; do [ ! -e "$f" ] || l="$l\${l:+,}\\"\${f##*/}\\":[{\\"installPath\\":\\"/x\\"}]"; done
+echo "{\\"version\\":2,\\"plugins\\":{$l}}" > "$p/installed_plugins.json"
+`,
+    { mode: 0o755 },
+  )
+  const PATH = process.env.PATH
+  process.env.PATH = `${bin}:${PATH}`
+  return { log: () => readFileSync(log, 'utf8').split('\n').filter(Boolean), restore: () => (process.env.PATH = PATH) }
+}
+
+// A kit only ever installed its plugins: one taken out of it, or the whole kit, left them on every host.
+test('a plugin goes from the host once no kit names it, only if a kit installed it; a failed removal is tried again', async () => {
+  const { c, user, claude, send } = await rig()
+  const cli = fakeClaude(user)
+  try {
+    const toml = (kit: string, ...names: string[]) =>
+      `name = "${kit}"\n${names.map((n) => `[[plugins]]\nagent = "claude"\nname = "${n}"\nmarketplace = "m"\n`).join('')}`
+    const ops = async () => (await c.call<HostOp[]>('host.ops')).map((x) => x.state)
+    const ended = (n: number) =>
+      until(async () => {
+        const l = await ops()
+        return l.length === n && l.every((x) => x === 'ok' || x === 'failed') ? l : undefined
+      })
+    // the human's own, there before the kit
+    mkdirSync(join(claude, 'plugins/have'), { recursive: true })
+    writeFileSync(join(claude, 'plugins/have/own@m'), '')
+    writeFileSync(
+      join(claude, 'plugins/installed_plugins.json'),
+      '{"version":2,"plugins":{"own@m":[{"installPath":"/x"}]}}',
+    )
+
+    await send(kit(SKILL, toml('vk-base', 'own', 'a', 'b')))
+    await ended(1)
+    expect(cli.log()).toEqual(['install a@m', 'install b@m'])
+    await send(kit({ 'skills/y/SKILL.md': SKILL['skills/x/SKILL.md'] }, toml('other', 'b')))
+    await ended(2)
+    // a new version without own and a: a goes, the human's own stays
+    await send(kit(SKILL, toml('vk-base', 'b')))
+    expect(await ended(3)).toEqual(['ok', 'ok', 'ok'])
+    expect(cli.log().slice(2)).toEqual(['uninstall a@m'])
+    // b stays while the other kit names it
+    await c.call('kit.drop', { name: 'vk-base' })
+    await c.call('kit.rerun', { name: 'other' })
+    await ended(4)
+    expect(cli.log().slice(3)).toEqual([])
+    // its removal fails: the run says so, the next one tries again
+    writeFileSync(join(user, 'stuck'), '')
+    await send(kit({ 'skills/y/SKILL.md': SKILL['skills/x/SKILL.md'] }, toml('other')))
+    expect((await ended(5)).at(-1)).toBe('failed')
+    expect((await c.call<{ text: string }>('kit.log', { name: 'other' })).text).toContain('cannot remove b@m')
+    rmSync(join(user, 'stuck'))
+    await c.call('kit.drop', { name: 'other' })
+    await until(() => cli.log().at(-1) === 'uninstall b@m')
+    expect(readdirSync(join(claude, 'plugins/have'))).toEqual(['own@m'])
+
+    // its install failed and the human installed it: theirs, and a later run does not take it over
+    writeFileSync(join(user, 'offline'), '')
+    await send(kit(SKILL, toml('late', 'c')))
+    expect((await ended(6)).at(-1)).toBe('failed')
+    rmSync(join(user, 'offline'))
+    writeFileSync(join(claude, 'plugins/have/c@m'), '')
+    writeFileSync(
+      join(claude, 'plugins/installed_plugins.json'),
+      '{"version":2,"plugins":{"own@m":[{"installPath":"/x"}],"c@m":[{"installPath":"/x"}]}}',
+    )
+    await c.call('kit.rerun', { name: 'late', script: false })
+    expect((await ended(7)).at(-1)).toBe('ok')
+    await send(kit(SKILL, toml('late')))
+    await ended(8)
+    expect(readdirSync(join(claude, 'plugins/have'))).toEqual(['c@m', 'own@m'])
+  } finally {
+    cli.restore()
   }
 })
 

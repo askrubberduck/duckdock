@@ -4652,7 +4652,8 @@ export const en = {
   'kits.actions': 'Actions',
   'kits.onOf': 'on {n} of {of}',
   'kits.remove': 'Remove kit',
-  'kits.removeAsk': 'Remove {name}? duckdock takes it off every host. A file you edited stays.',
+  'kits.removeAsk':
+    'Remove {name}? duckdock takes it off every host, with the plugins it installed. A file you edited stays.',
   'kits.parts': 'Contents',
   'kits.skills': 'skills: {n}',
   'kits.agents': 'agents: {n}',

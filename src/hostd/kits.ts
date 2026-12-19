@@ -282,6 +282,8 @@ export function createKits(o: {
       return null // its copy gone: no tools shown
     }
   }
+  // The plugins the kits here name, their agents on or off: an agent turned off keeps its plugins.
+  const wanted = () => q.installs.all().flatMap((i) => (JSON.parse(i.manifest) as KitManifest).plugins ?? [])
   // Its tools and install.sh, an op after what the queue holds; the call that placed it answers first. Each run is its
   // own op: one asked while another runs still runs after it (a new version's). Its log is the kit's.
   let runs = 0
@@ -291,11 +293,10 @@ export function createKits(o: {
       async () => {
         const i = q.install.get(name),
           k = i && placedKit(i)
-        const ok =
-          !k
-          || (await o.run
-            .run(name, k, force)
-            .catch((e: Error) => (console.error(`duckdock hostd: kit ${name}: ${e.message}`), false)))
+        const failed = (e: Error) => (console.error(`duckdock hostd: kit ${name}: ${e.message}`), false)
+        const ran = !k || (await o.run.run(name, k, force).catch(failed))
+        // a kit dropped meanwhile: its drop sweeps
+        const ok = (!i || (await o.run.sweep(wanted(), name).catch(failed))) && ran
         return { state: ok ? 'ok' : 'failed' }
       },
       () => o.run.log(name),
@@ -388,6 +389,11 @@ export function createKits(o: {
           return {}
         } finally {
           o.run.dropEnd(p.name)
+          // after the answer: an uninstall takes seconds
+          void serial(() => o.run.sweep(wanted())).then(
+            (ok) => ok || console.error(`duckdock hostd: kit ${p.name}: a plugin of it was not removed`),
+            (e: Error) => console.error(`duckdock hostd: kit ${p.name}: ${e.message}`),
+          )
         }
       })
     ),
