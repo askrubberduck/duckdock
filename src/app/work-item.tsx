@@ -39,8 +39,9 @@ import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, p
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
+import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
-import { Findings, Pips, TicketNeed } from './lane.tsx'
+import { Findings, NeedActs, Pips, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
@@ -140,6 +141,7 @@ export function Item({
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
+    ruling = need?.kind === 'ruling' ? lists[host]?.decisions.find((d) => d.id === need.decision) : undefined,
     asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
@@ -420,7 +422,7 @@ export function Item({
                   />
                 ) : (
                   <AskCard
-                    head={t(`page.need.${need.kind}`)}
+                    head={ruling?.matter ?? t(`page.need.${need.kind}`)}
                     foot={
                       <>
                         {need.kind === 'hold'
@@ -436,7 +438,16 @@ export function Item({
                               </button>
                             )
                           })}
-                        {need.kind === 'hold' && asking && (
+                        {(need.kind === 'go' || need.kind === 'ruling' || need.kind === 'merge') && (
+                          <NeedActs
+                            key={need.id}
+                            i={i}
+                            n={need}
+                            act={(x) => act(doAct(client.call, host, i, x))}
+                            ask={asks.ask}
+                          />
+                        )}
+                        {asking && (
                           <ConfirmDialog
                             text={asking.text}
                             label={asking.label}
@@ -459,8 +470,12 @@ export function Item({
                       <span>{need.questions[0]?.text}</span>
                     ) : need.kind === 'watch' ? (
                       <span>{need.note}</span>
-                    ) : need.kind === 'hold' && need.why ? (
+                    ) : (need.kind === 'hold' || need.kind === 'merge') && need.why ? (
                       <span>{whyLine(need.why)}</span>
+                    ) : need.kind === 'go' && i.why ? (
+                      <span>{whyLine(i.why)}</span>
+                    ) : ruling ? (
+                      rulingBody(ruling)
                     ) : null}
                   </AskCard>
                 )}

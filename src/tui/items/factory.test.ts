@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test'
 
 import { decision, factoryItem, type LineItem, lineProject, unsureClass } from '../../client/lane-fixture.ts'
+import { shownNeed } from '../../client/lane.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { cardOf, factoryItems, factoryLayout, paint, screenOf, type FactoryActions } from './factory.ts'
+import { laneAnswer } from './lane-answer.ts'
 import type { Cell, Pop } from './pop.ts'
 
 // /factory's screen (design-factory-floor §6) built from a host's list: the board line, the YOU strip, the Floor and
@@ -65,7 +67,7 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.find((l) => l.startsWith('BACKLOG'))).toMatch(
     /^BACKLOG 0 +GATE 0 +QUEUE 5 +WORK 1 +REVIEW 0 +MERGE 0 +HELD 0 +END 2/,
   )
-  expect(s.order.map((c) => c.x.i.key)).toEqual(['DD-2', 'DD-3', 'DD-4', 'DD-5', 'DD-6', 'DD-1', 'DD-9', 'DD-8'])
+  expect(s.order.map((c) => c.x?.i.key)).toEqual(['DD-2', 'DD-3', 'DD-4', 'DD-5', 'DD-6', 'DD-1', 'DD-9', 'DD-8'])
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
@@ -201,17 +203,79 @@ test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async (
   )
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-1', wait: 'abc1234', act: { do: 'sign' } }])
-  const r = card(
-    factoryItem(p1, 'DD-1', 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }), signoff: 'def5678' }),
+  const r = card(factoryItem(p1, 'DD-1', 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
+    projects: {
+      [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
+    },
+  })
+  expect(txt(r.c.fmt!)).toBe('RELEASE  WAIT sign-off  R5 v1.3.0')
+  await pick(r.c, 'l')
+  expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
+})
+test("the strip's release: one entry a project, whatever its tickets; l signs it off", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const box = list(
+    [1, 2].map((n) => factoryItem(p1, `DD-${n}`, 'window', 0, { releaseWhy: because('R5', { sha: 'def5678' }) })),
     {
       projects: {
         [p1]: lineProject({ config: {}, signoff: 'def5678', releases: { next: 'v1.3.0', sha: 'def5678', tags: [] } }),
       },
     },
   )
-  expect(txt(r.c.fmt!)).toBe('RELEASE  YOU  sign off v1.3.0')
-  await pick(r.c, 'l')
-  expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
+  expect(screen({ box }).text.filter((l) => l.includes('YOU '))).toEqual([
+    expect.stringContaining('YOU 1'),
+    expect.stringContaining('YOU v1.3.0 · sign off'),
+  ])
+  const row = factoryItems({ fac: { box }, cols: 160, lines: 48, now: 0 }, acts(pops, calls))[0]!
+  row.run!()
+  await pick(pops[0] as Extract<Pop, { k: 'choose' }>, 'l')
+  expect(calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
+})
+test("^a: the gate's, a decision's and a merge's answers, on /factory's keys", async () => {
+  const d = {
+    id: 7,
+    project: p1,
+    key: 'DD-1',
+    run: 1,
+    pending: true,
+    outcome: 'confirm',
+    matter: 'fix it',
+    reason: 'small',
+  }
+  const ask = (i: FactoryItem) => {
+    const pops: Pop[] = [],
+      calls: unknown[][] = [],
+      a = acts(pops, calls)
+    const lane = { item: i, pin: { need: shownNeed(i) }, ruling: d } as never
+    laneAnswer(
+      { cur: { host: { name: 'box' } } as never, lane, mainW: 80, now: 0 },
+      { ...a, focusOn: () => {}, laneBump: () => {} },
+    )
+    return { c: pops[0] as Extract<Pop, { k: 'choose' }>, calls }
+  }
+  const rows: [FactoryItem, string[], string, unknown][] = [
+    [factoryItem(p1, 'DD-1', 'proposed', 0), ['g', 'k', 'd', 'c', 'r'], 'g', { do: 'go' }],
+    [
+      factoryItem(p1, 'DD-1', 'build', 0, { decision: d as FactoryDecision }),
+      ['y', 'n'],
+      'n',
+      { decision: 7, ok: false },
+    ],
+    [
+      factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) }),
+      ['a'],
+      'a',
+      { do: 'sign' },
+    ],
+  ]
+  for (const [i, keys, k, sent] of rows) {
+    const { c, calls } = ask(i)
+    expect(Object.keys(c.opts)).toEqual(keys)
+    await pick(c, k)
+    const p = calls[0]![2] as { act?: unknown }
+    expect(p.act ?? p).toMatchObject(sent as object)
+  }
 })
 test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
   const { c, calls } = card(factoryItem(p1, 'DD-132', 'hold', 0, { why: because('unfit', { text: 'no criteria' }) }))

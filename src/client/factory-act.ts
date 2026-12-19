@@ -6,13 +6,17 @@ import type { Client } from './types.ts'
 // The human's act on an item, at: the item, or its builder chat's question, as the screen shows it. Pass the one it
 // drew, never one read at the click: its wait's id says what the human saw. draft: the wait that the human began to
 // write for, when it may have changed since. Refused as stale, the line is read again.
+// Its run's product decision is confirmed or not by the decision's own number (Ruling).
+export type Ruling = { do: 'confirm'; decision: number; ok: boolean }
 export function doAct(
   call: Client['call'],
   host: string,
   at: FactoryItem | NonNullable<Session['asking']>,
-  act: FactoryAct,
+  act: FactoryAct | Ruling,
   draft?: string,
 ) {
+  if (act.do === 'confirm')
+    return call(host, 'factory.confirm', { project: at.project, decision: act.decision, ok: act.ok })
   const wait = draft ?? ('waits' in at ? waitIdOf(at, act.do) : at.id)
   return call(host, 'factory.act', {
     project: at.project,

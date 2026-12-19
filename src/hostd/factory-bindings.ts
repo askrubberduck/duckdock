@@ -41,6 +41,7 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
   const touch = (role: ChatRole, ...ids: (SessionId | null | undefined)[]) => {
     if (role === 'builder') queueMicrotask(() => new Set(ids).forEach((id) => id && sessions.touch(id)))
   }
+  const shown = (r: Run) => touch('builder', store.chatOf(r, 'builder', 0)?.session)
   const put = (r: Run, role: ChatRole, seat: number, f: ChatPatch) => {
     const was = 'session' in f ? store.chatOf(r, role, seat)?.session : undefined
     store.putChat(r, role, seat, f)
@@ -113,6 +114,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     await t.send(s.id, text, n.text === 'remind' ? 'remind' : o.note)
     return false
   }
-  return { of, chatOf, bind, unbind, put, round, lastTurn, bindingOf, side, ask }
+  return { of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, ask }
 }
 export type Bindings = ReturnType<typeof createBindings>

@@ -234,7 +234,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       expect.arrayContaining([
         'ENG-160',
         'ENG-161',
-        'ENG-158',
+        'v0.4.13',
         'ENG-163',
         'FP-1',
         'ENG-164',
@@ -305,7 +305,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
     // parks it waiting for you
     await step("a chat's question", async () => {
       await m.open('ENG-163')
-      expect(html(need('ENG-163'))).toContain('asks you · ')
+      expect(html(need('ENG-163'))).toContain('the builder&#x27;s question')
       const q = all(need('ENG-163')!.props.children).find((e) => e.type === QuestionCard)!
       expect(q.props.q.questions[0].text).toBe('Keep the old /login route as a redirect?')
       expect(all(need('ENG-163')).some((e) => e.type === 'button' && e.props.children === 'Queue again')).toBe(false)
@@ -421,7 +421,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.open('ENG-166')
       const asks = html(need('ENG-166'))
       for (const x of [
-        'asks you · ',
+        'a question to you',
         'Should the export keep the v1 CSV columns',
         'untrusted text',
         'architect gave no answer',
@@ -472,7 +472,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
     // a document a role accepted under role+report: Seen, then done by its role
     await step("a role's report", async () => {
       await m.open('ENG-168')
-      expect(html(need('ENG-168'))).toContain('Accepted by architect: take a look')
+      expect(html(need('ENG-168'))).toContain('a report to see')
       expect(all(need('ENG-168')).some((e) => e.type === DocCard && e.props.doc?.includes('Add the v2 writer'))).toBe(
         true,
       )
@@ -808,7 +808,8 @@ test("merge and release by rule: the strip's Accept on a pr item's sha (M6), Set
   const m = await mount(client)
   expect(html(m.card('ENG-160'))).toContain('merge #48?')
   await m.you() // the strip opened past its first three
-  expect(html(m.find((e) => e.props['data-you'] === 'ENG-158')!)).toContain('Sign off release a81f3c9e5d2b')
+  expect(html(m.find((e) => e.props['data-you'] === 'v0.4.13')!)).toContain('Sign off release a81f3c9e5d2b')
+  expect(await m.you()).not.toContain('ENG-158') // its tickets wait for the project's sign-off
   // the card's form: the merge's accept, its wait in words
   await m.open('ENG-160')
   expect(html(m.drawer())).toContain('Accept the merge at 7c41d0e2a9b8: M6: your accept on 7c41d0e2a9b8')
@@ -818,9 +819,9 @@ test("merge and release by rule: the strip's Accept on a pr item's sha (M6), Set
   expect(await m.menu('ENG-159')).not.toContain('Settle')
   const box = () => html(m.find((e) => e.props['data-release'] === 'p1')!)
   expect(box()).toContain('v0.4.13')
-  expect(box()).toContain('sign off v0.4.13')
-  await m.you('ENG-158')
-  expect(await m.you()).not.toContain('ENG-158')
+  expect(box()).toContain('R5 v0.4.13')
+  await m.you('v0.4.13')
+  expect(await m.you()).not.toContain('v0.4.13')
   expect(box()).toContain('v0.4.13 ready')
   expect(sent.filter(([k]) => k !== 'factory.ready' && k !== 'factory.reviews')).toEqual([
     [

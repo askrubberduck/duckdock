@@ -77,6 +77,7 @@ const REVISE_POINT = [
 // The product's decisions and their journal, the watch on them, and the decide model's fast answers.
 export function createProduct(cx: Deps, mods: () => Ctx) {
   const {
+    bindings,
     config,
     db,
     flip,
@@ -114,6 +115,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const setD = (d: DecisionRow, f: Record<string, SQLQueryBindings>) => {
     store.setDecision(d.id, f)
     Object.assign(d, f)
+    if ('pending' in f) bindings.shown(d) // its item waits for the human, or no more
   }
   // As shown: agents' text redacted again with today's secrets.
   const decisionOf = (d: DecisionRow): FactoryDecision => ({

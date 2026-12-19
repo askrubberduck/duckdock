@@ -31,7 +31,23 @@ import { namedRun, runCheck } from './scripts.ts'
 
 // The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
-  const { advance, config, db, get, gitEnv, halted, leads, log, must, settings, store, ticketOf, verdictOf, walks } = cx
+  const {
+    advance,
+    bindings,
+    config,
+    db,
+    get,
+    gitEnv,
+    halted,
+    leads,
+    log,
+    must,
+    settings,
+    store,
+    ticketOf,
+    verdictOf,
+    walks,
+  } = cx
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
   async function mergeWait(
@@ -225,6 +241,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     if (JSON.stringify(step) !== now.merge_step) store.setMergeStep(r.project, r.key, JSON.stringify(step))
     if (now.merge_wait === (wait && whyText(wait))) return
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
+    bindings.shown(now)
     // a note of the journal's once its code changes: an error's text differs every poll
     if (wait && waitCode(wait) !== waitCode(was)) log(r, placeOf(r), placeOf(r), whyText(wait))
     mods().status(r.project, r.key)

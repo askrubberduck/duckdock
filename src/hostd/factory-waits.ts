@@ -15,7 +15,6 @@ import {
   type WaitBy,
   type WaitKind,
   type WaitOf,
-  WAITS,
   placeOf,
   isJudging,
   type Standing,
@@ -26,6 +25,7 @@ import {
   type StepRow,
   stepChatOf,
   toConfirm,
+  WAITS,
   wordsIn,
 } from '../protocol.ts'
 import { notReady, roleAcceptor } from './factory-policy.ts'
@@ -71,7 +71,6 @@ export interface WaitFacts extends Pick<
   merges: boolean // its project has a [factory.merge] rule
   mergeWhy: FactoryWhy | null
   releaseWhy: FactoryWhy | null
-  signoff: string | null // its project's release candidate that waits for the human's sign-off, its sha
   decision: Pick<FactoryDecision, 'id' | 'ts' | 'pending' | 'outcome'> | null // the run's latest product decision listed
 }
 
@@ -79,7 +78,7 @@ export interface WaitFacts extends Pick<
 const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (!w) return 'line'
   const m = factOf(w)
-  if (m === 'M5' || m === 'M6') return f.sha && f.signed !== f.sha ? 'human' : 'line'
+  if (m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
   if (m === 'M7' || m === 'M8') return 'ticket'
   return m === 'M1' || w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
 }
@@ -172,18 +171,10 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       ...(sign && { sign: true as const }),
     }
   },
-  release: ({ releaseWhy: why, signoff }, id) =>
-    !!why && {
-      kind: 'release',
-      ...(why.code === 'R5' && signoff
-        ? { by: 'human', id: signoff }
-        : { by: why.code === 'R2' ? 'items' : 'line', id }),
-      why,
-    },
+  release: ({ releaseWhy: why }, id) => !!why && { kind: 'release', by: why.code === 'R2' ? 'items' : 'line', id, why },
 }
-const KINDS = Object.keys(WAITS) as WaitKind[]
 export const waitsOf = (f: WaitFacts): Wait[] =>
-  (f.busy ? KINDS.slice(0, 1) : KINDS).flatMap((k): Wait[] => {
+  (f.busy ? (['push'] as const) : WAITS).flatMap((k): Wait[] => {
     const w = BRANCH[k](f, String(f.ver))
     return w ? [w] : []
   })

@@ -136,7 +136,7 @@ export const factsIn = (i: LineItem, rules: { check: boolean; merge: boolean }):
     facts: {},
   },
 })
-// It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them. check: its
+// It as the wire has it. merges, decision: its project's and its run's, as the list holds them. check: its
 // project has one; line: its project's.
 export const shownItem = (
   i: LineItem,
@@ -144,7 +144,7 @@ export const shownItem = (
     check = true,
     line = LINE,
     ...o
-  }: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'> & { check: boolean; line: readonly StepRow[] }> = {},
+  }: Partial<Pick<WaitFacts, 'merges' | 'decision'> & { check: boolean; line: readonly StepRow[] }> = {},
 ): FactoryItem => {
   const {
     hold: _o,
@@ -163,7 +163,6 @@ export const shownItem = (
     merges: _h,
     mergeWhy: _g,
     releaseWhy: _e,
-    signoff: _s,
     decision: _c,
     session,
     reviewer,
@@ -246,7 +245,6 @@ export const lineItem = (
   merges: false,
   mergeWhy: null,
   releaseWhy: null,
-  signoff: null,
   decision: null,
   heldUntil: null,
   source: 'human',

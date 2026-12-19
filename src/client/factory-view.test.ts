@@ -2,10 +2,10 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { placeOf, type Result, waitOf } from '../protocol.ts'
-import { factoryScreen, failing, questionOf, type ScreenHosts } from './factory-screen.ts'
-import { lineProject } from './lane-fixture.ts'
-import { needsYou, queueIn, titleOf } from './lane.ts'
+import { because, type FactoryDecision, type FactoryItem, type NeedKind, placeOf, type Result } from '../protocol.ts'
+import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './factory-screen.ts'
+import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
+import { needsYou, pipsOf, queueIn, shownNeed, standing, titleOf } from './lane.ts'
 import { createMockClient } from './mock.ts'
 
 const p1 = asProjectId('p1'),
@@ -34,9 +34,6 @@ test('the factory screen: one model for both frontends, case by case', async () 
   // the YOU strip: a failure's first; each its question in a line
   const gate = s.yous.find((x) => placeOf(x.i) === 'proposed')!
   expect(questionOf(gate)).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
-  expect(questionOf(gate, 'its form says')).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
-  const plain = s.yous.find((x) => placeOf(x.i) === 'hold' && !waitOf(x.i, 'question') && !waitOf(x.i, 'dispute'))
-  if (plain) expect(questionOf(plain, 'its form says')).toBe('its form says')
   const fails = s.yous.map((x) => failing(x.i)) // a failure's first
   expect(fails.indexOf(false) === -1 || fails.lastIndexOf(true) < fails.indexOf(false)).toBe(true)
   expect(s.counts.needs).toBe(needsYou(r, []))
@@ -68,4 +65,113 @@ test('the factory screen: one model for both frontends, case by case', async () 
   const broken = (project?: string) =>
     factoryScreen({ local: bad }, hosts(['local']), 0, { project }).broken.map((b) => b.id)
   expect([broken(), broken('local/p1'), broken('server-1/p2')]).toEqual([[p1], [p1], []])
+})
+
+// One wait, one order (the human, 2026-12-19): what an item owes the human is the same on its pips, its line, the board,
+// the YOU strip and the counts, for each kind. A release's sign-off is its project's one entry, never a ticket's.
+test('each kind of need: the pips, the line, the board, the strip and the count agree', () => {
+  const h = { connected: ['a'], projectsOf: () => [], sessionsOf: () => [] } satisfies ScreenHosts
+  const screen = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}) =>
+    factoryScreen(
+      {
+        a: {
+          items,
+          log: [],
+          events: [],
+          decisions: [],
+          lessons: [],
+          providers: [],
+          projects: { [p1]: lineProject({ config: {} }) },
+          host: { wip: null },
+          ...o,
+        } as unknown as Result<'factory.list'>,
+      },
+      h,
+      0,
+    )
+  const decision = {
+    id: 9,
+    project: p1,
+    key: 'DD-1',
+    run: 1,
+    ts: 0,
+    by: 'product:pm',
+    verdict: 'drop',
+    pending: true,
+    outcome: 'confirm',
+  } as FactoryDecision
+  const asking = { to: 'human', question: 'which?', ts: 0 },
+    failed = { run: 1, round: 1, sha: 'a', pass: false, criteria: [], notes: '', ts: 0 }
+  // kind, where, its facts, the board's detail, the strip's question, a failure's entry
+  const rows: [NeedKind, Parameters<typeof factoryItem>[2], Partial<LineItem>, string, string, boolean][] = [
+    ['question', 'build', { asking }, 'answer', 'which?', false],
+    ['question', 'build', { asking, verdict: failed }, 'answer', 'which?', true],
+    [
+      'dispute',
+      'build',
+      { dispute: { criterion: 'c2', text: 'fast', why: '', evidence: '', ts: 0 } },
+      'keep c2?',
+      'c2: fast',
+      true,
+    ],
+    ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'answer', 'ok?', false],
+    ['ruling', 'build', { decision }, 'confirm', 'pm suggests drop: confirm?', false],
+    // the decision is what waits first, not the park (a role's question is not the human's)
+    ['ruling', 'hold', { decision }, 'confirm', 'pm suggests drop: confirm?', false],
+    ['step', 'accept', {}, 'accept code', 'Accept the document “fix it”?', false],
+    ['report', 'accepted', { report: true }, 'seen code', 'a report to see', false],
+    ['hold', 'hold', { why: because('stopped', {}) }, 'resolve', 'stopped by you', true],
+    ['go', 'proposed', {}, 'put on line?', 'Put “fix it” on the line?', false],
+    ['watch', 'build', { watch: 'silent 15m' }, 'watch silent 15m', 'silent 15m', false],
+    [
+      'watch',
+      'build',
+      { watch: 'silent 15m', asking: { ...asking, to: 'architect' } },
+      'watch silent 15m',
+      'silent 15m',
+      false,
+    ],
+    [
+      'merge',
+      'pr',
+      { sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) },
+      'merge PR?',
+      'Accept the merge at abc: M6: your accept on abc',
+      false,
+    ],
+  ]
+  for (const [kind, at, o, detail, q, fails] of rows) {
+    const i = factoryItem(p1, 'DD-1', at, 0, o),
+      s = screen([i], { decisions: o.decision ? [decision] : [] }),
+      you = s.yous[0]
+    expect([
+      shownNeed(i)?.kind,
+      s.counts.needs,
+      s.cells.find((c) => c.id === 'you')!.text,
+      standing(i, [i]).tone,
+      you && [you.f.detail, questionOf(you), failing(you.i)],
+    ]).toEqual([kind, 1, 'YOU 1', 'need', [detail, q, fails]])
+    // at the gate no step is begun, past the line none is the current one
+    if (at !== 'proposed' && at !== 'accepted') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
+  }
+  expect(new Set(rows.map(([k]) => k)).size).toBe(9 + 1)
+
+  const rel = ['DD-1', 'DD-2'].map((k) =>
+    factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),
+  )
+  const s = screen(rel, {
+    projects: {
+      [p1]: lineProject({
+        config: {},
+        signoff: 'abc1234',
+        releases: { next: 'v1.3.0', sha: 'abc1234', tags: [] },
+      }),
+    },
+  })
+  expect([s.yous.length, s.counts.needs, s.signoffs.map(signoffText)]).toEqual([
+    0,
+    1,
+    ['Sign off release v1.3.0 at abc1234?'],
+  ])
+  expect(s.cells.filter((c) => c.id === 'you' || c.id === 'wait').map((c) => c.text)).toEqual(['YOU 1', 'WAIT 2'])
 })

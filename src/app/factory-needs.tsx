@@ -6,7 +6,8 @@ import type { ReactNode, Dispatch, SetStateAction } from 'react'
 import { doAct } from '../client/factory-act.ts'
 import {
   chainOf,
-  needWhy,
+  askText,
+  needText,
   PUSH,
   refinable,
   refine,
@@ -14,7 +15,6 @@ import {
   type ResolveAct,
   resolveActs,
   type Shown,
-  shownNeed,
   titleOf,
   outcomeText,
 } from '../client/lane.ts'
@@ -23,7 +23,10 @@ import {
   builderOf,
   reviewerOf,
   toConfirm,
+  needOf,
   waitIdOf,
+  waitOf,
+  type WaitKind,
   type FactoryAct,
   type FactoryDecision,
   type FactoryItem,
@@ -54,7 +57,7 @@ type NeedsModel = {
   client: WsClient
   notes: Record<string, string>
   going: string
-  needs: { p: FactoryProject; i: FactoryItem; k: string }[]
+  needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
   ruling: { p: FactoryProject; d: FactoryDecision }[]
   lost: FactoryProject[]
   proposed: { p: FactoryProject; l: FactoryLesson }[]
@@ -71,6 +74,21 @@ type NeedsActions = {
   note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
 }
+
+// The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, its
+// decision's entry, the merge's), or its To PR under way.
+const OWN_FORM: readonly WaitKind[] = ['go', 'ruling', 'merge']
+export const formNeed = (i: FactoryItem): Shown | undefined =>
+  waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
+
+// What a product's decision rests on: its reason, its text, the watch's answer.
+export const rulingBody = (d: FactoryDecision) => (
+  <>
+    <div>{d.reason}</div>
+    {d.text && <pre>{d.text}</pre>}
+    {d.watch && <div className="muted">{watchLine(d)}</div>}
+  </>
+)
 
 export const inboxOf = (
   { client, notes, going, needs, ruling, lost, proposed }: NeedsModel,
@@ -124,7 +142,7 @@ export const inboxOf = (
     where: where(p),
     ts: d.ts,
     attr: { 'data-decision': d.id },
-    why: `${t(`factory.ask.${d.outcome as 'confirm' | 'blocked' | 'unsure' | 'escalated'}`, { verdict: d.verdict ?? '', role: d.by.replace(/^product:/, '') })}${d.revises ? ` · ${t('factory.revises', { id: d.revises })}` : ''}`,
+    why: askText(d),
     body: () => (
       <AskCard
         head={d.matter}
@@ -152,13 +170,11 @@ export const inboxOf = (
           )
         }
       >
-        <div>{d.reason}</div>
-        {d.text && <pre>{d.text}</pre>}
-        {d.watch && <div className="muted">{watchLine(d)}</div>}
+        {rulingBody(d)}
       </AskCard>
     ),
   })),
-  ...needs.map(({ p, i, k }) => ({
+  ...needs.map(({ p, i, k, n: need }) => ({
     k,
     item: i,
     row: `need:${i.key}`,
@@ -167,11 +183,11 @@ export const inboxOf = (
     where: where(p),
     ts: i.updatedAt,
     attr: { 'data-need': i.key },
-    why: needWhy(i),
+    why: needText(need),
     body: () => {
       const chat = chatOf(p.host, i),
         builder = builderOf(i)?.session,
-        n: Shown | undefined = going === k ? PUSH : shownNeed(i), // its one form: what it owes (lane.ts shownNeed)
+        n: Shown | undefined = going === k ? PUSH : need,
         parked = resolveActs(i),
         rework = parked.includes('rework'),
         noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),

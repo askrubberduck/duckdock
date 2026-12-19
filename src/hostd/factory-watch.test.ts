@@ -15,6 +15,7 @@ import {
   type FactoryWatchEval,
   type Result,
   type Session,
+  needOf,
   waitOf,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -531,7 +532,7 @@ describe("revisions and the watch's admission", () => {
   }, 40_000)
 
   test("4: a watch not admitted answers in shadow: the decision is the human's, the watch's answer journaled; a sure no blocks nothing", async () => {
-    const { propose, pm, decide, latest, item, list } = await product({}, false)
+    const { db, propose, pm, decide, latest, item, list } = await product({}, false)
     await propose('a')
     const m = await pm()
     await decide(m, 'FP-1', 'go', 'small')
@@ -559,6 +560,12 @@ describe("revisions and the watch's admission", () => {
       admitted: false,
       lost: false,
     })
+    // a newer matter on the same item, the product's: the list still asks for the confirm, as the count does
+    db.query(
+      `INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, ts, updated_at)
+         SELECT project, key, run, subject, at, 'x', by, 'asked', 1, 1 FROM factory_decisions WHERE id = ?`,
+    ).run(d.id)
+    expect(needOf(await item('FP-1'))).toMatchObject({ kind: 'ruling', decision: d.id })
   }, 30_000)
 
   test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; another model is not admitted; its $ is the watch's", async () => {

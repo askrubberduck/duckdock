@@ -48,7 +48,8 @@ test('/factory: the board line, the YOU strip capped, the Floor as columns at 16
   const s = await h.until('the strip', (x) => /\+\d+ more/.test(x))
   const ls = s.split('\n')
   expect(ls[1]).toMatch(/^│ LINE RUN · WORK \d+\/\S+ · YOU \d+ · WAIT \d+ · FAIL \d+ +│$/)
-  expect(ls.filter((l) => /^│ [› ]YOU [A-Z]+-\d+ · /.test(l))).toHaveLength(3)
+  expect(ls.filter((l) => /^│ [› ]YOU [A-Z]+-\d+ · /.test(l))).toHaveLength(2)
+  expect(ls.filter((l) => /^│ [› ]YOU v[\d.]+ · sign off /.test(l))).toHaveLength(1) // its project's, over the +N
   expect(s).toMatch(
     /GATE \d+ +QUEUE \d+ +BUILD \d+ +CHECK \d+ +INSPECT \d+ +REVIEW \d+ +MERGE \d+ +HELD \d+ +RELEASE \d+/,
   )

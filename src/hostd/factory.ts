@@ -226,7 +226,8 @@ export type Ctx = Deps & {
   byReviewer(id: SessionId): ItemRow | null
   // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.
   view(r: ItemRow): FactoryItem
-  lightView(r: ItemRow): FactoryItem // view for needOf: no verdict, no document's result, no product decision (a ruling is none of its)
+  // view for its waits: no verdict, no document's result. ruled: with the run's product decision (needOf reads it)
+  lightView(r: ItemRow, ruled?: boolean): FactoryItem
   listView(rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read; ds: the list's decisions
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
@@ -681,13 +682,24 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
   // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'asked', 'report', 'watch']
+  const CHAT_COLS = [
+    'hold',
+    'asking',
+    'answer',
+    'dispute',
+    'ask',
+    'acceptor',
+    'asked',
+    'report',
+    'watch',
+    'signed',
+    'merge_why',
+  ]
   machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
     // sent again, after the caller's transaction (a chat its binding leaves: factory-bindings.ts)
-    const s = CHAT_COLS.some((c) => c in f) && bindings.of(r, 'builder')?.session
-    if (s) queueMicrotask(() => sessions.touch(s))
+    if (CHAT_COLS.some((c) => c in f)) bindings.shown(r)
   })
   machine.on('move', (r, now, to) => {
     const s = bindings.of(r, 'builder')?.session
@@ -710,12 +722,12 @@ export function createFactory({
   life.every(limits.factoryTickMs, tick, { unref: true })
   life.after(0, tick)
 
-  // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
-  // dispute, an accept… in any state: needOf over its view; an answered question no more).
+  // A builder chat: its working item's open question, and whether the item it builds waits for the human (needOf), in
+  // any state.
   sessions.onLimit(chats.limitCanResume)
   sessions.onItem((id) => {
     const at = bindings.bindingOf(id),
-      i = at?.b.role === 'builder' && at.r ? cx.lightView(at.r) : null,
+      i = at?.b.role === 'builder' && at.r ? cx.lightView(at.r, true) : null,
       asking = i && waitOf(i, 'question')
     return {
       ...(asking && { asking: { ...asking, project: i.project, key: i.key } }),

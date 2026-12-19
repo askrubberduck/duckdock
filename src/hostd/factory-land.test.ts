@@ -114,6 +114,9 @@ describe('the merge facts', () => {
         db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
         await fresh()
       }
+      const owes: unknown[] = [], // its builder's chat, as each row told it
+        chat = (await item('ENG-1')).session
+      c.on((m) => void (m.method === 'session' && m.params.id === chat && owes.push(!!m.params.owes)))
       view(pr)
       if (!fact) {
         await polls(8) // several polls
@@ -127,11 +130,13 @@ describe('the merge facts', () => {
       )
       expect(await item('ENG-1')).toMatchObject({ sha, signed: null, waits: [{ kind: 'merge', why: { code: fact } }] }) // the clients' Accept
       expect(merges()).toEqual([])
+      await until(() => owes.at(-1) === true || null, 5000, 'its chat told that it waits for the human')
       // the accept of another sha, one the human saw before a push: refused, nothing signed
       const old = { project: p.id, key: 'ENG-1', wait: 'f'.repeat(40), act: { do: 'sign' } }
       expect(isKind(await c.call('factory.act', old).catch((e: unknown) => e), 'stale')).toBe(true)
       expect((await item('ENG-1')).signed).toBeNull()
       expect((await act(c, p.id, 'ENG-1', { do: 'sign' })).signed).toBe(sha)
+      await until(() => owes.at(-1) === false || null, 5000, 'and that it waits no more')
       await until(() => (merges().length === want(sha).length ? true : null), 10_000, 'the merge')
       expect(merges()).toEqual(want(sha))
     },

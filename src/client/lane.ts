@@ -34,7 +34,9 @@ import {
   landed,
   type Need,
   needOf,
+  rulingOf,
   needsHuman,
+  perKind,
   type ProjectId,
   type PullRequest,
   queueOf,
@@ -120,29 +122,23 @@ export const titleOf = (i: FactoryItem) => {
 const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // What needs you on a host, one count for the app's badge, serve's push, the open Factory and the TUI's board (the
 // human's, 2026-11-22 and 2026-11-23): lost admissions, proposed lessons, pending decisions of no item, items the
-// human owes (needsHuman), a release's sign-off once a project, its chats waiting for an approval, and a project whose
+// human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a project whose
 // settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
   const ds = r.decisions,
     ps = Object.values(r.projects)
-  const owed = r.items.filter(needsHuman),
-    signing = owed.filter((i) => i.waits.every((w) => w.by !== 'human' || w.kind === 'release')) // the release's sign-off alone: one a project
+  const owed = r.items.filter(needsHuman)
   // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
-  // and its chats, unless its entry is the release's sign-off alone (a chat's approval is its own act then)
+  // and its chats
   const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
   const inItem = (d: FactoryDecision) => !d.question && owed.some((i) => of(d, i)),
-    theirs = new Set(
-      owed
-        .filter((i) => !signing.includes(i))
-        .flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)),
-    )
+    theirs = new Set(owed.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
   return (
     ps.filter((p) => p.admission?.lost).length
     + r.lessons.length
     + ds.filter((d) => d.pending && !inItem(d)).length
     + owed.length
-    - signing.length
-    + new Set(signing.map((i) => i.project)).size
+    + ps.filter((p) => p.signoff).length
     + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
     + ps.filter((p) => p.settingsError !== undefined).length
   )
@@ -293,27 +289,43 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
 // human "you".
 export const roleName = (a: string) => a.replace(/^role(\+report)?:/, '')
 export const acceptorText = (a: string) => (a === 'human' ? t('factory.human') : roleName(a))
-// Why it waits for the human now, in a few words.
-const whyNow = (i: FactoryItem, now = Date.now()) => {
-  const ask = waitOf(i, 'approval'),
-    dispute = waitOf(i, 'dispute'),
-    q = waitOf(i, 'question')
-  return [
-    ask && t('factory.asks', { ago: ago(now - ask.since) }),
-    dispute && t('factory.disputes', { id: dispute.criterion }),
-    q && `${t('factory.asksTo', { to: q.who ?? t('factory.human') })} · ${ago(now - q.since)}`,
-    waitOf(i, 'watch')?.note,
-    whyLine(waitOf(i, 'hold')?.why),
+// What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
+export type Shown = Need | WaitOf<'push'>
+// A To PR that a screen has sent, before the item's list says it.
+export const PUSH: WaitOf<'push'> = { kind: 'push', by: 'line', id: '' }
+export const shownNeed = (i: FactoryItem): Shown | undefined => waitOf(i, 'push') ?? needOf(i)
+// What it waits for, in a few words, on every screen.
+export const needText = (n: Shown): string =>
+  perKind(
+    {
+      push: () => t('lane.need.push'),
+      question: () => t('lane.need.question'),
+      dispute: (n) => t('lane.need.dispute', { id: n.criterion }),
+      approval: () => t('lane.need.approval'),
+      ruling: () => t('lane.need.ruling'),
+      step: (n) => n.question ?? t('lane.need.step'),
+      report: () => t('lane.need.report'),
+      hold: ({ why }) =>
+        why?.code === 'protected'
+          ? t('lane.need.paths', { paths: String(why.args.paths) })
+          : whyLine(why) || t('factory.at.hold'),
+      go: () => t('lane.need.go'),
+      watch: (n) => n.note,
+      merge: () => t('lane.need.merge'),
+    },
+    n,
+  )
+// A product's decision put to the human, in a line.
+export const askText = (d: FactoryDecision) =>
+  [
+    t(`factory.ask.${d.outcome as 'confirm' | 'blocked' | 'unsure' | 'escalated'}`, {
+      verdict: d.verdict ?? '',
+      role: d.by.replace(/^product:/, ''),
+    }),
+    d.revises && t('factory.revises', { id: d.revises }),
   ]
     .filter(Boolean)
     .join(' · ')
-}
-export const needWhy = (i: FactoryItem, now = Date.now()) =>
-  waitOf(i, 'step')?.by === 'human'
-    ? (waitOf(i, 'step')!.question ?? t('factory.delivered'))
-    : waitOf(i, 'report')
-      ? t('factory.report', { role: roleName(i.acceptedBy ?? '') })
-      : whyNow(i, now)
 
 // A merged run's window: what is left of it (ms) and how long it is (days); null without one.
 export const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
@@ -326,11 +338,14 @@ export function standing(
   now = Date.now(),
 ): { text: string; tone: 'need' | 'blocked' | '' } {
   const lane = laneOf(i),
+    need = needOf(i),
     since = ago(now - i.updatedAt),
     held = heldWindow(i, c, now)
-  if (lane === 'needs')
+  if (need)
     return {
-      text: t('factory.lane.needs', { why: needWhy(i, now) || t('factory.at.hold') }),
+      text: t('factory.lane.needs', {
+        why: [needText(need), 'text' in need && ago(now - need.since)].filter(Boolean).join(' · '),
+      }),
       tone: 'need',
     }
   if (lane === 'blocked')
@@ -402,12 +417,6 @@ export const stepWord = (s: Pick<LineStep, 'id' | 'title'>) =>
 const stepWords = (xs: readonly Pick<LineStep, 'id' | 'title'>[]) => xs.map(stepWord).join(' · ')
 export const pipsTitle = (i?: Pick<FactoryItem, 'steps'>) => (i ? stepWords(i.steps) : stepWords(CODE_LINE))
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
-
-// What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
-export type Shown = Need | WaitOf<'push'>
-// A To PR that a screen has sent, before the item's list says it.
-export const PUSH: WaitOf<'push'> = { kind: 'push', by: 'line', id: '' }
-export const shownNeed = (i: FactoryItem): Shown | undefined => waitOf(i, 'push') ?? needOf(i)
 
 // A criterion of the ticket (its Acceptance criteria) with the latest review's answer; then the line's own (its
 // kind's and the two fixed ones) as that review put them. evidence: the reviewer's, untrusted.
@@ -882,7 +891,7 @@ export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'p
     .filter((d): d is FactoryDecision & { question: DecideQuestion } => !!d.question)
     .filter((d, n, xs) => xs.findIndex((x) => x.question === d.question) === n)
     .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
-  return { fast, product: mine.find((d) => !d.question) }
+  return { fast, product: rulingOf(mine.filter((d) => !d.question)) }
 }
 // Who decides a matter now (stagesOf): you (the product's decision pending the human), the product (asked of it), the
 // watch (on the product's decision); null: no one of them. Decide's answers are in by the time they show: an unsure one
@@ -955,7 +964,7 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     return [{ kind: 'gate', mark: verdict === 'clarify' || verdict === 'kill' ? 'x' : 'd', gate: verdict, ...who }]
   })
   const now: Station[] = atGate(placeOf(i))
-    ? [{ kind: 'gate', mark: 'c', run: i.run }]
+    ? [{ kind: 'gate', mark: needOf(i) ? 'w' : 'c', run: i.run }]
     : placeOf(i) === 'queued'
       ? [{ kind: 'queue', mark: rankable(i) ? 'c' : 'x', run: i.run }]
       : []
@@ -1040,7 +1049,7 @@ export const nowOf = (
     wait = out && (out.limit || (out.until ?? 0) > now) && { mark: 'wait' as const },
     at = stepChatOf(i)
   return placeOf(i) === 'build'
-    ? { agent: agentOf(i), ...(wait || (((q && !q.who) || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
+    ? { agent: agentOf(i), ...(wait || ((q?.by === 'human' || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
     : placeOf(i) === 'review'
       ? { agent: at?.agent ?? null, ...wait, fallback: at?.fallback ?? null }
       : at || placeOf(i) === 'plan'

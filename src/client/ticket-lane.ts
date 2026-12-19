@@ -2,7 +2,6 @@
 // workspace link), the stage pips, what needs the human, the task card and this run's event cards.
 // Built from factory.list and the ticket; nothing here calls anything.
 
-import { t } from '../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
@@ -10,6 +9,7 @@ import {
   isOwn,
   baseOf,
   hasPr as atPr,
+  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -20,21 +20,10 @@ import {
   landed,
 } from '../protocol.ts'
 import { acceptanceOf, sessionTicket } from '../tickets-shared.ts'
-import { type Pip, pipsOf, type Shown, shownNeed, whyLine } from './lane.ts'
+import { type Pip, pipsOf, type Shown, shownNeed } from './lane.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
-
-export const needText = (n: Shown) =>
-  n.kind === 'hold'
-    ? n.why?.code === 'protected'
-      ? t('lane.need.paths', { paths: String(n.why.args.paths) })
-      : whyLine(n.why) || t('factory.at.hold')
-    : n.kind === 'watch'
-      ? n.note
-      : n.kind === 'dispute'
-        ? t('lane.need.dispute', { id: n.criterion })
-        : (n.kind === 'step' && n.question) || t(`lane.need.${n.kind}`)
 
 // The chat's item: the one it builds or reviews, else the newest run of its linked ticket.
 export function itemOf(
@@ -190,10 +179,11 @@ export interface LaneData {
   item?: FactoryItem
   log: FactoryLog[]
   mine: boolean
+  ruling?: FactoryDecision // what its need (ruling) asks to confirm
 }
 export function chatLane(
   s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
-  fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
+  fl: { items: FactoryItem[]; log: FactoryLog[]; decisions?: FactoryDecision[] } | null,
   ticket: { title: string; body: string; read: number } | null,
   title = '',
   reviews: FactoryReview[] = [],
@@ -210,6 +200,7 @@ export function chatLane(
     const b = items.find((x) => x.key === k)
     return !b || !landed(placeOf(b), !!b.doc)
   }
+  const ruling = item && waitOf(item, 'ruling')
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {
     pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(key, name, item, log, live)),
@@ -218,6 +209,7 @@ export function chatLane(
     item,
     log,
     mine,
+    ruling: ruling && fl?.decisions?.find((d) => d.id === ruling.decision),
   }
 }
 

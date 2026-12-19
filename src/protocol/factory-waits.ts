@@ -31,31 +31,33 @@ export interface WaitData {
   merge: { why: FactoryWhy | null; sign?: true }
   release: { why: FactoryWhy } // a [factory.release] fact (R2–R5)
 }
-export type WaitKind = keyof WaitData
-// The kinds, the first the most important. asks: the human's one marks the item and its builder's chat as asking
-// (needOf); the rest count as the human's on the board alone (needsHuman).
-export const WAITS = {
-  push: { asks: false },
-  question: { asks: true },
-  dispute: { asks: true },
-  approval: { asks: true },
-  ruling: { asks: false },
-  step: { asks: true },
-  report: { asks: true },
-  hold: { asks: true },
-  go: { asks: false },
-  watch: { asks: true },
-  outage: { asks: false },
-  blockers: { asks: false },
-  merge: { asks: false },
-  release: { asks: false },
-} as const satisfies Record<WaitKind, { asks: boolean }>
+// The kinds, the first the most important: an item's waits stand in this order, and its first one of the human's is what
+// each screen says and asks (needOf).
+export const WAITS = [
+  'push',
+  'outage',
+  'question',
+  'dispute',
+  'approval',
+  'ruling',
+  'step',
+  'report',
+  'hold',
+  'go',
+  'watch',
+  'blockers',
+  'merge',
+  'release',
+] as const
+export type WaitKind = (typeof WAITS)[number]
+// Never the human's. A release's sign-off is its project's (LineProject.signoff), not a ticket's.
+type Others = 'push' | 'outage' | 'blockers' | 'release'
 // id: the wait the human acts on: a question's and a dispute's time, an approval's ask, a
-// ruling's decision, a merge's sha, the sha of a release the human signs, else the item's ver. since, until:
+// ruling's decision, a merge's sha, else the item's ver. since, until:
 // absent when nothing says it. who: the role's name.
 export type WaitOf<K extends WaitKind> = {
   kind: K
-  by: WaitBy
+  by: K extends Others ? Exclude<WaitBy, 'human'> : WaitBy
   id: string
   since?: number
   until?: number
@@ -66,8 +68,12 @@ type Waiting = { waits: readonly Wait[] }
 
 export const waitOf = <K extends WaitKind>(i: Waiting, kind: K) =>
   i.waits.find((w): w is Extract<Wait, { kind: K }> => w.kind === kind)
-// Waits for the human: what the board and its counts call yours.
-export const needsHuman = (i: Waiting) => i.waits.some((w) => w.by === 'human')
-// The one its card, its pips and its builder's chat (Session.owes) ask the human for, the first.
-export type Need = { [K in WaitKind]: (typeof WAITS)[K]['asks'] extends true ? WaitOf<K> : never }[WaitKind]
-export const needOf = (i: Waiting) => i.waits.find((w): w is Need => w.by === 'human' && WAITS[w.kind].asks)
+// What an item waits for the human for, the first in WAITS' order: its words, its form and its buttons are this one's on
+// every screen. Its pips, its builder's chat (Session.owes), the counts and the board's YOU ask only whether it has one.
+export type Need = { [K in WaitKind]: K extends Others ? never : WaitOf<K> }[WaitKind]
+export type NeedKind = Need['kind']
+export const needOf = (i: Waiting) => i.waits.find((w): w is Need => w.by === 'human')
+export const needsHuman = (i: Waiting) => !!needOf(i)
+// A table by kind, read for one wait.
+export const perKind = <K extends WaitKind, R>(table: { [P in K]: (w: WaitOf<P>) => R }, w: WaitOf<K>): R =>
+  table[w.kind](w)
