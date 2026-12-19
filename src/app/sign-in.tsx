@@ -68,107 +68,110 @@ export function SignInDialog({
           onClick={done}
         />
       </div>
-      {!started && (
-        <>
-          {offers.console && (
-            <div className="setting-row compact">
-              <span className="xs muted">{t('signin.account')}</span>
-              <div className="setting-ctl">
-                <Seg
-                  value={ways.console ? 'console' : 'sub'}
-                  label={t('signin.account')}
-                  options={[
-                    { value: 'sub', label: t('signin.subscription') },
-                    { value: 'console', label: 'Console' },
-                  ]}
-                  onChange={(v) => setWays((w) => ({ ...w, console: v === 'console' }))}
-                />
+      <div className="sign-in">
+        {!started && (
+          <>
+            {offers.console && (
+              <div className="setting-row compact">
+                <span className="xs muted">{t('signin.account')}</span>
+                <div className="setting-ctl">
+                  <Seg
+                    value={ways.console ? 'console' : 'sub'}
+                    label={t('signin.account')}
+                    options={[
+                      { value: 'sub', label: t('signin.subscription') },
+                      { value: 'console', label: 'Console' },
+                    ]}
+                    onChange={(v) => setWays((w) => ({ ...w, console: v === 'console' }))}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-          {offers.sso && (
-            <div className="setting-row compact">
-              <span className="xs muted">{t('signin.sso')}</span>
-              <div className="setting-ctl">
-                <Switch
-                  checked={!!ways.sso}
-                  aria-label={t('signin.sso')}
-                  onChange={(e) => setWays((w) => ({ ...w, sso: e.currentTarget.checked }))}
-                />
+            )}
+            {offers.sso && (
+              <div className="setting-row compact">
+                <span className="xs muted">{t('signin.sso')}</span>
+                <div className="setting-ctl">
+                  <Switch
+                    checked={!!ways.sso}
+                    aria-label={t('signin.sso')}
+                    onChange={(e) => setWays((w) => ({ ...w, sso: e.currentTarget.checked }))}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-          {offers.console && <p className="muted">{t('signin.consoleHint')}</p>}
-        </>
-      )}
-      {started && s.state === 'asking' && <p className="muted">{t('signin.start')}</p>}
-      {s.state === 'checking' && <p className="muted">{t('signin.checking')}</p>}
-      {s.state === 'waiting' && (
-        <>
-          <p>{t(s.send ? 'signin.paste' : s.code ? 'signin.device' : 'signin.browser')}</p>
-          <div className="hrow gap-2">
-            <button
-              type="button"
-              className="link mono trunc grow"
-              onClick={() => open(s.url)}
-            >
-              {s.url}
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => (s.code ? copy(s.url) : open(s.url))}
-            >
-              {t(s.code ? 'chat.copy' : 'signin.reopen')}
-            </button>
-          </div>
-          {s.code && (
-            <>
-              <div className="card items-center">
-                <b className="title mono">{s.code}</b>
-              </div>
+            )}
+            {offers.console && <p className="muted">{t('signin.consoleHint')}</p>}
+          </>
+        )}
+        {started && s.state === 'asking' && <p className="muted">{t('signin.start')}</p>}
+        {s.state === 'checking' && <p className="muted">{t('signin.checking')}</p>}
+        {s.state === 'waiting' && (
+          <>
+            <p>{t(s.send ? 'signin.paste' : s.code ? 'signin.device' : 'signin.browser')}</p>
+            <div className="sign-in-url">
+              <button
+                type="button"
+                className="link mono trunc"
+                title={s.url}
+                onClick={() => open(s.url)}
+              >
+                {s.url}
+              </button>
               <button
                 type="button"
                 className="btn sm"
-                onClick={() => copy(s.code!)}
+                onClick={() => (s.code ? copy(s.url) : open(s.url))}
               >
-                {t('signin.copyCode')}
+                {t(s.code ? 'chat.copy' : 'signin.reopen')}
               </button>
-            </>
-          )}
-          {s.send && (
-            <form
-              className="hrow gap-2"
-              onSubmit={(e) => (e.preventDefault(), code.trim() && s.send!(code.trim()))}
-            >
-              <input
-                className="input mono grow"
-                autoFocus
-                value={code}
-                placeholder={t('signin.codeField')}
-                aria-label={t('signin.codeField')}
-                onChange={(e) => setCode(e.currentTarget.value)}
-              />
-              <button
-                type="submit"
-                className="btn solid"
-                disabled={!code.trim()}
+            </div>
+            {s.code && (
+              <>
+                <div className="card items-center">
+                  <b className="title mono">{s.code}</b>
+                </div>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => copy(s.code!)}
+                >
+                  {t('signin.copyCode')}
+                </button>
+              </>
+            )}
+            {s.send && (
+              <form
+                className="sign-in-paste"
+                onSubmit={(e) => (e.preventDefault(), code.trim() && s.send!(code.trim()))}
               >
-                {t('signin.send')}
-              </button>
-            </form>
-          )}
-          <p className="muted">{t('signin.wait')}</p>
-        </>
-      )}
-      {s.state === 'done' && <p className="ok">{t('signin.ok')}</p>}
-      {s.state === 'done' && s.account && <p>{accountLine(s.account)}</p>}
-      {s.state === 'failed' && (
-        <p className="warn">
-          {t('signin.failed')}
-          {s.error && `: ${s.error}`}
-        </p>
-      )}
+                <input
+                  className="input mono grow"
+                  autoFocus
+                  value={code}
+                  placeholder={t('signin.codeField')}
+                  aria-label={t('signin.codeField')}
+                  onChange={(e) => setCode(e.currentTarget.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn solid"
+                  disabled={!code.trim()}
+                >
+                  {t('signin.send')}
+                </button>
+              </form>
+            )}
+            <p className="muted">{t('signin.wait')}</p>
+          </>
+        )}
+        {s.state === 'done' && <p className="ok">{t('signin.ok')}</p>}
+        {s.state === 'done' && s.account && <p>{accountLine(s.account)}</p>}
+        {s.state === 'failed' && (
+          <p className="warn">
+            {t('signin.failed')}
+            {s.error && `: ${s.error}`}
+          </p>
+        )}
+      </div>
       <div className="dialog-foot">
         <button
           type="button"
