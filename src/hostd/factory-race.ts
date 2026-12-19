@@ -8,10 +8,11 @@ import {
   type AgentKind,
   type FactoryWhy,
   placeOf,
+  readsWork,
   takesWip,
   isOffLine,
 } from '../protocol.ts'
-import { isDoc, limitsOf, raceOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
+import { isDoc, limitsOf, raceOf, type FactoryConfig } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -31,7 +32,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
       key: r.key,
       cls,
       doc: isDoc(r),
-      seats: seatsOf(r, c, false),
+      seats: mods().seatsNow(r, c),
       first: b.agent,
       row: builderModels(c, cls),
       fit: (e) => (!settings.agentOn(e.agent) || out.has(e.agent) ? null : spawnPick(bounds, e)),
@@ -42,7 +43,9 @@ export function createRace(cx: Deps, mods: () => Ctx) {
         usd: limitsOf(r, c).maxUsd,
       },
     })
-    if (!rival || get(r.project, key)) return
+    const review = cx.stepsIn(r).find((s) => s.id === 'review')
+    // A review that the work itself may put off judges no race: nothing would choose between the two.
+    if (!rival || get(r.project, key) || review?.skip?.includes('race') || readsWork(review?.only)) return
     const room = mods().wipLeft()
     if (room.project(r.project) <= 0 || room.host <= 0)
       return log(r, placeOf(r), placeOf(r), `no race: no free wip place for ${configText(rival)}`)

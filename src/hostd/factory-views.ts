@@ -16,7 +16,7 @@ import {
   type Place,
   stepsOf,
 } from '../protocol.ts'
-import { inRound, lineFacts, askShown, isDoc, limitsOf, roleAcceptor, seatsOf } from './factory-policy.ts'
+import { inRound, lineFacts, askShown, isDoc, limitsOf, roleAcceptor } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
   askingOf,
@@ -27,7 +27,6 @@ import {
   type Dispute,
   type ItemRow,
   type ShownChat,
-  stepsIn,
 } from './factory-store.ts'
 import { waitsOf, type WaitFacts } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -199,7 +198,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   // light: no verdict and no document result, a query each (factory.counts reads neither).
   const view = (r: ItemRow, light = false, cs = store.chatsOf(r), decision = ruledOf(r)): FactoryItem => {
     const c = config(r.project) ?? DEFAULTS,
-      seats = seatsOf(r, c, isDoc(r))
+      seats = mods().seatsNow(r, c)
     const shown = toItem(
       { ...r, acceptor: placeOf(r) === 'accept' || placeOf(r) === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
       chatsShown(r, cs),
@@ -213,7 +212,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         verdict: shown.verdict?.pass ?? null,
         checkFailed: shown.why?.code === 'checkFailed',
       },
-      stepsIn(r),
+      cx.stepsIn(r),
     )
     const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
@@ -253,7 +252,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         blocked: !!r.blocked,
         waitUntil: r.wait_until,
         limit: limit ?? null,
-        merges: !!config(r.project)?.merge,
+        merges: cx.walks(r, 'merge'),
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
         signoff: mods().signoffOf(r.project) || null,

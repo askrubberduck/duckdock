@@ -365,8 +365,78 @@ const acceptor = rule<FactoryAcceptor>(
 const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
   error: 'a list of { agent, model, effort, off }',
 })
+// A step's condition (protocol/factory-when.ts whenOf): every key holds, one of a list is enough. source: whose proposal,
+// as auto's from, or human. parent: a ticket's key. priority: the tracker's word. paths: globs over the branch's changed
+// paths; lines: how many it changed. steps: the outcomes of the project's earlier steps; facts: what their commands wrote.
+// not: the keys in it do not all hold.
+const words = rule<string | string[]>('a word or a list of words', (v) =>
+  isStr(v) ? !!v : Array.isArray(v) && !!v.length && v.every((x) => isStr(x) && !!x),
+)
+const range = table({ over: rule<number>('a number', isNum), under: rule<number>('a number', isNum) })
+const plainWhen = table({
+  kind: words,
+  class: words,
+  source: words,
+  labels: words,
+  parent: words,
+  priority: words,
+  paths: words,
+  lines: range,
+  steps: z.record(z.string(), words, TABLE),
+  facts: z.record(z.string(), z.union([range, words]), TABLE),
+})
+const when = plainWhen.extend({ not: plainWhen.optional() })
+// steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
+// a built-in step (LINE) set up, or the project's own, with one of run and ask. off: the line passes over it. minutes:
+// how long an item may stand there before it is the human's. skip, row: the review's: no race, no other builder for a
+// diverged loop, the matrix row of its reviewers.
+// An own one's: title and question, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
+// between two asks of a command that says not yet (exit 75). ask: who answers. outcomes: its words for how it went, on:
+// where each leads, a step's name, "hold" or "end".
+const STEP_NAME = /^[a-z][a-z0-9-]{0,30}$/
+// What hides or turns text on a screen (\p{Cf}: a bidi override): no text of a project or an agent holds it.
+export const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
+const line1 = (hi: number) =>
+  rule<string>(`one line of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi && !HIDDEN.test(v))
+const factoryStep = table({
+  after: str,
+  before: str,
+  off: bool,
+  when,
+  title: line1(40),
+  minutes,
+  skip: among(['race', 'diverge']),
+  row: str,
+  use: str,
+  run: scriptNames,
+  every: rule<number>('a number of seconds, 1 or more', (v) => isNum(v) && v >= 1),
+  ask: rule<'human' | 'product' | `role:${string}`>(
+    '"human", "product" or "role:<name>"',
+    (v) => isStr(v) && /^(human|product|role:[a-z][a-z0-9-]{0,39})$/.test(v),
+  ),
+  question: line1(500),
+  outcomes: rule<string[]>(
+    'a list of 1 to 6 different words in lower case letters, digits and -, up to 24 characters each',
+    (v) =>
+      Array.isArray(v)
+      && v.length > 0
+      && v.length <= 6
+      && new Set(v).size === v.length
+      && v.every((x) => isStr(x) && /^[a-z][a-z0-9-]{0,23}$/.test(x)),
+  ),
+  on: z.record(z.string(), str, TABLE),
+  agent: rule<never>('left out: no such step runs yet', () => false),
+})
 const factorySettings = table({
   on: bool,
+  steps: z.record(
+    rule<string>(
+      ': a step is named in lower case letters, digits and -, 1 to 31 of them, not "hold" or "end"',
+      (k) => STEP_NAME.test(k as string) && k !== 'hold' && k !== 'end',
+    ),
+    factoryStep,
+    TABLE,
+  ),
   merge: factoryMerge,
   release: factoryRelease,
   auto: z.array(factoryAuto, { error: 'a list of rules' }),
@@ -431,6 +501,7 @@ const roles = z.record(
   { error: 'a table of roles' },
 )
 export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
+export type FactoryStepSettings = z.infer<typeof factoryStep>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
 export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
@@ -812,17 +883,48 @@ const say = (at: string, { path, message }: Issue) => {
         ? `${p} must be ${message}`
         : message
 }
+// The [factory] tables that make the line (lineOf), a repository's of dock.json too: an issue's table, by its path.
+const LINE_TABLES: readonly PropertyKey[] = ['steps']
+const lineTable = (path: PropertyKey[]) => {
+  const n = path[0] === 'repos' ? 2 : 0
+  return path[n] === 'factory' && LINE_TABLES.includes(path[n + 1]!) ? path.slice(0, n + 2) : null
+}
+// Whether a settings patch sets any of them: what it writes must parse then.
+export const touchesLine = (patch: unknown) =>
+  isObj(patch) && isObj(patch.factory) && Object.keys(patch.factory).some((k) => LINE_TABLES.includes(k))
 // Returns v itself, as written. Strict: throws the first issue. dropped (the project file's lenient read): each issue's deepest table key
 // there is deleted from v (inside an array's item, else the array's field whole; a missing key's table) and its message
-// kept, until v parses.
-export function parse<S extends z.ZodType>(schema: S, v: unknown, at: string, dropped?: string[]): z.output<S> {
+// kept, until v parses. A table that makes the factory's line (LINE_TABLES) is never repaired so: a key less could let
+// more through. It stays in v as written, not checked past that, and its issues go to line (EffectiveSettings.lineError:
+// no reader of the tables goes past it); none given: the first throws. line alone: strict but for those tables.
+export function parse<S extends z.ZodType>(
+  schema: S,
+  v: unknown,
+  at: string,
+  dropped?: string[],
+  line?: string[],
+): z.output<S> {
+  const held: [Record<PropertyKey, unknown>, PropertyKey, unknown][] = []
   for (;;) {
     const r = schema.safeParse(v)
-    if (r.success) return v as z.output<S>
+    if (r.success) {
+      for (const [o, k, x] of held) o[k] = x
+      return v as z.output<S>
+    }
     const issues = flat(r.error.issues)
-    if (!dropped) throw new Error(say(at, issues[0]!))
+    if (!dropped && !line) throw new Error(say(at, issues[0]!))
     const cuts: PropertyKey[][] = []
     for (const i of issues) {
+      const table = lineTable(i.path)
+      if (table) {
+        if (!line) throw new Error(say(at, i))
+        line.push(say(at, i))
+        const k = table.at(-1)!,
+          o = table.slice(0, -1).reduce<unknown>((o, k) => (o as Record<PropertyKey, unknown>)[k], v)
+        if (isObj(o) && Object.hasOwn(o, k)) (held.push([o, k, o[k]]), delete o[k])
+        continue
+      }
+      if (!dropped) throw new Error(say(at, i))
       let n = 0
       for (let o: unknown = v, d = 0; d < i.path.length; d++) {
         const k = i.path[d]!

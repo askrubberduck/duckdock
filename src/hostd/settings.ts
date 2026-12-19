@@ -58,7 +58,9 @@ import {
   parse,
   projectSettings,
   syncedTrackers,
+  dockSettings,
   knownDock,
+  touchesLine,
   unknownKey,
 } from '../settings-schema.ts'
 import { TRACKERS, type Trackers } from '../tickets.ts'
@@ -156,6 +158,7 @@ type ProjectFile = {
   source: SettingsSource
   error?: string
   warning?: string
+  lineError?: string // its factory line does not parse: the rest of it holds
   text?: string
   hash?: string
 }
@@ -212,7 +215,8 @@ export function readProjectFile(dir: string): ProjectFile {
     try {
       const copy = structuredClone(parsed), // a copy: parsed stays as read
         dropped = dropRetired(copy, 'project')
-      const settings = checkProject(copy, 'project', dropped)
+      const line: string[] = [],
+        settings = checkProject(copy, 'project', dropped, line)
       return {
         settings,
         parsed,
@@ -220,6 +224,7 @@ export function readProjectFile(dir: string): ProjectFile {
         text,
         hash,
         ...(dropped.length && { warning: `ignored ${dropped.join('; ')}` }),
+        ...(line.length && { lineError: line[0] }),
       }
     } catch (e) {
       return { settings: null, parsed, source, error: `${rel}: ${(e as Error).message}`, text, hash }
@@ -259,18 +264,30 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
   // goes silently.
   const gone = new Map<string, string>()
+  const badLine = new Map<string, string>() // a stored layer's factory line that does not parse, by scope (dock:<repo>: one repository's of dock.json's), till a write puts it right
   const old = db.settings('host')
   if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
   // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go, silently.
   const stored = db.settings('dock')
   if (dropRetired(stored, 'dock').length) db.setSettings('dock', stored)
+  const { repos, ...all } = stored
+  for (const [scope, v] of [
+    ['dock', all],
+    ...Object.entries(repos ?? {}).map(([k, x]) => [`dock:${k}`, { repos: { [k]: x } }] as const),
+  ] as const) {
+    const line: string[] = []
+    parse(dockSettings, structuredClone(v), 'dock', [], line)
+    if (line.length) badLine.set(scope, line[0]!)
+  }
   for (const [scope, schema, at] of [
     ['host', hostSettings, 'host'],
     ...db.projects().map((p) => [`local:${p.id}`, projectSettings, 'local'] as const),
   ] as const) {
     const v = db.settings(scope),
-      dropped: string[] = []
-    parse(schema, v, at, dropped)
+      dropped: string[] = [],
+      line: string[] = []
+    parse(schema, v, at, dropped, line)
+    if (line.length) badLine.set(scope, line[0]!)
     if (!dropped.length) continue
     db.setSettings(scope, v)
     const said = dropped.filter((d) => !unknownKey(d))
@@ -283,6 +300,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   let after = false
   const wrote = () => {
     if (!after) ((after = true), queueMicrotask(() => ((after = false), writes.after())))
+  }
+  // A layer's write, checked: a stored line table that does not parse refuses no write of another key (a deny rule, say);
+  // it stays as it is, with its error. A patch of those tables is strict.
+  const checked = <T>(scope: string, patch: unknown, check: (line?: string[]) => T) => {
+    const line: string[] = [],
+      v = check(touchesLine(patch) ? undefined : line)
+    return { v, saved: () => void (line.length ? badLine.set(scope, line[0]!) : badLine.delete(scope)) }
   }
   const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), wrote())
   const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), wrote())
@@ -428,6 +452,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       file,
       trust,
       gated,
+      lineError:
+        badLine.get('dock')
+        ?? badLine.get('host')
+        ?? (run ? badLine.get(`dock:${repoKey(f.approved)}`) : undefined)
+        ?? badLine.get(`local:${p.id}`)
+        ?? (gated && gated === file.settings ? file.lineError : undefined),
       warning,
       mode,
     }
@@ -607,7 +637,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redactWith(v, [...knownLines(), ...secretLines(extra)], true)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
-    return effective(l.host, l.gated, l.local, l.app, l.repo)
+    return { ...effective(l.host, l.gated, l.local, l.app, l.repo), ...(l.lineError && { lineError: l.lineError }) }
   }
   // The bounds of a project's chats' starts: the human's layers, narrowed by the trusted file.
   const spawnOf = (projectId: ProjectId) => {
@@ -770,7 +800,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(l.repoMissing.length && { repoMissing: l.repoMissing }),
         ...(l.shared.missing.length && { sharedMissing: l.shared.missing }),
         local: l.local,
-        effective: effective(l.host, l.gated, l.local, { ...l.app, ...(l.app.env && { env: l.shared.env }) }, l.repo),
+        effective: {
+          ...effective(l.host, l.gated, l.local, { ...l.app, ...(l.app.env && { env: l.shared.env }) }, l.repo),
+          ...(l.lineError && { lineError: l.lineError }),
+        },
         under: underOf(l.host, l.gated, l.app, l.repo),
         source: l.file.source,
         trust: l.trust,
@@ -785,10 +818,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // saved. Its end is told whether the save held.
     setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
       refuseRetired(p.patch, 'host')
-      const v = checkHost(merge(host(), typesafeShim(p.patch)))
+      const { v, saved } = checked('host', p.patch, (line) => checkHost(merge(host(), typesafeShim(p.patch)), line))
       const end = before?.(v)
       try {
         put('host', v)
+        saved()
       } catch (e) {
         end?.(false)
         throw e
@@ -817,6 +851,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (unknown.length)
         console.warn(`duckdock hostd: dock.json keys this hostd does not know, left out: ${unknown.join(', ')}`)
       put('dock', dock)
+      for (const k of [...badLine.keys()]) if (k.startsWith('dock')) badLine.delete(k)
       for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
       return {}
     },
@@ -846,8 +881,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         patch = keyPatch(now, path, 'local', x)
       }
       refuseRetired(patch, 'local')
-      const v = checkProject(merge(db.settings(`local:${id}`), patch), 'local')
-      put(`local:${p.project}`, v)
+      const scope = `local:${id}` as const,
+        { v, saved } = checked(scope, patch, (line) =>
+          checkProject(merge(db.settings(scope), patch), 'local', undefined, line),
+        )
+      put(scope, v)
+      saved()
       observe(project(p.project)) // its layout or views changed: broadcast
       return v
     },

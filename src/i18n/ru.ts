@@ -3955,6 +3955,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.outage': 'провайдер недоступен: {err}',
   'factory.why.chat': 'чат: {status}',
   'factory.why.stuck': 'работа остановилась: агенты не работают, и ответа никто не ждёт',
+  'factory.why.late': 'время шага {step} вышло: {n} мин',
   'factory.why.reviewerChat': 'чат ревьюера: {status}',
   'factory.why.plannerChat': 'чат планировщика: {status}',
   'factory.why.stopped': 'остановлен тобой',

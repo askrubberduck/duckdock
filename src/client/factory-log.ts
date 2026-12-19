@@ -3,12 +3,20 @@
 // (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who. A project's
 // events (FactoryEvent: halt, release, provider) read the same, no key; journal merges both by time for either client.
 import { t } from '../i18n/index.ts'
-import { type FactoryEvent, type FactoryLog, hasPr, type Place } from '../protocol.ts'
+import { type FactoryEvent, type FactoryLog, hasPr, baseOf } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
-import { CRITERION_LOOK, FACTORY_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
+import {
+  CRITERION_LOOK,
+  FACTORY_LOOK,
+  placeLook,
+  placeWord as word,
+  REWORK_GLYPH,
+  REWORK_ROLE,
+  WAIT_GLYPH,
+  type Role,
+} from './look.ts'
 
 type Seg = [string, Role | 'text']
-const word = (s: Place) => t(`factory.at.${s}`)
 
 function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
   const by = byText(l.by, l.p),
@@ -26,10 +34,10 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if (!l.from && l.by === 'the human')
       return [
         [`${t('factory.by.human')} → `, 'muted'],
-        [word(l.to), FACTORY_LOOK[l.to].role],
+        [word(l.to), placeLook(l.to).role],
         ...(r ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
-    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+    if (!l.from) return [[`${t('factory.journal.in')} → `, 'muted'], [word(l.to), placeLook(l.to).role], ...tail()]
     if ((m = /^provider (.+) out$/.exec(r)))
       return [[`⚠ ${t('factory.journal.out', { who: m[1]! })}`, 'warn'], ...tail('')]
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
@@ -54,7 +62,8 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
     if ((m = /^released in (\S+)/.exec(r)))
       return [[`● ${t('factory.journal.released', { tag: m[1]! })}`, 'gh-done'], ...tail('')]
     const sha =
-      /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1] ?? (l.to === 'window' && l.from !== 'window' ? r : null)
+      /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1]
+      ?? (baseOf(l.to) === 'window' && !(l.from && baseOf(l.from) === 'window') ? r : null)
     if (sha != null)
       return [
         [
@@ -93,7 +102,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
       ]
     if (l.from === l.to)
       return [[`${word(l.to)} ·`, 'muted'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
-    return [[`${word(l.from)} → `, 'muted'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
+    return [[`${word(l.from)} → `, 'muted'], [word(l.to), placeLook(l.to).role], ...tail()]
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }

@@ -14,9 +14,10 @@ import {
   placeOf,
   isEnd,
   standingAt,
+  walksTo,
 } from '../protocol.ts'
 import { lineFacts, overOf, retryLeft } from './factory-policy.ts'
-import { askingOf, said, stepsIn, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { askingOf, said, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
@@ -48,6 +49,7 @@ export type Machine = {
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
   transition<F extends ItemPatch>(r: ItemRow, to: Place, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   leads(r: ItemRow, outcome: string, step?: StepId): Place
+  walks(r: ItemRow, step: StepId): boolean // its line has the step, on the facts as they are now
   advance<F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   hold(r: ItemRow, why: FactoryWhy): undefined
   apply(r: ItemRow): boolean
@@ -55,10 +57,12 @@ export type Machine = {
 }
 // moveItem: the store's write of a row's state and ver (factory-store.ts), kept out of Deps.
 export function createMachine(
-  cx: Pick<Deps, 'store' | 'settings' | 'raw'> & { moveItem: (r: Run, f: Record<string, SQLQueryBindings>) => void },
+  cx: Pick<Deps, 'store' | 'settings' | 'raw' | 'stepsIn'> & {
+    moveItem: (r: Run, f: Record<string, SQLQueryBindings>) => void
+  },
   mods: () => Ctx,
 ): Machine {
-  const { store, settings, raw, moveItem } = cx,
+  const { store, settings, raw, moveItem, stepsIn } = cx,
     { must } = store
   const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], patch: [], ending: [], move: [] }
   const on = <K extends keyof Listeners>(k: K, f: Listeners[K]) => void ls[k].push(f)
@@ -79,7 +83,8 @@ export function createMachine(
     Object.assign(r, f)
     for (const l of ls.patch) l(r, f)
   }
-  const patch = <F extends ItemPatch>(r: ItemRow, f: Named<F>) => write(r, f, (f) => store.setItem(r, f))
+  const patch = <F extends ItemPatch>(r: ItemRow, f: Named<F>) =>
+    void (Object.keys(f).length && write(r, f, (f) => store.setItem(r, f)))
   const factsOf = (r: ItemRow) => ({ ...lineFacts(r, mods().config(r.project)), retryLeft: retryLeft(r) })
   const goalOf = (r: ItemRow, outcome: string, step = r.step!) => nextOf(stepsIn(r), step, outcome, factsOf(r))
   const transition = <F extends ItemPatch>(r: ItemRow, to: Place, why: FactoryWhy | null, f?: Named<F>, w?: By) => {
@@ -100,7 +105,12 @@ export function createMachine(
         ...f,
         ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
         ver: now.ver + 1,
-        ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn(now)) }),
+        // Its line from its run's start, also one the human queued again; a race's twin has its item's.
+        ...(isStep(to)
+          && (!now.line || (now.phase === 'queued' && !now.race)) && {
+            line: JSON.stringify(stepsIn({ project: now.project, line: null })),
+          }),
+        step_at: Date.now(), // also at the step it stands at: its minutes start again
         ...said(why),
         ...(now.ask && { ask: null }),
         ...(now.asking && { asking: null, answer: null }),
@@ -117,6 +127,7 @@ export function createMachine(
     for (const l of ls.move) l(r, now, to, reason)
     return true
   }
+  const walks = (r: ItemRow, step: StepId) => walksTo(stepsIn(r), step, lineFacts(r, mods().config(r.project)))
   const leads = (r: ItemRow, outcome: string, step?: StepId) => goalOf(r, outcome, step).to
   const advance = <F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By) => {
     const { to, spends } = goalOf(r, outcome)
@@ -156,5 +167,5 @@ export function createMachine(
       store.putChat(r, 'builder', 0, { judged: seq })
       return true
     })()
-  return { on, log, patch, transition, leads, advance, hold, apply, judge }
+  return { on, log, patch, transition, leads, walks, advance, hold, apply, judge }
 }

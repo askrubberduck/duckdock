@@ -33,7 +33,6 @@ import {
   blockerWhy,
   mergeHead,
   descOf,
-  seatsOf,
   fastLines,
   heldOf,
   heldUntil,
@@ -292,7 +291,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const base = `${rm}/${prBase || r.base || w.baseBranch}`,
       was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(w.dir, base, head, env))
-    if (!same && !isJudging(leads(r, 'moved'))) return false // nothing on its line judges the new lines
+    let st = await sessions.workspaceStatus({ id: r.workspace! })
+    // Nothing on its line judges the new lines, by the new head's own paths.
+    if (!same && !isJudging(leads({ ...r, ...(await mods().diffAt(r, st, head)) }, 'moved'))) return false
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -305,7 +306,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         noted.add(k)
         return false
       }
-    let st = await sessions.workspaceStatus({ id: r.workspace! })
     if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`)
     const here = st.head?.sha ?? null
     if (here !== head) {
@@ -322,7 +322,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
     }
-    const seats = seatsOf(r, c, false),
+    const diff = await mods().diffAt(r, st, head)
+    if (!diff) return no('its changed paths cannot be listed')
+    const seats = mods().seatsNow(r, c),
       risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
     if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
@@ -333,6 +335,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
       return true
     }
+    patch(now, diff)
     advance(now, 'moved', because('headMoved', { sha: head }), {
       ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
       ...risk,
@@ -408,10 +411,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     mergeBy(r)
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
-  // An item with its PR stands at merge while a [factory.merge] rule merges it, else at pr (the human merges it); the
+  // An item with its PR stands at merge while its line merges it ([factory.merge]), else at pr (the human merges it); the
   // rule set or gone since: it moves. false: the item moved meanwhile.
   const mergeBy = (r: ItemRow) => {
-    const rule = !!config(r.project)?.merge
+    const rule = cx.walks(r, 'merge')
     return rule === (placeOf(r) === 'merge') || advance(r, rule ? 'pass' : 'off', whyOf(r.why))
   }
   // The reviewer's table on an item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
@@ -952,7 +955,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const prBase = v.base ?? undefined
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
         if (v.state !== 'open') return
-        if (mergeBy(r) && m) await mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
+        if (mergeBy(r) && m && placeOf(r) === 'merge')
+          await mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
       })
     }
     for (const x of db.projects()) {

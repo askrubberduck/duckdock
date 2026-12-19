@@ -18,8 +18,6 @@ import {
   placesWhere,
   type Standing,
   type StepId,
-  type StepRow,
-  LINE,
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
@@ -39,17 +37,18 @@ import { sqlIn } from './schema.ts'
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
-// The steps of an item's line: its own from its run's start, else the line as it is now.
-export const stepsIn = (r: Pick<ItemRow, 'line'>): readonly StepRow[] => (r.line ? JSON.parse(r.line) : LINE)
-
 // A row's place (protocol.ts placeOf) in SQL: an item's, t its alias; a run's, which no one parks. STANDING: its columns.
-export const placeSql = (t = '') => `CASE WHEN ${t}hold = 1 THEN 'hold' ELSE coalesce(${t}step, ${t}end, ${t}phase) END`
-export const RUN_PLACE = 'coalesce(step, end, phase)'
+// A project's step reads as the built-in one that it shares its place with (baseOf).
+export const baseSql = (c: string) => `substr(${c}, 1, instr(${c} || '/', '/') - 1)`
+export const RUN_PLACE = `coalesce(${baseSql('step')}, end, phase)`
+// A step after the merge that waits for the human keeps its place: its work has landed.
+export const placeSql = (t = '') =>
+  `CASE WHEN ${t}hold = 1 AND coalesce(${baseSql(`${t}step`)}, '') != 'window' THEN 'hold' ELSE coalesce(${baseSql(`${t}step`)}, ${t}end, ${t}phase) END`
 export const STANDING = 'phase, step, end, hold'
 export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
 
 // An item's columns to write but where it stands and its ver: only the machine's transition writes those (factory-machine.ts).
-export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver' | 'line'>>
+export type ItemPatch = Partial<Omit<ItemRow, 'project' | 'key' | keyof Standing | 'hold' | 'ver' | 'line' | 'step_at'>>
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   ver: number
@@ -62,6 +61,7 @@ export type ItemRow = {
   end: EndId | null
   hold: number
   line: string | null // StepRow[] as JSON: its line as its run started (stepsIn)
+  step_at: number | null
   prompt: string
   attempts: number
   turns: number
@@ -151,6 +151,9 @@ export type ItemRow = {
   split: number | null
   risk: number
   race: string | null
+  labels: string | null
+  priority: string | null
+  diff: string | null
 }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
@@ -367,6 +370,8 @@ export const said = (w: FactoryWhy | null) => ({ reason: w && whyText(w), why: w
 export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as GateVerdict
 export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as 'keep' | 'drop'
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
+export const diffOf = (s: string | null | undefined) =>
+  s ? (JSON.parse(s) as { paths: string[]; lines: number }) : null
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const subtasksOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null

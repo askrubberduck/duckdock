@@ -136,6 +136,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw.query('UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?').run(project, key),
     setBuilderModel: (project: string, key: string, model: string) =>
       raw.query('UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?').run(model, project, key),
+    setStepAt: (r: Pick<ItemRow, 'project' | 'key'>, at: number) =>
+      raw.query('UPDATE factory_items SET step_at = ? WHERE project = ? AND key = ?').run(at, r.project, r.key),
     setWatch: (project: string, key: string, note: string | null) =>
       raw.query('UPDATE factory_items SET watch = ? WHERE project = ? AND key = ?').run(note, project, key),
     setReason: (project: string, key: string, w: FactoryWhy) =>
@@ -384,12 +386,12 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           INSERT INTO factory_items (
             project, key, phase, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
             class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
-            ticket_tracker, created_at, updated_at, race, pick_agent, pick_model
+            ticket_tracker, labels, priority, line, created_at, updated_at, race, pick_agent, pick_model
           )
           SELECT
             project, ?1, 'queued', prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, kind, done,
             class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, rank,
-            ticket_tracker, created_at, ?2, key, ?3, ?4
+            ticket_tracker, labels, priority, line, created_at, ?2, key, ?3, ?4
           FROM factory_items
           WHERE project = ?5 AND key = ?6
         `)

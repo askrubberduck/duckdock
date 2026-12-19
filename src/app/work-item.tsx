@@ -22,6 +22,7 @@ import {
   stationLabel as label,
   whyLine,
   roundLine,
+  stationWord,
 } from '../client/lane.ts'
 import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -198,7 +199,7 @@ export function Item({
     </div>
   )
   const detail = (s: Station): string => {
-    if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✕' : '✓'} ${t(`page.st.${x.kind}`)}`).join(' · ')
+    if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✕' : '✓'} ${stationWord(x)}`).join(' · ')
     if (s.kind === 'run' && s.item)
       return [
         s.ws && s.ws.sessions.find((x) => x.id === builderOf(s.item!)?.session)?.agent,

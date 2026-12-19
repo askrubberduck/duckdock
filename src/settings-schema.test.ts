@@ -30,6 +30,25 @@ test("lenient: the deepest wrong key goes, an array's field whole, a table missi
   expect(() => lenient(['x'])).toThrow('project must be a table') // nothing left to drop: an error, never a loop
 })
 
+test("lenient: what makes the factory's line is never repaired: it stays as written, with its errors", () => {
+  const read = (factory: object) => {
+    const line: string[] = [],
+      dropped: string[] = [],
+      v = { prompt: 'p', factory: { wip: 1, x: 1, ...factory } }
+    expect(parse(projectSettings, structuredClone(v), 'project', dropped, line)).toEqual({
+      prompt: 'p',
+      factory: { wip: 1, ...factory },
+    } as object)
+    expect(dropped).toEqual(['unknown setting project.factory.x'])
+    expect(() => parse(projectSettings, v, 'project', [])).toThrow(line[0]!) // no place for them: refused
+    return line
+  }
+  expect(read({ steps: { review: { when: { label: 'a', paths: 'b' } }, docs: { run: 1 } } })).toEqual([
+    'unknown setting project.factory.steps.review.when.label',
+    'project.factory.steps.docs.run must be a list of [scripts.run] names',
+  ])
+})
+
 test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ spawn: { max: 51 } })).toThrow('host.spawn.max must be a whole number from 1 to 50')
   expect(strict({ roles: { Pm: { agent: 'claude', brief: 'b' } } })).toThrow(
@@ -41,6 +60,16 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { tasks: { review: [{ agent: 'x' }] } } })).toThrow(
     'host.factory.tasks.review[0].agent must be claude, codex, opencode, antigravity',
   )
+  // a step's keys alone: what makes no line is lineOf's to refuse (protocol/factory-steps.test.ts)
+  const step = (x: object) => strict({ factory: { steps: { docs: x } } })
+  expect(step({ agent: { model: 'x' } })).toThrow(
+    'host.factory.steps.docs.agent must be left out: no such step runs yet',
+  )
+  expect(step({ ask: 'role:' })).toThrow('host.factory.steps.docs.ask must be "human", "product" or "role:<name>"')
+  expect(step({ title: 'a\nb' })).toThrow('host.factory.steps.docs.title must be one line of 1 to 40 characters')
+  expect(step({ question: 'Ship \u202egnihton?' })).toThrow('docs.question must be one line of 1 to 500 characters')
+  expect(step({ when: { path: 'src/**' } })).toThrow('unknown setting host.factory.steps.docs.when.path')
+  expect(step({ when: { not: { lines: { over: 'x' } } } })).toThrow('docs.when.not.lines.over must be a number')
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
   // boundaries: [factory] proposals is a count; retentionDays whole days from 30, or off
   expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')

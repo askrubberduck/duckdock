@@ -14,7 +14,6 @@ import {
   type Params,
   type Result,
   type Session,
-  reviewerOrder,
   builderModels,
   taskPick,
   type SessionId,
@@ -26,7 +25,6 @@ import {
   checkCriteria,
   divergeOf,
   gist,
-  seatsOf,
   settleOf,
   isDoc,
   type FactoryConfig,
@@ -127,7 +125,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       const wait = sessions.limitOf(s.id)
       return !wait?.resuming && !wait?.uncertain
     }
-    const pool = !!reviewerOrder(c, 'claude').length
+    const pool = !!cx.judgesOf(r, 'claude').length
     const out =
       pool && !!s && settled(s.status) && !v && canReplace(s) && !!(await mods().outFor(s.agent, r.project, s.id))
     const act = reviewOf(
@@ -191,7 +189,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     })
     if (!answered) return
     if (r.wait_until) patch(r, { wait_until: null })
-    if (!v!.pass || r.seat + 1 >= seatsOf(r, c, isDoc(r))) return settle(r, v!)
+    if (!v!.pass || r.seat + 1 >= mods().seatsNow(r, c)) return settle(r, v!)
     // passed with a seat left: the next reviewer, the same round, in a binding of its own
     const k = r.seat + 1
     patch(r, { seat: k })
@@ -221,7 +219,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     if (!apply(r)) return
     const o = settleOf(r, v, st)
     if (o.to === 'park') return hold(r, o.reason)
-    if (o.to === 'deliver') return mods().deliver(r)
+    if (o.to === 'deliver') return mods().onward(r)
     if (o.to === 'pr') {
       // a protected path: reviewed, then the human's (resolve to pr carries this verdict)
       const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
@@ -229,9 +227,9 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       if (hit) return hold(r, hit)
       const w = mods().raced(r)
       if (w && w !== r)
-        return void mods().serial(w, async () => (alreadyOf(w) ? mods().doneAlready(w) : await mods().pr(w, v)))
+        return void mods().serial(w, async () => (alreadyOf(w) ? mods().doneAlready(w) : await mods().onward(w, v)))
       if (!w) return
-      return alreadyOf(r) ? mods().doneAlready(r) : mods().pr(r, v)
+      return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o
     // Its lesson from the item as it failed, asked once: a diverge that a halt drops (false) settles this verdict
@@ -249,7 +247,14 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
     const chain = chainOf(r),
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
-    if (d) return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
+    if (
+      d
+      && !cx
+        .stepsIn(r)
+        .find((s) => s.id === 'review')
+        ?.skip?.includes('diverge')
+    )
+      return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
     lesson()
     if (leads(r, 'fail') === 'hold') return hold(r, what)
     const s = chat(r)

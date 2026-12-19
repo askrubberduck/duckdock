@@ -25,6 +25,8 @@ import {
   needOf,
   factoryOf,
   lineConfig,
+  lineModels,
+  reviewerOrder,
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
   type AgentConfig,
@@ -59,6 +61,10 @@ import {
   isJudging,
   holdsTree,
   type Standing,
+  LINE,
+  lineOf,
+  type OwnLine,
+  type StepRow,
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
@@ -141,6 +147,11 @@ export type Deps = {
   paused(project: ProjectId): boolean
   effectiveOr<T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T
   config(project: ProjectId): FactoryConfig | null
+  lineOf(project: ProjectId): OwnLine // its line as its settings make it now, or what is wrong with them
+  // The steps of an item's line: its own from its run's start, else its project's as it is now.
+  stepsIn(r: Pick<ItemRow, 'project' | 'line'>): readonly StepRow[]
+  // The review entries of an item (reviewerOrder), from the matrix row that its own line names.
+  judgesOf(r: Pick<ItemRow, 'project' | 'line'>, builder: AgentKind): LineModel[]
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
   rolesOf(project: ProjectId): Record<string, FactoryRole>
   gone(r: ItemRow): void
@@ -171,6 +182,8 @@ export type Ctx = Deps & {
   serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
   tick(): void
   step(r: ItemRow): Promise<void>
+  onward(r: ItemRow, v?: FactoryVerdict): Promise<void>
+  seatsNow(r: ItemRow, c: FactoryConfig): number
   again(r: ItemRow): void
   held(): Record<ProjectId, number>
   wipLeft(): { project(p: ProjectId): number; host: number }
@@ -230,6 +243,8 @@ export type Ctx = Deps & {
     sha: string | null | undefined,
     globs: string[],
   ): Promise<FactoryWhy | null>
+  // what a when reads of its branch at sha, as its columns (none when no step of its line asks); null: git cannot say
+  diffAt(r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined): Promise<{ diff?: string } | null>
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
   // factory-human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
@@ -409,7 +424,7 @@ export function createFactory({
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
-  const machine = createMachine({ store, settings, raw, moveItem }, mods),
+  const machine = createMachine({ store, settings, raw, moveItem, stepsIn: (r) => stepsIn(r) }, mods),
     { log, hold } = machine
   // A build hostd's stop cut short: failed, its button builds again.
   for (const r of store.building()) {
@@ -447,14 +462,33 @@ export function createFactory({
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on.
+  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on. No steps of a line
+  // with an error: an item that runs has its own.
   const config = perPass((project): FactoryConfig | null =>
     effectiveOr(
       project,
-      (s) => (s.factory ? factoryOf(lineConfig({ ...DEFAULTS, ...s.factory }, s.tasks)) : null),
+      (s) => {
+        const { steps, ...f } = { ...DEFAULTS, ...s.factory }
+        return s.factory
+          ? factoryOf(lineConfig({ ...f, ...(steps && !ownLine(project).error && { steps }) }, s.tasks))
+          : null
+      },
       null,
     ),
   )
+  const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s, []), { line: LINE }))
+  const stepsIn = (r: Pick<ItemRow, 'project' | 'line'>): readonly StepRow[] =>
+    r.line ? JSON.parse(r.line) : (ownLine(r.project).line ?? LINE)
+  const judgesOf: Deps['judgesOf'] = (r, builder) =>
+    effectiveOr(
+      r.project,
+      (s) => {
+        const row = stepsIn(r).find((x) => x.id === 'review')?.row,
+          factory = { ...s.factory, steps: { review: { ...(row && { row }) } } }
+        return reviewerOrder({ tasks: { review: lineModels({ factory, tasks: s.tasks }, 'review') } }, builder)
+      },
+      [],
+    )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   const gitEnv = (h = settings.hostEnv()) => netEnv(h.env)
   // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
@@ -564,6 +598,9 @@ export function createFactory({
     paused,
     effectiveOr,
     config,
+    lineOf: ownLine,
+    stepsIn,
+    judgesOf,
     kindsOf,
     rolesOf,
     gone,

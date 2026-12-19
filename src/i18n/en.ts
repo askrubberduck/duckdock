@@ -3936,6 +3936,7 @@ export const en = {
   'factory.why.outage': 'provider out: {err}',
   'factory.why.chat': 'chat {status}',
   'factory.why.stuck': 'its work stopped: no agent runs, and no answer is due',
+  'factory.why.late': 'over the {n} minutes of its step {step}',
   'factory.why.reviewerChat': 'reviewer chat {status}',
   'factory.why.plannerChat': 'planner chat {status}',
   'factory.why.stopped': 'stopped by you',

@@ -91,8 +91,9 @@ export const typesafeView = <T extends HostSettings>(h: T) => {
 
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
-export const checkHost = (v: unknown): HostSettings => {
-  const s = parse(hostSettings, v, 'host')
+// line: takes what is wrong with its factory line (parse), else that throws too.
+export const checkHost = (v: unknown, line?: string[]): HostSettings => {
+  const s = parse(hostSettings, v, 'host', undefined, line)
   for (const a of AGENTS) {
     for (const [at, x] of [
       ['env', s.env?.[AGENT_TRAITS[a].homeEnv]],
@@ -105,9 +106,15 @@ export const checkHost = (v: unknown): HostSettings => {
   return s
 }
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
-// dropped: collects the project file's unknown keys, removed from v, instead of throwing.
-export const checkProject = (v: unknown, at: 'project' | 'local' = 'project', dropped?: string[]): ProjectSettings => {
-  const p = parse(projectSettings, v, at, dropped)
+// dropped: collects the project file's unknown keys, removed from v, instead of throwing; line: what is wrong with its
+// factory line (parse).
+export const checkProject = (
+  v: unknown,
+  at: 'project' | 'local' = 'project',
+  dropped?: string[],
+  line?: string[],
+): ProjectSettings => {
+  const p = parse(projectSettings, v, at, dropped, line)
   for (const k of Object.keys(p.env ?? {})) {
     if (EXEC_ENV.test(k) || (at === 'project' && PROVIDER_ENV.test(k)))
       throw new Error(`${at}.env.${k} ${ENV_ONLY_HOST}`)

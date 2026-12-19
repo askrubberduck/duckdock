@@ -3,7 +3,7 @@ import { kindName, t } from '../i18n/index.ts'
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the gate's judgment, the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
 import type { FactoryFact, FactoryJudgment, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
-import { AGENT_NAME } from './look.ts'
+import { AGENT_NAME, placeWord } from './look.ts'
 import { configName } from './models.ts'
 
 export function factText(f: FactoryFact): { label: string; text: string } {
@@ -44,7 +44,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
       ? ''
       : f.detail === 'report'
         ? t('factory.ready.lineReport')
-        : t('factory.ready.lineOn', { state: t(`factory.at.${f.detail as Place}`) }),
+        : t('factory.ready.lineOn', { state: placeWord(f.detail as Place) }),
   }
 }
 // A fact's mark: held, failed, or (open blockers) waited for.

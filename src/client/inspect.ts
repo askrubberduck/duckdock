@@ -49,6 +49,7 @@ import {
   type Role,
   VIEW_LOOK,
   WAIT_GLYPH,
+  itemWord,
 } from './look.ts'
 import { factMark, factText } from './ready.ts'
 
@@ -317,7 +318,7 @@ export function inspectHead(
     },
   ]
   return {
-    line: `${i.key} · ${kindName(i.kind)} → ${t(`factory.at.${placeOf(i)}`)} · ${pipText(i)}`,
+    line: `${i.key} · ${kindName(i.kind)} → ${itemWord(i)} · ${pipText(i)}`,
     why: t('factory.insp.whyExists', {
       why: [epicOf(i) || t('factory.noInitiative'), d.goal && t('factory.insp.goal', { goal: d.goal })]
         .filter(Boolean)

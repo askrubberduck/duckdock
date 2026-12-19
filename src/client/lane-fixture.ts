@@ -9,6 +9,7 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
+  LINE,
   type LineFacts,
   type Place,
   type ItemChat,
@@ -20,6 +21,7 @@ import {
   type Standing,
   standingAt,
   type StepId,
+  type StepRow,
   stepsOf,
   type Workspace,
 } from '../protocol.ts'
@@ -120,12 +122,28 @@ export const factsIn = (i: LineItem, rules: { check: boolean; merge: boolean }):
   plan: i.step === 'plan' || !!FACTORY_CLASSES[i.class ?? '']?.plan,
   reviewers: i.limits.reviewers,
   ...rules,
+  about: {
+    kind: i.kind,
+    class: i.class ?? null,
+    source: i.source,
+    labels: [],
+    parent: i.parent,
+    priority: null,
+    touches: () => false,
+    lines: null,
+    steps: {},
+    facts: {},
+  },
 })
 // It as the wire has it. merges, signoff, decision: its project's and its run's, as the list holds them. check: its
-// project has one.
+// project has one; line: its project's.
 export const shownItem = (
   i: LineItem,
-  { check = true, ...o }: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'> & { check: boolean }> = {},
+  {
+    check = true,
+    line = LINE,
+    ...o
+  }: Partial<Pick<WaitFacts, 'merges' | 'signoff' | 'decision'> & { check: boolean; line: readonly StepRow[] }> = {},
 ): FactoryItem => {
   const {
     hold: _o,
@@ -169,11 +187,15 @@ export const shownItem = (
     pr = prOfWhy(i.why)
   return {
     ...rest,
-    steps: stepsOf(i, {
-      ...factsIn(i, { check, merge: o.merges ?? i.merges }),
-      verdict: i.verdict?.pass ?? null,
-      checkFailed: i.why?.code === 'checkFailed',
-    }),
+    steps: stepsOf(
+      i,
+      {
+        ...factsIn(i, { check, merge: o.merges ?? i.merges }),
+        verdict: i.verdict?.pass ?? null,
+        checkFailed: i.why?.code === 'checkFailed',
+      },
+      line,
+    ),
     chats,
     ...(pick && { pick }),
     ...(pr && { pr }),

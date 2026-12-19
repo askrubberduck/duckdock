@@ -21,7 +21,7 @@ import {
   roundLine,
   whyLine,
 } from '../client/lane.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { briefOf, type Card, type LaneData, needText, opens, type Pin, type Task } from '../client/ticket-lane.ts'
 import { useChatLane } from '../client/use-chat-lane.ts'
@@ -683,7 +683,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
               >
                 <b>{t('lane.run', { n: r })}</b>{' '}
                 <span className="muted">
-                  {t(`factory.at.${l.to}`)}
+                  {placeWord(l.to)}
                   {cur && lane.mine ? ` · ${t('lane.thisChat')}` : ''}
                 </span>
               </li>

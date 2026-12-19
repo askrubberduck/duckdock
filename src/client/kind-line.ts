@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import { builderOf, type Session, type SessionId, placeOf } from '../protocol.ts'
 import { checkOf, checkTitle } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
-import { FACTORY_LOOK, type Role } from './look.ts'
+import { itemWord, placeLook, type Role } from './look.ts'
 import type { LaneData } from './ticket-lane.ts'
 
 export type ChatRef = { id: SessionId; name: string; gone?: true } // gone: not among the host's chats, no link
@@ -53,8 +53,8 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
       ...(own?.review && { round: roundLine(own.review) }),
       ...(own && {
         state: {
-          text: `${FACTORY_LOOK[placeOf(own)].glyph} ${t(`factory.at.${placeOf(own)}`)}`,
-          role: FACTORY_LOOK[placeOf(own)].role,
+          text: `${placeLook(placeOf(own)).glyph} ${itemWord(own)}`,
+          role: placeLook(placeOf(own)).role,
         },
       }),
       by,

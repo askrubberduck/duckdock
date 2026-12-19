@@ -23,6 +23,9 @@ export function factoryTables(raw: Database) {
   // acceptor: the delivered document's (acceptorOf then); accepted_by: FactoryItem's acceptedBy; report: the human
   // has yet to see it.
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
+  // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
+  // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
+  // only for a line whose when asks for them.
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
   // url, acceptance: its ticket's link and criteria (the description's, JSON; none: an FP-<n>'s, read from its prompt),
@@ -65,6 +68,7 @@ export function factoryTables(raw: Database) {
       end TEXT,
       hold INTEGER NOT NULL DEFAULT 0,
       line TEXT,
+      step_at INTEGER,
       prompt TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0,
       turns INTEGER NOT NULL DEFAULT 0,
@@ -155,6 +159,9 @@ export function factoryTables(raw: Database) {
       split INTEGER,
       risk INTEGER NOT NULL DEFAULT 0,
       race TEXT,
+      labels TEXT,
+      priority TEXT,
+      diff TEXT,
       ver INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )

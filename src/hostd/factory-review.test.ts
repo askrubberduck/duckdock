@@ -658,6 +658,27 @@ describe("a reviewer's verdict", () => {
     expect(at('ENG-8-RACE1')).toBe('dropped')
   }, 30_000)
 
+  // Two builds and no verdict to choose between them: each would open a pull request.
+  test('A10: a review that the diff may put off starts no race', async () => {
+    ghReset()
+    const { a, reach, enqueue, list } = await line('commit', {
+      ...ON,
+      wip: 2,
+      steps: { review: { when: { not: { paths: '*.txt' } } } },
+      tasks: {
+        code: [
+          { agent: 'claude', model: 'c-m' },
+          { agent: 'codex', model: 'x-m' },
+        ],
+      },
+    })
+    await enqueue('ENG-8', BODY)
+    await reach('ENG-8', 'pr')
+    expect([a.sends.length, a.revs.length]).toEqual([1, 0])
+    expect((await list()).log.filter((l) => l.key !== 'ENG-8')).toEqual([])
+    expect(ghCalls().filter((x) => x.startsWith('pr create'))).toHaveLength(1)
+  }, 30_000)
+
   test("a reviewer chat open in the human's own TUI: its item is not stuck", async () => {
     const { c, a, item, enqueue } = await line('commit', ON)
     await enqueue('ENG-9', BODY)
