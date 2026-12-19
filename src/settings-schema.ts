@@ -408,6 +408,21 @@ const factoryRule = table({
       if ((at[1] ? r.when?.not : r.when)?.[k] !== undefined)
         no([...at, k], 'left out in a rule with go: the gate does not know it yet')
 })
+// A command on an event of the line: run ([scripts.run] names, in order, a minute for all) in the project's own checkout,
+// beside the human's uncommitted work, never in the item's worktree; with a run step's env, DUCKDOCK_EVENT and
+// DUCKDOCK_WHY (the code of the move's reason, FACTORY_WHY; empty for none, and with a step's outcome). on: held, queued,
+// started, pr (its PR is out; again after a new commit), merged, ended, "ended:<end>", "step:<step>" (it got there),
+// "step:<step>:<outcome>" (lineOf checks them); several at one move: one run, for the first in on. It runs
+// beside the line, after the move: it holds and moves no item, and a failure is a line of the item's log alone. At most
+// once an event: one that hostd's stop cut off, or that came while it was down or the line was halted, is never made up
+// for. Two of a project's run at one time and 50 wait, more are left out. A race's twin has none.
+const factoryHook = z.strictObject(
+  {
+    on: rule<string[]>('a list of events', (v) => Array.isArray(v) && !!v.length && v.every(isStr)),
+    run: scriptNames,
+  },
+  TABLE,
+)
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with one of run, ask and agent (or row). off: the line passes over it. minutes:
 // how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no race, no other builder for a
@@ -465,6 +480,7 @@ const factorySettings = table({
   merge: factoryMerge,
   release: factoryRelease,
   rules: z.array(factoryRule, { error: 'a list of rules' }),
+  hooks: z.array(factoryHook, { error: 'a list of hooks' }),
   auto: rule<never>('left out: use [[factory.rules]] with when = { source = "<from>" } and go = true', () => false),
   writes: z.array(factoryWriteRule, { error: 'a list of rules' }),
   protected: globs,
@@ -531,6 +547,7 @@ export type FactoryStepSettings = z.infer<typeof factoryStep>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
 export type FactoryRule = z.infer<typeof factoryRule>
+export type FactoryHook = z.infer<typeof factoryHook>
 export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
 export type FactorySettings = z.infer<typeof factorySettings>
 export type FactoryRole = z.infer<typeof factoryRole>
@@ -911,7 +928,7 @@ const say = (at: string, { path, message }: Issue) => {
         : message
 }
 // The [factory] tables that make the line (lineOf), a repository's of dock.json too: an issue's table, by its path.
-const LINE_TABLES: readonly PropertyKey[] = ['steps', 'rules']
+const LINE_TABLES: readonly PropertyKey[] = ['steps', 'rules', 'hooks']
 const lineTable = (path: PropertyKey[]) => {
   const n = path[0] === 'repos' ? 2 : 0
   return path[n] === 'factory' && LINE_TABLES.includes(path[n + 1]!) ? path.slice(0, n + 2) : null

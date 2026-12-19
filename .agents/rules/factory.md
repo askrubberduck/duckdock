@@ -115,3 +115,5 @@ paths:
   human's class and place win over all. They apply again as a run starts, and the run keeps them (`ItemRow.rules`), also
   under a settings error. A new commit can only raise the class and the reviewers. `go = true` needs a `source`, and reads
   nothing that the gate does not know.
+- `[[factory.hooks]]` (`factory-hooks.ts`) runs from the machine's listeners `log` and `outcome`, after the write. It
+  never holds or moves an item. Code that takes a built-in step's outcome without `advance` calls `outcomeOf`.

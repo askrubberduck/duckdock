@@ -127,7 +127,7 @@ test('a run keeps the rules that it started with: its commit raises it while the
   const emit = await until(() => l.a.emits[0], 10_000, 'the prompt')
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   mkdirSync(join(l.src, '.duckdock'))
-  writeFileSync(join(l.src, '.duckdock', 'settings.toml'), '[[factory.rules]]\nwhen = { path = "db/**" }\n')
+  writeFileSync(join(l.src, '.duckdock', 'settings.toml'), '[[factory.hooks]]\non = "merge"\n')
   await until(async () => (await l.list()).projects[l.p.id]?.settingsError ?? null, 10_000, 'the error')
   const ws = (await l.c.call<Session[]>('session.list'))[0]!.workspace
   writeFileSync(join(ws.dir, 'f1.txt'), 'x')
@@ -490,6 +490,130 @@ describe('a command', () => {
     await aTick()
     expect(l.runs().map((r) => [r.step, r.key])).toEqual([['deploy', 'ENG-8']])
   })
+})
+
+// A project's command on the line's events ([[factory.hooks]]): each run adds a line to a file outside the project.
+describe('a hook', () => {
+  async function rig(hooks: { on: string[]; run: string[] }[], factory: object = {}, mode?: 'commit' | 'held') {
+    const file = join(await temp(), 'events'),
+      l = await line(mode ?? 'commit', factory)
+    const tell = (what: string) => `echo "${what}" >> ${file}`
+    const run = {
+      tell: {
+        command: tell('$DUCKDOCK_EVENT $DUCKDOCK_KEY $DUCKDOCK_STEP $DUCKDOCK_SHA $DUCKDOCK_CLASS $PWD $DUCKDOCK_WHY'),
+      },
+      no: { command: 'exit 4' },
+      slow: { command: 'sleep 20' },
+    }
+    await l.c.call('settings.setLocal', { project: l.p.id, patch: { scripts: { run } } })
+    await set(l, { hooks })
+    const told = () =>
+      (existsSync(file) ? readFileSync(file, 'utf8').split('\n').slice(0, -1) : []).map((x) => x.split(' '))
+    const notes = async () => (await l.list()).log.flatMap((x) => (x.reason?.startsWith('hook on') ? [x.reason] : []))
+    return { ...l, tell, told, notes }
+  }
+
+  test("tells the line's events in the project's directory; one that fails leaves a note and moves nothing", async () => {
+    const l = await rig(
+      [
+        { on: ['step:build', 'started'], run: ['tell'] },
+        { on: ['step:check:fail', 'step:review:pass', 'pr', 'held'], run: ['tell', 'no', 'tell'] },
+      ],
+      seats(1),
+    )
+    await l.enqueue('ENG-1')
+    await judge(l)
+    const it = await l.reach('ENG-1', 'pr')
+    const told = await until(() => (l.told().length >= 3 ? l.told() : null), 10_000, 'the hooks')
+    const at = (await git(l.src, ['rev-parse', '--show-toplevel'])).trim()
+    expect(told[0]).toEqual(['step:build', 'ENG-1', 'build', '', 'standard', at, '']) // one run for both events; no commit yet
+    expect(told.slice(1).sort()).toEqual([
+      ['pr', 'ENG-1', 'pr', it.sha!, 'standard', at, 'pr'],
+      ['step:review:pass', 'ENG-1', 'review', it.sha!, 'standard', at, ''],
+    ])
+    const log = await until(async () => ((x) => (x.length >= 2 ? x : null))(await l.notes()), 10_000, 'the notes')
+    expect(log.sort()).toEqual(['hook on pr: no: exit 4', 'hook on step:review:pass: no: exit 4'])
+    expect(await l.item('ENG-1')).toMatchObject({ state: 'pr', why: it.why })
+  }, 60_000)
+
+  test('after the merge each event has the landed commit and the base of its PR, also of a run whose key is on the line again', async () => {
+    const l = await rig([{ on: ['merged', 'ended'], run: ['landed'] }], { heldDays: 1 })
+    const run = { landed: { command: l.tell('$DUCKDOCK_EVENT $DUCKDOCK_SHA $DUCKDOCK_BASE $DUCKDOCK_WHY') } }
+    await l.c.call('settings.setLocal', { project: l.p.id, patch: { scripts: { run } } })
+    const land = async (sha: string) => {
+      prIs(null)
+      await l.enqueue('ENG-1')
+      await l.reach('ENG-1', 'pr')
+      prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
+      await l.reach('ENG-1', 'window')
+    }
+    const [one, two] = ['a'.repeat(40), 'b'.repeat(40)]
+    await land(one)
+    await land(two)
+    await commit(l.src, `Revert "x"\n\nThis reverts commit ${one}.`, '--allow-empty')
+    await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    await until(() => l.told()[2] ?? null, 10_000, 'run 1 escaped')
+    openDb(l.home).raw.run('UPDATE factory_items SET held_until = 1')
+    await until(() => l.told()[3] ?? null, 10_000, 'run 2 kept')
+    expect(l.told()).toEqual([
+      ['merged', one, 'main', 'landed'],
+      ['merged', two, 'main', 'landed'],
+      ['ended', one, 'main', 'revert'],
+      ['ended', two, 'main', ''],
+    ])
+  }, 60_000)
+
+  test("a step's last failure is an event too, beside the hold it leads to", async () => {
+    const l = await rig([{ on: ['step:check:fail', 'held'], run: ['tell'] }], { check: ['no'] })
+    await l.enqueue('ENG-1')
+    const it = await l.reach('ENG-1', 'hold')
+    const told = await until(() => (l.told().some((x) => x[0] === 'held') ? l.told() : null), 10_000, 'the hold')
+    await aTick()
+    expect(told.filter((x) => x[0] === 'held').map((x) => x.at(-1))).toEqual(['checkFailed'])
+    expect(l.told().filter((x) => x[0] === 'step:check:fail')).toHaveLength(it.attempts + 1)
+  }, 60_000)
+
+  test('two run at one time and 50 wait: more are left out with a note; one past its time is stopped', async () => {
+    const was = limits.factoryHookMs
+    limits.factoryHookMs = 3000
+    try {
+      const l = await rig(
+        [{ on: ['queued'], run: ['slow'] }, ...Array(54).fill({ on: ['queued'], run: ['tell'] })],
+        {},
+        'held',
+      )
+      await l.enqueue('ENG-1')
+      await until(() => (l.told().length >= 51 ? true : null), 30_000, 'the hooks')
+      await until(async () => ((await l.notes()).length >= 4 ? true : null), 10_000, 'the notes')
+      await aTick()
+      expect(l.told()).toHaveLength(51)
+      expect((await l.notes()).sort()).toEqual([
+        ...Array(3).fill('hook on queued: left out, 50 others wait'),
+        'hook on queued: slow: timed out after 3 s',
+      ])
+    } finally {
+      limits.factoryHookMs = was
+    }
+  }, 60_000)
+
+  test("a halted line runs none, and makes up for none; a race's twin has none", async () => {
+    const l = await rig([{ on: ['queued', 'started'], run: ['tell'] }], {
+      ...seats(1),
+      wip: 2,
+      tasks: {
+        code: [
+          { agent: 'claude', model: 'c-m' },
+          { agent: 'codex', model: 'x-m' },
+        ],
+      },
+    })
+    await l.c.call('factory.halt', { project: l.p.id, on: true })
+    await l.enqueue('ENG-8')
+    await aTick()
+    await l.c.call('factory.halt', { project: l.p.id, on: false })
+    await until(() => (l.a.revs.length >= 2 ? true : null), 15_000, 'both reviewed')
+    expect(l.told().map((x) => x.slice(0, 2))).toEqual([['started', 'ENG-8']])
+  }, 60_000)
 })
 
 // A project's question as a step ([factory.steps.<name>] ask).

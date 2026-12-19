@@ -63,6 +63,7 @@ import {
   type Standing,
   LINE,
   lineOf,
+  type EndId,
   type OwnLine,
   type StepRow,
 } from '../protocol.ts'
@@ -73,6 +74,7 @@ import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
 import { createEngine } from './factory-engine.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
+import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
@@ -369,6 +371,8 @@ export type Ctx = Deps & {
   mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
   setWait(r: ItemRow, wait: FactoryWhy | null): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
+  // factory-hooks.ts: the project's commands on an event of the line.
+  runEnded(r: ItemRow | RunRow, to: EndId, why: FactoryWhy | null): void
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
@@ -649,6 +653,7 @@ export function createFactory({
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
+  const hk = createHooks(deps)
   const acts = createActs(deps, mods, { ...humanActs, ...stepActs, ...roleActs, ...gateActs, ...releaseActs })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
@@ -671,6 +676,7 @@ export function createFactory({
     ...mg,
     ...ls,
     ...m,
+    ...hk,
   }
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the

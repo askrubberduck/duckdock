@@ -328,6 +328,17 @@ export const stepModels = (
     (e) => s.write || AGENT_TRAITS[e.agent].reviews,
   )
 }
+// What is wrong with an event that a hook names (hostd's factory-hooks.ts eventsOf tells them); null: nothing.
+const EVENTS = ['held', 'queued', 'started', 'pr', 'merged', 'ended', ...Object.keys(ENDS).map((x) => `ended:${x}`)]
+function notEvent(line: readonly StepRow[], e: string): string | null {
+  if (EVENTS.includes(e)) return null
+  const [kind, name, word] = e.split(':'),
+    s = kind === 'step' && line.find((s) => nameOf(s.id) === name)
+  if (!s) return `${EVENTS.join(', ')}, or step:<step> with a step of the line`
+  return e === `step:${name}` || (e === `step:${name}:${word}` && wordsIn(s).includes(word!))
+    ? null
+    : `step:${name}, or it with one of :${wordsIn(s).join(', :')}`
+}
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
 // place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
 // or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest; an agent
@@ -433,6 +444,12 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
     for (const [i, x] of (f?.rules ?? []).entries())
       for (const [k, what] of stepWords(x.when, order.length, ''))
         throw new Error(`factory.rules[${i}].when.steps.${k} must be ${what}`)
+    for (const [i, x] of (f?.hooks ?? []).entries()) {
+      const wrong = x.on.map((e) => notEvent(line, e)).find(Boolean)
+      if (wrong) throw new Error(`factory.hooks[${i}].on must be ${wrong}`)
+      if (!x.run.length || x.run.some((s) => !scripts.includes(s)))
+        throw new Error(`factory.hooks[${i}].run must be names of [scripts.run]`)
+    }
     return { line }
 
     // What is wrong with the steps that a when reads, of those before the place n: a name, or a word of one.

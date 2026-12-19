@@ -51,6 +51,9 @@ test("lenient: what makes the factory's line is never repaired: it stays as writ
   expect(rule({ paths: 'docs/**' })[0]).toStartWith('project.factory.rules[0].when.paths must be left out')
   expect(rule({ label: 'docs' })).toEqual(['unknown setting project.factory.rules[0].when.label'])
   expect(rule({}, { maxUsd: 'x' })).toEqual(['project.factory.rules[0].set.maxUsd must be a number over 0'])
+  expect(read({ hooks: [{ on: ['held'], run: ['tell'], step: 'check' }] })).toEqual([
+    'unknown setting project.factory.hooks[0].step',
+  ])
 })
 
 test('strict: the first issue, as <at> must be <what>', () => {
@@ -84,6 +87,10 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(go({ kind: 'plan', not: { labels: 'risky' } })).not.toThrow()
   expect(rule({ when: { kind: 'plan' } })).toThrow('host.factory.rules[0] must be a rule with set or go')
   expect(rule({ set: { reviewers: 0 } })).toThrow('rules[0].set.reviewers must be a whole number, 1 or more')
+  const hook = (x: object) => strict({ factory: { hooks: [x] } })
+  expect(hook({ on: ['held'], run: ['tell'] })).not.toThrow()
+  for (const x of [{ run: ['tell'] }, { on: [], run: ['tell'] }, { on: 'held', run: ['tell'] }])
+    expect(hook(x)).toThrow('host.factory.hooks[0].on must be a list of events')
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
   // boundaries: [factory] proposals is a count; retentionDays whole days from 30, or off
   expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')
