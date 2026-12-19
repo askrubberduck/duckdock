@@ -337,7 +337,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return false
     if (same && now.sha === r.sha) {
       store.carryVerdicts(now, r.sha!, head)
-      patch(now, { sha: head, ...(now.signed === r.sha && { signed: head }), merge_wait: null, merge_why: null })
+      patch(now, {
+        sha: head,
+        check_out: null,
+        ...(now.signed === r.sha && { signed: head }),
+        merge_wait: null,
+        merge_why: null,
+      })
       log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
       return true
     }

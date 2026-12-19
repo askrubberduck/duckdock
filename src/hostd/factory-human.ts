@@ -128,7 +128,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           const head = st.head?.sha ?? null,
             diff = await mods().diffAt(r, st, head)
           still(cx, r)
-          patch(r, { ...diff, sha: head, signed: head === r.sha ? head : null })
+          const same = head === r.sha
+          patch(r, { ...diff, sha: head, signed: same ? head : null, ...(!same && { check_out: null }) })
           log(r, placeOf(r), placeOf(r), 'to PR by the human', BY)
           const verdict = verdictOf(r)
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD

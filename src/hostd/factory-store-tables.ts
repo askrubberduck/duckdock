@@ -40,7 +40,7 @@ export function factoryTables(raw: Database) {
   // the gate set them (JSON), kept once it is filed as a ticket: no tracker link can name an FP-<n>. builder_agent,
   // builder_model: its builder chat's, set once one is made (the router's data): the model as the agent
   // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
-  // asked so reported. check_out: the round's check ([factory] check) passed, its output's tail; null: not run yet.
+  // asked so reported. check_out: the round's check ([factory] check) passed on sha, its output's tail; null: not run on it.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
   // signed: the sha the human accepted for its merge (the acts toPr and sign). merge_wait,
   // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
