@@ -2,9 +2,8 @@
 // BITBUCKET_EMAIL (Basic), or a workspace or repository access token alone (Bearer). BITBUCKET_API names another API
 // base (default https://api.bitbucket.org/2.0).
 import { bitbucket as BB, type BbComment, type BbPull } from './external-bitbucket-schema.ts'
-import { envOf, rest } from './forge-rest.ts'
+import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
-import { runFile } from './hostd/proc.ts'
 import {
   FORGES,
   HostError,
@@ -12,13 +11,11 @@ import {
   type PrNote,
   type PrReviewer,
   type PrThread,
-  prNumber,
   type PullRequest,
 } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const NAME = FORGES.bitbucket.name
-const MERGE_WAIT_MS = 30_000
 
 // The repository's workspace and slug (bitbucket.org/workspace/repo).
 function where(cx: ForgeCx) {
@@ -50,20 +47,14 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
     body,
   )
 }
-// Every page of a list (its next URL). A next off the API base is refused: the token goes nowhere else. Past PAGES
-// pages, refused: a merge gate must not read a part.
-const PAGES = 50
-async function every<T>(cx: ForgeCx, path: string, read: (x: unknown) => { values: T[]; next?: string | null }) {
-  const out: T[] = [],
-    base = `${baseOf(cx)}/`
-  for (let page = 0; page < PAGES; page++) {
-    const { values, next } = read(await api(cx, 'GET', path))
-    out.push(...values)
-    if (!next) return out
-    if (!next.startsWith(base)) throw new Error(`${NAME}: a next page off the API base`) // its URL may carry a secret
-    path = next.slice(base.length - 1)
-  }
-  throw new Error(`${NAME}: more than ${PAGES} pages`)
+// Every page of a list (its next URL). A next off the API base is refused: the token goes nowhere else.
+const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { values: T[]; next?: string | null }) => {
+  const base = `${baseOf(cx)}/`
+  return pages<T, string>(NAME, async (at = path) => {
+    const { values, next } = read(await api(cx, 'GET', at))
+    if (next && !next.startsWith(base)) throw new Error(`${NAME}: a next page off the API base`) // its URL may carry a secret
+    return { items: values, next: next && next.slice(base.length - 1) }
+  })
 }
 // closed_on, a merge's time, comes only when asked for (updated_on moves with any comment)
 const ONE = encodeURIComponent('+closed_on'),
@@ -75,11 +66,7 @@ const pullsPage = (x: unknown) => parse(BB.pulls, x, `${NAME} pulls`)
 const ofHead = (p: BbPull, head: string) => p.source?.branch?.name === head
 const fromBranch = (head: string) => encodeURIComponent(`source.branch.name="${head.replace(/["\\]/g, '')}"`)
 
-const num = (pr: string) => {
-  const n = prNumber(pr) ?? Number(pr)
-  if (!Number.isInteger(n) || n <= 0) throw new Error(`not a ${NAME} pull request: ${pr}`)
-  return n
-}
+const num = (pr: string) => prRef(pr, `${NAME} pull request`)
 const pullOf = async (cx: ForgeCx, n: number) =>
   parse(BB.pull, await api(cx, 'GET', `${where(cx).pulls}/${n}?fields=${ONE}`), `${NAME} pull`)
 // A PR names its commits by a short hash: the full one, from the repository.
@@ -111,6 +98,7 @@ const crossRepo = (p: BbPull) => {
 const VERDICT: Record<string, PrReviewer['state']> = { approved: 'approved', changes_requested: 'changes' }
 const toPr = (cx: ForgeCx, p: BbPull): PullRequest => ({
   number: p.id,
+  forge: 'bitbucket',
   title: p.title ?? '',
   url: `${where(cx).web}/pull-requests/${p.id}`,
   author: p.author?.nickname ?? p.author?.display_name ?? '',
@@ -164,7 +152,6 @@ const said = (c: BbComment, id: string) => ({
   at: c.created_on ?? '',
   body: c.content?.raw ?? '',
 })
-const cannot = (what: string) => () => Promise.reject(new HostError('forge', `${NAME} cannot ${what} yet`))
 
 export const bitbucketForge: ForgePort = {
   kind: 'bitbucket',
@@ -286,9 +273,9 @@ export const bitbucketForge: ForgePort = {
     const p = await pullOf(cx, n)
     return checksOf(cx, p, await full(cx, p.source?.commit?.hash))
   },
-  checkLog: cannot("read a check's log"),
-  rerun: cannot('run a check again'),
-  rerunFailed: cannot('run a check again'),
+  checkLog: cannot(NAME, "read a check's log"),
+  rerun: cannot(NAME, 'run a check again'),
+  rerunFailed: cannot(NAME, 'run a check again'),
   // A draft PR of head, already pushed, into the main branch, titled by head's last commit. An open one of head:
   // adopted.
   async create(cx, head) {
@@ -298,12 +285,13 @@ export const bitbucketForge: ForgePort = {
       (p) => ofHead(p, head) && !crossRepo(p),
     )
     if (own) return `${web}/pull-requests/${own.id}`
-    const title = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
-      (r) => (r.code === 0 && r.stdout.trim()) || head,
-    )
     const made = parse(
       BB.pull,
-      await api(cx, 'POST', pulls, { title, source: { branch: { name: head } }, draft: true }),
+      await api(cx, 'POST', pulls, {
+        title: await subjectOf(cx, head),
+        source: { branch: { name: head } },
+        draft: true,
+      }),
       `${NAME} pull`,
     )
     return `${web}/pull-requests/${made.id}`
@@ -320,22 +308,21 @@ export const bitbucketForge: ForgePort = {
     if (body !== undefined) await bitbucketForge.comment(cx, pr, body)
     await api(cx, 'POST', `${where(cx).pulls}/${n}/decline`)
   },
-  updateBranch: cannot('merge the base into a branch'),
+  updateBranch: cannot(NAME, 'merge the base into a branch'),
   // No sha to pin in Bitbucket's merge: the head is read again just before it, and a moved one refused (Bitbucket
-  // itself refuses a ref that moves during the merge). A merge queue answers 202: followed for MERGE_WAIT_MS, then
-  // the poll reads it.
+  // itself refuses a ref that moves during the merge). A merge queue answers 202, no PR: followed (settle).
   async merge(cx, pr, o) {
     const n = num(pr),
       at = `${where(cx).pulls}/${n}`
     if (o.sha && (await full(cx, (await pullOf(cx, n)).source?.commit?.hash)) !== o.sha)
       throw new Error(`${NAME}: PR ${n}'s head moved off ${o.sha.slice(0, 12)}; not merged`)
     const r = await api(cx, 'POST', `${at}/merge`, { merge_strategy: o.squash ? 'squash' : 'merge_commit' })
-    let p = BB.pull.safeParse(r).data
-    for (const end = Date.now() + MERGE_WAIT_MS; p?.state !== 'MERGED' && Date.now() < end;) {
-      if (p && p.state !== 'OPEN') throw new Error(`${NAME}: PR ${n} is ${p.state.toLowerCase()}; not merged`)
-      await Bun.sleep(1000)
-      p = await pullOf(cx, n)
+    const done = (p: BbPull | undefined) => {
+      if (p && p.state !== 'OPEN' && p.state !== 'MERGED')
+        throw new Error(`${NAME}: PR ${n} is ${p.state.toLowerCase()}; not merged`)
+      return p?.state === 'MERGED'
     }
+    await settle(BB.pull.safeParse(r).data, done, () => pullOf(cx, n))
   },
   comment: (cx, pr, body) =>
     api(cx, 'POST', `${where(cx).pulls}/${num(pr)}/comments`, { content: { raw: body } }).then(() => {}),
@@ -376,14 +363,10 @@ export const bitbucketForge: ForgePort = {
       changes: head && (p.participants ?? []).some((x) => x.state === 'changes_requested') ? [head] : [],
     }
   },
-  // Bitbucket keeps no ref of its PRs in git: the head branch itself (a fork's head: by its sha, gh.ts).
-  refspec: (n, branch) => {
-    if (!branch) throw new Error(`${NAME}: PR ${n} names no head branch`)
-    return `refs/heads/${branch}`
-  },
-  owners: cannot('list owners'),
-  repos: cannot('list repositories'),
-  missing: cannot('check a repository'),
-  clone: cannot('clone'),
-  createRepo: cannot('create a repository'),
+  refspec: headBranch(NAME),
+  owners: cannot(NAME, 'list owners'),
+  repos: cannot(NAME, 'list repositories'),
+  missing: cannot(NAME, 'check a repository'),
+  clone: cannot(NAME, 'clone'),
+  createRepo: cannot(NAME, 'create a repository'),
 }

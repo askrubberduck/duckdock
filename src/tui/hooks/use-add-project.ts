@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 
 import { notify } from '../../client/notices.ts'
-import { forgeRepos, repoMade, repoOn } from '../../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
 import { msg, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -49,7 +48,7 @@ export function useAddProject(m: AddProjectModel) {
       forge = forgeOf(add),
       owner = add.owner
     let live = true
-    forgeRepos(call, host, forge, owner).then(
+    call(host, 'forge.repos', { forge, ...(owner && { owner }) }).then(
       (r) => live && setRepos({ for: reposKey, r }),
       (e) =>
         live
@@ -150,9 +149,9 @@ export function useAddProject(m: AddProjectModel) {
         const r = await call(host, 'project.create', {
           name,
           parent: rootOf(m),
-          ...(owner && repoOn(forgeOf(m), owner)),
+          ...(owner && { forge: { kind: forgeOf(m), owner } }),
         })
-        const made = repoMade(r)
+        const made = r.repo
         if (made && 'error' in made)
           notify(t('tui.add.githubFailed', { error: made.error, forge: FORGES[forgeOf(m)].name }), 'error')
         const w = await call(host, 'workspace.create', { project: r.project.id, mode: 'folder' })

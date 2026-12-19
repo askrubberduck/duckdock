@@ -2,11 +2,10 @@
 // it.
 import type { ForgeKind } from './forge.ts'
 
-// A pull request as pr.list reports it. head/base: branch names; crossRepo: head is in a fork. forge: its project's
-// forge (absent from a hostd before 0.10.0: GitHub's).
+// A pull request as pr.list reports it. head/base: branch names; crossRepo: head is in a fork. forge: its project's.
 export interface PullRequest {
   number: number
-  forge?: ForgeKind
+  forge: ForgeKind
   title: string
   url: string
   author: string // login
@@ -33,7 +32,7 @@ export interface PrCheck {
   startedAt?: string // ISO 8601
   completedAt?: string
   url?: string
-  actions?: true // a GitHub Actions job: it has a failed log (pr.checkLog) and reruns (pr.rerun)
+  actions?: true // its forge's own CI job: it has a log (pr.checkLog) and reruns (pr.rerun)
 }
 
 // A GitHub Actions check's run and job, from its url github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>]; an

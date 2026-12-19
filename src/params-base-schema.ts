@@ -95,7 +95,7 @@ export const orNull = (what: string, ok: (v: unknown) => boolean) =>
   rule<string | null>(`${what} or null`, (v) => v === null || ok(v))
 export const nonEmpty200 = (v: unknown) => isStr(v) && !!v && v.length <= 200
 // A GitHub login or org: never option-like on gh's command line.
-export const ghOwner = rule<string>('a GitHub owner', (v) => isStr(v) && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(v))
+const ghOwner = rule<string>('a GitHub owner', (v) => isStr(v) && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(v))
 // A forge's owner: a GitHub user or org, or a GitLab group's path (nested groups by "/"); never "..", never a flag.
 export const forgeOwner = rule<string>(
   'an owner: a user or a group path',

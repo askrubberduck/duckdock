@@ -1,9 +1,8 @@
 // SourceCraft (Yandex) over its REST API, with a personal access token in the host env (SOURCECRAFT_TOKEN, a secret
 // reference as any): its src CLI is not needed. SOURCECRAFT_API names another API base (default api.sourcecraft.tech).
 import { sourcecraft as SC, type ScComment, type ScPull } from './external-sourcecraft-schema.ts'
-import { envOf, rest } from './forge-rest.ts'
+import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
-import { runFile } from './hostd/proc.ts'
 import {
   FORGES,
   HostError,
@@ -11,12 +10,10 @@ import {
   type PrNote,
   type PrReviewer,
   type PrThread,
-  prNumber,
   type PullRequest,
 } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
-const MERGE_WAIT_MS = 30_000
 const DONE = new Set(['success', 'failed', 'cancel'])
 const NAME = FORGES.sourcecraft.name
 
@@ -46,28 +43,16 @@ const api = async (cx: ForgeCx, method: string, path: string, body?: object) => 
     body,
   )
 }
-// Every page of a paged list (page_token), as one list. Past PAGES pages, refused: a merge gate must not read a part.
-const PAGES = 50
-async function every<T>(cx: ForgeCx, path: string, read: (x: unknown) => { items: T[]; next?: string | null }) {
-  const out: T[] = []
-  let token = ''
-  for (let page = 0; page < PAGES; page++) {
+// Every page of a paged list (page_token).
+const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { items: T[]; next?: string | null }) =>
+  pages<T, string>(`${NAME} ${path}`, async (token) => {
     const sep = path.includes('?') ? '&' : '?'
-    const { items, next } = read(
-      await api(cx, 'GET', `${path}${sep}page_size=100${token && `&page_token=${encodeURIComponent(token)}`}`),
+    return read(
+      await api(cx, 'GET', `${path}${sep}page_size=100${token ? `&page_token=${encodeURIComponent(token)}` : ''}`),
     )
-    out.push(...items)
-    if (!next) return out
-    token = next
-  }
-  throw new Error(`${NAME} ${path}: more than ${PAGES} pages`)
-}
+  })
 
-const slug = (pr: string) => {
-  const n = prNumber(pr) ?? Number(pr)
-  if (!Number.isInteger(n) || n <= 0) throw new Error(`not a ${NAME} pull request: ${pr}`)
-  return n
-}
+const slug = (pr: string) => prRef(pr, `${NAME} pull request`)
 const pullOf = async (cx: ForgeCx, n: number) =>
   parse(SC.pull, await api(cx, 'GET', `${where(cx).pulls}/${n}`), `${NAME} pull`)
 const comments = (cx: ForgeCx, n: number) =>
@@ -115,6 +100,7 @@ const webOf = async (cx: ForgeCx) => {
 }
 const toPr = (p: ScPull, web: string): PullRequest => ({
   number: Number(p.slug),
+  forge: 'sourcecraft',
   title: p.title ?? '',
   url: `${web}/pulls/${p.slug}`,
   author: p.author?.slug ?? '',
@@ -160,7 +146,6 @@ const VERDICT: Record<string, PrReviewer['state']> = {
   abstain: 'commented',
 }
 const author = (c: ScComment) => c.author?.slug ?? ''
-const cannot = (what: string) => () => Promise.reject(new HostError('forge', `${NAME} cannot ${what} yet`))
 
 export const sourcecraftForge: ForgePort = {
   kind: 'sourcecraft',
@@ -261,19 +246,16 @@ export const sourcecraftForge: ForgePort = {
     }))
   },
   checks: async (cx, n) => (await checksOf(cx, n)).checks,
-  checkLog: cannot("read a check's log"),
-  rerun: cannot('run a check again'),
-  rerunFailed: cannot('run a check again'),
+  checkLog: cannot(NAME, "read a check's log"),
+  rerun: cannot(NAME, 'run a check again'),
+  rerunFailed: cannot(NAME, 'run a check again'),
   // A draft PR of head, already pushed, into the default branch, titled by head's last commit. An open one of head:
   // adopted.
   async create(cx, head) {
     const { pulls } = where(cx),
       { web, base } = await webOf(cx)
-    const subject = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
-      (r) => (r.code === 0 && r.stdout.trim()) || head,
-    )
     const made = await api(cx, 'POST', pulls, {
-      title: subject,
+      title: await subjectOf(cx, head),
       source_branch: head,
       target_branch: base,
       publish: false,
@@ -300,15 +282,14 @@ export const sourcecraftForge: ForgePort = {
       await api(cx, 'POST', `${where(cx).pulls}/${n}/comments`, { body: comment, publish: true })
     await api(cx, 'POST', `${where(cx).pulls}/${n}/discard`)
   },
-  updateBranch: cannot('merge the base into a branch'),
-  // admin: force, past the merge checks. No sha to pin in SourceCraft's merge: the head is read again just before it, and a moved one refused (a window
-  // stays till SourceCraft starts). The merge runs as an operation: followed to its end for MERGE_WAIT_MS, then the
-  // poll reads it.
+  updateBranch: cannot(NAME, 'merge the base into a branch'),
+  // admin: force, past the merge checks. No sha to pin in SourceCraft's merge: the head is read again just before it,
+  // and a moved one refused (a window stays till SourceCraft starts). The merge runs as an operation, followed (settle).
   async merge(cx, pr, o) {
     const n = slug(pr)
     if (o.sha && (await pullOf(cx, n)).source?.sha !== o.sha)
       throw new Error(`${NAME}: PR ${n}'s head moved off ${o.sha.slice(0, 12)}; not merged`)
-    let op = parse(
+    const asked = parse(
       SC.operation,
       await api(cx, 'POST', `${where(cx).pulls}/${n}/merge`, {
         ...(o.squash && { squash: true }),
@@ -316,10 +297,11 @@ export const sourcecraftForge: ForgePort = {
       }),
       `${NAME} merge`,
     )
-    for (const end = Date.now() + MERGE_WAIT_MS; !DONE.has(op.status ?? '') && op.operation_id && Date.now() < end;) {
-      await Bun.sleep(1000)
-      op = parse(SC.operation, await api(cx, 'GET', `/operations/merge/id:${op.operation_id}`), `${NAME} merge`)
-    }
+    const op = await settle(
+      asked,
+      (x) => DONE.has(x.status ?? '') || !x.operation_id,
+      async (x) => parse(SC.operation, await api(cx, 'GET', `/operations/merge/id:${x.operation_id}`), `${NAME} merge`),
+    )
     if (op.status === 'failed' || op.status === 'cancel')
       throw new Error(
         `${NAME}: the merge of PR ${n} ${op.status === 'cancel' ? 'was canceled' : 'failed'}: ${op.error?.message ?? ''}`,
@@ -356,14 +338,10 @@ export const sourcecraftForge: ForgePort = {
       changes: p.source?.sha && rs.some((r) => r.review_decision === 'block') ? [p.source.sha] : [],
     }
   },
-  // No ref of its PRs in git: the head branch itself (a fork's branch is not on this remote).
-  refspec: (n, branch) => {
-    if (!branch) throw new Error(`${NAME}: PR ${n} names no head branch`)
-    return `refs/heads/${branch}`
-  },
-  owners: cannot('list owners'),
-  repos: cannot('list repositories'),
-  missing: cannot('check a repository'),
-  clone: cannot('clone'),
-  createRepo: cannot('create a repository'),
+  refspec: headBranch(NAME),
+  owners: cannot(NAME, 'list owners'),
+  repos: cannot(NAME, 'list repositories'),
+  missing: cannot(NAME, 'check a repository'),
+  clone: cannot(NAME, 'clone'),
+  createRepo: cannot(NAME, 'create a repository'),
 }

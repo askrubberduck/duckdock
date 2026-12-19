@@ -208,10 +208,7 @@ test('New: project.create with the owner, then its first workspace opens', async
   await v.fire(() => v.find((e) => e.props.label === t('add.owner'))!.props.onChange('org'))
   await v.fire(() => v.primary().props.onClick())
   expect(v.calls.filter(([m]) => m === 'project.create' || m === 'workspace.create')).toEqual([
-    [
-      'project.create',
-      { name: 'play', parent: '~/code/', forge: { kind: 'github', owner: 'org' }, github: { owner: 'org' } },
-    ],
+    ['project.create', { name: 'play', parent: '~/code/', forge: { kind: 'github', owner: 'org' } }],
     ['workspace.create', { project: duck.id, mode: 'worktree' }],
   ])
   expect(v.wss).toEqual(['w1'])

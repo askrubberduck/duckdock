@@ -147,7 +147,7 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
 
   // gh's hosts are the same list: Sign in in the slot only when it needs one, no on/off in the body.
   const out = { auth: 'missing' as const, detail: 'Not logged in' }
-  const ghOut = { ...base, forges: { ...base.forges, github: { ...out, logins: [] } }, gh: out }
+  const ghOut = { ...base, forges: { ...base.forges, github: { ...out, logins: [] } } }
   const gh = (open?: string) =>
     html(
       <HostsTable

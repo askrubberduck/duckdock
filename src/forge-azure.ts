@@ -1,9 +1,8 @@
 // Azure DevOps Services over its REST API (7.1), with a personal access token in the host env (AZURE_DEVOPS_EXT_PAT,
 // az's own variable). AZURE_DEVOPS_API names another API base (default https://dev.azure.com).
 import { azure as AZ, type AzPull, type AzThread } from './external-azure-schema.ts'
-import { envOf, rest } from './forge-rest.ts'
+import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
-import { runFile } from './hostd/proc.ts'
 import {
   FORGES,
   HostError,
@@ -11,13 +10,11 @@ import {
   type PrNote,
   type PrReviewer,
   type PrThread,
-  prNumber,
   type PullRequest,
 } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const NAME = FORGES.azure.name
-const MERGE_WAIT_MS = 30_000
 // A merge past the branch policies: Azure asks for a reason, the human's word stands for it.
 const BYPASS = 'Merged from duckdock past the branch policies, at the human’s word'
 
@@ -62,27 +59,14 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object, v =
   )
 }
 const pulls = (cx: ForgeCx, q: string) => `${where(cx).at}/pullrequests?${q}`
-// Every page of a PR search ($top, $skip). Past PAGES pages, refused: a merge gate must not read a part.
-const PAGES = 50
-async function every(cx: ForgeCx, q: string) {
-  const out: AzPull[] = []
-  for (let page = 0; page < PAGES; page++) {
-    const { value } = parse(
-      AZ.pulls,
-      await api(cx, 'GET', pulls(cx, `${q}&$top=100&$skip=${page * 100}`)),
-      `${NAME} pulls`,
-    )
-    out.push(...value)
-    if (value.length < 100) return out
-  }
-  throw new Error(`${NAME} pulls: more than ${PAGES} pages`)
-}
+// Every page of a PR search ($top, $skip).
+const every = (cx: ForgeCx, q: string) =>
+  pages<AzPull, number>(`${NAME} pulls`, async (skip = 0) => {
+    const { value } = parse(AZ.pulls, await api(cx, 'GET', pulls(cx, `${q}&$top=100&$skip=${skip}`)), `${NAME} pulls`)
+    return { items: value, next: value.length < 100 ? null : skip + 100 }
+  })
 
-const num = (pr: string) => {
-  const n = prNumber(pr) ?? Number(pr)
-  if (!Number.isInteger(n) || n <= 0) throw new Error(`not a ${NAME} pull request: ${pr}`)
-  return n
-}
+const num = (pr: string) => prRef(pr, `${NAME} pull request`)
 const pullOf = async (cx: ForgeCx, n: number) =>
   parse(AZ.pull, await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}`), `${NAME} pull`)
 const threadsOf = async (cx: ForgeCx, n: number) =>
@@ -115,6 +99,7 @@ const toPr = (cx: ForgeCx, p: AzPull): PullRequest => {
   const votes = (p.reviewers ?? []).map((r) => r.vote ?? 0)
   return {
     number: p.pullRequestId,
+    forge: 'azure',
     title: p.title ?? '',
     url: `${where(cx).web}/_git/${where(cx).repo}/pullrequest/${p.pullRequestId}`,
     author: p.createdBy?.uniqueName ?? '',
@@ -202,20 +187,18 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
   ]
 }
 // Every page of an iteration's changes ($top, $skip; nextSkip while more).
-async function changesOf(cx: ForgeCx, n: number, it: number) {
-  const out: string[] = []
-  for (let skip = 0, page = 0; page < PAGES; page++) {
+const changesOf = (cx: ForgeCx, n: number, it: number) =>
+  pages<string, number>(`${NAME} changes`, async (skip = 0) => {
     const r = parse(
       AZ.changes,
       await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations/${it}/changes?$top=2000&$skip=${skip}`),
       `${NAME} changes`,
     )
-    out.push(...(r.changeEntries ?? []).flatMap((c) => (c.item?.path ? [c.item.path.replace(/^\//, '')] : [])))
-    if (!r.nextSkip) return out
-    skip = r.nextSkip
-  }
-  throw new Error(`${NAME} changes: more than ${PAGES} pages`)
-}
+    return {
+      items: (r.changeEntries ?? []).flatMap((c) => (c.item?.path ? [c.item.path.replace(/^\//, '')] : [])),
+      next: r.nextSkip,
+    }
+  })
 const author = (c: AzThread['comments'][number]) => c.author?.uniqueName ?? ''
 const comment = (c: AzThread['comments'][number], id: string) => ({
   id,
@@ -224,7 +207,6 @@ const comment = (c: AzThread['comments'][number], id: string) => ({
   body: c.content ?? '',
 })
 const OPEN = new Set(['active', 'pending'])
-const cannot = (what: string) => () => Promise.reject(new HostError('forge', `${NAME} cannot ${what} yet`))
 
 export const azureForge: ForgePort = {
   kind: 'azure',
@@ -328,21 +310,18 @@ export const azureForge: ForgePort = {
     }))
   },
   checks: async (cx, n) => checksOf(cx, await pullOf(cx, n)),
-  checkLog: cannot("read a check's log"),
-  rerun: cannot('run a check again'),
-  rerunFailed: cannot('run a check again'),
+  checkLog: cannot(NAME, "read a check's log"),
+  rerun: cannot(NAME, 'run a check again'),
+  rerunFailed: cannot(NAME, 'run a check again'),
   // A draft PR of head, already pushed, into the default branch, titled by head's last commit. An open one of head:
   // adopted.
   async create(cx, head) {
     const w = where(cx)
     const base = parse(AZ.repo, await api(cx, 'GET', w.at), `${NAME} repo`).defaultBranch ?? 'refs/heads/main'
-    const title = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
-      (r) => (r.code === 0 && r.stdout.trim()) || head,
-    )
     const made = await api(cx, 'POST', `${w.at}/pullrequests`, {
       sourceRefName: `refs/heads/${head}`,
       targetRefName: base,
-      title,
+      title: await subjectOf(cx, head),
       isDraft: true,
     })
       .then((x) => parse(AZ.pull, x, `${NAME} pull`))
@@ -378,15 +357,15 @@ export const azureForge: ForgePort = {
     if (body !== undefined) await azureForge.comment(cx, pr, body)
     await api(cx, 'PATCH', `${where(cx).at}/pullrequests/${n}`, { status: 'abandoned' })
   },
-  updateBranch: cannot('merge the base into a branch'),
+  updateBranch: cannot(NAME, 'merge the base into a branch'),
   // Completes the PR at the head it names (sha, else the head read now): Azure refuses a head that moved. admin:
-  // past the branch policies, with a reason. The merge runs on: followed for MERGE_WAIT_MS, then the poll reads it.
+  // past the branch policies, with a reason. The merge runs on (settle).
   async merge(cx, pr, o) {
     const n = num(pr),
       at = `${where(cx).at}/pullrequests/${n}`
     const sha = o.sha ?? (await pullOf(cx, n)).lastMergeSourceCommit?.commitId
     if (!sha) throw new Error(`${NAME}: PR ${n} has no head commit; not merged`)
-    let p = parse(
+    const asked = parse(
       AZ.pull,
       await api(cx, 'PATCH', at, {
         status: 'completed',
@@ -398,12 +377,13 @@ export const azureForge: ForgePort = {
       }),
       `${NAME} merge`,
     )
-    for (const end = Date.now() + MERGE_WAIT_MS; p.status === 'active' && Date.now() < end;) {
+    const done = (p: AzPull) => {
+      if (p.status !== 'active') return true
       if (p.mergeStatus === 'conflicts' || p.mergeStatus === 'failure' || p.mergeStatus === 'rejectedByPolicy')
         throw new Error(`${NAME}: the merge of PR ${n} failed: ${p.mergeStatus}`)
-      await Bun.sleep(1000)
-      p = await pullOf(cx, n)
+      return false
     }
+    const p = await settle(asked, done, () => pullOf(cx, n))
     if (p.status === 'abandoned') throw new Error(`${NAME}: PR ${n} was abandoned; not merged`)
   },
   // A comment of the PR is a thread of its own with no file; no status, so it asks no resolution.
@@ -448,14 +428,10 @@ export const azureForge: ForgePort = {
       changes: head && (p.reviewers ?? []).some((r) => (r.vote ?? 0) < 0) ? [head] : [],
     }
   },
-  // Azure keeps only a PR's trial merge in git (refs/pull/<n>/merge): the head branch itself.
-  refspec: (n, branch) => {
-    if (!branch) throw new Error(`${NAME}: PR ${n} names no head branch`)
-    return `refs/heads/${branch}`
-  },
-  owners: cannot('list owners'),
-  repos: cannot('list repositories'),
-  missing: cannot('check a repository'),
-  clone: cannot('clone'),
-  createRepo: cannot('create a repository'),
+  refspec: headBranch(NAME), // git has only a PR's trial merge (refs/pull/<n>/merge)
+  owners: cannot(NAME, 'list owners'),
+  repos: cannot(NAME, 'list repositories'),
+  missing: cannot(NAME, 'check a repository'),
+  clone: cannot(NAME, 'clone'),
+  createRepo: cannot(NAME, 'create a repository'),
 }

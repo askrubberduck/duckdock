@@ -2656,7 +2656,6 @@ export const en = {
   'pr.sub.checks': 'Checks',
   'pr.sub.files': 'Files',
   'pr.filesN': 'in {n} file|in {n} files',
-  'pr.forgeOff': '{forge} is not supported yet: duckdock cannot show or change its PRs',
   'pr.openFiles': 'Open the changed files on {forge}',
   'pr.openDiff': 'Show the diff',
   'pr.editTitle': 'Edit the title',

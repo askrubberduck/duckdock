@@ -14,17 +14,7 @@ import {
   usd,
 } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
-import {
-  holderOf,
-  holdWords,
-  prOf,
-  prsError,
-  stackBase,
-  stackGate,
-  stackOf,
-  stackPlace,
-  stackSum,
-} from '../client/prs.ts'
+import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, stackSum } from '../client/prs.ts'
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects, wsOrder } from '../client/sidebar.ts'
 import { syncKey, syncPlace, useStackSync } from '../client/stack-sync.ts'
@@ -905,7 +895,7 @@ export function WsInfo({
           fg={C.err}
           flexShrink={0}
         >
-          {t('panel.tab.pr')}: {prsError(list.error, h.projects.find((p) => p.id === w.projectId)?.forge)}
+          {t('panel.tab.pr')}: {list.error}
         </text>
       ) : null}
       {pr ? (

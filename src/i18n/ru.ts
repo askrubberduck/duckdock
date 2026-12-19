@@ -2667,7 +2667,6 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.sub.checks': 'Проверки',
   'pr.sub.files': 'Файлы',
   'pr.filesN': 'в {n} файле|в {n} файлах|в {n} файлах',
-  'pr.forgeOff': '{forge} пока не поддерживается: duckdock не может показать или изменить PR там',
   'pr.openFiles': 'Открыть изменённые файлы на {forge}',
   'pr.openDiff': 'Показать дифф',
   'pr.editTitle': 'Изменить название',

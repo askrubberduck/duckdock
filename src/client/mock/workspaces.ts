@@ -455,7 +455,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           .map((r) => ({ ...r, source: p.forge === 'github' ? r.name : `https://${on.host}/${r.name}.git` })),
       }
     },
-    'gh.repos': (host, p) => cx.call(host, 'forge.repos', { forge: 'github', ...p }),
     'project.create': (host, p) => {
       if (!dirName(p.name)) throw new Error('name must be a folder name')
       const t = treeOf(host)
@@ -463,7 +462,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         path = `${parent}/${p.name}`
       if (!t[parent]) throw new Error(`no such directory: ${p.parent}`)
       if (entry(t, path)) throw new Error(`${p.parent}/${p.name} exists already`)
-      const to = p.forge ?? (p.github && { kind: 'github' as const, owner: p.github.owner }),
+      const to = p.forge,
         on = to && reposOf(host, to.kind),
         repo = to && `${to.owner}/${p.name}`
       if (on && repo && on.repos.some((r) => r.name === repo))
@@ -477,7 +476,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       H(host).projects.push(x)
       projRow(host, x)
       const made = on && repo ? { url: `https://${on.host}/${repo}` } : undefined
-      return { project: x, ...(made && { repo: made }), ...(made && p.github && { github: made }) }
+      return { project: x, ...(made && { repo: made }) }
     },
     'fs.list': (host, p) => {
       const t = treeOf(host)
@@ -905,9 +904,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           fetchedAt: Date.now(),
         }
       // a copy, as hostd's wire gives: the lists domain freezes what lands, and pr.ready edits DEMO_PRS
-      // as hostd: a forge with no port refuses; GitLab's stand-in lists the demo's PRs at its own URLs
-      if (x.forge && !x.forge.supported)
-        return { prs: [], error: `${FORGES[x.forge.kind].name} is not supported yet`, fetchedAt: Date.now() }
+      // GitLab's stand-in lists the demo's PRs at its own URLs
       const kind = x.forge?.kind ?? 'github'
       return {
         prs:

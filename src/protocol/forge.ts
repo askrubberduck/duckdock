@@ -29,22 +29,10 @@ export interface ForgeAuth extends AgentAuth {
 }
 
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
-// resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head;
-// adminMerge: merge past the branch rules; draft: draft PRs; mergeSha: merge only at a given head; repos: list the
-// login's owners and repositories, clone one, make a private one (forge.repos, project.create's forge); stack: the
-// forge's own PR stacks, merged up to a layer (pr.mergeStack).
-export const FORGE_CAPS = [
-  'threads',
-  'resolve',
-  'rerun',
-  'log',
-  'updateBranch',
-  'adminMerge',
-  'draft',
-  'mergeSha',
-  'repos',
-  'stack',
-] as const
+// resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head; draft:
+// draft PRs; repos: list the login's owners and repositories, clone one, make a private one (forge.repos,
+// project.create's forge); stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack).
+export const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'repos', 'stack'] as const
 export type ForgeCap = (typeof FORGE_CAPS)[number]
 
 // The cap each PR call needs: hostd (prs.ts) and the mock refuse the call without it, kind forge.
@@ -57,21 +45,20 @@ const PR_CAP: Partial<Record<Method, ForgeCap>> = {
   'pr.ready': 'draft',
   'pr.mergeStack': 'stack',
 }
-// A project's forge can do method: no forge (a local origin) can, a forge with no port cannot, else its caps say.
+// A project's forge can do method, as its caps say; no forge: a local origin.
 export const forgeCan = (forge: ForgeInfo | undefined, method: Method) => {
   const cap = PR_CAP[method]
-  return !forge || (forge.supported && (!cap || forge.caps.includes(cap)))
+  return !forge || !cap || forge.caps.includes(cap)
 }
 
-// A project's forge as hostd sends it (Project.forge). supported: hostd has its port; false: its PR calls fail with
-// kind forge, and caps is empty.
+// A project's forge as hostd sends it (Project.forge).
 export interface ForgeInfo {
   kind: ForgeKind
   caps: ForgeCap[]
-  supported: boolean
+  supported: true // a client before 0.11.0 reads it
 }
 
-// name: shown as is ("Open on {name}"); caps: its port's (none: no port yet, hostd and the mock alike); pr: a PR URL's
+// name: shown as is ("Open on {name}"); caps: its port's; pr: a PR URL's
 // path, its number in group 1 (a tab of the PR may follow it); page: a PR's changed files, or one of its commits, from
 // its URL (none known: the PR).
 type Forge = {
@@ -89,19 +76,19 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   gitlab: {
     name: 'GitLab',
-    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'mergeSha', 'repos'],
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft', 'repos'],
     pr: /\/-\/merge_requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/diffs?commit_id=${c}` : `${url}/diffs`),
   },
   azure: {
     name: 'Azure DevOps',
-    caps: ['threads', 'resolve', 'draft', 'mergeSha', 'adminMerge'],
+    caps: ['threads', 'resolve', 'draft'],
     pr: /\/pullrequest\/(\d+)(?:\/|$)/,
     page: (url) => url,
   },
   sourcecraft: {
     name: 'SourceCraft',
-    caps: ['threads', 'resolve', 'draft', 'adminMerge'],
+    caps: ['threads', 'resolve', 'draft'],
     pr: /\/pulls\/(\d+)(?:\/|$)/,
     page: (url) => url,
   },
@@ -113,11 +100,11 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
 }
 
-// A project's forge as hostd and the mock send it: supported while its port has caps (FORGES).
+// A project's forge as hostd and the mock send it.
 export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
   kind,
   caps: [...FORGES[kind].caps],
-  supported: FORGES[kind].caps.length > 0,
+  supported: true,
 })
 
 // The forges whose port lists, clones and makes repositories (Add project's choices).

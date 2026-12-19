@@ -164,12 +164,6 @@ async function grokAuth(path: string | null, keySet: boolean, home: Record<strin
     : { auth: 'unknown', detail: out.split('\n').findLast(Boolean) ?? 'grok models failed' }
 }
 
-// HostStatus.gh as a client before 0.10.0 reads it: gh's answer without its logins.
-const ghOf = (a: ForgeAuth | undefined): AgentAuth => {
-  if (!a) return { auth: 'unknown', detail: 'gh not found' }
-  const { logins: _, ...gh } = a
-  return gh
-}
 // One answer per forge per 60 s: the login poll and every settings load would each wait on the forge otherwise.
 const forgeLast = ttlCache<Promise<ForgeAuth>>(60_000, Infinity)
 
@@ -358,8 +352,8 @@ export async function hostStatus(
   // Each forge CLI whose port hostd has: its login, its version among the facts.
   const forgesP = Promise.all(
     FORGE_CLIS.flatMap((bin) => {
-      const f = FORGE_PORTS.find((x) => x.kind === FORGE_CLI[bin].forge)
-      if (!f?.auth) return []
+      const f = FORGE_PORTS[FORGE_CLI[bin].forge]
+      if (!f.auth) return []
       let p = refresh ? undefined : forgeLast.get(f.kind)
       if (!p)
         forgeLast.set(
@@ -417,7 +411,6 @@ export async function hostStatus(
     tools,
     agents,
     forges,
-    gh: ghOf(forges.github),
   }
 }
 

@@ -18,6 +18,7 @@ const pr = (
   o: Partial<PullRequest> = {},
 ): PullRequest => ({
   number,
+  forge: 'github',
   title: `T${number}`,
   url: `https://github.com/o/r/pull/${number}`,
   author: '',

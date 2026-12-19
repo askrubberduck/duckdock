@@ -10,6 +10,7 @@ const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
+  forge: 'github',
   title: '',
   url: '',
   author: '',

@@ -7,7 +7,6 @@ import {
   chars,
   forgeOwner,
   ownerOnForge,
-  ghOwner,
   int,
   listedAgent,
   noOther,
@@ -41,8 +40,6 @@ export const HOST_PARAMS = {
   'host.shutdown': P({ force: bool.optional(), hold: bool.optional() }),
   'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
   'fs.mkdir': P({ path: str }),
-  // gh.repos: forge.repos on GitHub, for a client before 0.10.0
-  'gh.repos': P({ owner: ghOwner.optional() }),
   'forge.repos': P({ forge: oneOf(FORGE_KINDS), owner: forgeOwner.optional() }).refine(
     (p) => ownerOnForge(p.forge, p.owner),
     {

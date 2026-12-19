@@ -141,10 +141,10 @@ describe('sign-in', () => {
     const b = bridge(dir, { SHELL: sh })
     try {
       const out = await b.ask('host.status')
-      expect(out.gh).toMatchObject({ auth: 'missing' })
+      expect(out.forges.github).toMatchObject({ auth: 'missing' })
       writeFileSync(join(dir, 'logged-in'), '')
-      expect((await b.ask('host.status')).gh).toMatchObject({ auth: 'missing' }) // cached
-      expect((await b.ask('host.status', { refresh: true })).gh).toEqual({
+      expect((await b.ask('host.status')).forges.github).toMatchObject({ auth: 'missing' }) // cached
+      expect((await b.ask('host.status', { refresh: true })).forges.github).toEqual({
         auth: 'ok',
         detail: 'octocat',
         info: [
@@ -152,21 +152,22 @@ describe('sign-in', () => {
           ['account', 'octocat'],
           ['credentials', 'keyring'],
         ],
+        logins: [{ host: 'github.com', account: 'octocat', source: 'keyring' }],
       })
       writeFileSync(join(dir, 'bad-token'), '')
-      expect((await b.ask('host.status', { refresh: true })).gh).toMatchObject({
+      expect((await b.ask('host.status', { refresh: true })).forges.github).toMatchObject({
         auth: 'missing',
         detail: 'token: error',
       })
       writeFileSync(join(dir, 'old'), '')
-      expect((await b.ask('host.status', { refresh: true })).gh).toMatchObject({
+      expect((await b.ask('host.status', { refresh: true })).forges.github).toMatchObject({
         auth: 'unknown',
         detail: 'gh auth status failed (needs a gh with --json)',
       })
       rmSync(join(dir, 'old'))
       writeFileSync(join(dir, 'slow'), '')
       const t0 = Date.now()
-      expect((await b.ask('host.status', { refresh: true })).gh).toMatchObject({
+      expect((await b.ask('host.status', { refresh: true })).forges.github).toMatchObject({
         auth: 'unknown',
         detail: 'gh auth status timed out',
       })

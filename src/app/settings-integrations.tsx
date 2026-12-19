@@ -25,8 +25,7 @@ import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
-// Each forge CLI's sign-in on every host (FORGE_CLIS): one table a forge, its hosts those whose status lists the CLI
-// (a hostd before 0.10.0 knows no glab).
+// Each forge CLI's sign-in on every host (FORGE_CLIS): one table a forge.
 export function ForgeSignin({
   client,
   login,
@@ -40,10 +39,7 @@ export function ForgeSignin({
       <HostsTable
         key={cli}
         id={cli}
-        hosts={state.hosts.filter((h) => {
-          const st = sts[h.name]?.st
-          return !st || cli in st.tools
-        })}
+        hosts={state.hosts}
         sts={sts}
         recheck={(n) => void ask(n, true)}
         login={(on, device) => login(on, cli, device)}

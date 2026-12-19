@@ -2,7 +2,7 @@ import { type Dirent, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, 
 import { basename, dirname, isAbsolute, join } from 'node:path'
 
 import { flights, ttlCache } from '../cache.ts'
-import { portOf } from '../forges.ts'
+import { FORGE_PORTS } from '../forges.ts'
 import {
   cleanName,
   dirName,
@@ -137,11 +137,10 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
   const repoLists = ttlCache<Promise<Result<'forge.repos'>>>(60_000, 50)
   // A forge whose port lists, clones and makes repositories (cap repos); another is refused, kind forge.
   const reposOn = (kind: ForgeKind) => {
-    const f = portOf(kind)
+    const f = FORGE_PORTS[kind]
     if (!f.caps.includes('repos')) throw new HostError('forge', `${FORGES[kind].name} has no repositories here yet`)
     return f
   }
-  const github = portOf('github') // a GitHub owner/repo shorthand's (project.clone)
 
   const api = {
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),
@@ -166,7 +165,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       mkdirSync(dirname(abs), { recursive: true })
       mkdirOne(abs, p.path)
       try {
-        if (ghShorthand(p.url)) await github.clone(h.env, p.url, abs)
+        if (ghShorthand(p.url)) await FORGE_PORTS.github.clone(h.env, p.url, abs)
         else {
           const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
             env: netEnv(h.env),
@@ -181,7 +180,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
             // only a known forge's host (never another host's URL to gh, never a host that reads as a flag)
             const k = originKey(p.url),
               kind = k && /^[\w][\w.-]*\/[\w.-]+\/[\w./-]+$/.test(k) ? knownForge(k.split('/')[0]!) : null,
-              f = kind ? portOf(kind) : null
+              f = kind ? FORGE_PORTS[kind] : null
             if (!k || !f?.caps.includes('repos')) throw new Error(why)
             rmSync(abs, { recursive: true, force: true })
             mkdirOne(abs, p.path)
@@ -224,7 +223,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       const dir = join(parent, p.name)
       if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
       const h = settings.hostEnv()
-      const to = p.forge ?? (p.github && { kind: 'github' as const, owner: p.github.owner }),
+      const to = p.forge,
         f = to && reposOn(to.kind),
         repo = to && `${to.owner}/${p.name}`
       if (f && repo) {
@@ -260,7 +259,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
       repoLists.clear((k) => k === `${to.kind}\0` || k === `${to.kind}\0${to.owner}`)
       const row = db.project(project.id) // its origin now set
       if (row) broadcast('project', (project = settings.view(row)))
-      return { project, repo: made, ...(p.github && { github: made }) }
+      return { project, repo: made }
     },
     projectList: () => db.projects().map(settings.view),
     projectRename(p: Params<'project.rename'>) {
