@@ -34,7 +34,7 @@ export const needText = (n: Shown) =>
       ? n.note
       : n.kind === 'dispute'
         ? t('lane.need.dispute', { id: n.criterion })
-        : t(`lane.need.${n.kind}`)
+        : (n.kind === 'step' && n.question) || t(`lane.need.${n.kind}`)
 
 // The chat's item: the one it builds or reviews, else the newest run of its linked ticket.
 export function itemOf(

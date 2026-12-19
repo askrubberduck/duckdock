@@ -17,7 +17,9 @@ export interface WaitData {
   dispute: { since: number; criterion: string; text: string; why: string; evidence: string }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
   ruling: { since: number; decision: number } // a product decision that waits for the human's confirm
-  step: { outcomes: string[] } // a delivered document: who accepts it picks an outcome
+  // A step that asks: who answers it picks one of its outcomes, the first goes on. question: the project's words, or its
+  // step's title (data); none: a delivered document to accept.
+  step: { outcomes: string[]; question?: string }
   report: object // accepted by a role+report acceptor, not yet seen by the human
   hold: { why: FactoryWhy | null } // parked at its step
   go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state

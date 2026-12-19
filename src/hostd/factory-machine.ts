@@ -117,6 +117,7 @@ export function createMachine(
         ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn({ project: now.project, line: null })) }),
         step_at: Date.now(), // also at the step it stands at: its minutes start again
         ...(now.poll_at && { poll_at: null }),
+        ...(now.asked && { asked: null }),
         ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
         ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
         ...(!fast && now.hold_why && { hold_why: null }),

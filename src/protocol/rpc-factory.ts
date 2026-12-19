@@ -142,10 +142,10 @@ export interface FactoryMethods {
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
   // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
   'factory.dispute_open': {}
-  // The MCP server's factory_accept_verdict, token as tracker.call's: only the acceptor role's chat of a delivered item
-  // (accept: as the human's choose, by role:<name>); revert: the item it accepted, in its held window,
+  // The MCP server's factory_outcome, token as tracker.call's: only the chat of the role that the item's step asks now
+  // (outcome: one of the step's, as the human's choose, by role:<name>); revert: the document it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
-  'factory.accept_verdict': {}
+  'factory.outcome': {}
   // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it
   // (subject: its item's key) and not decided yet; verdict one of DECIDE_VERDICTS for it, reason 1 to MAX_ASK
   // characters, text (a question's answer) 1 to MAX_FACTORY_RESULT; all untrusted, stored redacted. It takes effect

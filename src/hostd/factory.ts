@@ -9,7 +9,7 @@ import type { Changes } from 'bun:sqlite'
 // reviewer, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute). A document's acceptor may be a role: the same read-only role chat, its verdict
-// factory_accept_verdict. The project's product (a role, in one read-only chat of the project) decides first what
+// factory_outcome. The project's product (a role, in one read-only chat of the project) decides first what
 // waits for the human (a proposal no rule let go, a dispute, a question to the human): its factory_decide is journaled
 // (factory_decisions) and takes effect through the human's own paths only once the watch (decide.ts) finds it in order.
 // Its factory_revise of a decision in effect goes the same way, as heavy as the revise rule lets it; the watch decides
@@ -205,7 +205,7 @@ export type Ctx = Deps & {
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>
-  // factory-stage-run.ts: a project's own command (its run), and where a project's step's outcome takes the item.
+  // factory-stage-run.ts: a project's own step (its command run, its ask put), and where a project's step's outcome takes the item.
   runStep(r: ItemRow, at: StepRow): Promise<void>
   take(
     r: ItemRow,
@@ -293,9 +293,11 @@ export type Ctx = Deps & {
     next: string,
     remind: string,
   ): Promise<void>
-  deliver(r: ItemRow): void
+  deliver(r: ItemRow, outcome?: string): void
+  accepting(r: ItemRow): string | null
   acceptorOf(r: ItemRow): FactoryAcceptor
   answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem
+  stepBy(r: ItemRow, outcome: string, note: string | null, by: string): Promise<void>
   disputeBy(
     p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
     by: string,
@@ -326,8 +328,9 @@ export type Ctx = Deps & {
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
-  wants(project: ProjectId, subject: FactorySubject): boolean
-  escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
+  wants(project: ProjectId, subject: Exclude<FactorySubject, 'step'>): boolean
+  askProduct(r: ItemRow, step: string, matter: string, minutes: number, over: string | null): void
+  escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
   weekSpent(project: ProjectId): number
   openOf(
     d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>
@@ -485,7 +488,7 @@ export function createFactory({
       null,
     ),
   )
-  const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s, ['run']), { line: LINE }))
+  const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s), { line: LINE }))
   const stepsIn = (r: Pick<ItemRow, 'project' | 'line'>): readonly StepRow[] =>
     r.line ? JSON.parse(r.line) : (ownLine(r.project).line ?? LINE)
   const judgesOf: Deps['judgesOf'] = (r, builder) =>
@@ -666,7 +669,7 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
   // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'report', 'watch']
+  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'acceptor', 'asked', 'report', 'watch']
   machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):

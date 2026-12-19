@@ -9,7 +9,6 @@ import {
   NONE,
   overOf,
   paid,
-  roleAcceptor,
   watchLog,
   watchNote,
   type Act,
@@ -273,7 +272,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           const name = b.role.slice('role:'.length)
           return (
             (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null)
-            || (placeOf(r) === 'accept' && roleAcceptor(r.acceptor)?.name === name)
+            || mods().accepting(r) === name
           )
         }
         const project = mods().byProduct(s.id)

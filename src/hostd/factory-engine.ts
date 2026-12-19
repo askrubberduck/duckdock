@@ -73,7 +73,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (!r) return
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
     if (at && unjudged(r, at.id)) return
-    if (at?.type === 'ask') return mods().roleStep(r) // its acceptor's answer: the role's own limits
+    if (at?.id === 'accept') return mods().roleStep(r) // its acceptor's answer: the role's own limits
     const own = !!at && isOwn(at.id),
       fast = own && standsFast(at.id)
     if (!at || (!own && !isJudging(at.id) && at.id !== 'plan')) return
@@ -112,7 +112,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       if (!c || !(await mods().unreviewed(r, c, false))) return // its review passed over after all
     }
     if (to === 'pr') return mods().pr(r, v)
-    if (to === 'accept') return mods().deliver(r)
+    if (to === 'accept') return mods().deliver(r, outcome)
     if (advance(r, outcome, whyOf(r.why))) again(r) // in the item's lock: an act (skip, choose) comes here without it
   }
   // Its review still ahead, for the outcomes of the project's steps to say: no claim of an unreviewed item yet.
@@ -129,7 +129,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // clock: it starts again after them. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
-    if (!at?.minutes || at.type === 'run') return false // a command's: its run's own limit
+    if (!at?.minutes || at.type !== 'use') return false // a command's and a question's: their own limits
     const now = Date.now()
     if (!r.step_at || halted(r.project) || mods().lightView(r).waits.length) return (store.setStepAt(r, now), false)
     if (now - r.step_at < at.minutes * 60_000) return false

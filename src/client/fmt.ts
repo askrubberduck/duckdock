@@ -127,7 +127,9 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
       : n.kind === 'dispute'
         ? `keep ${n.criterion}?`
         : n.kind === 'step'
-          ? `accept ${i.kind}`
+          ? n.question
+            ? 'answer'
+            : `accept ${i.kind}`
           : n.kind === 'report'
             ? `seen ${i.kind}`
             : n.kind === 'watch'

@@ -21,6 +21,7 @@ export {
   droppedOf,
   gateVerdictOf,
   keysOf,
+  answeredAs,
   said,
   stepOf,
   subtasksOf,

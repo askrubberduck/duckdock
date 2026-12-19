@@ -57,6 +57,7 @@ export const DECIDE_VERDICTS = {
   gate: ['go', 'clarify', 'defer', 'kill', 'research', 'escalate'],
   dispute: ['keep', 'drop', 'escalate'],
   question: ['answer', 'escalate'],
+  step: ['answer', 'escalate'], // a project's step that asks the product: the answer's text, one of its outcomes
 } as const
 export type FactorySubject = keyof typeof DECIDE_VERDICTS
 // What the human gives the gate: its verdicts but escalate.
@@ -78,7 +79,7 @@ export const listed = (d: Pick<FactoryDecision, 'pending' | 'outcome' | 'questio
   d.pending || LISTED_OUTCOMES.includes(d.outcome) || !!d.question
 // One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked
 // (the proposal, the criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's
-// answer): the product's, untrusted, null till it decides. watch: the watch's answer on its first point not in order
+// answer, a step's outcome): the product's, untrusted, null till it decides. watch: the watch's answer on its first point not in order
 // with p ≥ pass (or its last: all in order), null unwatched. outcome: asked (the product's to decide), watching,
 // applied (in effect), blocked (the watch said no), unsure (the watch was not sure), confirm (no watch, or the
 // autopass paused: the human's to confirm), confirmed, rejected (the human said no), escalated (the product left it

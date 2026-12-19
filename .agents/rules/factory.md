@@ -87,6 +87,18 @@ paths:
   the step. What a place means comes from its position in `LINE`, never from a list of names. The wire's `steps` is the
   item's own line: a client draws it and never works it out again.
 - An item keeps the steps that its run started with (`factory_items.line`). Read them with `stepsIn`, never from `LINE`.
+  The human's requeue takes the project's present line.
 - A class with no reviewers stays unreviewed. Its check still runs.
 - A backward move spends an attempt, unless its outcome is `free` in `LINE`.
 - An item before its PR that nothing holds and nobody works on for three ticks goes to the human with the code `stuck`.
+- A project shapes its line in `[factory.steps]`. `lineOf` (`src/protocol/factory-steps.ts`) is the one place that orders
+  it and refuses it, as `<path> must be <what>`. A project's step is `<built-in>/<name>`: what its place means comes from
+  the built-in part. A settings error stops new starts only.
+- `factory-stage-run.ts` runs a project's command and takes the outcome of any project's step (`take`). It reads the
+  command from the trusted settings at each run, never from the item's line.
+- `askStep` (`factory-roles.ts`) puts the question of a step. The column `asked` holds whom it went to, and a move clears
+  it. `asksOf` (`factory-waits.ts`) makes its wait. A role answers with `factory_outcome` alone.
+- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun` and
+  `skip`.
+- A client draws a project's step from its title, its question and its outcomes, as plain text. It has no code for one
+  step.

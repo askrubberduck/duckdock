@@ -314,7 +314,7 @@ const factoryWriteRule = z.strictObject(
   },
   TABLE,
 )
-// human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
+// human; role:<name>: that role's read-only chat accepts or rejects (factory_outcome); role+report:<name>: as
 // role:, and what it accepted waits in Needs you till the human has seen it (the act seen).
 export type FactoryAcceptor = 'human' | `role:${string}` | `role+report:${string}`
 const acceptor = rule<FactoryAcceptor>(
@@ -391,7 +391,7 @@ const when = plainWhen.extend({ not: plainWhen.optional() })
 // how long an item may stand there before it is the human's. skip, row: the review's: no race, no other builder for a
 // diverged loop, the matrix row of its reviewers.
 // An own one's: title and question, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
-// between two asks of a command that says not yet (exit 75: the whole run list runs again). ask: who answers. outcomes: its words for how it went, on:
+// between two asks of a command that says not yet (exit 75: the whole run list runs again). ask: who answers (accept's too, in place of [factory.accept]). outcomes: its words for how it went, on:
 // where each leads, a step's name, "hold" or "end".
 const STEP_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // What hides or turns text on a screen (\p{Cf}: a bidi override): no text of a project or an agent holds it.

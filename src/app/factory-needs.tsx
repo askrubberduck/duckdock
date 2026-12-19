@@ -16,6 +16,7 @@ import {
   type Shown,
   shownNeed,
   titleOf,
+  outcomeText,
 } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -184,7 +185,7 @@ export const inboxOf = (
           </div>
           {n?.kind === 'step' && (
             <DocCard
-              head={titleOf(i)}
+              head={n.question ?? titleOf(i)}
               doc={i.result}
               foot={
                 <>
@@ -194,15 +195,15 @@ export const inboxOf = (
                     placeholder={t('factory.rejectNote')}
                     {...note(k, n.id)}
                   />
-                  {(['accept', 'reject'] as const).map((v) => {
+                  {n.outcomes.map((v, nth) => {
                     const f = () => sendNoted(p.host, k, i, { do: 'choose', outcome: v, ...noted(k) })
                     return (
                       <button
                         key={v}
-                        className={v === 'accept' ? 'btn sm solid' : 'btn sm'}
-                        onClick={v === 'accept' ? prim(f) : f}
+                        className={nth ? 'btn sm' : 'btn sm solid'}
+                        onClick={nth ? f : prim(f)}
                       >
-                        {t(`factory.${v}`)}
+                        {outcomeText(v)}
                       </button>
                     )
                   })}

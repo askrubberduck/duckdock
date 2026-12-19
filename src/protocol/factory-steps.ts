@@ -38,15 +38,16 @@ export interface StepRow {
   skip?: readonly ('race' | 'diverge')[]
   row?: string // the review's: the matrix row that its models come from
   // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
-  // between two runs of one that says not yet. Its ask: who answers.
+  // between two runs of one that says not yet. Its ask: who answers, and the question it puts (a built-in accept's too).
   run?: readonly string[]
   every?: number
   ask?: string
+  question?: string
 }
 // plan: a deep item's read-only plan (plannerPick). build: its builder's turns. check: the project's check, before the
 // reviewers. review: the reviewers' factory_verdict. pr: its PR made, its merge the human's. merge: its PR merged by
 // [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: its acceptor's word on a document (the
-// act choose, or a role's factory_accept_verdict).
+// act choose, or a role's factory_outcome).
 // split: its plan made it subtasks. already: its task was done on the base (factory.already), as its builder claims,
 // then as its review agrees. diverge: a review loop that goes to another builder, with retries of its own. unchecked: a
 // check set since the round began. merged, closed: as the forge has its PR; moved: the PR's head is past the judged
@@ -292,16 +293,14 @@ const SETS: Record<string, readonly BuiltIn[]> = {
   minutes: ['plan', 'build', 'check', 'review'],
   skip: ['review'],
   row: ['review'],
+  ask: ['accept'],
+  question: ['accept'],
   use: LINE.map((s) => s.id),
 }
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
-// place: as the settings list them), or what is wrong with it, as "<path> must be <what>". runs: the types of own step that
-// hostd runs. Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
+// place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
 // or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest.
-export function lineOf(
-  s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles' | 'tasks' | 'lineError'>,
-  runs: readonly ('run' | 'ask')[],
-): OwnLine {
+export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles' | 'tasks' | 'lineError'>): OwnLine {
   if (s.lineError) return { error: s.lineError }
   const f = s.factory,
     steps = f?.steps ?? {},
@@ -312,6 +311,10 @@ export function lineOf(
     throw new Error(`factory.steps.${name}${key && `.${key}`} must be ${what}`)
   }
   const built = (name: string) => LINE.find((s) => s.id === name)
+  const asks = (name: string, ask: string) => {
+    if (ask !== 'human' && !(ask === 'product' && f?.product) && !roles.includes(ask.slice(5)))
+      bad(name, 'ask', ask === 'product' ? '"human" or a role: [factory.product] is not set' : 'a role of [roles]')
+  }
   try {
     const own = Object.keys(steps).filter((k) => !built(k)),
       at = new Map<string, { before: string[]; after: string[] }>() // Maps: a name may be "constructor"
@@ -322,12 +325,14 @@ export function lineOf(
           if (!SETS[k]?.includes(name as BuiltIn))
             bad(name, k, k === 'off' ? `left out: the line always has ${name}` : `left out: ${name} is a built-in step`)
         if (s.row !== undefined && !Object.hasOwn(taskRows(tasks), s.row)) bad(name, 'row', 'a row of the model matrix')
+        if (name === 'accept' && Object.keys(f?.accept ?? {}).length)
+          bad(name, '', 'left out while [factory.accept] is set')
+        if (s.ask !== undefined) asks(name, s.ask)
         continue
       }
       const types = (['run', 'ask'] as const).filter((k) => s[k] !== undefined),
         sides = (['after', 'before'] as const).filter((k) => s[k] !== undefined)
       if (types.length !== 1) bad(name, '', 'a step with one of run and ask')
-      if (!runs.includes(types[0]!)) bad(name, types[0]!, 'left out: no such step runs yet')
       for (const k of types[0] === 'run' ? (['question'] as const) : (['every'] as const))
         if (s[k] !== undefined) bad(name, k, `left out: a step with ${types[0]} has none`)
       for (const k of ['skip', 'row'] as const) if (s[k] !== undefined) bad(name, k, 'left out: only review has it')
@@ -368,6 +373,8 @@ export function lineOf(
         ...(s?.when && { only: s.when }),
         ...(s?.off && { off: true as const }),
         ...(s?.minutes !== undefined && { minutes: s.minutes }),
+        ...(s?.ask && { ask: s.ask }),
+        ...(s?.question && { question: s.question }),
       }
       if (s?.when) {
         if (i < order.indexOf('build') && readsDiff(s.when))
@@ -403,8 +410,7 @@ export function lineOf(
         build = order.indexOf('build')
       if (s.run && (!s.run.length || s.run.some((x) => !scripts.includes(x))))
         bad(name, 'run', 'names of [scripts.run]')
-      if (s.ask && s.ask !== 'human' && !(s.ask === 'product' && f?.product) && !roles.includes(s.ask.slice(5)))
-        bad(name, 'ask', s.ask === 'product' ? '"human" or a role: [factory.product] is not set' : 'a role of [roles]')
+      if (s.ask) asks(name, s.ask)
       const taken = words.find((w) => TAKEN.includes(w))
       if (taken) bad(name, 'outcomes', `without "${taken}": a word of the line's own`)
       const on: Record<string, { to: StepId | EndId | 'hold' }> = {}
@@ -450,7 +456,9 @@ export function lineOf(
         ...(s.when && { only: s.when }),
         ...(s.off && { off: true as const }),
         ...(s.minutes !== undefined && { minutes: s.minutes }),
-        ...(s.run ? { run: s.run, ...(s.every !== undefined && { every: s.every }) } : { ask: s.ask! }),
+        ...(s.run
+          ? { run: s.run, ...(s.every !== undefined && { every: s.every }) }
+          : { ask: s.ask!, ...(s.question && { question: s.question }) }),
       }
     }
   } catch (e) {

@@ -20,17 +20,42 @@ import {
   isJudging,
   type Standing,
   hasPr,
+  isOwn,
+  nameOf,
+  type StepId,
+  type StepRow,
+  wordsIn,
 } from '../protocol.ts'
 import { notReady, roleAcceptor } from './factory-policy.ts'
-import type { Asking, Dispute } from './factory-store-rows.ts'
+import { type Asking, type Dispute, answeredAs } from './factory-store-rows.ts'
 
+// What its step asks now, and whom (who: the role): null where its step asks nothing or has its answer, or it is parked.
+type Asks = Pick<WaitOf<'step'>, 'by' | 'who' | 'question' | 'outcomes'>
+export const asksOf = (
+  r: { step: StepId | null; acceptor: string; asked?: string | null; hold?: number; went?: string | null },
+  line: readonly StepRow[],
+  product?: string,
+): Asks | null => {
+  const at = line.find((s) => s.id === r.step)
+  if (at?.type !== 'ask' || r.hold || answeredAs(r)) return null
+  const to =
+      at.id === 'accept' ? r.acceptor : (r.asked ?? (at.ask === 'product' ? `product:${product ?? ''}` : at.ask!)),
+    who = roleAcceptor(to)?.name ?? (/^product:(.+)$/.exec(to)?.[1] || undefined)
+  return {
+    by: to.startsWith('product:') ? 'product' : who ? 'role' : 'human',
+    ...(who && { who }),
+    ...((at.question || isOwn(at.id)) && { question: at.question ?? at.title ?? nameOf(at.id) }),
+    outcomes: wordsIn(at),
+  }
+}
 // The facts, as the item's row and its project hold them.
 export interface WaitFacts extends Pick<
   FactoryItem,
-  keyof Standing | 'why' | 'sha' | 'signed' | 'acceptor' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
+  keyof Standing | 'why' | 'sha' | 'signed' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
+  asks: Asks | null
   ver: number
   busy: boolean // its To PR under way
   asking: (Asking & { answered?: boolean }) | null
@@ -94,11 +119,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
   ruling: ({ decision: d }) =>
     !!d?.pending && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
-  step: (f, id) => {
-    if (placeOf(f) !== 'accept') return null
-    const role = roleAcceptor(f.acceptor)?.name
-    return { kind: 'step', by: role ? 'role' : 'human', id, ...(role && { who: role }), outcomes: ['accept', 'reject'] }
-  },
+  step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
   hold: (f, id) =>

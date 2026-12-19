@@ -32,6 +32,7 @@ import {
   shownNeed,
   stagesOf,
   whyLine,
+  outcomeText,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
@@ -343,8 +344,12 @@ export function Factory({
       answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
       keep: () => [{ label: t('factory.keep'), act: call(x, { do: 'keep' }) }],
       dropCriterion: () => [{ label: t('factory.dropCriterion'), act: call(x, { do: 'dropCriterion' }) }],
-      accept: () => [{ label: t('factory.accept'), act: call(x, { do: 'choose', outcome: 'accept' }), primary: true }],
-      reject: () => [{ label: t('factory.reject'), act: call(x, { do: 'choose', outcome: 'reject' }) }],
+      choose: () =>
+        (waitOf(i, 'step')?.outcomes ?? []).map((outcome, n) => ({
+          label: outcomeText(outcome),
+          act: call(x, { do: 'choose', outcome }),
+          ...(!n && { primary: true }),
+        })),
       seen: () => [{ label: t('factory.seen'), act: call(x, { do: 'seen' }), primary: true }],
       confirm: () => [{ label: t('factory.confirm'), act: confirm(true), primary: true }],
       rejectDecision: () => [{ label: t('factory.rejectDecision'), act: confirm(false) }],

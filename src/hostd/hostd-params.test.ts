@@ -52,7 +52,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'factory.role_answer': [{ token, text: 3 }, 'text must be 1 to 100000 characters'],
   'factory.plan': [{ token, plan: '' }, 'plan must be 1 to 100000 characters'],
   'factory.dispute_open': [{ token, criterion: 'c1', why: '' }, 'why must be 1 to 4000 characters'],
-  'factory.accept_verdict': [{ token, note: 'n'.repeat(4001) }, 'note must be up to 4000 characters'],
+  'factory.outcome': [{ token, note: 'n'.repeat(4001) }, 'note must be up to 4000 characters'],
   'factory.decide': [{ token, subject: 'FP-1', verdict: 'go', reason: '' }, 'reason must be 1 to 4000 characters'],
   'factory.revise': [{ token, decision: '1', verdict: 'go', why: 'w' }, 'decision must be a number'],
 }

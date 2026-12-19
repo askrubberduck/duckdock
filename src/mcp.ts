@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -576,23 +576,21 @@ const TOOLS = [
     send: (a, token) => ({ token, plan: a.plan, ...(a.subtasks && { subtasks: a.subtasks }) }),
     text: () => 'Plan recorded. Stop here.',
   }),
-  // Only in a role's chat (DUCKDOCK_MCP_ROLE): its verdict as a document's acceptor, as factory.accept_verdict; accept is the tool's to ask.
+  // Only in a role's chat (DUCKDOCK_MCP_ROLE): its answer at the step that asks it, as factory.outcome.
   tool({
-    name: 'factory_accept_verdict',
+    name: 'factory_outcome',
     for: 'role',
-    method: 'factory.accept_verdict',
+    method: 'factory.outcome',
     description:
-      "As the acceptor of a builder's document you were given: accept it (true) or send it back (false), with a note saying why. revert: true takes back a document you accepted, within its held window. Then stop.",
-    args: PARAMS['factory.accept_verdict']
-      .omit(noToken)
-      .extend({ accept: PARAMS['factory.accept_verdict'].shape.accept.unwrap() }),
+      'Answer the step of the factory line that asks you: outcome is one of the words the step names (a document: accept or reject), with a note saying why. revert: true, with no outcome, takes back a document you accepted, within its held window. Then stop.',
+    args: PARAMS['factory.outcome'].omit(noToken),
     send: (a, token) => ({
       token,
-      accept: a.accept,
+      ...(a.outcome !== undefined && { outcome: a.outcome }),
       ...(a.note !== undefined && { note: a.note }),
       ...(a.revert !== undefined && { revert: a.revert }),
     }),
-    text: () => 'Verdict recorded. Stop here.',
+    text: () => 'Recorded. Stop here.',
   }),
   // Only in a project's product chat (DUCKDOCK_MCP_PRODUCT): its decision on a matter put to it, as factory.decide; hostd checks the verdict fits the matter.
   tool({
@@ -600,7 +598,7 @@ const TOOLS = [
     for: 'product',
     method: 'factory.decide',
     description:
-      "Decide the matter you were given, as the project's product: subject is its item's key; verdict one of those the matter names; a reason saying why. A question's answer goes in text. A watch checks it against the journal and the goal before it takes effect. Then stop.",
+      "Decide the matter you were given, as the project's product: subject is its item's key; verdict one of those the matter names; a reason saying why. A question's answer goes in text, a step's too: one of the outcomes it names. A watch checks it against the journal and the goal before it takes effect. Then stop.",
     args: PARAMS['factory.decide']
       .omit(noRid)
       .extend({ verdict: z.enum(decisions, { error: `one of ${decisions.join(', ')}` }) }),

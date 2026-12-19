@@ -7,7 +7,7 @@ import { t } from '../../i18n/index.ts'
 import { actsOf, type FactoryAct, type FactoryItem } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { RESOLVE_KEYS, resolveKeys } from '../lane.ts'
+import { RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
 import { sure, type Cur, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
@@ -75,14 +75,17 @@ export function laneAnswer(
       text: `${i.key}: ${needText(n)}`,
       card: titleOf(i),
       doc: i.result ?? '',
-      hint: `↑↓ ${t('factory.scroll')} · ${n.kind === 'report' ? `s ${t('factory.seen')}` : `a ${t('factory.accept')} · r ${t('factory.reject')}`}`,
+      hint: `↑↓ ${t('factory.scroll')} · ${
+        n.kind === 'report'
+          ? `s ${t('factory.seen')}`
+          : stepKeys(n)
+              .map(([k, w]) => `${k} ${w}`)
+              .join(' · ')
+      }`,
       opts:
         n.kind === 'report'
           ? { s: send({ do: 'seen' }) }
-          : {
-              a: send({ do: 'choose', outcome: 'accept' }),
-              r: send({ do: 'choose', outcome: 'reject' }),
-            },
+          : Object.fromEntries(stepKeys(n).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })])),
     })
   return true
 }

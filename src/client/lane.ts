@@ -309,7 +309,7 @@ const whyNow = (i: FactoryItem, now = Date.now()) => {
 }
 export const needWhy = (i: FactoryItem, now = Date.now()) =>
   waitOf(i, 'step')?.by === 'human'
-    ? t('factory.delivered')
+    ? (waitOf(i, 'step')!.question ?? t('factory.delivered'))
     : waitOf(i, 'report')
       ? t('factory.report', { role: roleName(i.acceptedBy ?? '') })
       : whyNow(i, now)
@@ -560,15 +560,14 @@ export const gateVerdicts = (i: FactoryItem) => {
   return Object.values(GATE_KEYS).filter((v) => acts.includes(v))
 }
 
-// A factory card's acts, in order, the same on each screen (the human, 2026-11-29): the item's own (actsOf), a step's
-// choose as its outcomes, a write batch's go as go (its unchanged rows) and goAll (its changed ones too); and those on
+// A factory card's acts, in order, the same on each screen (the human, 2026-11-29): the item's own (actsOf), choose as
+// a button for each outcome of its step (outcomeText), a write batch's go as go (its unchanged rows) and goAll (its changed ones too); and those on
 // no item: its run's product decision to confirm (ruling), its release's sign-off (signoff), a chat to refine its ticket.
 const CARD = [
   'answer',
   'keep',
   'dropCriterion',
-  'accept',
-  'reject',
+  'choose',
   'seen',
   'confirm',
   'rejectDecision',
@@ -601,19 +600,21 @@ export function actsFor(
   now: number,
 ): CardAct[] {
   const on = new Set<string>(
-    actsOf(i, now).flatMap((a) =>
-      a === 'choose'
-        ? (waitOf(i, 'step')?.outcomes ?? [])
-        : a === 'go' && i.writes
-          ? i.writes.map((w) => (w.changed ? 'goAll' : 'go'))
-          : [a],
-    ),
+    actsOf(i, now).flatMap((a) => (a === 'go' && i.writes ? i.writes.map((w) => (w.changed ? 'goAll' : 'go')) : [a])),
   )
   if (ruling) on.add('confirm').add('rejectDecision')
   if (signoff) on.add('signoff')
   if (refinable(i)) on.add('refine')
   return CARD.filter((a) => on.has(a))
 }
+// A step's outcome on its button: the line's own words in the language, a project's as its settings have it (data).
+const OUTCOME: Record<string, 'factory.accept' | 'factory.reject' | 'factory.pass' | 'factory.fail'> = {
+  accept: 'factory.accept',
+  reject: 'factory.reject',
+  pass: 'factory.pass',
+  fail: 'factory.fail',
+}
+export const outcomeText = (o: string) => (Object.hasOwn(OUTCOME, o) ? t(OUTCOME[o]!) : o)
 // A held item's answers.
 export type ResolveAct = Extract<
   CardAct,

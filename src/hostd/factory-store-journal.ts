@@ -340,7 +340,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           LIMIT 1
         `)
         .get(d.project, d.key, d.run, d.subject, d.criterion),
-    // The watch's recorded set: the product's decisions the human answered, the latest 50 (escalations, and questions
+    // The watch's recorded set: the product's decisions the human answered, the latest 50 (escalations, and questions and steps
     // only confirmed or rejected, left out).
     answered: (project: string) =>
       raw
@@ -353,7 +353,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             AND verdict != 'escalate'
             AND (
               outcome IN (${sqlIn(ANSWERED)})
-              OR (outcome IN (${sqlIn(TO_CONFIRM)}) AND pending = 0 AND subject != 'question')
+              OR (outcome IN (${sqlIn(TO_CONFIRM)}) AND pending = 0 AND subject NOT IN ('question', 'step'))
             )
           ORDER BY id DESC
           LIMIT 50

@@ -70,7 +70,7 @@ export const AGENT_METHODS = [
   'factory.role_answer',
   'factory.plan',
   'factory.dispute_open',
-  'factory.accept_verdict',
+  'factory.outcome',
   'factory.decide',
   'factory.revise',
 ] as const satisfies readonly Method[]

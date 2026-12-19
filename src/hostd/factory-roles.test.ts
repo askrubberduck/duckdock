@@ -332,7 +332,7 @@ describe("a role's answer", () => {
     expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([
       ['feed_post', 'feed_read', 'factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
       ['feed_post', 'feed_read', 'factory_verdict'],
-      ['feed_post', 'feed_read', 'factory_answer', 'factory_accept_verdict'],
+      ['feed_post', 'feed_read', 'factory_answer', 'factory_outcome'],
       [
         'session_list',
         'feed_post',

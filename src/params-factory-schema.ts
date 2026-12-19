@@ -172,11 +172,11 @@ export const FACTORY_PARAMS = {
     criterion: str.describe('Its id, as the review named it (c2, say)'),
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
   }),
-  'factory.accept_verdict': P({
+  'factory.outcome': P({
     ...token,
-    accept: bool.optional(),
+    outcome: str.describe('One of the outcomes that the step names').optional(),
     note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).describe(`Up to ${MAX_ASK} characters`).optional(),
-    revert: bool.describe('Revert the document you accepted (accept is then ignored)').optional(),
+    revert: bool.describe('Revert the document you accepted (outcome is then ignored)').optional(),
   }),
   'factory.decide': P({
     ...rid,
@@ -184,7 +184,7 @@ export const FACTORY_PARAMS = {
     subject: str.describe("The item's key, as the matter names it (FP-3, say)"),
     verdict: str,
     reason: ask.describe(`Up to ${MAX_ASK} characters`),
-    text: str.describe("With answer: the answer to the builder's question").optional(),
+    text: str.describe("With answer: the answer to the builder's question, or one of the step's outcomes").optional(),
   }),
   'factory.confirm': P({ ...rid, ...project, decision: num, ok: bool }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
