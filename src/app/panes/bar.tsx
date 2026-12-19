@@ -34,6 +34,7 @@ import { copy } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, Popover, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, ProjectIcon, Stat, Tab, Tabs } from '../ui/ui.tsx'
+import type { PanelTab } from './registry.tsx'
 export type BarModel = {
   view: string
   renaming: string | null
@@ -95,7 +96,7 @@ const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
 
 // A phone's head (phone.html .phead): the menu, the host's dot, the workspace and its host, its PR, its menu; then one
 // tab row: Chat (its sheet), Diff with the +/− lines, Files, Run. The main area and the right pane share it.
-export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab) => {
+export const phoneHead = (m: BarModel, a: BarActions, on: PhoneTab | PanelTab | undefined) => {
   const { nav, wsRow, chats, cur, composing, chatsView, thePr } = m
   const { wsMenu, pickChat, newChat, phoneTab, back } = a
   if (!wsRow) return null

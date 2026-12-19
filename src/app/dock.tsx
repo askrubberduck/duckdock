@@ -105,10 +105,11 @@ export function useDock(
   // mounted from now on (a host's terminal: attached)
   const mount = (tid: number) =>
     setTerms((ts) => ts.map((y) => (y.tid === tid && !y.opened ? { ...y, opened: true } : y)))
-  const show = (x: DockTab) => {
+  // asks: the dock itself is asked for, so its pane comes into view
+  const show = (x: DockTab, asks = true) => {
     if (typeof x === 'number') mount(x)
     setTab(x)
-    setAsked({ x })
+    if (asks) setAsked({ x })
   }
   useEffect(() => {
     const x = asked?.x

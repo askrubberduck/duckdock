@@ -946,17 +946,7 @@ function App({ client }: { client: WsClient }) {
     column: area.side,
     strip: panes.strip,
     width: l.width,
-    phead:
-      phone
-      && phoneHead(
-        barModel,
-        barActs,
-        panes.shown.includes(panelPane('files'))
-          ? 'files'
-          : panes.shown.includes(panelPane('changes'))
-            ? 'changes'
-            : 'run',
-      ),
+    phead: phone && phoneHead(barModel, barActs, panes.phoneTab(l)),
   }
   const sidePaneActs: SidePaneActions = {
     closeSide: drawers.close,
