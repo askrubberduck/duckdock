@@ -1,6 +1,6 @@
 // The settings search's terms beyond each page's and tab's title.
 import { t } from '../i18n/index.ts'
-import { AGENTS } from '../protocol.ts'
+import { AGENTS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../protocol.ts'
 import { lab } from './models.tsx'
 import type { HostTab } from './settings-host.tsx'
 import type { Sub } from './settings-project.tsx'
@@ -151,6 +151,8 @@ export const TERMS: Record<PageK, () => string[]> = {
     'subchats spawn subagents agents start tasks подчаты',
   ],
   git: () => [
+    t('settings.git.tokens'),
+    ...TOKEN_FORGES.flatMap((f) => [FORGES[f].name, ...FORGE_TOKENS[f].env]),
     t('settings.project.branchPrefix'),
     'branch prefix',
     t('settings.project.autoArchive'),

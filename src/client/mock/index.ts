@@ -67,6 +67,7 @@ export type Ctx = Deps & {
   onLine(session: string): boolean
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
+  envOf(host: string): Record<string, string> // the host's own over the shared one
   labsOn(host: string): boolean
   secretsOf(host: string): Map<string, { at: number; sha: string }>
   sharedOf(host: string): Map<string, { at: number; sha: string }>

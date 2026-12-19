@@ -64,6 +64,7 @@ export function KeyField({
   secrets,
   used,
   noRef,
+  own,
   save,
 }: {
   name: string
@@ -71,6 +72,7 @@ export function KeyField({
   secrets: Result<'secret.list'> | null
   used: boolean
   noRef?: boolean // read by its name: no env reference to it
+  own?: boolean // this host's alone: no choice of the shared list
   // value undefined: the secret stays as it is; all: into the shared list, else this host's own
   save: (value: string | null | undefined, use: boolean, all?: boolean) => Promise<boolean>
 }) {
@@ -122,7 +124,10 @@ export function KeyField({
     <>
       <form
         className="line-row"
-        onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
+        onSubmit={(e) => (
+          e.preventDefault(),
+          save(v, true, !own && scope.all).then((ok) => ok && (setV(''), setEdit(false)))
+        )}
       >
         <span className="mono">{envVar}</span>
         <input
@@ -135,7 +140,7 @@ export function KeyField({
           onChange={(e) => setV(e.target.value)}
           required={!set || used}
         />
-        {scope.el}
+        {!own && scope.el}
         {set && !used && !v ? (
           <>
             <button
@@ -160,7 +165,7 @@ export function KeyField({
           </button>
         )}
       </form>
-      <p className="muted">{t('env.keyHint')}</p>
+      {!own && <p className="muted">{t('env.keyHint')}</p>}
     </>
   )
 }
