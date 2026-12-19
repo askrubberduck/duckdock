@@ -5,9 +5,9 @@ import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
 import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
-import type { FactoryKind, FactoryWrite, LineProject } from './factory-line.ts'
+import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
-import type { LineStep, OwnStep, Place, Standing } from './factory-steps.ts'
+import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
 import type { FactoryWhy } from './factory-why.ts'
 
@@ -88,6 +88,17 @@ export interface FactoryItem extends Standing {
 export const builderOf = (i: Pick<FactoryItem, 'chats'>) => i.chats.find((c) => c.role === 'builder')
 export const reviewerOf = (i: Pick<FactoryItem, 'chats' | 'review'>) =>
   i.chats.findLast((c) => c.role === 'reviewer' && (!i.review || c.seat === i.review.seat))
+// The chat of the step it stands at: a project's step's has the step's id as its role, and keeps it while parked.
+export const stepChatOf = (
+  i: Pick<FactoryItem, 'chats' | 'review' | keyof Standing> & { hold?: unknown; waits?: unknown },
+) => {
+  const at = placeOf(i)
+  return at === 'build'
+    ? builderOf(i)
+    : at === 'review'
+      ? reviewerOf(i)
+      : i.chats.find((c) => c.role === (at === 'plan' ? PLANNER_ROLE : i.step))
+}
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null

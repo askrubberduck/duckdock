@@ -3,7 +3,6 @@ import { existsSync, rmSync } from 'node:fs'
 import { flights } from '../cache.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
-  builderOf,
   reviewerOf,
   titleOf,
   type FactoryDecision,
@@ -14,7 +13,9 @@ import {
   placeOf,
   atGate,
   type Place,
+  isJudging,
   isOwn,
+  stepChatOf,
   stepsOf,
 } from '../protocol.ts'
 import { inRound, lineFacts, askShown, isDoc, limitsOf } from './factory-policy.ts'
@@ -218,20 +219,14 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
-    const active = isOwn(placeOf(r))
-      ? i.chats.find((c) => c.role === r.step)?.session
-      : inRound(r)
-        ? reviewerOf(i)?.session
-        : placeOf(r) === 'build'
-          ? builderOf(i)?.session
-          : placeOf(r) === 'plan'
-            ? i.chats.find((c) => c.role === 'planner')?.session
-            : null
+    // the chat at work now: a reviewer's only in its open round
+    const at = placeOf(r),
+      active = isJudging(at) && !isOwn(at) ? inRound(r) && reviewerOf(i) : at === r.step && stepChatOf(i)
     const role = q && r.answer == null && !q.product ? q.to : mods().accepting(r)
     const product = q?.product || d?.product || r.asked?.startsWith('product:') ? store.product(i.project) : null
     const asked = product && store.decision(product.decision ?? 0)
     const limit = [
-      active,
+      active && active.session,
       role && mods().roleOf(r, role)?.id,
       asked?.outcome === 'asked' && asked.key === i.key && product?.session,
     ].flatMap((id) => {

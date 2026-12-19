@@ -35,8 +35,8 @@ interface ActRow {
   when?: (i: FactoryItem) => boolean
   offer?: (i: FactoryItem, now: number) => boolean
 }
-// The question is the human's, or the product's in the human's place; not a role's, nor one answered.
-const asksHuman = (i: FactoryItem) => ['human', 'product'].includes(by(i, 'question') ?? '')
+// The question or the dispute is the human's, or the product's in the human's place; not a role's, nor one answered.
+const asksHuman = (kind: 'question' | 'dispute') => (i: FactoryItem) => ['human', 'product'].includes(by(i, kind) ?? '')
 // A go wait is open in other places too (a ticket's fact failed): only the gate takes a verdict.
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
 const gated = (i: FactoryItem) => atGate(placeOf(i))
@@ -46,9 +46,9 @@ const parked = { on: 'hold', when: (i: FactoryItem) => placeOf(i) === 'hold' } a
 const fast = { on: 'hold', when: (i: FactoryItem) => standsFast(placeOf(i)) } as const
 // In the order that a card shows them.
 export const ACTS: Record<ActId, ActRow> = {
-  answer: { on: 'question', when: asksHuman, offer: (i) => by(i, 'question') === 'human' },
-  keep: { on: 'dispute', offer: (i) => by(i, 'dispute') === 'human' },
-  dropCriterion: { on: 'dispute', offer: (i) => by(i, 'dispute') === 'human' },
+  answer: { on: 'question', when: asksHuman('question'), offer: (i) => by(i, 'question') === 'human' },
+  keep: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
+  dropCriterion: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
   choose: { on: 'step', offer: (i) => by(i, 'step') === 'human' },
   seen: { on: 'report' },
   go: { ...gate, offer: gated },

@@ -36,6 +36,7 @@ import {
   originKey,
   counted,
   rankable,
+  toConfirm,
   waitOf,
   placeOf,
   atGate,
@@ -833,7 +834,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       throw new Error('no line agents in the demo')
     },
     'factory.confirm': (host, p) => {
-      const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && x.pending)
+      const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && toConfirm(x))
       if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`)
       const i = fItems.find((x) => x.project === d.project && x.key === d.key)
       if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && atGate(placeOf(i)))

@@ -13,10 +13,10 @@ export interface WaitData {
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. unanswered: the role that gave no
   // answer. by line: its answer is in, on its way to the builder. product: the product was asked in the human's place, its answer in or not.
   question: { since: number; text: string; options?: AskOption[]; unanswered?: string; product?: true }
-  // the builder's open factory_dispute of a criterion the latest verdict failed
+  // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
   dispute: { since: number; criterion: string; text: string; why: string; evidence: string }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
-  ruling: { since: number; decision: number } // a product decision that waits for the human's confirm
+  ruling: { since: number; decision: number } // a product decision that waits for the human's confirm (toConfirm)
   // A step that asks: who answers it picks one of its outcomes, the first goes on. question: the project's words, or its
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }

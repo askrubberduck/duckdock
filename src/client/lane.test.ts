@@ -116,7 +116,7 @@ test('needsYou: one rule for what needs you', () => {
   expect(n([factoryItem(p, 'DD-1', 'proposed', now, { why: NOT_READY })])).toBe(0) // not ready: its author's
   expect(n([g], [decision({ outcome: 'asked' })])).toBe(0) // the product decides it
   expect(n([g], [decision({ outcome: 'watching' })])).toBe(0) // the watch decides it
-  expect(n([g], [decision({ pending: true })])).toBe(1) // the product's decision waits for you: that one entry
+  expect(n([g], [decision({ outcome: 'confirm', pending: true })])).toBe(1) // the product's decision waits for you: that one entry
   const chats = [
     { id: 'c1', status: 'needs-approval' },
     { id: 'b2', status: 'needs-approval' },
@@ -175,7 +175,8 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   // a decision is the item's one entry only when the item is counted for it: a decide question pending on a working
   // item counts itself; the item's pending product decision is its "confirm"
   const work = factoryItem(p, 'DD-6', 'build', now)
-  const on = (o: Partial<FactoryDecision>) => decision({ project: p, key: 'DD-6', run: work.run, pending: true, ...o })
+  const on = (o: Partial<FactoryDecision>) =>
+    decision({ project: p, key: 'DD-6', run: work.run, outcome: 'confirm', pending: true, ...o })
   expect(n([work], { decisions: [on({ question: 'class' })] })).toBe(1)
   const ruled = factoryItem(p, 'DD-6', 'build', now, { decision: on({}) })
   expect(n([ruled], { decisions: [on({})] })).toBe(1)

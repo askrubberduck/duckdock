@@ -45,6 +45,7 @@ import {
   type Result,
   type ViewState,
   type WorkspaceId,
+  toConfirm,
   waitOf,
   placeOf,
   atGate,
@@ -371,7 +372,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const q = waitOf(i, 'question'),
     dispute = waitOf(i, 'dispute')
   const d = stagesOf(r.decisions ?? [], i).product, // fmt's: this run's
-    ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
+    ruling = d && toConfirm(d) ? d : undefined
   let doc: string | undefined, card: string | undefined
   // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
   // as the agent wrote them (shown, never rendered)

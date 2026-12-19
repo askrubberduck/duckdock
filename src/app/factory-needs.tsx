@@ -22,6 +22,7 @@ import { t } from '../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
+  toConfirm,
   waitIdOf,
   type FactoryAct,
   type FactoryDecision,
@@ -127,9 +128,9 @@ export const inboxOf = (
     body: () => (
       <AskCard
         head={d.matter}
-        done={d.outcome === 'escalated'}
+        done={!toConfirm(d)}
         foot={
-          d.outcome !== 'escalated' && (
+          toConfirm(d) && (
             <>
               <button
                 className="btn sm solid"

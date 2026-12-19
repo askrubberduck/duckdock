@@ -46,6 +46,12 @@ const rows: Row[] = [
   ["a role's", on('build', { asking: { ...ask, to: 'architect' } }), ['stop', 'class']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
   ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
+  [
+    'one the product has',
+    on('build', { dispute: { ...dispute, product: true } }),
+    ['keep', 'dropCriterion', 'stop', 'class'],
+  ],
+  ['one ruled', on('build', { dispute: { ...dispute, verdict: 'keep' } }), ['stop', 'class']],
   ['a report', on('accepted', { report: true }), ['seen']],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
