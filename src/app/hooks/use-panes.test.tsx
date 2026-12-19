@@ -94,5 +94,7 @@ test("a phone's head marks the part of the right pane asked for last, in its wor
   expect(await marked(() => p.foldDock(true))).toBe('files') // the dock folded: the panel alone
   expect(await marked(d.showRun)).toBe('run')
   expect(await marked(() => go('w2'))).not.toBe('run') // another workspace's dock was not asked for
+  expect(await marked(files)).toBe('files')
+  expect(await marked(() => go('w1'))).toBe('run') // back: its own mark, whatever the other one was asked for
   s.renderer.destroy()
 })

@@ -91,8 +91,9 @@ export function usePanes({
   // the right column hidden: its group's focus mark goes (kept so: the effect below), the main area's focus stays
   const hid = !!early.side && !columnShown
   if (hid) early = { ...early, side: undefined }
-  // a phone's pane shows the panel over the dock: the workspace whose dock was asked for last (phoneTab)
-  const [dockAt, setDockAt] = useState<string | null>(null)
+  // a phone's pane shows the panel over the dock: whether a workspace's dock was asked for last (phoneTab)
+  const [dockAt, setDockAt] = useState<Record<string, boolean>>({})
+  const askDock = (on: boolean) => setDockAt((m) => ({ ...m, [k]: on }))
   const cur = useRef(early)
   cur.current = early
   const commit = (next: WsLayout) => {
@@ -161,14 +162,14 @@ export function usePanes({
     // ⌘J: the dock groups folded or opened; pane: its group's own (its chevron, a phone's dock)
     foldDock(on?: boolean, pane?: string) {
       const gs = (l: Layout) => (pane ? groups(l).filter((g) => g.panes.includes(pane)) : dockGroups(l))
-      setDockAt((on ?? !folded(gs(cur.current.tree))) ? null : k)
+      askDock(!(on ?? !folded(gs(cur.current.tree))))
       foldIn(gs, on)
     },
     dockFolded: folded(dockGroups(early.tree)),
     // the tab a phone's head marks for the right pane: Run for the dock, else the panel's own (the head may not have it)
     phoneTab(l: WsLayout) {
       const side = areaOf(l, true).side
-      return dockAt === k || !side ? 'run' : panelOf(groups(side)[0]!.active)
+      return dockAt[k] || !side ? 'run' : panelOf(groups(side)[0]!.active)
     },
     inMain: (p: string) => !!groupOf(areaOf(cur.current, phone).main, p), // not in the right column, nor out of the tree
     canSplit: !phone && (groupOf(early.tree, early.focus)?.panes.length ?? 0) > 1,
@@ -188,7 +189,7 @@ export function usePanes({
     // Shows a pane in its group, open, the focus kept (a column pane asked for from outside it, a strip's label, a
     // phone's panel).
     show(p: string) {
-      setDockAt(isDock(p) ? k : null)
+      askDock(isDock(p))
       const t = open(cur.current.tree, p)
       commit(reveal(cur.current, t, p))
       if (!drawer && groupOf(columnOf(t).side ?? DEFAULT.tree, p)) layout.setUnfold(true) // the narrow window's fold
