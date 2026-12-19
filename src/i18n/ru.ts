@@ -1121,7 +1121,7 @@ export const ru: Record<keyof typeof en, string> = {
   'panel.chats': 'чаты',
   'panel.none': 'нет',
   'panel.noOutput': 'нет вывода',
-  'panel.noRun': 'нет скриптов запуска; добавьте их в файл проекта или локальные переопределения (⌘,)',
+  'panel.noRun': 'нет скриптов запуска; добавьте их в файл проекта или локальные переопределения',
   'panel.run': 'Запустить',
   'panel.restart': 'Перезапустить',
   'panel.teardownNote': 'выполняется перед удалением воркспейса',

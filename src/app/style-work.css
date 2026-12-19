@@ -305,14 +305,20 @@
   align-items: center;
   gap: var(--sp-2);
 }
-/* six whole lines, whatever space is between them; max-height: for a code block, whose lines the clamp does not
-   count; six headings with their margins stay under it */
+/* six whole lines, whatever space is between them; max-height: for a table, whose lines the clamp does not count; six
+   headings with their margins stay under it */
 .wi-desc:not(.open) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 6;
   max-height: 14lh;
   overflow: hidden;
+}
+/* the clamp counts a code block's lines only where nothing but the fold clips them */
+.wi-desc:not(.open) :is(.output, .output pre) {
+  max-height: none;
+  padding-bottom: 0;
+  overflow: visible;
 }
 .work .crit-list,
 .lane {

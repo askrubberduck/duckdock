@@ -222,7 +222,7 @@ export const windowBanners = (
     )}
     {client.connected() && hostDown && (
       <div
-        className="banner warn flat"
+        className="banner warn flat host-down"
         role="status"
       >
         <span className="grow">{t('chat.hostDown', { host: wsRow!.host.name })}</span>
