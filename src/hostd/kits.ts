@@ -21,6 +21,7 @@ import {
 import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
+import { kitPlugins } from '../client/setup-kit.ts'
 import type { KitManifest } from '../kit-schema.ts'
 import { type Kit, readKit, sha256 } from '../kit.ts'
 import {
@@ -283,7 +284,7 @@ export function createKits(o: {
     }
   }
   // The plugins the kits here name, their agents on or off: an agent turned off keeps its plugins.
-  const wanted = () => q.installs.all().flatMap((i) => (JSON.parse(i.manifest) as KitManifest).plugins ?? [])
+  const wanted = () => q.installs.all().flatMap((i) => kitPlugins(JSON.parse(i.manifest) as KitManifest))
   // Its tools and install.sh, an op after what the queue holds; the call that placed it answers first. Each run is its
   // own op: one asked while another runs still runs after it (a new version's). Its log is the kit's.
   let runs = 0

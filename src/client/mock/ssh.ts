@@ -2,7 +2,7 @@ import { VERSION } from '../../protocol.ts'
 import type { Prep } from '../../serve/prep.ts'
 import type { CheckStep } from '../deploy.ts'
 import { prepPrompts, prepSteps } from '../host-prep.ts'
-import { setupKit } from '../setup-kit.ts'
+import { prepPkgs } from '../setup-kit.ts'
 import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../sshconfig.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
 // check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
@@ -160,7 +160,7 @@ export function mockSsh() {
     prep: async (target: { alias?: string; raw?: string }, p: Prep) => {
       const alias = target.raw ? aliasOf(target.raw) : target.alias!
       const login = (target.raw ? fields(target.raw) : of(alias))?.user ?? 'me'
-      const pkg = !!p.kit && !!setupKit(p.kit, 'setup').manifest.tools?.pkg?.length && !p.steps.includes('pkg')
+      const pkg = !!p.kit && prepPkgs(p.kit).names.length > 0 && !p.steps.includes('pkg')
       const steps = prepSteps({ ...p, steps: pkg ? ['pkg', ...p.steps] : p.steps })
       const ask = prepPrompts({ ...p, steps }, login, login === 'root')
       return [

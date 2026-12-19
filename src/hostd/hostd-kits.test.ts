@@ -18,7 +18,6 @@ import { fake } from '../adapters/fake.ts'
 import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import { createMockClient } from '../client/mock.ts'
 import type { Call } from '../client/move.ts'
-import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, HostOp, KitTool, Session, VaultEntry, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -844,27 +843,149 @@ test('install.sh reports n of its items, then its time and its cause; kit.log gi
   expect((await c2.call<any>('kit.status')).kits[0].script).toEqual(end)
 })
 
-// setupKit's script goes on after a failure: its last output was a later item's, and read as the cause. A value that
-// became a secret after the run leaves the kept cause too.
+// An install.sh that duckdock made (before 0.11.0) goes on after a failure: its last output was a later item's, and read
+// as the cause. A value that became a secret after the run leaves the kept cause too. Its [commands] are in the script
+// already: hostd does not run them itself.
 test("a setup kit's install.sh that failed names its failed items, each with its own last line", async () => {
-  const { c, send } = await rig()
+  const { c, user, send } = await rig()
   const { until } = await import('./hostd-harness.ts')
-  const commands = {
-    nvm: { install: 'echo "nvm: no bash"; false' },
-    uv: { install: 'true', setup: 'echo "uv: bad shell zsh-9"; false' },
-    bun: { install: 'true', setup: 'echo bun ready' },
-  }
-  await send(
-    kit({ ...SKILL, 'install.sh': setupKit({ items: ['nvm', 'uv', 'bun'], lib: true, commands }, 'x').install! }),
-  )
+  const sh = `# duckdock setup kit: made by duckdock
+# installs: nvm uv bun
+failed=
+bad() { echo "@@duckdock failed $1"; failed="$failed, $1"; }
+echo "@@duckdock step nvm"
+{ echo "nvm: no bash"; false; } || bad nvm
+echo "@@duckdock step uv"
+{ echo "uv: bad shell zsh-9"; false; } || bad uv
+echo "@@duckdock step bun"
+echo bun ready || bad bun
+[ -z "$failed" ] || { echo "duckdock: failed: \${failed#, }"; exit 1; }
+`
+  const twice = join(user, 'twice')
+  await send(kit({ ...SKILL, 'install.sh': sh }, `name = "vk-base"\n[commands.bun]\nsetup = "touch ${twice}"\n`))
   const st = async () => (await c.call<any>('kit.status')).kits[0]?.script
   await until(async () => (await st())?.state === 'failed')
   expect((await st()).why).toBe('exit 1: nvm, uv · nvm: nvm: no bash · uv: uv: bad shell zsh-9')
   const log = (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text
   expect(log).toContain('bun ready\nduckdock: failed: nvm, uv\ninstall.sh exited 1\n')
   expect(log).not.toContain('@@duckdock')
+  expect(existsSync(twice)).toBe(false)
   await c.call('secret.set', { name: 'LATE', value: 'bad shell zsh-9' })
   expect((await st()).why).not.toContain('zsh-9')
+})
+
+// The host as a fresh server: a closed PATH (its own tools are out of reach) with sudo and apt-get. apt-get install x
+// copies pool/x's commands in.
+function fakeApt(user: string, pool: Record<string, Record<string, string>>) {
+  const bin = join(user, 'fake-apt'),
+    log = join(user, 'apt.log')
+  mkdirSync(bin)
+  writeFileSync(log, '')
+  for (const x of ['sh', 'true', 'cat', 'cp', 'mkdir', 'touch', 'git']) symlinkSync(Bun.which(x)!, join(bin, x))
+  const stub = (p: string, body: string) => writeFileSync(p, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  for (const [p, cmds] of Object.entries(pool)) {
+    mkdirSync(join(user, 'pool', p), { recursive: true })
+    for (const [n, body] of Object.entries(cmds)) stub(join(user, 'pool', p, n), body)
+  }
+  stub(join(bin, 'sudo'), '[ "$1" = -n ] && shift; [ "$1" = -- ] && shift; exec "$@"')
+  stub(
+    join(bin, 'apt-get'),
+    `for n; do :; done; [ "$n" != update ] || exit 0; echo "$n" >> "${log}"; cp "${user}/pool/$n"/* "${bin}/"`,
+  )
+  const PATH = process.env.PATH
+  process.env.PATH = bin
+  return { log: () => readFileSync(log, 'utf8').trim().split('\n'), restore: () => void (process.env.PATH = PATH) }
+}
+
+// The catalog's items from kit.toml alone: the host manager's own names, what an item needs before it, one that fails
+// with its cause while the others go on, a retry of that one alone, and a setup one time per text, a restart too.
+test.skipIf(process.platform === 'darwin')(
+  "a kit's items install by the host's names, in order; a failed one is retried alone; a setup runs once per text",
+  async () => {
+    const { c, s, home, user, send } = await rig()
+    const apt = fakeApt(user, {
+      'fd-find': { fdfind: 'true' },
+      golang: { go: 'mkdir -p "$GOBIN"; cp "$0" "$GOBIN/gopls"' },
+    })
+    try {
+      const ran = join(user, 'ran')
+      const toml = (fzf: string) => `name = "vk-base"
+[tools]
+items = ["gopls", "fzf", "fd", "git"]
+[commands.fzf]
+install = "test -e ${user}/mended && cp ${user}/fake-apt/true ${user}/fake-apt/fzf || { echo no fzf here; false; }"
+[commands.git]
+setup = "${fzf}"
+`
+      const states = async (k: C) =>
+        Object.fromEntries(Object.values(await toolsOf(k)).map((x) => [`${x.kind}:${x.name}`, x.state]))
+      const ended = (k: C, n: number) =>
+        until(async () => {
+          const l = (await k.call<HostOp[]>('host.ops')).map((x) => x.state)
+          return l.length === n && l.every((x) => x === 'ok' || x === 'failed') ? l : undefined
+        })
+      await send(kit(SKILL, toml(`echo one >> ${ran}`)))
+      expect(await ended(c, 1)).toEqual(['failed'])
+      expect(await states(c)).toEqual({
+        'item:git': 'ok',
+        'item:go': 'ok',
+        'item:fd': 'ok',
+        'item:fzf': 'failed',
+        'item:gopls': 'ok',
+      })
+      expect((await toolsOf(c)).fzf!.why).toBe('exit 1: no fzf here')
+      expect(apt.log()).toEqual(['fd-find', 'golang'])
+      expect(existsSync(join(user, '.local/bin/gopls'))).toBe(true)
+
+      writeFileSync(join(user, 'mended'), '')
+      await c.call('kit.rerun', { name: 'vk-base', script: false })
+      expect((await ended(c, 2)).at(-1)).toBe('ok')
+      expect(apt.log()).toEqual(['fd-find', 'golang'])
+      expect(readFileSync(ran, 'utf8')).toBe('one\n')
+
+      await s.stop()
+      const c2 = await client((await start(home)).path)
+      expect(new Set(Object.values(await states(c2)))).toEqual(new Set(['ok']))
+      await c2.call('kit.rerun', { name: 'vk-base', script: false })
+      await ended(c2, 1)
+      expect(readFileSync(ran, 'utf8')).toBe('one\n')
+      await c2.call('kit.rerun', { name: 'vk-base', script: true })
+      await ended(c2, 2)
+      expect(readFileSync(ran, 'utf8')).toBe('one\none\n')
+    } finally {
+      apt.restore()
+    }
+  },
+)
+
+// floorplan is an item that a plugin installs: out of the items, it goes from the host as the kit's plugins do. Its
+// command's change is a new thing to run.
+test("an item that is a plugin installs with the kit's plugins and goes with its pick", async () => {
+  const { c, user, send } = await rig()
+  const cli = fakeClaude(user)
+  try {
+    const toml = (items: string, setup = '') =>
+      `name = "vk-base"\n[tools]\nitems = [${items}]\n${setup && `[commands.floorplan]\nsetup = "${setup}"\n`}`
+    const ok = (n: number) =>
+      until(async () => {
+        const l = await c.call<HostOp[]>('host.ops')
+        return l.length === n && l.every((x) => x.state === 'ok')
+      })
+    const a = await send(kit(SKILL, toml('"git", "claude", "floorplan"')))
+    await ok(1)
+    expect(cli.log()).toContain('install floorplan@floorplan')
+    expect((await toolsOf(c))['floorplan@floorplan']!.state).toBe('ok')
+    // its setup waits for the plugin; a plugin the human installs after a failed run is theirs
+    const b = await send(kit(SKILL, toml('"git", "claude", "floorplan"', `touch ${user}/set`)))
+    expect(b.exec).not.toBe(a.exec)
+    await ok(2)
+    expect(existsSync(join(user, 'set'))).toBe(true)
+    await send(kit(SKILL, toml('"git", "claude"')))
+    await ok(3)
+    expect(cli.log().at(-1)).toBe('uninstall floorplan@floorplan')
+  } finally {
+    cli.restore()
+  }
 })
 
 // The human's host after an update: a kit_runs row that a build without ms and why kept still holds its install.sh
@@ -1436,7 +1557,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   const approve = async () =>
     c.call<Lib>('kit.approve', {
       name: 'py',
-      exec: (await c.call<any>('kit.review', { name: 'py' })).to.exec,
+      exec: (await c.call<any>('kit.review', { name: 'py', items: true })).to.exec,
     })
   expect((await approve()).ready?.version).toBe(a.version)
 
@@ -1488,10 +1609,10 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   expect(same.approve).toBeUndefined()
   await c.call('kit.remove', { name: 'copy' })
 
-  // items: [tools] and install.sh as the editor makes them; the same exec again later still waits
+  // items: [tools] and [commands] as the editor makes them; the same exec again later still waits
   const d = await call('save', { name: 'py', base: pk.version, folder: next, items: ['jq', 'uv'] })
   expect(d).toMatchObject({ approve: true, ready: { version: pk.version } })
-  expect((await call('read', { name: 'py', path: 'install.sh' })).text).toContain('# installs: uv')
+  expect((await call('read', { name: 'py' })).kit.manifest.tools).toEqual({ items: ['uv', 'jq'] })
   const t = await call('save', { name: 'py', base: d.version, folder: next, items: ['jq'] })
   await approve()
   const t2 = await call('save', {
@@ -1503,17 +1624,17 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   expect(t2).toMatchObject({ approve: true, ready: { version: t.version } })
   await expect(c.call('kit.approve', { name: 'py', exec: t2.exec })).rejects.toMatchObject({ kind: 'stale' })
   const sh = dirOf('sh', { 'kit.toml': 'name = "sh"\n', 'install.sh': 'true' })
-  await expect(call('save', { name: 'sh', folder: sh, items: ['jq'] })).rejects.toThrow('not both')
+  // a client before 0.11.0 shows no items and sends none: it neither approves them nor saves the kit without them
+  await expect(c.call('kit.review', { name: 'py' })).rejects.toThrow('update this duckdock')
+  await expect(
+    c.call('kit.edit', { name: 'py', base: t2.version, title: 'P', tools: {}, commands: {} }),
+  ).rejects.toThrow('update this duckdock')
   const own = await call('save', { name: 'sh', folder: sh })
   expect(own).toMatchObject({ approve: true, exec: own.version })
-  await expect(
-    call('save', {
-      name: 'sh',
-      base: own.version,
-      folder: dirOf('none', { 'kit.toml': 'name = "sh"\n' }),
-      items: ['jq'],
-    }),
-  ).rejects.toThrow('its own install.sh')
+  // its own install.sh stays beside the items
+  await call('save', { name: 'sh', base: own.version, folder: sh, items: ['jq'] })
+  expect((await call('read', { name: 'sh', path: 'install.sh' })).text).toBe('true')
+  expect((await call('read', { name: 'sh' })).kit.manifest.tools).toEqual({ items: ['jq'] })
 
   // refusals
   const key = dirOf('key', { 'kit.toml': 'name = "key"\n', 'agents/a.md': `ghp_${'x'.repeat(36)}` })

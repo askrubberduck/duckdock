@@ -87,8 +87,7 @@ test('the TUI sections: Tools and Skills and plugins as the app shows them', () 
   ])
   const moved: number[] = []
   const opened: string[] = []
-  const tools = () =>
-    kitToolsItems({ d, open: new Set(), name: kit.name }, { set, fold: () => {}, cmds: (i) => void opened.push(i) })
+  const tools = () => kitToolsItems({ d, open: new Set() }, { set, fold: () => {}, cmds: (i) => void opened.push(i) })
   const plug = (ag: 'claude' | 'opencode') =>
     kitPlugItems(
       { d, ag, open, markets: [mp, duck], err: '', skills: [], dir: '' },

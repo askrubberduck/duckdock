@@ -11,7 +11,6 @@ import {
   draftOf,
   type KitDraft,
   newDraft,
-  ownInstall,
   saveDraft,
   saveNew,
   setupCmds,
@@ -187,9 +186,8 @@ export function KitEdit({
     client,
     {
       items: d?.items ?? [],
-      lib: true,
       plugins: d?.plugins ?? [],
-      ...(d && !ownInstall(d) && { commands: setupCmds(d) }),
+      ...(d && { commands: setupCmds(d) }),
       head: {
         ...(title && title !== slug && { title }),
         ...(d?.desc.trim() && { description: d.desc.trim() }),
@@ -261,7 +259,6 @@ export function KitEdit({
               d={d}
               set={(f) => setD((x) => x && f(x))}
               head={head}
-              name={slug}
               kit={kit ?? undefined}
               show={show}
               others={lib.filter((k) => k.name !== kit?.name)}

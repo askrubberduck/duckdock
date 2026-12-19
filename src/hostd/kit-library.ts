@@ -38,6 +38,7 @@ import {
   editKit,
   encodeKit,
   showKit,
+  showsItems,
   execView,
   type Kit,
   type KitFiles,
@@ -527,6 +528,7 @@ export function createKitLibrary(o: {
     review: (p: Params<'kit.review'>): KitReview => {
       const k = kitAt(p.name)
       if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
+      showsItems(k, p.items)
       const r = readyAt(p.name)
       const shas = (x: Kit | null) => new Map([...(x?.files ?? [])].map(([f, d]) => [f, sha256(d.data)]))
       const was = shas(r),

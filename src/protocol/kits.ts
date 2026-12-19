@@ -43,6 +43,8 @@ export type KitExec = {
   install: string | null
   mcp: Record<string, { command: string; args?: string[]; repos: string[]; env?: Record<string, string> }>
   plugins: NonNullable<KitManifest['plugins']>
+  // its setup items and what they pull in, each with the human's install and its setup; none: before 0.11.0
+  items?: { name: string; install?: string; setup?: string }[]
 }
 // The folder's version (to) against the ready one (from; none: never approved), and its files that changed.
 export type KitReview = {
@@ -65,9 +67,10 @@ export type KitShow = {
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
 // at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
-// A plugin's name is plugin@marketplace, agent the agent whose CLI installs it. why: a failed install's cause, one line.
+// An item's name is its id (client/setup-kit.ts): its install and its setup are one state. A plugin's name is
+// plugin@marketplace, agent the agent whose CLI installs it. why: a failed install's cause, one line.
 export type KitTool = {
-  kind: 'pkg' | 'npm' | 'bin' | 'plugin'
+  kind: 'pkg' | 'npm' | 'bin' | 'plugin' | 'item'
   name: string
   agent?: AgentKind
   state: 'ok' | 'missing' | 'queued' | 'running' | 'asks' | 'failed' | 'password' | 'conflict'
@@ -102,8 +105,8 @@ export type KitScript = {
 export const KIT_BUSY: ReadonlySet<KitTool['state'] | KitScript['state']> = new Set(['queued', 'running', 'asks'])
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
-// A kit's [tools] by kind, their names (a bin's: its command).
-export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; plugin?: string[] }
+// A kit's [tools] by kind, their names (a bin's: its command; items: setup items' ids).
+export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; items?: string[]; plugin?: string[] }
 // A plugin marketplace as a host reads it for the kit editor (hostd/marketplaces.ts). connected: the agent's CLI has
 // it here; source: where it comes from (null: it comes with the agent). plugins: null till read (a marketplace not
 // connected, kit.marketplace reads it); a plugin's skills: the skill dirs of a plugin in the marketplace's own repo

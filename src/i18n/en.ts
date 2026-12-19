@@ -752,7 +752,6 @@ export const en = {
   'prep.foot.items': '{n} item|{n} items',
   'prep.foot.passwords': 'up to {n} password in the terminal|up to {n} passwords in the terminal',
   'prep.foot.noPasswords': 'no passwords in the terminal',
-  'prep.kit.noScripts': '# no vendor scripts',
   'prep.secTitle': 'Server preparation',
   'host.filter': 'filter aliases',
   'host.listLabel': 'Aliases in ~/.ssh/config',
@@ -4683,7 +4682,7 @@ export const en = {
     'The approval is for every host of the kit: {n} now, the off-line ones and every host it gets later. Check what this version runs.',
   'kits.approve.tools': 'Tools',
   'kits.approve.hint':
-    'Packages go by name: the manager installs their current version. A binary goes only with the sha256s above. install.sh, MCP servers and the hooks of an agent or a skill can run any file of the kit: so the whole version is approved.',
+    'Packages and tools go by name: the host installs their current version. A binary goes only with the sha256s above. install.sh, MCP servers and the hooks of an agent or a skill can run any file of the kit: so the whole version is approved.',
   'kits.approve.files': 'Files: +{added}, ~{changed}, -{removed}',
   'kits.approve.holds': 'Until you approve it, the hosts keep {v}.',
   'kits.approve.holdsNone': 'Until you approve it, the kit goes to no host.',
@@ -4825,10 +4824,9 @@ export const en = {
   'ke.t.changed': 'changed',
   'ke.t.reset': 'Reset',
   'ke.t.instHelp': "duckdock fills it from the tool's route. A changed line runs as you wrote it.",
-  'ke.t.instPkg':
-    'duckdock puts system packages into one install of the package manager. A changed line runs alone in install.sh.',
-  'ke.t.ours': 'duckdock fills it in. It runs in install.sh after the install.',
-  'ke.t.setupHelp': 'Empty: no setup. A command here runs in install.sh after the install.',
+  'ke.t.instPkg': 'Each host uses its own package manager. A changed line runs as you wrote it.',
+  'ke.t.ours': 'duckdock fills it in. It runs after the install.',
+  'ke.t.setupHelp': 'Empty: no setup. A command here runs one time after the install.',
   'ke.t.setupPh': 'no setup',
   'ke.t.askNote': 'A command that asks a question waits for your answer in its row on the host.',
   'ke.q.hint': 'Its output stopped, and the last line waits for input. Your answer goes to its input.',
@@ -4871,7 +4869,6 @@ export const en = {
   'ke.agyNote':
     'Antigravity has no marketplaces of its own. It installs the plugins of Claude Code marketplaces: agy plugin install.',
   'ke.pluginDir': '<plugin folder>',
-  'ke.ownInstall': 'This kit has its own install.sh. The tools that need a script are off: add them to install.sh.',
   'ke.agyFrom': 'Claude Code marketplaces on {host}',
   'ke.ocNote': 'OpenCode has no plugin marketplaces. Its skills go into the kit as files.',
   'ke.notFor': 'Tick {agent} under For agents.',

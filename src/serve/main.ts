@@ -58,7 +58,7 @@ import {
   sharedOp,
 } from './handlers.ts'
 import { panel } from './panel.ts'
-import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
+import { prepArgv, setupKitToml, tailnetName } from './prep.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -336,7 +336,7 @@ export async function main() {
         alias(m.alias)
         return { name: await sshOps.tailnet(m.alias) }
       case 'kit.setup':
-        return setupKitFiles(m.sel, m.name)
+        return setupKitToml(m.sel, m.name)
       case 'ssh.key.login':
         if (m.raw === undefined) alias(m.alias ?? '')
         return { argv: await sshOps.keyLogin({ alias: m.alias, raw: m.raw }, m.key) }

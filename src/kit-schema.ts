@@ -3,6 +3,7 @@
 import { z } from 'zod'
 
 import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
+import { SETUP_ITEMS, type SetupId } from './client/setup-kit.ts'
 import { PKG_NAME } from './install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
@@ -53,7 +54,7 @@ const bin = z.strictObject(
   },
   TABLE,
 )
-// A plugin the kit installs by reference, through its agent's CLI (hostd/kit-run.ts): plugin@marketplace, the
+// A plugin the kit installs by reference, through its agent's CLI (hostd/kit-plugins.ts): plugin@marketplace, the
 // marketplace added from source first when the host lacks it (none: one that comes with the agent).
 const marketName = rule<string>('a marketplace or plugin name', (v) => isStr(v) && MARKET_NAME.test(v))
 export const marketSource = rule<string>(
@@ -97,14 +98,19 @@ export const kitManifest = z.strictObject(
           pkg: z.array(tool, { error: 'a list of packages' }).optional(),
           npm: z.array(tool, { error: 'a list of packages' }).optional(),
           bin: z.array(bin, { error: 'a list of binaries' }).optional(),
+          // setup items by id: hostd knows how each is installed, and brings what it needs
+          items: z
+            .array(z.enum(Object.keys(SETUP_ITEMS) as SetupId[], { error: 'a setup item' }), {
+              error: 'a list of setup items',
+            })
+            .optional(),
         },
         TABLE,
       )
       .optional(),
     mcp: z.record(mcpName, kitMcp, TABLE).optional(),
     plugins: z.array(kitPlugin, { error: 'a list of plugins' }).max(100).optional(),
-    // The editor's command lines by setup item (src/client/setup-kit.ts): install in place of duckdock's, setup after
-    // it. install.sh is made from them; they are kept here so the editor shows them again.
+    // The command lines of [tools] items: install in place of duckdock's, setup after it.
     commands: z
       .record(
         rule<string>('a setup item', (k) => isStr(k) && /^[a-z0-9][a-z0-9-]{0,40}$/.test(k)),

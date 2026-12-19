@@ -1,14 +1,14 @@
 // Prepare server's work on this machine (serve's host.prep, kit.setup and host.tailnet): the terminal's ssh argv with
-// host-prep.sh, the setup kit's bytes, and the host's name in the tailnet.
+// host-prep.sh, a setup kit's kit.toml, and the host's name in the tailnet.
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 
 import { tailscaleStatus } from '../client-schema.ts'
 import { ssh, terminalSsh, withTarget } from '../client/deploy.ts'
 import { authKeyUpload, type PrepOpts, prepCommand } from '../client/host-prep.ts'
-import { type SetupSelection, setupKit } from '../client/setup-kit.ts'
+import { prepPkgs, type SetupId, type SetupSelection, setupKit } from '../client/setup-kit.ts'
 import { runFile } from '../hostd/proc.ts'
-import { encodeKit, manifestToml } from '../kit.ts'
+import { manifestToml } from '../kit.ts'
 
 type Target = { alias?: string; raw?: string }
 // What the dialog sends: the script's options, the login's key file for a new user's authorized_keys (its .pub read
@@ -16,7 +16,7 @@ type Target = { alias?: string; raw?: string }
 // Tailscale auth key (written to a 0600 file on the host first: the terminal's stdin carries the password).
 export type Prep = Omit<PrepOpts, 'packages' | 'pubkey' | 'authKeyFile'> & {
   key?: string
-  kit?: SetupSelection
+  kit?: { items: readonly SetupId[]; sudo?: boolean }
   authKey?: string
 }
 
@@ -25,7 +25,7 @@ export async function prepArgv(target: Target, p: Prep): Promise<string[]> {
   const pub = key
     ? (await readFile(key.replace(/^~(?=\/)/, homedir()) + '.pub', 'utf8')).trim().split(/\s+/).slice(0, 2).join(' ')
     : undefined
-  const packages = kit ? (setupKit(kit, 'setup').manifest.tools?.pkg ?? []).map((t) => t.name) : []
+  const packages = kit ? prepPkgs(kit).names : []
   const steps = packages.length && !o.steps.includes('pkg') ? (['pkg', ...o.steps] as const) : o.steps
   // the options checked before the key goes to the host: a refusal after the upload would leave the key there
   prepCommand({
@@ -46,17 +46,8 @@ export async function prepArgv(target: Target, p: Prep): Promise<string[]> {
   return [...terminalSsh(target).slice(0, -1), '-tt', terminalSsh(target).at(-1)!, cmd]
 }
 
-// The kit as kit.put takes it (from 'pack'), and its two files for the dialog's preview.
-export function setupKitFiles(sel: SetupSelection, name: string) {
-  const k = setupKit(sel, name),
-    toml = manifestToml(k.manifest)
-  const enc = (s: string) => new TextEncoder().encode(s)
-  const files = new Map([
-    ['kit.toml', { data: enc(toml), x: false }],
-    ...(k.install ? ([['install.sh', { data: enc(k.install), x: false }]] as const) : []),
-  ])
-  return { toml, install: k.install, data: Buffer.from(encodeKit(files)).toString('base64') }
-}
+// The kit.toml of the editor's picks, for its preview.
+export const setupKitToml = (sel: SetupSelection, name: string) => ({ toml: manifestToml(setupKit(sel, name)) })
 
 // The host's MagicDNS name (`tailscale status --json`'s Self.DNSName, its last dot off); null: no tailnet there.
 export async function tailnetName(alias: string) {

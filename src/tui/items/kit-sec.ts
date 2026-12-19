@@ -5,7 +5,6 @@ import {
   agentPicks,
   cmdOf,
   type KitDraft,
-  ownInstall,
   marketSkillOn,
   plugAgent,
   pluginOn,
@@ -14,16 +13,7 @@ import {
   togglePlugin,
 } from '../../client/kit-edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import {
-  dropped,
-  inScript,
-  SETUP_GROUPS,
-  REC,
-  SETUP_ITEMS,
-  type SetupId,
-  setupKit,
-  setupLines,
-} from '../../client/setup-kit.ts'
+import { dropped, SETUP_GROUPS, REC, SETUP_ITEMS, type SetupId, setupLines, setupPlan } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
 import { duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../marketplaces.ts'
 import type { AgentKind, Marketplace, MarketPlugin } from '../../protocol.ts'
@@ -45,18 +35,15 @@ type SecActs = {
 }
 
 // Tools: the groups of Prepare server but Required, a row an item; space ticks, enter folds a group or opens a tool's
-// commands (cmds; none with a hand-written install.sh).
+// commands (cmds).
 export function kitToolsItems(
-  m: { d: KitDraft; open: Set<string>; name: string },
+  m: { d: KitDraft; open: Set<string> },
   a: SecActs & { cmds: (i: SetupId) => void },
 ): Item[] {
-  const kit = setupKit({ items: m.d.items, lib: true }, m.name || 'kit'),
-    on = new Set(kit.items),
-    picked = new Set(m.d.items),
-    own = ownInstall(m.d)
-  const note = own ? [head(`  ${t('ke.ownInstall')}`, '')] : []
+  const plan = setupPlan(m.d.items),
+    on = new Set(plan.items),
+    picked = new Set(m.d.items)
   return [
-    ...note,
     ...(Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
       .filter(([g]) => g !== 'req')
       .flatMap(([g, all]): Item[] => {
@@ -64,12 +51,10 @@ export function kitToolsItems(
         const shut = m.open.has(`t:${g}`)
         const rows = ids.map((i): Item => {
           const na = dropped(i, picked),
-            by = kit.why[i],
-            off = own && inScript(i) && !picked.has(i)
+            by = plan.why[i]
           const flip = () =>
             !na
             && !by
-            && !off
             && a.set((d) => ({ ...d, items: picked.has(i) ? d.items.filter((x) => x !== i) : [...d.items, i] }))
           return {
             left: `    ${box(on.has(i) && !na)} ${i}`,
@@ -78,11 +63,11 @@ export function kitToolsItems(
               ...(by ? [t('prep.kit.for', { list: by.join(', ') })] : []),
               ...(on.has(i) && setupLines(cmdOf(m.d, i, 'setup')).length ? [t('ke.t.badge')] : []),
               t(`prep.how.${SETUP_ITEMS[i].how}`),
-              ...(na || own ? [] : [`${t('ke.t.opts')} ›`]),
+              ...(na ? [] : [`${t('ke.t.opts')} ›`]),
             ].join('  '),
-            fg: na || by || off ? C.faint : C.text,
+            fg: na || by ? C.faint : C.text,
             keep: true,
-            run: na || own ? flip : () => a.cmds(i),
+            run: na ? flip : () => a.cmds(i),
             keys: { space: flip },
           }
         })

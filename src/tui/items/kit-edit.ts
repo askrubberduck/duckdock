@@ -22,7 +22,7 @@ import {
   textPath,
 } from '../../client/kit-edit.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { type SetupId, setupKit } from '../../client/setup-kit.ts'
+import { type SetupId, setupPlan } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
 import { marketOfSource } from '../../marketplaces.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace } from '../../protocol.ts'
@@ -156,7 +156,7 @@ export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop) {
     })
   const key = () => `${box.d.read}\0${box.ag}`
   const secRows = (s: Sec): Item[] => {
-    if (s === 'tools') return kitToolsItems({ d: box.d, open: box.open, name: m.kit.name }, { set, fold, cmds })
+    if (s === 'tools') return kitToolsItems({ d: box.d, open: box.open }, { set, fold, cmds })
     if (s === 'parts') return kitPartsItems(cur(), { ...x, set })
     const k = key(),
       ag = box.ag
@@ -244,7 +244,7 @@ export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item
   const row = (left: string, run: () => unknown, fg = C.text): Item => ({ left, right: '', run, keep: true, fg })
   const v = draftParts(d, show)
   const n = {
-    tools: setupKit({ items: d.items, lib: true }, kit.name).items.length,
+    tools: setupPlan(d.items).items.length,
     plug: KIT_AGENTS.reduce((s, g) => s + agentPicks(d, g), 0),
     parts: v.parts.filter((x) => !x.gone && x.group !== 'toml').length + v.mcp.filter((x) => !x.gone).length,
   }

@@ -71,7 +71,11 @@ paths:
 - Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
   wrote. Never remove it.
 - What a version can run is its `exec` (`execOf`). For install.sh, MCP or frontmatter hooks it is the whole version.
-  For tools alone it is their hash. Only `kit.approve` approves one, never a pack, capture, import or edit.
+  For tools alone it is their hash, with `[commands]`. Only `kit.approve` approves one, never a pack, capture, import or edit.
+- A kit's tools are data in kit.toml: `[tools] items` are ids of `SETUP_ITEMS` (`src/client/setup-kit.ts`), and
+  `[commands]` are the human's lines. hostd installs them (`src/hostd/kit-tools.ts`). Nothing generates an
+  install.sh: that file is the human's own.
+- hostd uninstalls a plugin only if a kit's run installed it (`kit_plugins`) and no kit on the host names it.
 - An agent's version (`kit.agent_save`, `src/hostd/kit-agent.ts`) waits for `kit.approve` of that very version, even
   if it runs nothing (`held` in kits.json). An edit of it, a put over it or of its copy, or one that takes from it, waits too.
 - `kit.edit` builds a version from the one that the editor showed (`editKit`, `src/kit.ts`). Refuse it when a

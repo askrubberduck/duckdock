@@ -1,4 +1,4 @@
-// A package manager's install as argvs (hostd/kit-run.ts, a kit's [tools]). A name is a package's
+// A package manager's install as argvs (hostd/kit-tools.ts, a kit's [tools]). A name is a package's
 // only (PKG_NAME): never an option, a URL or a path; '--' ends the options before it all the same.
 import { npmPrefix } from './install-cmd.ts'
 

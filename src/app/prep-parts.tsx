@@ -8,7 +8,7 @@ import { groupList, groupName, kitSource, kitToolsLine } from '../client/kit-loo
 import { useGroups, useKitLib } from '../client/kit-reads.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readGroups, readKitLib } from '../client/scope.ts'
-import { inScript, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
+import { isPrepPkg, prepPkgs, SETUP_GROUPS, type SetupId } from '../client/setup-kit.ts'
 import { t } from '../i18n/index.ts'
 import { type GroupId, groupOf, type HostGroups, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -18,10 +18,10 @@ import { Seg, Select } from './ui/menu.tsx'
 
 export type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
-// The system packages host-prep.sh installs (its pkg step: [tools] pkg, one name for each manager), by group; hostd is
+// The system packages host-prep.sh installs (its pkg step: one name for each manager), by group; hostd is
 // a row of its own: its deploy brings it.
 const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][])
-  .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || (SETUP_ITEMS[i].by === 'pkg' && !inScript(i)))] as const)
+  .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || isPrepPkg(i))] as const)
   .filter(([, ids]) => ids.length)
 
 const tog = <T,>(s: Set<T>, v: T) => {
@@ -94,9 +94,9 @@ export function usePrepParts({
   const worker = created ? uname : login
   const unameBad = created && !/^[a-z_][a-z0-9_-]{0,31}$/.test(uname)
   const needSudo = created || (P('sudo') && sudo !== 'keep')
-  // the packages as a kit computes them: the picks, what they pull in, git, and sudo when a part needs it
-  const pkgKit = setupKit({ items: [...pkgs], sudo: needSudo }, 'setup')
-  const sysPkg = P('pkg') && !!pkgKit.manifest.tools?.pkg?.length
+  // the packages: the picks, what they pull in, git, and sudo when a part needs it
+  const pkgPlan = prepPkgs({ items: [...pkgs], sudo: needSudo })
+  const sysPkg = P('pkg')
   const noAdmin = admin === 'none' && (P('user') || P('sudo') || P('tailscale') || P('pkg'))
   // the user part keeps the login, sudo keep: nothing for the script to do
   const sysParts = prepSteps({
@@ -148,7 +148,7 @@ export function usePrepParts({
     ...(rootStays ? [[t(`prep.do.root.${claude}`), add ? 'add' : 'root']] : []),
     ...(P('sudo') ? [[t(`prep.do.sudo.${sudo}`, { user: worker }), 'sys']] : []),
     ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
-    ...(sysPkg ? [[t('prep.do.pkg', { n: pkgKit.manifest.tools!.pkg!.length }), 'sys']] : []),
+    ...(sysPkg ? [[t('prep.do.pkg', { n: pkgPlan.names.length }), 'sys']] : []),
     ...(add ? [[t('prep.do.add'), 'add']] : []),
     ...(P('group') && groups && group ? [[t('prep.do.group', { name: groupName(groups, group) }), 'group']] : []),
     ...(P('group') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
@@ -197,7 +197,7 @@ export function usePrepParts({
     setPkgs,
     pkgOpen,
     setPkgOpen,
-    pkgKit,
+    pkgPlan,
     needSudo,
     sysPkg,
     groups,
@@ -250,7 +250,7 @@ type SudoIn = Pick<Parts, 'worker' | 'sudo' | 'setSudo' | 'created' | 'admin'>
 
 type TsIn = Pick<Parts, 'server' | 'setServer' | 'authKey' | 'setAuthKey'>
 
-type PkgIn = Pick<Parts, 'pkgs' | 'setPkgs' | 'pkgOpen' | 'setPkgOpen' | 'pkgKit' | 'needSudo'>
+type PkgIn = Pick<Parts, 'pkgs' | 'setPkgs' | 'pkgOpen' | 'setPkgOpen' | 'pkgPlan' | 'needSudo'>
 
 type GroupIn = Pick<Parts, 'lib' | 'mine' | 'setMine' | 'setFile' | 'mineOpen' | 'setMineOpen' | 'setGroup'> & {
   groups: HostGroups
@@ -480,10 +480,10 @@ const tsScreen = (p: TsIn) => (
 // The system packages part: Required first (hostd by its deploy, git, sudo when a part needs it), then the packages of
 // each group; one that another pulls in is ticked and fixed.
 const pkgScreen = (p: PkgIn) => {
-  const on = new Set<string>(p.pkgKit.items)
+  const on = new Set<string>(p.pkgPlan.items)
   const row = (i: SetupId | 'hostd') => {
     const req = i === 'hostd' || i === 'git' || (i === 'sudo' && p.needSudo)
-    const by = i === 'hostd' ? undefined : p.pkgKit.why[i]
+    const by = i === 'hostd' ? undefined : p.pkgPlan.why[i]
     return (
       <label
         key={i}
@@ -634,7 +634,7 @@ export const partScreen = (p: Parts, cur: Part) =>
               setPkgs: p.setPkgs,
               pkgOpen: p.pkgOpen,
               setPkgOpen: p.setPkgOpen,
-              pkgKit: p.pkgKit,
+              pkgPlan: p.pkgPlan,
               needSudo: p.needSudo,
             })
           : p.groups && p.group

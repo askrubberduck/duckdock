@@ -248,8 +248,7 @@ export function createWsClient(
     prepArgv: (target: { alias?: string; raw?: string }, prep: Prep): Promise<{ argv: string[] }> =>
       rpc({ op: 'host.prep', prep, ...target }),
     tailnetName: (alias: string): Promise<{ name: string | null }> => rpc({ op: 'host.tailnet', alias }),
-    setupKit: (sel: SetupSelection, name: string): Promise<{ toml: string; install: string | null; data: string }> =>
-      rpc({ op: 'kit.setup', sel, name }),
+    setupKit: (sel: SetupSelection, name: string): Promise<{ toml: string }> => rpc({ op: 'kit.setup', sel, name }),
     trustSsh: (target: { alias?: string; raw?: string }, key: string): Promise<unknown> =>
       rpc({ op: 'ssh.host.trust', key, ...target }),
     // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.

@@ -7,6 +7,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, read
 import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
+import { setupPlan } from './client/setup-kit.ts'
 import { kitManifest, type KitManifest } from './kit-schema.ts'
 import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts'
 import { isObj, mcpName, parse } from './settings-schema.ts'
@@ -140,12 +141,14 @@ const hasHooks = (f: KitFile) => {
 }
 // What a version may run: install.sh, an MCP server or a frontmatter's hooks can start any file of the kit, so the
 // whole version (the human's call, 2026-11-22: hooks count); [tools] and [[plugins]] alone run none of its files, so
-// their hash (a plugin's install runs its code as a tool's does); nothing: '' (no approval needed).
+// their hash, with the items' [commands] (a plugin's install runs its code as a tool's does); nothing: '' (no approval needed).
 export function execOf(m: KitManifest, files: KitFiles, version: string): string {
   if (files.has('install.sh') || Object.keys(m.mcp ?? {}).length) return version
   for (const [p, f] of files) if (p.endsWith('.md') && p !== 'instructions.md' && hasHooks(f)) return version
-  if (m.plugins?.length) return sha(canonical({ tools: m.tools ?? {}, plugins: m.plugins }))
-  return m.tools && Object.values(m.tools).some((l) => l?.length) ? sha(canonical(m.tools)) : ''
+  const commands = m.commands && { commands: m.commands }
+  if (m.plugins?.length) return sha(canonical({ tools: m.tools ?? {}, plugins: m.plugins, ...commands }))
+  if (!m.tools || !Object.values(m.tools).some((l) => l?.length)) return ''
+  return sha(canonical(commands ? { tools: m.tools, ...commands } : m.tools))
 }
 const canonical = (v: unknown): string =>
   Array.isArray(v)
@@ -246,6 +249,11 @@ export const partName = (n: string) => PART.test(n)
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
 
+const ITEMS_NEW = 'update this duckdock: the kit has tools that it does not show'
+// A client that shows no items (before 0.11.0) must not approve what it does not show.
+export const showsItems = (k: Kit, shows: boolean | undefined) => {
+  if (k.manifest.tools?.items?.length && !shows) throw new Error(ITEMS_NEW)
+}
 // What a version may run, for its approval.
 export const execView = (k: Kit): KitExec => ({
   version: k.version,
@@ -256,6 +264,7 @@ export const execView = (k: Kit): KitExec => ({
   install: k.files.has('install.sh') ? new TextDecoder().decode(k.files.get('install.sh')!.data) : null,
   mcp: k.manifest.mcp ?? {},
   plugins: k.manifest.plugins ?? [],
+  items: setupPlan(k.manifest.tools?.items ?? []).items.map((i) => ({ name: i, ...k.manifest.commands?.[i] })),
 })
 
 // Its parts by count, as the library lists them (hostd's and the mock's): instructions by lines; null (its file gone) none.
@@ -270,10 +279,11 @@ export const kitParts = (k: Kit | null): KitParts => {
   }
 }
 
+const toolName = (t: string | { name: string }) => (typeof t === 'string' ? t : t.name)
 // Its [tools]' names by kind, as the library lists them (kit.list: hostd's and the mock's); a kind only with names.
 export const kitTools = (m: KitManifest): KitTools | undefined => {
   const by: [string, string[]][] = Object.entries(m.tools ?? {}).flatMap(([k, l]) =>
-    l?.length ? [[k, l.map((t) => t.name)]] : [],
+    l?.length ? [[k, l.map(toolName)]] : [],
   )
   if (m.plugins?.length) by.push(['plugin', m.plugins.map((p) => `${p.name}@${p.marketplace}`)])
   return by.length ? Object.fromEntries(by) : undefined
@@ -425,8 +435,12 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     else delete m.plugins
     touched = true
   }
+  // an editor before 0.11.0 knows no items, and would save the kit without them
+  if (p.tools && !p.tools.items && k.manifest.tools?.items?.length) throw new Error(ITEMS_NEW)
   if (p.tools) {
-    if (Object.values(p.tools).some((l) => l?.length)) m.tools = p.tools
+    const { items, ...rest } = p.tools
+    const now = { ...rest, ...(items?.length && { items }) }
+    if (Object.values(now).some((l) => l?.length)) m.tools = now
     else delete m.tools
     touched = true
   }
@@ -451,7 +465,7 @@ export const showKit = (k: Kit): KitShow => ({
     .map(([path, f]) => ({ path, size: f.data.length }))
     .toSorted((a, b) => (a.path < b.path ? -1 : 1)),
   mcp: Object.keys(k.manifest.mcp ?? {}),
-  tools: Object.values(k.manifest.tools ?? {}).flatMap((l) => (l ?? []).map((t) => t.name)),
+  tools: Object.values(k.manifest.tools ?? {}).flatMap((l) => (l ?? []).map(toolName)),
   manifest: {
     ...(k.manifest.tools && { tools: k.manifest.tools }),
     ...(k.manifest.plugins && { plugins: k.manifest.plugins }),

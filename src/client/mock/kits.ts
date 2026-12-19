@@ -18,6 +18,7 @@ import {
   scanKit,
   scriptSteps,
   showKit,
+  showsItems,
 } from '../../kit.ts'
 import { knownMarkets, marketAgent } from '../../marketplaces.ts'
 import {
@@ -47,6 +48,7 @@ import {
   withoutFolders,
 } from '../../protocol.ts'
 import { parse } from '../../settings-schema.ts'
+import { kitPlugins, setupItem, setupPlan } from '../setup-kit.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockLimits } from './seed.ts'
 
@@ -230,7 +232,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const runs = new Map<string, Promise<void>>() // host\0kit -> its last run
   const scripted = new Map<string, string[]>() // host\0kit: its placed version's install.sh's steps
   const logs = new Map<string, string>() // host\0kit: its runs' output (kit.log)
-  // As hostd's pty run: install.sh's codegraph setup asks where to install, and waits for kit.answer (past ASK_MS it
+  // As hostd's pty run: the item codegraph's setup asks where to install, and waits for kit.answer (past ASK_MS it
   // fails, scaled as its other timers). asking: host\0kit -> the ask's at and what the answer resumes.
   const setupAsks = new Set<string>() // host\0kit: its placed version sets codegraph up
   const asking = new Map<string, { at: number; go: () => void }>()
@@ -242,11 +244,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const say = (s: string) => void logs.set(key, `${logs.get(key) ?? ''}${s}\n`.slice(-KIT_LOG))
     const run = async () => {
       if (!live()) return
+      // as hostd's: the items' setups run again
+      if (again && setupAsks.has(key)) for (const x of k.tools) if (x.name === 'codegraph') x.state = 'missing'
       const script = scripted.has(key) && (again || k.script?.state !== 'ok')
       const h = mods().hostOf(host)
       // as hostd's: a plugin waits for its agent's CLI on the host
       const wait = k.tools.filter((x) => x.state !== 'ok' && (x.kind !== 'plugin' || agentOn(h, x.agent!)))
-      for (const x of wait) ((x.state = 'queued'), delete x.at, delete x.ms)
+      for (const x of wait) ((x.state = 'queued'), delete x.at, delete x.ms, delete x.why)
       changed(host, false)
       for (const x of wait) {
         await tick()
@@ -257,6 +261,33 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         changed(host, false)
         await tick()
         if (!live()) return
+        if (x.kind === 'item' && x.name === 'codegraph' && setupAsks.has(key)) {
+          const text = 'codegraph 1.4.2 · targets: claude, codex\n? Install location (global/local) ›'
+          x.ask = { text, at: Date.now() }
+          x.state = 'asks'
+          changed(host, false)
+          const w = { at: x.ask.at, go: () => {} }
+          const answered = await new Promise<boolean>((r) => {
+            w.go = () => r(true)
+            asking.set(key, w)
+            setTimeout(() => r(false), ASK_MS / mockLimits.speed)
+          })
+          if (asking.get(key) === w) asking.delete(key)
+          delete x.ask
+          if (!live()) return
+          if (!answered) {
+            x.state = 'failed'
+            x.why = `no answer in ${ASK_MS / 60_000} min; killed`
+            x.ms = Date.now() - x.at
+            say(x.why)
+            changed(host, false)
+            continue
+          }
+          x.state = 'running'
+          changed(host, false)
+          await tick()
+          if (!live()) return
+        }
         x.state = 'ok'
         x.ms = Date.now() - x.at
         changed(host, false)
@@ -275,30 +306,6 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         changed(host, false)
       }
       if (!steps.length) await tick()
-      if (!live()) return
-      const pos = steps.length && { n: steps.length, of: steps.length }
-      if (setupAsks.has(key)) {
-        const text = 'codegraph 1.4.2 · targets: claude, codex\n? Install location (global/local) ›'
-        const ask = { text, at: Date.now() }
-        k.script = { state: 'asks', code: null, at, step: 'codegraph', ...pos, ask }
-        changed(host, false)
-        const answered = await new Promise<boolean>((r) => {
-          const w = { at: ask.at, go: () => r(true) }
-          asking.set(key, w)
-          setTimeout(() => asking.get(key) === w && (asking.delete(key), r(false)), ASK_MS / mockLimits.speed)
-        })
-        asking.delete(key)
-        if (!live()) return
-        if (!answered) {
-          const why = `no answer in ${ASK_MS / 60_000} min; killed`
-          say(why)
-          k.script = { state: 'failed', code: null, at: Date.now(), ms: Date.now() - at, why }
-          return changed(host, false)
-        }
-        k.script = { state: 'running', code: null, at, step: 'codegraph', ...pos }
-        changed(host, false)
-        await tick()
-      }
       if (!live()) return
       say('install.sh exited 0')
       k.script = { state: 'ok', code: 0, at: Date.now(), ms: Date.now() - at }
@@ -640,7 +647,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
           ...(['pkg', 'npm', 'bin'] as const).flatMap((kind) =>
             (kitTools(k.manifest)?.[kind] ?? []).map((name): KitTool => ({ kind, name, state: 'missing' })),
           ),
-          ...(k.manifest.plugins ?? []).map((x): KitTool => ({
+          ...setupPlan(k.manifest.tools?.items ?? [])
+            .items.filter((i) => setupItem(i).by !== 'plugin' || k.manifest.commands?.[i])
+            .map((name): KitTool => ({ kind: 'item', name, state: 'missing' })),
+          ...kitPlugins(k.manifest).map((x): KitTool => ({
             kind: 'plugin',
             name: `${x.name}@${x.marketplace}`,
             agent: x.agent,
@@ -789,6 +799,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const l = libOf(host),
         b = l.bytes.get(p.name)
       if (!b) throw new Error(`no kit ${p.name}`)
+      showsItems(readKit(b), p.items)
       const r = l.ready.get(p.name)
       return {
         name: p.name,
@@ -815,7 +826,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return k
     },
     'kit.answer': (host, p) => {
-      const w = !p.tool && asking.get(`${host}\0${p.name}`)
+      const w = p.tool === 'item:codegraph' && asking.get(`${host}\0${p.name}`)
       if (!w || w.at !== p.at) throw new HostError('stale', `nothing of ${p.name} asks now`)
       w.go()
       return {}

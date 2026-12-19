@@ -5,6 +5,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
+import { type KitPlugin, kitPlugins } from '../client/setup-kit.ts'
 import type { Kit } from '../kit.ts'
 import type { AgentKind, KitTool } from '../protocol.ts'
 import { exec } from './host-ops.ts'
@@ -13,7 +14,6 @@ import type { Marketplaces } from './marketplaces.ts'
 import { userHome } from './proc.ts'
 import { table } from './schema.ts'
 
-export type KitPlugin = NonNullable<Kit['manifest']['plugins']>[number]
 const toolOf = (p: KitPlugin, state: KitTool['state']): KitTool => ({
   kind: 'plugin',
   name: `${p.name}@${p.marketplace}`,
@@ -61,7 +61,7 @@ export function createKitPlugins(o: {
       retry,
       env,
       argv: [cli],
-      go: async (step, a) => {
+      go: async ({ step, a }) => {
         const had = there(p) // the human's, installed since the last run failed
         const run = (argv: string[]) => step([cli, ...argv.slice(1)], [cli, ...argv.slice(1)])
         const add = tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace)
@@ -82,7 +82,7 @@ export function createKitPlugins(o: {
     })
   }
   return {
-    of: (kit: Kit) => (kit.manifest.plugins ?? []).filter((p) => o.on(p.agent)),
+    of: (kit: Kit) => kitPlugins(kit.manifest).filter((p) => o.on(p.agent)),
     // its agent's CLI not here: missing, and no run installs it (the clients say it needs that CLI)
     state: (p: KitPlugin) => toolOf(p, there(p) ? 'ok' : 'missing'),
     cli: (a: AgentKind) => !!o.plugins.cli(a),

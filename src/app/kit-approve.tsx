@@ -3,7 +3,7 @@
 // of the kit, the offline and future ones too. And a host's kit log (kit.log).
 import { useEffect, useState } from 'react'
 
-import { kitSource, lineDiff, reviewFiles } from '../client/kit-look.ts'
+import { itemLines, kitSource, lineDiff, reviewFiles } from '../client/kit-look.ts'
 import { useKitLog } from '../client/kit-reads.ts'
 import { t } from '../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit } from '../protocol.ts'
@@ -17,9 +17,10 @@ const src = () => kitSource() ?? ''
 
 const short = (v: string) => v.slice(0, 4)
 
-// Each line of what the version runs, + new, - gone, ' ' kept: packages, plugins, binaries with their sha256s, MCP
+// Each line of what the version runs, + new, - gone, ' ' kept: setup items with their commands, packages, plugins, binaries with their sha256s, MCP
 // servers.
 const execLines = (x: KitExec | null) => [
+  ...itemLines(x),
   ...(x?.pkg ?? []).map((p) => `pkg   ${p.name}`),
   ...(x?.npm ?? []).map((p) => `npm   ${p.name}`),
   ...(x?.plugins ?? []).map((p) => `plugin: ${p.name}@${p.marketplace} (${p.agent})`),
@@ -74,7 +75,10 @@ export function KitApprove({
 }) {
   const [r, setR] = useState<KitReview>()
   const s = useSave()
-  useEffect(() => void s.go(() => client.call(src(), 'kit.review', { name: kit.name }).then(setR)), [kit.version])
+  useEffect(
+    () => void s.go(() => client.call(src(), 'kit.review', { name: kit.name, items: true }).then(setR)),
+    [kit.version],
+  )
   const from = r?.from ?? null
   return (
     <Dialog
