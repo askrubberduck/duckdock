@@ -1115,7 +1115,7 @@ export const en = {
   'panel.chats': 'chats',
   'panel.none': 'none',
   'panel.noOutput': 'no output',
-  'panel.noRun': 'no run scripts; add them in the project file or local overrides (⌘,)',
+  'panel.noRun': 'no run scripts; add them in the project file or local overrides',
   'panel.run': 'Run',
   'panel.restart': 'Restart',
   'panel.teardownNote': 'runs before the workspace is removed',

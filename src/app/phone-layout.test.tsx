@@ -584,15 +584,22 @@ async function reach(devices: Record<string, Device>) {
     ),
   )
   const FOLD = '.decision.strip .fold-box',
-    COMMAND = `${FOLD} > *`
-  const L = await layout([FOLD, COMMAND], screens) // one Chrome for the whole matrix
+    COMMAND = `${FOLD} > *`,
+    STRIP = '.decision.strip',
+    ANSWERS = `${STRIP} > .decision-actions`
+  const L = await layout([FOLD, COMMAND, STRIP, ANSWERS], screens) // one Chrome for the whole matrix
   return Object.entries(L).flatMap(([k, f]) => {
     const [g, d] = k.split(' '),
-      [box, command] = [f.boxes[FOLD]![0], f.boxes[COMMAND]![0]]
+      [box, command, strip, answers] = [FOLD, COMMAND, STRIP, ANSWERS].map((x) => f.boxes[x]![0]),
+      dev = devices[d!]!
     return [
-      ...unreachable(k, f, devices[d!]!.safe!, DOCKED.has(g!)),
+      ...unreachable(k, f, dev.safe!, DOCKED.has(g!)),
       // the human must read what they allow: a short screen scrolls the approval, never squeezes its command
       ...(box && box.h < command!.h - 0.5 ? [`${k}: the approval cuts its command (${box.h} < ${command!.h})`] : []),
+      // an upright phone without its keyboard has room for the answers too, a notice above the chat or not
+      ...(strip && dev.phone && !dev.kb && dev.h > dev.w && answers!.y + answers!.h > strip.y + strip.h + 0.5
+        ? [`${k}: the approval's answers need a scroll (${answers!.y + answers!.h} > ${strip.y + strip.h})`]
+        : []),
     ]
   })
 }

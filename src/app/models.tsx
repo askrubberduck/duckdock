@@ -213,9 +213,11 @@ export function ModelMenu({
             <span className="ink trunc">
               {value.model ? nameOf(host, value, project) : (m?.name ?? t('common.default'))}
             </span>
-            {[m?.efforts.length && ` · ${effortWord(effort ?? '')}`, value.fast && ` · ${t('models.fast')}`]
-              .filter(Boolean)
-              .join('')}
+            <span className="chip-effort">
+              {[m?.efforts.length && ` · ${effortWord(effort ?? '')}`, value.fast && ` · ${t('models.fast')}`]
+                .filter(Boolean)
+                .join('')}
+            </span>
           </>
         ) : (
           <span className="ink trunc">{own}</span>

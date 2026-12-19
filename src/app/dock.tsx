@@ -26,6 +26,7 @@ import type {
 } from '../protocol.ts'
 import { isKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { kbd } from './keys.ts'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
@@ -531,7 +532,7 @@ export function Scripts({
       ref={scripts}
     >
       <h4 className="section-label">{t('dock.scripts')}</h4>
-      {!list.length && <Empty>{t('panel.noRun')}</Empty>}
+      {!list.length && <Empty>{isPhone() ? t('panel.noRun') : `${t('panel.noRun')} (${kbd(',')})`}</Empty>}
       {list.map((s) => (
         <ScriptRow
           key={s.name}
