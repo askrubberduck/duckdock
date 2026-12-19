@@ -49,6 +49,8 @@ import {
   type Result,
   type Session,
   type SessionId,
+  needOf,
+  perKind,
   toConfirm,
   waitOf,
   placeOf,
@@ -291,7 +293,7 @@ export function Factory({
     },
     { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where },
   )
-  // an entry's item: its project's ticket of that key
+  // an entry's item: its project's ticket of that key, in the run that the decision is on
   const tokOf = (x: NeedEntry) =>
     x.item
       ? toks.find((y) => y.i === x.item)
@@ -299,7 +301,7 @@ export function Factory({
           (y) =>
             x.k.startsWith(`${y.p.host}/`)
             && y.i.key === x.key
-            && y.p.decisions.some((d) => `${y.p.host}/${d.id}` === x.k),
+            && y.p.decisions.some((d) => `${y.p.host}/${d.id}` === x.k && d.run === y.i.run),
         )
 
   // A project's release sign-off, on the candidate it shows.
@@ -497,7 +499,7 @@ export function Factory({
           {e.body()}
         </div>,
       )
-    if (x.f.cond === 'YOU' && waitOf(i, 'merge')?.sign)
+    if (waitOf(i, 'merge')?.by === 'human')
       parts.push(
         <div
           key="merge"
@@ -568,24 +570,29 @@ export function Factory({
   const yous: You[] = [
     ...mine.map((x): You => {
       const { p, i } = x,
-        d = p.decisions.find((d) => d.pending && d.key === i.key)
+        n = needOf(i),
+        card = () => answer(x.k)
+      // the one click of what it waits for; a kind that needs words or a choice opens its card
       const btn =
-        x.f.detail === 'confirm' && d
-          ? {
+        n
+        && perKind(
+          {
+            question: card,
+            dispute: card,
+            approval: card,
+            ruling: ({ decision }) => ({
               label: t('factory.confirm'),
-              act: () =>
-                act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
-            }
-          : placeOf(i) === 'proposed' && !i.writes && waitOf(i, 'go')?.by !== 'ticket'
-            ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
-            : waitOf(i, 'merge')?.sign
-              ? {
-                  label: t('factory.accept.sha', { sha: short(i.sha!) }),
-                  act: call(x, { do: 'sign' }),
-                }
-              : waitOf(i, 'report')
-                ? { label: t('factory.seen'), act: call(x, { do: 'seen' }) }
-                : answer(x.k)
+              act: () => act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision, ok: true })),
+            }),
+            step: card,
+            report: () => ({ label: t('factory.seen'), act: call(x, { do: 'seen' }) }),
+            hold: card,
+            go: () => (i.writes ? card() : { label: t('factory.enqueue'), act: () => verdict(x, 'go') }),
+            watch: card,
+            merge: () => ({ label: t('factory.accept.sha', { sha: short(i.sha!) }), act: call(x, { do: 'sign' }) }),
+          },
+          n,
+        )
       return {
         k: x.k,
         key: i.key,
@@ -593,7 +600,7 @@ export function Factory({
         action: x.f.detail,
         q: questionOf(x),
         where: where(p),
-        btn,
+        btn: btn ?? card(),
         fail: failing(i),
         ts: i.updatedAt,
       }
@@ -609,7 +616,7 @@ export function Factory({
       open: () => setRel(`${p.host}/${p.id}`),
     })),
     ...inbox
-      .filter((e) => !tokOf(e))
+      .filter((e) => !e.item && tokOf(e)?.f.cond !== 'YOU')
       .map((e): You => ({
         k: e.k,
         key: e.key,
