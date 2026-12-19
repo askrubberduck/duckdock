@@ -283,7 +283,7 @@ export type RpcResponse = {
 // unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
 // to another; the same call asked again gets that one's late answer, if any. A ONCE call's retry gets it too when its
 // first run was cut before its end (hostd/once.ts).
-// choose: a library's move to a host that holds kits or secrets: its source does too (the human starts again on one),
+// choose: a library's move to a host that holds kits, secrets or folders: its source does too (the human starts again on one),
 // or does not answer (host names it, or 'unknown'; the human confirms).
 // done: a ONCE call's retry whose first run ended past ONCE_MS, its row still kept: it ran, its result is gone; nothing
 // runs.

@@ -6,19 +6,24 @@
 import type { z } from 'zod'
 
 import type { libraryJson } from '../kit-schema.ts'
-import { HostError, type LibraryState, type Params } from '../protocol.ts'
+import { HostError, LIBRARY_FORMAT, type LibraryState, type Params, readsLibrary } from '../protocol.ts'
 
 export type Marks = z.infer<typeof libraryJson>
 
-export const stateOf = (m: Marks, holds: boolean): LibraryState => ({
+// What the library holds: anything (kits, secrets, group folders), and the format that takes (LibraryState.needs).
+export type Held = { holds: boolean; needs?: number }
+
+export const stateOf = (m: Marks, h: Held): LibraryState => ({
   id: m.id,
+  format: LIBRARY_FORMAT,
+  ...(h.needs && { needs: h.needs }),
   ...(m.pending && { pending: m.pending.host }),
   ...(m.pending?.id && { pendingId: m.pending.id }),
   ...(m.pending?.move && { move: m.pending.move }),
   ...(m.frozen && { frozen: m.frozen }),
   ...(m.wiped && { wiped: m.wiped }),
   ...(m.wipe?.length && { wipe: m.wipe }),
-  ...(holds && { holds: true as const }),
+  ...(h.holds && { holds: true as const }),
 })
 
 // A library that is no source takes no change: the copy would undo it.
@@ -37,12 +42,12 @@ const empty = (m: Marks, holds: boolean, from: string) => {
   if (holds && !m.wiped)
     throw new HostError(
       'choose',
-      `the kit library here holds kits or secrets: no copy from ${from} lands over it. Choose which one to keep, and start again on the other`,
+      `the kit library here holds kits, secrets or group folders: no copy from ${from} lands over it. Choose which one to keep, and start again on the other`,
     )
 }
 
-// kit.pending (protocol.ts) on m; m itself: nothing to write. holds: kits or secrets are kept here.
-export function marked(m: Marks, p: Params<'kit.pending'>, holds: boolean): Marks {
+// kit.pending (protocol.ts) on m; m itself: nothing to write.
+export function marked(m: Marks, p: Params<'kit.pending'>, h: Held): Marks {
   if (p.from === null) {
     if (m.frozen) throw new Error(`the kit library moves to ${m.pending?.host}: it cannot start again here`)
     if (p.seen?.pending !== m.pending?.host || p.seen?.move !== m.pending?.move)
@@ -58,6 +63,12 @@ export function marked(m: Marks, p: Params<'kit.pending'>, holds: boolean): Mark
       if (!p.id || !p.move) throw new Error('freeze needs the id of the library it moves to, and the move')
       if (frozen && at?.move === p.move) return m
       if (at || m.wiped) throw new Error(`the kit library here is no source: it is marked for ${at?.host}`)
+      // else the target refuses the copy, and this library stays frozen
+      if (!readsLibrary(p.format, h.needs))
+        throw new HostError(
+          'refused',
+          `the kit library has a newer format than ${p.from} or this client reads: update duckdock on both to move it`,
+        )
       return { ...rest, pending, frozen: true }
     case 'unfreeze':
       if (!frozen || m.wiped || at?.move !== p.move)
@@ -80,7 +91,7 @@ export function marked(m: Marks, p: Params<'kit.pending'>, holds: boolean): Mark
       `the kit library here may hold the only copy of the secrets: it moves to ${at?.host}, and is not erased yet`,
     )
   if (p.move && m.wipe?.some((w) => w.move === p.move)) return m // its copy landed meanwhile
-  empty(m, holds, p.from)
+  empty(m, h.holds, p.from)
   return { ...rest, pending }
 }
 

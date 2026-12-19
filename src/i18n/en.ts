@@ -2975,6 +2975,7 @@ export const en = {
   'ticket.find': 'Find ticket',
   'ticket.manage': 'Change the workspace ticket',
   'ticket.upgrade': 'Update hostd to attach tickets.',
+  'folders.upgrade': 'Update hostd on {host} to 0.11: it does not keep group folders.',
   'ticket.refine': 'Refine the title or enter a key.',
   'ticket.suggested': 'From branch',
   'ticket.priority': 'priority',
@@ -4667,14 +4668,15 @@ export const en = {
   'kits.stopAskDead':
     '{to} does not answer. Stop the move and open the library on {from} again? If {to} has the copy, its later changes stay there: you get two libraries.',
   'kits.other':
-    '{host} and {other} both have kits or secrets. The hub cannot move between them. Start again on the one that you do not need.',
+    '{host} and {other} both have kits, secrets or group folders. The hub cannot move between them. Start again on the one that you do not need.',
+  'kits.upgrade': 'Update hostd on {host}: it does not read the format of this kit library.',
   'kits.eraseSourceAsk':
-    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts lose these kits and secrets too.',
+    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts lose these kits and secrets too. The sync of group folders stops, and their files stay.',
   'kits.eraseAsk':
-    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts keep what they got from the present library.',
+    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts keep what they got from the present library. Its list of group folders goes, and their files stay.',
   'kits.fresh': 'Start again on {host}…',
   'kits.freshAsk':
-    'Start the kit library on {host} empty? The kits and secrets kept here are erased. Those on {from} are not copied. The hosts lose the kits and secrets they got from the library.',
+    'Start the kit library on {host} empty? The kits and secrets kept here are erased. Those on {from} are not copied. The hosts lose the kits and secrets they got from the library. Its list of group folders goes, and their files stay.',
   'hub.kits': 'Keeps the kits for this computer: Settings › Kits.',
   'kits.sourceUnknown': 'The kits are on the hub, which has not answered yet.',
   'kits.importTitle': 'Import: {file}',

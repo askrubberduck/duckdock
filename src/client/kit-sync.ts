@@ -6,15 +6,18 @@
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere. Last, the group's
 // env and MCP servers (settings.group), whole, on each run.
+import { t as tr } from '../i18n/index.ts'
 import {
   type GroupId,
   groupOf,
   type HostGroup,
   HostError,
   isKind,
+  type LibraryState,
   type Method,
   onGroup,
   type Params,
+  readsLibrary,
   reservedSecret,
   type Result,
   type VaultEntry,
@@ -163,6 +166,11 @@ export async function takeFile(call: Call, src: string, h: HostState, e: VaultEn
   return call(h.name, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, over: seen })
 }
 
+// Before a library moves from lib to host's: refused where host does not read what it holds (the source's hostd refuses
+// the freeze too, library-marks.ts). It moves once host has this build.
+export function canTake(lib: LibraryState, there: LibraryState, host: string) {
+  if (!readsLibrary(there.format, lib.needs)) throw new HostError('refused', tr('kits.upgrade', { host }))
+}
 export const stateAt = (call: Call, host: string) => call(host, 'library.state', {})
 
 const scan = (call: Call, hosts: string[]) =>
@@ -192,8 +200,16 @@ export async function moveLibrary(call: Call, from: string, to: string) {
     if (t.pendingId && !(f.frozen && f.move === t.move))
       return void (await call(to, 'kit.pending', { from, id: f.id, move: t.move, op: 'cancel' }))
     if (!t.pendingId) {
+      canTake(f, t, to)
       // frozen first: another client takes one named and not frozen for a stopped move
-      await call(from, 'kit.pending', { from: to, id: t.id, move: t.move, self: f.id, op: 'freeze' })
+      await call(from, 'kit.pending', {
+        from: to,
+        id: t.id,
+        move: t.move,
+        self: f.id,
+        op: 'freeze',
+        format: t.format,
+      })
       await call(to, 'kit.pending', { from, id: f.id, move: t.move })
     }
     const b = await call(from, 'library.export', { self: f.id })

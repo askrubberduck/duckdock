@@ -22,7 +22,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { asGroupId } from '../ids.ts'
+import { asGroupId, asMachineId } from '../ids.ts'
 import {
   groupsJson,
   KIT_NAME,
@@ -55,11 +55,14 @@ import {
   type GroupId,
   HostError,
   type HostGroups,
+  LIBRARY_FORMAT,
+  groupsNeed,
   type KitReview,
   type KitShow,
   type LibraryKit,
   type Params,
   putGroup,
+  withoutFolders,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
@@ -194,7 +197,7 @@ export function createKitLibrary(o: {
       text = readFileSync(o.marks, 'utf8')
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-      const made = { id: randomUUID() }
+      const made = { id: asMachineId(randomUUID()) }
       writeMarks(made)
       return made
     }
@@ -213,6 +216,13 @@ export function createKitLibrary(o: {
     if (existsSync(o.vault)) for (const f of readdirSync(o.vault)) rmSync(join(o.vault, f), { recursive: true })
     mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
   }
+  // The format groups.json takes (none yet: any, and none made by the look). One that does not read throws.
+  const groupsFormat = () => {
+    const f = join(o.dir(), 'groups.json'),
+      j = readJson(f)
+    return j === null ? undefined : groupsNeed(parse(groupsJson, j, f))
+  }
+  const dropFolders = () => void (groupsFormat() && writeGroups(withoutFolders(readGroups())))
   // Kits or secrets are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
   const holds = () => {
     try {
@@ -231,6 +241,14 @@ export function createKitLibrary(o: {
     } catch {
       return true
     }
+  }
+  // As the marks' rules take it; a groups.json that does not read counts as kept, in the newest format.
+  const contents = (): rules.Held => {
+    let needs: number | undefined = LIBRARY_FORMAT
+    try {
+      needs = groupsFormat()
+    } catch {}
+    return { holds: !!needs || holds(), needs }
   }
   const readyAt = (name: string) => readAt(name, ready(name))
   // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).
@@ -327,7 +345,8 @@ export function createKitLibrary(o: {
         throw new HostError('choose', `${to} holds hostd's own files: choose another folder`)
       const own = ownIn(from)
       if (!own.length) return
-      if (own.some((f) => f !== 'groups.json')) notPending() // its files are a hub's move's (groups.json alone: made by a read)
+      // its files are a hub's move's (groups.json alone, with no folders: made by a read)
+      if (own.some((f) => f !== 'groups.json') || contents().needs) notPending()
       const made = !existsSync(to),
         stage = join(to, `.moving-${randomUUID()}`),
         placed: string[] = []
@@ -390,18 +409,20 @@ export function createKitLibrary(o: {
       return {
         dir: dir(),
         kits,
-        ...rules.stateOf(readMarks(), holds()),
+        ...rules.stateOf(readMarks(), contents()),
       }
     },
     // A wiped vault reads as empty: kit-sync, half way through a pass, would take every entry off its hosts.
     notWiped: () => rules.notWiped(readMarks()),
-    state: () => rules.stateOf(readMarks(), holds()),
-    // from null: the copy given up, the library started again empty (kit-sync then takes its kits off the hosts).
+    state: () => rules.stateOf(readMarks(), contents()),
+    // from null: the copy given up, the library started again empty (kit-sync then takes its kits off the hosts);
+    // its groups stay, with no folders.
     pending: (p: Params<'kit.pending'>) => {
       const was = readMarks(),
-        now = rules.marked(was, p, holds())
+        now = rules.marked(was, p, contents())
       if (now === was) return {}
       if (p.from === null) {
+        dropFolders() // first: a groups.json that does not read stops it before anything goes
         eraseVault()
         for (const n of names()) rmSync(file(n), { force: true })
         rmSync(join(dir(), '.approved'), { recursive: true, force: true })
@@ -434,7 +455,7 @@ export function createKitLibrary(o: {
       }
       const snap = parse(librarySnapshot, j, 'library')
       const was = readMarks(),
-        now = rules.imported(was, snap.move, holds())
+        now = rules.imported(was, snap.move, contents().holds)
       if (now === was) return {}
       const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
       const json = all.find(([f]) => f === 'kits.json')?.[1],
@@ -456,6 +477,7 @@ export function createKitLibrary(o: {
         // a ready version is one that runs nothing or one the snapshot's approvals name
         if (f.startsWith('.approved/') && !ok(a, k)) throw new Error(`${f} runs what the library never approved`)
       }
+      if (!groups) dropFolders() // a wiped library's own, which would sync again
       // an old copy of its own, or put here by hand since the wipe: kept, as vault.ts keeps a host's own file
       for (const n of names()) {
         const b = readFileSync(file(n))
@@ -618,10 +640,8 @@ export function createKitLibrary(o: {
       notPending()
       const g = readGroups()
       if (p.id && !Object.hasOwn(g.groups, p.id)) throw new Error(`no group ${p.id}`)
-      const id = p.id ?? asGroupId(randomUUID()),
-        was = g.groups[id]
-      g.groups[id] = putGroup(was, p)
-      writeGroups(g)
+      const id = p.id ?? asGroupId(randomUUID())
+      writeGroups(putGroup(g, id, p))
       o.changed()
       return { id }
     },

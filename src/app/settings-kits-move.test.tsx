@@ -9,7 +9,7 @@ import { createMockClient } from '../client/mock.ts'
 import { hubMove } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { HostError } from '../protocol.ts'
+import { HostError, LIBRARY_FORMAT } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
@@ -54,11 +54,16 @@ test('Kits: a frozen source offers Stop the move, after a confirmation, and no S
   await act(async () => dialog.props.act())
   await act(async () => dialog.props.close())
   await shown(() => !btn(t('kits.stop')))
-  expect(await c.call('local', 'library.state', {})).toEqual({ id: await id('local'), holds: true })
+  expect(await c.call('local', 'library.state', {})).toEqual({
+    id: await id('local'),
+    format: LIBRARY_FORMAT,
+    holds: true,
+  })
   expect(await c.call(hub, 'library.state', {})).toEqual({
     id: await id(hub),
     pending: 'local',
     pendingId: await id('local'),
+    format: LIBRARY_FORMAT,
   })
   // Both hold kits: Start again is offered on either, after a confirmation that names it.
   await c.call(hub, 'kit.pending', { from: null, seen: { pending: 'local' } })
@@ -80,5 +85,5 @@ test('Kits: a frozen source offers Stop the move, after a confirmation, and no S
   expect(erase.props.text).toBe(t('kits.eraseAsk', { host: hub }))
   await act(async () => erase.props.act())
   await shown(() => !btn(t('kits.fresh', { host: hub })))
-  expect(await c.call(hub, 'library.state', {})).toEqual({ id: await id(hub) })
+  expect(await c.call(hub, 'library.state', {})).toEqual({ id: await id(hub), format: LIBRARY_FORMAT })
 })
