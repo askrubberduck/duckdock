@@ -29,6 +29,7 @@ import {
   cleanOrigin,
   git,
   gitBusy,
+  gitDirs,
   gitLimits,
   gitOp,
   hasRef,
@@ -144,7 +145,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     } catch {
       return false
     }
-    const common = await tryGit(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    const common = gitDirs(repo)?.common
     return !!link && !!common && real(join(resolve(dir, link), '..')) === real(join(common, 'worktrees'))
   }
   async function dropWorktree(repo: string, dir: string, branch: string | null, ownsBranch: boolean) {
@@ -216,12 +217,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const w = mustWs(id)
     const dir = dirOf(w)
     // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
-    const [branchRef, porcelain, origin, last, fetchHead, unmerged, op] = await Promise.all([
+    const [branchRef, porcelain, origin, last, gitDir, unmerged, op] = await Promise.all([
       tryGit(dir, ['symbolic-ref', '-q', 'HEAD']),
       tryGit(dir, ['status', '--porcelain']),
       tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
       tryGit(dir, ['log', '-1', '--format=%H%x00%ct%x00%s']),
-      tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD']),
+      gitDirs(dir)?.own ?? tryGit(dir, ['rev-parse', '--absolute-git-dir']),
       tryGit(dir, ['diff', '--name-only', '-z', '--diff-filter=U']),
       gitOp(dir),
     ])
@@ -248,6 +249,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const [upstream = '', how = ''] = track?.split('\0') ?? []
     const n = (k: string) => Number(how.match(new RegExp(`${k} (\\d+)`))?.[1] ?? 0)
     const [sha = '', at = '', subject = ''] = last?.split('\0') ?? []
+    const fetchHead = gitDir && join(gitDir, 'FETCH_HEAD')
     const fetched = fetchHead && existsSync(fetchHead) ? statSync(fetchHead).mtimeMs : null
     return {
       branch,

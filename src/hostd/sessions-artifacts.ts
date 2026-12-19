@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
-import { relative, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 import {
   ARTIFACT_COPY,
@@ -14,7 +14,7 @@ import {
   threadMessage,
   type Workspace,
 } from '../protocol.ts'
-import { gitNames, toplevel, tryGit } from './git.ts'
+import { gitDirs, gitNames } from './git.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createThreadStore } from './thread-store.ts'
 
@@ -55,13 +55,12 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
   // The workspace's .git/info/exclude names dir: the agent's copies stay out of its commits and the auto list.
   async function exclude(w: Workspace, dir: string) {
     const root = realpathSync(mods().dirOf(w))
-    if ((await toplevel(root)) !== root) return // a folder workspace: no git, or a parent repo's
-    const file = await tryGit(root, ['rev-parse', '--git-path', 'info/exclude'], {}, 5000) // a worktree's: the common dir's
-    if (!file) return
+    const common = gitDirs(root)?.common // a worktree's excludes are the common dir's
+    if (!common) return // a folder workspace: no git, or a parent repo's
+    const file = join(common, 'info/exclude')
     const line = `/${dir}/`
-    const has = await readFile(resolve(root, file), 'utf8').catch(() => '')
-    if (!has.split('\n').includes(line))
-      await appendFile(resolve(root, file), `${has && !has.endsWith('\n') ? '\n' : ''}${line}\n`)
+    const has = await readFile(file, 'utf8').catch(() => '')
+    if (!has.split('\n').includes(line)) await appendFile(file, `${has && !has.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
   // At an agent's start (sessions-agent.ts MCP spec): the Labs' artifacts off, none; on, its Claude Doc copies' folder
