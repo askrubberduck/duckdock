@@ -1,4 +1,37 @@
 /* dialogs (ui.tsx Dialog) */
+/* an agent's sign-in (sign-in.tsx): the page URL on one line, then a device code or the page's code pasted back */
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.sign-in-url,
+.sign-in-paste {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.sign-in-url > .link {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+}
+.sign-in-url > .btn,
+.sign-in-paste > .btn {
+  flex: none;
+}
+.sign-in-paste > .input {
+  flex: 1;
+  min-width: 0;
+}
+html.phone .sign-in-url,
+html.phone .sign-in-paste {
+  flex-wrap: wrap;
+}
+html.phone .sign-in-paste > .input {
+  flex-basis: 100%;
+}
 /* PlacePicker: where a new chat runs. One rule under the group's label; rows part by space, not by rules. */
 .place-list {
   display: flex;
