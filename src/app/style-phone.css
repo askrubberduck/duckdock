@@ -924,15 +924,21 @@ html.phone .lane .evd .r {
 html.phone .lane .evd .r > .grow {
   order: -1;
   flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 /* the breakdown scrolls by itself, not the report */
 html.phone .report-scroll {
   flex: none;
   overflow-x: auto;
 }
-/* the host load (ui/host-load.tsx): the chart takes what is left; HOT goes under the figures, beside the spec */
+/* the host load (ui/host-load.tsx): the meter closes up and the chart takes what is left; HOT goes under the figures, beside the spec */
 html.phone :is(.lhead, .lrow) {
-  grid-template-columns: 28px 48px 48px auto minmax(0, 1fr);
+  grid-template-columns: 28px 48px 48px minmax(0, 116px) minmax(24px, 1fr);
+}
+html.phone .lrow .segs {
+  justify-self: stretch;
+  gap: 0;
+  justify-content: space-between;
 }
 html.phone .lrow .spk {
   width: 100%;
