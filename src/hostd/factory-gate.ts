@@ -58,8 +58,6 @@ import {
 import { keysOf, said, subtasksOf, whyOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
-
 // A gate's verdict with its fields: the human's act, or a product's and decide's.
 export type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
   Extract<FactoryAct, { do: 'go' }>,

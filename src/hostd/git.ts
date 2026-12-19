@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { copyFile, mkdtemp, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { DiffCommit, DiffStat, GitSigning } from '../protocol.ts'
@@ -39,6 +39,10 @@ export const tryGit = (dir: string, args: string[], env: Record<string, string> 
     (s) => s.trim(),
     () => null,
   )
+
+// git in dir where the exit code and stderr matter; tryGit where only stdout does.
+export const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
+  runFile(['git', ...args], { cwd: dir, env, timeoutMs: gitLimits.callMs })
 
 // NUL-separated git output, untrimmed (a name may end in a space); null outside git or without a HEAD. -z goes right
 // after the command: after a -- it is a pathspec.
@@ -107,6 +111,21 @@ export const worktreeRemove = (repo: string, dir: string) => git(repo, ['worktre
 // A worktree of ref with no branch (the repo's own checkout untouched), outside worktreeAdd's queue; false: git refused.
 export const worktreeDetach = async (repo: string, dir: string, ref: string, env: Record<string, string> = {}) =>
   (await tryGit(repo, ['worktree', 'add', '-q', '--detach', dir, ref], env, 120_000)) !== null
+
+// sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.
+export async function detached<T>(
+  dir: string,
+  sha: string,
+  env: Record<string, string>,
+  f: (wt: string) => Promise<T>,
+) {
+  const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
+  try {
+    return (await worktreeDetach(dir, wt, sha, env)) ? await f(wt) : null
+  } finally {
+    await tryGit(dir, ['worktree', 'remove', '--force', wt], env, gitLimits.callMs)
+  }
+}
 
 export async function removeCheckpoints(dir: string, session: string) {
   const refs = await tryGit(dir, ['for-each-ref', '--format=%(refname)', `refs/duckdock-checkpoints/${session}-*`])
