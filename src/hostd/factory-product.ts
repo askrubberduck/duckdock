@@ -27,7 +27,19 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv } from './decide.ts'
-import { admissionFrom, chargeOf, data, fixedCriterion, FP, gist, overOf, paid, zoneOf } from './factory-policy.ts'
+import {
+  admissionFrom,
+  chargeOf,
+  data,
+  fixedCriterion,
+  FP,
+  gist,
+  goUsd,
+  overOf,
+  overWeek,
+  paid,
+  zoneOf,
+} from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import {
   disputeVerdictOf,
@@ -303,12 +315,14 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // What the watch sees: the goal, hostd's facts, the journal and the decision; agents' text redacted, framed as data.
   // The journal as it stood when the decision was made (its snapshot), else as it stands.
   const watchContext = (d: DecisionRow, c: NonNullable<ReturnType<typeof config>>) => {
+    const r = d.subject === 'gate' && d.verdict === 'go' ? openOf(d) : null,
+      usd = r ? goUsd(r, c) : c.maxUsd // a go's own, as the week cap counts it
     const chain: string[] = []
     for (let k = get(d.project, d.key)?.spawned_from; k && chain.length < 10; k = get(d.project, k)?.spawned_from)
       chain.push(k)
     return (
       `The project's goal:\n${data(c.product?.goal?.trim() || '(not set)')}\n\n`
-      + `Facts (duckdock's own): a task's limits $${c.maxUsd} and ${c.maxTurns} turns; the week's cap on tasks let go without the human ${c.weekUsd === false ? 'is off' : `$${c.weekUsd}, $${+weekSpent(d.project).toFixed(2)} spent in the last 7 days`}; ${d.key} ${chain.length ? `was spawned from ${chain.join(' <- ')}` : 'was spawned from no task on the line'}.\n\n`
+      + `Facts (duckdock's own): a task's limits $${usd} and ${c.maxTurns} turns; the week's cap on tasks let go without the human ${c.weekUsd === false ? 'is off' : `$${c.weekUsd}, $${+weekSpent(d.project).toFixed(2)} spent in the last 7 days`}; ${d.key} ${chain.length ? `was spawned from ${chain.join(' <- ')}` : 'was spawned from no task on the line'}.\n\n`
       + `The journal, the project's last 50 decisions, oldest first:\n${data(d.journal ?? journalOf(d.project, d.id))}\n\n`
       + `The decision to check: ${d.by} on the ${d.subject} of ${d.key}${d.revises ? `, revising #${d.revises} (${store.decision(d.revises)?.verdict}) of the journal` : ''}. The matter:\n${data(settings.redactStored(d.matter))}\nIts verdict: ${d.verdict}${d.text ? `, answering:\n${data(settings.redactStored(d.text))}` : ''}\nIts reason:\n${data(settings.redactStored(d.reason ?? ''))}`
     )
@@ -419,8 +433,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         )
       if (run.ok) {
         if (paused(d.project) || !c2) return handBack(now, 'confirm', `suggests ${now.verdict} (autopass paused)`)
-        const spent = weekSpent(d.project)
-        if (now.subject === 'gate' && MAKES.has(now.verdict!) && c2.weekUsd !== false && spent + c2.maxUsd > c2.weekUsd)
+        // research is a new item: the project's limit
+        const usd = now.verdict === 'go' ? goUsd(openOf(now)!, c2) : c2.maxUsd,
+          spent = overWeek({ cap: c2.weekUsd, spent: () => weekSpent(d.project), usd })
+        if (now.subject === 'gate' && MAKES.has(now.verdict!) && spent !== null)
           return handBack(
             now,
             'confirm',

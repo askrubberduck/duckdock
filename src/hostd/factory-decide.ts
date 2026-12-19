@@ -19,7 +19,7 @@ import {
   isOffLine,
 } from '../protocol.ts'
 import { ask, askerOf, UNCLEAR, type Question } from './decide.ts'
-import { data } from './factory-policy.ts'
+import { data, goUsd, overWeek } from './factory-policy.ts'
 import { askingOf, said, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -243,7 +243,9 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     const c2 = config(r.project),
       capped =
         verdict === 'go'
-        && (paused(r.project) || !c2 || (c2.weekUsd !== false && mods().weekSpent(r.project) + c2.maxUsd > c2.weekUsd))
+        && (paused(r.project)
+          || !c2
+          || overWeek({ cap: c2.weekUsd, spent: () => mods().weekSpent(r.project), usd: goUsd(r, c2) }) !== null)
     if (
       verdict
       && !capped
