@@ -214,13 +214,16 @@ export function hostHandlers(d: HostDeps) {
         ? undefined
         : p.session !== undefined
           ? sessions.native(p.session)
-          : sessions.workspaceTerm(p.workspace)
+          : p.workspace !== undefined
+            ? sessions.workspaceTerm(p.workspace)
+            : {}
       const term = termEnd(termProcess(p, start)) // first: one that throws leaves s an RPC connection
       void splice(raw(s), term)
       return {}
     },
     'term.kill': (p) => {
-      if (!db.workspaces().some((w) => w.id === p.workspace)) throw new Error(`no workspace ${p.workspace}`)
+      if (p.workspace !== undefined && !db.workspaces().some((w) => w.id === p.workspace))
+        throw new Error(`no workspace ${p.workspace}`)
       return termKill(p)
     },
     'host.load': (p, s) => ((s.data.load = p.on), {}),

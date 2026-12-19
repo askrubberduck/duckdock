@@ -11,6 +11,7 @@ import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
+import type { Overlay } from '../overlay.ts'
 import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
@@ -18,17 +19,20 @@ type TabDeps = Pick<WorkspaceState, 'cur'> & {
   nextTab: RefObject<number>
   setView: Dispatch<SetStateAction<string>>
   setTabs: Dispatch<SetStateAction<TermTab[]>>
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
   client: WsClient
   call: WsClient['call']
   tabsRef: RefObject<TermTab[]>
 }
 
 export function tabActs(deps: TabDeps) {
-  // show: it takes the view (else it waits in its group: a tab restored with its workspace's layout)
+  // show: it takes the view (else it waits in its group: a tab restored with its workspace's layout); a host's command
+  // its own page
   function openTab(t: NewTab, show = true) {
     const id = deps.nextTab.current++
     deps.setTabs((ts) => [...ts, { ...t, id }])
-    if (show) deps.setView(`t${id}`)
+    if (isHostTab(t)) deps.setOverlay({ k: 'term', pane: `t${id}` })
+    else if (show) deps.setView(`t${id}`)
     return id
   }
   // The tab that is already open, else a new one.
@@ -87,6 +91,7 @@ export function tabActs(deps: TabDeps) {
       x = tabs.find(gone),
       files = x?.file ? tabs.filter((t) => t.file && t.ws === x.ws) : []
     deps.setTabs((ts) => ts.filter((t) => !gone(t)))
+    deps.setOverlay((o) => (o?.k === 'term' && ids.some((id) => o.pane === `t${id}`) ? null : o))
     // functional: login's onExit holds an old closure
     deps.setView((v) => {
       if (!tabs.some((t) => gone(t) && `t${t.id}` === v)) return v
@@ -179,8 +184,11 @@ function viewOf(s: string): ShownView | null {
   return null
 }
 
-// k null: not tied to a chat (agent login), shown in every workspace; ws: shown in that workspace only (a view's).
-// title/note as t() arguments, rendered with the current language
+// A host's command (an agent's login, an install): of no chat and no workspace, so the sidebar's Terminals has it.
+export const isHostTab = (x: NewTab) => !!x.argv && !x.k && !x.ws
+
+// k null: not tied to a chat, shown in every workspace (a view) or as a host's (isHostTab); ws: shown in that workspace only.
+// title as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>
 
 // retry: offered next to the exit note (a failed login or install). preview: a file's tab that the next file without a
@@ -190,7 +198,7 @@ type TabBase = {
   ws?: Key | null
   host: string
   title: Msg
-  note?: Msg
+  code?: number // a command's, once it ended
   preview?: boolean
   relay?: boolean // a terminal's
   onExit?: (code: number) => void

@@ -3,6 +3,8 @@
 // through the host is a Chromium-family browser (which, and its profile: Settings › General) on a browse keeper's
 // tunnel (browse.ts), so the OAuth pages and the CLI's http://localhost callback both see the host. Used by serve (the app's login tab, local logins too: no tunnel) and the TUI
 // (interactive with stdout piped).
+import { homedir } from 'node:os'
+
 import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { endBrowse, hostBrowse } from './browse.ts'
@@ -240,6 +242,7 @@ export async function interactiveLogin(
   const r = hostLogin(host, argv, write, browser, log, ask)
   try {
     const p = Bun.spawn(r.argv, {
+      cwd: homedir(),
       stdin: 'inherit',
       stdout: 'pipe',
       stderr: 'inherit',

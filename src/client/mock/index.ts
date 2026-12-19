@@ -15,7 +15,7 @@ import type {
   SessionEvent,
   SessionId,
   Workspace,
-  WorkspaceTerm,
+  HostTerm,
 } from '../../protocol.ts'
 import { builderOf, HostError, hubPlaced, inHubEpoch, needOf, ONCE, ONCE_MS } from '../../protocol.ts'
 import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
@@ -36,7 +36,7 @@ export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M
 // module's helpers for the others (Ctx), built once below.
 export type Deps = {
   hosts: HostState[]
-  terms: (WorkspaceTerm & { host: string })[] // the terminals that run
+  terms: (HostTerm & { host: string })[] // the terminals that run
   natives: { host: string; session: SessionId; end?: () => void }[] // the chats' ones; end: its open terminal's
   endNatives(host: string, chats: readonly SessionId[]): void // as hostd's kill: their open terminals end
   H(host: string): HostState
@@ -290,7 +290,7 @@ export function createMockClient(
             cx.terms.splice(
               0,
               Infinity,
-              ...cx.terms.filter((y) => !(y.host === host && y.workspace === x?.workspace && y.n === x.n)),
+              ...cx.terms.filter((y) => !(y.host === host && x && y.workspace === x.workspace && y.n === x.n)),
             )
             cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !mine(y)))
             return end(0)

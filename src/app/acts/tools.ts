@@ -16,6 +16,7 @@ import { install as hidden, selfUpgrade, type Steps, terminal } from '../../clie
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { loadUpdates } from '../../client/scope.ts'
+import { key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
@@ -58,7 +59,7 @@ export function toolActs(deps: ToolDeps) {
     const id = openTab({
       k: null,
       host,
-      title: ['tab.login', { agent, host }],
+      title: ['tab.login', { agent }],
       argv,
       relay: true,
       // A failed login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve
@@ -87,7 +88,7 @@ export function toolActs(deps: ToolDeps) {
     const id = openTab({
       k: null,
       host,
-      title: ['tab.logout', { agent, host }],
+      title: ['tab.logout', { agent }],
       argv,
       onExit: (code) =>
         run(
@@ -126,7 +127,7 @@ export function toolActs(deps: ToolDeps) {
           id = openTab({
             k: null,
             host,
-            title: [`tab.${k}`, { tool, host }],
+            title: [`tab.${k}`, { tool }],
             argv,
             onExit: exit,
           })
@@ -195,7 +196,7 @@ export function toolActs(deps: ToolDeps) {
     const id = openTab({
       k: null,
       host,
-      title: ['tab.install', { tool, host }],
+      title: ['tab.install', { tool }],
       argv,
       onExit: (code) =>
         run(
@@ -214,6 +215,7 @@ export function toolActs(deps: ToolDeps) {
     const argv = await hostMcpLoginArgv(deps.call, host, s.agent, s.workspace.dir, server)
     const id = openTab({
       k: null,
+      ws: key(host, s.workspace.id),
       host,
       title: ['tab.mcpLogin', { server, host }],
       argv,

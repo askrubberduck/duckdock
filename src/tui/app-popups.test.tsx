@@ -25,7 +25,11 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
     await h.keys('Enter')
     return h.until(
       'the host popup from the palette',
-      (s) => s.includes('palette › host · local') && /│› log out Claude Code\s/.test(s) && s.includes('enter run'),
+      (s) =>
+        s.includes('palette › host · local')
+        && /│› New terminal\s/.test(s)
+        && s.includes('log out Claude Code')
+        && s.includes('enter run'),
     )
   }
   const s = await toHost()
@@ -41,7 +45,7 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
   // A row's popup that opens after a load (the login's ask, after its own host.status and settings.get) nests under
   // the host popup: esc goes back one.
   await toHost()
-  await h.keys('Down', 'Down')
+  await h.keys('Down', 'Down', 'Down')
   await h.until('log in OpenCode picked', (s) => /│› log in OpenCode\s/.test(s))
   await h.keys('Enter')
   await h.until('the login ask under the host popup', (s) => s.includes('where should its page open?'))
@@ -430,8 +434,7 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   const h = await fresh()
   await h.type('/host')
   await h.keys('Enter')
-  // host.status in: row 1 is then log out Claude Code (before it, log in Claude Code)
-  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log out Claude Code\s/.test(s))
+  await h.until("the host's rows", (s) => s.includes('host · local') && s.includes('log out Claude Code'))
   await h.settled()
   const before = h.calls.length
   await h.keys('1') // was: run row 1

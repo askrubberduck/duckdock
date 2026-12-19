@@ -10,7 +10,7 @@ import { PROGRAM_ROLE, programWord, SCRIPT_ROLE, scriptPhase, scriptState } from
 import { macUrl } from '../client/loopback.ts'
 import { notify } from '../client/notices.ts'
 import { portUrl, portWho } from '../client/ports.ts'
-import { clearEnds, goneUntil, pickTerm, setDying, setGone, waitPort } from '../client/scope.ts'
+import { waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList, useScriptLogs, useStarts } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -22,10 +22,10 @@ import type {
   Workspace,
   WorkspaceId,
   WorkspacePort,
-  WorkspaceTerm,
+  HostTerm,
 } from '../protocol.ts'
-import { isKind } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { useTermList } from './hooks/use-term-list.ts'
 import { kbd } from './keys.ts'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
@@ -45,67 +45,29 @@ export interface DockWs {
   id: WorkspaceId
   dir: string
 }
-export interface DockTerm extends DockWs {
-  tid: number
-  n: number // its number in the workspace, the session name's
-  ended?: boolean // its program ended with an error: the tab stays to be read, the terminal is gone
-  opened: boolean // shown here once: mounted and attached; another of the host's list is its tab alone
-}
-
-const DYING_MS = 5000
-const GONE_MS = 10_000 // a terminal that ended here: a list read before that may still name it
 
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
 // seen: a terminal's command done (term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
 // goes back to Run, so a port listening again does not take the dock back to it.
-// list: the workspace's terminals as its host has them (null: not read): those another client, or this one before its
-// restart, started are tabs too. ask: a terminal whose program still runs, before it ends. reveal: a tab shown (its
-// pane; '': a phone's Terms), after the render that has it.
+// list, ask: useTermList's. reveal: a tab shown (its pane; '': a phone's Terms), after the render that has it.
 export function useDock(
   client: WsClient,
   ws: DockWs | null,
   refresh: () => void,
   seen: () => void,
   ports: number,
-  list: WorkspaceTerm[] | null,
+  list: HostTerm[] | null,
   ask: (name: string, end: () => Promise<unknown>) => void,
   reveal: (pane: string) => void,
 ) {
   const [tab, setTab] = useState<DockTab>('run')
   const [asked, setAsked] = useState<{ x: DockTab } | null>(null)
   useEffect(() => void (!ports && setTab((v) => (v === 'ports' ? 'run' : v))), [ports])
-  const [terms, setTerms] = useState<DockTerm[]>([])
-  const next = useRef(1)
-  const [again, setAgain] = useState(0) // the list is looked at again: a name it was stale for is not any more
-  const stale = (k: string) => {
-    setGone(k, Date.now() + GONE_MS)
-    setTimeout(() => setAgain((n) => n + 1), GONE_MS + 100)
-  }
-  useEffect(() => clearEnds, [])
-  const id = (x: DockWs & { n: number }) => `${key(x.host, x.id)}/${x.n}`
-  useEffect(() => {
-    if (!ws || !list) return
-    const here = (x: DockTerm) => x.host === ws.host && x.id === ws.id
-    const now = Date.now()
-    const names = list.filter((l) => now >= goneUntil(id({ ...ws, n: l.n })))
-    setTerms((ts) => {
-      // an opened one that ended elsewhere says so itself: its attach exits
-      const kept = ts.filter((x) => !here(x) || x.opened || names.some((l) => l.n === x.n))
-      const add = names.filter((l) => !kept.some((x) => here(x) && x.n === l.n))
-      if (!add.length && kept.length === ts.length) return ts
-      return [...kept, ...add.map((l) => ({ ...ws, tid: next.current++, n: l.n, opened: false }))]
-    })
-  }, [list, ws && key(ws.host, ws.id), again])
-  const rowOf = (x: DockTerm) => list?.find((y) => y.workspace === x.id && y.n === x.n)
-  const nameOf = (x: DockTerm) => {
-    const l = rowOf(x)
-    if (!l) return t('tab.shell', { id: x.n })
-    return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
-  }
-  // mounted from now on (a host's terminal: attached)
-  const mount = (tid: number) =>
-    setTerms((ts) => ts.map((y) => (y.tid === tid && !y.opened ? { ...y, opened: true } : y)))
+  const terminalsOf = useTermList(client, ws, list, ask, (tid) =>
+    setTab((v) => (v === tid ? (isPhone() ? 'terms' : 'run') : v)),
+  )
+  const { terms, mine, mount } = terminalsOf
   // asks: the dock itself is asked for, so its pane comes into view
   const show = (x: DockTab, asks = true) => {
     if (typeof x === 'number') mount(x)
@@ -119,7 +81,6 @@ export function useDock(
     reveal(typeof x !== 'number' ? (x === 'terms' ? '' : dockPane(x)) : n === undefined ? '' : `term:${n}`)
   }, [asked])
   const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(e))
-  const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id))
   const may = terminals()
   return {
     tab: typeof tab === 'number' && !mine.some((x) => x.tid === tab) ? 'run' : tab, // another workspace's terminal
@@ -139,64 +100,20 @@ export function useDock(
       ws && list
         ? [
             ...DOCK_KINDS.map(dockPane),
-            ...[
-              ...mine.map((x) => x.n),
-              ...list.filter((l) => Date.now() >= goneUntil(id({ ...ws, n: l.n }))).map((l) => l.n),
-            ].map((n) => `term:${n}`),
+            ...[...mine.map((x) => x.n), ...terminalsOf.listed().map((l) => l.n)].map((n) => `term:${n}`),
           ]
         : null,
     show,
     mount,
     seen,
-    // Its number is free on the host, whoever started the others: tmux would attach to a taken one.
     async add(at = ws) {
-      if (!at) return
-      const r = await client.call(at.host, 'host.terms', {}).catch((e) => void notify(e))
-      if (!r) return
-      const there = new Set(r.terms.filter((x) => x.workspace === at.id).map((x) => x.n))
-      const tid = next.current++
-      setTerms((ts) => {
-        const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
-        const n = pickTerm(at.host, at.id, (n) => used.has(n) || there.has(n))
-        setGone(id({ ...at, n }), null)
-        return [...ts, { ...at, tid, n, opened: true }]
-      })
-      show(tid)
+      const tid = at && (await terminalsOf.add(at))
+      if (tid) show(tid)
     },
-    // its terminal ended with an error
-    end: (x: DockTerm) => {
-      setDying(id(x), Date.now() + DYING_MS)
-      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
-    },
-    nameOf,
-    rowOf,
-    // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
-    close(x: DockTerm, exited = false) {
-      const drop = () => {
-        setTerms((ts) => ts.filter((y) => y.tid !== x.tid))
-        setTab((v) => (v === x.tid ? (isPhone() ? 'terms' : 'run') : v))
-      }
-      if (x.ended) return (setAgain((n) => n + 1), drop()) // its number may be another terminal's by now
-      if (exited) {
-        stale(id(x))
-        setDying(id(x), Date.now() + DYING_MS)
-        return drop()
-      }
-      if (goneUntil(id(x)) === Infinity) return // ending
-      const end = (force: boolean): Promise<unknown> => {
-        setGone(id(x), Infinity)
-        return client.call(x.host, 'term.kill', { workspace: x.id, n: x.n, ...(force && { force }) }).then(
-          () => (stale(id(x)), drop()),
-          (e) => {
-            setGone(id(x), null)
-            if (isKind(e, 'busy')) return ask(nameOf(x), () => end(true))
-            notify(e)
-            if (isKind(e, 'disconnected')) drop() // the host is away: the tab goes here, and comes back with its list
-          },
-        )
-      }
-      void end(false)
-    },
+    end: terminalsOf.end,
+    nameOf: terminalsOf.nameOf,
+    rowOf: terminalsOf.rowOf,
+    close: terminalsOf.close,
     run: (name: string) =>
       ws
       && (show('run'),
@@ -443,7 +360,7 @@ function Said({ s, lead = '' }: { s?: ProgramStatus; lead?: string }) {
 }
 
 // The end of a listed terminal's line: its program runs, else its last output; then its program's own word.
-export function TermState({ row }: { row?: WorkspaceTerm }) {
+export function TermState({ row }: { row?: HostTerm }) {
   useTick(!!row && !row.busy, true)
   if (!row) return undefined
   return (

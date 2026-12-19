@@ -14,6 +14,7 @@ import {
   useDomainValue,
   useHostLoad,
   useViewReads,
+  useTerms,
   useUp,
   loadUpdates,
 } from '../../client/scope.ts'
@@ -164,6 +165,7 @@ export function useHostInfo(m: HostInfoModel) {
           tools: Object.keys(st.tools).filter((x) => toInstall(x, st.tools[x as keyof typeof st.tools])),
         }
       : null
+  const terms = useTerms(sysHost, undefined) // its own terminals
   // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
@@ -208,6 +210,7 @@ export function useHostInfo(m: HostInfoModel) {
     dockAgents,
     loadLimitHost,
     loadLimitDock,
+    terms,
     sys,
     missing,
     keep,

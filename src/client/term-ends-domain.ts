@@ -1,4 +1,4 @@
-// The terminal ends domain (eddy): what this client knows of terminals that ended, by "host/workspace/n". gone: ended
+// The terminal ends domain (eddy): what this client knows of terminals that ended, by scope.ts endKey. gone: ended
 // here, till when a list that names it is stale (Infinity: ending now). dying: ended by itself, till when its number is
 // not free (tmux keeps its session a moment, tmux.ts). The dock (app/dock.tsx) sets and reads them.
 import { defineDomain, reduce } from '@askrubberduck/eddy'

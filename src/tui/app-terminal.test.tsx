@@ -55,6 +55,34 @@ test('the terminal pane: keys go to the terminal, ^] leaves and cycles, exit end
   await h.until('the one left', (x) => /\[mock local\] dd-.*-2/.test(x) && !x.includes('│ sh'))
 })
 
+test("the host popup opens a terminal of the host itself; left, it runs on and the popup's row shows it again", async () => {
+  const h = await appHarness({ width: 100, height: 40 })
+  await h.until('the chat', (s) => s.includes('message (enter to send)'))
+  const popup = async () => {
+    await h.type('/host')
+    await h.until('/host', (s) => /\/host\s+\S/.test(s))
+    await h.keys('Enter')
+    await h.until('its rows', (s) => /│› New terminal/.test(s))
+  }
+  await popup()
+  await h.keys('Enter')
+  await h.until("the host's own", (s) => s.includes('[mock local] ddhost-1'))
+  await h.type('in the home')
+  await h.until('the typed text', (s) => s.includes('in the home'))
+  await h.keys('C-]')
+  await h.until('the chat again', (s) => s.includes('message (enter to send)') && !s.includes('in the home'))
+  await h.keys('C-]') // the workspace's, not the host's
+  await h.until("the workspace's", (s) => /\[mock local\] dd-.*-1/.test(s) && !s.includes('ddhost'))
+  await h.keys('C-]')
+  await h.until('the chat', (s) => s.includes('message (enter to send)'))
+  await popup()
+  await h.until('its row', (s) => / sh +<1m ago/.test(s))
+  await h.keys('Down')
+  await h.until('its row picked', (s) => /│›   sh/.test(s))
+  await h.keys('Enter')
+  await h.until('the same one', (s) => s.includes('[mock local] ddhost-1'))
+})
+
 // Real tmux, in a socket dir of its own. A first screen drawn before the emulator had its size wrapped.
 test.skipIf(!Bun.which('tmux'))("another client's terminal: the first screen is drawn at its size", async () => {
   const was = process.env.TMUX_TMPDIR

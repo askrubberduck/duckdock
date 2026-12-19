@@ -74,7 +74,7 @@ export const gitObject = rule<string>(
 )
 export const sha256Hex = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 export const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
-export const noOther = z.undefined({ error: 'absent: a workspace and n, or a session' }).optional() // term.attach
+export const noOther = z.undefined({ error: 'absent: n, of a workspace or the host, or a session' }).optional() // term.attach
 export const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 export const num = typed(z.number, 'a number')
 export const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)

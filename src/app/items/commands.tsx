@@ -18,6 +18,7 @@ import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import { scriptTitle, type useDock } from '../dock.tsx'
+import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
 import type { AddProject, OpenFactory, OpenSettings, ShowChanges } from '../main.tsx'
@@ -46,6 +47,7 @@ type CommandItemsModel = {
   handoff: Handoff | undefined // the form's plan: its chat starts out of plan mode
   dock: ReturnType<typeof useDock>
   defScript: ScriptState | undefined
+  hostTerms: Pick<HostTerms, 'host' | 'up' | 'add'>
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
@@ -108,6 +110,7 @@ export const commandItems = (
     handoff,
     dock,
     defScript,
+    hostTerms,
     here,
     hereChats,
     canSplit,
@@ -226,6 +229,13 @@ export const commandItems = (
       label: t('cmd.shell'),
       run: () => (unfoldSide(), dock.add()),
       off: !wsRow || !terminals(),
+    },
+    {
+      id: 'hostShell',
+      label: t('cmd.hostShell', { host: hostTerms.host }),
+      run: () => void hostTerms.add(),
+      off: !hostTerms.up || !terminals(),
+      keywords: 'shell ssh',
     },
     {
       id: 'run',

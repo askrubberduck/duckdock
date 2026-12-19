@@ -1,6 +1,7 @@
 import { EmbeddedTerminalRenderable } from '@opentui/core'
 import { extend } from '@opentui/react'
 
+import { termLabel } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { type PaneAt, paneId, type TermPane } from '../hooks/use-term-pane.ts'
 import { width } from '../keys.ts'
@@ -17,10 +18,7 @@ const SCROLLBACK = 10_000
 // The terminal pane (use-term-pane.ts): the workspace's terminals, the one shown, the keys that leave it.
 export function termView(at: PaneAt, m: TermPane) {
   const { by, room, size } = m
-  const names = (m.list ?? []).map((x) => ({
-    n: x.n,
-    label: m.list!.some((y) => y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name,
-  }))
+  const names = (m.list ?? []).map((x) => ({ n: x.n, label: termLabel(m.list!, x) }))
   const all = at.native
     ? [{ n: undefined, label: t('tab.native', { id: at.native.id }) }]
     : names.some((x) => x.n === at.n)

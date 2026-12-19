@@ -9,7 +9,7 @@ import { scope } from '../client/scope.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { HostError, type Workspace, type WorkspaceTerm } from '../protocol.ts'
+import { HostError, type Workspace, type HostTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, useDock, useScripts } from './dock.tsx'
 import { areaOf } from './hooks/panes-area.ts'
@@ -28,7 +28,7 @@ import { Tab } from './ui/ui.tsx'
 const calls: [string, unknown][] = []
 const ptys: string[][] = []
 const fails = new Set<string>()
-let there: WorkspaceTerm[] = [] // host.terms
+let there: HostTerm[] = [] // host.terms
 const client = {
   call: async (_h: string, m: string, p: unknown) => (
     calls.push([m, p]),
@@ -61,13 +61,13 @@ async function mount(at: DockWs) {
   let d!: Docked,
     refreshed = 0,
     setAt = (_: DockWs) => {},
-    setList = (_: WorkspaceTerm[] | null) => {}
+    setList = (_: HostTerm[] | null) => {}
   const asked: [string, () => Promise<unknown>][] = [],
     revealed: string[] = []
   function Host() {
     const [cur, set] = useState(at)
     setAt = set
-    const [list, put] = useState<WorkspaceTerm[] | null>(null)
+    const [list, put] = useState<HostTerm[] | null>(null)
     setList = put
     d = useDock(
       client,
@@ -97,7 +97,7 @@ async function mount(at: DockWs) {
     },
     frame,
     asked,
-    list: async (x: WorkspaceTerm[]) => (await act(async () => setList(x)), await frame()),
+    list: async (x: HostTerm[]) => (await act(async () => setList(x)), await frame()),
     move: async (x: DockWs) => (setAt(x), await frame()),
     revealed,
     tree: (x = w1) => Dock({ client, d, host: x.host, ws: ws(x), tick: 0 }),

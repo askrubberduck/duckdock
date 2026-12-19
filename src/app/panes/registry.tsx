@@ -9,9 +9,11 @@ import { type Client, split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { tmuxNew, termName } from '../../tmux.ts'
 import type { TermTab } from '../acts/tabs.ts'
+import type { WsClient } from '../app-types.ts'
 import { ChangesList, loadDiff } from '../changes.tsx'
-import { type Dock, type DockTerm, Ports, Scripts, TermState } from '../dock.tsx'
+import { type Dock, type Docked, Ports, Scripts, TermState } from '../dock.tsx'
 import { FileView } from '../file-view.tsx'
+import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { Artifacts, Files } from '../panel-files.tsx'
 import { Status } from '../panel-status.tsx'
@@ -128,19 +130,25 @@ export function mainPane(
         active={on}
       />
     )
-  if (x.argv)
-    return (
-      <Term
-        client={client}
-        host={x.host}
-        argv={x.argv}
-        relay={x.relay}
-        active={on}
-        onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
-      />
-    )
-  return null // All changes: diffPane
+  return x.argv ? commandPane(x, on, { client, patchTab }) : null // null: All changes, diffPane
 }
+
+// A command's terminal: its exit stays as the tab's note.
+export const commandPane = (
+  x: TermTab,
+  on: boolean,
+  { client, patchTab }: Pick<ChangesAndTermsActions, 'patchTab'> & { client: WsClient },
+) =>
+  x.argv && (
+    <Term
+      client={client}
+      host={x.host}
+      argv={x.argv}
+      relay={x.relay}
+      active={on}
+      onExit={(code) => (patchTab(x.id, { code }), x.onExit?.(code))}
+    />
+  )
 
 // The right panel's tabs in their order; outside git only Artifacts, Files and Status.
 export const PANEL_ORDER: PanelTab[] = ['changes', 'checks', 'ticket', 'artifacts', 'files', 'status']
@@ -425,11 +433,11 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
   }
 }
 
-// A dock terminal: its tmux session in the workspace dir. on: it shows.
+// A terminal: its tmux session, in the workspace's folder or (the host's own) the home folder. on: it shows.
 export const termPane = (
-  x: DockTerm,
+  x: OpenTerm,
   on: boolean,
-  { client, d }: Pick<DockCtx, 'client' | 'd'>,
+  { client, d }: { client: WsClient; d: Pick<Docked, 'nameOf' | 'close' | 'end' | 'seen'> },
 ): Pick<Pane, 'title' | 'render'> => ({
   title: d.nameOf(x),
   render: () => (

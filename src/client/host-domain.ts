@@ -27,7 +27,7 @@ import type {
   SettingsView,
   WorkspacePort,
   WorkspaceStatus,
-  WorkspaceTerm,
+  HostTerm,
 } from '../protocol.ts'
 import { isKind, LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
@@ -50,7 +50,7 @@ export type HostEntry = {
   hubErr: string
   ports: WorkspacePort[] | null // host.ports' last answer, the ports workspaces listen on
   portsErr: string
-  terms: WorkspaceTerm[] | null // host.terms' last answer
+  terms: HostTerm[] | null // host.terms' last answer
   termsErr: string
   folders: FoldersLoad | null // readFolders' last answer
   foldersErr: string
@@ -130,7 +130,7 @@ type HostsActions = {
   load: Reduce<{ host: string; load: HostLoad }>
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
   ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
-  terms: Reduce<{ host: string; terms?: WorkspaceTerm[]; err?: string }>
+  terms: Reduce<{ host: string; terms?: HostTerm[]; err?: string }>
   folders: Reduce<{ host: string; f?: FoldersLoad; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
   answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
@@ -471,7 +471,7 @@ export const hosts = defineDomain('hosts', [], {
               p?: HostProcs
               i?: HostInfo
               ports?: WorkspacePort[]
-              terms?: WorkspaceTerm[]
+              terms?: HostTerm[]
               f?: FoldersLoad
               err?: string
             }

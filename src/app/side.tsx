@@ -58,7 +58,9 @@ import {
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
+import type { HostTerms } from './hooks/use-host-terms.ts'
 import { useRow } from './hooks/use-slice.ts'
+import { SideTerms } from './host-terms.tsx'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
 import { MarkGlyph } from './marks.tsx'
@@ -263,6 +265,7 @@ export interface SideActions {
   showRun: () => void
   peekSoon: (k: string, el: HTMLElement) => void
   unpeek: () => void
+  terms: HostTerms // the host's own terminals and the hosts' commands (host-terms.tsx)
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the Spend page
   accounts: { on: boolean; open: () => void } // the Accounts page: plans and limits
@@ -358,6 +361,7 @@ export function Sidebar({
     showRun,
     peekSoon,
     unpeek,
+    terms,
     work,
     report,
     accounts,
@@ -989,6 +993,7 @@ export function Sidebar({
             </button>
           </div>
         )}
+        <SideTerms m={terms} />
         <div className="rail-group">
           <div
             className="spread"

@@ -18,7 +18,7 @@ import {
   type ProjectId,
   type WorkspaceId,
   type WorkspaceStatus,
-  type WorkspaceTerm,
+  type HostTerm,
 } from '../protocol.ts'
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
@@ -215,8 +215,9 @@ export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, 
   )
 }
 
-// A workspace's terminals as its host lists them (hostd's host.terms), watched while on; null till a list lands.
-export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, on = true): WorkspaceTerm[] | null {
+// The terminals of a workspace, or the host's own (no ws), as the host lists them (hostd's host.terms), watched while on;
+// null till a list lands.
+export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, on = true): HostTerm[] | null {
   const h = on && host ? host : ''
   useEffect(() => {
     if (!h) return
@@ -227,11 +228,14 @@ export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, 
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }
 
-// The lowest terminal number of a workspace that is not taken: listed or used by the caller, ending, or just ended.
-export function pickTerm(host: string, ws: WorkspaceId, taken: (n: number) => boolean) {
+// A terminal's key in the terminal ends.
+export const endKey = (host: string, ws: WorkspaceId | undefined, n: number) => `${key(host, ws ?? '')}/${n}`
+// The lowest terminal number of a workspace, or of the host itself, that is not taken: listed or used by the caller,
+// ending, or just ended.
+export function pickTerm(host: string, ws: WorkspaceId | undefined, taken: (n: number) => boolean) {
   let n = 1
   const ended = (k: string) => goneUntil(k) === Infinity || Date.now() < dyingUntil(k)
-  while (taken(n) || ended(`${key(host, ws)}/${n}`)) n++
+  while (taken(n) || ended(endKey(host, ws, n))) n++
   return n
 }
 

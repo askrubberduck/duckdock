@@ -13,7 +13,7 @@ import type {
   HostStatus,
   HostSystem,
   WorkspacePort,
-  WorkspaceTerm,
+  HostTerm,
 } from './host.ts'
 import type { Session } from './session.ts'
 import type { SettingsView, Trust } from './settings.ts'
@@ -65,9 +65,9 @@ export interface HostMethods {
   'host.procs': HostProcs
   'host.ports': { ports: WorkspacePort[] }
   // sessions: the chats whose agent's own TUI (native-cmd.ts) runs in a terminal.
-  'host.terms': { terms: WorkspaceTerm[]; sessions: SessionId[] }
+  'host.terms': { terms: HostTerm[]; sessions: SessionId[] }
   // After its answer this connection is tmux's control mode (term-control.ts) on that terminal, both ways, byte for byte,
-  // and no RPC: a host that no ssh command reaches (behind a hub). open: started if it is not there; else no such one.
+  // and no RPC: a host that no ssh command reaches (behind a hub). No workspace: the host's own terminal. open: started if it is not there; else no such one.
   // session: that chat's agent in its own TUI. hostd builds its command, and starts it only for a released chat.
   'term.attach': {}
   // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.

@@ -1,4 +1,4 @@
-import { hostname, tmpdir } from 'node:os'
+import { homedir, hostname, tmpdir } from 'node:os'
 import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
@@ -443,7 +443,7 @@ export async function main() {
                 : ['sh', '-c', 'exit 1']
               : m.argv
         const p = Bun.spawn(argv, {
-          cwd: mock ? tmpdir() : undefined,
+          cwd: mock ? tmpdir() : homedir(), // a login or an install is the host's, not the folder's serve started in
           env: { ...process.env, TERM: 'xterm-256color', ...localeOf(m.host) },
           terminal: {
             cols: m.cols,

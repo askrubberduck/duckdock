@@ -1,17 +1,18 @@
-// host.terms, term.kill: the terminals of the host's workspaces and chats. duckdock's own tmux server (src/tmux.ts) is their
-// record: a session is named after its workspace and number, or its chat, so the list outlives hostd and every client.
+// host.terms, term.kill: the terminals of the host, its workspaces and its chats. duckdock's own tmux server
+// (src/tmux.ts) is their record: a session is named after its workspace (none: the host's own) and number, or its chat,
+// so the list outlives hostd and every client.
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 
 import {
   HostError,
+  type HostTerm,
   type Params,
   type Result,
   type SessionId,
   outlives,
   statusOf,
   type WorkspaceId,
-  type WorkspaceTerm,
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
 import {
@@ -98,13 +99,14 @@ async function running() {
 const busyIn = (rows: { pid: string; name: string }[], front: Awaited<ReturnType<typeof inFront>>) =>
   rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
 
-async function workspaceTerms(
+// The terminals of these workspaces and the host's own.
+async function termsOf(
   all: Awaited<ReturnType<typeof running>>,
   workspaces: ReadonlySet<WorkspaceId>,
-): Promise<WorkspaceTerm[]> {
+): Promise<HostTerm[]> {
   const rows = all.flatMap(({ session, ...r }) => {
     const x = termOf(session)
-    return x && workspaces.has(x.workspace) ? [{ ...x, session, ...r }] : []
+    return x && (x.workspace === undefined || workspaces.has(x.workspace)) ? [{ ...x, session, ...r }] : []
   })
   // A terminal not read yet gets its reader (term-status.ts): its program's status shows from the next list on.
   // ponytail: a status said before the first list is missed; a tmux hook at the session's start if that bites.
@@ -119,7 +121,7 @@ async function workspaceTerms(
       const said = statusOf(status),
         shown = said && (busy[i] || outlives(said)) ? said : undefined // at the shell's prompt its program ended
       return {
-        workspace,
+        ...(workspace !== undefined && { workspace }),
         n,
         name: shownName(args.get(leaders[i]!) ?? '', name),
         busy: busy[i]!,
@@ -133,7 +135,7 @@ async function workspaceTerms(
 export async function hostTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<Result<'host.terms'>> {
   const all = await running()
   return {
-    terms: await workspaceTerms(all, workspaces),
+    terms: await termsOf(all, workspaces),
     sessions: all.flatMap((x) => nativeOf(x.session) ?? []), // a removed chat's too: its agent runs
   }
 }
@@ -142,7 +144,9 @@ export async function hostTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<R
 export async function termKill(p: Params<'term.kill'>) {
   const x = p.force
     ? undefined
-    : (await workspaceTerms(await running(), new Set([p.workspace]))).find((y) => y.n === p.n)
+    : (await termsOf(await running(), new Set(p.workspace && [p.workspace]))).find(
+        (y) => y.workspace === p.workspace && y.n === p.n,
+      )
   if (x?.busy) throw new HostError('busy', `${x.name} runs in the terminal`)
   const r = await run(tmuxKill(termName(p.workspace, p.n)))
   if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
@@ -218,8 +222,8 @@ const alive = (group: number) => {
 // The first terminal's start makes tmux's server, with its environment for all later ones: the login's, not hostd's own.
 const KEEP = /^(HOME|USER|LOGNAME|SHELL|PATH|LANG|LC_\w+|TMPDIR|TMUX_TMPDIR|XDG_\w+|SSH_AUTH_SOCK)$/
 // start: its folder and command (else a shell), for one it starts. Attached alone it needs none: its terminal outlives
-// the folder.
-export function termProcess(p: Params<'term.attach'>, start: { dir: string; cmd?: string[] } = { dir: '' }) {
+// the folder. No folder: the home.
+export function termProcess(p: Params<'term.attach'>, start: { dir?: string; cmd?: string[] } = {}) {
   const argv = tmuxNew(
     p.session !== undefined ? nativeName(p.session) : termName(p.workspace, p.n),
     start.dir,

@@ -23,6 +23,7 @@ export type Overlay =
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
   | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
+  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
@@ -38,6 +39,6 @@ export type Overlay =
 // A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
 export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
 
-// Esc in a dialog the Work board or the Factory opened itself (its confirm): that dialog's to close, not the screen.
+// Esc in a dialog the Work board, the Factory or a host's terminal opened itself (its confirm): that dialog's to close, not the screen.
 export const boardDialogEsc = (ov: Overlay | null, t: Element) =>
-  (ov?.k === 'work' || ov?.k === 'factory') && !!t.closest?.('.modal')
+  (ov?.k === 'work' || ov?.k === 'factory' || ov?.k === 'term') && !!t.closest?.('.modal')

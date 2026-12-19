@@ -6,7 +6,7 @@
 // device's are closed, as is one with no pong for ALIVE.deadMs.
 // Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
 // Mac's own, takes no dock client's role, reads no secret value. A terminal only with the device's permission, off until
-// the Mac sets it (devices.ts term), and only a known workspace's: its argv is built here, never the device's.
+// the Mac sets it (devices.ts term), and only a known workspace's or host's own: its argv is built here, never the device's.
 // Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
 // local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
 // (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. Another local user can likewise burn
@@ -239,19 +239,16 @@ export async function main() {
   const denied = (set: ReadonlySet<string>, what: string, device: string) =>
     set.has(what) && !(REMOTE_TERM.has(what) && devices.term(device))
   let ptyId = 0
-  // The terminal its argv names, of a workspace known here: the rest of that argv is not looked at.
+  // The terminal its argv names, of a known host or a workspace known there: the rest of that argv is not looked at.
   const termAt = (m: { host: string; argv: string[] }) => {
     const verb = tmuxVerb(m.argv)
     const x = verb === 'new' || verb === 'attach' ? termOf(tmuxName(m.argv)) : undefined
-    const w =
-      x
-      && client
-        .hosts()
-        .find((h) => h.name === m.host)
-        ?.workspaces.find((y) => y.id === x.workspace)
-    if (!x || !w || !Number.isSafeInteger(x.n)) return
-    const fresh = tmuxNew(termName(w.id, x.n), w.dir)
-    return { workspace: w.id, n: x.n, argv: verb === 'new' ? fresh : tmuxAttach(fresh)! }
+    const h = client.hosts().find((y) => y.name === m.host)
+    if (!x || !h || !Number.isSafeInteger(x.n)) return
+    const w = h.workspaces.find((y) => y.id === x.workspace)
+    if (x.workspace !== undefined && !w) return
+    const fresh = tmuxNew(termName(w?.id, x.n), w?.dir)
+    return { workspace: w?.id, n: x.n, argv: verb === 'new' ? fresh : tmuxAttach(fresh)! }
   }
   const seenAt = new Map<string, number>()
   const seen = (device: string) => {
