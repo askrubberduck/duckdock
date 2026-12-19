@@ -42,6 +42,7 @@ import {
   paid,
   roleAcceptor,
   tableOf,
+  modelOpts,
 } from './factory-policy.ts'
 import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
 import { STEP_MIN } from './factory-steps.ts'
@@ -232,9 +233,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           agent: 'claude',
           permission: 'ask',
           plan: true,
-          ...(role.model && { model: role.model }),
-          ...(role.effort && { effort: role.effort }),
-          ...(role.fast && { fast: true }),
+          ...modelOpts(role),
         },
         undefined,
         { factory: true, factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },

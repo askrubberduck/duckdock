@@ -2,7 +2,6 @@ import { AGENT_TRAITS } from '../agents.ts'
 import {
   AGENTS,
   because,
-  settled,
   FACTORY_CLASS,
   plannerPick,
   PLANNER_ROLE,
@@ -11,7 +10,7 @@ import {
   type SessionId,
   placeOf,
 } from '../protocol.ts'
-import type { FactoryConfig } from './factory-policy.ts'
+import { modelOpts, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
 import { planOf } from './factory-steps.ts'
 import { subtasksOf, type ItemRow } from './factory-store.ts'
@@ -68,7 +67,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     // plan wins); apply it.
     const act = planOf(
       {
-        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        chat: s && bindings.chatFacts(s),
         plan: !!r.plan,
         waitUntil: r.wait_until,
       },
@@ -95,9 +94,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
           agent: e.agent,
           permission: 'ask',
           plan: true,
-          ...(e.model && { model: e.model }),
-          ...(e.effort && { effort: e.effort }),
-          ...(e.fast && { fast: true }),
+          ...modelOpts(e),
         },
         undefined,
         { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },

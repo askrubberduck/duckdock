@@ -23,12 +23,14 @@ import {
   type FactoryWrite,
   type GateVerdict,
   isOwn,
+  LINE,
   nameOf,
   type Params,
   type ProviderOut,
   type Question,
   type ViewState,
   type SessionId,
+  standsFast,
   type WorkspaceId,
   type ProjectId,
   whyText,
@@ -43,9 +45,11 @@ export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' |
 // A project's step reads as the built-in one that it shares its place with (baseOf).
 export const baseSql = (c: string) => `substr(${c}, 1, instr(${c} || '/', '/') - 1)`
 export const RUN_PLACE = `coalesce(${baseSql('step')}, end, phase)`
-// A project's step past the PR that waits for the human keeps its place (standsFast).
+// standsFast in SQL: a project's step past the PR. One that waits for the human keeps its place.
+export const fastSql = (c: string) =>
+  `coalesce(instr(${c}, '/') > 0 AND ${baseSql(c)} IN (${sqlIn(LINE.map((s) => s.id).filter((id) => standsFast(`${id}/x`)))}), 0)`
 export const placeSql = (t = '') =>
-  `CASE WHEN ${t}hold = 1 AND coalesce(${baseSql(`${t}step`)}, '') NOT IN ('pr', 'window') THEN 'hold' ELSE coalesce(${baseSql(`${t}step`)}, ${t}end, ${t}phase) END`
+  `CASE WHEN ${t}hold = 1 AND NOT ${fastSql(`${t}step`)} THEN 'hold' ELSE coalesce(${baseSql(`${t}step`)}, ${t}end, ${t}phase) END`
 export const STANDING = 'phase, step, end, hold'
 export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
 
@@ -136,9 +140,7 @@ export type ItemRow = {
   parent_title: string | null
   seen_at: string | null
   signed: string | null
-  merge_wait: string | null
   merge_step: string | null
-  release_wait: string | null
   writes: string | null
   rows: string | null
   views: string | null
@@ -366,6 +368,11 @@ export const askOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as { id: string; questions: Question[]; ts: number }) : null
 // An item's why (why, merge_why, release_why: JSON); said: its columns, reason (the text) and why, as set writes them.
 export const whyOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWhy) : null)
+// Its text; null: none.
+export const whyTextOf = (s: string | null | undefined) => {
+  const w = whyOf(s)
+  return w && whyText(w)
+}
 // A pr item's merge wait as the queue head's deadline reads it (mergeStepOf): at sha, its step's code since when (as
 // the head), gh failures in a row, whether it heads the queue and is held, the step before it till at.
 export type MergeStep = {

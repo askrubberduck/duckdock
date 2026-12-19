@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 
 // The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
@@ -25,6 +26,11 @@ import {
   type FactoryWhy,
   type FactoryVerdict,
   type SessionId,
+  baseOf,
+  LINE,
+  placeOf,
+  standingAt,
+  type StepId,
 } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 
@@ -92,6 +98,7 @@ import {
   raceOf,
   serialHolds,
 } from './factory-policy.ts'
+import { placeSql } from './factory-store-rows.ts'
 import type { ItemRow, MergeStep, Out, WatchEvalRow } from './factory-store.ts'
 
 const DAY = 86_400_000
@@ -1606,10 +1613,10 @@ describe('statusText', () => {
     round: 1,
     criteria: null,
     sha: null,
-    merge_wait: null,
+    merge_why: null,
     held_until: null,
     release: null,
-    release_wait: null,
+    release_why: null,
   }
   type Of = Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }
   const text = (f: Of) =>
@@ -1657,7 +1664,11 @@ describe('statusText', () => {
     [
       'the review, PR, rounds, merge, held window, release, fast decisions and earlier runs',
       {
-        r: { ...stand('window'), held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
+        r: {
+          ...stand('window'),
+          held_until: Date.UTC(2026, 0, 9),
+          release_why: JSON.stringify(because('other', { text: 'waits for R5 (x)' })),
+        },
         verdict: verdict(false),
         pr: 'https://github.com/o/r/pull/7',
         merged: SHA,
@@ -1698,7 +1709,11 @@ describe('statusText', () => {
       { r: { ...stand('escaped'), reason: 'revert r1' } },
       'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
     ],
-    ["a pr's merge wait", { r: { ...stand('pr'), merge_wait: 'waits for M3 (x)' } }, 'Merge: waits for M3 (x)'],
+    [
+      "a pr's merge wait",
+      { r: { ...stand('pr'), merge_why: JSON.stringify(because('other', { text: 'waits for M3 (x)' })) } },
+      'Merge: waits for M3 (x)',
+    ],
     [
       'a review under way',
       { r: { ...stand('review'), criteria: '[]', sha: SHA, round: 2 }, verdict: verdict(true) },
@@ -1790,4 +1805,20 @@ test.each<[string, 'build' | 'pr', Run, string, string, string?]>([
   expect([of('check'), of('review')]).toEqual([check, review])
   const ours = path.filter((s) => isOwn(s.id) && s.mark && s.mark !== 'ahead')
   expect(ours.map((s) => `${nameOf(s.id)} ${s.outcome ?? s.mark}`).join(', ')).toBe(own)
+})
+
+test('placeSql reads each place as placeOf does, parked or not', () => {
+  const db = new Database(':memory:')
+  db.run('CREATE TABLE t (phase TEXT, step TEXT, end TEXT, hold INTEGER)')
+  const steps = LINE.flatMap((s): StepId[] => [s.id, `${s.id}/x`])
+  const rows = [
+    ...(['queued', 'deferred', 'kept', 'accepted'] as const).map((p) => ({ ...standingAt(p), hold: 0 })),
+    ...steps.flatMap((s) => [0, 1].map((hold) => ({ ...standingAt(s), hold }))),
+  ]
+  const bySql = rows.map(({ phase, step, end, hold }) => {
+    db.run('DELETE FROM t')
+    db.run('INSERT INTO t VALUES (?, ?, ?, ?)', [phase, step, end, hold])
+    return db.query<{ p: Place }, []>(`SELECT ${placeSql()} AS p FROM t`).get()!.p
+  })
+  expect(bySql).toEqual(rows.map((r) => baseOf(placeOf(r))))
 })

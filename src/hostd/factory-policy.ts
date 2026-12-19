@@ -89,7 +89,7 @@ import type {
   RunRow,
   WatchEvalRow,
 } from './factory-store.ts'
-import { diffOf, keysOf, wentOf, whyOf } from './factory-store.ts'
+import { diffOf, keysOf, wentOf, whyOf, whyTextOf } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 import { priceOf } from './prices.ts'
 
@@ -797,6 +797,12 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
     throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
   return { kind: v, done: ks[v]!.done }
 }
+// A pick's model for a new chat (session.create).
+export const modelOpts = (e: Pick<AgentConfig, 'model' | 'effort' | 'fast'>) => ({
+  ...(e.model && { model: e.model }),
+  ...(e.effort && { effort: e.effort }),
+  ...(e.fast && { fast: true }),
+})
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
 // is not open, an epic, its kind none of the project's (ks), or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).
@@ -840,6 +846,19 @@ export const readOf = (ks: Kinds, v: TicketView) => {
     blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))],
   }
 }
+// Its columns that the gate and a run's start both write.
+export const ticketCols = (t: ReturnType<typeof readOf>) => ({
+  prompt: t.prompt,
+  kind: t.kind,
+  done: t.done,
+  acceptance: t.acceptance,
+  url: t.url,
+  labels: t.labels,
+  priority: t.priority,
+  desc: t.desc,
+  parent: t.parent,
+  parent_title: t.parent_title,
+})
 // A run's first start whose ticket was unreadable: when it is tried again, a minute doubling with each wait (waits) to
 // 15.
 export const unreadUntil = (waits: number | null, now: number) => now + Math.min(2 ** (waits ?? 0), 15) * 60_000
@@ -1095,10 +1114,10 @@ export const statusText = (f: {
     | 'round'
     | 'criteria'
     | 'sha'
-    | 'merge_wait'
+    | 'merge_why'
     | 'held_until'
     | 'release'
-    | 'release_wait'
+    | 'release_why'
   >
   edited: boolean
   rounds: FactoryReview[]
@@ -1144,7 +1163,7 @@ export const statusText = (f: {
           ),
         ]
       : []),
-    ...(hasPr(placeOf(r)) && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
+    ...(hasPr(placeOf(r)) && r.merge_why ? [`Merge: ${whyTextOf(r.merge_why)}`] : []),
     ...(sha && GIT_SHA.test(sha) ? [`Merged: ${sha}`] : []),
     ...(placeOf(r) === 'window' && r.held_until
       ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
@@ -1155,8 +1174,8 @@ export const statusText = (f: {
           : []),
     ...(r.release
       ? [`Release: ${r.release}`]
-      : r.release_wait && isAfterMerge(placeOf(r))
-        ? [`Release: ${r.release_wait}`]
+      : r.release_why && isAfterMerge(placeOf(r))
+        ? [`Release: ${whyTextOf(r.release_why)}`]
         : []),
     ...f.fast,
     ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${placeOf(x)}`).join(', ')}`] : []),

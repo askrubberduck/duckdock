@@ -209,7 +209,6 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     const s = mods().chat(r)
     if (!s || leads(r, outcome) === 'hold') return setWait(r, why, head)
     const moved = advance(r, outcome, why, {
-      merge_wait: null,
       merge_why: null,
       merge_step: null,
       ...(outcome !== 'behind' && { stall: 0 }),
@@ -239,7 +238,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       step = mergeStepOf(stepOf(now.merge_step), r.sha!, raw, head === r.key, Date.now()),
       wait = shownWait(step, raw, was, head === r.key)
     if (JSON.stringify(step) !== now.merge_step) store.setMergeStep(r.project, r.key, JSON.stringify(step))
-    if (now.merge_wait === (wait && whyText(wait))) return
+    if ((was && whyText(was)) === (wait && whyText(wait))) return
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
     bindings.shown(now)
     // a note of the journal's once its code changes: an error's text differs every poll

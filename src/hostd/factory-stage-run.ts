@@ -17,7 +17,6 @@ import {
   movedOf,
   nameOf,
   placeOf,
-  settled,
   standsFast,
   stepPick,
   takesWip,
@@ -28,7 +27,7 @@ import {
   type StepRow,
 } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { gist, isDoc, lineFacts, retryLeft } from './factory-policy.ts'
+import { gist, isDoc, lineFacts, modelOpts, retryLeft } from './factory-policy.ts'
 import { createPrompt, REMIND_STEP } from './factory-prompt.ts'
 import { detached, type Fetched } from './factory-release.ts'
 import { OUT_MAX, outOf, planOf } from './factory-steps.ts'
@@ -106,7 +105,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     if (isEnd(to)) return void advance(r, outcome, why, {}, o.by)
     // An answer comes without the item's lock: from here on the item moves in it (runStep), once, after a restart too.
     if (ahead(r, at, to)) return at.type === 'ask' && !r.hold ? mods().again(r) : goOn(r, outcome)
-    const merge = { merge_wait: null, merge_why: null, merge_step: null }
+    const merge = { merge_why: null, merge_step: null }
     if (to !== 'build') {
       // a step that judges it, before its review or at it: a round of its own. One past its PR keeps the PR as its why.
       const again = indexIn(r, to) <= indexIn(r, 'review')
@@ -245,7 +244,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     let s = bindings.chatOf(r, role)
     const act = planOf(
       {
-        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        chat: s && bindings.chatFacts(s),
         plan: !!r.outcome,
         waitUntil: r.wait_until,
       },
@@ -287,9 +286,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
           agent: e.agent,
           permission: 'bypass',
           plan: false,
-          ...(e.model && { model: e.model }),
-          ...(e.effort && { effort: e.effort }),
-          ...(e.fast && { fast: true }),
+          ...modelOpts(e),
         },
         undefined,
         {

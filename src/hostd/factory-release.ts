@@ -49,7 +49,17 @@ import {
   FP,
   tableOf,
 } from './factory-policy.ts'
-import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import {
+  keysOf,
+  said,
+  wentAt,
+  whyOf,
+  whyTextOf,
+  type By,
+  type ItemRow,
+  type RunRow,
+  type TicketRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
@@ -342,7 +352,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         check_out: null,
         ...(now.went && { went: wentAt(now.went, r.sha, head) }),
         ...(now.signed === r.sha && { signed: head }),
-        merge_wait: null,
         merge_why: null,
       })
       log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
@@ -353,7 +362,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     advance(now, 'moved', because('headMoved', { sha: head }), {
       ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
       ...risk,
-      merge_wait: null,
       merge_why: null,
       comment: null,
     })
@@ -739,7 +747,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
         const now = get(project, x.key)
-        if (cx.down || !now || now.run !== x.run || now.release_wait === text) continue
+        if (cx.down || !now || now.run !== x.run || whyTextOf(now.release_why) === text) continue
         store.setReleaseWait(project, x.key, wait)
         status(project, x.key)
       }

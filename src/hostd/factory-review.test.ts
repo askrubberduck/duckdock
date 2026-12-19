@@ -1106,7 +1106,9 @@ describe('the check script', () => {
     expect(
       (await list()).log.some((l) => l.reason === 'check passed on a rerun of src/x.test.ts: a flake\n(fail) x [1ms]'),
     ).toBe(true)
-    expect(createFactoryStore(openDb(home).raw).flakesSince(p.id, 0)).toEqual([{ file: 'src/x.test.ts', n: 1 }])
+    expect(createFactoryStore(openDb(home).raw).flakesOf({ project: p.id, key: 'ENG-5', run: 1, round: 1 })).toEqual([
+      'src/x.test.ts',
+    ])
   })
 
   test('a check past its cap counts as a failure', async () => {

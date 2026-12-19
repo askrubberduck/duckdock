@@ -1,11 +1,13 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import {
+  type AgentConfig,
   because,
   configText,
   FACTORY_PROTECTED,
   type FactoryWhy,
   type Result,
   placeOf,
+  type ProjectId,
   readsDiff,
 } from '../protocol.ts'
 import { fallbackOf, isDoc, RISK, risksOf, rulesIn, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
@@ -104,9 +106,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       })
     const builder = AGENT_TRAITS[builtBy(r, c)].anthropic,
       pool = judgesOf(r, 'claude').filter((e) => AGENT_TRAITS[e.agent].anthropic !== builder),
-      out = await Promise.all(
-        pool.map(async (e) => !settings.agentOn(e.agent) || !!(await mods().outFor(e.agent, r.project))),
-      ),
+      out = await outs(pool, r.project),
       free = new Set(pool.filter((_, i) => !out[i]).map(configText)).size,
       kept = risks.slice(0, free),
       capped = risks.slice(free),
@@ -117,15 +117,16 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     log(r, placeOf(r), placeOf(r), `seats: ${base + risk} (class ${base}${why})`)
     return risk > now.risk ? { risk } : {}
   }
+  // Which of the review entries are off or out, in their order.
+  const outs = (es: AgentConfig[], project: ProjectId) =>
+    Promise.all(es.map(async (e) => !settings.agentOn(e.agent) || !!(await mods().outFor(e.agent, project))))
   // The agent that wrote the item's work (authorOf wrote): a seat takes its other family.
   const builtBy = (r: ItemRow, c: FactoryConfig) => mods().author(r, 'wrote', c)?.agent ?? 'claude'
   // The review entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {
     const order = judgesOf(r, builtBy(r, c))
-    const out = await Promise.all(
-        order.map(async (e) => !settings.agentOn(e.agent) || !!(await mods().outFor(e.agent, r.project))),
-      ),
+    const out = await outs(order, r.project),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }

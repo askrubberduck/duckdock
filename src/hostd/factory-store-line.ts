@@ -44,6 +44,7 @@ import {
   RUN_PLACE,
   STANDING,
   whyOf,
+  fastSql,
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
@@ -156,14 +157,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         .run(whyText(w), JSON.stringify(w), by, project, key),
     setMergeWait: (project: string, key: string, w: FactoryWhy | null) =>
       raw
-        .query('UPDATE factory_items SET merge_wait = ?, merge_why = ? WHERE project = ? AND key = ?')
-        .run(w && whyText(w), w && JSON.stringify(w), project, key),
+        .query('UPDATE factory_items SET merge_why = ? WHERE project = ? AND key = ?')
+        .run(w && JSON.stringify(w), project, key),
     setMergeStep: (project: string, key: string, s: string) =>
       raw.query('UPDATE factory_items SET merge_step = ? WHERE project = ? AND key = ?').run(s, project, key),
     setReleaseWait: (project: string, key: string, w: FactoryWhy) =>
       raw
-        .query('UPDATE factory_items SET release_wait = ?, release_why = ? WHERE project = ? AND key = ?')
-        .run(whyText(w), JSON.stringify(w), project, key),
+        .query('UPDATE factory_items SET release_why = ? WHERE project = ? AND key = ?')
+        .run(JSON.stringify(w), project, key),
     // A release found once: the rows changed (0: set already, or another run now).
     setRelease: (r: Run, tag: string) =>
       raw
@@ -173,7 +174,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           UPDATE factory_items
-          SET release = ?, release_wait = NULL, release_why = NULL
+          SET release = ?, release_why = NULL
           WHERE project = ? AND key = ? AND run = ? AND release IS NULL
         `)
         .run(made, project, key, run).changes,
@@ -304,7 +305,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     pastPr: () =>
       raw
         .query<ItemRow, Bind>(
-          `SELECT * FROM factory_items WHERE hold = 0 AND (step LIKE 'pr/%' OR step LIKE 'window/%') ORDER BY rank, created_at`,
+          `SELECT * FROM factory_items WHERE hold = 0 AND ${fastSql('step')} ORDER BY rank, created_at`,
         )
         .all(),
     owingComment: () =>
@@ -788,15 +789,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         )
         .all(r.project, r.key, r.run, r.round)
         .map((f) => f.file),
-    flakesSince: (project: ProjectId, ts: number) =>
-      raw
-        .query<{ file: string; n: number }, Bind>(`
-          SELECT file, count(*) AS n FROM factory_flakes
-          WHERE project = ? AND ts >= ?
-          GROUP BY file
-          ORDER BY n DESC
-        `)
-        .all(project, ts),
 
     // factory_verdicts, factory_results: the reviews' verdicts, the documents handed in.
     // The run's latest verdict; round and seat: that round's, that seat's.
