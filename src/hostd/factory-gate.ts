@@ -61,6 +61,7 @@ import {
   notReady,
   openBlockers,
   readOf,
+  ticketCols,
   unready,
   unreadUntil,
   FP,
@@ -367,19 +368,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       )
     }
     patch(now, {
-      prompt: t.prompt,
-      kind: t.kind,
-      done: t.done,
-      acceptance: t.acceptance,
-      url: t.url,
+      ...ticketCols(t),
       ticket_tracker: v.ticket.tracker,
       ticket_at: t.at,
-      labels: t.labels,
-      priority: t.priority,
       spec: t.spec,
-      desc: t.desc,
-      parent: t.parent,
-      parent_title: t.parent_title,
       wait_until: null,
       waits: 0,
     })
@@ -523,16 +515,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         throw Object.assign(e as Error, { fact: 'blockers' })
       }
       patch(r, {
-        prompt: t.prompt,
-        kind: t.kind,
-        done: t.done,
-        acceptance: t.acceptance,
-        url: t.url,
-        desc: t.desc,
-        labels: t.labels,
-        priority: t.priority,
-        parent: t.parent,
-        parent_title: t.parent_title,
+        ...ticketCols(t),
         blocked_by: t.blockers.length ? JSON.stringify(t.blockers) : null,
         blocked: t.blockers.length ? 1 : 0,
       })

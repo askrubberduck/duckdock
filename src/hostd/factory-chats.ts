@@ -255,19 +255,23 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     setTimeout(mods().tick) // a wip place may be free
   }
 
+  // The chat that works on an item where it stands: its builder, its present seat's reviewer, its planner, the agent
+  // of a project's step.
+  const workChat = (r: ItemRow) => {
+    const at = placeOf(r)
+    return isOwn(at)
+      ? mods().stepChat(r)
+      : at === 'build'
+        ? chat(r)
+        : inRound(r)
+          ? mods().reviewerOf(r)
+          : at === 'plan'
+            ? mods().plannerOf(r)
+            : null
+  }
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
   const watchOf = (r: ItemRow) => {
-    const s = isOwn(placeOf(r))
-        ? mods().stepChat(r)
-        : placeOf(r) === 'build'
-          ? r.asking
-            ? null
-            : chat(r)
-          : inRound(r)
-            ? mods().reviewerOf(r)
-            : placeOf(r) === 'plan'
-              ? mods().plannerOf(r)
-              : null,
+    const s = placeOf(r) === 'build' && r.asking ? null : workChat(r),
       a = s && acts.get(s.id),
       c = config(r.project) // asking: its quiet is the wait
     if (!s || s.status !== 'working' || !a || !c) return null
@@ -312,5 +316,6 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // Its judgment is the background tasks' end's (onSession), not the tick's.
     bgWaits: (id: SessionId) => bgWait.has(id) || graced.has(id),
     watch,
+    workChat,
   }
 }

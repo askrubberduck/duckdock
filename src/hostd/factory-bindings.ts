@@ -1,4 +1,4 @@
-import { PLANNER_ROLE, type FactoryNote, type FactoryWhy, type Session, type SessionId } from '../protocol.ts'
+import { PLANNER_ROLE, type FactoryNote, type FactoryWhy, type Session, type SessionId, settled } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { chatNext } from './factory-policy.ts'
 import type { ChatPatch, ChatRole, ChatRow, ItemRow } from './factory-store.ts'
@@ -86,6 +86,12 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     count: (f) => put(r, role, seat, f),
     send: (id, text, note) => cx.send(r, id, text, note),
   })
+  // What a step's decide reads of its chat (factory-steps.ts).
+  const chatFacts = (s: Session) => ({
+    settled: settled(s.status),
+    error: s.status === 'error',
+    limited: !!sessions.limitOf(s.id),
+  })
   // The matter a chat owes (a verdict, a plan, an answer) asked of its settled chat s: the brief, one reminder, then
   // hold after two turns without it; a turn a restart cut short counts as one. answered: it is in (true back: settle
   // it). sent+1 before the send: an answer counts only within a sent turn. open:
@@ -114,6 +120,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     await t.send(s.id, text, n.text === 'remind' ? 'remind' : o.note)
     return false
   }
-  return { of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, ask }
+  return { of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, chatFacts, ask }
 }
 export type Bindings = ReturnType<typeof createBindings>

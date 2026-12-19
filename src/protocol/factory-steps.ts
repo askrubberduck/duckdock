@@ -221,7 +221,7 @@ const MOVES: Partial<Record<Place, readonly Place[]>> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
   queued: ['build', 'plan', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
-  hold: ['queued', 'dropped', 'pr', 'already', 'build', 'check', 'review', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; check, review: the human's review again of its work (the act reviewAgain)
+  hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
   dropped: ['queued'], // a product's kill revised to go (factory.revise)
   accepted: ['escaped'], // a role's acceptance, in its held window
 }
@@ -231,7 +231,8 @@ const MOVES: Partial<Record<Place, readonly Place[]>> = {
 // revert escapes it.
 export const canMove = (from: Place, to: Place): boolean =>
   !isStep(from)
-    ? !!MOVES[from]?.some((x) => x === to || (isOwn(to) && (from === 'hold' || x === baseOf(to))))
+    ? (from === 'hold' && isJudging(to))
+      || !!MOVES[from]?.some((x) => x === to || (isOwn(to) && (from === 'hold' || x === baseOf(to))))
     : to === 'hold'
       ? takesWip(from) || from === 'accept' || isOwn(from)
       : to === 'dropped' || baseOf(to) === 'window'

@@ -15,7 +15,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 export function createOutage(cx: Deps, mods: () => Ctx) {
-  const { chat, db, get, log, patch, settings, store, probe, verdictOf, sessions } = cx
+  const { db, get, log, patch, settings, store, probe, verdictOf, sessions } = cx
   // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
@@ -60,22 +60,12 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     }
     return maybeOut(store.providersOut(), agent, a?.id)
   }
-  // The chat an item runs on now: a working one's builder, a reviewing one's reviewer till its verdict, a planning
-  // one's planner till its plan, the agent of a project's step till its outcome.
-  const runsOn = (r: ItemRow) =>
-    isOwn(placeOf(r))
-      ? r.outcome
-        ? null
-        : mods().stepChat(r)
-      : placeOf(r) === 'build'
-        ? chat(r)
-        : inRound(r)
-          ? verdictOf(r, r.round, r.seat)
-            ? null
-            : mods().reviewerOf(r)
-          : placeOf(r) === 'plan' && !r.plan
-            ? mods().plannerOf(r)
-            : null
+  // The chat an item runs on now: the one that works on it (workChat), till its verdict, its plan or its outcome.
+  const runsOn = (r: ItemRow) => {
+    const at = placeOf(r)
+    const answered = isOwn(at) ? r.outcome : inRound(r) ? verdictOf(r, r.round, r.seat) : at === 'plan' && r.plan
+    return answered ? null : mods().workChat(r)
+  }
   // Items whose chat runs on the provider (runsOn).
   // A chat with no live account yet is looked up once per agent and project.
   const riding = async (e: Out) => {

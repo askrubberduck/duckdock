@@ -29,6 +29,7 @@ import {
   isDoc,
   type FactoryConfig,
   criteriaOf,
+  modelOpts,
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
@@ -133,7 +134,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       {
         pool,
         out,
-        chat: s && { settled: settled(s.status), error: s.status === 'error', limited: !!sessions.limitOf(s.id) },
+        chat: s && bindings.chatFacts(s),
         verdict: !!v,
         waitUntil: r.wait_until,
       },
@@ -161,9 +162,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
           agent: e.agent,
           permission: 'bypass',
           plan: false,
-          ...(e.model && { model: e.model }),
-          ...(e.effort && { effort: e.effort }),
-          ...(e.fast && { fast: true }),
+          ...modelOpts(e),
         },
         undefined,
         {

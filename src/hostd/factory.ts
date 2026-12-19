@@ -233,6 +233,7 @@ export type Ctx = Deps & {
   waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
   watch(r: ItemRow): void
+  workChat(r: ItemRow): Session | null // the one that works on it where it stands
   // factory-race.ts: an item's twin, the race's win and its loser.
   race(r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>): void
   raced(r: ItemRow): ItemRow | null
