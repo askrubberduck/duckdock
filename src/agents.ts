@@ -86,12 +86,9 @@ export interface AgentTraits {
   // The kit editor's note on its plugins; null: none.
   kitNote: MsgKey | null
   // How install-cmd.ts installs it: cask, its Homebrew cask, tried first on macOS; script, the vendor's installer
-  // (url, vendor, the shell it needs, then env assignments); page, else where the human gets it. update: 'script'
-  // runs the installer again, a string its own update (sh -c); null: only brew's or npm's.
-  install: { cask: string | null; update: 'script' | { sh: string } | null } & (
-    | { script: string[] }
-    | { script: null; page: { what: string; url: string } }
-  )
+  // (url, vendor, the shell it needs, then env assignments). update: 'script' runs the installer again, a string its own
+  // update (sh -c); null: only brew's or npm's.
+  install: { cask: string | null; script: string[]; update: 'script' | { sh: string } | null }
   // Its newest version (hostd/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
   // none); null: not checked (opencode's v2 npm versions, 0.0.0-beta-N, don't compare).
   latest: { npm: string | null } | null
@@ -315,12 +312,10 @@ export const AGENT_TRAITS = {
     markets: null,
     capture: false,
     kitNote: 'ke.agyNote',
-    // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
     install: {
       cask: 'antigravity-cli',
-      script: null,
-      page: { what: 'the Antigravity CLI (agy)', url: 'https://antigravity.google/product/antigravity-cli' },
-      update: null,
+      script: ['https://antigravity.google/cli/install.sh', 'Google', 'bash'],
+      update: null, // agy updates itself; its script leaves an installed one as it is
     },
     latest: { npm: null },
     loginFields: ['login'],

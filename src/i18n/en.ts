@@ -666,7 +666,7 @@ export const en = {
   'prep.item.codex': 'Codex CLI',
   'prep.item.opencode': 'OpenCode CLI',
   'prep.item.grok': 'Grok Build CLI',
-  'prep.item.antigravity': 'On Linux, install it by hand',
+  'prep.item.antigravity': 'Antigravity CLI',
   'prep.item.gh': 'PRs and checks on the PR panel',
   'prep.item.tmux': 'Terminals live on after ssh drops',
   'prep.item.codegraph': 'A symbol graph for agents',
