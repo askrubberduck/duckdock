@@ -4,7 +4,7 @@
 // dock tabs ("dock:<kind>", "term:<n>"), all placed by layout.ts fit, "t<id>" (a tab of acts/tabs.ts), a chat's child
 // moved out (childPane). The focused chat is the selected one. Kept in localStorage by what each tab shows (stableOf): a
 // file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
-import { useEffect, useLayoutEffect, useRef, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
 import { focusIn, sideIn, type WsLayout } from '../../client/layout-domain.ts'
 import {
@@ -91,6 +91,9 @@ export function usePanes({
   // the right column hidden: its group's focus mark goes (kept so: the effect below), the main area's focus stays
   const hid = !!early.side && !columnShown
   if (hid) early = { ...early, side: undefined }
+  // a phone's pane shows the panel over the dock: whether a workspace's dock was asked for last (phoneTab)
+  const [dockAt, setDockAt] = useState<Record<string, boolean>>({})
+  const askDock = (on: boolean) => setDockAt((m) => ({ ...m, [k]: on }))
   const cur = useRef(early)
   cur.current = early
   const commit = (next: WsLayout) => {
@@ -157,9 +160,17 @@ export function usePanes({
       if (open) layout.setUnfold(true)
     },
     // ⌘J: the dock groups folded or opened; pane: its group's own (its chevron, a phone's dock)
-    foldDock: (on?: boolean, pane?: string) =>
-      foldIn((l) => (pane ? groups(l).filter((g) => g.panes.includes(pane)) : dockGroups(l)), on),
+    foldDock(on?: boolean, pane?: string) {
+      const gs = (l: Layout) => (pane ? groups(l).filter((g) => g.panes.includes(pane)) : dockGroups(l))
+      askDock(!(on ?? !folded(gs(cur.current.tree))))
+      foldIn(gs, on)
+    },
     dockFolded: folded(dockGroups(early.tree)),
+    // the tab a phone's head marks for the right pane: Run for the dock, else the panel's own (the head may not have it)
+    phoneTab(l: WsLayout) {
+      const side = areaOf(l, true).side
+      return dockAt[k] || !side ? 'run' : panelOf(groups(side)[0]!.active)
+    },
     inMain: (p: string) => !!groupOf(areaOf(cur.current, phone).main, p), // not in the right column, nor out of the tree
     canSplit: !phone && (groupOf(early.tree, early.focus)?.panes.length ?? 0) > 1,
     // Shows v in its group, focused; a pane not in the tree opens in the focused group (a column pane: in its home).
@@ -178,6 +189,7 @@ export function usePanes({
     // Shows a pane in its group, open, the focus kept (a column pane asked for from outside it, a strip's label, a
     // phone's panel).
     show(p: string) {
+      askDock(isDock(p))
       const t = open(cur.current.tree, p)
       commit(reveal(cur.current, t, p))
       if (!drawer && groupOf(columnOf(t).side ?? DEFAULT.tree, p)) layout.setUnfold(true) // the narrow window's fold

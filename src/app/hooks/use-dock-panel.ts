@@ -32,7 +32,7 @@ export function useDockPanel({
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
-  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'shown' | 'rightOpen' | 'toggleSide'>
+  panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'foldDock' | 'shown' | 'rightOpen' | 'toggleSide'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
   const dock = useDock(
@@ -49,7 +49,8 @@ export function useDockPanel({
         label: t('term.end'),
         act: () => (unfoldSide(), end()), // the question closed a phone's pane
       }),
-    (p) => (unfoldSide(), p && panes.show(p)),
+    // '': the phone's list of terminals, which is no pane
+    (p) => (unfoldSide(), p ? panes.show(p) : phone && panes.foldDock(false)),
   )
   // a terminal shown in a group from its tab (a host's, started elsewhere) stays mounted, as one shown from the dock
   useEffect(() => {
@@ -64,7 +65,7 @@ export function useDockPanel({
   const showPanel = (x: PanelTab) => {
     const p = panelPane(x)
     if (panes.inMain(p)) return panes.setView(p)
-    if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
+    if (phone && typeof dock.tab === 'number') dock.show('terms', false) // it covers the panel there
     panes.show(p)
     unfoldSide()
   }
