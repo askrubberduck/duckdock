@@ -1,4 +1,4 @@
-// Fast decisions and the tracker writes (factory-gate.ts, factory-product.ts decide): typed questions to the decide
+// Fast decisions and the tracker writes (factory-gate.ts, factory-decide.ts): typed questions to the decide
 // model before the product or the human, and a line chat's tracker writes through the gate. Scripted agents, a fake
 // gh, a fake decide service, the tracker as a relaying client.
 import { afterEach, describe, expect, mock, test } from 'bun:test'
