@@ -244,7 +244,7 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
     B = 20,
     bw = (W - L) / Math.max(1, ps.length)
   const y = (v: number) => (max ? ((H - B - 12) * v) / max : 0) // 12: room for the top label
-  const every = Math.ceil(ps.length / 10) // at most ~10 period labels
+  const every = Math.ceil(ps.length / Math.min(10, Math.max(1, Math.floor((W - L) / 60)))) // at most ~10 period labels, each with 60 px
 
   // A project's own state across hosts: live on any, else removed on any, else outside duckdock.
   const projectState = (rs: HostRow[]) =>
@@ -665,154 +665,159 @@ export function Report({ client, close, nav }: { client: WsClient; close: () => 
                     ]}
                   />
                 </div>
-                <table className="table report-table">
-                  <thead>
-                    <tr>
-                      {COLS.map((c) => (
-                        <th
-                          key={c}
-                          className={c === 'key' ? undefined : 'num'}
-                          aria-sort={sort.c === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
-                        >
-                          <button
-                            className="link"
-                            onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
+                <div className="report-scroll">
+                  <table className="table report-table">
+                    <thead>
+                      <tr>
+                        {COLS.map((c) => (
+                          <th
+                            key={c}
+                            className={c === 'key' ? undefined : 'num'}
+                            aria-sort={sort.c === c ? (sort.desc ? 'descending' : 'ascending') : undefined}
                           >
-                            {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
-                            {c === 'cost' && rows.some((r) => r.estimated) && (
-                              <span
-                                className="muted"
-                                title={t('report.estimated')}
-                              >
-                                {' ≈'}
-                              </span>
-                            )}
-                            {sort.c === c ? (sort.desc ? ' ↓' : ' ↑') : ''}
-                          </button>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(full ? groups : groups.slice(0, ROWS)).map((g) => {
-                      const r0 = g.rows[0]!,
-                        a = group === 'account' ? acct(r0.agent, r0.account) : undefined
-                      const ps = group === 'project' ? projectState(g.rows) : 'live'
-                      const pick = () => setSel(sel === g.key ? null : g.key)
-                      // a row selects on click or enter/space; its rename keeps its own
-                      return (
-                        <tr
-                          key={g.key}
-                          tabIndex={0}
-                          aria-selected={sel === g.key}
-                          className={sel === g.key ? 'sel' : undefined}
-                          title={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
-                          onClick={(e) => (e.target as Element).closest('input, button') || pick()}
-                          onKeyDown={(e) =>
-                            e.target === e.currentTarget
-                            && (e.key === 'Enter' || e.key === ' ')
-                            && (e.preventDefault(), pick())
-                          }
-                        >
-                          <td className={ps !== 'live' ? 'mono muted' : 'mono'}>
-                            <span className="hrow gap-2">
-                              {group === 'project' && (
-                                <span
-                                  className="report-st"
-                                  role={ps !== 'live' ? 'img' : undefined}
-                                  aria-label={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
-                                >
-                                  {ps !== 'live' && (
-                                    <Icon
-                                      name={STATE_ICON[ps]}
-                                      size={14}
-                                    />
-                                  )}
-                                </span>
-                              )}
-                              {naming?.key === g.key ? (
-                                <input
-                                  className="input"
-                                  autoFocus
-                                  value={naming.name}
-                                  aria-label={t('report.rename')}
-                                  onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
-                                  onBlur={() => setNaming(null)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') void rename(g.rows, naming.name)
-                                    if (e.key === 'Escape') setNaming(null) // main.tsx's overlay Esc skips this field
-                                  }}
-                                />
-                              ) : (
-                                <span>{g.name}</span>
-                              )}
-                              {group === 'account' && g.rows.some((r) => r.assumed) && (
+                            <button
+                              className="link"
+                              onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
+                            >
+                              {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
+                              {c === 'cost' && rows.some((r) => r.estimated) && (
                                 <span
                                   className="muted"
-                                  title={t('report.assumedHint')}
-                                  aria-label={t('report.assumedHint')}
+                                  title={t('report.estimated')}
                                 >
-                                  *
+                                  {' ≈'}
                                 </span>
                               )}
-                              {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
-                              {a && naming?.key !== g.key && (
-                                <IconButton
-                                  icon="pencil"
-                                  label={t('report.rename')}
-                                  onClick={(e) => (e.stopPropagation(), setNaming({ key: g.key, name: a.name ?? '' }))}
-                                />
-                              )}
-                            </span>
-                          </td>
-                          {COLS.slice(1, -1).map((c) => (
-                            <td
-                              key={c}
-                              className="num"
-                            >
-                              {c === 'sessions' || c === 'messages' ? g.v[c] : short(g.v[c]!)}
-                            </td>
-                          ))}
-                          <td className="num">{cost(g.rows, false)}</td>
-                        </tr>
-                      )
-                    })}
-                    {!full && groups.length > ROWS && (
-                      <tr className="report-more">
-                        <td colSpan={COLS.length}>
-                          <button
-                            type="button"
-                            className="link muted"
-                            onClick={() => setMore(view)}
-                          >
-                            {tn('report.more', groups.length - ROWS, {
-                              cost: cost(
-                                groups.slice(ROWS).flatMap((g) => g.rows),
-                                false,
-                              ),
-                            })}
-                          </button>
-                        </td>
+                              {sort.c === c ? (sort.desc ? ' ↓' : ' ↑') : ''}
+                            </button>
+                          </th>
+                        ))}
                       </tr>
-                    )}
-                  </tbody>
-                  <tfoot>
-                    <tr className="strong">
-                      <td>{t('report.total')}</td>
-                      {COLS.slice(1, -1).map((c) => (
-                        <td
-                          key={c}
-                          className="num"
-                        >
-                          {c === 'sessions' || c === 'messages'
-                            ? cell(rows, c)
-                            : short(cell(rows, c as Exclude<Col, 'key'>))}
-                        </td>
-                      ))}
-                      <td className="num">{cost(rows, false)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
+                    </thead>
+                    <tbody>
+                      {(full ? groups : groups.slice(0, ROWS)).map((g) => {
+                        const r0 = g.rows[0]!,
+                          a = group === 'account' ? acct(r0.agent, r0.account) : undefined
+                        const ps = group === 'project' ? projectState(g.rows) : 'live'
+                        const pick = () => setSel(sel === g.key ? null : g.key)
+                        // a row selects on click or enter/space; its rename keeps its own
+                        return (
+                          <tr
+                            key={g.key}
+                            tabIndex={0}
+                            aria-selected={sel === g.key}
+                            className={sel === g.key ? 'sel' : undefined}
+                            title={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
+                            onClick={(e) => (e.target as Element).closest('input, button') || pick()}
+                            onKeyDown={(e) =>
+                              e.target === e.currentTarget
+                              && (e.key === 'Enter' || e.key === ' ')
+                              && (e.preventDefault(), pick())
+                            }
+                          >
+                            <td className={ps !== 'live' ? 'mono muted' : 'mono'}>
+                              <span className="hrow gap-2">
+                                {group === 'project' && (
+                                  <span
+                                    className="report-st"
+                                    role={ps !== 'live' ? 'img' : undefined}
+                                    aria-label={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
+                                  >
+                                    {ps !== 'live' && (
+                                      <Icon
+                                        name={STATE_ICON[ps]}
+                                        size={14}
+                                      />
+                                    )}
+                                  </span>
+                                )}
+                                {naming?.key === g.key ? (
+                                  <input
+                                    className="input"
+                                    autoFocus
+                                    value={naming.name}
+                                    aria-label={t('report.rename')}
+                                    onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
+                                    onBlur={() => setNaming(null)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') void rename(g.rows, naming.name)
+                                      if (e.key === 'Escape') setNaming(null) // main.tsx's overlay Esc skips this field
+                                    }}
+                                  />
+                                ) : (
+                                  <span>{g.name}</span>
+                                )}
+                                {group === 'account' && g.rows.some((r) => r.assumed) && (
+                                  <span
+                                    className="muted"
+                                    title={t('report.assumedHint')}
+                                    aria-label={t('report.assumedHint')}
+                                  >
+                                    *
+                                  </span>
+                                )}
+                                {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
+                                {a && naming?.key !== g.key && (
+                                  <IconButton
+                                    icon="pencil"
+                                    label={t('report.rename')}
+                                    onClick={(e) => (
+                                      e.stopPropagation(),
+                                      setNaming({ key: g.key, name: a.name ?? '' })
+                                    )}
+                                  />
+                                )}
+                              </span>
+                            </td>
+                            {COLS.slice(1, -1).map((c) => (
+                              <td
+                                key={c}
+                                className="num"
+                              >
+                                {c === 'sessions' || c === 'messages' ? g.v[c] : short(g.v[c]!)}
+                              </td>
+                            ))}
+                            <td className="num">{cost(g.rows, false)}</td>
+                          </tr>
+                        )
+                      })}
+                      {!full && groups.length > ROWS && (
+                        <tr className="report-more">
+                          <td colSpan={COLS.length}>
+                            <button
+                              type="button"
+                              className="link muted"
+                              onClick={() => setMore(view)}
+                            >
+                              {tn('report.more', groups.length - ROWS, {
+                                cost: cost(
+                                  groups.slice(ROWS).flatMap((g) => g.rows),
+                                  false,
+                                ),
+                              })}
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr className="strong">
+                        <td>{t('report.total')}</td>
+                        {COLS.slice(1, -1).map((c) => (
+                          <td
+                            key={c}
+                            className="num"
+                          >
+                            {c === 'sessions' || c === 'messages'
+                              ? cell(rows, c)
+                              : short(cell(rows, c as Exclude<Col, 'key'>))}
+                          </td>
+                        ))}
+                        <td className="num">{cost(rows, false)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
                 {group === 'project' && groups.some((g) => projectState(g.rows) !== 'live') && (
                   <div className="report-keys muted">
                     {(['removed', 'external'] as const).map((x) => (

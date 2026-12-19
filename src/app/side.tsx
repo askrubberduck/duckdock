@@ -64,6 +64,7 @@ import { kbd } from './keys.ts'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
 import { TicketBadge } from './panel-ticket.tsx'
+import { usePhone } from './phone.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ProcsButton } from './procs.tsx'
@@ -315,6 +316,7 @@ export function Sidebar({
   card: { k: string } | null
   a: SideActions
 }) {
+  const phone = usePhone()
   const {
     call,
     hostItems,
@@ -766,7 +768,7 @@ export function Sidebar({
         <input
           className="input"
           value=""
-          placeholder={`${t('side.search')} · ${kbd('k')}`}
+          placeholder={phone ? t('side.search') : `${t('side.search')} · ${kbd('k')}`}
           aria-label={t('cmd.palette')}
           onChange={(e) => palette(e.target.value)}
           onMouseDown={(e) => (e.preventDefault(), palette(''))}
