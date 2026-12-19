@@ -7,7 +7,7 @@
 // form.cancelled: its own TUI's answer, an interrupt's rejection), shapes as 2.3.2 sends them. Each request is appended to $FAKE_OPENCODE_LOG.
 // A session update with a title echoes session.renamed. "hang": a turn that only an interrupt ends; "die": the serve
 // exits with 3 mid-turn; "bad": a malformed event, then the bypass turn. /generate answers a two-line text after
-// $FAKE_OPENCODE_GENERATE_MS.
+// $FAKE_OPENCODE_GENERATE_MS. "resub": the recorded sub-agent turn, then more work for that sub-agent.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
 import { appendFileSync } from "node:fs";
@@ -19,7 +19,7 @@ const read = async (name: string) => {
   const sid = ls.map((l) => JSON.parse(l)).find((e) => e.type === "session.execution.started")?.data.sessionID;
   return ls.filter((l) => JSON.parse(l).type !== "server.connected").map((l) => (sid ? l.replaceAll(sid, SID) : l));
 };
-const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact"), question: await read("question"), dismissed: await read("question-reject") };
+const turns = { bypass: await read("bypass"), ask: await read("ask"), reject: await read("reject"), command: await read("command"), compact: await read("compact"), question: await read("question"), subagent: await read("subagent"), dismissed: await read("question-reject") };
 const stored: Record<string, { info: object; messages: object[] }> = process.env.FAKE_OPENCODE_SESSIONS ? await Bun.file(process.env.FAKE_OPENCODE_SESSIONS).json() : {};
 const fixture = (n: string) => new Response(Bun.file(join(import.meta.dir, n)));
 
@@ -125,6 +125,14 @@ const server = Bun.serve({
         event("session.tool.input.started", { id: "call_ed", name: "duckdock_ticket_edit" });
         event("session.tool.called", { id: "call_ed", input: { key: "DD-74", title: "New", body: "Kind: code" } });
         await ask(["per_ed", "call_ed", "duckdock_ticket_edit", "*", "*"]);
+        event("session.execution.succeeded", {});
+      }, 10);
+      else if (body.text === "resub") setTimeout(async () => { // the recorded sub-agent, then a second round of its session
+        await replay(turns.subagent);
+        const sub = (type: string, data: object = {}) => event(type, { sessionID: "ses_19", ...data });
+        sub("session.execution.started");
+        sub("session.text.ended", { assistantMessageID: "msg_r2", ordinal: 0, text: "Round 2 done" });
+        sub("session.execution.succeeded");
         event("session.execution.succeeded", {});
       }, 10);
       else if (body.text === "hang") setTimeout(() => event("session.execution.started", {}), 10);

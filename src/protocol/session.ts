@@ -811,7 +811,8 @@ export interface QueuedMessage {
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
-// (claude's Bash or Agent, codex's sub-agent spawn), when the agent says.
+// (claude's Bash or Agent, codex's sub-agent spawn), when the agent says. A subagent given more work keeps it: its
+// steps (parent) and its task name one call.
 export interface BgTask {
   id: string
   kind: 'bash' | 'agent'

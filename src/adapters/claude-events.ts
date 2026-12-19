@@ -2,6 +2,7 @@ import { type SDKMessage, type SDKRateLimitInfo } from '@anthropic-ai/claude-age
 
 import { capDiff, content } from '../diff.ts'
 import { type AdapterEvent, type BgTask, type Hunk, kindOf, type Location, type UsageWindow } from '../protocol.ts'
+import { type TaskCalls, taskCalls } from './claude-agents.ts'
 import { todosOf } from './todos.ts'
 import { claudeAcc } from './turn-usage.ts'
 import { usageLimit, limitOrError } from './usage-limit.ts'
@@ -52,8 +53,8 @@ function diffOf(r: unknown, file?: string) {
 // at the turn's end; a compaction replaces it with the compacted size for the rest of that turn (the runner asks
 // the CLI when it omits post_tokens), and mid-turn too once it moved 1% of the window since cost.sent, the last
 // report. cost.window: the last result's, or the CLI's answer before the first. cost.bg: background Agent calls (started
-// so, or moved there later: cost.tasks maps task ids to calls); their tool_result is a placeholder and the end
-// comes as a task_notification, mapped to a second tool_result. cost.runs: every task by id, a task event per change
+// so, or moved there later); their tool_result is a placeholder and the end comes as a task_notification, mapped to a
+// second tool_result. cost.callOf: a task's call, the first one however often it resumes. cost.runs: every task by id, a task event per change
 // once it is in the background; out: the output file the CLI named (outs: by tool call, until its task is known);
 // calls: Bash and Agent calls' inputs until their result, for their task: task_started names no command and no Agent
 // name. A teammate (in_process_teammate) is an agent task always in the background. todos: main-thread TodoWrite
@@ -117,7 +118,7 @@ export function mapClaudeMessage(
     compacted?: boolean
     compacting?: boolean // the CLI's last status said compacting
     bg?: Set<string>
-    tasks?: Map<string, string>
+    callOf?: TaskCalls
     runs?: Map<string, Run>
     outs?: Map<string, string>
     calls?: Map<string, unknown>
@@ -166,6 +167,20 @@ export function mapClaudeMessage(
   const p = parent && { parent }
   if (parent) (cost.nested ??= new Set()).add(parent)
   const runs = (cost.runs ??= new Map())
+  const start =
+    m.type !== 'system' || m.subtype !== 'task_started'
+      ? undefined
+      : m.task_type === 'local_agent' && !cost.calls?.has(m.tool_use_id ?? '')
+        ? 'resumed'
+        : 'new'
+  const call =
+    m.type === 'system'
+      ? (cost.callOf ??= taskCalls())(
+          'task_id' in m ? m.task_id : undefined,
+          'tool_use_id' in m ? m.tool_use_id : undefined,
+          start,
+        )
+      : undefined
   const emit = (r?: Run) =>
     r?.bg && out.push({ type: 'task', task: { ...r.task }, ...(r.out && { outputFile: r.out }) })
   // A fork cuts after the kept turn's last entry, a tool_result too (the SDK's resumeDropsTurn note).
@@ -299,8 +314,7 @@ export function mapClaudeMessage(
       if (run) ((run.out = file), emit(run))
     }
   } else if (m.type === 'system' && m.subtype === 'task_started') {
-    if (m.tool_use_id) (cost.tasks ??= new Map()).set(m.task_id, m.tool_use_id)
-    if (m.is_backgrounded && m.tool_use_id) (cost.bg ??= new Set()).add(m.tool_use_id)
+    if (m.is_backgrounded && call) (cost.bg ??= new Set()).add(call)
     // Bash, Agent, teammate and workflow tasks only: other kinds' output paths (mcp_task) are not the CLI's own files.
     // A workflow is an agent task of type "workflow", always in the background: its Workflow call returns at once
     // (checked live, 2026-12-05) and the task runs on, one subagent for hostd's count however many agents it runs.
@@ -314,20 +328,21 @@ export function mapClaudeMessage(
           description: m.description,
           status: 'running',
           startedAt: Date.now(),
-          ...(m.tool_use_id && { tool: m.tool_use_id }),
+          ...(call && { tool: call }),
           ...(flow && { agentType: 'workflow' }),
         },
         bg: mate || flow || !!m.is_backgrounded,
       }
-      const file = m.tool_use_id && cost.outs?.get(m.tool_use_id)
+      const file = call && cost.outs?.get(call)
       if (file) run.out = file
-      const i = (m.tool_use_id && cost.calls?.get(m.tool_use_id)) as
+      const i = (call && cost.calls?.get(call)) as
         | { command?: unknown; name?: unknown; subagent_type?: unknown }
         | undefined
       const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
       if (run.task.kind === 'bash' && str(i?.command)) run.task.command = str(i?.command) // whole: hostd cuts it after redacting
-      const name = run.task.kind === 'agent' && str(i?.name),
-        type = run.task.kind === 'agent' && (m.subagent_type || str(i?.subagent_type))
+      const was = runs.get(m.task_id)?.task // the run it resumes
+      const name = run.task.kind === 'agent' && (str(i?.name) ?? was?.name),
+        type = run.task.kind === 'agent' && (m.subagent_type || str(i?.subagent_type) || was?.agentType)
       if (name) run.task.name = name
       if (type) run.task.agentType = type
       runs.set(m.task_id, run)
@@ -337,21 +352,20 @@ export function mapClaudeMessage(
     // Where the subagent's own tool calls come too (cost.nested), they say more than a tool's name; a summary still shows,
     // else its tokens alone. A report like the last one for that call (its tokens by the thousand) is dropped: each is
     // stored and sent to every client.
-    const text = m.summary || (!cost.nested?.has(m.tool_use_id ?? '') && m.last_tool_name) || '',
+    const text = m.summary || (!cost.nested?.has(call ?? '') && m.last_tool_name) || '',
       said = `${text}\0${m.usage.tool_uses}\0${Math.floor(m.usage.total_tokens / 1000)}`
-    if (m.tool_use_id && (text || m.usage.total_tokens) && (cost.progress ??= new Map()).get(m.tool_use_id) !== said) {
-      cost.progress.set(m.tool_use_id, said)
+    if (call && (text || m.usage.total_tokens) && (cost.progress ??= new Map()).get(call) !== said) {
+      cost.progress.set(call, said)
       out.push({
         type: 'progress',
         text,
         tools: m.usage.tool_uses,
         tokens: m.usage.total_tokens,
-        parent: m.tool_use_id,
+        parent: call,
       })
     }
   } else if (m.type === 'system' && m.subtype === 'task_updated') {
-    const id = cost.tasks?.get(m.task_id)
-    if (m.patch.is_backgrounded && id) (cost.bg ??= new Set()).add(id)
+    if (m.patch.is_backgrounded && call) (cost.bg ??= new Set()).add(call)
     const run = runs.get(m.task_id)
     if (run) {
       if (m.patch.is_backgrounded) run.bg = true
@@ -367,16 +381,16 @@ export function mapClaudeMessage(
     if (m.suggestion.trim()) out.push({ type: 'suggestion', text: m.suggestion.trim() })
   } else if (m.type === 'system' && m.subtype === 'task_notification') {
     // its tokens in all, before the result that ends its row
-    if (m.tool_use_id && m.usage && runs.get(m.task_id)?.task.kind !== 'bash')
+    if (call && m.usage && runs.get(m.task_id)?.task.kind !== 'bash')
       out.push({
         type: 'progress',
         text: '',
         tools: m.usage.tool_uses,
         tokens: m.usage.total_tokens,
-        parent: m.tool_use_id,
+        parent: call,
       })
-    if (m.tool_use_id && cost.bg?.delete(m.tool_use_id))
-      out.push({ type: 'tool_result', id: m.tool_use_id, output: m.summary, isError: m.status !== 'completed' })
+    if (call && cost.bg?.delete(call))
+      out.push({ type: 'tool_result', id: call, output: m.summary, isError: m.status !== 'completed' })
     const run = runs.get(m.task_id)
     if (run) {
       run.task.status = m.status

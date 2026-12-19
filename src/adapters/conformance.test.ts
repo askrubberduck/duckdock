@@ -30,6 +30,8 @@ interface Rig {
   plan?: Turn & { offer: 'ask' | 'proposal'; modes: (log: Log) => string[]; want: string[] }
   interrupted: (log: Log) => boolean // the interrupt reached the agent
   hangSend: string // what an interrupted turn's send settles as: 'took', or its rejection
+  // a turn whose subagent ends, gets more work and ends again; null: the adapter ties no steps to a subagent, with why
+  resub: Turn | null
   resumed: (log: Log, id: string) => boolean
   bad: Turn & { error: string | null } // null: the agent's reader drops the line unseen
   died: AdapterEvent[] // the events after the CLI's death mid-turn
@@ -89,6 +91,7 @@ const RIGS: Record<AgentKind, Rig> = {
     },
     interrupted: (log) => log.some((m) => m.request?.subtype === 'interrupt'),
     hangSend: 'took',
+    resub: { text: 'go', env: { FAKE_CLAUDE_TURN: 'claude-resume.jsonl' } },
     resumed: (log, id) => log.some((m) => m.argv?.includes(`--resume=${id}`)),
     bad: { text: 'bad', error: null }, // the Agent SDK owns stdout and logs such a line to its debug file only: kept (the human, 2026-12-01)
     died: [{ type: 'exit', message: 'claude: Claude Code process exited with code 3' }],
@@ -117,6 +120,7 @@ const RIGS: Record<AgentKind, Rig> = {
     },
     interrupted: (log) => log.some((m) => m.method === 'turn/interrupt'),
     hangSend: 'took',
+    resub: { text: 'go', env: { FAKE_CODEX_TURN: 'codex-spawn.jsonl' } },
     resumed: (log, id) => log.some((m) => m.method === 'thread/resume' && m.params.threadId === id),
     bad: { text: 'bad', error: 'codex: JSON Parse error: Unexpected identifier "this"' },
     died: [{ type: 'turn_started' }, { type: 'exit', message: 'codex app-server exited' }],
@@ -138,6 +142,7 @@ const RIGS: Record<AgentKind, Rig> = {
     },
     interrupted: (log) => log.some((r) => r.path.endsWith('/interrupt')),
     hangSend: 'took',
+    resub: { text: 'resub' },
     resumed: (log, id) => log.some((r) => r.method === 'PATCH' && r.path === `/api/session/${id}`),
     bad: { text: 'bad', error: "opencode: JSON Parse error: Expected '}'" },
     // whichever of the serve's exit and its event stream's end the adapter sees first
@@ -165,6 +170,7 @@ const RIGS: Record<AgentKind, Rig> = {
     },
     interrupted: (log) => log.some((m) => m.method === 'session/cancel'),
     hangSend: 'antigravity: the turn ended before agy took the text',
+    resub: null, // its subagents' steps do not reach the adapter
     resumed: (log, id) => log.some((m) => m.method === 'session/resume' && m.params.sessionId === id),
     bad: { text: 'bad', error: 'antigravity: agy session/update.update.toolCallId must be a string' },
     died: [{ type: 'turn_started' }, { type: 'exit', message: 'agy exited with 3' }],
@@ -194,6 +200,7 @@ const RIGS: Record<AgentKind, Rig> = {
     },
     interrupted: (log) => log.some((m) => m.method === 'session/cancel'),
     hangSend: 'grok: the turn ended before grok took the text',
+    resub: null, // as antigravity
     resumed: (log, id) => log.some((m) => m.method === 'session/resume' && m.params.sessionId === id),
     bad: { text: 'bad', error: 'grok: grok session/update.update.toolCallId must be a string' },
     died: [
@@ -417,3 +424,32 @@ test.each(AGENTS)('%s: a bad line from the CLI is an error; the turn goes on', a
     await c.stop()
   }
 })
+
+// 8. A subagent that gets more work keeps the call that started it: its task, steps, progress and result name that one
+// call in both rounds. Catches: claude's SendMessage resume, whose task named the SendMessage while its steps named the
+// Agent call, so the subagent's pane was empty.
+for (const agent of AGENTS.filter((a) => RIGS[a].resub))
+  test(`${agent}: a subagent given more work stays under its first call`, async () => {
+    const resub = RIGS[agent].resub!
+    const c = await chat(agent, { env: resub.env })
+    try {
+      void c.a.send(resub.text)
+      const tasks = () => c.got.flatMap((e, at) => (e.type === 'task' ? [{ ...e.task, at }] : []))
+      const ends = await until(() => {
+        const xs = tasks().filter((x) => x.status === 'completed')
+        // claude reports an end twice (task_updated, task_notification): a round ends where the next one starts
+        const again = tasks().find((x) => x.status === 'running' && x.at > (xs[0]?.at ?? Infinity))
+        const last = again && xs.find((x) => x.at > again.at)
+        return last && { again: again.at, last: last.at }
+      })
+      const [first] = tasks()
+      const call = first!.tool!
+      expect(c.got).toContainEqual(expect.objectContaining({ type: 'tool_call', id: call }))
+      expect(new Set(tasks().map((x) => `${x.id} ${x.tool}`))).toEqual(new Set([`${first!.id} ${call}`]))
+      const under = (es: AdapterEvent[]) => es.flatMap((e) => ('parent' in e && e.parent ? [e.parent] : []))
+      expect(new Set(under(c.got))).toEqual(new Set([call]))
+      expect(under(c.got.slice(ends.again, ends.last)).length).toBeGreaterThan(0) // the second round's steps
+    } finally {
+      await c.stop()
+    }
+  })
