@@ -26,7 +26,7 @@ import { AGENTS, type AgentKind, FORGE_CLIS, type Project, type ToolStatus } fro
 import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
-import { keyChar } from './keys.ts'
+import { kbd, keyChar } from './keys.ts'
 import { sysOpen } from './menus/overlays.tsx'
 import { lab, Loadout, loadout, offHosts } from './models.tsx'
 import { usePhone } from './phone.tsx'
@@ -490,7 +490,7 @@ export function Settings({
             ref={search}
             className="input"
             type="search"
-            placeholder={t('settings.search')}
+            placeholder={phone ? t('settings.search') : `${t('settings.search')} (${kbd('f')})`}
             value={q}
             spellCheck={false}
             onChange={(e) => setQ(e.target.value)}

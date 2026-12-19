@@ -12,6 +12,7 @@ import type { Project, Workspace } from '../protocol.ts'
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { placeRows, type PlaceRow } from './items/places.tsx'
+import { usePhone } from './phone.tsx'
 import { pickParams, SourceList, useSources, type SourcePick } from './ws-source.tsx'
 
 export function NewPlace({
@@ -34,6 +35,7 @@ export function NewPlace({
   setText: (f: (was: string) => string) => void
 }) {
   const s = useSources(client, host.name, p, preset ?? undefined)
+  const phone = usePhone()
   const [breakdown, setBreakdown] = useState(false)
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const last = useRef('') // the draft filled last: replaced while the human has not edited it
@@ -104,7 +106,17 @@ export function NewPlace({
       {s.src !== 'new' ? (
         <>
           <div className="section-label">
-            {t(`newWs.${s.src}`).replace('…', '')} · {t('newWs.back')}
+            {t(`newWs.${s.src}`).replace('…', '')} ·{' '}
+            {phone ? (
+              <button
+                className="link"
+                onClick={() => s.setSrc('new')}
+              >
+                {t('q.back')}
+              </button>
+            ) : (
+              t('newWs.back')
+            )}
           </div>
           <SourceList
             s={s}
@@ -113,12 +125,12 @@ export function NewPlace({
         </>
       ) : (
         <>
-          <div className="section-label">{t('newWs.place')}</div>
+          <div className="section-label">{t(phone ? 'newWs.placePhone' : 'newWs.place')}</div>
           <div
             className="place-list"
             role="listbox"
             tabIndex={0}
-            aria-label={t('newWs.place')}
+            aria-label={t(phone ? 'newWs.placePhone' : 'newWs.place')}
             onKeyDown={keys}
           >
             {list(rows)}

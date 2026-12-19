@@ -379,7 +379,7 @@ html.phone .composer .send-btn {
   height: 36px;
 }
 /* its halves grow to the floor: a fixed height would let them spill */
-html:is(.phone, .tablet) .split-btn {
+html:is(.phone, .tablet) :is(.split-btn, .combo) {
   height: auto;
 }
 :where(html.phone, html.tablet) :where(.chat, .composer, .nav-it .lead) :where(button, a[href], [role="button"]) {
@@ -611,7 +611,7 @@ html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > .ls-act {
   margin-top: var(--sp-1);
 }
 /* a bar of framed controls: room over and under their frames */
-html:is(.phone, .tablet) :is(.topbar.chrome, .subbar) {
+html:is(.phone, .tablet) :is(.topbar.chrome, .subbar, .work[data-item] > .topbar:has(.btn)) {
   padding-block: var(--sp-1);
 }
 html.phone .settings .trust-file,
@@ -916,4 +916,34 @@ html.phone .modal.sheet {
 }
 html.phone .setting-more > summary {
   padding: var(--sp-2) 0;
+}
+/* a work item's PR (work-item.tsx prLine): its title on a line of its own, the rest under it */
+html.phone .lane .evd .r {
+  flex-wrap: wrap;
+}
+html.phone .lane .evd .r > .grow {
+  order: -1;
+  flex-basis: 100%;
+}
+/* the breakdown scrolls by itself, not the report */
+html.phone .report-scroll {
+  flex: none;
+  overflow-x: auto;
+}
+/* the host load (ui/host-load.tsx): the chart takes what is left; HOT goes under the figures, beside the spec */
+html.phone :is(.lhead, .lrow) {
+  grid-template-columns: 28px 48px 48px auto minmax(0, 1fr);
+}
+html.phone .lrow .spk {
+  width: 100%;
+  max-width: 56px;
+}
+html.phone .lhot {
+  grid-area: 2 / 1 / auto / 3;
+  justify-content: flex-start;
+}
+html.phone .lspec-row {
+  grid-area: 2 / 3 / auto / -1;
+  display: block;
+  text-align: right;
 }

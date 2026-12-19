@@ -15,6 +15,7 @@ import {
   type SettingsView,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { usePhone } from './phone.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -58,7 +59,8 @@ export function PermChip({
   def: PermissionMode | null
   reviewer: boolean | null // the host has an approvals' reviewer (auto); null: not known yet
 }) {
-  const mode = value || def
+  const mode = value || def,
+    phone = usePhone()
   const blind = mode === 'auto' && reviewer === false
   const defLabel = def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default')
   return (
@@ -92,7 +94,8 @@ export function PermChip({
       ]}
     >
       <Shield mode={mode} />
-      {value ? t(`perm.${value}`) : defLabel}
+      {/* a phone's foot has no room for «(default)»: its menu marks the default */}
+      {mode && (value || phone) ? t(`perm.${mode}`) : defLabel}
       {' ▾'}
     </MenuButton>
   )

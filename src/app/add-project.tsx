@@ -26,6 +26,7 @@ import type { WsClient } from './app-types.ts'
 import { FolderPick, useFolders } from './folders.tsx'
 import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from './items/add-project.ts'
 import { isMod, keyChar, MAC, MOD } from './keys.ts'
+import { usePhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
@@ -101,6 +102,7 @@ export function AddProject({
   close: () => void
 }) {
   const { valid, dir, tail, cur, items, empty, up } = useFolders(call, host, q)
+  const phone = usePhone()
   const [busy, setBusy] = useState(false)
   const [naming, setNaming] = useState<string | null>(null) // the new folder's name, while it is typed
   const [rootBy, setRoot] = useState<Record<string, string>>({})
@@ -323,7 +325,7 @@ export function AddProject({
                   else if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) (e.preventDefault(), nameOk && mkdir(naming))
                 }}
               />
-              <span className="muted">{t('add.newFolderKeys')}</span>
+              {!phone && <span className="muted">{t('add.newFolderKeys')}</span>}
             </div>
             <p className={`add-preview xs mono ${taken ? 'err' : 'muted'}`}>
               {taken
@@ -367,7 +369,7 @@ export function AddProject({
             {busy ? '…' : t('pick.add', { path: target })}
           </button>
         </div>
-        <span className="xs muted">{t('pick.keys')}</span>
+        {!phone && <span className="xs muted">{t('pick.keys')}</span>}
       </>
     )
   }

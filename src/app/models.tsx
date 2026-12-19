@@ -39,6 +39,7 @@ import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type GateConfig, type ModelInfo, type ProjectId } from '../protocol.ts'
 import { ALT, imeKey, MAC } from './keys.ts'
+import { usePhone } from './phone.tsx'
 import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -449,6 +450,7 @@ export function Loadout({
   setup: (a: AgentKind, host: string) => void
 }) {
   const slots = loadout()
+  const phone = usePhone()
   const [q, setQ] = useState('')
   // the one drag: what moves (a slot's index or a catalog model) and where it would drop: on slot i (a model replaces
   // it, a slot swaps with it), or into the gap before slot i (a model goes in there while the set has room)
@@ -668,10 +670,10 @@ export function Loadout({
                 if (here?.i !== slots.length) setDnd({ from: model, over: { i: slots.length, gap: true } })
               }}
             >
-              {model ? t('loadout.drop') : t('loadout.empty')}
+              {model ? t('loadout.drop') : t(phone ? 'loadout.emptyPhone' : 'loadout.empty')}
             </div>
           )}
-          <span className="xs muted">{t('loadout.keys', { slot: SLOT_KEY })}</span>
+          {!phone && <span className="xs muted">{t('loadout.keys', { slot: SLOT_KEY })}</span>}
         </div>
         <div className="vstack">
           <input

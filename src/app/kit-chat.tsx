@@ -10,6 +10,7 @@ import type { Params, Project, ProjectId, Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
+import { usePhone } from './phone.tsx'
 import { Chip } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
@@ -45,6 +46,7 @@ export function KitChat({
   addProject: () => void
   toModels: () => void
 }) {
+  const phone = usePhone()
   const [text, setText] = useState('')
   const [pick, setPick] = useState<ProjectId | null>(null)
   const [sel, setSel] = useState<Slot | null>(null)
@@ -135,7 +137,7 @@ export function KitChat({
         </div>
       )}
       <div className="dialog-foot">
-        <span className="xs muted grow">{p && t('newChat.keys', { key: kbd('↵')! })}</span>
+        <span className="xs muted grow">{p && !phone && t('newChat.keys', { key: kbd('↵')! })}</span>
         <button
           className="btn sm"
           type="button"

@@ -44,6 +44,7 @@ import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
 import type { Overlay } from '../overlay.ts'
+import { isPhone } from '../phone.tsx'
 import type { PrActs } from '../pr-parts.tsx'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
@@ -628,7 +629,7 @@ export const chatBody = (
               </div>
             </div>
             <div className="spread">
-              <span className="xs muted">{t('empty.paletteHint')}</span>
+              {!isPhone() && <span className="xs muted">{t('empty.paletteHint')}</span>}
               {!isRemote && (
                 <button
                   className="btn ghost sm"
@@ -675,7 +676,7 @@ export const chatBody = (
               </button>
             )}
           </div>
-          <p className="muted">{t('empty.paletteHint')}</p>
+          {!isPhone() && <p className="muted">{t('empty.paletteHint')}</p>}
         </div>
       )}
     </>
