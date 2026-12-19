@@ -703,7 +703,7 @@ test('a plugin goes from the host once no kit names it, only if a kit installed 
     expect((await ended(7)).at(-1)).toBe('ok')
     await send(kit(SKILL, toml('late')))
     await ended(8)
-    expect(readdirSync(join(claude, 'plugins/have'))).toEqual(['c@m', 'own@m'])
+    expect(readdirSync(join(claude, 'plugins/have')).sort()).toEqual(['c@m', 'own@m'])
   } finally {
     cli.restore()
   }
