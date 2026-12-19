@@ -2,14 +2,15 @@ import { expect, test } from 'bun:test'
 
 import { lineItem } from '../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
-import { because, needOf, needsHuman, WAITS, type Place, LINE, type StepRow } from '../protocol.ts'
+import { because, needOf, needsHuman, WAITS, waitOf, type Place, LINE, type StepRow } from '../protocol.ts'
 import { waitsOf, type WaitFacts, asksOf } from './factory-waits.ts'
 
 const SHA = '7c41d0e2a9b8',
   asking = { to: 'human', question: 'which?', ts: 5 },
   dispute = { criterion: 'c2', text: 't', why: 'w', evidence: 'e', ts: 6 },
   ask = { id: 'q1', questions: [], ts: 7 },
-  decision = { id: 9, ts: 8, pending: true, outcome: 'applied' } as const,
+  decision = { id: 9, ts: 8, pending: true, outcome: 'confirm' } as const,
+  escalated = { ...decision, outcome: 'escalated' } as const,
   limit = { kind: 'session', resetAt: 50, resume: 'auto', session: asSessionId('s1'), agent: 'claude' } as never,
   merge = (code: 'M1' | 'M3none' | 'M6', sha = SHA) => ({ sha: SHA, mergeWhy: because(code, { sha }) as never })
 
@@ -38,9 +39,9 @@ const rows: Row[] = [
     'one ruled, its builder not told yet',
     'build',
     { dispute: { ...dispute, verdict: 'keep' } },
-    'dispute human 6',
-    true,
-    'dispute',
+    'dispute line 6',
+    false,
+    '',
   ],
   ['a question and a dispute', 'build', { asking, dispute }, 'question human 5, dispute human 6', true, 'question'],
   ["its chat's question", 'build', { ask }, 'approval human q1', true, 'approval'],
@@ -91,6 +92,9 @@ const rows: Row[] = [
     '',
   ],
   ['the gate, its decision pending', 'proposed', { decision }, 'ruling human 9', true, ''],
+  ['the gate, the product left it to you', 'proposed', { decision: escalated }, 'go human 3', true, ''],
+  ['a question it left to you', 'build', { asking, decision: escalated }, 'question human 5', true, 'question'],
+  ['a dispute it left to you', 'build', { dispute, decision: escalated }, 'dispute human 6', true, 'dispute'],
   ['deferred', 'deferred', { why: because('deferred', { by: 'the human' }) }, '', false, ''],
   ['not ready', 'proposed', { why: because('notReady', { fact: 'criteria', text: 'x' }) }, 'go ticket 3', false, ''],
   ["the watch's note", 'build', { watch: 'silent 15m' }, 'watch human 3', true, 'watch'],
@@ -155,4 +159,11 @@ test('waitsOf: each fact, its wait, who holds it and its id; what counts as your
   // every kind has its row
   const seen = new Set(rows.flatMap((r) => r[3].split(', ').map((w) => w.split(' ')[0])).filter(Boolean))
   expect([...seen].toSorted()).toEqual(Object.keys(WAITS).toSorted())
+})
+
+test("a planning item's outage is its planner's, none bound yet: no one's", () => {
+  const agent = (chats: WaitFacts['chats']) =>
+    waitOf({ waits: waitsOf(facts('plan', { waitUntil: 60, pick: 'claude', chats })) }, 'outage')?.agent
+  expect(agent([{ role: 'planner', seat: 0, agent: 'codex' }])).toBe('codex')
+  expect(agent([])).toBeNull()
 })

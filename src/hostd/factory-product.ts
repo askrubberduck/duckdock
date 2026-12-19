@@ -6,7 +6,7 @@ import {
   AGENTS,
   anthropicRun,
   ANSWERED,
-  TO_CONFIRM,
+  toConfirm,
   because,
   providerOf,
   DECIDE_QUESTIONS,
@@ -1078,7 +1078,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       async confirm(p: Params<'factory.confirm'>): Promise<FactoryDecision> {
         const d = store.decision(p.decision),
           r = d && openOf(d)
-        if (!d || !r || d.project !== p.project || !d.pending || !TO_CONFIRM.includes(d.outcome))
+        if (!d || !r || d.project !== p.project || !toConfirm({ pending: !!d.pending, outcome: d.outcome }))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
         else log(r, placeOf(r), placeOf(r), `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })

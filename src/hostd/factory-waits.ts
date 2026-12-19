@@ -24,6 +24,8 @@ import {
   nameOf,
   type StepId,
   type StepRow,
+  stepChatOf,
+  toConfirm,
   wordsIn,
 } from '../protocol.ts'
 import { notReady, roleAcceptor } from './factory-policy.ts'
@@ -107,7 +109,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   dispute: ({ dispute: d }) =>
     d && {
       kind: 'dispute',
-      by: d.product ? 'product' : 'human',
+      by: d.verdict ? 'line' : d.product ? 'product' : 'human',
       id: String(d.ts),
       since: d.ts,
       criterion: d.criterion,
@@ -118,7 +120,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   approval: ({ ask }) =>
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
   ruling: ({ decision: d }) =>
-    !!d?.pending && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
+    !!d && toConfirm(d) && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
   step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
@@ -128,7 +130,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     // a write batch grows with no move of its own: its go is on the rows shown
     const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver
     if (notReady(f.why)) return { kind: 'go', by: 'ticket', id }
-    if (placeOf(f) !== 'proposed' || f.decision?.pending) return null
+    if (placeOf(f) !== 'proposed' || (f.decision && toConfirm(f.decision))) return null
     const by = f.decision?.outcome === 'asked' ? 'product' : f.decision?.outcome === 'watching' ? 'model' : 'human'
     return { kind: 'go', by, id }
   },
@@ -154,8 +156,8 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       id,
       ...(f.waitUntil !== null && { until: f.waitUntil }),
       agent:
-        f.chats.find((c) => c.role === f.step)?.agent
-        ?? (isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : agentOf(f)),
+        stepChatOf(f)?.agent
+        ?? (isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : placeOf(f) === 'plan' ? null : agentOf(f)),
     }
   },
   blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },

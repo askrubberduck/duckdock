@@ -14,7 +14,6 @@ import {
   limitsOf,
   linkOf,
   pathText,
-  stepChatOf,
   trailOf,
   titleOf,
   whoOf,
@@ -22,7 +21,15 @@ import {
 } from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
-import { builderOf, reviewerOf, type FactoryItem, type Session, type SessionId, type WorkspaceId } from '../protocol.ts'
+import {
+  builderOf,
+  reviewerOf,
+  stepChatOf,
+  type FactoryItem,
+  type Session,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { loadDiff, useChanges } from './changes.tsx'
 import { ann } from './factory-floor.tsx'

@@ -50,6 +50,7 @@ import {
   type Result,
   type Session,
   type SessionId,
+  toConfirm,
   waitOf,
   placeOf,
   atGate,
@@ -338,7 +339,7 @@ export function Factory({
     const { p, i } = x,
       chat = chatOf(p.host, i),
       d = stagesOf(p.decisions, i).product,
-      ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
+      ruling = d && toConfirm(d) ? d : undefined
     const card = () => setOpen(x.k),
       confirm = (ok: boolean) => () =>
         act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
