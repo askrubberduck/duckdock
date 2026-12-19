@@ -32,23 +32,8 @@ Run the tests of the zone that you edited, not the full set:
 
 ## Rules by path
 
-Codex: before you read or edit a file, read each rule whose paths match it. Claude Code: do not read them. It loads
-them by itself through the `.claude/rules` link to `.agents/rules`.
-
-| Rule                              | Paths                                                                                                                                                                                                                                                                                                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.agents/rules/tests.md`          | `**/*.test.{ts,tsx}`, `src/**/*-harness.{ts,tsx}`, `src/**/*-fixture.ts`, `src/test-setup.ts`, `scripts/test.sh`                                                                                                                                                                                            |
-| `.agents/rules/sql.md`            | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/*-store-*.ts`, `src/hostd/db.ts`                                                                                                                                                                                                                                            |
-| `.agents/rules/settings.md`       | `src/settings-schema.ts`, `src/hostd/settings.ts`, `src/hostd/settings-layers.ts`                                                                                                                                                                                                                           |
-| `.agents/rules/schemas.md`        | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts`, `src/hostd/server-*.ts`, `src/protocol/rpc*.ts` |
-| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts`, `src/protocol/adapter.ts`, `src/protocol/base.ts` |
-| `.agents/rules/composition.md`    | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts`                                                                                                   |
-| `.agents/rules/factory.md`        | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts`, `src/protocol/factory-*.ts`, `src/protocol/rpc-factory.ts`, `src/params-factory-schema.ts`, `src/hostd/server-factory.ts` |
-| `.agents/rules/board.md`          | `src/hostd/sessions-board.ts`, `src/hostd/sessions-peers.ts`, `src/client/spawn.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts`, `src/protocol/board.ts`, `src/protocol/rpc-board.ts`, `src/params-board-schema.ts`, `src/hostd/server-hub.ts` |
-| `.agents/rules/kits-hub.md`       | `src/kit*.ts`, `src/hostd/kits.ts`, `src/hostd/vault.ts`, `src/hostd/secrets.ts`, `src/hostd/hub*.ts`, `src/client/hub*.ts`, `src/client/kit-*.ts`, `src/protocol/kits.ts`, `src/protocol/tracker.ts`, `src/protocol/rpc-kits.ts`, `src/protocol/rpc-hub.ts`, `src/params-kits-schema.ts`, `src/params-hub-schema.ts`, `src/hostd/server-kits.ts`, `src/hostd/server-hub.ts` |
-| `.agents/rules/delivery-ops.md`   | `src/hostd/once.ts`, `src/hostd/host-ops.ts`, `src/hostd/sessions-turns.ts`, `src/hostd/trackers.ts`, `src/client/installs.ts`                                                                                                                                                                              |
-| `.agents/rules/frontends.md`      | `src/app/**`, `src/tui/**`, `src/i18n/**`, `**/*.tsx`                                                                                                                                                                                                                                                       |
-| `.agents/rules/release.md`        | `release/**`, `scripts/release.sh`, `scripts/brew-release.sh`, `.github/workflows/brew.yml`                                                                                                                                                                                                                 |
+Codex: before you read or edit a file, run `head -20 .agents/rules/*.md` and read each rule whose `paths` match it.
+Claude Code: do not read them. It loads them by itself through the `.claude/rules` link to `.agents/rules`.
 
 ## Code rules
 
@@ -103,21 +88,6 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
-- New client state is an eddy domain (`@askrubberduck/eddy`) in the one scope of `src/client/scope.ts`.
-  `store.ts` and the frontends' own pollers and `Map`s only shrink. A host's load is `src/client/host-domain.ts`:
-  read it through `useHostLoad`, never with your own `host.system` or `host.procs` timer.
-- The mock (`src/client/mock.ts`) follows hostd's rules. It imports the shared tables and sets, and refuses what
-  hostd refuses.
-- A toast is `notify()` (`src/client/notices.ts`), never a list or timer of your own. The notices domain decides
-  repeats, replacement and expiry. A toast that a state causes takes a `cause`, and `clear(cause)` runs when the
-  state goes.
-- The prefs (loadout, labs, language, links, dock.json's switches) are the `prefs` domain
-  (`src/client/prefs-domain.ts`). The app fills it from serve's message, the TUI from the files (`src/tui/prefs-feed.ts`).
-  Read it with `labOn`, `prefsRead` or `useDomainValue('prefs')`. A frontend never reads the file on render. A TUI
-  change goes through `saveLinks`, so the next read sees it.
-- A running time renders only through `Elapsed` (`src/app/ui/elapsed.tsx`, TUI `views.tsx`). It ticks on the one
-  shared ticker (`src/client/clock.ts`). `timer()` formats a finished duration. Never format a live time from a
-  `now` that you keep.
 - A value that you keep for a time is a `ttlCache` (`src/cache.ts`, zod- and node-free): `get`/`peek`, the
   single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`. Use a finite
   `max` only when a cache miss reads the values again. A record that a contract counts on (a dedupe, a
