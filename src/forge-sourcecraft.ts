@@ -29,7 +29,7 @@ const api = async (cx: ForgeCx, method: string, path: string, body?: object) => 
   if (!token)
     throw new HostError('forge', `${NAME}: set SOURCECRAFT_TOKEN in this host's env (a personal access token)`)
   const base = (envOf(cx, 'SOURCECRAFT_API') || 'https://api.sourcecraft.tech').replace(/\/+$/, '')
-  return rest(
+  const { json } = await rest(
     {
       name: NAME,
       base,
@@ -42,6 +42,7 @@ const api = async (cx: ForgeCx, method: string, path: string, body?: object) => 
     path,
     body,
   )
+  return json
 }
 // Every page of a paged list (page_token).
 const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { items: T[]; next?: string | null }) =>
@@ -64,8 +65,10 @@ const pullsPage = (x: unknown) => {
   const r = parse(SC.pulls, x, `${NAME} pulls`)
   return { items: r.pull_requests ?? [], next: r.next_page_token }
 }
-// A filter's branch name: its quote and backslash dropped, as SourceCraft's filter has no escape.
+// A filter's branch name: its quote and backslash dropped, as SourceCraft's filter has no escape; ofHead then drops
+// the PRs of the branch so named. shortcut: a branch with a quote finds none of its own; read every PR if one appears.
 const branchIs = (head: string) => `source_branch="${head.replace(/["\\]/g, '')}"`
+const ofHead = (p: ScPull, head: string) => p.source_branch === head
 const reviewersOf = (cx: ForgeCx, n: number) =>
   every(cx, `${where(cx).pulls}/${n}/reviewers`, (x) => {
     const r = parse(SC.reviewers, x, `${NAME} reviewers`)
@@ -237,13 +240,15 @@ export const sourcecraftForge: ForgePort = {
   async landed(cx, head) {
     const filter = encodeURIComponent(`status=merged and ${branchIs(head)}`)
     const ps = await every(cx, `${where(cx).pulls}?filter=${filter}`, pullsPage)
-    return ps.map((p) => ({
-      number: Number(p.slug),
-      mergeSha: p.merge_info?.merge_commit_hash ?? null,
-      mergedAt: mergedAt(p),
-      base: p.target_branch,
-      crossRepo: fork(p),
-    }))
+    return ps
+      .filter((p) => ofHead(p, head))
+      .map((p) => ({
+        number: Number(p.slug),
+        mergeSha: p.merge_info?.merge_commit_hash ?? null,
+        mergedAt: mergedAt(p),
+        base: p.target_branch,
+        crossRepo: fork(p),
+      }))
   },
   checks: async (cx, n) => (await checksOf(cx, n)).checks,
   checkLog: cannot(NAME, "read a check's log"),
@@ -264,7 +269,9 @@ export const sourcecraftForge: ForgePort = {
       .catch(async (e: Error) => {
         if (!/already exists/i.test(e.message)) throw e
         const filter = encodeURIComponent(`(status=open or status=draft) and ${branchIs(head)}`)
-        const own = pullsPage(await api(cx, 'GET', `${pulls}?filter=${filter}`)).items[0]
+        const own = pullsPage(await api(cx, 'GET', `${pulls}?filter=${filter}`)).items.find(
+          (p) => ofHead(p, head) && !fork(p),
+        )
         if (!own) throw e
         return own
       })

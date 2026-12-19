@@ -18,7 +18,8 @@ export interface RestApi {
 
 const LIMIT_MS = 30_000
 
-export async function rest(a: RestApi, method: string, path: string, body?: object): Promise<unknown> {
+// The answer's JSON, and its headers (a page's continuation token).
+export async function rest(a: RestApi, method: string, path: string, body?: object) {
   // the token and the header's credential (Basic: the token encoded) alike
   const hide = (s: string) => [a.token, a.auth.split(' ').at(-1)!].reduce((t, x) => t.split(x).join('***'), s)
   const fail = (what: string) => new Error(hide(`${a.name} ${method} ${path.split('?')[0]}: ${what}`))
@@ -36,7 +37,7 @@ export async function rest(a: RestApi, method: string, path: string, body?: obje
   } catch {
     throw fail(`HTTP ${r.status}, not JSON`)
   }
-  if (r.ok) return json
+  if (r.ok) return { json, headers: r.headers }
   throw fail(a.said(json) || `HTTP ${r.status}`)
 }
 

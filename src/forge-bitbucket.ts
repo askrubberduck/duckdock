@@ -33,7 +33,7 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
       'forge',
       `${NAME}: set BITBUCKET_TOKEN in this host's env (an API token with BITBUCKET_EMAIL, or an access token)`,
     )
-  return rest(
+  const { json } = await rest(
     {
       name: NAME,
       base: baseOf(cx),
@@ -46,6 +46,7 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
     path,
     body,
   )
+  return json
 }
 // Every page of a list (its next URL). A next off the API base is refused: the token goes nowhere else.
 const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { values: T[]; next?: string | null }) => {
@@ -60,11 +61,13 @@ const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { values: T[]
 const ONE = encodeURIComponent('+closed_on'),
   MANY = encodeURIComponent('+values.closed_on')
 const pullsPage = (x: unknown) => parse(BB.pulls, x, `${NAME} pulls`)
-// A filter's branch name: its quote and backslash dropped, as the filter's string takes no escape here. shortcut: a
-// branch with a quote finds none of its PRs; hostd names the factory's branches, so read every page if one appears.
-// A PR of head itself, as the filter may match more (its stripped quotes).
+// A filter for head's PRs. Its string takes no escape here: a name with a quote goes by its longest part without one,
+// which may match other branches too (ofHead).
+const fromBranch = (head: string) => {
+  const part = head.split('"').reduce((a, b) => (b.length > a.length ? b : a))
+  return encodeURIComponent(`source.branch.name${part === head ? '=' : '~'}"${part}"`)
+}
 const ofHead = (p: BbPull, head: string) => p.source?.branch?.name === head
-const fromBranch = (head: string) => encodeURIComponent(`source.branch.name="${head.replace(/["\\]/g, '')}"`)
 
 const num = (pr: string) => prRef(pr, `${NAME} pull request`)
 const pullOf = async (cx: ForgeCx, n: number) =>
