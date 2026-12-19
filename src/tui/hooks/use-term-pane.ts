@@ -21,7 +21,7 @@ const CHROME = 4 // its bar, two rules and the hint
 // the app here is another window; another TUI here is told apart by its size alone
 const ME = `${hostname().replace(/\..*/, '')} (TUI)`
 const SLOW_MS = 300 // a host that has not answered yet: said, with the way out
-type Place = { host: string; ws: WorkspaceId; dir: string }
+type Place = { host: string; ws?: WorkspaceId; dir?: string } // no ws: the host itself, in the home folder
 // fresh: started if it is not there
 type Shell = Place & { n: number; fresh: boolean; native?: undefined }
 // a chat's agent in its own TUI; ended: its exit, -1 as it is left or cannot open
@@ -32,11 +32,11 @@ type Native = {
   native: { id: SessionId; argv: string[]; ended: (code: number) => void }
 }
 export type PaneAt = Shell | Native
-export const paneId = (at: PaneAt) => `${at.host}/${at.native?.id ?? `${at.ws}/${at.n}`}`
+export const paneId = (at: PaneAt) => `${at.host}/${at.native?.id ?? `${at.ws ?? ''}/${at.n}`}`
 type Size = { cols: number; rows: number }
 
-// The terminal pane: one of the open chat's workspace's terminals, or its agent's own TUI, over the whole screen, drawn
-// by OpenTUI's own emulator. Every key is the terminal's but LEAVE; left, a terminal runs on, and the agent's TUI ends
+// The terminal pane: one of the open chat's workspace's terminals, one of a host's own, or the chat's agent's own TUI, over the
+// whole screen, drawn by OpenTUI's own emulator. Every key is the terminal's but LEAVE; left, a terminal runs on, and the agent's TUI ends
 // (its chat taken back). LEAVE in the chat: the next one.
 export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav['cur']; cols: number; lines: number }) {
   const { call, client, cur } = m
@@ -44,7 +44,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
   const [at, setAt] = useState<PaneAt | null>(null)
   const atRef = useRef(at)
   const go = (x: PaneAt | null) => setAt((atRef.current = x))
-  const list = useTerms(at?.host, at?.ws, !!at?.ws)
+  const list = useTerms(at?.host, at?.ws, !!at && !at.native)
   const last = useRef(new Map<string, number>()) // the one shown last, by workspace
   const place = (): Place | null =>
     cur ? { host: cur.host.name, ws: cur.session.workspace.id, dir: cur.session.workspace.dir } : null
@@ -63,10 +63,8 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     return f(() => opening.current !== mine).finally(() => opening.current === mine && (opening.current = null))
   }
   // how: last, the one shown last; next, the one after it; new, one more. None there: the first.
-  const open = (how: 'last' | 'next' | 'new') => {
-    const p = place()
-    if (!p) return false
-    return void run(
+  const openAt = (p: Place, how: 'last' | 'next' | 'new') =>
+    void run(
       soon(async (dropped) => {
         const ns = await read(p)
         if (dropped()) return
@@ -81,6 +79,9 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
         show(p, (how === 'last' && ns.includes(was) ? was : ns.find((n) => n > was)) ?? ns[0]!, false)
       }),
     )
+  const open = (how: 'last' | 'next' | 'new') => {
+    const p = place()
+    return p ? openAt(p, how) : false
   }
   // One at a time, an end too: a reclaim under way would undo the next one's release.
   const line = useRef<Promise<unknown>>(Promise.resolve())
@@ -217,6 +218,8 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     room: size,
     by: real && real.by !== ME ? real.by : '',
     open,
+    // a host's own terminal: n, or a new one
+    openHost: (host: string, n?: number) => (n === undefined ? openAt({ host }, 'new') : show({ host }, n, false)),
     // asked for or left, not rendered yet
     stale: () => atRef.current !== at,
     // A key while the pane shows or opens: LEAVE leaves it, any other goes on to the emulator (focused), or waits for it.

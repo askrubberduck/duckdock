@@ -9,12 +9,13 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { nativeEnded } from '../client/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
-import type { Project, Result, Session, Workspace, WorkspaceTerm } from '../protocol.ts'
+import type { Project, Result, Session, Workspace, HostTerm } from '../protocol.ts'
 import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
@@ -43,7 +44,7 @@ test.skipIf(!Bun.which('tmux'))(
       const { call } = await client((await start(dir)).path)
       const p = await call<Project>('project.add', { path: dir })
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-      const list = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms
+      const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms
       expect(await list()).toEqual([]) // no server yet
       open(termName(ws.id, 1), ['sh'])
       open(termName(ws.id, 10), ['sleep', '60'])
@@ -137,6 +138,7 @@ test.skipIf(!Bun.which('tmux'))(
         rmSync(join(w.dir, 'up'))
       }
 
+      open(termName(undefined, 1), '/', ['sh']) // the host's own stays
       for (const method of ['workspace.archive', 'workspace.remove'] as const) {
         const x = await make(),
           s = await released(x.id)
@@ -164,7 +166,7 @@ test.skipIf(!Bun.which('tmux'))(
       const idle = await make()
       open(termName(idle.id, 1), idle.dir, ['sh'])
       await call('workspace.remove', { id: idle.id })
-      expect(runs(termName(idle.id, 1))).toBe(false)
+      expect([runs(termName(idle.id, 1)), runs(termName(undefined, 1))]).toEqual([false, true])
     } finally {
       run(['tmux', '-L', 'duckdock', 'kill-server'])
       rmSync(tmp, { recursive: true, force: true })
@@ -188,7 +190,7 @@ test.skipIf(!Bun.which('tmux'))(
       const p = await call<Project>('project.add', { path: dir })
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
       const name = termName(ws.id, 1)
-      const list = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms[0]
+      const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms[0]
       expect(run(tmuxNew(name, tmp, ['sh']).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
       await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
       const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
@@ -268,6 +270,16 @@ test.skipIf(!Bun.which('tmux'))(
       a.term.input('pwd; echo HOME_IS_$DUCKDOCK_HOME.\r')
       await until(() => a.text.includes('HOME_IS_.'), 10_000, "a shell without hostd's own env")
       expect(a.text).toContain(dir)
+      expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
+      // the host's own terminal of the same number, in the home folder
+      const home = open(tmuxNew(termName(undefined, 1)))
+      home.term.input('echo AT_$(pwd -P)_; exec sleep 60\r')
+      await until(() => home.text.includes(`AT_${realpathSync(homedir())}_`), 10_000, 'a shell in the home folder')
+      const own = async () => (await terms()).filter((x) => x.workspace === undefined)
+      await until(async () => !!(await own())[0]?.busy, 10_000, 'its program listed')
+      expect(await own()).toMatchObject([{ n: 1, name: 'sleep 60' }])
+      await expect(call('term.kill', { n: 1 })).rejects.toMatchObject({ kind: 'busy' })
+      await call('term.kill', { n: 1, force: true })
       expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
       const b = open(argv)
       await until(() => b.text.includes('HOME_IS_.'), 10_000, 'the second client')

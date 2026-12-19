@@ -295,7 +295,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
 
 // A terminal is a shell on the hosts: off until the Mac allows it, then a known workspace's alone, and gone as it is
 // taken back.
-test('terminals: refused until allowed; only a workspace terminal, its argv rebuilt; taken back, they close', async () => {
+test('terminals: refused until allowed; only a terminal of a workspace or a host, its argv rebuilt; taken back, they close', async () => {
   const { token, device } = await paired('term-phone')
   const c = await connect(token)
   const other = await connect((await paired('no-term')).token)
@@ -311,13 +311,19 @@ test('terminals: refused until allowed; only a workspace terminal, its argv rebu
     x.rpc({ op: 'pty.open', host: hosts[0]!.name, argv, cols: 40, rows: 20, ...extra })
   const good = tmuxNew(termName(w.id, 1), '/elsewhere', ['rm', '-rf', '/'])
   const kill = { op: 'call', host: hosts[0]!.name, method: 'term.kill', params: { workspace: w.id, n: 1 } }
-  expect((await open(c, good)).error).toStartWith('refused:')
+  const own = tmuxNew(termName(undefined, 1), '/elsewhere', ['rm', '-rf', '/'])
+  for (const argv of [good, own]) expect((await open(c, argv)).error).toStartWith('refused:')
   expect((await c.rpc(kill)).error).toStartWith('refused:')
   await until(() => loadouts().at(-1) === false)
 
   expect(devices.setTerm(device, true)).toBe(true)
   await until(() => loadouts().at(-1) === true)
   const { pty } = (await open(c, good)).result
+  // the mock's terminal prints the argv that runs
+  const { pty: host } = (await open(c, own)).result
+  const said = () => Buffer.concat(bytes.filter((b) => b.readUInt32BE(0) === host).map((b) => b.subarray(4))).toString()
+  await until(() => said().includes('ddhost-1'))
+  expect(said()).not.toMatch(/elsewhere|rm -rf/)
   for (const argv of [
     ['sh'],
     ['tmux', '-L', 'duckdock', 'kill-server'],
@@ -342,9 +348,9 @@ test('terminals: refused until allowed; only a workspace terminal, its argv rebu
   await until(() => other.frames.some((f) => f.type === 'refused' && f.op === 'pty.input'))
   input(c, 'top secret typing')
   await until(() => bytes.some((b) => b.subarray(4).toString() === 'top secret typing'))
-  expect(bytes[0]!.readUInt32BE(0)).toBe(pty)
+  expect(bytes.find((b) => b.subarray(4).toString() === 'top secret typing')!.readUInt32BE(0)).toBe(pty)
   const log = devices.actions(100, device)
-  expect(log.find((a) => a.op === 'pty.open' && !a.refused)!.params).toBe(
+  expect(log.findLast((a) => a.op === 'pty.open' && !a.refused)!.params).toBe(
     JSON.stringify({ host: hosts[0]!.name, workspace: w.id, id: 1 }),
   )
   expect(log.some((a) => a.op === 'pty.input')).toBe(false)

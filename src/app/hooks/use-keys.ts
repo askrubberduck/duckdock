@@ -124,6 +124,7 @@ export function useKeys(
         e.key === 'Escape'
         && ov
         && ov.k !== 'settings'
+        && !(ov.k === 'term' && (inTerm || t.closest?.('.term-find'))) // its program's, its find line's
         && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )

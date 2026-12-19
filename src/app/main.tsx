@@ -24,7 +24,7 @@ import { type AgentKind, type PermissionMode, type Project, type WorkspaceId, ty
 import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
-import { tabActs, type TermTab } from './acts/tabs.ts'
+import { isHostTab, tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
@@ -39,6 +39,7 @@ import { ComposerSweep } from './hooks/use-composer.ts'
 import { useDockPanel } from './hooks/use-dock-panel.ts'
 import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
+import { useHostTerms } from './hooks/use-host-terms.ts'
 import { useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
@@ -52,6 +53,7 @@ import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace } from './hooks/use-workspace.ts'
 import { useWsEvents } from './hooks/use-ws-events.ts'
+import { HostTermPages } from './host-terms.tsx'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
@@ -186,11 +188,12 @@ function App({ client }: { client: WsClient }) {
   const workspace = useWorkspace({ wsSel, projSel })
   const { wsKey, bare, wsRow, project, pinnedChat, pinChat, chats, chatTabs, tops, checked, orderChat, cur } = workspace
   const chatKeys = new Set(chats.map((c) => c.key))
-  const wsTabs = tabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
+  const mainTabs = tabs.filter((x) => !isHostTab(x))
+  const wsTabs = mainTabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
   const panes = usePanes({
     wsKey,
     wsRow,
-    tabs,
+    tabs: mainTabs,
     wsTabs,
     tops,
     layout,
@@ -343,6 +346,7 @@ function App({ client }: { client: WsClient }) {
       nextTab,
       setView,
       setTabs,
+      setOverlay,
       client,
       call,
       tabsRef,
@@ -355,6 +359,17 @@ function App({ client }: { client: WsClient }) {
     setSignin,
     settings,
     openTab,
+    closeTab,
+    patchTab,
+  })
+  const hostTerms = useHostTerms({
+    client,
+    curHost,
+    curH,
+    tabs,
+    overlay,
+    setOverlay,
+    seen: dock.seen,
     closeTab,
     patchTab,
   })
@@ -622,6 +637,7 @@ function App({ client }: { client: WsClient }) {
     showRun,
     peekSoon,
     unpeek,
+    terms: hostTerms,
     work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
     report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
     accounts: { on: overlay?.k === 'accounts', open: () => setOverlay({ k: 'accounts' }) },
@@ -655,6 +671,7 @@ function App({ client }: { client: WsClient }) {
       handoff,
       dock,
       defScript,
+      hostTerms,
       here,
       hereChats,
       canSplit: panes.canSplit,
@@ -817,7 +834,7 @@ function App({ client }: { client: WsClient }) {
   )
   const changesAndTermsModel: MainAreaModel['tabs'] = {
     client,
-    tabs,
+    tabs: mainTabs,
     phone,
     wsKey,
     wsRow,
@@ -1025,6 +1042,7 @@ function App({ client }: { client: WsClient }) {
     || overlay?.k === 'report'
     || overlay?.k === 'accounts'
     || overlay?.k === 'factory'
+    || overlay?.k === 'term'
     || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
@@ -1081,6 +1099,10 @@ function App({ client }: { client: WsClient }) {
         {sidePane(sidePaneModel, sidePaneActs)}
 
         {boards(boardsModel, boardsActs)}
+        <HostTermPages
+          m={hostTerms}
+          nav={boardsModel.nav}
+        />
 
         {statusBar(footerModel, footerActs)}
         {dialogs(dialogsModel, dialogsActs)}

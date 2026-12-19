@@ -17,7 +17,7 @@ import {
   refresh,
   session,
   sha256Hex,
-  workspace,
+  workspaceId,
 } from './params-base-schema.ts'
 import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, type Method, TABLE_KEY } from './protocol.ts'
 import {
@@ -54,12 +54,12 @@ export const HOST_PARAMS = {
   'host.terms': P({}),
   'term.attach': z.union(
     [
-      P({ ...workspace, n: nonNeg, open: bool, session: noOther }),
+      P({ workspace: workspaceId.optional(), n: nonNeg, open: bool, session: noOther }),
       P({ ...session, open: bool, workspace: noOther, n: noOther }),
     ],
-    { error: 'params must be a workspace and n, or a session, and open' },
+    { error: 'params must be n, of a workspace or the host, or a session, and open' },
   ),
-  'term.kill': P({ ...workspace, n: nonNeg, force: bool.optional() }),
+  'term.kill': P({ workspace: workspaceId.optional(), n: nonNeg, force: bool.optional() }),
   'host.load': P({ on: bool }),
   'git.signing': P({}),
   'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),

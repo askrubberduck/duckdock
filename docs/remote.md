@@ -27,7 +27,7 @@ restart a host. The panel refuses only four kinds of calls (`REMOTE_DENIED` in `
 A device opens no terminal until you turn it on for that device: Settings › Remote access, the TUI's `/devices`, or
 `duckdock remote terminal <id> on`. The device then has a shell on each of your hosts, so a stolen phone has it too.
 
-- It opens and ends workspace terminals only. The panel builds the command itself, from the workspace and the number.
+- It opens and ends terminals of a workspace, and of the host itself. The panel builds the command itself, from the workspace or the host and the number.
 - It opens no sign-in, no install and no agent's own terminal.
 - `off` closes its open terminals within a quarter of a second. The programs in them run on.
 - The journal has each terminal that the device opens or ends. It never has what you type.

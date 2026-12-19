@@ -19,6 +19,7 @@ import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
+import { type TermPane } from './hooks/use-term-pane.ts'
 import { hostItems, type Ver, type VerActs } from './items/host.ts'
 import { helpItems } from './items/palette.ts'
 import { subsOn } from './items/subs.ts'
@@ -42,6 +43,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'setGroup'
     | 'blocked'
     | 'sys'
+    | 'terms'
     | 'mcp'
     | 'mcpOpen'
     | 'setMcpOpen'
@@ -52,6 +54,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
   & Pick<FactorySettingsHook, 'openFacSettings'>
+  & Pick<TermPane, 'openHost'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
     call: Client['call']
@@ -93,6 +96,8 @@ export function acts(m: ActsModel) {
     blocked,
     st,
     sys,
+    terms,
+    openHost,
     wsACT,
     mcp,
     mcpOpen,
@@ -217,6 +222,7 @@ export function acts(m: ActsModel) {
       {
         host: h,
         sys,
+        terms,
         keep,
         group,
         blocked,
@@ -247,6 +253,7 @@ export function acts(m: ActsModel) {
         selfUpdate,
         check,
         setProcs,
+        openTerm: (n) => (setPop(null), openHost(h, n)),
       },
     )
   const helpRows = () =>

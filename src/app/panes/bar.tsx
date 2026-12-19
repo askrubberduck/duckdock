@@ -499,7 +499,7 @@ export const tabRow = (
               on={x === activeTab}
               onClick={() => setView(`t${x.id}`)}
               close={() => closeTab(x.id)}
-              {...more(`t${x.id}`, !!x.argv && !x.note)}
+              {...more(`t${x.id}`, !!x.argv && x.code === undefined)}
             >
               {x.pr && (
                 <Icon

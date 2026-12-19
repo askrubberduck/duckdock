@@ -2,14 +2,14 @@
 import { artName } from '../../client/artifacts.ts'
 import { chatPane, dockKind, isSide } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
-import type { DockTerm } from '../dock.tsx'
 import { childOf, panelOf } from '../hooks/panes-area.ts'
+import type { OpenTerm } from '../hooks/use-term-list.ts'
 import { paneMenu } from '../items/panes.ts'
 import { childTab } from '../panes/sub.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import type { MainAreaActions, MainAreaModel } from './main-area.tsx'
 
-export const termKey = (x: DockTerm) => `term:${x.n}`
+export const termKey = (x: OpenTerm) => `term:${x.n}`
 // A pane's name as plain text (a tab menu's places, the folded column's labels).
 export const titleOf =
   ({ bar, dock }: Pick<MainAreaModel, 'bar' | 'dock'>) =>

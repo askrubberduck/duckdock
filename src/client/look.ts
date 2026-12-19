@@ -29,6 +29,7 @@ import type {
   DiffStat,
   ToolStatus,
   ForgeCli,
+  HostTerm,
   FolderState,
   FolderSync,
 } from '../protocol.ts'
@@ -500,6 +501,9 @@ export const programWord = (p?: ProgramStatus) =>
     : p.kind
       ? t('program.blockedKind', { kind: t(`program.kind.${p.kind}`) })
       : t(`program.${p.state}`)
+// A terminal by its program's name, with its number where another of the list has that name.
+export const termLabel = (list: HostTerm[], x: HostTerm) =>
+  list.some((y) => y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name
 export const scriptState = (s: ScriptState) =>
   s.running
     ? t('script.running')

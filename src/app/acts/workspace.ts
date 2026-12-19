@@ -89,6 +89,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setWsSel('') // not the selected chat's workspace: the empty state
     deps.setProjSel(null)
     deps.resetComposer()
+    leaveWork()
   }
   const switchPr = (h: HostState, w: Workspace, pr: PullRequest) =>
     switchPrFlow(
@@ -240,7 +241,14 @@ export function workspaceActs(deps: WorkspaceDeps) {
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
   const leaveWork = () =>
     deps.setOverlay((o) =>
-      o?.k === 'work' || o?.k === 'report' || o?.k === 'accounts' || o?.k === 'factory' || o?.k === 'board' ? null : o,
+      o?.k === 'work'
+      || o?.k === 'report'
+      || o?.k === 'accounts'
+      || o?.k === 'factory'
+      || o?.k === 'board'
+      || o?.k === 'term'
+        ? null
+        : o,
     )
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
   // at: its index among the place's other members (all hosts'), from a drop on a row; absent: the end.

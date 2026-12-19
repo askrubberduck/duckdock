@@ -502,6 +502,8 @@ export function App({ deps }: { deps: AppDeps }) {
     setGroup: host.setGroup,
     blocked: host.blocked,
     sys: host.sys,
+    terms: host.terms,
+    openHost: pane.openHost,
     mcp: host.mcp,
     mcpOpen: host.mcpOpen,
     setMcpOpen: host.setMcpOpen,

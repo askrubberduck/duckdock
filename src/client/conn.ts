@@ -2,6 +2,7 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 
 import { createHash } from 'node:crypto'
+import { homedir } from 'node:os'
 
 import { ttlCache } from '../cache.ts'
 import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
@@ -761,8 +762,14 @@ export function createClient(
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay)
       return (
-        (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })))
-        ?? -1
+        (await exitOf(
+          Bun.spawn(terminalArgv(host, argv), {
+            cwd: homedir(),
+            stdin: 'inherit',
+            stdout: 'inherit',
+            stderr: 'inherit',
+          }),
+        )) ?? -1
       ) // -1: exit event lost
     },
     terminal: (o) => hostTerm(o, async () => byName(o.host).call('host.terms', {})),

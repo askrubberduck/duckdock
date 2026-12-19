@@ -50,8 +50,9 @@ const ENDED = (name: string) => [
   `#{&&:#{==:#{session_name},${name}},#{?#{W:#{P:#{?pane_dead,,1}}},,#{pane_dead}}}`,
   `rename-session -t =${name} "ended-#{pane_id}"`,
 ]
-// Attaches to session `name`, else starts it in dir running cmd (the login shell without one).
-export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
+// Attaches to session `name`, else starts it in dir running cmd (the login shell without one). No dir: in that of the
+// process that runs it, ssh's home.
+export const tmuxNew = (name: string, dir?: string, cmd: string[] = []) => [
   ...TMUX,
   'start',
   ...OPTS.flatMap((o) => [';', ...o]),
@@ -62,15 +63,14 @@ export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
   '-A',
   '-s',
   name,
-  '-c',
-  dir,
+  ...(dir === undefined ? [] : ['-c', dir]),
   ...cmd,
   ...LATEST,
 ]
 // What a duckdock tmux argv does (the mocks fake it): new, attach or kill-session; undefined for any other argv.
 export const tmuxVerb = (argv: string[]) =>
   argv[0] === TMUX[0] && argv[2] === TMUX[2] ? (argv[3] === 'start' ? 'new' : argv[3]) : undefined
-const NAME_AT = tmuxNew('\0', '').indexOf('\0')
+const NAME_AT = tmuxNew('\0').indexOf('\0')
 // A tmuxNew terminal's way back after serve's socket dropped: attach to its session. It fails (exit 1) once the session
 // ended meanwhile; new -A would start its command again (a native agent that hostd took back).
 export const tmuxAttach = (argv: string[]) =>
@@ -110,11 +110,12 @@ export const tmuxStatus = (name: string, v: string) => [
   '@dd_status',
   ...(v ? [v] : []),
 ]
-// A workspace's terminal n: its session's name, and back (a chat's, nativeName's, is none).
-export const termName = (workspace: WorkspaceId, n: number) => `dd-${workspace}-${n}`
-export const termOf = (name: string) => {
-  const m = /^dd-(.+)-(\d+)$/.exec(name)
-  return m ? { workspace: asWorkspaceId(m[1]!), n: Number(m[2]) } : undefined
+// Terminal n of a workspace, or of the host itself (none): its session's name, and back (a chat's, nativeName's, is none).
+export const termName = (workspace: WorkspaceId | undefined, n: number) =>
+  workspace === undefined ? `ddhost-${n}` : `dd-${workspace}-${n}`
+export const termOf = (name: string): { workspace?: WorkspaceId; n: number } | undefined => {
+  const m = /^(?:ddhost|dd-(.+))-(\d+)$/.exec(name)
+  return m ? { ...(m[1] && { workspace: asWorkspaceId(m[1]) }), n: Number(m[2]) } : undefined
 }
 // The terminal of a chat's agent, its own TUI: its session's name, and back.
 export const nativeName = (session: SessionId) => `dd-${session}-native`

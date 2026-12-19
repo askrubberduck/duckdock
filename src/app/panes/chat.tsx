@@ -699,9 +699,9 @@ export const tabBodies = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions)
 
 // A tab's note under its body (an exited command), with its Retry.
 export const tabNote = (x: TermTab | undefined) =>
-  x?.note && (
+  x?.code !== undefined && (
     <div className="banner warn flat">
-      <span className="grow">{t(...x.note)}</span>
+      <span className="grow">{t('tab.exited', { code: x.code })}</span>
       {x.retry && (
         <button
           className="btn sm"

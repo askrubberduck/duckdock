@@ -6,19 +6,27 @@ import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
-import { AGENT_NAME, daysWord, fmtTime } from '../../client/look.ts'
+import { AGENT_NAME, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { peekUpdates } from '../../client/scope.ts'
-import { dockHub, hubOf, state } from '../../client/store.ts'
+import { ago, dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
-import { AGENTS, RETENTION_DAYS, VERSION, secretRef, type HostSettings, isForgeCli } from '../../protocol.ts'
+import {
+  AGENTS,
+  RETENTION_DAYS,
+  VERSION,
+  secretRef,
+  type HostSettings,
+  type HostTerm,
+  isForgeCli,
+} from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
@@ -152,6 +160,16 @@ function mcpItems(
   ]
 }
 
+// The host popup's own terminals, in the home folder: a new one, then each with its state.
+const termItems = (terms: HostTerm[], openTerm: (n?: number) => unknown): Item[] => [
+  { id: 'term/new', left: t('dock.newTerm'), right: '⏎', run: () => openTerm() },
+  ...terms.map((x) => ({
+    id: `term/${x.n}`,
+    left: `  ${termLabel(terms, x)}`,
+    right: programWord(x.status) || (x.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - x.at) })),
+    run: () => openTerm(x.n),
+  })),
+]
 // The host popup's resources row: duckdock vs overall cpu and memory; ⏎ lists the unified load rows and processes
 // below it, a row a process or a group (⏎ folds it), and the view's row (⏎ turns tree / by chat).
 function procItems(
@@ -431,9 +449,10 @@ export function hostItems(
     hubArm,
     update,
     procs,
+    terms,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms'>>,
   {
     call,
     run,
@@ -452,8 +471,10 @@ export function hostItems(
     selfUpdate,
     check,
     setProcs,
+    openTerm,
   }: {
     call: Client['call']
+    openTerm?: (n?: number) => unknown // its terminal n, else a new one
     setPop: SetPop
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
@@ -494,6 +515,7 @@ export function hostItems(
         ...rootItems({ host, blocked }, { call, run, reread }),
       ],
     ],
+    [t('dock.terms'), openTerm ? termItems(terms ?? [], openTerm) : []],
     [
       t('settings.page.agents'),
       [

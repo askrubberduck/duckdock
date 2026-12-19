@@ -1,6 +1,8 @@
 // A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
+import { homedir } from 'node:os'
+
 import { exitOf, pipeWrite, userScope } from '../hostd/proc.ts'
 import { afterAnswer, rpcLine } from '../lines.ts'
 import type { Result } from '../protocol.ts'
@@ -19,8 +21,8 @@ type Wire = {
   kill: () => void
   ends: () => Promise<boolean> // whether the terminal itself is gone; a rejection: not known
 }
-const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => {
-  const p = Bun.spawn(argv, { ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+const spawnWire = (argv: string[], env?: Record<string, string | undefined>, cwd?: string) => {
+  const p = Bun.spawn(argv, { cwd, ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
   return {
     write: (s: string) => void pipeWrite(p, s),
     read: p.stdout as AsyncIterable<Uint8Array>,
@@ -37,7 +39,8 @@ const scoped = (argv: string[]) => (process.env.INVOCATION_ID ? userScope(argv) 
 function sshWire(host: string, argv: string[], env: Record<string, string | undefined>): Wire {
   const run = terminalArgv(host, tmuxControl(argv), false)
   return {
-    ...spawnWire(host === 'local' ? scoped(run) : run, env),
+    // a local terminal without a dir of its own starts in the home folder (tmuxNew)
+    ...spawnWire(host === 'local' ? scoped(run) : run, env, homedir()),
     async ends() {
       const has = terminalArgv(host, tmuxHas(tmuxName(argv)), false)
       const code = await exitOf(Bun.spawn(has, { env, stdout: 'ignore', stderr: 'ignore' }))
@@ -58,7 +61,7 @@ export function hostdWire(
   const name = tmuxName(argv),
     x = termOf(name),
     session = nativeOf(name)
-  if (!x && !session) throw new Error("only a workspace's or a chat's terminal opens on a host behind a hub")
+  if (!x && !session) throw new Error('only a duckdock terminal opens on a host behind a hub')
   const w = spawnWire(bridge, env)
   const refused = Promise.withResolvers<string>()
   let open = false

@@ -214,6 +214,7 @@ test("a view opens as a tab of its workspace's row; the same view again selects 
       () => tabs,
       (x) => (tabsRef.current = tabs = x),
     ),
+    setOverlay: () => {},
     tabsRef,
   } as never)
   acts.openView(v)
@@ -253,6 +254,7 @@ test("a file tab: a pin keeps it, a close shows the workspace's next file", () =
       () => tabs,
       (x) => (tabsRef.current = tabs = x),
     ),
+    setOverlay: () => {},
     tabsRef,
   } as never)
   const w = asWorkspaceId('w9')
