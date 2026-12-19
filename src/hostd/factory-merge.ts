@@ -23,9 +23,10 @@ import {
   waitCode,
   FP,
 } from './factory-policy.ts'
-import { detached, gitRun, type Fetched } from './factory-release.ts'
+import type { Fetched } from './factory-release.ts'
 import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { detached, gitRun } from './git.ts'
 import { limits } from './limits.ts'
 import { namedRun, runCheck } from './scripts.ts'
 

@@ -27,6 +27,8 @@ export * from './tickets-shared.ts'
 export { adfOf, adfToMd, jiraTicket } from './tickets-jira.ts'
 export { linearTicket } from './tickets-linear.ts'
 
+export const COMMENT_MAX = 30_000 // a tracker comment's characters (runOp)
+
 // An issue's blocks and related relations. out: it blocks the other (related: either way); id: the relation's, to delete.
 export type Kind = 'blocks' | 'related'
 export type Rel = { id: string; kind: Kind; out: boolean; ticket: Ticket }

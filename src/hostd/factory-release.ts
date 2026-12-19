@@ -1,7 +1,3 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-
 import { ttlCache } from '../cache.ts'
 import type { ForgeLanded, ForgePr } from '../forges.ts'
 import {
@@ -9,7 +5,6 @@ import {
   HostError,
   canMove,
   whyText,
-  type FactoryRelease,
   type FactoryVerdict,
   type FactoryWhy,
   type Params,
@@ -28,9 +23,8 @@ import {
   type Place,
   isOffLine,
 } from '../protocol.ts'
-import { blockerCleared, type Ticket } from '../tickets.ts'
+import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import { COMMENT_MAX } from './factory-gate.ts'
 import {
   blockerWhy,
   mergeHead,
@@ -38,8 +32,6 @@ import {
   fastLines,
   heldOf,
   heldUntil,
-  releaseHeldOf,
-  releaseNext,
   statusText,
   unready,
   isDoc,
@@ -49,43 +41,14 @@ import {
   FP,
   tableOf,
 } from './factory-policy.ts'
-import {
-  keysOf,
-  said,
-  wentAt,
-  whyOf,
-  whyTextOf,
-  type By,
-  type ItemRow,
-  type RunRow,
-  type TicketRow,
-} from './factory-store.ts'
+import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { GIT_SHA, git, gitLimits, tryGit, worktreeDetach } from './git.ts'
-import { limits } from './limits.ts'
+import { GIT_SHA, git, gitLimits, gitRun, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
-import { runNamed } from './scripts.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
-const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release's tag
-// git in dir where the exit code and stderr matter; tryGit where only stdout does.
-export const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
-  runFile(['git', ...args], { cwd: dir, env, timeoutMs: gitLimits.callMs })
-// sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.
-export async function detached<T>(
-  dir: string,
-  sha: string,
-  env: Record<string, string>,
-  f: (wt: string) => Promise<T>,
-) {
-  const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
-  try {
-    return (await worktreeDetach(dir, wt, sha, env)) ? await f(wt) : null
-  } finally {
-    await tryGit(dir, ['worktree', 'remove', '--force', wt], env, gitLimits.callMs)
-  }
-}
+export const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release's tag
 // The PR's own change at sha, against its merge base with base, as git patch-id has it; null: unread or empty. Two
 // equal: one patch, as a base update that merged clean leaves it.
 async function patchOf(dir: string, base: string, sha: string, env: Record<string, string>) {
@@ -103,13 +66,12 @@ async function patchOf(dir: string, base: string, sha: string, env: Record<strin
 }
 
 export type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
-// After the review: the PR, its reviews and its ticket's status comment, held windows, escapes, and the release
-// cut. The merge is factory-merge.ts's.
+// After the review: the PR, its reviews and its ticket's status comment, held windows and escapes. The
+// merge is factory-merge.ts's, the release cut factory-cut.ts's.
 export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
     config,
     db,
-    flip,
     get,
     gitEnv,
     halted,
@@ -128,7 +90,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     settings,
     apply,
     store,
-    switches,
     tell,
     ticketOf,
     track,
@@ -686,141 +647,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const wait = because('blockers', { keys: [...why].map(([k, w]) => `${k} (${w})`).join(', ') })
     if (whyText(wait) !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, wait, by) // no updated_at: the item did not move
   }
-  // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
-  // order: R1 a line run landed since the last version tag; R2 none of them escaped, nor any since the tag, unless
-  // settled (the act settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
-  // R4 the rule's test passed there (once a candidate, recorded); R5 the human's sign-off on it. All met: the recipe,
-  // once a candidate (recorded before it runs: a restart never runs it twice), and the version tag that contains the
-  // candidate on each included item (status writes it to its ticket); no recipe: "ready". Each included item's ticket
-  // shows the first missing fact. A git failure decides nothing: the next poll looks again.
-  async function cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
-    const dir = db.project(project)?.path
-    if (!dir || halted(project)) return
-    // the candidate's events, once a change (not an item's)
-    const event = (text: string) => store.candidateWait(project) !== text && store.putEvent(project, 'wait', text)
-    const moved = () => settings.isMoved(project) && (event(whyText(because('originChanged', {}))), true)
-    if (moved()) return // git's origin unapproved: no cut
-    const h = settings.hostEnv(),
-      env = gitEnv(h)
-    const read = (args: string[]) => tryGit(dir, args, env, gitLimits.callMs) // null: failed, nothing decided
-    const o = settings.remote(project)
-    if ((await fetchOf(dir, o, fetched, env)).code !== 0) return
-    const base = await headOf(dir, o, heads, env),
-      cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/${o}/${base}^{commit}`])
-    if (!cand || !GIT_SHA.test(cand)) return
-    // Each tag merged into cand, newest first: its name, its commit (an annotated tag's peeled, a light one's own).
-    const refs = await read([
-      'for-each-ref',
-      'refs/tags',
-      '--merged',
-      cand,
-      '--sort=-version:refname',
-      '--format=%(refname:strip=2) %(*objectname) %(objectname)',
-    ])
-    if (refs === null) return
-    const vers = refs
-      .split('\n')
-      .map((l) => l.split(' '))
-      .filter(([t = '']) => isVersion(t))
-      .map(([t = '', peeled, own = '']) => ({ tag: t, sha: peeled || own }))
-    const tag = vers[0]?.tag ?? null
-    const revs = await read(['rev-list', tag ? `${tag}..${cand}` : cand]),
-      tagged = tag ? await read(['log', '-1', '--format=%ct', tag]) : '0'
-    if (revs === null || tagged === null) return
-    const range = new Set(revs.split('\n'))
-    const since = Number(tagged) * 1000,
-      at = cand.slice(0, 12)
-    const runOf = (key: string, run: number) =>
-      ((x) => (x?.run === run ? x : store.runOf(project, key, run)))(get(project, key))
-    const included = store
-      .merges(project)
-      .filter((l) => range.has(l.reason!))
-      .map((l) => runOf(l.key, l.run))
-      .filter((x) => !!x)
-    const cleared = (x: Pick<ItemRow, 'key' | 'run'>) => store.settledRun(project, x.key, x.run)
-    const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
-    const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
-    const say = (wait: FactoryWhy) => {
-      const text = whyText(wait)
-      event(text)
-      const r5 = wait.code === 'R5' ? cand : undefined
-      if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
-      for (const x of shown) {
-        const now = get(project, x.key)
-        if (cx.down || !now || now.run !== x.run || whyTextOf(now.release_why) === text) continue
-        store.setReleaseWait(project, x.key, wait)
-        status(project, x.key)
-      }
-    }
-    const bad = included.length
-      ? [
-          ...new Map(
-            [...included, ...escaped]
-              .filter((x): x is ItemRow | RunRow => !!x && placeOf(x) === 'escaped' && !cleared(x))
-              .map((x) => [x.key, x]),
-          ).keys(),
-        ]
-      : []
-    if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad })
-    const joined = { cand: included.length ? cand : null, tags: vers.slice(0, 3) }
-    if (joined.cand && joined.cand !== switches(project).rel?.cand) store.putEvent(project, 'candidate', at)
-    if (JSON.stringify(switches(project).rel) !== JSON.stringify(joined)) flip(project, { rel: joined })
-    if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
-    const sw = switches(project),
-      held = releaseHeldOf(sw, cand, bad)
-    if (held !== null) return say(held)
-    const fresh = <T>(f: (wt: string) => Promise<T>) => detached(dir, cand, env, f)
-    const shell = settings.shell(project),
-      se = settings.scriptEnv(project, true)
-    const sh = (command: string, wt: string, ms: number) =>
-      runFile([shell, '-lc', command], { cwd: wt, env: se.env, timeoutMs: ms })
-    const clean = async (wt: string) => (await tryGit(wt, ['status', '--porcelain'], env, gitLimits.callMs)) === '' // unread: not clean
-    const how = (o: { code: number | null }, ms: number) =>
-      o.code === null ? `timed out after ${ms / 1000} s` : `exit ${o.code}`
-    let next = releaseNext(rel, sw, cand)
-    if ('wait' in next) return say(next.wait)
-    if (next.act === 'test') {
-      const ms = limits.factoryCheckMs
-      const tested = await fresh(async (wt) => {
-        if (!(await clean(wt))) return { sha: cand, why: because('R3', { sha: at }) }
-        const o = await runNamed(settings, project, rel.test!, wt, ms, true)
-        if (o.failed) return { sha: cand, why: because('R4', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) }
-        return { sha: cand, why: (await clean(wt)) ? null : because('R3dirty', { sha: at }) }
-      })
-      if (!tested || cx.down || halted(project)) return
-      flip(project, { tested })
-      next = releaseNext(rel, { ...sw, tested }, cand)
-      if ('wait' in next) return say(next.wait)
-    }
-    if (moved()) return // a set-url while it read and tested: checked again before the recipe
-    if ((await read(['ls-remote', '--exit-code', o, `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
-    const running = because('recipeRunning', { sha: at })
-    flip(project, { cut: { sha: cand, out: running } })
-    say(running)
-    const ms = limits.factoryReleaseMs
-    const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
-    if (cx.down) return
-    await tryGit(dir, ['fetch', '--quiet', '--tags', o], env, gitLimits.callMs)
-    const made =
-      out?.code === 0
-        ? (await read(['tag', '--contains', cand, '--sort=version:refname']))
-            ?.split('\n')
-            .find((x) => isVersion(x) && x !== tag)
-        : undefined
-    const result = !out
-      ? because('R3', { sha: at })
-      : out.code !== 0
-        ? because('recipeFailed', { sha: at, how: how(out, ms) })
-        : made
-          ? because('released', { tag: made })
-          : because('noTag', { sha: at })
-    flip(project, { cut: { sha: cand, out: result } })
-    if (!made) return say(result)
-    for (const x of shown) {
-      if (store.setReleased(project, x.key, x.run, made))
-        (log(x, placeOf(x), placeOf(x), `released in ${made} by rule`, { by: 'rule release' }), status(project, x.key))
-    }
-  }
   // Its work merged outside the line (DD-150): a PR from the workspace's branch or from its own PR's head, not its own,
   // into the base, since the run started. pr: its own PR as prPoll read it; else read here. Read only: null, none;
   // 'failed', gh failed (undecided: the next poll's).
@@ -985,22 +811,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     for (const x of db.projects()) {
       const rel = x.git && config(x.id)?.release
-      if (rel) once(`cut\n${x.id}`, () => cut(x.id, rel, heads, fetched))
+      if (rel) once(`cut\n${x.id}`, () => mods().cut(x.id, rel, heads, fetched))
     }
   }
   return {
     api: {
       reviews: (p: Params<'factory.reviews'>): Promise<FactoryReview[]> => reviewsOf(p.project, p.key.toUpperCase()),
-      // [factory.release]: the human's sign-off on the candidate (cut).
-      release_signoff(p: Params<'factory.release_signoff'>) {
-        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-        const signed = p.sha.trim().toLowerCase()
-        const cand = switches(p.project).rel?.cand
-        store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, 'the human')
-        flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
-        setTimeout(prPoll)
-        return {}
-      },
     },
     acts: {
       // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs).
@@ -1012,20 +828,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           )
         decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
       },
-      settle(it) {
-        const r = placeOf(it) === 'escaped' ? it : store.escapedRun(it.project, it.key)
-        if (!r) throw new Error(`${it.key} has no escaped run to settle`)
-        log(r, 'escaped', 'escaped', 'settled by the human', { by: 'the human' })
-        flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
-        setTimeout(prPoll)
-      },
     } satisfies Partial<Effects>,
     comment,
     forge,
     fetchOf,
     headOf,
     pr,
-    signoffOf: (project: ProjectId) => config(project)?.release?.signoff && switches(project).awaiting,
     ticket,
     decide,
     status,

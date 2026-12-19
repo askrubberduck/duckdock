@@ -909,7 +909,7 @@ describe('the held window', () => {
   })
 })
 
-// Release by rule ([factory.release], factory.ts cut): on the candidate (origin's main head) in a worktree of its own,
+// Release by rule ([factory.release], factory-cut.ts): on the candidate (origin's main head) in a worktree of its own,
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
 describe('the release', () => {

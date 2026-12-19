@@ -39,6 +39,7 @@ import {
   type FactoryLesson,
   type FactoryNext,
   type FactoryNote,
+  type FactoryRelease,
   type FactoryRole,
   type FactoryRoute,
   type FactorySubject,
@@ -73,6 +74,7 @@ import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
+import { createCut } from './factory-cut.ts'
 import { createDecide } from './factory-decide.ts'
 import { createEngine } from './factory-engine.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
@@ -363,8 +365,7 @@ export type Ctx = Deps & {
   admitted(project: ProjectId, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
   decideTick(project: ProjectId): void
-  // factory-release.ts: the PR, its ticket's status, held windows, escape, release and cut.
-  signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
+  // factory-release.ts: the PR, its ticket's status, held windows, escape, the poll.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
@@ -378,6 +379,10 @@ export type Ctx = Deps & {
     fetched: Fetched,
     env: Record<string, string>,
   ): Promise<{ code: number | null; stderr: string }>
+  prPoll(): void
+  // factory-cut.ts: [factory.release]'s cut and its sign-off.
+  cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<unknown>
+  signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
   // factory-merge.ts: [factory.merge]'s facts on a pr item, the merge queue and the merge.
   mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
   setWait(r: ItemRow, wait: FactoryWhy | null): void
@@ -662,12 +667,20 @@ export function createFactory({
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
   const { api: decide, ...dc } = createDecide(deps, mods)
-  const { api: release, acts: releaseActs, prPoll, ...rl } = createRelease(deps, mods)
+  const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
+  const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const hk = createHooks(deps)
-  const acts = createActs(deps, mods, { ...humanActs, ...stepActs, ...roleActs, ...gateActs, ...releaseActs })
+  const acts = createActs(deps, mods, {
+    ...humanActs,
+    ...stepActs,
+    ...roleActs,
+    ...gateActs,
+    ...releaseActs,
+    ...cutActs,
+  })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
     ...bu,
@@ -687,6 +700,7 @@ export function createFactory({
     ...pd,
     ...dc,
     ...rl,
+    ...ct,
     ...mg,
     ...ls,
     ...m,
@@ -727,7 +741,7 @@ export function createFactory({
   const pulse = { ticks: 0, polls: 0 }
   pulses.add(pulse)
   life.add(() => pulses.delete(pulse))
-  const poll = () => (prPoll(), pulse.polls++)
+  const poll = () => (cx.prPoll(), pulse.polls++)
   life.every(limits.prPollMs, poll, { unref: true })
   life.after(0, poll) // a restart: no wait of a whole interval
 
@@ -763,6 +777,7 @@ export function createFactory({
     ...product,
     ...decide,
     ...release,
+    ...cut,
     ...lessons,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.

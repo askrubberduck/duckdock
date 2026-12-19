@@ -27,9 +27,9 @@ import {
   takesWip,
   wordsIn,
 } from '../protocol.ts'
+import { COMMENT_MAX } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import type { Tally } from './factory-bindings.ts'
-import { COMMENT_MAX } from './factory-gate.ts'
 import {
   acceptorFor,
   agentText,

@@ -68,7 +68,7 @@ function free(port: number) {
 }
 
 // What runNamed runs: its shell and each step's command and cwd; each step's env is resolved as it starts. A result
-// kept for a run keys on these and the env (factory-release.ts tested).
+// kept for a run keys on these and the env (factory-cut.ts tested).
 export function namedRun(settings: Settings, project: ProjectId, names: readonly string[], fresh = false) {
   const sc = settings.effective(project).scripts
   const steps: { name: string; command?: string; cwd?: string; secrets: boolean }[] = [
