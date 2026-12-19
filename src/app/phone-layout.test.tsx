@@ -536,16 +536,17 @@ const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string
 const DOCKED = new Set(['chat', 'slash', 'menu', 'right', 'pair'])
 async function reach(devices: Record<string, Device>) {
   const m = await markup()
+  const chat = `${m.barPhone}${m.chat}${m.composer}` // a page over the chat hides it, still mounted
   const groups: Record<string, string> = {
     chat: shell('', m.side, `${m.barPhone}${m.chat}${m.strip}${m.composer}`),
     left: shell('l-open', m.side, `${m.barPhone}${m.chat}${m.composer}`, '<div class="drawer-scrim"></div>'),
     side: shell('pane-side', m.side, '<div class="bar"></div>', m.right),
     slash: shell('', m.side, `${m.barPhone}${m.chat}${m.slash}`),
     menu: shell('', m.side, `${m.barPhone}${m.chat}${m.menu}`),
-    metrics: shell('on-work', m.side, '', m.metrics),
-    work: shell('on-work', m.side, '', m.workHtml),
-    factory: shell('on-work', m.side, '', m.floor),
-    drawer: shell('on-work', m.side, '', m.drawer),
+    metrics: shell('on-work', m.side, chat, m.metrics),
+    work: shell('on-work', m.side, chat, m.workHtml),
+    factory: shell('on-work', m.side, chat, m.floor),
+    drawer: shell('on-work', m.side, chat, m.drawer),
     settings: shell('', m.side, `${m.barPhone}${m.chat}${m.composer}`, m.settings),
     settingsOver: shell(
       'l-open',
