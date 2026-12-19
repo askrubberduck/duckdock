@@ -605,3 +605,32 @@ test('usage comes from _x.ai/billing, or apiKey when XAI_API_KEY is set', async 
     spy.mockRestore()
   }
 })
+
+test('Grok plan limits distinguish zero usage, a missing percentage and failed reads', async () => {
+  const spy = fake()
+  const read = (mode: string, signal?: AbortSignal) =>
+    listUsage({ cwd: tmpdir(), env: { XAI_API_KEY: '', FAKE_GROK_USAGE: mode }, signal })
+  try {
+    expect(await read('ok')).toEqual({
+      account: { kind: 'subscription', plan: 'Premium' },
+      windows: [{ label: 'week', usedPercent: 0, resetsAt: Date.parse('2026-12-23T07:18:40Z') }],
+    })
+    expect((await read('partial')).windows).toEqual([
+      { label: 'week', usedPercent: null, resetsAt: Date.parse('2026-12-09T07:18:40.288+00:00') },
+    ])
+    for (const mode of ['not signed in', 'service unavailable', 'empty']) {
+      const message = await read(mode).then(
+        () => '',
+        (e: Error) => e.message,
+      )
+      expect(message).toContain(mode === 'empty' ? 'no data' : mode)
+    }
+    const ac = new AbortController()
+    const pending = read('hang', ac.signal)
+    ac.abort()
+    const error = await pending.catch((e: Error) => e)
+    expect(error).toBe(ac.signal.reason)
+  } finally {
+    spy.mockRestore()
+  }
+})

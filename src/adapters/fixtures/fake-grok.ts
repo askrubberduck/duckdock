@@ -9,6 +9,17 @@
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+const mode = process.env.FAKE_GROK_USAGE
+if (process.argv[2] === 'usage') {
+  if (mode === 'ok') {
+    console.log(JSON.stringify({ status: 'ok', plan: 'Premium', period: 'weekly', usedPercent: 0, resetsAt: '2026-12-23T07:18:40Z' }))
+    process.exit(0)
+  }
+  if (mode === 'empty') process.exit(0)
+  if (mode === 'hang') await Bun.sleep(30000)
+  console.error(mode === 'partial' ? "Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead." : mode ?? "error: unrecognized subcommand 'usage'")
+  process.exit(1)
+}
 const log = (m: unknown) =>
   process.env.FAKE_GROK_LOG && appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify(m) + '\n')
 log({ env: [process.env._GROK_CLAUDE_MARKER_OVERRIDE, process.env.GROK_AUTO_PERMISSION_MODE], argv: process.argv.slice(2) })
@@ -301,7 +312,7 @@ for await (const line of console) {
       id: m.id,
       result: {
         config: {
-          creditUsagePercent: 4.0,
+          creditUsagePercent: mode === 'partial' ? undefined : 4.0,
           currentPeriod: {
             type: 'USAGE_PERIOD_TYPE_WEEKLY',
             start: '2026-12-02T07:18:40.288+00:00',
