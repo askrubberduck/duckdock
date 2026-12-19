@@ -140,6 +140,13 @@ export const grokResult = {
       }),
     }),
   }),
+  usage: obj({
+    status: z.literal('ok'),
+    plan: s.nullish(),
+    period: s,
+    usedPercent: n,
+    resetsAt: s.nullish(),
+  }),
   billing: obj({
     config: obj({
       creditUsagePercent: n.nullish(),

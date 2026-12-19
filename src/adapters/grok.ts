@@ -268,6 +268,9 @@ export const listModels: ListModels = async (o) => {
 }
 
 const PERIOD_LABELS: Record<string, string> = {
+  weekly: 'week',
+  daily: '1d',
+  monthly: '30d',
   USAGE_PERIOD_TYPE_WEEKLY: 'week',
   USAGE_PERIOD_TYPE_DAILY: '1d',
   USAGE_PERIOD_TYPE_MONTHLY: '30d',
@@ -276,8 +279,8 @@ const PERIOD_LABELS: Record<string, string> = {
 function billingUsage(r: GrokBilling): Omit<AgentUsage, 'fetchedAt'> {
   const c = r.config
   const windows: UsageWindow[] = []
-  if (c?.creditUsagePercent != null) {
-    const usedPercent = Math.round(c.creditUsagePercent)
+  if (c && (c.creditUsagePercent != null || c.currentPeriod?.end)) {
+    const usedPercent = c.creditUsagePercent == null ? null : Math.round(c.creditUsagePercent)
     const end = c.currentPeriod?.end ?? c.billingPeriodEnd
     const at = end ? Date.parse(end) : Number.NaN
     const period = c.currentPeriod?.type
@@ -285,7 +288,7 @@ function billingUsage(r: GrokBilling): Omit<AgentUsage, 'fetchedAt'> {
       label: (period && Object.hasOwn(PERIOD_LABELS, period) ? PERIOD_LABELS[period] : undefined) ?? 'week',
       usedPercent,
       resetsAt: Number.isFinite(at) ? at : null,
-      ...(usedPercent >= 100 && { status: 'rejected' as const }),
+      ...(usedPercent !== null && usedPercent >= 100 && { status: 'rejected' as const }),
     })
   }
   return {
@@ -294,10 +297,40 @@ function billingUsage(r: GrokBilling): Omit<AgentUsage, 'fetchedAt'> {
   }
 }
 
-// _x.ai/billing reports the plan's window and tier: no session, no model call.
+// Grok 2 reads the plan through its background service. Older CLIs need ACP.
 export const listUsage: ListUsage = async (o) => {
   const env = { ...process.env, ...o.env }
   if (env.XAI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
+  o.signal?.throwIfAborted()
+  const p = Bun.spawn([o.binary ?? 'grok', 'usage', '--json'], {
+    cwd: o.cwd,
+    env,
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+    signal: o.signal,
+  })
+  const [code, stdout, stderr] = await Promise.all([
+    p.exited,
+    new Response(p.stdout).text(),
+    new Response(p.stderr).text(),
+  ])
+  o.signal?.throwIfAborted()
+  if (code === 0) {
+    if (!stdout.trim()) throw new Error('grok usage returned no data')
+    const u = parse(grokResult.usage, JSON.parse(stdout), 'grok usage')
+    return billingUsage({
+      subscription_tier: u.plan,
+      config: { creditUsagePercent: u.usedPercent, currentPeriod: { type: u.period, end: u.resetsAt } },
+    })
+  }
+  // 1.0.116 accepts --json but only supports session usage.
+  if (
+    !/unrecognized subcommand ['"]usage|unexpected argument ['"]--json|can't show your plan's usage here yet/i.test(
+      stderr,
+    )
+  )
+    throw new Error(stderr.trim().split('\n').at(-1) || `grok usage exited with ${code}`)
   const raw = await withGrokRpc(o, async (call) => {
     await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
     return call('_x.ai/billing', {})
