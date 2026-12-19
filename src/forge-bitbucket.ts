@@ -2,7 +2,7 @@
 // BITBUCKET_EMAIL (Basic), or a workspace or repository access token alone (Bearer). BITBUCKET_API names another API
 // base (default https://api.bitbucket.org/2.0).
 import { bitbucket as BB, type BbComment, type BbPull } from './external-bitbucket-schema.ts'
-import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
+import { cannot, envOf, headBranch, logTail, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import {
   FORGES,
@@ -25,7 +25,7 @@ function where(cx: ForgeCx) {
   return { at, pulls: `${at}/pullrequests`, web: `https://bitbucket.org/${ws}/${repo}` }
 }
 const baseOf = (cx: ForgeCx) => (envOf(cx, 'BITBUCKET_API') || 'https://api.bitbucket.org/2.0').replace(/\/+$/, '')
-async function api(cx: ForgeCx, method: string, path: string, body?: object) {
+async function call(cx: ForgeCx, method: string, path: string, body?: object, accept?: string) {
   const token = envOf(cx, 'BITBUCKET_TOKEN'),
     email = envOf(cx, 'BITBUCKET_EMAIL')
   if (!token)
@@ -33,7 +33,7 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
       'forge',
       `${NAME}: set BITBUCKET_TOKEN in this host's env (an API token with BITBUCKET_EMAIL, or an access token)`,
     )
-  const { json } = await rest(
+  return rest(
     {
       name: NAME,
       base: baseOf(cx),
@@ -45,9 +45,10 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object) {
     method,
     path,
     body,
+    accept,
   )
-  return json
 }
+const api = (...a: Parameters<typeof call>): Promise<unknown> => call(...a).then((r) => r.json)
 // Every page of a list (its next URL). A next off the API base is refused: the token goes nowhere else.
 const every = <T>(cx: ForgeCx, path: string, read: (x: unknown) => { values: T[]; next?: string | null }) => {
   const base = `${baseOf(cx)}/`
@@ -117,6 +118,13 @@ const toPr = (cx: ForgeCx, p: BbPull): PullRequest => ({
   ...(mergedAt(p) && { mergedAt: mergedAt(p)! }),
 })
 
+// A pipeline by its page: its repository (a fork's, for a fork's PR) and its number, which the API takes as its id.
+const PIPELINE = /^https:\/\/bitbucket\.org\/([\w.-]+)\/([\w.-]+)\/(?:addon\/)?pipelines\/(?:home#!\/)?results\/(\d+)/
+const pipelineAt = (url: string) => {
+  const m = PIPELINE.exec(url)
+  if (!m) throw new Error(`not a ${NAME} pipeline`)
+  return `/repositories/${m[1]}/${m[2]}/pipelines/${m[3]}`
+}
 // A PR's checks: its head commit's statuses (Pipelines and any other build), one for each key.
 const CHECK: Record<string, PrCheck['state']> = { SUCCESSFUL: 'pass', FAILED: 'fail', STOPPED: 'fail' }
 const checksOf = async (cx: ForgeCx, p: BbPull, head: string | null) =>
@@ -135,6 +143,7 @@ const checksOf = async (cx: ForgeCx, p: BbPull, head: string | null) =>
         ...(s.created_on && { startedAt: s.created_on }),
         ...(s.state !== 'INPROGRESS' && s.updated_on && { completedAt: s.updated_on }),
         ...(s.url && { url: s.url }),
+        ...(s.url && PIPELINE.test(s.url) && { actions: true as const }),
       }))
 // A PR's merge as Bitbucket would check it now: conflicting by its git check; mergeable when git's is clean and no
 // other check blocks (a check that waits for the merge itself does not).
@@ -276,7 +285,18 @@ export const bitbucketForge: ForgePort = {
     const p = await pullOf(cx, n)
     return checksOf(cx, p, await full(cx, p.source?.commit?.hash))
   },
-  checkLog: cannot(NAME, "read a check's log"),
+  // A pipeline's log is one per step: the last failed step's, else the last one's that ran.
+  async checkLog(cx, url, all) {
+    const at = `${pipelineAt(url)}/steps`
+    const ran = (await every(cx, `${at}?pagelen=100`, (x) => parse(BB.steps, x, `${NAME} steps`))).filter(
+      (x) => x.started_on,
+    )
+    const step = ran.findLast((x) => /^(FAILED|ERROR)$/.test(x.state?.result?.name ?? '')) ?? ran.at(-1)
+    if (!step) throw new Error(`${NAME} printed no log`)
+    const { text } = await call(cx, 'GET', `${at}/${encodeURIComponent(step.uuid)}/log`, undefined, '*/*')
+    return logTail(NAME, text, all)
+  },
+  // Its API starts a new pipeline, deploy steps and all, but runs none again.
   rerun: cannot(NAME, 'run a check again'),
   rerunFailed: cannot(NAME, 'run a check again'),
   // A draft PR of head, already pushed, into the main branch, titled by head's last commit. An open one of head:

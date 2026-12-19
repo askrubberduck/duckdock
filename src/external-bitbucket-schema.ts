@@ -62,6 +62,13 @@ export const bitbucket = {
       updated_on: s.nullish(),
     }),
   ),
+  steps: page(
+    obj({
+      uuid: s, // in braces
+      state: obj({ result: obj({ name: s.nullish() }).nullish() }).nullish(), // FAILED, ERROR, SUCCESSFUL, STOPPED…
+      started_on: s.nullish(), // none: not run yet
+    }),
+  ),
   diffstat: page(
     obj({
       new: obj({ path: s.nullish() }).nullish(),

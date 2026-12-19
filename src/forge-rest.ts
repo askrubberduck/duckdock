@@ -1,6 +1,6 @@
 // What the forge ports share: one REST call of a port with no CLI (JSON in and out, the token in a header), and the
 // pieces every port but gh's needs.
-import type { ForgeCx } from './forges.ts'
+import type { ForgeCx, ForgePort } from './forges.ts'
 import { runFile } from './hostd/proc.ts'
 import { HostError, prNumber } from './protocol.ts'
 
@@ -18,26 +18,28 @@ export interface RestApi {
 
 const LIMIT_MS = 30_000
 
-// The answer's JSON, and its headers (a page's continuation token).
-export async function rest(a: RestApi, method: string, path: string, body?: object) {
+// The answer's JSON (undefined: not JSON, which only another accept allows), its text (a log), and its headers (a page's
+// continuation token).
+const JSON_TYPE = 'application/json'
+export async function rest(a: RestApi, method: string, path: string, body?: object, accept = JSON_TYPE) {
   // the token and the header's credential (Basic: the token encoded) alike
   const hide = (s: string) => [a.token, a.auth.split(' ').at(-1)!].reduce((t, x) => t.split(x).join('***'), s)
   const fail = (what: string) => new Error(hide(`${a.name} ${method} ${path.split('?')[0]}: ${what}`))
   const r = await fetch(`${a.base}${path}`, {
     method,
-    headers: { authorization: a.auth, accept: 'application/json', 'content-type': 'application/json' },
+    headers: { authorization: a.auth, accept, 'content-type': JSON_TYPE },
     ...(body && { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(LIMIT_MS),
   }).catch((e: Error) => Promise.reject(fail(e.message)))
   if (r.status === 401) throw new HostError('forge', a.refused)
   const text = await r.text()
-  let json: unknown = null
+  let json: unknown
   try {
     json = text.trim() ? JSON.parse(text) : null
   } catch {
-    throw fail(`HTTP ${r.status}, not JSON`)
+    if (!r.ok || accept === JSON_TYPE) throw fail(`HTTP ${r.status}, not JSON`)
   }
-  if (r.ok) return { json, headers: r.headers }
+  if (r.ok) return { json, text, headers: r.headers }
   throw fail(a.said(json) || `HTTP ${r.status}`)
 }
 
@@ -88,6 +90,30 @@ export const headBranch = (name: string) => (n: number, branch: string | null) =
   if (!branch) throw new Error(`${name}: PR ${n} names no head branch`)
   return `refs/heads/${branch}`
 }
+
+// A check's log as pr.checkLog shows it: its last 8 lines that say something, all: 60. ANSI colours go.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g
+export function logTail(name: string, log: string, all?: boolean) {
+  const tail = log
+    .replace(ANSI, '')
+    .split('\n')
+    .filter((l) => l.trim())
+    .slice(all ? -60 : -8)
+    .join('\n')
+  if (!tail) throw new Error(`${name} printed no log`)
+  return tail
+}
+
+// A port's rerunFailed by its rerun: each url once (two Azure policies may share a build).
+export const rerunEach = (rerun: ForgePort['rerun']): ForgePort['rerunFailed'] =>
+  async function (cx, picked, done) {
+    for (const [url, group] of Map.groupBy(picked, (c) => c.url)) {
+      if (!url) continue
+      await rerun(cx, url)
+      done(group)
+    }
+  }
 
 // A call its port has no cap for.
 export const cannot = (name: string, what: string) => () =>

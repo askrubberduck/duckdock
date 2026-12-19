@@ -1,7 +1,7 @@
 // Azure DevOps Services over its REST API (7.1), with a personal access token in the host env (AZURE_DEVOPS_EXT_PAT,
 // az's own variable). AZURE_DEVOPS_API names another API base (default https://dev.azure.com).
 import { azure as AZ, type AzPull, type AzThread } from './external-azure-schema.ts'
-import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
+import { cannot, envOf, headBranch, logTail, pages, prRef, rerunEach, rest, settle, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import {
   FORGES,
@@ -130,6 +130,16 @@ const POLICY: Record<string, PrCheck['state']> = {
   broken: 'fail',
   notApplicable: 'skipped',
 }
+// A build by its page, in the repository's project.
+const buildUrl = (w: ReturnType<typeof where>, id: number | string) => `${w.web}/_build/results?buildId=${id}`
+const buildAt = (cx: ForgeCx, url: string) => {
+  const w = where(cx),
+    id = /buildId=(\d+)$/.exec(url)?.[1]
+  if (!id || url !== buildUrl(w, id)) throw new Error(`not an ${NAME} build`)
+  return `${w.home}/_apis/build/builds/${id}`
+}
+// A build again: its failed jobs.
+const retry = (cx: ForgeCx, url: string) => api(cx, 'PATCH', `${buildAt(cx, url)}?retry=true`, {}).then(() => {})
 // The PR's latest iteration (a push makes one); none: 0.
 const lastIteration = async (cx: ForgeCx, n: number) =>
   parse(
@@ -183,7 +193,7 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
         state: POLICY[e.status ?? ''] ?? 'pending',
         ...(e.startedDate && { startedAt: e.startedDate }),
         ...(e.completedDate && { completedAt: e.completedDate }),
-        ...(e.context?.buildId && { url: `${w.web}/_build/results?buildId=${e.context.buildId}` }),
+        ...(e.context?.buildId && { url: buildUrl(w, e.context.buildId), actions: true as const }),
       })),
   ]
 }
@@ -318,9 +328,20 @@ export const azureForge: ForgePort = {
     }))
   },
   checks: async (cx, n) => checksOf(cx, await pullOf(cx, n)),
-  checkLog: cannot(NAME, "read a check's log"),
-  rerun: cannot(NAME, 'run a check again'),
-  rerunFailed: cannot(NAME, 'run a check again'),
+  // A build's log is one per task: the last failed task's, else the last one's that ran. shortcut: the whole log is read
+  // for its tail; read /logs for its line count and ask from startLine if a log is too long for LIMIT_MS.
+  async checkLog(cx, url, all) {
+    const at = buildAt(cx, url)
+    const { records } = parse(AZ.timeline, await api(cx, 'GET', `${at}/timeline`), `${NAME} timeline`)
+    const ran = (records ?? [])
+      .filter((r) => r.type === 'Task' && r.log)
+      .sort((a, b) => (a.finishTime ?? '').localeCompare(b.finishTime ?? ''))
+    const id = (ran.findLast((r) => r.result === 'failed') ?? ran.at(-1))?.log?.id
+    if (id === undefined) throw new Error(`${NAME} printed no log`)
+    return logTail(NAME, parse(AZ.log, await api(cx, 'GET', `${at}/logs/${id}`), `${NAME} log`).value.join('\n'), all)
+  },
+  rerun: retry,
+  rerunFailed: rerunEach(retry),
   // A draft PR of head, already pushed, into the default branch, titled by head's last commit. An open one of head:
   // adopted.
   async create(cx, head) {

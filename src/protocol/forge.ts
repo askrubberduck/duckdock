@@ -82,7 +82,7 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   azure: {
     name: 'Azure DevOps',
-    caps: ['threads', 'resolve', 'draft'],
+    caps: ['threads', 'resolve', 'rerun', 'log', 'draft'],
     pr: /\/pullrequest\/(\d+)(?:\/|$)/,
     page: (url) => url,
   },
@@ -94,7 +94,7 @@ export const FORGES: Record<ForgeKind, Forge> = {
   },
   bitbucket: {
     name: 'Bitbucket',
-    caps: ['threads', 'resolve', 'draft'],
+    caps: ['threads', 'resolve', 'log', 'draft'],
     pr: /\/pull-requests\/(\d+)(?:\/|$)/,
     page: (url, c) => (c ? `${url}/commits/${c}` : `${url}/diff`),
   },
