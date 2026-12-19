@@ -248,6 +248,10 @@ html.phone .dock-text {
   background: var(--accent);
   pointer-events: none;
 }
+html:is(.phone, .tablet) .side-toggle.alert::after {
+  top: 12px; /* the button is 44 px there: the dot stays on the glyph's corner */
+  right: 12px;
+}
 html.phone {
   --t-xs: 12px;
   --lh-xs: 18px;
@@ -274,6 +278,16 @@ html:is(.phone, .tablet) input {
 /* a short screen (the keyboard up, on its side): the approval scrolls in what the composer leaves, the chat gives way */
 html.phone .decision.strip {
   flex-shrink: 1;
+}
+/* its parts keep their height: a folded command (.fold-box clips, so it has no minimum) would shrink to nothing */
+html.phone .decision.strip > * {
+  flex-shrink: 0;
+}
+html.phone:not(.kb) .chat-wrap:has(~ .decision.strip) {
+  min-height: var(--touch);
+}
+html.phone.kb .banner.flat {
+  padding-block: 0; /* its button is 44 px: the composer stays above the keyboard */
 }
 html.phone.kb .chat-wrap {
   min-height: 0;
@@ -337,7 +351,8 @@ html.phone .term-keys button {
   font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
-   own size goes under. A switch and a labelled or read-only tick keep their shape: the label (the row) is the target.
+   own size goes under. A switch, a checkbox and a labelled or read-only tick keep their shape: the label (the row) or a
+   box around it (below) is the target.
    The chat, the composer and a sidebar row's name keep their own sizes: an invisible box around a control takes the tap
    (a 44 px trust shield beside a project's name left the name 3 px in a phone's drawer). */
 html:is(.phone, .tablet)
@@ -345,12 +360,14 @@ html:is(.phone, .tablet)
     button,
     a[href],
     textarea,
-    input:not([type="hidden"], .switch, :is([type="checkbox"], [type="radio"]):is(label *, :disabled, [readonly])),
+    input:not([type="hidden"], .switch, .cb, :is([type="checkbox"], [type="radio"]):is(label *, :disabled, [readonly])),
     [role="button"],
     [role="option"],
     [role="tab"]
   ):not(:is(.chat, .composer, .nav-it .lead) *),
-html:is(.phone, .tablet) :is(.menu, .pop) :is(button, [role="button"], [role="option"]),
+html:is(.phone, .tablet)
+  :is(.menu, .pop)
+  :is(button, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="option"]),
 html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"]),
 html:is(.phone, .tablet) .app :is(.row, .nav-it, .tab) {
   min-width: var(--touch) !important;
@@ -369,11 +386,22 @@ html:is(.phone, .tablet) .split-btn {
   position: relative;
 } /* zero specificity: a control's own position (.jump's absolute) wins */
 html:is(.phone, .tablet) :is(.chat, .composer, .nav-it .lead) :is(button, a[href], [role="button"])::after,
-html:is(.phone, .tablet) input.switch::before {
+html:is(.phone, .tablet) input.switch::before,
+html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {
   content: "";
   position: absolute;
   inset: min(0px, calc((100% - var(--touch)) / 2));
-} /* a switch's ::after is its knob */
+} /* a switch's ::after is its knob, a checkbox's its tick */
+/* a table's rows of them: as tall as the boxes, so that no box lies over the next */
+html:is(.phone, .tablet) .table tr:has(input.cb) > * {
+  height: var(--touch);
+}
+/* a switch's ::before is also its dot (ui.css): the box grows, the dot is painted in its place */
+html:is(.phone, .tablet) input.switch::before {
+  width: auto;
+  height: auto;
+  background: linear-gradient(var(--accent), var(--accent)) 11px center / 4px 4px no-repeat;
+}
 /* the keyboard clips .chat-wrap, so the slop past an icon button on that edge is not a target: the box itself is */
 html.phone.kb :is(.chat, .composer) .icon-btn {
   min-width: var(--touch);
@@ -412,7 +440,12 @@ html:is(.phone, .tablet) .side .rail-lbl {
 html.phone .settings-body .setting-row:not(.compact) {
   row-gap: var(--sp-2);
 }
-html.phone .tab {
+/* a short tab is as wide as a finger: its name in the middle of it */
+html:is(.phone, .tablet) .tab {
+  justify-content: center;
+}
+/* only a name that is cut (a chat's, a file's) has a limit */
+html.phone .tab:has(.trunc) {
   max-width: 180px;
 }
 html.phone .ws-pop {
@@ -424,7 +457,7 @@ html.phone .settings-nav .rail-search {
 /* above the composer: the running line counts all kinds as one, the todos' one row */
 html.phone .run-strip {
   width: auto;
-  margin: 0 var(--sp-3) var(--sp-1);
+  margin: 0 var(--sp-3);
 }
 /* phone.html's status line: xs muted words, the time in mono, whole on 390 px */
 html.phone button.run-line {
@@ -535,6 +568,52 @@ html.phone .modal label:not([class]),
 html.phone .frow {
   grid-template-columns: minmax(0, 1fr);
 }
+/* a section's note goes under its title and acts, whole */
+html.phone .section > header {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+html.phone .section > header > .muted:not(.mark) {
+  order: 1;
+  flex-basis: 100%;
+}
+/* a button keeps its text: the 44 px floor replaces its own minimum, so a full row would squeeze it under its text */
+html:is(.phone, .tablet) :is(.seg > button, .section > header > .btn, .spread > .btn) {
+  flex-shrink: 0;
+}
+html.phone .seg {
+  flex-wrap: wrap;
+}
+html.phone .model-menu .menu-row .seg button {
+  padding: 0 3px; /* every level on one line */
+}
+/* a row of fields: as many a line as fit */
+html.phone .settings-body .hrow:has(> .input.grow) {
+  flex-wrap: wrap;
+}
+html.phone .settings-body .hrow > .input.grow {
+  flex-basis: 160px;
+}
+/* a list (ui/list.tsx) on a phone: a row's cells under each other, its action on a line of its own. The agents' hosts
+   have their own two lines (style-agents.css). */
+html.phone .ls:not(.agent-host-list) > .ls-head,
+html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > :is(.ls-none, .ls-act:empty) {
+  display: none;
+}
+html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row {
+  grid-template: minmax(var(--touch), auto) / 16px minmax(0, 1fr);
+  padding-block: var(--sp-1) var(--sp-2);
+}
+html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > :not(:first-child) {
+  grid-column: 2;
+}
+html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > .ls-act {
+  margin-top: var(--sp-1);
+}
+/* a bar of framed controls: room over and under their frames */
+html:is(.phone, .tablet) :is(.topbar.chrome, .subbar) {
+  padding-block: var(--sp-1);
+}
 html.phone .settings .trust-file,
 html.phone .settings label.mode,
 html.phone .work .needs {
@@ -545,9 +624,9 @@ html.phone .pop {
   max-width: calc(100vw - 16px);
 }
 /* the sidebar: no hover, so a row's ⋯ always there (pin and archive are in it), the hover-only buttons too */
-html:is(.phone, .tablet) .ws-acts {
+html:is(.phone, .tablet) .nav-it .ws-acts {
   position: static;
-  visibility: visible;
+  visibility: inherit; /* shown, but not out of a closed drawer, its row focused or not */
   padding: 0;
   background: none;
 }

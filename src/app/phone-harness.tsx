@@ -298,8 +298,9 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       // its touch area: a pseudo box around it (style.css: the chat's and the composer's ::after, a switch's ::before), cut by what clips it
       let [ax0, ay0, ax1, ay1] = [r.left, r.top, r.right, r.bottom];
       for (const ps of ["::before", "::after"]) { const c = w.getComputedStyle(e, ps);
-        if (c.content !== "none" && c.position === "absolute" && c.inset !== "auto")
-          [ax0, ay0, ax1, ay1] = [Math.min(ax0, r.left + (parseFloat(c.left) || 0)), Math.min(ay0, r.top + (parseFloat(c.top) || 0)), Math.max(ax1, r.right - (parseFloat(c.right) || 0)), Math.max(ay1, r.bottom - (parseFloat(c.bottom) || 0))]; }
+        if (c.content !== "none" && c.position === "absolute" && c.inset !== "auto") { // its own size, not its inset: a width of its own wins over the inset
+          const x = r.left + e.clientLeft + (parseFloat(c.left) || 0), y = r.top + e.clientTop + (parseFloat(c.top) || 0);
+          [ax0, ay0, ax1, ay1] = [Math.min(ax0, x), Math.min(ay0, y), Math.max(ax1, x + (parseFloat(c.width) || 0)), Math.max(ay1, y + (parseFloat(c.height) || 0))]; } }
       for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const s = w.getComputedStyle(p);
         if (s.overflowX === "visible" && s.overflowY === "visible") continue;
         const b = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);

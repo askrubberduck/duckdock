@@ -60,7 +60,7 @@
   align-self: flex-start;
 }
 .fold-box.shut {
-  max-height: 6.2em;
+  max-height: 4lh;
   overflow: hidden;
 }
 

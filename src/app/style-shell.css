@@ -205,8 +205,9 @@ html:not(.tablet) .statusbar {
   padding-inline: var(--sp-4);
   border-width: 0 0 1px;
 }
-/* banners that stack above the chat: one line each, the text cut before the action */
+/* banners that stack above the chat, or a phone's with the keyboard up: one line each, the text cut before the action */
 .banner.flat:has(+ .banner.flat) > .grow,
+html.phone.kb .banner.flat > .grow,
 .banner.flat + .banner.flat > .grow {
   min-width: 0;
   overflow: hidden;

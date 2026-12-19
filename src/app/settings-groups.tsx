@@ -18,9 +18,8 @@ import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select, Toggles } from './ui/menu.tsx'
 import { Checkbox, ConfirmDialog } from './ui/ui.tsx'
 
-const names = (xs: string[], mono = false) => (
-  <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ') || '—'}</span>
-)
+const names = (xs: string[], mono = false) =>
+  xs.length ? <span className={`trunc${mono ? ' mono' : ''}`}>{xs.join(', ')}</span> : '—'
 
 export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 'on'>; toEnv: () => void }) {
   const { lib, groups, group } = useKitReads(client, true)

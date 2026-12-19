@@ -444,14 +444,16 @@ export function OverviewTab({
                         x={x}
                         install={install}
                       />
-                    ) : (
+                    ) : x?.version ? (
                       <span
                         key="v"
                         className="mono"
-                        title={x?.version ?? undefined}
+                        title={x.version}
                       >
-                        {x?.version ?? '—'}
+                        {x.version}
                       </span>
+                    ) : (
+                      '—'
                     ),
                     <ListStatus
                       key="state"

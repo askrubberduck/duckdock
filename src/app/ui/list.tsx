@@ -84,6 +84,7 @@ export function List({
 }
 
 // cells: one a column of the list's cols, the first its name; name: the row's name in words, in the chevron's label;
+// '—' is an empty one, which a phone leaves out (style-phone.css);
 // action: the slot's one button (the list's act).
 export function ListRow({
   id,
@@ -157,7 +158,7 @@ export function ListRow({
         {cells.map((c, i) => (
           <span
             key={i}
-            className={i ? 'ls-cell' : 'ls-cell ls-name'}
+            className={i ? (c === '—' ? 'ls-cell ls-none' : 'ls-cell') : 'ls-cell ls-name'}
           >
             {c}
           </span>

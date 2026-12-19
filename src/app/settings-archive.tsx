@@ -252,12 +252,16 @@ export function ArchivePage({
                       hollow={look.state === 'off'}
                       pulse={look.state === 'running' || look.state === 'restoring'}
                     />,
-                    <span
-                      key="size"
-                      className="mono"
-                    >
-                      {st?.size !== undefined ? bytes(st.size) : '—'}
-                    </span>,
+                    st?.size !== undefined ? (
+                      <span
+                        key="size"
+                        className="mono"
+                      >
+                        {bytes(st.size)}
+                      </span>
+                    ) : (
+                      '—'
+                    ),
                   ]}
                   action={
                     <span className="hrow gap-2">
