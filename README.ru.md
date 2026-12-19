@@ -101,6 +101,7 @@ claude, codex, opencode, gh, git, tmux. Оттуда же логин. Брауз
 
 - Собственный `.duckdock/settings.toml` проекта (скрипты, env, промпт) применяется только после того, как
   вы одобрили именно это содержимое или отметили проект доверенным. Изменённый файл снова ждёт одобрения.
+  Он же настраивает линию фабрики проекта: [docs/factory.md](docs/factory.md).
 - Setup и teardown — это `[scripts.setup]` и `[scripts.teardown]` с `command`.
 - Run-скрипт — `[scripts.run.<id>]` с `command` и необязательными `cwd`, `default` и `title` (имя, которое
   показывается вместо id).
@@ -143,6 +144,7 @@ brew upgrade askrubberduck/tap/duckdock          # Linux
 
 ## Что читать дальше
 
+- [docs/factory.md](docs/factory.md): шаги, правила и хуки, которые проект добавляет к линии фабрики (на английском).
 - [docs/hosts.md](docs/hosts.md): хосты, инструменты, логины через хост, доступ к GitHub и почему не `ssh -A`.
 - [desktop/README.md](desktop/README.md): сборка десктопного приложения и Linux `.deb`.
 
