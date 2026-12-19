@@ -97,6 +97,8 @@ import {
   mergeStepOf,
   raceOf,
   serialHolds,
+  goUsd,
+  overWeek,
 } from './factory-policy.ts'
 import { placeSql } from './factory-store-rows.ts'
 import type { ItemRow, MergeStep, Out, WatchEvalRow } from './factory-store.ts'
@@ -548,6 +550,16 @@ describe('wip room', () => {
     const deep = { ...ruled(), rules: [...ruled().rules!, { set: { class: 'deep' } }] }
     expect(pass(autopassOf(go({}), deep, false, spent(0)))).toBe('week cap ($0 of $20)')
   })
+  // the decide model's and the product's go count the same dollars (goUsd): the item's class's, not the project's
+  test.each([
+    ['light', 17, null],
+    ['light', 17.5, 17.5],
+    ['standard', 10, null],
+    ['standard', 12, 12],
+    ['deep', 0, 0],
+  ] as const)('a %s go at $%d of the week: over by %p', (cls, n, over) =>
+    expect(overWeek({ cap: 20, spent: () => n, usd: goUsd(go({ class: cls, class_by: 'human' }), c) })).toBe(over),
+  )
 })
 
 describe('rules', () => {

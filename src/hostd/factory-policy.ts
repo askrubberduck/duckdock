@@ -217,7 +217,7 @@ export const raceOf = (x: {
   if (parseInt(sha256(x.key).slice(0, 8), 16) / 2 ** 32 >= RACE.share) return null
   const family = AGENT_TRAITS[x.first].anthropic,
     rival = (x.row ?? []).flatMap((e) => (AGENT_TRAITS[e.agent].anthropic === family ? [] : (x.fit(e) ?? [])))[0]
-  return rival && (x.week.cap === false || x.week.spent() + x.week.usd <= x.week.cap) ? rival : null
+  return rival && overWeek(x.week) === null ? rival : null
 }
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:
 // none in, the item waits.
@@ -416,14 +416,26 @@ export const autopassOf = (
   paused: boolean,
   weekSpent: () => number,
 ): { rule: number } | { why: FactoryWhy } => {
-  const { set, go } = rulesOn(r, c, true)
+  const { go } = rulesOn(r, c, true)
   if (!c || go === null) return { why: because('noRule', {}) }
   if (paused) return { why: because('autopassPaused', {}) }
-  const { maxUsd } = limitsOf(ruledOf(r, set), c),
-    spent = c.weekUsd === false ? 0 : weekSpent()
-  return c.weekUsd !== false && spent + maxUsd > c.weekUsd
-    ? { why: because('weekCap', { spent: +spent.toFixed(2), cap: c.weekUsd }) }
-    : { rule: go }
+  const spent = overWeek({ cap: c.weekUsd, spent: weekSpent, usd: goUsd(r, c) })
+  return spent === null
+    ? { rule: go }
+    : { why: because('weekCap', { spent: +spent.toFixed(2), cap: c.weekUsd as number }) }
+}
+// What an item may spend once it is let go: its class's limit, under the rules' own; a class that a rule set goes with
+// its rule, as at the start.
+export const goUsd = (r: Reads, c: FactoryConfig) => {
+  const own = r.class_by === 'rule' ? { ...r, class: null, class_by: null } : r
+  return limitsOf(ruledOf(own, rulesOn(own, c, true).set), c).maxUsd
+}
+// The week cap on work that goes on without the human, counted by what that work may spend (the human, 2026-12-19): the
+// week's dollars so far where it would pass the cap, else null. cap false: none.
+export const overWeek = (w: { cap: number | false; spent: () => number; usd: number }) => {
+  if (w.cap === false) return null
+  const spent = w.spent()
+  return spent + w.usd > w.cap ? spent : null
 }
 
 // The watchdog's note on a working chat (its last activity a, its turn's start, its run of one tool call), at now.
