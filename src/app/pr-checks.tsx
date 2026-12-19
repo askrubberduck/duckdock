@@ -42,7 +42,7 @@ function useSendChecks(
     setBusy(true)
     void Promise.all(
       cs.map((c) =>
-        client.call(host, 'pr.checkLog', { project, url: c.url ?? '' }).then(
+        client.call(host, 'pr.checkLog', { project, number: n, url: c.url ?? '' }).then(
           (r) => ({ name: c.name, tail: r.tail, why: '' }),
           (e) => ({ name: c.name, tail: '', why: msg(e) }),
         ),
@@ -152,7 +152,7 @@ export function Checks({
   const load = (c: PrCheck) => {
     const url = c.url
     if (!url || !c.actions || logs[at(c)] !== undefined) return
-    const read = () => client.call(host, 'pr.checkLog', { project, url, all: c.state !== 'fail' })
+    const read = () => client.call(host, 'pr.checkLog', { project, number: n, url, all: c.state !== 'fail' })
     const log = c.state === 'pending' ? read() : LOGS.once(`${host}\0${project}\0${url}\0${at(c)}`, false, read)
     void log.then(
       (r) => setLogs((l) => ({ ...l, [at(c)]: r.tail })),

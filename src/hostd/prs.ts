@@ -7,7 +7,9 @@ import {
   FORGES,
   HostError,
   isKind,
+  isPrJob,
   type Method,
+  NOT_PR_JOB,
   type Params,
   type PrCheck,
   type ProjectId,
@@ -156,6 +158,12 @@ export function createPrs(o: {
     dropPr(proj.id, p.number, stack)
     return {}
   }
+  // url as a CI job of PR n (isPrJob): by the view the client saw, else by the PR's checks read now. No n: a client
+  // before 0.11.0, by the project's views read here.
+  const viewed = (id: ProjectId, n: number | undefined, url: string) =>
+    [...viewCache.keys()].some(
+      (k) => (n ? k === `${id}#${n}` : k.startsWith(`${id}#`)) && isPrJob(viewCache.peek(k)?.checks ?? [], url),
+    )
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
   // Actions checks, read fresh, once with --failed.
   async function prRerun(p: Params<'pr.rerun'>) {
@@ -169,8 +177,10 @@ export function createPrs(o: {
     // The checks it reruns (rerunPicks), from a fresh view: their startedAt marks them pending. Each rerun's checks are
     // marked once it succeeds, and the caches drop after any of them (a later run's rerun may fail).
     try {
-      const picked = rerunPicks(await f.checks(cx, n), p.url)
+      const checks = await f.checks(cx, n),
+        picked = rerunPicks(checks, p.url)
       if (p.url) {
+        if (!viewed(proj.id, n, p.url) && !isPrJob(checks, p.url)) throw new Error(NOT_PR_JOB)
         await f.rerun(cx, p.url)
         picked.forEach((c) => rerunMark(k, c))
       } else await f.rerunFailed(cx, picked, (group) => group.forEach((c) => rerunMark(k, c)))
@@ -187,8 +197,13 @@ export function createPrs(o: {
     const h = settings.hostEnv()
     const { f, cx } = settings.forge(proj.id, proj.path, h.env)
     can(proj.id, 'pr.checkLog')
-    const tail = await f.checkLog(cx, p.url, p.all).catch((e) => Promise.reject(hidden(e, h.secrets)))
-    return { tail: settings.redact(tail, h.secrets) }
+    try {
+      if (!viewed(proj.id, p.number, p.url) && !(p.number && isPrJob(await f.checks(cx, p.number), p.url)))
+        throw new Error(NOT_PR_JOB)
+      return { tail: settings.redact(await f.checkLog(cx, p.url, p.all), h.secrets) }
+    } catch (e) {
+      throw hidden(e, h.secrets)
+    }
   }
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs, each project on its own

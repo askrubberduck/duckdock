@@ -150,7 +150,7 @@ export const WORKSPACE_PARAMS = {
   'pr.ready': P({ ...project, number: posInt }),
   'pr.merge': P({ ...project, number: posInt }),
   'pr.mergeStack': P({ ...project, number: posInt }),
-  'pr.checkLog': P({ ...project, url: str, all: bool.optional() }),
+  'pr.checkLog': P({ ...project, number: posInt.optional(), url: str, all: bool.optional() }),
   'pr.edit': P({
     ...project,
     number: posInt,

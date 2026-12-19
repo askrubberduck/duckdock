@@ -25,7 +25,8 @@ import {
   midTurn,
   originKey,
   otherAgent,
-  actionsRun,
+  isPrJob,
+  NOT_PR_JOB,
   forgeCan,
   FORGE_TOKENS,
   isTokenForge,
@@ -1027,7 +1028,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       can(host, p.project, 'pr.rerun')
       const v = cx.call(host, 'pr.view', { project: p.project, number: p.number })
       if (v.error) throw new Error(v.error)
-      if (p.url && !actionsRun(p.url) && !rerunPicks(v.checks, p.url).length) throw new Error('not a check of this PR')
+      if (p.url && !isPrJob(v.checks, p.url)) throw new Error(NOT_PR_JOB)
       for (const c of rerunPicks(v.checks, p.url)) reran.add(`${host}#${p.project}#${p.number}#${c.url}`)
       return {}
     },
@@ -1133,12 +1134,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (x.state === 'open') x.state = 'closed' // gh only warns on a closed one
       return {}
     },
-    'pr.checkLog': (host, p) => (
-      can(host, p.project, 'pr.checkLog'),
-      {
+    'pr.checkLog': (host, p) => {
+      can(host, p.project, 'pr.checkLog')
+      // a client of the mock is never an older one: no number, no PR to check by
+      const v = p.number && cx.call(host, 'pr.view', { project: p.project, number: p.number })
+      if (!v || !isPrJob(v.checks, p.url)) throw new Error(NOT_PR_JOB)
+      return {
         tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1.",
       }
-    ),
+    },
     'workspace.setTicket': (host, p) => {
       const w = ws(host, p.id)
       if (!sameTicket(w.ticket, p.expected))

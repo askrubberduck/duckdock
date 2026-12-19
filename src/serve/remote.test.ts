@@ -522,7 +522,8 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   expect((await call('session.taskOutput', { session: 'a3f9', task: 'bt1' })).result.text).toContain('GET /health')
   expect((await call('session.stopTask', { session: 'a3f9', task: 'bt1' })).result).toEqual({})
   expect(
-    (await call('pr.checkLog', { project: 'p1', url: 'https://github.com/me/demo/actions/runs/1' })).result.tail,
+    (await call('pr.checkLog', { project: 'p1', number: 43, url: 'https://github.com/me/demo/actions/runs/7043' }))
+      .result.tail,
   ).toContain('FAIL')
   expect((await call('factory.reviews', { project: 'p1', key: 'ENG-160' })).result.length).toBeGreaterThan(0)
   expect(Array.isArray((await call('usage.byBranch', {})).result)).toBe(true)

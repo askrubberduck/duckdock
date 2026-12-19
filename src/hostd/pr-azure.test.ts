@@ -225,13 +225,17 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     [`GET ${B}/logs/4`]: { count: 2, value: ['2026-12-08T03:00:00Z \u001b[31mboom\u001b[0m', ''] },
     [`PATCH ${B}?retry=true`]: { id: 42 },
   })
-  expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, url })).toEqual({
+  expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, number: 7, url })).toEqual({
     tail: '2026-12-08T03:00:00Z boom',
   })
   await call('pr.rerun', { project: p.id, number: 7, url })
   expect(calls.at(-1)).toMatchObject({ m: 'PATCH', path: `${B}?retry=true` })
-  const other = url.replace('/org/', '/other/') // a build of another organization: never asked for
-  await expect(call('pr.checkLog', { project: p.id, url: other })).rejects.toThrow('not an Azure DevOps build')
+  // another build of the project may be another repository's: never asked for, as one of another organization
+  for (const other of [url.replace('=42', '=43'), url.replace('/org/', '/other/')]) {
+    const e = await call('pr.checkLog', { project: p.id, number: 7, url: other }).catch((x: Error) => x)
+    expect(e).toMatchObject({ message: expect.stringContaining('not a CI job of this PR') })
+  }
+  expect(calls.some((c) => /builds\/43|\/other\//.test(c.path))).toBe(false)
   // no cap: refused before any request
   const n = calls.length
   await expect(call('pr.updateBranch', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
