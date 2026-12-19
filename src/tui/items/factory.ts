@@ -2,12 +2,14 @@ import { doAct } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
-// strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
-// the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
+// strip (its first YOU_N entries, +N: enter unfolds); then the Floor (the stations as columns from FLOOR_WIDE, else a
+// list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
   factoryScreen,
   questionOf,
+  type ScreenChat,
+  type ScreenOther,
   type ScreenProject,
   type ScreenTok,
   signoffText,
@@ -46,7 +48,6 @@ import {
   rankable,
   type Params,
   type Project,
-  type Session,
   type ProjectId,
   type Result,
   type ViewState,
@@ -57,11 +58,11 @@ import {
   atGate,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { rulingDoc, writesDoc, stepKeys } from '../lane.ts'
+import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
+import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 export type FactoryView = 'floor' | 'board'
@@ -74,7 +75,7 @@ export type Tok = ScreenTok
 type Hosts = {
   connectedHosts: () => string[]
   findProject: (host: string, id: ProjectId) => Project | undefined
-  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status' | 'workspace'>[]
+  sessionsOf: (host: string) => readonly ScreenChat[]
 }
 // The screen's model over every connected host's line (factory-screen.ts), the app's.
 export const screenOf = (fac: Lists, { connectedHosts, sessionsOf }: Hosts, now: number) =>
@@ -116,10 +117,12 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 
 // A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
 // ›, its key reversed).
-// release: the project whose release waits for the sign-off, in a ticket's place.
+// release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold.
 type Chip = { id: string; cells: Cell[] } & (
-  | { x: Tok; release?: undefined }
-  | { x?: undefined; release: ScreenProject }
+  | { x: Tok; release?: undefined; other?: undefined; more?: undefined }
+  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined }
+  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more: true }
 )
 type Seg = Cell | Chip
 const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
@@ -156,7 +159,15 @@ const pad = (l: Seg[], w: number): Seg[] => {
   return n < w ? [...c, [' '.repeat(w - n), C.dim]] : c
 }
 
-export type FactoryModel = { fac: Lists; fv?: FactoryView; cols: number; lines: number; now: number; sel?: string }
+export type FactoryModel = {
+  fac: Lists
+  fv?: FactoryView
+  all?: boolean
+  cols: number
+  lines: number
+  now: number
+  sel?: string
+}
 // The screen's rows inside its frame (cols − 4 wide, lines − 4 high, its keys under them) and its tickets in j/k's order.
 export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const { cols, lines, fv = 'floor' } = m
@@ -172,23 +183,36 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     [` · ${what}`.padEnd(Math.max(0, 26 - name.length)), C.accentText],
     [q, C.dim],
   ]
-  // releases take the strip's rows first: no other row of this screen says one
-  const releases = o.signoffs.slice(0, YOU_N)
-  const you: Chip[] = [
-    ...o.yous.slice(0, YOU_N - releases.length).map((x): Chip => ({
-      id: `you/${x.k}`,
-      x,
-      cells: youCells(x.i.key, x.f.detail, questionOf(x)),
-    })),
-    ...releases.map((p): Chip => ({
-      id: `you/${p.host}/${p.id}/signoff`,
-      release: p,
-      cells: youCells(p.releases?.next ?? p.name, 'sign off', signoffText(p)),
-    })),
-  ]
-  for (const c of you) (order.push(c), rows.push([c]))
-  const more = o.yous.length + o.signoffs.length - you.length
-  if (more) rows.push([[`  ${t('factory.floor.more', { n: more })}`, C.dim]])
+  const releases = o.signoffs.map((p): Chip => ({
+    id: `you/${p.host}/${p.id}/signoff`,
+    release: p,
+    cells: youCells(p.releases?.next ?? p.name, 'sign off', signoffText(p)),
+  }))
+  const others = o.others.map((e): Chip => ({
+    id: `you/${e.k}`,
+    other: e,
+    cells: youCells(e.key, e.what, e.q.replace(/\s+/g, ' ')),
+  }))
+  const on = o.yous.map((x): Chip => ({ id: `you/${x.k}`, x, cells: youCells(x.i.key, x.f.detail, questionOf(x)) }))
+  // folded, YOU_N of them, releases before items: no other row of this screen says one. The +N under them unfolds the
+  // rest; a window of them keeps the selected one in view where the screen has no room for all
+  const total = on.length + releases.length + others.length
+  const items = on.slice(0, m.all ? total : Math.max(0, YOU_N - releases.length))
+  const you = [...items, ...releases, ...others].slice(0, m.all ? total : YOU_N)
+  if (total > YOU_N)
+    you.push({
+      id: 'you/more',
+      more: true,
+      cells: [
+        [' ', C.dim],
+        [m.all ? t('factory.you.less') : t('factory.floor.more', { n: total - you.length }), C.dim],
+      ],
+    })
+  const tallest = Math.max(YOU_N + 1, h - 14),
+    sel = you.findIndex((c) => c.id === m.sel),
+    top = Math.max(0, Math.min(you.length - tallest, sel - Math.floor(tallest / 2)))
+  order.push(...you)
+  rows.push(...you.slice(top, top + tallest).map((c) => [c]))
   const tab = (v: FactoryView): Cell =>
     v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
   rows.push([], [tab('floor'), [' ', C.dim], tab('board')])
@@ -328,8 +352,17 @@ export type FactoryActions = Hosts & {
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x, release }): Item => {
+  return factoryLayout(m, a).order.map(({ id, x, release, other, more }): Item => {
     if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
+    if (more)
+      return {
+        id,
+        left: '',
+        right: '',
+        keep: true, // the screen stays under it
+        run: () => a.setPop((p) => (p?.k === 'menu' && p.kind === 'factory' ? { ...p, unfold: !p.unfold } : p)),
+      }
+    if (other) return { id, left: other.key, right: '', run: () => openOther(other, a, m.now) }
     return {
       id,
       left: x.i.key,
@@ -367,6 +400,61 @@ const releaseOf = (p: ScreenProject, a: FactoryActions, now: number): Pop => ({
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
+// What waits for you on no item: a chat opens; a decision, a lesson and an admission are answered; broken settings say why.
+function openOther(e: ScreenOther, a: FactoryActions, now: number) {
+  if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
+  const project = e.project
+  const pop = (acts: [string, string, () => Promise<unknown>][], o: Partial<Extract<Pop, { k: 'choose' }>> = {}) =>
+    a.setPop({
+      k: 'choose',
+      at: now,
+      title: e.name,
+      text: `${e.key}: ${e.q}`,
+      hint: keyWords(acts),
+      opts: Object.fromEntries(acts.map(([k, , f]) => [k, () => a.run(f().then(reload(a, e.host)))])),
+      ...o,
+    })
+  if (e.what === 'decision') {
+    const d = e.decision,
+      rule = (ok: boolean) => () => a.call(e.host, 'factory.confirm', { project, decision: d.id, ok })
+    return pop(
+      toConfirm(d)
+        ? [
+            ['y', t('factory.confirm'), rule(true)],
+            ['n', t('factory.rejectDecision'), rule(false)],
+          ]
+        : [],
+      { card: d.matter, doc: rulingDoc(d) },
+    )
+  }
+  if (e.what === 'lesson') {
+    const l = e.lesson,
+      rule = (verdict: 'approve' | 'reject', text?: string) =>
+        a.call(e.host, 'factory.lesson', { project, id: l.id, verdict, ...(text && { text }) }).then(reload(a, e.host))
+    // approved in its own words, the text edited first (as the app's field)
+    const approve = () =>
+      a.setPop({
+        k: 'rename',
+        text: `${e.key}: ${t('factory.lessonText')}`,
+        q: l.text,
+        save: (x) =>
+          x.trim()
+            ? rule('approve', x.trim() !== l.text ? x.trim() : undefined).then(() => a.setPop(closeBoth))
+            : Promise.reject(new Error(t('factory.lessonText'))),
+      })
+    return pop([], {
+      card: t('factory.lessonText'),
+      doc: l.text,
+      hint: `y ${t('factory.approve')} · n ${t('factory.reject')}`,
+      opts: { y: approve, n: () => a.run(rule('reject')) },
+    })
+  }
+  pop(
+    e.what === 'admission'
+      ? [['e', t('factory.evalAgain'), () => a.call(e.host, 'factory.watch_eval', { project })]]
+      : [],
+  )
+}
 const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
 
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.

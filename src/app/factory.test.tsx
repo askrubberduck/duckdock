@@ -245,14 +245,14 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
         'L3',
       ]),
     )
-    expect(counts.at(-1)).toEqual({ needs: yous.length + 1, gate: 3, first: { host: 'local', id: 'p1' } })
+    expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 3, first: { host: 'local', id: 'p1' } })
     const gone = async (...ks: string[]) => {
       const now = await m.you()
       expect(now.toSorted()).toEqual(yous.filter((k) => !ks.includes(k)).toSorted())
       // the count the page sends, once its effect ran on the list read again
-      for (let end = performance.now() + 2000; counts.at(-1)!.needs !== now.length + 1 && performance.now() < end;)
+      for (let end = performance.now() + 2000; counts.at(-1)!.needs !== now.length && performance.now() < end;)
         await m.settle()
-      expect(counts.at(-1)!.needs).toBe(now.length + 1)
+      expect(counts.at(-1)!.needs).toBe(now.length)
       yous = now
     }
     // each entry: its key, YOU and the action, a line of question, one button
@@ -1253,18 +1253,19 @@ test("DD-165: a proposal decide was unsure of is the human's go, counted for the
   m.done()
 })
 
-// The YOU cell and the count the page sends are needsYou's (lane.ts), as the badge's and the TUI's: a lost admission
-// and a chat awaiting an approval count beside the waiting item, whatever rows the strip shows.
-test("the page's count for the sidebar: needsYou's number", async () => {
+// The YOU cell and the count the page sends are needsYou's (lane.ts), as the badge's and the TUI's; the strip shows an
+// entry for each: a lost admission, a chat that waits for an approval and broken settings beside the waiting item.
+test("the page's count for the sidebar: needsYou's number, an entry of the strip each", async () => {
   const mock = createMockClient()
   const p1 = asProjectId('p1')
-  state.hosts = mock
-    .hosts()
-    .map((h) =>
-      h.name === 'local'
-        ? { ...h, sessions: [{ id: 'c1', status: 'needs-approval', workspace: { projectId: p1 } }] as never }
-        : h,
-    )
+  state.hosts = mock.hosts().map((h) =>
+    h.name === 'local'
+      ? {
+          ...h,
+          sessions: [{ id: 'c1', title: 'fix it', status: 'needs-approval', workspace: { projectId: p1 } }] as never,
+        }
+      : h,
+  )
   const call = (async (h: string, m: string, a: unknown) => {
     const r = await mock.call(h as never, m as never, a as never)
     if (m !== 'factory.list' || h !== 'local') return r
@@ -1272,15 +1273,30 @@ test("the page's count for the sidebar: needsYou's number", async () => {
     return {
       ...l,
       items: [factoryItem(p1, 'DD-1', 'hold', 0)],
-      projects: { [p1]: lineProject({ admission: { lost: true } as never }) },
+      projects: { [p1]: lineProject({ admission: { lost: true } as never, settingsError: 'line 2: dup key' }) },
       lessons: [],
       decisions: [],
     }
   }) as never
-  const counts: FactoryCounts[] = []
-  const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
-  await m.you()
-  expect(counts.at(-1)).toMatchObject({ needs: 3 })
+  const counts: FactoryCounts[] = [],
+    opened: string[] = []
+  const m = await mount({ tickets: mockTickets(), call } as never, {
+    onCounts: (n) => counts.push(n),
+    openChat: (h, s) => void opened.push(`${h}/${s.id}`),
+    openProject: (h, id) => void opened.push(`${h}/${id}`),
+  })
+  expect(await m.you()).toHaveLength(4)
+  expect(counts.at(-1)).toMatchObject({ needs: 4 })
+  const entries = all(m.v.el).filter((e) => e.props['data-you'])
+  await m.press(
+    t('work.openChat'),
+    entries.find((e) => html(e).includes('approval'))!,
+  )
+  await m.press(
+    t('factory.settingsOpen'),
+    entries.find((e) => html(e).includes('settings'))!,
+  )
+  expect(opened).toEqual(['local/c1', 'local/p1'])
   m.done()
 })
 

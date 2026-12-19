@@ -336,6 +336,7 @@ export function useMenus(d: {
                                           {
                                             fac: factory.fac,
                                             fv: m.fv,
+                                            all: m.unfold,
                                             cols,
                                             lines,
                                             now: Date.now(),

@@ -564,7 +564,7 @@ export function Factory({
   }
 
   // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a lesson, an
-  // admission, a decision of a ticket not shown); a one-click act as its button where it needs no words, else Answer, opening its card.
+  // admission, a chat's approval, broken settings…): as many as Needs you counts; a one-click act as its button where it needs no words, else Answer, opening its card.
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
   const mine = s.yous.map((x) => byK.get(x.k)!)
   const yous: You[] = [
@@ -615,17 +615,28 @@ export function Factory({
       btn: signoff(p),
       open: () => setRel(`${p.host}/${p.id}`),
     })),
-    ...inbox
-      .filter((e) => !e.item && tokOf(e)?.f.cond !== 'YOU')
-      .map((e): You => ({
+    ...s.others.map((e): You => {
+      const p = every.find((p) => p.host === e.host && p.id === e.project),
+        chat =
+          e.what === 'approval' && state.hosts.find((h) => h.name === e.host)?.sessions.find((x) => x.id === e.chat.id)
+      const btn = chat
+        ? { label: t('work.openChat'), act: () => openChat(e.host, chat) }
+        : inbox.some((x) => x.k === e.k)
+          ? answer(e.k)
+          : { label: t('factory.settingsOpen'), act: () => openProject(e.host, e.project) } // no form here: its settings do not read
+      return {
         k: e.k,
         key: e.key,
-        action: e.row.split(':')[0]!,
-        q: e.why,
-        where: e.where,
-        btn: answer(e.k),
-        ...(e.ts && { ts: e.ts }),
-      })),
+        pc: p && pc.get(p),
+        action: e.what,
+        q: e.q,
+        where: p ? where(p) : e.host,
+        btn,
+        open: btn.act,
+        ...(e.what === 'lesson' && { ts: e.lesson.ts }),
+        ...(e.what === 'decision' && { ts: e.decision.ts }),
+      }
+    }),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
 
   const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })

@@ -83,6 +83,8 @@ paths:
 - One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.
   The pips, the line, `Session.owes`, the counts and the YOU strip ask `needsHuman`. Each text, form and button about the
   wait comes from that one wait, through a table by its kind (`perKind`), never from the item's step or other fields.
+- Needs you is one list, `owedOf` (`src/client/lane.ts`; the human, 2026-12-19): its length is the count, its entries are
+  the YOU strip. A new thing that waits for the human goes into it, so the number and the strip agree.
 - A release's sign-off is its project's (`LineProject.signoff`): one YOU entry and one count a project. Its tickets wait
   on the line.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,
