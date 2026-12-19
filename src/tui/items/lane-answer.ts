@@ -1,14 +1,24 @@
 import { doAct } from '../../client/factory-act.ts'
-import { dropAsk, failedReview, needText, resolveActs, titleOf, type ResolveAct, whyLine } from '../../client/lane.ts'
+import {
+  askText,
+  dropAsk,
+  failedReview,
+  needText,
+  suggestionOf,
+  resolveActs,
+  titleOf,
+  type ResolveAct,
+  whyLine,
+} from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { actsOf, type FactoryAct, type FactoryItem } from '../../protocol.ts'
+import { actsOf, type FactoryAct, type FactoryItem, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
-import { sure, type Cur, type Run, type SetPop } from './pop.ts'
+import { closeBoth, sure, type Cur, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
 // composer's already. false: nothing to answer (^a stays the composer's line start).
@@ -29,7 +39,13 @@ export function laneAnswer(
   const host = cur.host.name,
     send = (x: FactoryAct) => () => did(doAct(call, host, i, x))
   const did = (x: Promise<unknown>) => run(x.then(laneBump))
-  if (n.kind === 'question')
+  // the answer a product suggests to the question or the dispute: shown with y and n beside the form's own keys
+  const s = suggestionOf(i, lane.ruling),
+    acts = s ? needActs(i, s.wait) : [],
+    hintOf = (own: string) => [own, keyWords(acts)].filter(Boolean).join(' · '),
+    suggested = s && { card: askText(s.d), doc: rulingDoc(s.d) },
+    ruled = needOpts(i, acts, { host, setPop, call, did, after: laneBump })
+  const type = (n: WaitOf<'question'>) =>
     setPop({
       k: 'rename',
       text: cut(
@@ -39,10 +55,25 @@ export function laneAnswer(
       q: '',
       save: (text) =>
         text.trim()
-          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(laneBump)
+          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(() => {
+              if (s) setPop(closeBoth)
+              return laneBump()
+            })
           : Promise.reject(new Error(t('factory.answerField'))),
     })
-  else if (n.kind === 'hold') {
+  if (n.kind === 'question') {
+    if (suggested)
+      setPop({
+        k: 'choose',
+        at: now,
+        text: `${i.key}: ${needText(n)}`,
+        ask: n,
+        ...suggested,
+        hint: hintOf(`↑↓ ${t('factory.scroll')} · a ${t('factory.answer')}`),
+        opts: { a: () => type(n), ...ruled },
+      })
+    else type(n)
+  } else if (n.kind === 'hold') {
     const acts = resolveActs(i)
     setPop({
       k: 'choose',
@@ -59,10 +90,14 @@ export function laneAnswer(
       at: now,
       text: `${i.key}: ${needText(n)}`,
       dispute: n, // /factory's block, its evidence too
-      hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
+      ...suggested,
+      hint: hintOf(
+        `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
+      ),
       opts: {
         k: send({ do: 'keep' }),
         d: send({ do: 'dropCriterion' }),
+        ...ruled,
         ...(stop && {
           s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
         }),

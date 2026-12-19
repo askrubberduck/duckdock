@@ -35,13 +35,13 @@ import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
-import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
+import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf, waitOf } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
-import { Findings, NeedActs, Pips, TicketNeed } from './lane.tsx'
+import { Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
@@ -141,7 +141,9 @@ export function Item({
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
-    ruling = need?.kind === 'ruling' ? lists[host]?.decisions.find((d) => d.id === need.decision) : undefined,
+    rules = i && waitOf(i, 'ruling'),
+    decision = rules && lists[host]?.decisions.find((d) => d.id === rules.decision),
+    ruling = need?.kind === 'ruling' ? decision : undefined,
     asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
@@ -479,6 +481,15 @@ export function Item({
                     ) : null}
                   </AskCard>
                 )}
+                <Suggestion
+                  i={i}
+                  d={decision}
+                  act={(x) => {
+                    const a = doAct(client.call, host, i, x)
+                    act(a)
+                    return a
+                  }}
+                />
               </div>
             </div>
           )}

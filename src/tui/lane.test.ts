@@ -51,6 +51,34 @@ test("the bar's keys of a gate, a decision and a merge, /factory's; a write batc
   )
 })
 
+// The human's decision (2026-12-19): the answer that a product suggests stands under the question, with y and n.
+test('a suggested answer under the question, with its keys', () => {
+  const ruling = {
+    id: 9,
+    pending: true,
+    outcome: 'confirm',
+    subject: 'question',
+    verdict: 'answer',
+    by: 'product:pm',
+    text: `keep them ${'and the old rows '.repeat(12)}to the end`,
+    reason: 'v1 reads',
+  }
+  const ls = laneLines(data({ i: item({ decision: ruling as never }), ruling: ruling as never }), 140).map(text)
+  const at = ls.findIndex((l) => l.startsWith('▌'))
+  expect(ls[at]).toEndWith('a Answer')
+  expect(ls[at + 1]).toBe('  pm suggests answer: confirm?   y Confirm · n No')
+  // the answer whole: what y confirms is never cut
+  const whole = ls.slice(at + 2).map((l) => l.trim())
+  expect(whole.join(' ')).toContain(ruling.text)
+  expect(whole).toContain('v1 reads')
+  // a verdict taken back, or another matter's decision, is no answer to this question
+  for (const o of [{ revises: 3 }, { subject: 'dispute' }]) {
+    const d = { ...ruling, ...o } as never
+    const other = laneLines(data({ i: item({ decision: d }), ruling: d }), 140).map(text)
+    expect(other.join()).not.toContain('y Confirm')
+  }
+})
+
 test("the builder's options under the needs-you bar, numbered with their descriptions", () => {
   const asking = {
     to: 'human',

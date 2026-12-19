@@ -288,6 +288,7 @@ test("^a: the gate's, a decision's and a merge's answers, on /factory's keys", a
     run: 1,
     pending: true,
     outcome: 'confirm',
+    by: 'product:pm',
     matter: 'fix it',
     reason: 'small',
   }
@@ -295,7 +296,7 @@ test("^a: the gate's, a decision's and a merge's answers, on /factory's keys", a
     const pops: Pop[] = [],
       calls: unknown[][] = [],
       a = acts(pops, calls)
-    const lane = { item: i, pin: { need: shownNeed(i) }, ruling: d } as never
+    const lane = { item: i, pin: { need: shownNeed(i) }, ruling: { ...d, subject: shownNeed(i)?.kind } } as never
     laneAnswer(
       { cur: { host: { name: 'box' } } as never, lane, mainW: 80, now: 0 },
       { ...a, focusOn: () => {}, laneBump: () => {} },
@@ -315,6 +316,22 @@ test("^a: the gate's, a decision's and a merge's answers, on /factory's keys", a
       ['a'],
       'a',
       { do: 'sign' },
+    ],
+    // what a product suggests to a question or a dispute: confirmed there, beside the form's own answer
+    [
+      factoryItem(p1, 'DD-1', 'build', 0, { ...asking('keep it?'), decision: d as FactoryDecision }),
+      ['a', 'y', 'n'],
+      'y',
+      { decision: 7, ok: true },
+    ],
+    [
+      factoryItem(p1, 'DD-1', 'build', 0, {
+        dispute: { criterion: 'c2', text: 'fast', why: '', evidence: '', ts: 0 },
+        decision: d as FactoryDecision,
+      }),
+      ['k', 'd', 'y', 'n', 's'],
+      'y',
+      { decision: 7, ok: true },
     ],
   ]
   for (const [i, keys, k, sent] of rows) {
