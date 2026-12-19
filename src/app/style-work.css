@@ -305,12 +305,13 @@
   align-items: center;
   gap: var(--sp-2);
 }
-/* six whole lines, whatever space is between them; max-height: for a code block, whose lines the clamp does not count */
+/* six whole lines, whatever space is between them; max-height: for a code block, whose lines the clamp does not
+   count; six headings with their margins stay under it */
 .wi-desc:not(.open) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 6;
-  max-height: 12lh;
+  max-height: 14lh;
   overflow: hidden;
 }
 .work .crit-list,

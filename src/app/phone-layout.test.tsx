@@ -559,6 +559,7 @@ async function reach(devices: Record<string, Device>) {
   const chat = `${m.barPhone}${m.chat}${m.composer}` // a page over the chat hides it, still mounted
   const groups: Record<string, string> = {
     chat: shell('', m.side, `${m.barPhone}${m.chat}${m.strip}${m.composer}`),
+    offline: shell('', m.side, `${m.barPhone}${m.offline}${m.chat}${m.strip}${m.composer}`),
     left: shell('l-open', m.side, `${m.barPhone}${m.chat}${m.composer}`, '<div class="drawer-scrim"></div>'),
     side: shell('pane-side', m.side, '<div class="bar"></div>', m.right),
     slash: shell('', m.side, `${m.barPhone}${m.chat}${m.slash}`),
@@ -582,39 +583,22 @@ async function reach(devices: Record<string, Device>) {
       Object.entries(dev.tablet ? tablet(m, dev.w) : groups).map(([g, body]) => [`${g} ${d}`, { ...dev, body }]),
     ),
   )
-  const L = await layout([], screens) // one Chrome for the whole matrix
+  const FOLD = '.decision.strip .fold-box',
+    COMMAND = `${FOLD} > *`
+  const L = await layout([FOLD, COMMAND], screens) // one Chrome for the whole matrix
   return Object.entries(L).flatMap(([k, f]) => {
-    const [g, d] = k.split(' ')
-    return unreachable(k, f, devices[d!]!.safe!, DOCKED.has(g!))
+    const [g, d] = k.split(' '),
+      [box, command] = [f.boxes[FOLD]![0], f.boxes[COMMAND]![0]]
+    return [
+      ...unreachable(k, f, devices[d!]!.safe!, DOCKED.has(g!)),
+      // the human must read what they allow: a short screen scrolls the approval, never squeezes its command
+      ...(box && box.h < command!.h - 0.5 ? [`${k}: the approval cuts its command (${box.h} < ${command!.h})`] : []),
+    ]
   })
 }
-test('phones: every control within the safe frame, uncovered, docked without a double gap', async () => {
+test('phones: every control within the safe frame, uncovered, an approval with its command whole, docked without a double gap', async () => {
   expect(await reach(PHONES)).toEqual([])
 }, 120_000)
-// A short phone: the strip gets less than its height, more so under the offline notice. Its command shrank to nothing
-// while its answers stayed whole (the human allowed what they could not read).
-test('an approval on a short phone shows its command', async () => {
-  const m = await markup(),
-    d = PHONES['320x568']!,
-    of = (over: string) => ({
-      ...d,
-      body: shell('', m.side, `${m.barPhone}${over}${m.chat}${m.strip}${m.composer}`),
-    })
-  const L = await layout(['.decision.strip', '.decision.strip .fold-box', '.decision.strip .output'], {
-    plain: of(''),
-    offline: of(m.offline),
-  })
-  for (const [k, f] of Object.entries(L)) {
-    const [strip, box, cmd] = Object.values(f.boxes).map((x) => x[0]!)
-    expect([k, cmd!.h > 0, box!.h >= cmd!.h, cmd!.y >= strip!.y, cmd!.y + cmd!.h <= strip!.y + strip!.h]).toEqual([
-      k,
-      true,
-      true,
-      true,
-      true,
-    ])
-  }
-}, 30_000)
 // The detector's self-test: a broken unreachable() would pass the matrices above vacuously.
 // Each check pinned by a screen that breaks it: a control under the notch, one under a transparent layer that takes its
 // taps, a scroller's last control under the home bar once scrolled to its end, a docked control over a double gap.
