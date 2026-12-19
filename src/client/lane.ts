@@ -42,6 +42,7 @@ import {
   queueOf,
   rankable,
   type CountedItem,
+  type CountedProject,
   type FactoryCounted,
   type GateVerdict,
   type Session,
@@ -120,29 +121,35 @@ export const titleOf = (i: FactoryItem) => {
 
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
 const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
-// What needs you on a host, one count for the app's badge, serve's push, the open Factory and the TUI's board (the
-// human's, 2026-11-22 and 2026-11-23): lost admissions, proposed lessons, pending decisions of no item, items the
-// human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a project whose
-// settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
-export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
-  const ds = r.decisions,
-    ps = Object.values(r.projects)
-  const owed = r.items.filter(needsHuman)
+// What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
+// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Lost admissions, proposed
+// lessons, pending decisions of no item, items the human owes (needsHuman), a project's release to sign off, its chats
+// waiting for an approval, and a project whose settings do not read once (settingsError). A waiting item's own chats
+// and decisions are that item's one entry.
+export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 'status'>>(
+  r: R,
+  sessions: readonly S[] = [],
+) {
+  const ids = (f: (p: CountedProject) => unknown) =>
+    Object.entries(r.projects).flatMap(([id, p]) => (f(p) ? [asProjectId(id)] : []))
+  const items: R['items'] = r.items.filter(needsHuman)
   // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
   // and its chats
   const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
-  const inItem = (d: FactoryDecision) => !d.question && owed.some((i) => of(d, i)),
-    theirs = new Set(owed.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
-  return (
-    ps.filter((p) => p.admission?.lost).length
-    + r.lessons.length
-    + ds.filter((d) => d.pending && !inItem(d)).length
-    + owed.length
-    + ps.filter((p) => p.signoff).length
-    + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
-    + ps.filter((p) => p.settingsError !== undefined).length
-  )
+  const inItem = (d: FactoryDecision) => !d.question && items.some((i) => of(d, i)),
+    theirs = new Set(items.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
+  return {
+    items,
+    signoffs: ids((p) => p.signoff),
+    admissions: ids((p) => p.admission?.lost),
+    lessons: r.lessons as R['lessons'],
+    decisions: r.decisions.filter((d) => d.pending && !inItem(d)),
+    chats: sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)),
+    settings: ids((p) => p.settingsError !== undefined),
+  }
 }
+export const needsYou = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) =>
+  Object.values(owedOf(r, sessions)).reduce((n, xs) => n + xs.length, 0)
 // A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.
 export const factoryCounts = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) => ({
   needs: needsYou(r, sessions),

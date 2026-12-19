@@ -30,6 +30,7 @@ export async function mount(
     pre?: Enqueue
     item?: string
     setUp?: (h: string, p?: string) => void
+    openChat?: (h: string, s: { id: string }) => void
     openProject?: (h: string, id: ProjectId) => void
     openTicket?: (key: string) => void
     onCounts?: (n: FactoryCounts) => void
@@ -50,7 +51,7 @@ export async function mount(
       pre: o.pre,
       item: o.item,
       close() {},
-      openChat() {},
+      openChat: o.openChat ?? (() => {}),
       openTicket: o.openTicket,
       setUp: o.setUp ?? (() => {}),
       openProject: o.openProject ?? (() => {}),

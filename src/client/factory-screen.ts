@@ -4,12 +4,15 @@
 // the sidebar's counts. The frontends only render it.
 import { t } from '../i18n/index.ts'
 import {
+  type FactoryDecision,
   type FactoryItem,
+  type FactoryLesson,
   type Project,
   type ProjectId,
   type Result,
   type Session,
   needOf,
+  needsHuman,
   perKind,
   waitOf,
   placeOf,
@@ -20,7 +23,7 @@ import {
   askText,
   factoryCounts,
   lineProjects,
-  needsYou,
+  owedOf,
   needText,
   queueIn,
   short,
@@ -30,12 +33,13 @@ import {
 } from './lane.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
+export type ScreenChat = Pick<Session, 'id' | 'status' | 'workspace' | 'title'>
 // What the screen knows of the hosts: the connected ones, each one's projects and chats (Needs you counts a chat
 // awaiting an approval), and the views a project shows.
 export type ScreenHosts = {
   connected: readonly string[]
   projectsOf: (host: string) => readonly Project[]
-  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status' | 'workspace'>[]
+  sessionsOf: (host: string) => readonly ScreenChat[]
   viewsOf?: (host: string, id: ProjectId) => string[]
 }
 
@@ -99,7 +103,16 @@ export function questionOf({ p, i }: ScreenTok) {
 export const signoffText = (p: Pick<ScreenProject, 'releases' | 'signoff'>) =>
   t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff ?? '') })
 
-// A host's list cut to one project, as needsYou counts it.
+// What waits for you on no item and no release (lane.ts owedOf), an entry of the YOU strip; what: its word there; key:
+// its name; q: its question.
+export type ScreenOther = { k: string; host: string; project: ProjectId; name: string; key: string; q: string } & (
+  | { what: 'admission' | 'settings' }
+  | { what: 'lesson'; lesson: FactoryLesson }
+  | { what: 'decision'; decision: FactoryDecision }
+  | { what: 'approval'; chat: ScreenChat }
+)
+
+// A host's list cut to one project, as owedOf takes it.
 const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
   items: r.items.filter((i) => i.project === id),
   decisions: r.decisions.filter((d) => d.project === id),
@@ -112,14 +125,15 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   const shown = Object.entries(lists).filter(([host]) => h.connected.includes(host))
   const every = shown.flatMap(([host, r]) => lineProjects(r).map((id) => projectOf(host, r, id, h))),
     projects = every.filter((p) => !o.project || `${p.host}/${p.id}` === o.project)
-  // Every ticket on the line (a dropped one off it, but one sent back to its author), with its words; a project's
+  // Every ticket on the line (a dropped one off it, but one sent back to its author and
+  // one that waits for you: a kill that the product takes back), with its words; a project's
   // queue in its order (queueIn), as hostd starts it.
   const toks: ScreenTok[] = projects.flatMap((p) => {
     const x = ctxOf(p, now),
       q = queueIn(p.items, p.id),
       rank = (y: ScreenTok) => (q.includes(y.i) ? q.indexOf(y.i) : q.length)
     const ts = p.items
-      .filter((i) => placeOf(i) !== 'dropped' || waitOf(i, 'go')?.by === 'ticket')
+      .filter((i) => placeOf(i) !== 'dropped' || waitOf(i, 'go')?.by === 'ticket' || needsHuman(i))
       .map((i): ScreenTok => ({ p, i, f: fmt(i, x), k: `${p.host}/${p.id}/${i.key}` }))
     return [
       ...ts.filter((y) => y.f.phase !== 'QUEUE'),
@@ -130,7 +144,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   // the YOU strip: its items, a failure's first, then the oldest; a release to sign off, one a project
   const signoffs = projects.filter((p) => p.signoff)
   const yous = toks
-    .filter((x) => x.f.cond === 'YOU')
+    .filter((x) => needsHuman(x.i))
     .toSorted((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
   // Needs you as the badge and serve's push count it (needsYou): over the hosts shown, the picked project's cut alone.
   const counts = shown.reduce(
@@ -140,17 +154,46 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     },
     { needs: 0, gate: 0 },
   )
-  const needs = o.project
-    ? projects.reduce(
-        (n, p) =>
-          n
-          + needsYou(
-            cut(p.r, p.id),
-            h.sessionsOf(p.host).filter((s) => s.workspace.projectId === p.id),
-          ),
-        0,
-      )
-    : counts.needs
+  const owed = o.project
+    ? projects.map((p) => ({
+        host: p.host,
+        r: p.r,
+        ...owedOf(
+          cut(p.r, p.id),
+          h.sessionsOf(p.host).filter((s) => s.workspace.projectId === p.id),
+        ),
+      }))
+    : shown.map(([host, r]) => ({ host, r, ...owedOf(r, h.sessionsOf(host)) }))
+  // the strip's entries on no item: with yous and signoffs, as many as Needs you counts
+  const others = owed.flatMap((x): ScreenOther[] => {
+    const { host, r } = x
+    const at = (project: ProjectId) => {
+      const name = h.projectsOf(host).find((p) => p.id === project)?.name ?? project
+      return { host, project, name, key: name }
+    }
+    return [
+      ...x.admissions.map((id): ScreenOther => {
+        const { eval: e, model } = r.projects[id]!.admission!
+        const q = t('factory.admissionLost', { agree: e?.agree ?? 0, n: e?.n ?? 0, model })
+        return { ...at(id), what: 'admission', k: `${host}/${id}/admission`, q }
+      }),
+      ...x.decisions.map((d): ScreenOther => {
+        return { ...at(d.project), what: 'decision', k: `${host}/${d.id}`, key: d.key, q: askText(d), decision: d }
+      }),
+      ...x.chats.map((c): ScreenOther => {
+        const id = c.workspace.projectId
+        return { ...at(id), what: 'approval', k: `${host}/${id}/chat/${c.id}`, q: c.title, chat: c }
+      }),
+      ...x.lessons.map((l): ScreenOther => {
+        const q = t('factory.lessonFrom', { key: l.source.key })
+        return { ...at(l.project), what: 'lesson', k: `${host}/L${l.id}`, key: `L${l.id}`, q, lesson: l }
+      }),
+      ...x.settings.map((id): ScreenOther => {
+        const q = t('factory.settingsBroken', { error: r.projects[id]!.settingsError! })
+        return { ...at(id), what: 'settings', k: `${host}/${id}/settings`, q }
+      }),
+    ]
+  })
   // the hosts of the projects shown, each once: their wip caps and their providers out
   const hostsShown = [...new Set(projects.map((p) => p.host))]
   const outs = hostsShown.flatMap((host) => lists[host]!.providers.map((x) => ({ ...x, host })))
@@ -165,7 +208,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       ...slots,
       stopped,
       providers: outs,
-      you: Math.max(0, needs - yous.length),
+      you: signoffs.length + others.length,
     },
   )
   // A project whose settings do not read (hostd's settingsError), of those its host knows: the picked one's alone.
@@ -182,6 +225,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     toks,
     yous,
     signoffs,
+    others,
     cells,
     slots, // the builds running and the hosts' cap (null: none)
     stopped,

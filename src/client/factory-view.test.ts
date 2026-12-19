@@ -155,6 +155,9 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
     if (at !== 'proposed' && at !== 'accepted') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
   }
   expect(new Set(rows.map(([k]) => k)).size).toBe(9 + 1)
+  // a kill that the product takes back waits for your confirm on a dropped ticket: an entry too
+  const back = screen([factoryItem(p1, 'DD-1', 'dropped', 0, { decision })], { decisions: [decision] })
+  expect([back.counts.needs, back.yous.length, back.cells.find((c) => c.id === 'you')!.text]).toEqual([1, 1, 'YOU 1'])
 
   const rel = ['DD-1', 'DD-2'].map((k) =>
     factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),

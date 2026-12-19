@@ -23,6 +23,9 @@ import { C } from '../views.tsx'
 export type Cur = NonNullable<ReturnType<typeof selectedRow>>
 export type SetPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => void
 export type Run = (p: Promise<unknown>) => unknown
+// An answer typed over its card, sent: both close, for the card asks for a thing done.
+export const closeBoth = (p: Pop | null) => (p?.k === 'rename' ? (p.up?.up ?? null) : p)
+
 // A choice's pick that cannot be undone asks first; it nests under that choice, so another key goes back to it. y acts
 // and closes that choice too: it shows the state from before. Call it from a choice's opts only.
 export const sure = (setPop: SetPop, text: string, act: () => unknown) =>
@@ -148,6 +151,7 @@ export type Pop = { up?: Pop } & (
       title?: string
       pick?: ConfigPick
       fv?: 'floor' | 'board' // /factory's view (tab or v)
+      unfold?: boolean // its YOU strip unfolded
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen
       bf?: BoardFilter // the board's view (none: all); q is its post typed, reply the post it answers

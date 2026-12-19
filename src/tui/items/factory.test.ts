@@ -6,7 +6,15 @@ import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
-import { cardOf, factoryItems, factoryLayout, paint, screenOf, type FactoryActions } from './factory.ts'
+import {
+  cardOf,
+  factoryItems,
+  factoryLayout,
+  paint,
+  screenOf,
+  type FactoryActions,
+  type FactoryModel,
+} from './factory.ts'
 import { laneAnswer } from './lane-answer.ts'
 import type { Cell, Pop } from './pop.ts'
 
@@ -72,24 +80,64 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
 })
 
 // The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a lost admission, a lesson and a chat
-// awaiting an approval too, though no card shows them.
-test("the board's YOU: Needs you whole, the card-less ones too", () => {
+// awaiting an approval too. The strip has an entry for each, folded to its first and +N.
+test("the board's YOU: Needs you whole, an entry each", async () => {
+  const lesson = { id: 1, project: p1, text: 'pin it', source: { key: 'DD-7' } }
   const fac = {
     box: list([factoryItem(p1, 'DD-1', 'hold', 0)], {
-      projects: { [p1]: lineProject({ config: {}, admission: { lost: true } as never }) },
-      lessons: [{ id: 1 }] as never,
+      projects: { [p1]: lineProject({ config: {}, admission: { lost: true, model: 'm' } as never }) },
+      lessons: [lesson] as never,
     }),
   }
-  const o = screenOf(
-    fac,
-    {
-      ...acts([], []),
-      sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval', workspace: { projectId: p1 } as never }],
-    },
-    0,
-  )
-  expect([o.yous.length, o.counts.needs]).toEqual([1, 4])
+  const pops: Pop[] = [],
+    calls: unknown[][] = [],
+    tabs: unknown[] = []
+  const a = {
+    ...acts(pops, calls),
+    tabTo: (k: unknown) => tabs.push(k),
+    sessionsOf: () => [
+      { id: asSessionId('c1'), status: 'needs-approval', title: 'fix it', workspace: { projectId: p1 } as never },
+    ],
+  } satisfies FactoryActions
+  const o = screenOf(fac, a, 0)
+  expect([o.yous.length, o.others.length, o.counts.needs]).toEqual([1, 3, 4])
   expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
+  const m = { fac, cols: 160, lines: 48, now: 0 }
+  const strip = (x: FactoryModel) =>
+    factoryLayout(x, a)
+      .rows.slice(1, 6)
+      .map((r) => txt(paint(r)).trim().replace(/ +/g, ' '))
+  const all = [
+    expect.stringMatching(/^YOU DD-1 · resolve/),
+    expect.stringMatching(/^YOU p1 · admission the weekly run/),
+    'YOU p1 · approval fix it',
+    expect.stringMatching(/^YOU L1 · lesson lesson proposed from DD-7/),
+  ]
+  expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
+  expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
+  // a low screen: a window of it, the selected entry in view, each still one of j/k's
+  const low = factoryLayout({ ...m, lines: 12, all: true, sel: 'you/more' }, a)
+  expect(low.rows.map((r) => txt(paint(r))).join()).toContain(t('factory.you.less'))
+  expect(low.order.filter((c) => c.id.startsWith('you/'))).toHaveLength(5)
+  // enter on +N unfolds it
+  pops.push({ k: 'menu', kind: 'factory', q: '', idx: 3 } as Pop)
+  await factoryItems(m, a)[3]!.run!()
+  expect(pops.at(-1)).toMatchObject({ kind: 'factory', unfold: true })
+  const rows = factoryItems({ ...m, all: true }, a).slice(1)
+  const opts = () => (pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts
+  await rows[0]!.run!()
+  await opts()['e']!()
+  await rows[1]!.run!()
+  expect(tabs).toEqual(['box/c1'])
+  await rows[2]!.run!()
+  await opts()['y']!()
+  const r = pops.at(-1) as Extract<Pop, { k: 'rename' }>
+  expect(r.q).toBe('pin it')
+  await r.save('pin the version')
+  expect(calls.filter(([, k]) => k !== 'factory.list')).toEqual([
+    ['box', 'factory.watch_eval', { project: p1 }],
+    ['box', 'factory.lesson', { project: p1, id: 1, verdict: 'approve', text: 'pin the version' }],
+  ])
 })
 
 // The card's acts, one per kind of what the human owes.

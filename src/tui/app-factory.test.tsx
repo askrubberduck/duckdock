@@ -164,6 +164,19 @@ test('/factory: enter on a strip entry its card, the head, PHASE COND DETAIL and
   await h.until('the screen', (x) => !x.includes('i details ›') && x.includes('LINE RUN'))
 })
 
+// The strip folded to its first entries: enter on +N unfolds it in place, on fewer it folds again.
+test('/factory: enter on +N unfolds the strip, the screen stays', async () => {
+  const h = await line()
+  const strip = (s: string) => s.split('\n').filter((l) => /^│ [› ]YOU /.test(l)).length
+  expect(strip(await h.until('the strip', (s) => /\+\d+ more/.test(s)))).toBe(3)
+  for (let i = 0; i < 3; i++) await h.keys('j')
+  await h.keys('Enter')
+  const s = await h.until('unfolded', (x) => x.includes('fewer ‹') && x.includes('LINE RUN'))
+  expect(strip(s)).toBe(Number(/YOU (\d+) ·/.exec(s)![1])) // as many as it counts
+  await h.keys('Enter')
+  await h.until('folded', (x) => /\+\d+ more/.test(x) && strip(x) === 3)
+})
+
 // A ticket's card and its act, one card after another on one screen. A dispute's facts (criterion, the builder's why, the reviewer's evidence), k keeps it; a delivered
 // document in the approval block, a accepts it; a gate proposal, g lets it go; a PR's accept on its sha (M6); the
 // release candidate's sign-off (R5); a builder's question, a answers it; c sets a queued ticket's
