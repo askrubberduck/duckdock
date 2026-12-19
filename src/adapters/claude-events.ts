@@ -167,12 +167,18 @@ export function mapClaudeMessage(
   const p = parent && { parent }
   if (parent) (cost.nested ??= new Set()).add(parent)
   const runs = (cost.runs ??= new Map())
+  const start =
+    m.type !== 'system' || m.subtype !== 'task_started'
+      ? undefined
+      : m.task_type === 'local_agent' && !cost.calls?.has(m.tool_use_id ?? '')
+        ? 'resumed'
+        : 'new'
   const call =
     m.type === 'system'
       ? (cost.callOf ??= taskCalls())(
           'task_id' in m ? m.task_id : undefined,
           'tool_use_id' in m ? m.tool_use_id : undefined,
-          m.subtype === 'task_started' && m.task_type === 'local_agent',
+          start,
         )
       : undefined
   const emit = (r?: Run) =>

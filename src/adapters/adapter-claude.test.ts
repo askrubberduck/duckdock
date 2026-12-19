@@ -753,7 +753,9 @@ test('claude: a subagent resumed after a restart is one row, its pane has the st
     await a.stop()
     return got
   }
-  const got = [...(await run([...all.slice(0, at), all.at(-1)])), ...(await run(all.slice(at), session))]
+  // the CLI closes a run the restart cut before the next one starts; it names that run's SendMessage
+  const cut = { ...all.findLast((m) => m.subtype === 'task_notification'), tool_use_id: 'toolu_cut', status: 'stopped' }
+  const got = [...(await run([...all.slice(0, at), all.at(-1)])), ...(await run([cut, ...all.slice(at)], session))]
   // hostd's part: a stored event has its seq and time, a task stays by its id
   const tasks = new Map<string, BgTask>(got.flatMap((e) => (e.type === 'task' ? [[e.task.id, e.task]] : [])))
   const es = got.flatMap((e, i) =>

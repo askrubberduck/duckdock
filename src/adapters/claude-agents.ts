@@ -10,12 +10,13 @@ export type TaskCalls = ReturnType<typeof taskCalls>
 // saved: the first call of an agent this process did not start (hostd restarted since).
 export function taskCalls(saved?: (task: string) => string | undefined) {
   const first = new Map<string, string>()
-  return (task: string | undefined, named: string | undefined, agent = false) => {
+  // start: the event starts the task, and only it sets the call; 'resumed': an agent whose call this process did not see.
+  return (task: string | undefined, named: string | undefined, start?: 'new' | 'resumed') => {
     if (!task) return named
     const known = first.get(task)
-    if (known || !named) return known
-    const call = (agent && saved?.(task)) || named
-    first.set(task, call)
+    if (known || !start) return known ?? named
+    const call = (start === 'resumed' && saved?.(task)) || named
+    if (call) first.set(task, call)
     return call
   }
 }

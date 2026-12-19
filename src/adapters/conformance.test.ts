@@ -453,4 +453,3 @@ for (const agent of AGENTS.filter((a) => RIGS[a].resub))
       await c.stop()
     }
   })
-// antigravity, grok: resub is null, no row.
