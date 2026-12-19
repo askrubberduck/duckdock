@@ -140,7 +140,13 @@ export function Checks({
     )
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
-  const at = (c: PrCheck) => `${c.name}#${c.startedAt ?? ''}`
+  // a row's key: its check's name, numbered when the forge lists more of that name (two Azure policies, jobs of two
+  // workflows); never its url, which a rerun changes
+  const keys = new Map(
+    [...Map.groupBy(checks, (c) => c.name)].flatMap(([name, cs]) => cs.map((c, i) => [c, i ? `${name}\0${i}` : name])),
+  )
+  const keyOf = (c: PrCheck) => keys.get(c)!
+  const at = (c: PrCheck) => `${c.url}#${c.startedAt ?? ''}`
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
   const load = (c: PrCheck) => {
     const url = c.url
@@ -152,7 +158,7 @@ export function Checks({
       (e) => setLogs((l) => ({ ...l, [at(c)]: msg(e) })),
     )
   }
-  const isOpen = (c: PrCheck) => open[c.name] ?? (c.state === 'fail' && !!c.actions)
+  const isOpen = (c: PrCheck) => open[keyOf(c)] ?? (c.state === 'fail' && !!c.actions)
   // a failed Actions check opens with its log: read once
   const autoOpen = sorted
     .filter((c) => isOpen(c) && c.actions && logs[at(c)] === undefined)
@@ -170,9 +176,9 @@ export function Checks({
           const o = isOpen(c),
             timing = checkTiming(c),
             log = logs[at(c)],
-            toggle = () => (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
+            toggle = () => (setOpen((x) => ({ ...x, [keyOf(c)]: !o })), !o && load(c))
           return (
-            <Fragment key={c.name}>
+            <Fragment key={keyOf(c)}>
               <div
                 className="row list-row"
                 aria-expanded={o}
