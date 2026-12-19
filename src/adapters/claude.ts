@@ -69,6 +69,7 @@ import {
 import { isObj } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
+import { savedCall, taskCalls } from './claude-agents.ts'
 import { mapClaudeMessage, windowOf } from './claude-events.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
@@ -853,7 +854,11 @@ export const claude: AdapterFactory = async (opts) => {
   )
   let plan = !!opts.plan // the mode as the CLI last said, or configure set it
 
-  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 }
+  const home = configDir({ ...process.env, ...opts.env })
+  const cost: Parameters<typeof mapClaudeMessage>[1] = {
+    total: opts.resume ? (opts.costUsd ?? 0) : 0,
+    callOf: taskCalls((task) => (opts.resume && agentSessionId ? savedCall(home, agentSessionId, task) : undefined)),
+  }
   // The CLI names the session in its transcript (an ai-title from the first prompt, a custom-title from /rename), not
   // on the stream: read at each turn's end. A resumed session's name is the one it already had.
   // ponytail: an ai title written after the first turn ended shows at the next one's end.

@@ -31,6 +31,8 @@ export const claudeLine = obj({
     usage: claudeUsage.nullish(),
   }).nullish(),
 })
+// A claude subagent's <session>/subagents/agent-<id>.meta.json: the call that started it.
+export const claudeAgentMeta = obj({ toolUseId: s.nullish() })
 const codexTokens = obj({
   input_tokens: n.nullish(),
   cached_input_tokens: n.nullish(),

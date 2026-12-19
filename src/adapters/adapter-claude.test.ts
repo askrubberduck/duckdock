@@ -3,11 +3,22 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
+import { childList } from '../client/child-list.ts'
 import { stepOf } from '../client/steps.ts'
+import { subagentOf } from '../client/subagents.ts'
+import { groupTurns } from '../client/transcript.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
-import type { AdapterEvent, AdapterStart, ApprovalDecision, SessionEvent, SubagentStart } from '../protocol.ts'
+import type {
+  AdapterEvent,
+  AdapterStart,
+  ApprovalDecision,
+  BgTask,
+  Session,
+  SessionEvent,
+  SubagentStart,
+} from '../protocol.ts'
 import { mapClaudeMessage, planSoFar, rateLimitWindow } from './claude-events.ts'
 import { agentChat } from './claude-import.ts'
 import { claude, claudeAgentOptions, claudeModels, claudeOptions, claudeUsage, neverRules } from './claude.ts'
@@ -707,6 +718,62 @@ test("claude subagent output carries its Agent call and its model once; a backgr
     { type: 'tool_result', id: 'toolu_c', output: 'Agent "scan" failed', isError: true },
     { type: 'tool_result', id: 'toolu_d', output: 'moved, then done', isError: false },
   ])
+})
+
+// A subagent that SendMessage resumes after hostd restarted: the new adapter has not seen the Agent call, and the CLI's
+// saved meta names it. Its pane was empty: its task named the SendMessage, its steps the Agent call.
+test('claude: a subagent resumed after a restart is one row, its pane has the steps of both runs', async () => {
+  const home = await temp(),
+    session = 'fake-claude-session'
+  await Bun.write(
+    join(home, 'projects/-x', session, 'subagents/agent-a1b2c3.meta.json'),
+    JSON.stringify({ agentType: 'general-purpose', toolUseId: 'toolu_agent' }),
+  )
+  const all = await jsonl(fixturePath('claude-resume.jsonl')),
+    at = all.findIndex((m) => m.message?.content[0]?.name === 'SendMessage')
+  const binary = join(home, 'claude')
+  await writeFile(binary, `#!/bin/sh\nexec ${process.execPath} ${fixturePath('fake-claude.ts')} "$@"\n`)
+  chmodSync(binary, 0o755)
+  const run = async (ms: object[], resume?: string) => {
+    const turn = join(home, 'turn.jsonl'),
+      got: AdapterEvent[] = [],
+      ended = Promise.withResolvers<void>()
+    await Bun.write(turn, ms.map((m) => JSON.stringify(m)).join('\n'))
+    const a = await claude({
+      cwd: tmpdir(),
+      permission: 'bypass',
+      beforeTool: async () => {},
+      binary,
+      ...(resume && { resume }),
+      env: { CLAUDE_CONFIG_DIR: home, FAKE_CLAUDE_TURN: relative(fixturePath(''), turn) },
+      emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
+    })
+    void a.send('go')
+    await ended.promise
+    await a.stop()
+    return got
+  }
+  const got = [...(await run([...all.slice(0, at), all.at(-1)])), ...(await run(all.slice(at), session))]
+  // hostd's part: a stored event has its seq and time, a task stays by its id
+  const tasks = new Map<string, BgTask>(got.flatMap((e) => (e.type === 'task' ? [[e.task.id, e.task]] : [])))
+  const es = got.flatMap((e, i) =>
+    /^(tool_call|tool_result|assistant_text|progress)$/.test(e.type)
+      ? [{ ...e, session: 'c', seq: i + 1, ts: i } as unknown as SessionEvent]
+      : [],
+  )
+  const chat = {
+    id: 'c',
+    agent: 'claude',
+    status: 'idle',
+    kind: 'chat',
+    tasks: [...tasks.values()],
+  } as unknown as Session
+  expect([...tasks.values()].map((x) => x.tool)).toEqual(['toolu_agent'])
+  expect(childList({ sessions: [] }, chat, es).groups.map((g) => [g.kind, g.rows.length])).toEqual([['agents', 1]])
+  const said = (xs: { k: string; e?: unknown }[]) =>
+    xs.flatMap((i) => (i.k === 'text' ? [(i.e as { text: string }).text] : []))
+  expect(said(subagentOf(chat, es, 'toolu_agent', 'local')!.sub)).toEqual(['Round 1 done', 'Round 2 done'])
+  expect(said(groupTurns(es).flatMap((x) => x.items))).toEqual(['Both rounds are done']) // none of them in the chat
 })
 
 // task_started names neither: the Agent call's input does. A teammate's task is never "backgrounded": it always is.
