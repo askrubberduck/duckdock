@@ -54,7 +54,8 @@ import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
-import { createFolderLink, type FolderEnds, NO_FOLDERS } from './folder-link.ts'
+import { createFolderHost } from './folder-host.ts'
+import { createFolderLink, type FolderEnds } from './folder-link.ts'
 import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
@@ -140,7 +141,7 @@ export async function startServer(
   commander: (a: AgentKind) => ListCommands = (a) => async (o) => (await modules[a]()).listCommands(o),
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
   loginer: (a: AgentKind) => AgentLogin | undefined = loginOf,
-  folderEnds: FolderEnds = NO_FOLDERS,
+  folderEnds: Partial<FolderEnds> = {}, // a test's own
 ) {
   ensureHome(home)
   // First, before any side effect: two hostds started at once (two bridges) would each clean tmp and reap scripts.
@@ -219,10 +220,15 @@ export async function startServer(
     folders.closed(s)
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
-  // s as one end of a raw stream once the answer is written: no RPC, ping or broadcast any more. A client that does not
-  // keep up makes the stream wait, so tmux pauses its terminal; a stream that does not, s.
+  // s as one end of a raw stream. Once its answer is written (answered), no RPC, ping or broadcast comes any more. A
+  // client that does not keep up makes the stream wait, so tmux pauses its terminal; a stream that does not, s.
+  // Its call may have waited: a connection that closed meanwhile, is raw already or sent more before the answer is no
+  // stream, and its other end ends at once.
   const raw = (s: Sock): End => {
-    queueMicrotask(() => gone(s))
+    if (!conns.has(s) || s.data.raw || s.data.buf) {
+      drop(s)
+      return { read: (async function* () {})(), write: () => undefined, end() {}, kill() {} }
+    }
     // resolves once the queue is at most max bytes, or the connection is closed
     const below = (max: number) =>
       new Promise<void>((r) => {
@@ -265,7 +271,9 @@ export async function startServer(
   if (restored) {
     db.setSettings('hold', { on: true })
     db.setSettings('trees', { on: true })
-    db.deleteSettings('folderHub') // another machine's: its human let that one join, not this
+    // another machine's: its human let that one join and open its folders, not this
+    db.deleteSettings('folderHub')
+    db.deleteSettings('folders')
   }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
@@ -643,8 +651,17 @@ export async function startServer(
     (p) => sessions.boardRelay(p),
     settings.copy,
   )
+  const folderHost = createFolderHost({
+    home,
+    list: { get: () => db.settings('folders').open ?? [], set: (open) => db.setSettings('folders', { open }) },
+    joins: () => !!db.settings('folderHub').alias,
+    log: (s) => console.error(`duckdock hostd: ${s}`),
+  })
+  life.add(folderHost.stop)
   // A hub calls its members alone, by its own ssh_config; any other hostd calls by the human's hosts.
   const folders = createFolderLink<Sock>({
+    start: folderHost.start,
+    host: () => undefined,
     ...folderEnds,
     home,
     machine: () => library.state().id,
@@ -909,14 +926,16 @@ export async function startServer(
     }),
     ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
     ...folders.handlers,
+    ...folderHost.handlers,
   }
 
-  // A hub's member takes kits, the vault and the shared settings from its hub alone: another client's would fight it.
+  // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's
+  // would fight it.
   const fromHub = (_: unknown, s: Sock) => {
     if (member.hubbed() && !member.joined(s))
       throw new HostError(
         'hub',
-        "this host's kits, secrets and shared settings come from its hub; refused from another connection",
+        "this host's kits, secrets, folders and shared settings come from its hub; refused from another connection",
       )
   }
   // A method's check before its rid is looked up, so an old hub's retry is refused too. hubPlaced's calls go to
@@ -933,6 +952,7 @@ export async function startServer(
     'settings.dock': fromHub,
     'settings.labs': fromHub,
     'settings.group': fromHub,
+    'folders.allow': fromHub,
   }
 
   function handle(s: Sock, line: string) {
@@ -990,8 +1010,13 @@ export async function startServer(
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
-      if (r instanceof Promise) r.then((result) => (send(s, { id: req.id, result }), seen()), fail)
-      else (send(s, { id: req.id, result: r }), seen())
+      const answered = (result: unknown) => {
+        send(s, { id: req.id, result })
+        if (s.data.raw) gone(s)
+        seen()
+      }
+      if (r instanceof Promise) r.then(answered, fail)
+      else answered(r)
     } catch (e) {
       fail(e)
     }

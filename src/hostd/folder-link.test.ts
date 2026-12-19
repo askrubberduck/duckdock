@@ -412,7 +412,7 @@ test('only a machine outside a hub joins one, and it stops as it becomes a hub o
 }, 60_000)
 
 // The bridge is a child of this process, which is the hostd: as an agent, its shell or a script.
-test('a hostd refuses the folder methods to its own children; without a folder sync it starts nothing', async () => {
+test('a hostd refuses the folder methods to its own children, and starts nothing for a folder that is not open', async () => {
   const home = await temp(),
     s = await start(home),
     c = await client(s.path),
@@ -422,6 +422,8 @@ test('a hostd refuses the folder methods to its own children; without a folder s
     'folders.join': { machine },
     'folders.dial': { machine, n: 'x' },
     'folders.hub': { hub: 'hub' },
+    'folders.allow': { group: GROUP, folder: 'src', path: '~/src' },
+    'folders.allowed': {},
   }
   const p = Bun.spawn([process.execPath, MAIN, 'hostd', '--bridge'], {
     env: { ...process.env, DUCKDOCK_HOME: home },
@@ -435,7 +437,7 @@ test('a hostd refuses the folder methods to its own children; without a folder s
   let said = ''
   const reader = p.stdout.getReader()
   const refused = () => said.match(/is the human's: refused to a process/g)?.length ?? 0
-  while (refused() < 4) said += new TextDecoder().decode((await reader.read()).value)
+  while (refused() < Object.keys(calls).length) said += new TextDecoder().decode((await reader.read()).value)
   p.kill()
-  await expect(c.call('folders.pipe', calls['folders.pipe'])).rejects.toThrow('syncs no folders')
+  await expect(c.call('folders.pipe', calls['folders.pipe'])).rejects.toThrow('is not open on this machine')
 }, 30_000)

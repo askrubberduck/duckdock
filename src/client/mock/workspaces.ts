@@ -8,6 +8,8 @@ import {
   AGENTS,
   agentOn,
   byteType,
+  folderPathOk,
+  nested,
   chatKind,
   cleanName,
   dirName,
@@ -31,6 +33,7 @@ import {
 } from '../../protocol.ts'
 import type {
   AgentKind,
+  AllowedFolder,
   ForgeKind,
   ProgramStatus,
   Method,
@@ -87,6 +90,8 @@ const noFolders = (): never => {
 }
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
+  const openFolders = new Map<string, AllowedFolder[]>(), // by host
+    foldersOf = (host: string) => openFolders.get(host) ?? []
   // as a port without the cap: the call refused, kind forge
   const can = (host: string, project: ProjectId, m: Method) => {
     const f = proj(host, project).forge
@@ -1038,6 +1043,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'folders.join': noFolders,
     'folders.dial': noFolders,
     'folders.hub': noFolders,
+    'folders.allow': (host, { path, ...name }) => {
+      mods().fromHub(host)
+      const rest = foldersOf(host).filter((x) => x.group !== name.group || x.folder !== name.folder)
+      if (path !== null && (!folderPathOk(path) || rest.some((x) => nested(expand(host, x.path), expand(host, path)))))
+        throw new HostError('refused', `${path} may not sync on this machine`)
+      openFolders.set(host, path === null ? rest : [...rest, { ...name, path }])
+      return {}
+    },
+    'folders.allowed': (host) => ({ folders: foldersOf(host) }),
     'term.kill': (host, p) => {
       const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
       cx.terms.splice(0, Infinity, ...left)

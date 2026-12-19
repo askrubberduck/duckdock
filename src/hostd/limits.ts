@@ -30,6 +30,7 @@ export const limits = {
   askMs: ASK_MS, // how long it waits for the answer
   folderDialMs: 20_000, // how long a machine has to open a folder's stream once asked (folder-link.ts)
   folderRetryMs: 1000, // a machine's first wait to join its hub again; it doubles up to 30 s
+  mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
   termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit
 }

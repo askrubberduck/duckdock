@@ -66,6 +66,10 @@ Object.assign(limits, {
   eofMs: 500,
 })
 
+// Nor Mutagen's release: a test that installs it has its own (folder-host.test.ts).
+const { mutagenRelease } = await import('./hostd/mutagen-files.ts')
+mutagenRelease.url = 'http://127.0.0.1:1/'
+
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
 const { accountProbe } = await import('./hostd/accounts.ts')
 accountProbe.claudeStatus = async () => null

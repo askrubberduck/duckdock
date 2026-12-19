@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 import { validAlias } from './client/sshconfig.ts'
-import { folderName, machineId } from './kit-schema.ts'
+import { folderName, folderPath, machineId } from './kit-schema.ts'
 import { P, chars } from './params-base-schema.ts'
 import type { Method } from './protocol.ts'
 import { groupId, isStr, rule, str } from './settings-schema.ts'
@@ -15,6 +15,8 @@ export const FOLDER_PARAMS = {
   'folders.join': P({ machine: machineId }),
   'folders.dial': P({ machine: machineId, n, error: chars(1, 2000).optional() }),
   'folders.hub': P({ hub: rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v)).nullable() }),
+  'folders.allow': P({ ...folder, path: folderPath.nullable() }),
+  'folders.allowed': P({}),
 } satisfies Partial<Record<Method, z.ZodType>>
 
 // The hub's folders.open, as the machine takes it.

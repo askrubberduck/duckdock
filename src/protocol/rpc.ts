@@ -183,11 +183,14 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'term.kill',
   'tool.terminal',
   'tool.terminalDone',
-  // A folder's stream, and the hub that gets it from this machine: between hostds, and the human's own client.
+  // A folder's stream, the hub that gets it from this machine, and the folders open here: between hostds, and the human's
+  // own client.
   'folders.pipe',
   'folders.join',
   'folders.dial',
   'folders.hub',
+  'folders.allow',
+  'folders.allowed',
 ])
 export type Params<M extends Method> = ParamsOf[M]
 export type Result<M extends Method> = Methods[M]

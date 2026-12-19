@@ -261,7 +261,14 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
   await refused({ op: 'call', host: 'local', method: 'library.wipe', params: {} }) // a vault erased
-  for (const method of ['folders.pipe', 'folders.join', 'folders.dial', 'folders.hub'])
+  for (const method of [
+    'folders.pipe',
+    'folders.join',
+    'folders.dial',
+    'folders.hub',
+    'folders.allow',
+    'folders.allowed',
+  ])
     await refused({ op: 'call', host: 'local', method, params: {} }) // a folder's files, or who gets them
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: null } }) // Start again erases a vault
   await refused({ op: 'call', host: 'local', method: 'vault.secrets', params: { values: {} } }) // the shared secrets

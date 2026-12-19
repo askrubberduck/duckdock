@@ -2,14 +2,18 @@
 // zod and node imports: the app bundles it.
 import { asMachineId } from '../ids.ts'
 import type { GroupFolder, MachineId } from '../kit-schema.ts'
+import type { GroupId } from '../settings-schema.ts'
 import type { HostGroups } from './groups.ts'
 
 // MachineId: a hostd's lasting id, LibraryState.id (a host's name is each computer's own: "local").
 export type { GroupFolder, MachineId }
 
+// A folder that a machine's human opened to the sync there (folders.allow): path is that machine's own.
+export type AllowedFolder = { group: GroupId; folder: string; path: string }
+
 // Names as a disk compares them: macOS's ignores case by Unicode's full folding (ſ is s, ß is ss) and how an accent is
 // written, HFS+ also characters that show nothing. Only to compare, never to store.
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
@@ -102,8 +106,8 @@ export function noFolderClash({ groups }: HostGroups) {
     }
   })
 }
-const nested = (a: string, b: string) => {
-  const x = `${fold(a)}/`,
-    y = `${fold(b)}/`
+// The same folder, or one inside the other.
+export const nested = (a: string, b: string) => {
+  const [x, y] = [a, b].map((p) => `${fold(p).replace(/\/$/, '')}/`) as [string, string]
   return x.startsWith(y) || y.startsWith(x)
 }

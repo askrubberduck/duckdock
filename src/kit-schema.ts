@@ -179,7 +179,7 @@ export const vaultJson = z.strictObject(
 // A folder that a group's machines share. path: on each of them; own: a machine's own path, and a machine out of the
 // group that takes part (no path: the common one). ignore: the patterns it leaves out. The paths' rules:
 // protocol/folders.ts.
-const folderPath = rule<string>(
+export const folderPath = rule<string>(
   'a folder under ~, /home/<name>, /Users/<name>, /root, /data, /opt, /srv, /mnt/<disk>, /media/<user>/<disk> or /Volumes/<disk>, not one of these itself; no hidden folder at the top of ~ (~/.config too), nor anywhere in a path from /; the same for Library; no system folder or home on a disk; no .ssh, .duckdock, . or .. part, no // or / at the end',
   folderPathOk,
 )
