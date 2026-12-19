@@ -456,7 +456,7 @@ html.phone .composer {
 html.phone .dock-comp {
   padding-bottom: var(--inset-b);
 }
-html.phone .app:not(.pane-side):has(.dock-comp) {
+html.phone .app:not(.pane-side, .on-work):has(.dock-comp) {
   padding-bottom: 0;
 }
 html.phone .dock-main {
