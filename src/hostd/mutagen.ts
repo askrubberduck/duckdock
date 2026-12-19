@@ -2,6 +2,7 @@
 // daemon is a child of hostd with a data directory of its own, so nothing here touches the human's own Mutagen.
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 
 import { lineBuffer } from '../lines.ts'
@@ -55,6 +56,7 @@ export function createMutagen(o: {
     monitor: Bun.Subprocess | undefined,
     wait = 1000,
     rest = 0, // no start before
+    cleared = false, // its end is wanted
     timer: Timer | undefined
 
   async function run(args: string[], timeoutMs = CALL_MS) {
@@ -113,7 +115,7 @@ exit 1`,
         monitor?.kill()
         why = (e as Error).message
       }
-      if (child !== daemon || quit.signal.aborted) return
+      if (child !== daemon || quit.signal.aborted || cleared) return
       if (Date.now() - at > MAX_WAIT_MS) pause = 1000
       if (why !== said) o.log(`folders: the watch of halted pairs: ${(said = why)}`)
       await Bun.sleep(pause)
@@ -125,6 +127,15 @@ exit 1`,
     const status = state.replace(/\B[A-Z]/g, '-$&').toLowerCase()
     o.halted(name.slice(3), HALTED[status] ?? status)
   }
+  const stopDaemon = async () => {
+    for (let i = 0; i < 20 && (await ok(['daemon', 'stop'])); i++) await Bun.sleep(100)
+  }
+  const dropData = () => {
+    const tmp = join(o.home, 'tmp', `mutagen-${randomUUID()}`)
+    renameSync(data, tmp)
+    void rm(tmp, { recursive: true, force: true }).catch(() => {}) // a hostd's start empties tmp
+    rmSync(staleOf(o.home), { force: true })
+  }
   async function begin() {
     mkdirSync(data, { recursive: true, mode: 0o700 })
     standIns()
@@ -134,11 +145,10 @@ exit 1`,
       (text) => text.split('\n').forEach(halt),
       () => {}, // there is none
     )
-    for (let i = 0; i < 20 && (await ok(['daemon', 'stop'])); i++) await Bun.sleep(100)
+    await stopDaemon()
     if (existsSync(staleOf(o.home))) {
-      renameSync(data, join(o.home, 'tmp', `mutagen-${randomUUID()}`)) // a hostd's start empties tmp
+      dropData()
       mkdirSync(data, { mode: 0o700 })
-      rmSync(staleOf(o.home))
     }
     const link = await o.env()
     quit.signal.throwIfAborted()
@@ -153,7 +163,7 @@ exit 1`,
       answers = false
       child = undefined
       monitor?.kill()
-      if (quit.signal.aborted) return
+      if (quit.signal.aborted || cleared) return
       wait = Date.now() - at > MAX_WAIT_MS ? 1000 : Math.min(wait * 2, MAX_WAIT_MS)
       rest = Date.now() + wait
       o.log(`the folder sync engine ended (${code}): it starts again in ${wait / 1000} s`)
@@ -179,6 +189,7 @@ exit 1`,
     if (!starts) {
       if (Date.now() < rest) throw new Error('the folder sync engine starts again')
       bin = mutagen
+      cleared = false
       starts = begin().finally(() => (starts = undefined))
     }
     await starts
@@ -244,6 +255,23 @@ exit 1`,
     pause: one('pause'),
     resume: one('resume'),
     end: one('terminate'),
+    async clear() {
+      if (!existsSync(data)) return
+      bin = o.files.ready().mutagen // a daemon that a killed hostd left ends by a command alone
+      await starts?.catch(() => {})
+      cleared = true
+      clearTimeout(timer)
+      await stopDaemon()
+      const p = child
+      if (p) {
+        p.kill()
+        const ended = exitOf(p).then(() => {})
+        await within(ended, 5000, () => p.kill('SIGKILL'))
+        await ended
+      }
+      quit.signal.throwIfAborted()
+      dropData()
+    },
     stop() {
       quit.abort(new Error('duckdock stops'))
       clearTimeout(timer)

@@ -641,11 +641,11 @@ export function createKitLibrary(o: {
     },
     // groups.json (protocol.ts group.*). put: no id makes one; delete: never main, its assignments gone with it.
     groups: readGroups,
-    // The groups for the folder sync. null: no source now (a move has begun or is done), or no groups yet. The look makes
-    // no file.
-    folderGroups: () => {
-      const m = existsSync(o.marks) ? readMarks() : undefined
-      return m?.pending || m?.wiped ? null : groupsNow()
+    // The groups for the folder sync, or why this is not their center now (library-marks.ts centerIs). null: no groups
+    // yet. The look makes no file.
+    folderGroups: (elsewhere: boolean) => {
+      const is = rules.centerIs(existsSync(o.marks) ? readMarks() : {}, elsewhere)
+      return is === 'center' ? groupsNow() : is
     },
     putGroup: (p: Params<'group.put'>): { id: GroupId } => {
       notPending()

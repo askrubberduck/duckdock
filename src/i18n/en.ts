@@ -4138,6 +4138,7 @@ export const en = {
   'hub.unknownAsk':
     'The old hub is not in view. The library on {to} will serve the hosts: they get its kits and secrets, and lose those only the old hub has. Nothing is copied. Go on?',
   'hub.ownGo': 'Move without a copy',
+  'hub.behindGo': 'Move anyway',
   'hub.make': 'Make {host} the hub',
   'hub.connectedOf': 'Connected to {n} of {of} members',
   'hub.connected': 'connected',

@@ -3,12 +3,12 @@ import { liveTurn } from '../client/changes.ts'
 import { parentOf } from '../client/children.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { notify } from '../client/notices.ts'
-import { hubMove, labOn, silentAsk } from '../client/scope.ts'
+import { hubMove, labOn, moveAsk, type MoveOk } from '../client/scope.ts'
 import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
 import { canInterrupt, dockHub, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { canSubchat, midTurn, silentSource } from '../protocol.ts'
+import { canSubchat, midTurn } from '../protocol.ts'
 import { type ChatActs } from './acts-chat.ts'
 import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
@@ -103,9 +103,9 @@ export function acts(m: ActsModel) {
     setHubArm,
   } = m
   // The dock's hub from now on (null: none), set up over this client's ssh.
-  const setHub = (hub: string | null, own = false): Promise<unknown> => {
+  const setHub = (hub: string | null, ok: MoveOk = {}): Promise<unknown> => {
     const old = dockHub()
-    return hubMove(hub, () => moveHub(call, state.hosts, hub, own))
+    return hubMove(hub, () => moveHub(call, state.hosts, hub, ok.own, undefined, ok.behind))
       .then(() =>
         notify(
           hub
@@ -115,13 +115,13 @@ export function acts(m: ActsModel) {
         ),
       )
       .catch((e) => {
-        const from = silentSource(e)
-        if (!from) throw e
+        const ask = moveAsk(e, hub)
+        if (!ask) throw e
         setPop({
           k: 'choose',
           at: Date.now(),
-          text: silentAsk(from, hub),
-          opts: { y: () => void run(setHub(hub, true)) },
+          text: ask.text,
+          opts: { y: () => void run(setHub(hub, { ...ok, ...ask.ok })) },
         })
       })
       .finally(() => setHubArm(false))

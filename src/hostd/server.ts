@@ -298,7 +298,8 @@ export async function startServer(
     }
     // an agent's MCP server reads only its answers and ping (src/mcp.ts)
     notify((s) => !s.data.agent, { method, params })
-    if (method === 'kits' || method === 'hub') folderSync?.push() // the groups, this host's own one, or the members
+    // the groups, this host's own one, the members, or its own hub
+    if (method === 'kits' || method === 'hub' || method === 'member') folderSync?.push()
     if (clients) return
     if (method === 'removed') {
       const id = (params as Notifications['removed']).session
@@ -717,7 +718,11 @@ export async function startServer(
     left: () => folderSync?.push(),
     hub: {
       get: () => db.settings('folderHub').alias,
-      set: (alias) => (alias ? db.setSettings('folderHub', { alias }) : db.deleteSettings('folderHub')),
+      set: (alias) => {
+        if (alias) db.setSettings('folderHub', { alias })
+        else db.deleteSettings('folderHub')
+        folderSync?.push()
+      },
     },
     raw,
     send,
@@ -739,7 +744,7 @@ export async function startServer(
     places,
     kept: { get: () => db.settings('folderSync'), set: (k) => db.setSettings('folderSync', k) },
     // a member's center is its hub, and so is that of a machine that joined one
-    groups: () => (member.hubbed() || db.settings('folderHub').alias ? null : library.folderGroups()),
+    groups: () => library.folderGroups(member.hubbed() || !!db.settings('folderHub').alias),
     me: () => library.state().id,
     hosts: () => {
       const all = db.settings('folderHosts').hosts ?? []

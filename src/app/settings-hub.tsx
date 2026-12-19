@@ -4,11 +4,10 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
-import { hubMove, silentAsk, useHostLoad, useViewReads } from '../client/scope.ts'
+import { hubMove, moveAsk, type MoveOk, useHostLoad, useViewReads } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
 import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { silentSource } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -49,12 +48,12 @@ export function HubPage({
       connected: false,
       error: undefined as string | undefined,
     }))
-  const [silent, setSilent] = useState<{ from: string; to: string | null } | null>(null) // asked before the move
-  const go = (to: string | null, own = false) =>
+  const [ask, setAsk] = useState<(NonNullable<ReturnType<typeof moveAsk>> & { to: string | null }) | null>(null) // before the move
+  const go = (to: string | null, ok?: MoveOk) =>
     void s.go(() =>
-      hubMove(to, () => api.set(to, own)).catch((e) => {
-        const from = silentSource(e)
-        if (from) setSilent({ from, to })
+      hubMove(to, () => api.set(to, ok)).catch((e) => {
+        const a = moveAsk(e, to)
+        if (a) setAsk({ ...a, to, ok: { ...ok, ...a.ok } })
         throw e
       }),
     )
@@ -107,12 +106,12 @@ export function HubPage({
         )}
       </Row>
       <Err e={s.err} />
-      {silent && (
+      {ask && (
         <ConfirmDialog
-          text={silentAsk(silent.from, silent.to)}
-          label={t('hub.ownGo')}
-          close={() => setSilent(null)}
-          act={() => go(silent.to, true)}
+          text={ask.text}
+          label={ask.label}
+          close={() => setAsk(null)}
+          act={() => go(ask.to, ask.ok)}
         />
       )}
       {pick === null && hub && (

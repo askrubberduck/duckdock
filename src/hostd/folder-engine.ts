@@ -27,5 +27,6 @@ export interface FolderEngine {
   pause(id: PairId): Promise<void>
   resume(id: PairId): Promise<void> // a paused pair, or one to connect again now
   end(id: PairId): Promise<void> // with its history
+  clear(): Promise<void> // ends every pair with its history, and the engine. It starts again only when asked to
   stop(): void
 }

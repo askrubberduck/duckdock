@@ -35,6 +35,13 @@ export const notPending = ({ pending, frozen }: Marks) => {
 export const notWiped = (m: Marks) => {
   if (m.wiped) throw new Error(`the vault moved to ${m.pending?.host}`)
 }
+// What this machine is to its groups' folders (folder-sync.ts). elsewhere: it is a hub's member, or joined a hub.
+// center: it syncs them. held: a move has begun, from here or to here, and may still be undone. over: another is the
+// center now.
+export const centerIs = (
+  { pending, wiped }: { pending?: unknown; wiped?: true },
+  elsewhere: boolean,
+): 'center' | 'held' | 'over' => (elsewhere || wiped ? 'over' : pending ? 'held' : 'center')
 const self = (m: Marks, id: string | undefined) => {
   if (id !== m.id) throw new HostError('stale', 'this host holds another kit library than the one shown')
 }

@@ -29,6 +29,7 @@ import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
+import type { MoveOk } from './scope.ts'
 import type { SetupSelection } from './setup-kit.ts'
 import { type Client, type ClientUpdate, type HostState, type Passthrough, passes, type SelfUpdate } from './types.ts'
 
@@ -373,7 +374,7 @@ export function createWsClient(
     hub: {
       check: (hub: string): Promise<{ members: { name: string; ok: boolean; why?: string }[] }> =>
         rpc({ op: 'hub.check', hub }),
-      set: (hub: string | null, own?: boolean): Promise<{}> => rpc({ op: 'hub.set', hub, ...(own && { own }) }),
+      set: (hub: string | null, ok: MoveOk = {}): Promise<{}> => rpc({ op: 'hub.set', hub, ...ok }),
     },
     // serve --remote's paired devices (Settings › Remote access).
     devices: {
