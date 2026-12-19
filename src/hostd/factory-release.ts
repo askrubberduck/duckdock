@@ -49,7 +49,7 @@ import {
   FP,
   tableOf,
 } from './factory-policy.ts'
-import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
@@ -340,6 +340,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       patch(now, {
         sha: head,
         check_out: null,
+        ...(now.went && { went: wentAt(now.went, r.sha, head) }),
         ...(now.signed === r.sha && { signed: head }),
         merge_wait: null,
         merge_why: null,

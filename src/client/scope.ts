@@ -238,6 +238,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
   ready: (call, host, o) => call(host, 'factory.ready', { project: o.project!, key: o.key! }),
+  line: (call, host, o) => call(host, 'factory.line', { project: o.project!, ...(o.key && { key: o.key }) }),
   artifacts: (call, host, o) => call(host, 'workspace.artifacts', { id: o.ws! }),
   threads: (call, host, o) => call(host, 'artifact.threads', { id: o.ws! }),
   scripts: (call, host, o) => call(host, 'script.list', { workspace: o.ws! }).then((r) => r.run),

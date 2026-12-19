@@ -505,6 +505,16 @@ test('the way on a line: what passes each step over, and what is not known yet',
     'check/audit no when steps.sec',
     'accept no work',
   ])
+  // a step that is past was walked, by its word on this commit, or passed over: no diff now leaves neither unknown
+  expect(way({}, { ...unborn, labels: ['auth'], steps: { risk: 'high' } }, 'pr')).toEqual([
+    'plan no class',
+    'check/sec no went',
+    'check no off',
+    'check/legal no went',
+    'check/audit no when steps.sec',
+    'review no when paths',
+    'accept no work',
+  ])
   // a raise to come may bring the first reviewer, and the class that a step waits for; not to a step that is past
   const up = { more: true, reviewers: 0 },
     deep = { lines: 3, yet: { class: ['deep'] } }

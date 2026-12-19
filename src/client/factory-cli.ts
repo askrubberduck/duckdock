@@ -156,7 +156,7 @@ export const lineReport = (name: string, v: FactoryLineView) => {
 }
 // What is wrong with its settings, for stderr, each on its line. bad: a part of [factory] that is ignored is an error too.
 export const lineNotes = (v: FactoryLineView) => ({
-  bad: v.errors.length > 0 || /\w\.factory\b/.test(v.warning ?? ''),
+  bad: v.errors.length > 0 || !!v.ignored,
   notes: [
     ...(v.file ? [`its settings file is ${v.file}: the line does not read it until you trust it`] : []),
     ...(v.warning ? [v.warning] : []),

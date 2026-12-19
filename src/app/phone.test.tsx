@@ -272,6 +272,7 @@ test('the factory at 390 px: its views as tabs, the YOU strip on top; the board 
     [t('factory.tab.floor'), true],
     [t('factory.tab.board'), false],
     [t('factory.tab.lessons'), false],
+    [t('factory.tab.line'), false],
   ])
   expect(all(m.v.el).some((e) => e.props['data-you'])).toBe(true)
   await m.press(t('factory.tab.board'))

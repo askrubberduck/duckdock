@@ -386,9 +386,14 @@ export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as
 export const diffOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as { paths: string[]; lines: number }) : null
 // The outcomes of the project's steps that its run passed on its sha, by name: their words, and the facts that their commands
-// wrote (redacted).
+// wrote (redacted). sha: the commit that it was said of, absent in a row from before it was kept.
 export const wentOf = (s: string | null | undefined) =>
-  JSON.parse(s ?? '{}') as Record<string, { outcome: string; facts?: Record<string, string> }>
+  JSON.parse(s ?? '{}') as Record<string, { outcome: string; sha?: string | null; facts?: Record<string, string> }>
+// They hold at to as they did at from: a base update that left the patch as it was.
+export const wentAt = (s: string, from: string | null, to: string) =>
+  JSON.stringify(
+    Object.fromEntries(Object.entries(wentOf(s)).map(([k, x]) => [k, x.sha && x.sha === from ? { ...x, sha: to } : x])),
+  )
 // The outcome of the project's step that the item stands at, while the item has yet to move on from it.
 export const answeredAs = (r: { step: StepId | null; went?: string | null }) =>
   r.step && isOwn(r.step) ? wentOf(r.went)[nameOf(r.step)]?.outcome : undefined

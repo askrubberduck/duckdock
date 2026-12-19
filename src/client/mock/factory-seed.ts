@@ -74,6 +74,7 @@ export function seedFactory(
       costUsd: 1.84,
       why: because('pr', { url: 'https://github.com/me/demo/pull/48', n: '48' }),
       sha: '7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604',
+      verdict: { ...verdict(1, true), sha: '7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604' }, // it waits for M6: M1 holds
       signed: null,
       mergeWhy: because('M6', { sha: '7c41d0e2a9b8' }),
     }),

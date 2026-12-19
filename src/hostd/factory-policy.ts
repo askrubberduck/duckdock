@@ -61,6 +61,8 @@ import {
   type Holds,
   type WhenFacts,
   hasPr,
+  type Said,
+  type Went,
 } from '../protocol.ts'
 import {
   blockerCleared,
@@ -724,6 +726,33 @@ export const releaseNext = (
   return { act: 'recipe' }
 }
 
+// The seat whose pass is the round's: an earlier seat's is not every reviewer's (a human resolve past a later seat).
+export const lastSeat = (r: Parameters<typeof seatsOf>[0], c: FactoryConfig, doc: boolean) =>
+  Math.max(0, seatsOf(r, c, doc) - 1)
+// Whether the verdict (the round's last seat's) passes this commit.
+const reviewPassed = (sha: string | null, iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined) =>
+  !!sha && !!iv?.pass && iv.sha === sha
+// How its run went, for its path (protocol.ts pathMarks). verdictOf: its run's latest, of a round and a seat when given.
+export const wentSo = (
+  r: Parameters<typeof seatsOf>[0] & Pick<ItemRow, 'done' | 'sha' | 'round' | 'check_out' | 'why' | 'went'>,
+  c: FactoryConfig,
+  verdictOf: (round?: number, seat?: number) => Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
+): Went & { said: Said } => {
+  const v = verdictOf(),
+    checkFailed = whyOf(r.why)?.code === 'checkFailed'
+  return {
+    verdict: v?.pass ?? null,
+    checkFailed,
+    said: {
+      check: r.check_out !== null || (checkFailed ? false : null),
+      review:
+        reviewPassed(r.sha, verdictOf(r.round, lastSeat(r, c, isDoc(r))))
+        || (v && !v.pass && v.sha === r.sha ? false : null),
+      own: Object.entries(wentOf(r.went)).flatMap(([k, x]) => (x.sha && x.sha === r.sha ? [k] : [])),
+    },
+  }
+}
+
 // [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the review's
 // verdict (iv) and GitHub's PR head and checks: the first missing one of M1–M3, else null.
 export const mergeFirstWait = (
@@ -733,7 +762,7 @@ export const mergeFirstWait = (
   checks: { state: string }[],
 ): FactoryWhy | null => {
   const at = sha?.slice(0, 12) ?? '?'
-  if (!sha || !iv?.pass || iv.sha !== sha) return because('M1', { sha: at })
+  if (!sha || !reviewPassed(sha, iv)) return because('M1', { sha: at })
   if (head !== sha) return because('M2', { head: typeof head === 'string' ? head.slice(0, 12) : 'unknown', sha: at })
   const fail = checks.filter((x) => x.state === 'fail').length,
     pending = checks.filter((x) => x.state === 'pending').length

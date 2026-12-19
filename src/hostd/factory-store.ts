@@ -27,6 +27,7 @@ export {
   subtasksOf,
   toItem,
   viewStates,
+  wentAt,
   wentOf,
   whyOf,
   writesOf,

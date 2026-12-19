@@ -7,6 +7,7 @@ import type { FactoryClassBy } from './factory-models.ts'
 import {
   hasPr,
   placeOf,
+  type pathMarks,
   type EndId,
   type Place,
   type Standing,
@@ -203,17 +204,19 @@ export interface LineProject {
 // nothing of the line until the human trusts it as it stands. errors: what is wrong with the settings, and with that
 // file as if it were trusted; steps: none while the settings in force make no line. from: the last layer that sets any
 // of it, built-in none. needs, when: the conditions of duckdock and of the project, all of them hold. to: where the
-// outcome leads; a step that an item does not walk is passed over to the next one it walks.
+// outcome leads, spends: back, with an attempt spent; a step that an item does not walk is passed over to the next one it
+// walks. ways: without a key, each ticket of the project that has not ended, also under an error: its own line.
 export interface FactoryLineView {
   on: boolean
   file?: 'untrusted' | 'changed'
   errors: string[]
   warning?: string
+  ignored?: true // the warning names a key of the line's own settings: nothing reads it
   steps: (Pick<StepRow, 'id' | 'type' | 'title' | 'off' | 'minutes'> & {
     from: SettingsLayer | 'built-in'
     needs?: StepRow['when']
     when?: When
-    outcomes: { id: string; to: StepId | EndId | 'hold' }[]
+    outcomes: { id: string; to: StepId | EndId | 'hold'; spends?: true }[]
   })[]
   rules: (FactoryRule & { from: SettingsLayer | 'built-in' })[]
   hooks: (FactoryHook & { from: SettingsLayer | 'built-in' })[]
@@ -233,6 +236,11 @@ export interface FactoryLineView {
     go?: number
     waits?: FactoryWhy
     rules: (Holds & { rule: FactoryRule })[]
-    steps: (Walk & { id: StepId })[]
+    steps: WayStep[]
   }
+  ways?: { key: string; steps: WayStep[] }[]
 }
+// A step of a ticket's own line. when: the project's condition. mark, outcome: of one it walks (pathMarks); of one not
+// known yet only a failed one.
+export type WayStep = Walk
+  & Pick<StepRow, 'id' | 'title'> & { when?: When } & Partial<ReturnType<typeof pathMarks>[number]>

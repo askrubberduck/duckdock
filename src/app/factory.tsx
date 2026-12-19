@@ -72,6 +72,7 @@ import {
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
+import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
@@ -93,7 +94,7 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'floor' | 'board' | 'lessons'
+export type FactoryView = 'floor' | 'board' | 'lessons' | 'line'
 // What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
 export interface FactoryCounts {
   needs: number
@@ -160,6 +161,7 @@ export function Factory({
   const [escaping, setEscaping] = useState({ k: '', why: '' }) // a held run's escaped defect being told
   const [toast, setToast] = useState({ text: '', at: 0 })
   const [floorUi, setFloorUi] = useState({ all: false }) // the Floor's queue stack opened
+  const lining = fv === 'line'
   const [boardUi, setBoardUi] = useState<BoardUi>(BOARD_UI) // the Board's folds, opened cells, phone column, drag
   const [more, setMore] = useState(false) // the open card's details
   const [tab, setTab] = useState<CardTab>('log') // the open card's tab
@@ -702,6 +704,9 @@ export function Factory({
     () => void (want && toks.some((x) => x.k === want) && (setOpen(want), setWant(undefined))),
     [want, toks.length],
   )
+  // one project's line: the one picked, else the first that is set up
+  const lineP = every.find((p) => `${p.host}/${p.id}` === proj) ?? every.find((p) => p.config) ?? every[0],
+    line = useLineScreen(client, lineP, toks, lining)
   const relP = every.find((p) => `${p.host}/${p.id}` === rel)
   const metrics = useMetrics(client, [...new Set(projects.map((p) => p.host))], met)
   return (
@@ -719,9 +724,9 @@ export function Factory({
           <h1 className="title">{t('factory.title')}</h1>
           <Select
             label={t('factory.projects')}
-            value={proj}
+            value={lining && lineP ? `${lineP.host}/${lineP.id}` : proj}
             onChange={setProj}
-            options={[null, ...every].map((p) => {
+            options={(lining && lineP ? every : [null, ...every]).map((p) => {
               const mine = p ? [p] : every,
                 n = mine.reduce((n, q) => n + q.items.filter((i) => placeOf(i) !== 'dropped').length, 0),
                 pk = p ? `${p.host}/${p.id}` : '',
@@ -733,7 +738,7 @@ export function Factory({
             className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
           >
-            {(['floor', 'board', 'lessons'] as const).map((v) => (
+            {(['floor', 'board', 'lessons', 'line'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
@@ -807,31 +812,34 @@ export function Factory({
       </header>
       <div className="ff-body">
         <div className="floor-wrap">
-          {broken.map((b) => (
-            <div
-              key={`${b.host}/${b.id}`}
-              className="banner err"
-              role="alert"
-              data-broken={b.id}
-            >
-              <b className="hstack flex-none">
-                {b.pc && (
-                  <i
-                    className="pc"
-                    style={{ ['--pc' as string]: b.pc }}
-                  />
-                )}
-                {b.name}
-              </b>
-              <span className="grow">{t('factory.settingsBroken', { error: b.error })}</span>
-              <button
-                className="btn sm"
-                onClick={() => openProject(b.host, b.id)}
+          {broken.map((b) =>
+            // the line's own error is in its view
+            lining && b.host === lineP?.host && b.id === lineP.id ? null : (
+              <div
+                key={`${b.host}/${b.id}`}
+                className="banner err"
+                role="alert"
+                data-broken={b.id}
               >
-                {t('factory.settingsOpen')}
-              </button>
-            </div>
-          ))}
+                <b className="hstack flex-none">
+                  {b.pc && (
+                    <i
+                      className="pc"
+                      style={{ ['--pc' as string]: b.pc }}
+                    />
+                  )}
+                  {b.name}
+                </b>
+                <span className="grow">{t('factory.settingsBroken', { error: b.error })}</span>
+                <button
+                  className="btn sm"
+                  onClick={() => openProject(b.host, b.id)}
+                >
+                  {t('factory.settingsOpen')}
+                </button>
+              </div>
+            ),
+          )}
           {yous.length > 0 && (
             <div
               className="vstack"
@@ -940,6 +948,8 @@ export function Factory({
               rank,
               stopped,
             })
+          ) : lining ? (
+            lineScreen(line, () => lineP && openProject(lineP.host, lineP.id))
           ) : fv === 'lessons' ? (
             // each project's lessons on the line, its name over them in All
             <div className="vstack gap-4">

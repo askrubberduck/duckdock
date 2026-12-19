@@ -1,0 +1,430 @@
+/* A project's line (factory-line.tsx): the map and the tickets scroll sideways in their own box, never the page */
+.ln {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ln small {
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+}
+.ln-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+.ln-alert > div {
+  width: 100%;
+}
+.ln-alert.bad {
+  border-color: var(--err);
+}
+.ln-tools,
+.ln-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+.ln-tools > form {
+  margin-left: auto;
+}
+.ln-tools input {
+  width: 110px;
+}
+.ln-legend {
+  font-size: var(--t-xs);
+}
+.ln-none {
+  margin: 0;
+}
+.ln-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--fg-muted);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.ln-mark.own {
+  border-radius: 0;
+}
+.ln-mark.in {
+  height: 4px;
+  border-radius: 0;
+}
+.ln-window {
+  flex: none;
+  max-width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+}
+.ln-window:focus-visible,
+.ln-path:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
+/* The map: the svg is stretched to the columns, its strokes are not */
+.ln-map {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(calc(var(--n) + 1), 1fr);
+  min-width: calc((var(--n) + 1) * 104px);
+}
+.ln-map > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ln-map path {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ln-map path.lit {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.ln-map path.maybe {
+  stroke: var(--fg);
+  stroke-dasharray: 5 5;
+}
+.ln-station {
+  position: relative;
+  min-width: 0;
+}
+.ln-stack {
+  position: absolute;
+  bottom: calc(100% - var(--y) + 16px);
+  left: 8px;
+  right: 8px;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+}
+.ln-load {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+}
+.ln-cargo {
+  white-space: nowrap;
+}
+.ln-cargo.you {
+  border-color: var(--accent);
+}
+.ln-cargo.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.ln-stop {
+  position: absolute;
+  top: calc(var(--y) - 9px);
+  left: 6px;
+  right: 6px;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: 600 var(--t-sm) / var(--lh-sm) var(--font-sans);
+  text-align: center;
+}
+button.ln-stop {
+  cursor: pointer;
+}
+.ln-stop small {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.ln-stop .ln-mark {
+  width: 18px;
+  height: 18px;
+  border-width: 3px;
+}
+.ln-stop .ln-mark.in {
+  height: 6px;
+  margin-block: 6px;
+  background: var(--fg-muted);
+}
+.ln-stop.done .ln-mark {
+  background: var(--fg-muted);
+}
+.ln-stop.none .ln-mark {
+  border-style: dotted;
+}
+.ln-stop.failed .ln-mark {
+  border-color: var(--err);
+}
+.ln-stop.now .ln-mark {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--fg);
+}
+.ln-stop:is(.skip, .later) .ln-mark {
+  border-style: dashed;
+}
+/* a project's title has up to 40 characters: two lines, then a cut; the path has it whole */
+.ln-name {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+button:is(.ln-stop, .ln-column):hover .ln-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ln-note {
+  position: absolute;
+  transform: translateX(-50%);
+  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.ln-note.back {
+  transform: translateX(-100%);
+}
+
+/* The tickets: a grid with its first column and its head kept in sight */
+.ln-rows {
+  --cols: minmax(230px, 3fr) repeat(var(--n), minmax(76px, 1fr));
+  min-width: calc(230px + var(--n) * 76px);
+}
+.ln-head,
+.ln-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  width: 100%;
+}
+.ln-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+.ln-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-1);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--t-xs) / var(--lh-xs) var(--font-sans);
+  cursor: pointer;
+}
+.ln-column.on {
+  font-weight: 600;
+  background: var(--surface-1);
+}
+.ln-row {
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--fg);
+  font: var(--t-sm) / var(--lh-sm) var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.ln-subject {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--bg);
+}
+.ln-head .ln-subject {
+  align-content: end;
+  font-size: var(--t-xs);
+  color: var(--fg-muted);
+}
+.ln-subject > .mono {
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.ln-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.ln-subject > small {
+  grid-column: 1 / -1;
+}
+.ln-row:hover .ln-subject,
+.ln-row.on,
+.ln-row.on .ln-subject {
+  background: var(--surface-1);
+}
+.ln-row.on .ln-subject {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.ln-row:focus-visible,
+.ln-column:focus-visible {
+  outline: none;
+}
+.ln-row:focus-visible .ln-subject,
+.ln-column:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -3px;
+}
+.ln-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.ln-cell.here {
+  background: var(--surface-1);
+}
+.ln-cell::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  border-top: 2px solid var(--border);
+}
+.ln-cell.first::before {
+  left: 50%;
+}
+.ln-cell:is(.done, .none, .failed, .now)::before {
+  border-color: var(--fg-muted);
+}
+.ln-cell.now::before {
+  right: 50%;
+}
+.ln-cell.first.now::before {
+  display: none;
+}
+.ln-cell:is(.skip, .later)::before {
+  border-top: 1px dashed var(--border-strong);
+}
+.ln-row.on .ln-cell:is(.done, .none, .failed, .now)::before {
+  border-color: var(--accent);
+}
+.ln-cell > i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  background: var(--bg);
+  font-style: normal;
+  color: var(--fg-muted);
+}
+.ln-cell.failed > i {
+  color: var(--err);
+}
+.ln-cell.now > i {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--fg);
+  color: var(--fg);
+}
+.ln-row.on .ln-cell.now > i {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.ln-path {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  background: var(--surface-1);
+  overflow-wrap: anywhere;
+}
+.ln-path p {
+  margin: 0;
+}
+.ln-path > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+  width: 100%;
+}
+.ln-path > section {
+  display: grid;
+  gap: var(--sp-1);
+  width: 100%;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+.ln-path > ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  column-gap: var(--sp-6);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ln-path li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+.ln-path li > span {
+  font-size: var(--t-xs);
+}
+.ln-path li.failed > span {
+  font-weight: 600;
+  color: var(--err);
+}
+.ln-path li.now > span {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.ln-path li > small {
+  grid-column: 1 / -1;
+  color: var(--fg-muted);
+}
+@media (max-width: 600px) {
+  .ln-tools > form {
+    margin-left: 0;
+  }
+  .ln-rows {
+    --cols: 140px repeat(var(--n), minmax(76px, 1fr));
+    min-width: calc(140px + var(--n) * 76px);
+  }
+  .ln-subject {
+    display: block;
+  }
+  .ln-subject > * {
+    display: block;
+  }
+  .ln-title {
+    display: -webkit-box;
+  }
+}

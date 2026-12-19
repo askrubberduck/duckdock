@@ -254,9 +254,10 @@ export interface LineFacts {
 }
 // Whether the item walks the step, and what passes it over. now: what the line goes by (readWhen). by: off; work (code or a
 // document); class (no plan stage, no reviewer); rule ([factory] check, [factory.merge]); merge (it stands between the
-// PR and a merge that the line does not make); when, its keys the ones that say so.
+// PR and a merge that the line does not make); when, its keys the ones that say so; went (it stands
+// behind the item, which did not walk it, though it would now).
 export interface Walk extends Holds {
-  by?: 'off' | 'work' | 'class' | 'rule' | 'merge' | 'when'
+  by?: 'off' | 'work' | 'class' | 'rule' | 'merge' | 'when' | 'went'
 }
 function walkAt(line: readonly StepRow[], s: StepRow, f: LineFacts): Walk & { now: boolean } {
   const w = readWhen(s.only, f.about)
@@ -293,7 +294,8 @@ export const walkOf = (f: LineFacts, at?: StepId | null, line: readonly StepRow[
   line.filter((s) => walks(line, s, f) || s.id === at)
 // Each step of the line: whether the item walks it, unknown while a diff or a project's step to come may say (factory.line).
 // at: where it stands, always one of them; those before it have said what they say. A raise comes with a
-// commit, so it changes no step before the build.
+// commit, so it changes no step before the build. A step behind it was walked or passed over, never unknown: a project's
+// by its outcome on this commit, whatever its condition says now; a built-in one by what the line goes by.
 export function pathOf(line: readonly StepRow[], f: LineFacts, at?: StepId | null): (Walk & { id: StepId })[] {
   const steps: string[] = [],
     here = line.findIndex((s) => s.id === at),
@@ -301,14 +303,28 @@ export function pathOf(line: readonly StepRow[], f: LineFacts, at?: StepId | nul
   return line.map((s, i) => {
     const past = i < Math.max(here, built),
       yet = { ...f.about?.yet, steps: [...steps], ...(past && { class: [] }) },
-      { now: _, ...w } = walkAt(line, s, {
+      { now, ...w } = walkAt(line, s, {
         ...f,
         more: f.more && !past,
         ...(f.about && { about: { ...f.about, yet } }),
       })
     if (isOwn(s.id) && i >= here && w.is !== 'no') steps.push(nameOf(s.id))
-    return s.id === at ? { id: s.id, is: 'yes' } : { id: s.id, ...w }
+    if (s.id === at) return { id: s.id, is: 'yes' }
+    if (i >= here) return { id: s.id, ...w }
+    const walked = isOwn(s.id) && f.about ? Object.hasOwn(f.about.steps, nameOf(s.id)) : now
+    if (walked) return { id: s.id, is: 'yes' }
+    if (now) return { id: s.id, is: 'no', by: 'went' }
+    // an unknown fact holds nothing: the parts of a not did not pass it over
+    const keys = w.is === 'no' ? w.keys : w.keys?.filter((k) => !k.startsWith('not.'))
+    return { id: s.id, is: 'no', ...(w.by && { by: w.by }), ...(keys && { keys }) }
   })
+}
+// Whether an outcome of a step takes an attempt: it goes back, or to the step itself, and not for free.
+export function spendsAt(line: readonly StepRow[], step: StepId, outcome: string): boolean {
+  const on = line.find((s) => s.id === step)?.on,
+    goal = on && Object.hasOwn(on, outcome) ? on[outcome]! : undefined,
+    n = line.findIndex((s) => s.id === goal?.to)
+  return !!goal && n >= 0 && !goal.free && n <= line.findIndex((s) => s.id === step)
 }
 // Where an outcome of a step leads, on the facts as they are now: its goal, or forward. A step that the item does not
 // walk is passed over to the next one it walks. hold: the human's, or a way back with no attempt left; spends: one that
@@ -325,7 +341,7 @@ export function nextOf(
     goal = on && Object.hasOwn(on, outcome) ? on[outcome] : undefined // a project's word may be "constructor"
   if (goal && (goal.to === 'hold' || isEndId(goal.to))) return { to: goal.to, spends: false }
   const n = goal ? line.findIndex((s) => s.id === goal.to) : at + 1,
-    spends = n <= at && !goal?.free,
+    spends = spendsAt(line, step, outcome),
     to = line.slice(n).find((s) => walks(line, s, f))
   if (n < 0 || !to) throw new Error(`the line ends at ${step}: ${outcome} leads nowhere`)
   return spends && !f.retryLeft ? { to: 'hold', spends: false } : { to: to.id, spends }
@@ -348,7 +364,7 @@ export const reaches = (line: readonly StepRow[], from: Place, to: Place, f: Par
 export type OwnLine = { line: readonly StepRow[]; error?: undefined } | { line?: undefined; error: string }
 // The outcomes that GitHub and the window make: no word of a project, no answer of its step.
 const TAKEN = ['merged', 'moved', 'closed', 'off', 'kept', 'escaped']
-export const wordsIn = (s: StepRow) => s.outcomes.filter((x) => !TAKEN.includes(x))
+export const wordsIn = (s: Pick<StepRow, 'outcomes'>) => s.outcomes.filter((x) => !TAKEN.includes(x))
 // A built-in step's settings: where each key holds. No place of it, no type: those are its code's.
 const SETS: Record<string, readonly BuiltIn[]> = {
   off: ['plan', 'check', 'review', 'merge'],
@@ -597,15 +613,19 @@ export interface LineStep {
   mark: 'done' | 'now' | 'failed' | 'ahead'
   outcome?: string
 }
-// verdict: the run's latest review's, null none. checkFailed: its last check sent it back, or parked it.
-export function stepsOf(
+// How a run went so far. verdict: its latest review's, null none. checkFailed: its last check sent it back, or parked it.
+export interface Went {
+  verdict: boolean | null
+  checkFailed: boolean
+}
+// The mark and the outcome of each step of line, for an item that stands there.
+export function marksOf(
+  line: readonly Pick<StepRow, 'id'>[],
   i: Standing,
-  f: LineFacts & { verdict: boolean | null; checkFailed: boolean },
-  of: readonly StepRow[] = LINE,
-): LineStep[] {
-  const line = walkOf(f, i.step, of),
-    // a run that ended off its line's end stopped at its PR; a dropped one is nowhere on it
-    last = i.end === 'closed' ? line.findLastIndex((s) => hasPr(s.id)) : line.length - 1
+  f: Pick<LineFacts, 'about'> & Went,
+): Pick<LineStep, 'mark' | 'outcome'>[] {
+  // a run that ended off its line's end stopped at its PR; a dropped one is nowhere on it
+  const last = i.end === 'closed' ? line.findLastIndex((s) => hasPr(s.id)) : line.length - 1
   const n = i.step
     ? line.findIndex((s) => s.id === i.step)
     : i.end === 'dropped' || !i.end
@@ -613,7 +633,7 @@ export function stepsOf(
       : isDead(i.end)
         ? last
         : line.length
-  return line.map(({ id, type, title }, k): LineStep => {
+  return line.map(({ id }, k) => {
     const back = n >= 0 && k > n // it stands before the step: built again
     const went = id === 'review' ? f.verdict : id === 'check' ? !f.checkFailed : null
     const mark = k < n ? 'done' : k === n ? (i.end ? 'failed' : 'now') : back && went === false ? 'failed' : 'ahead'
@@ -629,6 +649,38 @@ export function stepsOf(
               : went
                 ? 'pass'
                 : 'fail'
-    return { id, type, ...(isOwn(id) && { title: title ?? nameOf(id) }), mark, ...(outcome && { outcome }) }
+    return { mark, ...(outcome && { outcome }) }
   })
+}
+// What the check and the review say of the commit that the item has now: passed, failed, or null, nothing; own: the
+// names of the project's steps whose outcome is of that commit.
+export type Said = Record<'check' | 'review', boolean | null> & { own: readonly string[] }
+// marksOf for a ticket's path (factory.line): a step behind it that judges a commit passed only if it says so of this
+// one, none: it says nothing of it (the human's To PR goes past them). One before the build judges none, and one that
+// writes makes its own.
+export const pathMarks = (
+  line: readonly Pick<StepRow, 'id' | 'write'>[],
+  i: Standing,
+  f: Parameters<typeof marksOf>[2] & { said: Said },
+): { mark: LineStep['mark'] | 'none'; outcome?: string }[] =>
+  marksOf(line, i, f).map((m, k) => {
+    const { id, write } = line[k]!
+    if (m.mark !== 'done') return m
+    if (isOwn(id))
+      return write || k < line.findIndex((s) => s.id === 'build') || f.said.own.includes(nameOf(id))
+        ? m
+        : { mark: 'none' }
+    if (id !== 'check' && id !== 'review') return m
+    const said = f.said[id]
+    return said === null ? { mark: 'none' } : { mark: 'done', outcome: said ? 'pass' : 'fail' }
+  })
+export function stepsOf(i: Standing, f: LineFacts & Went, of: readonly StepRow[] = LINE): LineStep[] {
+  const line = walkOf(f, i.step, of),
+    marks = marksOf(line, i, f)
+  return line.map(({ id, type, title }, k) => ({
+    id,
+    type,
+    ...(isOwn(id) && { title: title ?? nameOf(id) }),
+    ...marks[k]!,
+  }))
 }

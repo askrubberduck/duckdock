@@ -6,12 +6,16 @@ import {
   LINE,
   nameOf,
   notStarted,
+  pathMarks,
   pathOf,
   placeOf,
+  spendsAt,
   standingAt,
   type FactoryLineView,
   type SettingsView,
   type StepRow,
+  type Said,
+  type Went,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 import {
@@ -46,7 +50,7 @@ export function lineView(v: SettingsView): FactoryLineView {
     on: !!f,
     ...((state === 'untrusted' || state === 'changed') && { file: state }),
     errors: [...new Set(errors)],
-    ...(v.warning && { warning: v.warning }),
+    ...(v.warning && { warning: v.warning, ...(/\w\.factory\b/.test(v.warning) && { ignored: true as const }) }),
     steps: line.map((s, i) => ({
       id: s.id,
       type: s.type,
@@ -59,6 +63,7 @@ export function lineView(v: SettingsView): FactoryLineView {
       outcomes: s.outcomes.map((id) => ({
         id,
         to: s.on && Object.hasOwn(s.on, id) ? s.on[id]!.to : line[i + 1]!.id,
+        ...(spendsAt(line, s.id, id) && { spends: true as const }),
       })),
     })),
     rules: ((own?.error ? null : f?.rules) ?? []).map((x) => ({ ...x, from: from('rules') })),
@@ -102,6 +107,7 @@ export function pathView(
   c: FactoryConfig,
   cap: { paused: boolean; weekSpent: () => number },
   line: readonly StepRow[] = LINE,
+  went: Went & { said: Said } = { verdict: null, checkFailed: false, said: { check: null, review: null, own: [] } },
 ): NonNullable<FactoryLineView['item']> {
   const at = placeOf(now),
     gate = notStarted(at),
@@ -113,7 +119,9 @@ export function pathView(
     pass = anew && go !== null ? autopassOf(r, c, cap.paused, cap.weekSpent) : null,
     up = mayRise(i, c),
     facts = lineFacts(i, c),
-    about = facts.about && { ...facts.about, yet: { ...facts.about.yet, class: up.classes } }
+    about = facts.about && { ...facts.about, yet: { ...facts.about.yet, class: up.classes } },
+    stands = isStep(at) ? at : r.step,
+    marks = pathMarks(line, { ...r, step: stands }, { ...facts, ...went })
   return {
     key,
     at: onLine ? at : null,
@@ -125,6 +133,21 @@ export function pathView(
     ...(anew && set.rank && { rank: set.rank }),
     ...(pass && go !== null && { go, ...('why' in pass && { waits: pass.why }) }),
     rules,
-    steps: pathOf(line, { ...facts, ...(about && { about }), more: up.seats }, isStep(at) ? at : r.step),
+    steps: pathOf(line, { ...facts, ...(about && { about }), more: up.seats }, stands).map((s, n) => ({
+      ...s,
+      ...(line[n]!.title && { title: line[n]!.title }),
+      ...(line[n]!.only && { when: line[n]!.only }),
+      ...((s.is === 'yes' || (s.is === 'unknown' && marks[n]!.mark === 'failed')) && marks[n]),
+    })),
   }
 }
+
+// Each ticket on its line, for factory.line without a key. Its steps read no cap of a rule with go.
+export const waysView = (
+  rows: readonly { r: Reads; line: readonly StepRow[]; went: Went & { said: Said } }[],
+  c: FactoryConfig,
+) =>
+  rows.map(({ r, line, went }) => ({
+    key: r.key,
+    steps: pathView(r.key, r, true, c, { paused: true, weekSpent: () => 0 }, line, went).steps,
+  }))

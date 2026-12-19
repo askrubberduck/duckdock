@@ -44,8 +44,9 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { lineView, pathView, ticketReads } from './factory-path.ts'
+import { lineView, pathView, ticketReads, waysView } from './factory-path.ts'
 import {
+  wentSo,
   autopassOf,
   raiseOf,
   limitsOf,
@@ -839,8 +840,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const v = lineView(settings.get({ project: p.project })),
           errors = v.errors.map((e) => settings.errorText(p.project, e)),
           c = config(p.project),
-          view = { ...v, errors }
-        if (!p.key || !v.steps.length || !c) return view // no line: no way on it
+          view = { ...v, errors },
+          went = (r: ItemRow) => wentSo(r, c ?? DEFAULTS, (round, seat) => cx.verdictOf(r, round, seat))
+        if (!p.key) {
+          const on = store.listItems(p.project).filter((r) => !r.race && !isEnd(placeOf(r))) // as factory.list has them
+          return {
+            ...view,
+            ways: waysView(
+              on.map((r) => ({ r, line: cx.stepsIn(r), went: went(r) })),
+              c ?? DEFAULTS,
+            ),
+          }
+        }
+        if (!v.steps.length || !c) return view // no line: no way on it
         const key = p.key.toUpperCase(),
           old = get(p.project, key),
           on = old && !isEnd(placeOf(old)) ? old : null,
@@ -853,7 +865,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         // a run under way has the line it started with
         return {
           ...view,
-          item: pathView(key, r, !!on, c, cap, cx.stepsIn({ project: p.project, line: on?.line ?? null })),
+          item: pathView(
+            key,
+            r,
+            !!on,
+            c,
+            cap,
+            cx.stepsIn({ project: p.project, line: on?.line ?? null }),
+            on ? went(on) : undefined,
+          ),
         }
       },
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.

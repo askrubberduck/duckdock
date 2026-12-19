@@ -146,14 +146,6 @@ button.tok {
   opacity: 1;
 }
 @media (max-width: 1100px) {
-  .stations {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 600px) {
-  .stn:not(.active) > .faint {
-    display: none;
-  }
   /* the bar's tools wrap rather than shrink: a squeezed button's label spills over its neighbour */
   .ff > .topbar {
     flex-wrap: wrap;
@@ -162,6 +154,14 @@ button.tok {
   }
   .ff > .topbar > .hrow {
     flex-wrap: wrap;
+  }
+  .stations {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .stn:not(.active) > .faint {
+    display: none;
   }
   .floor-wrap {
     padding: var(--sp-3);
