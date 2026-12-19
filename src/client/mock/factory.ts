@@ -841,6 +841,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === d.project && x.key === d.key)
       if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && atGate(placeOf(i)))
         fMove(i, 'queued', because('byNote', { by: `the human (${d.by})`, note: d.reason ?? '' }), 'the human')
+      if (p.ok && i?.asking && d.subject === 'question')
+        void effects.answer(host, i, { do: 'answer', text: d.text ?? '' })
+      if (p.ok && i?.dispute && d.subject === 'dispute')
+        void ruled(host, i, d.verdict === 'drop' ? 'drop' : 'keep', d.reason ?? undefined)
       return Object.assign(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: false, updatedAt: Date.now() })
     },
     'factory.decisions': (host, p) => {

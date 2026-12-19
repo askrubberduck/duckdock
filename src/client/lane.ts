@@ -322,6 +322,21 @@ export const needText = (n: Shown): string =>
     },
     n,
   )
+// A product's answer (d, its decision) to the question or the dispute that the human owes, when it waits for the human's
+// confirm: each form of the two shows it with Confirm and No beside its own answer (the human, 2026-12-19). A decision on
+// another matter, or one that takes an old verdict back, is no answer to it.
+export const suggestionOf = (i: FactoryItem, d: FactoryDecision | undefined) => {
+  const kind = needOf(i)?.kind,
+    w = waitOf(i, 'ruling')
+  return d
+    && (kind === 'question' || kind === 'dispute')
+    && d.subject === kind
+    && !d.revises
+    && w?.by === 'human'
+    && w.decision === d.id
+    ? { wait: w, d }
+    : undefined
+}
 // A product's decision put to the human, in a line.
 export const askText = (d: FactoryDecision) =>
   [

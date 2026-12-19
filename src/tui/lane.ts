@@ -20,6 +20,7 @@ import {
   type Shown,
   short,
   shownNeed,
+  suggestionOf,
   type Pip,
   type Station,
   stationLabel,
@@ -264,6 +265,19 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     ])
     if (need.kind === 'question')
       head.push(...(need.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
+    // what a product suggests, whole, its keys beside its first line
+    const s = suggestionOf(i, d.ruling)
+    if (s)
+      head.push(
+        [
+          [`  ${askText(s.d)}`, 'warn'],
+          [`   ${keyWords(needActs(i, s.wait))}`, 'muted'],
+        ],
+        ...[s.d.text, s.d.reason]
+          .filter((x) => !!x)
+          .flatMap((x) => Bun.wrapAnsi(x!, Math.max(20, cols - 6), { hard: true }).split('\n'))
+          .map((l): Line => [[`    ${l}`, 'warn']]),
+      )
   }
   if (bl.list.length)
     head.push([

@@ -15,7 +15,9 @@ import {
   PIP_ROLE,
   pipsTitle,
   reviewLine,
+  askText,
   dropAsk,
+  suggestionOf,
   resolveActs,
   resolveLabel,
   gateVerdicts,
@@ -32,6 +34,7 @@ import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
   type FactoryAct,
+  type FactoryDecision,
   type FactoryItem,
   type FactoryReview,
   needOf,
@@ -497,6 +500,45 @@ export function NeedActs({
   )
 }
 
+// What a product suggests for the question or the dispute above it (lane.ts suggestionOf), with its Confirm and No.
+export function Suggestion({
+  i,
+  d,
+  act,
+}: {
+  i: FactoryItem
+  d?: FactoryDecision
+  act: (a: Ruling) => Promise<unknown>
+}) {
+  const [busy, setBusy] = useState(false) // one call at a time
+  const s = suggestionOf(i, d)
+  return (
+    s && (
+      <AskCard
+        head={askText(s.d)}
+        foot={
+          <NeedActs
+            key={s.wait.id}
+            i={i}
+            n={s.wait}
+            act={(a) =>
+              a.do === 'confirm'
+              && (setBusy(true),
+              act(a)
+                .catch(() => {}) // said by the caller
+                .finally(() => setBusy(false)))
+            }
+            ask={() => {}}
+            busy={busy}
+          />
+        }
+      >
+        {rulingBody(s.d)}
+      </AskCard>
+    )
+  )
+}
+
 // The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat-cards.tsx): the
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // asking card alone, its head and answer.
@@ -693,6 +735,11 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           )}
         </AskCard>
       )}
+      <Suggestion
+        i={i}
+        d={lane.ruling}
+        act={lane.act}
+      />
     </div>
   )
 }
@@ -851,19 +898,28 @@ export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
       />
     ) : undefined,
     cards: [
-      ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one
-      ...(!lane.mine || lane.pin.need?.kind === 'question'
+      ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })),
+      // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one,
+      // only what a product suggests
+      ...(!lane.mine
         ? []
         : [
             {
               ts: Infinity,
               key: 'lane-need',
-              node: (
-                <NeedCard
-                  key={lane.pin.need?.kind}
-                  lane={lane}
-                />
-              ),
+              node:
+                lane.pin.need?.kind === 'question' ? (
+                  <Suggestion
+                    i={lane.item!}
+                    d={lane.ruling}
+                    act={lane.act}
+                  />
+                ) : (
+                  <NeedCard
+                    key={lane.pin.need?.kind}
+                    lane={lane}
+                  />
+                ),
             },
           ]),
     ],
