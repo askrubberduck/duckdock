@@ -266,12 +266,13 @@ describe("a reviewer's verdict", () => {
   }, 30_000)
 
   test("DD-104: the second reviewer failing at the provider waits, as the first would: the first seat's verdict is not its", async () => {
-    const { c, a, item, enqueue } = await line('commit', seats(2))
+    const { c, p, a, item, home, enqueue } = await line('commit', seats(2))
     await enqueue('ENG-8', BODY)
     const i1 = await reviewer(a.revs)
     await answer(c, i1)
     end(i1)
     const i2 = await reviewer(a.revs, 1)
+    putOut(home, p.id, { key: 'codex:unknown', agent: 'codex' }) // no fallback: the next tick would end the wait with one
     i2.emits[0]!({ type: 'exit', message: 'claude: 529 overloaded' })
     const w = await until(
       async () => ((x) => (waitOf(x, 'outage') ? x : null))(await item('ENG-8')),

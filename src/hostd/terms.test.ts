@@ -195,8 +195,13 @@ test.skipIf(!Bun.which('tmux'))(
       const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`
       expect(run(['tmux', '-L', 'duckdock', 'send-keys', '-t', `=${name}:`, cmd, 'Enter']).exitCode).toBe(0)
       writeFileSync(join(tmp, 'go'), '')
-      await until(async () => (await list())?.status?.state === 'working', 10_000, 'working')
-      expect(await list()).toMatchObject({ busy: true })
+      // one list: between two sleeps of its loop the shell itself is in front, so the next list may say it is not busy
+      const working = await until(
+        async () => ((t) => (t?.status?.state === 'working' ? t : null))(await list()),
+        10_000,
+        'working',
+      )
+      expect(working).toMatchObject({ busy: true })
       writeFileSync(join(tmp, 'end'), '')
       await until(async () => (await list())?.status?.state === 'done', 10_000, 'done')
       await until(async () => !(await list())?.busy, 5000, 'at the prompt')

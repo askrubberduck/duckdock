@@ -37,6 +37,9 @@ paths:
   that wait, for a thing that must not occur, wait for the factory's own runs (`aTick`, `polls(n)` in
   `hostd-harness.ts`), or advance fake timers (`jest.advanceTimersByTime`). Use a sleep only for a timer that neither
   reaches, and size it to that timer.
+- Never use `expect(promise).rejects` or `.resolves` while this process reads a child's pipe (a hub's ssh, a bridge, an
+  adapter). Bun runs the event loop inside the matcher, and an event of the pipe can be lost. Await the promise first,
+  then check its value or its error.
 - A hostd interval that a test waits past is a field of `limits` (`src/hostd/limits.ts`), set short in
   `src/test-setup.ts`. Never a constant that a test must outwait.
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a

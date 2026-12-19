@@ -177,9 +177,12 @@ test("the hub places its library's kits on its members, from its own connection"
   const st = async () => (await m.call<any>('vault.state', { secrets: [], files: ['~/.netrc'] })).files['~/.netrc']
   const shown = (await st()).sha256
   const take = (x: object) => c.call('vault.take', { id: f.id, host: 'm3', seen: shown, ...x })
-  await expect(take({ host: 'nobox' })).rejects.toThrow('no connected member')
+  // never .rejects while a member is connected: the matcher runs the event loop inside the test's own step, and the
+  // member's pipe, readable in that moment, is never read again
+  const refused = (x: object) => take(x).then(String, (e: Error) => e.message)
+  expect(await refused({ host: 'nobox' })).toContain('no connected member')
   writeFileSync(join(muser, '.netrc'), 'mine again')
-  await expect(take({})).rejects.toThrow('changed since')
+  expect(await refused({})).toContain('changed since')
   expect(netrc()).toBe('mine again')
   await take({ seen: (await st()).sha256 })
   expect(netrc()).toBe('vault')

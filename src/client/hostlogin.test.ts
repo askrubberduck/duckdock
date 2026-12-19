@@ -41,14 +41,14 @@ printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nexport HOME
 // Browser stand-in, as Chromium: a start on a profile whose SingletonLock names a live process hands its URL to it
 // ("fwd <pid> <url>" in launches) and exits; otherwise it takes the lock ("start <pid> <proxy> <url> <its
 // Preferences>"). It records its argv, plays the user finishing the login (the callback reaches the CLI), then stays
-// up until killed; on TERM, term first. TERM is trapped before its start line and its browser.pid (written whole): a
-// test waits for either.
+// up until killed; on TERM, term first. TERM is trapped before its start line and its browser.pid: a test waits for
+// either. browser.args and browser.pid come whole, by mv: a test reads them as soon as they are there.
 const chromish = (name: string, term = '') =>
   fake(
     sh(
       dir,
       name,
-      `printf '%s\\n' "$@" > "${dir}/browser.args"
+      `printf '%s\\n' "$@" > "${dir}/browser.args.$$"; mv "${dir}/browser.args.$$" "${dir}/browser.args"
 for a; do case $a in --user-data-dir=*) d=\${a#*=};; --proxy-server=*) px=\${a#*=};; esac; done
 for u; do :; done
 o=$(readlink "$d/SingletonLock" 2>/dev/null); o=\${o##*-}
