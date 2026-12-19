@@ -69,9 +69,11 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
+import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
+import { createDecide } from './factory-decide.ts'
 import { createEngine } from './factory-engine.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
@@ -335,11 +337,10 @@ export type Ctx = Deps & {
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
-  // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
+  // factory-product.ts: the product's decisions and its journal, the watch on them.
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: ProjectId, subject: Exclude<FactorySubject, 'step'>): boolean
   askProduct(r: ItemRow, step: string, matter: string, minutes: number, over: string | null): void
-  escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
   weekSpent(project: ProjectId): number
   openOf(
     d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>
@@ -350,10 +351,16 @@ export type Ctx = Deps & {
   onProductTurn(project: ProjectId, e: TurnEnd): void
   onProductSession(s: Session): void
   admissionOf(project: ProjectId): FactoryAdmission | null
+  productTick(): void
+  toProduct(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
+  modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
+  pinned(spec: string): string // an eval's model
+  // factory-decide.ts: the decide model's fast answers, its admission and evals.
+  escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
   decideOf(project: ProjectId): DecideModel | null
   admitted(project: ProjectId, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
-  productTick(): void
+  decideTick(project: ProjectId): void
   // factory-release.ts: the PR, its ticket's status, held windows, escape, release and cut.
   signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
@@ -651,6 +658,7 @@ export function createFactory({
   const { api: gate, acts: gateActs, ...g } = createGate(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
+  const { api: decide, ...dc } = createDecide(deps, mods)
   const { api: release, acts: releaseActs, prPoll, ...rl } = createRelease(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
@@ -674,6 +682,7 @@ export function createFactory({
     ...g,
     ...wr,
     ...pd,
+    ...dc,
     ...rl,
     ...mg,
     ...ls,
@@ -748,6 +757,7 @@ export function createFactory({
     ...gate,
     ...writes,
     ...product,
+    ...decide,
     ...release,
     ...lessons,
     ...metrics,
