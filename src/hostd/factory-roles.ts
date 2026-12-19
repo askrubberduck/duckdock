@@ -656,27 +656,30 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
               )
             : undefined,
           product = !role && mods().wants(r.project, 'question') && !mods().decideOf(r.project) // the human's: the product's first (decide's first, then onward)
-        log(
-          r,
-          placeOf(r),
-          placeOf(r),
-          `${role ? `asked ${role}` : product ? 'asked product (for the human)' : to === 'human' ? 'asked human' : `asked human (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
-        )
-        patch(r, {
-          asking: JSON.stringify({
-            to: role ?? 'human',
-            question,
-            ...(options && { options }),
-            ts,
-            ...(product && { product }),
-          }),
-          answer: null,
-          asks: n + 1,
-          asks_attempt: r.attempts,
-        })
-        if (role) fresh(r, role)
-        if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
-        else mods().escalate(r, 'question', ts, askText({ question, options }))
+        // as one, as onward (factory-decide.ts)
+        raw.transaction(() => {
+          log(
+            r,
+            placeOf(r),
+            placeOf(r),
+            `${role ? `asked ${role}` : product ? 'asked product (for the human)' : to === 'human' ? 'asked human' : `asked human (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
+          )
+          patch(r, {
+            asking: JSON.stringify({
+              to: role ?? 'human',
+              question,
+              ...(options && { options }),
+              ts,
+              ...(product && { product }),
+            }),
+            answer: null,
+            asks: n + 1,
+            asks_attempt: r.attempts,
+          })
+          if (role) fresh(r, role)
+          if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+          else mods().escalate(r, 'question', ts, askText({ question, options }))
+        })()
         return {}
       },
       // A role's answer: only the asked role's chat of that item, while its question is open and unanswered. Untrusted:
@@ -715,20 +718,23 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
         const ts = Date.now(),
           product = mods().wants(r.project, 'dispute') && !mods().decideOf(r.project) // the product's first (decide's first, then onward)
-        log(r, placeOf(r), placeOf(r), `dispute ${c.id}: ${gist(why)}`)
-        patch(r, {
-          dispute: JSON.stringify({
-            criterion: c.id,
-            text: c.text,
-            why,
-            evidence: c.evidence,
-            ts,
-            ...(product && { product }),
-          }),
-          disputes: r.disputes + 1,
-        })
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
-        mods().escalate(r, 'dispute', ts, matter, c.id)
+        // as one, as onward (factory-decide.ts)
+        raw.transaction(() => {
+          log(r, placeOf(r), placeOf(r), `dispute ${c.id}: ${gist(why)}`)
+          patch(r, {
+            dispute: JSON.stringify({
+              criterion: c.id,
+              text: c.text,
+              why,
+              evidence: c.evidence,
+              ts,
+              ...(product && { product }),
+            }),
+            disputes: r.disputes + 1,
+          })
+          mods().escalate(r, 'dispute', ts, matter, c.id)
+        })()
         return {}
       },
       // A role's outcome of the step that asks it: only that role's chat of the item, once the question went to it; or the

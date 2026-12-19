@@ -25,7 +25,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // The decide model's fast answers on what waits for the human, its recorded set and its evals.
 export function createDecide(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, log, paused, rolesOf, patch, settings, store } = cx
+  const { config, db, get, log, paused, raw, rolesOf, patch, settings, store } = cx
   // Fast decisions (protocol.ts FactorySettings.decide): typed questions on one state, answered by the decide model in
   // one ask, before the product or the human. An answer counts (applied) only sure (p ≥ its pass) and admitted (its
   // question's latest eval on this very model, as the watch's); sure but not admitted: shadow, journaled only; else
@@ -365,8 +365,11 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (!mods().wants(r.project, subject)) return
     const k = subject === 'dispute' ? 'dispute' : 'asking'
     const v = JSON.stringify({ ...(JSON.parse(r[k]!) as Asking | Dispute), product: true })
-    patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
-    mods().toProduct(r, subject, at, matter, criterion)
+    // as one: the product's flag without its decision would hide the matter from the human, with no one to answer it
+    raw.transaction(() => {
+      patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
+      mods().toProduct(r, subject, at, matter, criterion)
+    })()
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
   // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,

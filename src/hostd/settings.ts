@@ -934,8 +934,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (s.gitKey !== was) look(s) // this call saw the config move
       return s.f.approved
     },
-    // The project's release waits while its origin is off the approved one: push, PR, merge, cut, a landing read
-    // (factory-release.ts).
+    // The project's release waits while its origin is off the approved one: push, PR, merge, cut, a landing read.
     isMoved: (projectId: ProjectId) => !!snap(projectId).f.moved,
     // Where a release pushes: git's origin read now, credentials kept, only while it names the approved repository;
     // null otherwise. Pushed to as a URL, so a pushurl or a remote's other config cannot redirect it. The URL as an
