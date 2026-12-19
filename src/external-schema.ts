@@ -48,6 +48,8 @@ export const claudeAskInput = obj({
     }),
   ),
 })
+// What canUseTool's options carry beyond the SDK's type (0.3.337): the kind of the CLI's reason to ask.
+export const claudeAskWhy = obj({ decisionReasonType: s.nullish() })
 // codex's PreToolUse hook's stdin (`duckdock hook`, mcp.ts hook).
 export const codexHookInput = obj({ tool_name: s, tool_use_id: s.nullish(), tool_input: subagentInput.nullish() })
 
