@@ -1,9 +1,7 @@
-import { homedir } from 'node:os'
-
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
 import { gitlab as GL, type GitlabJob, type GitlabMr } from './external-gitlab-schema.ts'
-import { cannot, logTail, PAGES, prRef, rerunEach, subjectOf } from './forge-rest.ts'
+import { cannot, homeCx, logTail, ownerName, PAGES, prRef, publish, rerunEach, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
@@ -15,7 +13,6 @@ const LIMIT_MS = 30_000,
 // The owners, the repositories and a new project are gitlab.com's. shortcut: one host; take it from the login's hosts
 // (ForgeAuth.logins) once a human asks for a self-hosted GitLab here.
 const HOME_HOST = 'gitlab.com'
-const home = (env: Record<string, string>): ForgeCx => ({ cwd: homedir(), env, repo: null, onOrigin: true })
 
 // GitLab's own reason for a refusal: glab prints its answer's message on stdout, and only the HTTP status on stderr.
 function said(stdout: string) {
@@ -404,7 +401,7 @@ export const gitlabForge: ForgePort = {
   },
   // The login, then the groups it may create projects in (Developer and up).
   async owners(env) {
-    const cx = home(env),
+    const cx = homeCx(env),
       at = ['api', '--hostname', HOME_HOST]
     const [me, groups] = await Promise.all([
       glab(cx, [...at, 'user']).then((x) => parse(GL.user, JSON.parse(x), 'glab api').username),
@@ -415,7 +412,7 @@ export const gitlabForge: ForgePort = {
     return [me, ...groups.filter((g) => g !== me)]
   },
   async repos(env, owner) {
-    const cx = home(env),
+    const cx = homeCx(env),
       me = parse(GL.user, JSON.parse(await glab(cx, ['api', '--hostname', HOME_HOST, 'user'])), 'glab api').username
     const path =
       owner === me
@@ -433,7 +430,7 @@ export const gitlabForge: ForgePort = {
   },
   // GitLab's 404 for a project it does not show this login: missing, or private to another.
   missing: (env, repo) =>
-    glab(home(env), ['api', '--hostname', HOME_HOST, `projects/${encodeURIComponent(repo)}`]).then(
+    glab(homeCx(env), ['api', '--hostname', HOME_HOST, `projects/${encodeURIComponent(repo)}`]).then(
       () => false,
       (e: Error & { stderr?: string }) => {
         if (/\b404\b/.test(e.stderr ?? e.message)) return true
@@ -443,7 +440,7 @@ export const gitlabForge: ForgePort = {
   // repo: group/…/name on gitlab.com, or host/group/…/name (a clone's fallback names the host).
   clone: (env, repo, dir) =>
     glab(
-      home(netEnv(env)),
+      homeCx(netEnv(env)),
       ['repo', 'clone', /^[^/]+\.[^/]+\//.test(repo) ? `https://${repo}` : repo, dir],
       undefined,
       LONG_MS,
@@ -451,11 +448,9 @@ export const gitlabForge: ForgePort = {
   // The project made over the API in its owner's namespace, then dir's origin set to it and pushed with glab's login as
   // git's credential (glab auth git-credential). glab's own repo create is not used: its local setup varies by version.
   async createRepo(env, repo, dir) {
-    const cx = home(netEnv(env)),
+    const cx = homeCx(netEnv(env)),
       at = ['api', '--hostname', HOME_HOST],
-      slash = repo.lastIndexOf('/'),
-      owner = repo.slice(0, slash),
-      name = repo.slice(slash + 1)
+      [owner, name] = ownerName(repo)
     const ns = parse(
       GL.namespace,
       JSON.parse(await glab(cx, [...at, `namespaces/${encodeURIComponent(owner)}`])),
@@ -472,15 +467,8 @@ export const gitlabForge: ForgePort = {
       ),
       'glab api',
     )
-    const git = (what: string, args: string[]) =>
-      runFile(['git', ...args], { cwd: dir, env: netEnv(env), timeoutMs: LONG_MS }).then((r) => {
-        if (r.code !== 0) throw new Error(`git ${what}: ${r.stderr.trim() || `exit ${r.code}`}`)
-      })
-    await git('remote', ['remote', 'add', 'origin', made.http_url_to_repo])
-    await git('push', [
-      ...['-c', 'credential.helper=', '-c', 'credential.helper=!glab auth git-credential'],
-      ...['push', '-q', '-u', 'origin', 'HEAD'],
-    ])
+    const helper = ['-c', 'credential.helper=', '-c', 'credential.helper=!glab auth git-credential']
+    await publish(env, { args: helper }, made.http_url_to_repo, dir)
     return made.web_url
   },
 }

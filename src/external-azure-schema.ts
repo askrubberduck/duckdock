@@ -90,6 +90,9 @@ export const azure = {
   }),
   log: values(s), // its lines
   repo: obj({ defaultBranch: s.nullish() }),
+  repos: values(obj({ name: s, isDisabled: b.nullish(), project: obj({ visibility: s.nullish() }).nullish() })),
+  project: obj({ visibility: s.nullish() }), // private, public
+  projects: values(obj({ name: s })),
   me: obj({
     authenticatedUser: obj({
       providerDisplayName: s.nullish(),

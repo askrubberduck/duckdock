@@ -5,7 +5,7 @@ import { addToHost, groups, matchOn, repoDir } from '../../client/sidebar.ts'
 import { msg, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { dirName, FORGES, ghShorthand, isKind, type Project, REPO_FORGES, type Result } from '../../protocol.ts'
+import { dirName, FORGES, ghShorthand, isKind, type Project, FORGE_KINDS, type Result } from '../../protocol.ts'
 import { ADD_MODES, type Pop } from '../items/pop.ts'
 import { oneLine, pathParts } from '../keys.ts'
 import { connectedHosts, run, wsId } from '../nav.ts'
@@ -20,7 +20,7 @@ export const inDir = (dir: string, name: string) => `${dir.replace(/\/*$/, '/')}
 export const rootOf = (m: Menu) => inDir(m.root ?? '~/', '')
 // Add project: the folder tab's directory listing, the gh repos the clone and new tabs show, and what each tab makes.
 // The add menu's forge for repos: its own, else the first that has them.
-export const forgeOf = (m: Menu) => m.forge ?? REPO_FORGES[0] ?? 'github'
+export const forgeOf = (m: Menu) => m.forge ?? 'github'
 export function useAddProject(m: AddProjectModel) {
   const { call, focusOn, pop, popRef, setPop, setWsPick } = m
   const add = pop?.k === 'menu' && pop.kind === 'add' ? pop : null
@@ -79,12 +79,12 @@ export function useAddProject(m: AddProjectModel) {
     const root = from === 'folder' ? pathParts(m.q).dir || '~/' : rootOf(m)
     setPop({ ...m, mode, root, q: mode === 'folder' ? root : '', idx: 0, sel: undefined })
   }
-  // ctrl+o: the owner after the listed one; after the last, the next forge with repos (REPO_FORGES), its login.
+  // ctrl+o: the owner after the listed one; after the last, the next forge, its login.
   function nextOwner(m: Menu) {
     const owners = reposOf(m)?.r?.owners ?? [],
       i = owners.indexOf(m.owner ?? owners[0]!)
     if (i + 1 < owners.length) return setPop({ ...m, owner: owners[i + 1], idx: 0, sel: undefined })
-    const f = REPO_FORGES[(REPO_FORGES.indexOf(forgeOf(m)) + 1) % REPO_FORGES.length]!
+    const f = FORGE_KINDS[(FORGE_KINDS.indexOf(forgeOf(m)) + 1) % FORGE_KINDS.length]!
     if (f !== forgeOf(m) || owners.length > 1) setPop({ ...m, forge: f, owner: undefined, idx: 0, sel: undefined })
   }
   // The folder tab's "+ new folder": its name, then fs.mkdir in the listed directory, which then lists it.

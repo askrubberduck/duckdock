@@ -169,7 +169,7 @@ export type Pop = { up?: Pop } & (
       mode?: AddMode
       root?: string
       owner?: string
-      forge?: ForgeKind // the repos' forge (REPO_FORGES); none: the first
+      forge?: ForgeKind // the repos' forge ; none: GitHub
       github?: true
       group?: GroupId // /groups: the open group (its folders); folder: the open folder of it
       folder?: string

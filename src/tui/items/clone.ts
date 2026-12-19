@@ -1,6 +1,6 @@
 import { fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { FORGES, ghShorthand, originKey, type Project, REPO_FORGES } from '../../protocol.ts'
+import { FORGES, ghShorthand, originKey, type Project } from '../../protocol.ts'
 import { type AddProject, forgeOf } from '../hooks/use-add-project.ts'
 import { C } from '../views.tsx'
 import { type Item, note, type Pop } from './pop.ts'
@@ -26,7 +26,7 @@ export function cloneItems(
       : r!.owners.length
         ? [
             note(
-              `${REPO_FORGES.length > 1 ? `${FORGES[forgeOf(m)].name}  ` : ''}${t('tui.add.owner')} ${r!.owners.map((o) => (o === (m.owner ?? r!.owners[0]) ? `[${o}]` : o)).join('  ')}`,
+              `${FORGES[forgeOf(m)].name}  ${t('tui.add.owner')} ${r!.owners.map((o) => (o === (m.owner ?? r!.owners[0]) ? `[${o}]` : o)).join('  ')}`,
               C.dim,
             ),
           ]

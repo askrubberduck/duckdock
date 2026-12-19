@@ -38,6 +38,13 @@ const comment = obj({
 })
 export type ScComment = z.infer<typeof comment>
 const run = obj({ status: s.nullish(), workflow_slug: s.nullish(), created_at: s.nullish(), disabled: b.nullish() })
+const listed = obj({
+  slug: s,
+  clone_url: obj({ https: s.nullish() }).nullish(),
+  visibility: s.nullish(), // public, internal, private
+  last_updated: s.nullish(),
+  description: s.nullish(),
+})
 export const sourcecraft = {
   pull,
   pulls: obj({ pull_requests: list(pull).nullish(), next_page_token: s.nullish() }),
@@ -53,6 +60,8 @@ export const sourcecraft = {
   }),
   checks: obj({ ci_workflows: list(run).nullish(), conflicts: obj({ status: s.nullish() }).nullish() }),
   repo: obj({ default_branch: s.nullish(), web_url: s.nullish() }),
+  repos: obj({ repositories: list(listed).nullish() }),
+  orgs: obj({ organizations: list(obj({ slug: s })).nullish() }),
   user: obj({ username: s.nullish(), slug: s.nullish() }),
   error: obj({ message: s.nullish(), error_code: s.nullish() }),
   operation: obj({ operation_id: s.nullish(), status: s.nullish(), error: obj({ message: s.nullish() }).nullish() }),

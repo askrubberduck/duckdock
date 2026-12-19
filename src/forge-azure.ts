@@ -1,7 +1,27 @@
 // Azure DevOps Services over its REST API (7.1), with a personal access token in the host env (AZURE_DEVOPS_EXT_PAT,
-// az's own variable). AZURE_DEVOPS_API names another API base (default https://dev.azure.com).
+// az's own variable).
+// AZURE_DEVOPS_ORG names the organization whose projects Add project lists: a token is of one and cannot say which.
+// AZURE_DEVOPS_API names another API base (default https://dev.azure.com).
 import { azure as AZ, type AzPull, type AzThread } from './external-azure-schema.ts'
-import { cannot, envOf, headBranch, logTail, pages, prRef, rerunEach, rest, settle, subjectOf } from './forge-rest.ts'
+import {
+  absent,
+  cannot,
+  cloneAs,
+  envOf,
+  headBranch,
+  homeCx,
+  logTail,
+  ownerName,
+  pages,
+  prRef,
+  publish,
+  rerunEach,
+  rest,
+  settle,
+  subjectOf,
+  tokenLogin,
+  tokenOf,
+} from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import {
   FORGES,
@@ -23,13 +43,13 @@ const BYPASS = 'Merged from duckdock past the branch policies, at the human’s 
 function where(cx: ForgeCx) {
   const p = (cx.repo ?? '').split('/').map(decodeURIComponent),
     g = p.indexOf('_git')
-  const [org, project, repo] =
+  const [org, project, repo, more] =
     p[1] === 'v3' // ssh.dev.azure.com, or the older vs-ssh.visualstudio.com
-      ? [p[2], p[3], p[4]]
+      ? p.slice(2)
       : g > 1
-        ? [p[0] === 'dev.azure.com' ? p[1] : p[0]?.split('.')[0], p[g - 1], p[g + 1]]
+        ? [p[0] === 'dev.azure.com' ? p[1] : p[0]?.split('.')[0], p[g - 1], ...p.slice(g + 1)]
         : []
-  if (!org || !project || !repo) throw new Error(`${NAME}: the project has no ${NAME} repository`)
+  if (!org || !project || !repo || more) throw new Error(`${NAME}: the project has no ${NAME} repository`)
   const e = encodeURIComponent,
     home = `/${e(org)}/${e(project)}`
   return {
@@ -39,11 +59,17 @@ function where(cx: ForgeCx) {
     repo: e(repo),
   }
 }
+// An owner (org/project) in the API, and a repository (org/project/name) by its key (where) and its clone URL, its page
+// too.
+const homeOf = (owner: string) => `/${owner.split('/').map(encodeURIComponent).join('/')}`
+const keyOf = (repo: string) => {
+  const [owner, name] = ownerName(repo)
+  return `dev.azure.com${homeOf(owner)}/_git/${encodeURIComponent(name)}`
+}
+const gitUrl = (repo: string) => `https://${keyOf(repo)}`
 // v: the API version; policy evaluations and connectionData have only a preview one.
 async function call(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
-  const token = envOf(cx, 'AZURE_DEVOPS_EXT_PAT')
-  if (!token)
-    throw new HostError('forge', `${NAME}: set AZURE_DEVOPS_EXT_PAT in this host's env (a personal access token)`)
+  const token = tokenOf(cx, 'azure')
   return rest(
     {
       name: NAME,
@@ -458,9 +484,56 @@ export const azureForge: ForgePort = {
     }
   },
   refspec: headBranch(NAME), // git has only a PR's trial merge (refs/pull/<n>/merge)
-  owners: cannot(NAME, 'list owners'),
-  repos: cannot(NAME, 'list repositories'),
-  missing: cannot(NAME, 'check a repository'),
-  clone: cannot(NAME, 'clone'),
-  createRepo: cannot(NAME, 'create a repository'),
+  // An owner is the organization and one of its projects.
+  async owners(env) {
+    const cx = homeCx(env),
+      org = tokenOf(cx, 'azure') && envOf(cx, 'AZURE_DEVOPS_ORG') // the token is asked for first
+    if (!org)
+      throw new HostError(
+        'forge',
+        `${NAME}: set AZURE_DEVOPS_ORG in this host's env (your organization's name, as in dev.azure.com/<name>)`,
+      )
+    const ps = await pages<string, number>(`${NAME} projects`, async (skip = 0) => {
+      const { value } = parse(
+        AZ.projects,
+        await api(cx, 'GET', `/${encodeURIComponent(org)}/_apis/projects?$top=100&$skip=${skip}`),
+        `${NAME} projects`,
+      )
+      return { items: value.map((p) => p.name), next: value.length < 100 ? null : skip + 100 }
+    })
+    return ps.sort().map((p) => `${org}/${p}`)
+  },
+  async repos(env, owner) {
+    const x = await api(homeCx(env), 'GET', `${homeOf(owner)}/_apis/git/repositories`)
+    return parse(AZ.repos, x, `${NAME} repositories`)
+      .value.filter((r) => !r.isDisabled)
+      .slice(0, 200)
+      .map((r) => ({
+        name: `${owner}/${r.name}`,
+        source: gitUrl(`${owner}/${r.name}`),
+        private: r.project?.visibility !== 'public',
+        updatedAt: '', // Azure gives none
+        description: '',
+      }))
+  },
+  missing: (env, repo) => absent(api(homeCx(env), 'GET', where(homeCx(env, keyOf(repo))).at)),
+  clone(env, repo, dir) {
+    const cx = homeCx(env, repo),
+      w = where(cx),
+      url = `${w.web}/_git/${w.repo}`
+    return cloneAs(env, tokenLogin(url, tokenOf(cx, 'azure')), url, dir)
+  },
+  // Its project says who sees a repository: a public one is refused, as this one is to be private.
+  async createRepo(env, repo, dir) {
+    const cx = homeCx(env),
+      [owner, name] = ownerName(repo),
+      [org, project] = ownerName(owner)
+    const at = `/${encodeURIComponent(org)}/_apis/projects/${encodeURIComponent(project)}`
+    if (parse(AZ.project, await api(cx, 'GET', at), `${NAME} project`).visibility !== 'private')
+      throw new Error(`${NAME}: the project ${project} is public, so its repository would be too; not created`)
+    await api(cx, 'POST', `${homeOf(owner)}/_apis/git/repositories`, { name })
+    const url = gitUrl(repo)
+    await publish(env, tokenLogin(url, tokenOf(cx, 'azure')), url, dir)
+    return url
+  },
 }

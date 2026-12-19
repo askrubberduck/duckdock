@@ -44,7 +44,7 @@ export interface HostMethods {
   'fs.mkdir': { path: string }
   // A forge's owners as the host's CLI is logged in (the login, then its orgs or groups it may read) and owner's
   // repositories (default: the login), at most 200, by the forge's order. name: owner/repo. Kept 60 s per forge and
-  // owner. A forge without the repos cap: kind forge. No gh or no login: kind gh (glab: kind forge).
+  // owner. No gh or no login: kind gh; another forge with no CLI, login or token: kind forge.
   'forge.repos': ForgeRepos
   // Login state is checked with the agent CLIs; credential files are never read.
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login

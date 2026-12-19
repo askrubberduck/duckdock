@@ -53,7 +53,7 @@ export const WORKSPACE_PARAMS = {
     parent: str,
     forge: z
       .object({ kind: oneOf(FORGE_KINDS), owner: forgeOwner }, { error: 'an object' })
-      .refine((f) => ownerOnForge(f.kind, f.owner), { error: 'forge.owner must be a GitHub owner' })
+      .refine((f) => ownerOnForge(f.kind, f.owner), { error: "forge.owner must be an owner's name on that forge" })
       .optional(),
   }),
   'project.remove': P({ ...id, force: bool.optional() }),

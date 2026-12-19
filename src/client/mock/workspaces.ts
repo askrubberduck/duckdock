@@ -27,6 +27,9 @@ import {
   otherAgent,
   actionsRun,
   forgeCan,
+  isTokenForge,
+  noToken,
+  type TokenForge,
   FORGES,
   rerunPicks,
   secretNames,
@@ -218,24 +221,22 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     const f = proj(host, project).forge
     if (f && !forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
   }
-  // this mock's forges with the repos cap, by their hosts; project.create adds to them
-  const forgeRepos: Partial<Record<ForgeKind, { host: string; repos: typeof GH_REPOS }>> = {
+  // this mock's forges with a login, by their hosts; project.create adds to them
+  const forgeRepos: Record<Exclude<ForgeKind, TokenForge>, { host: string; repos: typeof GH_REPOS }> = {
     github: { host: 'github.com', repos: [...GH_REPOS] },
     gitlab: {
       host: 'gitlab.com',
       repos: [{ name: 'me/legacy', private: true, updatedAt: '2026-11-30T10:00:00Z', description: 'The old exporter' }],
     },
   }
-  // as hostd: a forge without the repos cap is refused; off local, its CLI is not logged in
+  // as hostd: a forge by token has none here; off local, a CLI is not logged in
   const reposOf = (host: string, kind: ForgeKind) => {
-    const r = forgeRepos[kind]
-    if (!r || !FORGES[kind].caps.includes('repos'))
-      throw new HostError('forge', `${FORGES[kind].name} has no repositories here yet`)
+    if (isTokenForge(kind)) throw new HostError('forge', noToken(kind))
     if (host !== 'local')
       throw kind === 'github'
         ? new HostError('gh', NO_GH)
         : new HostError('forge', 'glab is not logged in; run `glab auth login` on this host')
-    return r
+    return forgeRepos[kind]
   }
   // Each host's own folders: fs.mkdir and project.create add to them.
   const trees = new Map<string, Record<string, string[]>>()

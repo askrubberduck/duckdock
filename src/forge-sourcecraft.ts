@@ -1,17 +1,25 @@
 // SourceCraft (Yandex) over its REST API, with a personal access token in the host env (SOURCECRAFT_TOKEN, a secret
 // reference as any): its src CLI is not needed. SOURCECRAFT_API names another API base (default api.sourcecraft.tech).
 import { sourcecraft as SC, type ScComment, type ScPull } from './external-sourcecraft-schema.ts'
-import { cannot, envOf, headBranch, pages, prRef, rest, settle, subjectOf } from './forge-rest.ts'
-import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import {
-  FORGES,
-  HostError,
-  type PrCheck,
-  type PrNote,
-  type PrReviewer,
-  type PrThread,
-  type PullRequest,
-} from './protocol.ts'
+  absent,
+  cannot,
+  cloneAs,
+  envOf,
+  headBranch,
+  homeCx,
+  ownerName,
+  pages,
+  prRef,
+  publish,
+  rest,
+  settle,
+  subjectOf,
+  tokenLogin,
+  tokenOf,
+} from './forge-rest.ts'
+import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
+import { FORGES, type PrCheck, type PrNote, type PrReviewer, type PrThread, type PullRequest } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const DONE = new Set(['success', 'failed', 'cancel'])
@@ -19,15 +27,14 @@ const NAME = FORGES.sourcecraft.name
 
 // The repository's org and repo slugs (sourcecraft.dev/org/repo).
 function where(cx: ForgeCx) {
-  const [, org, repo] = (cx.repo ?? '').split('/')
-  if (!org || !repo) throw new Error(`${NAME}: the project has no ${NAME} repository`)
+  const [, org, repo, more] = (cx.repo ?? '').split('/')
+  if (!org || !repo || more) throw new Error(`${NAME}: the project has no ${NAME} repository`)
   const at = `/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`
   return { org, repo, at, pulls: `${at}/pulls` }
 }
+const gitUrl = (repo: string) => `https://git.sourcecraft.dev/${repo}.git`
 const api = async (cx: ForgeCx, method: string, path: string, body?: object) => {
-  const token = envOf(cx, 'SOURCECRAFT_TOKEN')
-  if (!token)
-    throw new HostError('forge', `${NAME}: set SOURCECRAFT_TOKEN in this host's env (a personal access token)`)
+  const token = tokenOf(cx, 'sourcecraft')
   const base = (envOf(cx, 'SOURCECRAFT_API') || 'https://api.sourcecraft.tech').replace(/\/+$/, '')
   const { json } = await rest(
     {
@@ -346,9 +353,38 @@ export const sourcecraftForge: ForgePort = {
     }
   },
   refspec: headBranch(NAME),
-  owners: cannot(NAME, 'list owners'),
-  repos: cannot(NAME, 'list repositories'),
-  missing: cannot(NAME, 'check a repository'),
-  clone: cannot(NAME, 'clone'),
-  createRepo: cannot(NAME, 'create a repository'),
+  owners: async (env) =>
+    (parse(SC.orgs, await api(homeCx(env), 'GET', '/me/orgs'), `${NAME} organizations`).organizations ?? []).map(
+      (o) => o.slug,
+    ),
+  // shortcut: one page of 100; page when an organization has more.
+  async repos(env, owner) {
+    const x = await api(homeCx(env), 'GET', `/orgs/${encodeURIComponent(owner)}/repos?page_size=100`)
+    return (parse(SC.repos, x, `${NAME} repositories`).repositories ?? []).map((r) => ({
+      name: `${owner}/${r.slug}`,
+      source: r.clone_url?.https ?? gitUrl(`${owner}/${r.slug}`),
+      private: r.visibility !== 'public',
+      updatedAt: r.last_updated ?? '',
+      description: r.description ?? '',
+    }))
+  },
+  missing: (env, repo) => absent(api(homeCx(env), 'GET', where(homeCx(env, `sourcecraft.dev/${repo}`)).at)),
+  clone(env, repo, dir) {
+    const cx = homeCx(env, repo),
+      w = where(cx),
+      url = gitUrl(`${w.org}/${w.repo}`)
+    return cloneAs(env, tokenLogin(url, tokenOf(cx, 'sourcecraft')), url, dir)
+  },
+  async createRepo(env, repo, dir) {
+    const cx = homeCx(env),
+      [owner, slug] = ownerName(repo)
+    const made = parse(
+      SC.repo,
+      await api(cx, 'POST', `/orgs/${encodeURIComponent(owner)}/repos`, { slug, visibility: 'private' }),
+      `${NAME} repo`,
+    )
+    const url = gitUrl(repo)
+    await publish(env, tokenLogin(url, tokenOf(cx, 'sourcecraft')), url, dir)
+    return made.web_url ?? `https://sourcecraft.dev/${repo}`
+  },
 }
