@@ -1,13 +1,13 @@
 import { doAct } from '../../client/factory-act.ts'
-import { dropAsk, failedReview, resolveActs, titleOf, type ResolveAct } from '../../client/lane.ts'
+import { dropAsk, failedReview, needText, resolveActs, titleOf, type ResolveAct, whyLine } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
-import { needText, type LaneData } from '../../client/ticket-lane.ts'
+import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { actsOf, type FactoryAct, type FactoryItem } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
+import { keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
 import { sure, type Cur, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
@@ -68,6 +68,19 @@ export function laneAnswer(
         }),
       },
     })
+  } else if (n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge') {
+    const acts = needActs(i, n),
+      d = lane.ruling,
+      why = whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
+    setPop({
+      k: 'choose',
+      at: now,
+      text: `${i.key}: ${[needText(n), why].filter(Boolean).join(' · ')}`,
+      card: d?.matter ?? titleOf(i),
+      ...(d && { doc: rulingDoc(d) }),
+      hint: keyWords(acts),
+      opts: needOpts(i, acts, { host, setPop, call, did, after: laneBump }),
+    })
   } else
     setPop({
       k: 'choose',
@@ -75,13 +88,7 @@ export function laneAnswer(
       text: `${i.key}: ${needText(n)}`,
       card: titleOf(i),
       doc: i.result ?? '',
-      hint: `↑↓ ${t('factory.scroll')} · ${
-        n.kind === 'report'
-          ? `s ${t('factory.seen')}`
-          : stepKeys(n)
-              .map(([k, w]) => `${k} ${w}`)
-              .join(' · ')
-      }`,
+      hint: `↑↓ ${t('factory.scroll')} · ${n.kind === 'report' ? `s ${t('factory.seen')}` : keyWords(stepKeys(n))}`,
       opts:
         n.kind === 'report'
           ? { s: send({ do: 'seen' }) }
@@ -90,25 +97,37 @@ export function laneAnswer(
   return true
 }
 
+type OptCx = {
+  host: string
+  setPop: SetPop
+  call: Client['call']
+  did: (p: Promise<unknown>) => unknown
+  after: () => unknown
+}
+// The acts of needActs on their keys: a kill asks first, a clarify asks for its note.
+export const needOpts = (i: FactoryItem, acts: NeedAct[], { host, setPop, call, did, after }: OptCx) =>
+  Object.fromEntries(
+    acts.map(([k, , a]) => {
+      const go = () => did(doAct(call, host, i, a))
+      return [
+        k,
+        a.do === 'kill'
+          ? () => sure(setPop, t('factory.killAsk', { key: i.key }), go)
+          : a.do === 'clarify'
+            ? () =>
+                setPop({
+                  k: 'rename',
+                  text: `${i.key}: ${t('factory.clarifyNote')}`,
+                  q: '',
+                  save: (note) => doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(after),
+                })
+            : go,
+      ]
+    }),
+  )
 // A waiting item's answers (resolveActs) on their keys (RESOLVE_KEYS): did runs each call; rework asks for its note
 // first, then after.
-export function resolveOpts(
-  i: FactoryItem,
-  acts: ResolveAct[],
-  {
-    host,
-    setPop,
-    call,
-    did,
-    after,
-  }: {
-    host: string
-    setPop: SetPop
-    call: Client['call']
-    did: (p: Promise<unknown>) => unknown
-    after: () => unknown
-  },
-) {
+export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, call, did, after }: OptCx) {
   const to = (a: Exclude<ResolveAct, 'rework'>) => () => did(doAct(call, host, i, { do: a }))
   const go: Record<ResolveAct, () => unknown> = {
     rework: () =>

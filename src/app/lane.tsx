@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
-import { doAct } from '../client/factory-act.ts'
+import { doAct, type Ruling } from '../client/factory-act.ts'
 import { readFactory } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
@@ -18,13 +18,16 @@ import {
   dropAsk,
   resolveActs,
   resolveLabel,
+  gateVerdicts,
+  needText,
+  short,
   roundLine,
   whyLine,
   outcomeText,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime, placeWord } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
-import { briefOf, type Card, type LaneData, needText, opens, type Pin, type Task } from '../client/ticket-lane.ts'
+import { briefOf, type Card, type LaneData, opens, type Pin, type Task } from '../client/ticket-lane.ts'
 import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -35,12 +38,14 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
+  type WaitOf,
   prNumber,
   placeOf,
 } from '../protocol.ts'
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
+import { rulingBody } from './factory-needs.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { Link } from './markdown.tsx'
@@ -48,7 +53,7 @@ import { Markdown, TicketText } from './markdown.tsx'
 import { Icon } from './ui/icons.tsx'
 import { ConfirmDialog, Fold } from './ui/ui.tsx'
 
-type Act = (a: FactoryAct) => Promise<unknown>
+type Act = (a: FactoryAct | Ruling) => Promise<unknown>
 
 // subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
 export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
@@ -429,6 +434,69 @@ export function EventCard({ c }: { c: Card }) {
   )
 }
 
+// The buttons of a need that the Factory screen has a form of its own for: the gate's verdicts, a decision's confirm, the
+// merge's accept. A write batch goes on only there, where its rows show. ask: a kill, asked first.
+export function NeedActs({
+  i,
+  n,
+  act,
+  ask,
+  busy,
+}: {
+  i: FactoryItem
+  n: WaitOf<'go' | 'ruling' | 'merge'>
+  act: (a: FactoryAct | Ruling) => unknown
+  ask: (a: ReturnType<typeof dropAsk>) => void
+  busy?: boolean
+}) {
+  const [note, setNote] = useState('')
+  const btn = (key: string, label: string, f: () => unknown, cls = 'btn sm') => (
+    <button
+      key={key}
+      disabled={busy}
+      className={cls}
+      onClick={f}
+    >
+      {label}
+    </button>
+  )
+  if (n.kind === 'merge')
+    return btn('sign', t('factory.accept.sha', { sha: short(n.id) }), () => act({ do: 'sign' }), 'btn sm solid')
+  if (n.kind === 'ruling') {
+    const rule = (ok: boolean) => () => act({ do: 'confirm', decision: (n as WaitOf<'ruling'>).decision, ok })
+    return (
+      <>
+        {btn('yes', t('factory.confirm'), rule(true), 'btn sm solid')}
+        {btn('no', t('factory.rejectDecision'), rule(false))}
+      </>
+    )
+  }
+  const noted = note.trim() ? { note } : {}
+  return (
+    <>
+      <input
+        className="input"
+        aria-label={t('factory.note')}
+        placeholder={t('factory.note')}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      {!i.writes && btn('go', t('factory.enqueue'), () => act({ do: 'go', ...noted }), 'btn sm solid')}
+      {gateVerdicts(i).map((v) => {
+        const f = () => act({ do: v, ...noted })
+        return v === 'kill'
+          ? btn(
+              v,
+              t('factory.kill'),
+              () => ask({ text: t('factory.killAsk', { key: i.key }), label: t('factory.kill'), act: f }),
+              'btn danger sm',
+            )
+          : btn(v, t(`factory.${v}`), f)
+      })}
+    </>
+  )
+}
+
 // The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat-cards.tsx): the
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // asking card alone, its head and answer.
@@ -488,7 +556,17 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
             </Fragment>
           )
         })}
-      {asking && n.kind === 'hold' && (
+      {(n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge') && (
+        <NeedActs
+          key={n.id}
+          i={i}
+          n={n}
+          act={fire}
+          ask={asks.ask}
+          busy={busy}
+        />
+      )}
+      {asking && (
         <ConfirmDialog
           text={asking.text}
           label={asking.label}
@@ -585,9 +663,11 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         />
       ) : (
         <AskCard
-          head={needText(n)}
+          head={(n.kind === 'ruling' && lane.ruling?.matter) || needText(n)}
           foot={foot}
         >
+          {n.kind === 'ruling' && lane.ruling && rulingBody(lane.ruling)}
+          {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
           {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && (
             <ItemVerdict

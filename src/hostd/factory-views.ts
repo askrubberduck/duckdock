@@ -4,6 +4,7 @@ import { flights } from '../cache.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   reviewerOf,
+  rulingOf,
   titleOf,
   type FactoryDecision,
   type FactoryItem,
@@ -180,10 +181,10 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ),
     }
   }
-  // The run's latest product decision that the list shows (factory.list's decisions).
+  // The run's product decision that the list shows (factory.list's decisions): rulingOf.
   const ruledOf = (r: ItemRow): WaitFacts['decision'] => {
-    const d = store.decisionsOn(r).find(mods().openOf)
-    return d ? mods().decisionOf(d) : null
+    const { openOf, decisionOf } = mods()
+    return rulingOf(store.decisionsOn(r).filter(openOf).map(decisionOf)) ?? null
   }
   // The run's chats as the wire has them, from its bindings: a reviewer's agent is its binding's, the builder's the
   // run's (authorOf), any other the chat's own. A builder whose chat is gone stays, by its agent alone.
@@ -254,7 +255,6 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         merges: cx.walks(r, 'merge'),
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
-        signoff: mods().signoffOf(r.project) || null,
         decision,
       }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
@@ -267,14 +267,20 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // A list's items, of one project or all: their bindings read in one query, their rulings in ds (the list's decisions).
   const listView = (rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light = false) => {
-    const ruled = new Map(ds.filter((d) => !d.question).map((d) => [`${d.project}\n${d.key}\n${d.run}`, d])) // by id: the latest stays
+    const matters = ds.filter((d) => !d.question).toReversed(), // ds is by id: the newest first
+      ruled = Map.groupBy(matters, (d) => `${d.project}\n${d.key}\n${d.run}`)
     const by = new Map<string, ShownChat[]>()
     for (const b of store.chatsIn(project)) {
       const k = `${b.project}\n${b.key}`
       by.set(k, [...(by.get(k) ?? []), b])
     }
     return rs.map((r) =>
-      view(r, light, by.get(`${r.project}\n${r.key}`) ?? [], ruled.get(`${r.project}\n${r.key}\n${r.run}`) ?? null),
+      view(
+        r,
+        light,
+        by.get(`${r.project}\n${r.key}`) ?? [],
+        rulingOf(ruled.get(`${r.project}\n${r.key}\n${r.run}`) ?? []) ?? null,
+      ),
     )
   }
   return {
@@ -284,7 +290,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       viewOpen,
     },
     view: (r: ItemRow) => view(r), // one argument: a map's index is no light
-    lightView: (r: ItemRow) => view(r, true, store.chatsOf(r), null),
+    lightView: (r: ItemRow, ruled = false) => view(r, true, store.chatsOf(r), ruled ? ruledOf(r) : null),
     listView,
     viewsAt,
     gateViews,

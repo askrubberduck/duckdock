@@ -77,6 +77,10 @@ export const ANSWERED: readonly FactoryDecision['outcome'][] = ['confirmed', 're
 export const TO_CONFIRM: readonly FactoryDecision['outcome'][] = ['blocked', 'unsure', 'confirm']
 export const toConfirm = (d: Pick<FactoryDecision, 'pending' | 'outcome'>) =>
   d.pending && TO_CONFIRM.includes(d.outcome)
+// The one a screen and a wait take of an item's run, its decisions newest first: what waits for the human's confirm
+// stands, though a newer matter went to the product.
+export const rulingOf = <T extends Pick<FactoryDecision, 'pending' | 'outcome'>>(ds: readonly T[]): T | undefined =>
+  ds.find(toConfirm) ?? ds[0]
 export const listed = (d: Pick<FactoryDecision, 'pending' | 'outcome' | 'question'>) =>
   d.pending || LISTED_OUTCOMES.includes(d.outcome) || !!d.question
 // One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked

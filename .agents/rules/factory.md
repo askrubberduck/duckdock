@@ -78,8 +78,13 @@ paths:
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
-- A new reason to wait is a row in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
-  (`src/hostd/factory-waits.ts`), never a new item field.
+- A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
+  (`src/hostd/factory-waits.ts`), never a new item field. `WAITS` is the one order of importance.
+- One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.
+  The pips, the line, `Session.owes`, the counts and the YOU strip ask `needsHuman`. Each text, form and button about the
+  wait comes from that one wait, through a table by its kind (`perKind`), never from the item's step or other fields.
+- A release's sign-off is its project's (`LineProject.signoff`): one YOU entry and one count a project. Its tickets wait
+  on the line.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,
   and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A screen sends
   it with `doAct` and the item that it drew.

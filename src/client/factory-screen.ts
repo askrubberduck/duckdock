@@ -9,13 +9,25 @@ import {
   type ProjectId,
   type Result,
   type Session,
+  needOf,
+  perKind,
   waitOf,
   placeOf,
-  atGate,
   takesWip,
 } from '../protocol.ts'
-import { board, fmt, oneSignoff, type Fmt, type FmtCtx } from './fmt.ts'
-import { factoryCounts, lineProjects, needsYou, queueIn, short, titleOf, whyLine, wipMax } from './lane.ts'
+import { board, fmt, type Fmt, type FmtCtx } from './fmt.ts'
+import {
+  askText,
+  factoryCounts,
+  lineProjects,
+  needsYou,
+  needText,
+  queueIn,
+  short,
+  titleOf,
+  whyLine,
+  wipMax,
+} from './lane.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
 // What the screen knows of the hosts: the connected ones, each one's projects and chats (Needs you counts a chat
@@ -53,34 +65,39 @@ export const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
   mergeQueue: p.mergeQueue,
   providers: p.r.providers,
   release: p.releases,
-  signoff: p.signoff,
   now,
 })
 
 // A YOU entry waits for you on a failure: a failed review, a dispute, a run back from its limits.
 export const failing = (i: FactoryItem) =>
-  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || !!waitOf(i, 'hold')
+  (!!i.verdict && !i.verdict.pass) || ['dispute', 'hold'].includes(needOf(i)?.kind ?? '')
 
-// The question a YOU entry asks, in a line; why: its form's own words (factory-needs), else the item's reason or title.
-export function questionOf({ p, i, f }: ScreenTok, why?: string) {
-  const q = waitOf(i, 'question'),
-    dispute = waitOf(i, 'dispute'),
-    step = waitOf(i, 'step')
-  if (step?.by === 'human' && step.question) return step.question
-  return atGate(placeOf(i))
-    ? t('factory.q.gate', { title: titleOf(i) })
-    : waitOf(i, 'merge')?.sign
-      ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(waitOf(i, 'merge')?.why) })
-      : f.phase === 'RELEASE' && p.signoff
-        ? t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })
-        : q && !q.who
-          ? q.text
-          : dispute
-            ? `${dispute.criterion}: ${dispute.text}`
-            : placeOf(i) === 'accept'
-              ? t('factory.q.accept', { title: titleOf(i) })
-              : (why ?? (whyLine(waitOf(i, 'hold')?.why ?? i.why) || titleOf(i)))
+// The question a YOU entry asks, in a line: its need's.
+export function questionOf({ p, i }: ScreenTok) {
+  const n = needOf(i)
+  if (!n) return titleOf(i)
+  return perKind(
+    {
+      question: (n) => n.text,
+      dispute: (n) => `${n.criterion}: ${n.text}`,
+      approval: (n) => n.questions[0]?.text ?? needText(n),
+      ruling: (n) => {
+        const d = p.decisions.find((d) => d.id === n.decision)
+        return d ? askText(d) : needText(n)
+      },
+      step: (n) => n.question ?? t('factory.q.accept', { title: titleOf(i) }),
+      report: needText,
+      hold: needText,
+      go: () => t('factory.q.gate', { title: titleOf(i) }),
+      watch: needText,
+      merge: (n) => t('factory.q.merge', { sha: short(n.id), wait: whyLine(n.why) }),
+    },
+    n,
+  )
 }
+// A project's release that waits for the human's sign-off, as its one YOU entry asks it.
+export const signoffText = (p: Pick<ScreenProject, 'releases' | 'signoff'>) =>
+  t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff ?? '') })
 
 // A host's list cut to one project, as needsYou counts it.
 const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
@@ -110,11 +127,11 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     ]
   })
   const at = (phase: string) => toks.filter((x) => x.f.phase === phase)
-  // the YOU strip's items: one sign-off a project, a failure's first, then the oldest
-  const yous = oneSignoff(
-    toks.filter((x) => x.f.cond === 'YOU'),
-    (x) => x.p.signoff,
-  ).toSorted((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
+  // the YOU strip: its items, a failure's first, then the oldest; a release to sign off, one a project
+  const signoffs = projects.filter((p) => p.signoff)
+  const yous = toks
+    .filter((x) => x.f.cond === 'YOU')
+    .toSorted((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
   // Needs you as the badge and serve's push count it (needsYou): over the hosts shown, the picked project's cut alone.
   const counts = shown.reduce(
     (n, [host, r]) => {
@@ -143,7 +160,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     wip: wipMax(hostsShown.map((host) => lists[host]!)),
   }
   const cells = board(
-    toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it
+    toks.map((x) => x.f),
     {
       ...slots,
       stopped,
@@ -164,6 +181,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     projects,
     toks,
     yous,
+    signoffs,
     cells,
     slots, // the builds running and the hosts' cap (null: none)
     stopped,

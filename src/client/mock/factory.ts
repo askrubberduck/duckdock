@@ -36,6 +36,7 @@ import {
   originKey,
   counted,
   rankable,
+  rulingOf,
   toConfirm,
   waitOf,
   placeOf,
@@ -153,11 +154,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       merges,
       check,
       line: stepsIn(i),
-      signoff: release.of(i.project).signoff ?? null,
       decision:
-        fDecisions
-          .filter((d) => listed(d) && !d.question && d.project === i.project && d.key === i.key && d.run === i.run)
-          .sort((a, b) => b.id - a.id)[0] ?? null,
+        rulingOf(
+          fDecisions
+            .filter((d) => listed(d) && !d.question && d.project === i.project && d.key === i.key && d.run === i.run)
+            .sort((a, b) => b.id - a.id),
+        ) ?? null,
     })
   }
   seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons)

@@ -5,10 +5,10 @@
 import { useState, type ReactNode } from 'react'
 
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
-import { type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
+import { needText, type Shown, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
+import { type Card, type LaneData } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'

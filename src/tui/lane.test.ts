@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { item, log, view, stand } from '../client/lane-fixture.ts'
-import type { FactoryWrite } from '../protocol.ts'
+import { because, type FactoryWrite } from '../protocol.ts'
 import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './lane.ts'
 
 const text = (l: Line) => l.map(([s]) => s).join('')
@@ -20,6 +20,35 @@ test('the needs-you bar only while the item needs the human', () => {
   expect(text(bar)).toStartWith('▌needs you  The builder asks you: Fork the harness')
   expect(text(bar)).toContain('a Answer')
   expect(laneLines(data({ i: item({ asking: null }) }), 140).some((l) => text(l).startsWith('▌'))).toBe(false)
+})
+
+test("the bar's keys of a gate, a decision and a merge, /factory's; a write batch goes on only there", () => {
+  const bar = (o: Parameters<typeof item>[0], d: Partial<LaneData> = {}) =>
+    text(
+      laneLines(data({ i: item({ asking: null, verdict: undefined, ...o }), ...d }), 300).find((l) =>
+        text(l).startsWith('▌'),
+      )!,
+    )
+  const gate = { ...stand('proposed'), why: null }
+  expect(bar(gate)).toEndWith('g Go · k Kill · d Defer · c Clarify · r Research first')
+  expect(bar({ ...gate, writes: [{ op: 'comment', args: { key: 'DD-1', text: 'x' }, why: 'y' }] })).not.toContain(
+    'g Go',
+  )
+  const ruling = {
+    id: 9,
+    pending: true,
+    outcome: 'confirm',
+    verdict: 'drop',
+    by: 'product:pm',
+    matter: 'm?',
+    reason: 'old',
+  }
+  expect(bar({ decision: ruling as never }, { ruling: ruling as never })).toBe(
+    '▌needs you  A decision waits for your confirm: pm suggests drop: confirm? · m? · old   y Confirm · n No',
+  )
+  expect(bar({ ...stand('pr'), sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) })).toEndWith(
+    '   a Accept abc',
+  )
 })
 
 test("the builder's options under the needs-you bar, numbered with their descriptions", () => {

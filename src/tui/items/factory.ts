@@ -5,7 +5,13 @@ import { readFactory, readReady, readReviews } from '../../client/factory-reads.
 // strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
 // the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
-import { factoryScreen, questionOf, type ScreenTok } from '../../client/factory-screen.ts'
+import {
+  factoryScreen,
+  questionOf,
+  type ScreenProject,
+  type ScreenTok,
+  signoffText,
+} from '../../client/factory-screen.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
@@ -51,7 +57,7 @@ import {
   atGate,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { writesDoc, stepKeys } from '../lane.ts'
+import { rulingDoc, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
@@ -110,7 +116,11 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 
 // A line of the screen: cells, and chips (a selectable ticket: its mark, its key, the rest; the selected one's mark is
 // ›, its key reversed).
-type Chip = { id: string; x: Tok; cells: Cell[] }
+// release: the project whose release waits for the sign-off, in a ticket's place.
+type Chip = { id: string; cells: Cell[] } & (
+  | { x: Tok; release?: undefined }
+  | { x?: undefined; release: ScreenProject }
+)
 type Seg = Cell | Chip
 const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
 const segsW = (l: Seg[]) => l.reduce((n, s) => n + (isChip(s) ? segW(s.cells) : segW([s])), 0)
@@ -155,14 +165,30 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const o = screenOf(m.fac, hosts, m.now)
   const order: Chip[] = []
   const rows: Seg[][] = [boardCells(o.cells)]
-  const you = o.yous.slice(0, YOU_N)
-  for (const x of you) {
-    const c = chip(`you/${x.k}`, x, [], 0)
-    c.cells.splice(1, 0, ['YOU ', C.accentText, 'b'])
-    c.cells.push([` · ${x.f.detail}`.padEnd(Math.max(0, 26 - x.i.key.length)), C.accentText], [questionOf(x), C.dim])
-    ;(order.push(c), rows.push([c]))
-  }
-  if (o.yous.length > YOU_N) rows.push([[`  ${t('factory.floor.more', { n: o.yous.length - YOU_N })}`, C.dim]])
+  const youCells = (name: string, what: string, q: string): Cell[] => [
+    [' ', C.dim],
+    ['YOU ', C.accentText, 'b'],
+    [name, C.accentText],
+    [` · ${what}`.padEnd(Math.max(0, 26 - name.length)), C.accentText],
+    [q, C.dim],
+  ]
+  // releases take the strip's rows first: no other row of this screen says one
+  const releases = o.signoffs.slice(0, YOU_N)
+  const you: Chip[] = [
+    ...o.yous.slice(0, YOU_N - releases.length).map((x): Chip => ({
+      id: `you/${x.k}`,
+      x,
+      cells: youCells(x.i.key, x.f.detail, questionOf(x)),
+    })),
+    ...releases.map((p): Chip => ({
+      id: `you/${p.host}/${p.id}/signoff`,
+      release: p,
+      cells: youCells(p.releases?.next ?? p.name, 'sign off', signoffText(p)),
+    })),
+  ]
+  for (const c of you) (order.push(c), rows.push([c]))
+  const more = o.yous.length + o.signoffs.length - you.length
+  if (more) rows.push([[`  ${t('factory.floor.more', { n: more })}`, C.dim]])
   const tab = (v: FactoryView): Cell =>
     v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
   rows.push([], [tab('floor'), [' ', C.dim], tab('board')])
@@ -302,30 +328,45 @@ export type FactoryActions = Hosts & {
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x }) => ({
-    id,
-    left: x.i.key,
-    right: '',
-    run: () => {
-      const out = waitOf(x.i, 'outage')
-      if (out?.limit && out.session) return (a.setPop(null), a.tabTo(key(x.p.host, out.session)))
-      a.setPop(cardOf(x, a, m.now))
-    },
-    view: () =>
-      a.run(
-        a.showTicket(x.i.key, a.findProject(x.p.host, x.p.id)?.approvedOrigin ?? undefined, undefined, {
-          host: x.p.host,
-          project: x.p.id,
-        }),
-      ),
-    ...(rankable(x.i) && {
-      shift: (d: -1 | 1) => {
-        const before = rankBefore(x.p.r.items, x.i, d)
-        if (before !== undefined) a.run(doAct(a.call, x.p.host, x.i, { do: 'rank', before }).then(reload(a, x.p.host)))
+  return factoryLayout(m, a).order.map(({ id, x, release }): Item => {
+    if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
+    return {
+      id,
+      left: x.i.key,
+      right: '',
+      run: () => {
+        const out = waitOf(x.i, 'outage')
+        if (out?.limit && out.session) return (a.setPop(null), a.tabTo(key(x.p.host, out.session)))
+        a.setPop(cardOf(x, a, m.now))
       },
-    }),
-  }))
+      view: () =>
+        a.run(
+          a.showTicket(x.i.key, a.findProject(x.p.host, x.p.id)?.approvedOrigin ?? undefined, undefined, {
+            host: x.p.host,
+            project: x.p.id,
+          }),
+        ),
+      ...(rankable(x.i) && {
+        shift: (d: -1 | 1) => {
+          const before = rankBefore(x.p.r.items, x.i, d)
+          if (before !== undefined)
+            a.run(doAct(a.call, x.p.host, x.i, { do: 'rank', before }).then(reload(a, x.p.host)))
+        },
+      }),
+    }
+  })
 }
+// A project's release that waits for the human: its question, l signs it off.
+const releaseOf = (p: ScreenProject, a: FactoryActions, now: number): Pop => ({
+  k: 'choose',
+  at: now,
+  title: p.name,
+  text: signoffText(p),
+  hint: `l ${t('factory.signoff', { sha: short(p.signoff!) })}`,
+  opts: { l: () => signOff(p, a) },
+})
+const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
+  a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
 const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
 
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
@@ -378,9 +419,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   // as the agent wrote them (shown, never rendered)
   if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
-  if (ruling)
-    ((card = ruling.matter),
-      (doc = [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n')))
+  if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
@@ -437,11 +476,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       ),
     ],
     sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
-    signoff: () => [
-      'l',
-      t('factory.signoff', { sha: short(so!) }),
-      () => run(call(host, 'factory.release_signoff', { project, sha: so! }).then(reload(a, host))),
-    ],
+    signoff: () => ['l', t('factory.signoff', { sha: short(so!) }), () => signOff(x.p, a)],
     refine: () => ['f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id))))],
     // rework: the failed review's builder chat again at once, the human's note with it
     rework: () => [

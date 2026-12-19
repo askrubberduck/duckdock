@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import { because, FACTORY_WHY, PLACES, type Place, type FactoryWhy, type FactoryWhyCode } from '../protocol.ts'
-import { board, CONDS, fmt, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
+import { board, CONDS, fmt, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
 import { factoryItem, fmtText, type LineItem } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
@@ -25,7 +25,6 @@ const ctx: FmtCtx = {
   config: { merge: { signoff: 'protected' } } as never,
   mergeQueue: ['DD-0', 'DD-1'],
   release: { next: 'v0.2.98', sha: '7c41d0e2a9b8', tags: [] },
-  signoff: '7c41d0e2a9b8',
 }
 // The vocabulary's rules: a PHASE of PHASES, at most one COND of CONDS, WAIT always naming its object, a DETAIL.
 const valid = (f: Fmt) => {
@@ -42,11 +41,10 @@ test('every state, every code as its why, merge wait or release wait: a phase of
   for (const code of CODES) {
     const w = sample(code)
     for (const s of PLACES) for (const x of [{}, ctx]) valid(fmt(at(s, { why: w }), x))
-    const f = fmt(at('merge', { mergeWhy: w, sha: 'abc', why: PR }), ctx)
+    const f = fmt(at('merge', { merges: true, mergeWhy: w, sha: 'abc', why: PR }), ctx)
     valid(f)
     expect(f.phase).toBe('MERGE')
-    for (const s of ['window', 'kept', 'escaped'] as const)
-      valid(fmt(at(s, { releaseWhy: w, signoff: 'abc1234' }), ctx))
+    for (const s of ['window', 'kept', 'escaped'] as const) valid(fmt(at(s, { releaseWhy: w }), ctx))
   }
 })
 
@@ -63,7 +61,8 @@ test("every code's phrase: its args filled, none left as a placeholder", () => {
 })
 
 test('a merge wait by its fact, a release wait by its code', () => {
-  const m = (w: FactoryWhy) => fmtText(at('merge', { mergeWhy: w, sha: 'abc', why: PR }), ctx).replace(/ +/g, ' ')
+  const m = (w: FactoryWhy) =>
+    fmtText(at('merge', { merges: true, mergeWhy: w, sha: 'abc', why: PR }), ctx).replace(/ +/g, ' ')
   expect(m(because('M1', { sha: SHA }))).toBe('MERGE WAIT review M1 verdict')
   expect(m(because('M2', { head: '1234', sha: SHA }))).toBe('MERGE WAIT PR M2 head')
   expect(m(because('M3', { sha: SHA, failing: 0, pending: 2 }))).toBe('MERGE WAIT CI M3 2 left')
@@ -82,13 +81,13 @@ test('a merge wait by its fact, a release wait by its code', () => {
   expect(m(because('ghWait', { text: 'gh: rate limited' }))).toBe('MERGE WAIT PR gh error')
   expect(m(because('ghFailed', { text: 'gh: refused' }))).toBe('MERGE WAIT PR gh error')
   expect(m(because('mergeQueue', { key: 'DD-0' }))).toBe('MERGE WAIT merge queue #2 in queue')
-  const r = (w: FactoryWhy) => fmtText(at('window', { releaseWhy: w, signoff: 'abc1234' }), ctx).replace(/ +/g, ' ')
+  const r = (w: FactoryWhy) => fmtText(at('window', { releaseWhy: w }), ctx).replace(/ +/g, ' ')
   expect(r(because('R2', { list: 'DD-3 escaped', key: 'DD-3' }))).toBe('RELEASE WAIT DD-3 R2 settle')
   expect(r(because('R3', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
   expect(r(because('R3dirty', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
   expect(r(because('R4none', {}))).toBe('RELEASE WAIT release test R4 test')
   expect(r(because('R4', { sha: SHA, how: 'exit 1' }))).toBe('RELEASE WAIT release test R4 failed')
-  expect(r(because('R5', { sha: SHA }))).toBe('RELEASE YOU sign off v0.2.98')
+  expect(r(because('R5', { sha: SHA }))).toBe('RELEASE WAIT sign-off R5 v0.2.98')
   expect(r(because('releaseReady', { sha: SHA }))).toBe('RELEASE v0.2.98 ready')
   expect(r(because('recipeRunning', { sha: SHA }))).toBe('RELEASE v0.2.98 recipe')
   expect(r(because('recipeFailed', { sha: SHA, how: 'exit 2' }))).toBe('RELEASE FAIL recipe failed')
@@ -111,25 +110,4 @@ test("review fixes: a not-ready proposal is its author's, a To PR under way the 
       waitUntil: NOW + 60_000,
     }),
   ).toMatch(/^QUEUE WAIT tracker retry \d{1,2}:\d\d\s[AP]M$/)
-})
-
-test("a project's release sign-off is one YOU entry, whatever its held tickets; a card owing its own need stays", () => {
-  const f = (phase: Fmt['phase'], detail = 'sign off v1.2.0'): Fmt => ({ phase, cond: 'YOU', detail })
-  const xs = [
-    { k: 'h/p1/DD-81', f: f('RELEASE'), so: 'abc' },
-    { k: 'h/p1/DD-115', f: f('RELEASE'), so: 'abc' },
-    { k: 'h/p1/DD-116', f: f('RELEASE', 'answer'), so: 'abc' },
-    { k: 'h/p2/X-1', f: f('RELEASE'), so: 'def' },
-    { k: 'h/p1/DD-9', f: f('REVIEW'), so: 'abc' },
-    { k: 'h/p3/Y-1', f: f('RELEASE'), so: undefined },
-    { k: 'h/p3/Y-2', f: f('RELEASE'), so: undefined },
-  ]
-  expect(oneSignoff(xs, (x) => x.so).map((x) => x.k)).toEqual([
-    'h/p1/DD-81',
-    'h/p1/DD-116',
-    'h/p2/X-1',
-    'h/p1/DD-9',
-    'h/p3/Y-1',
-    'h/p3/Y-2',
-  ])
 })

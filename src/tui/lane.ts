@@ -1,7 +1,11 @@
+import type { Ruling } from '../client/factory-act.ts'
 import {
+  askText,
   blockersOf,
   checklistOf,
   critsOf,
+  GATE_KEYS,
+  gateVerdicts,
   itemOf,
   pagePips,
   PIP_GLYPH,
@@ -14,6 +18,7 @@ import {
   runsOf,
   STATION_LOOK,
   type Shown,
+  short,
   shownNeed,
   type Pip,
   type Station,
@@ -34,10 +39,13 @@ import { kindName, locale, t } from '../i18n/index.ts'
 import {
   actsOf,
   type AskOption,
+  type FactoryAct,
+  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
   type FactoryWrite,
+  perKind,
   type ProjectId,
   type WaitOf,
 } from '../protocol.ts'
@@ -66,6 +74,9 @@ export const writesDoc = (ws: FactoryWrite[], off: number[]) =>
     })
     .join('\n\n')
 
+// A product's decision to confirm, as its popup's text: why, then its own text, fenced.
+export const rulingDoc = (d: FactoryDecision) => [d.reason, ...(d.text ? ['', '```', d.text, '```'] : [])].join('\n')
+
 export const optionLine = (o: AskOption, k: number) =>
   `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ''}`
 
@@ -82,6 +93,7 @@ export interface LaneData {
   kids: (key: string) => FactoryItem | undefined
   cost?: number
   reviews?: FactoryReview[]
+  ruling?: FactoryDecision // what its need (ruling) asks to confirm
 }
 export const WIDE = 100
 
@@ -141,8 +153,30 @@ export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string
     outcomeText(o),
     o,
   ])
+// The answers of the gate's, a decision's and a merge's need, their keys /factory's: the key, its word, the act. A write
+// batch goes on only in /factory, where its rows show.
+const GATE_KEY = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
+export type NeedAct = [key: string, word: string, act: FactoryAct | Ruling]
+export const needActs = (i: FactoryItem, n: WaitOf<'go' | 'ruling' | 'merge'>): NeedAct[] =>
+  perKind<'go' | 'ruling' | 'merge', NeedAct[]>(
+    {
+      go: () => [
+        ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
+        ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
+      ],
+      ruling: ({ decision }) => [
+        ['y', t('factory.confirm'), { do: 'confirm', decision, ok: true }],
+        ['n', t('factory.rejectDecision'), { do: 'confirm', decision, ok: false }],
+      ],
+      merge: ({ id }) => [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]],
+    },
+    n,
+  )
+const hasActs = (n: Shown): n is WaitOf<'go'> | WaitOf<'ruling'> | WaitOf<'merge'> =>
+  n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge'
+export const keyWords = (xs: readonly [string, string, ...unknown[]][]) => xs.map(([k, w]) => `${k} ${w}`).join(' · ')
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
-const NEED_KEYS: Record<Shown['kind'], [string, string][]> = {
+const NEED_KEYS: Record<Exclude<Shown['kind'], 'go' | 'ruling' | 'merge'>, [string, string][]> = {
   question: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],
@@ -200,22 +234,26 @@ export function laneLines(d: LaneData, cols: number): Line[] {
             ? (need.questions[0]?.text ?? '')
             : need.kind === 'watch'
               ? need.note
-              : need.kind === 'hold'
+              : need.kind === 'hold' || need.kind === 'merge'
                 ? whyLine(need.why)
-                : ''
+                : need.kind === 'go'
+                  ? whyLine(i.why)
+                  : d.ruling
+                    ? [askText(d.ruling), d.ruling.matter, d.ruling.reason].join(' · ')
+                    : ''
     const keys =
       need.kind === 'hold'
         ? resolveKeys(i, resolveActs(i))
         : need.kind === 'step'
-          ? stepKeys(need)
-              .map(([k, w]) => `${k} ${w}`)
-              .join(' · ')
-          : [
-              ...NEED_KEYS[need.kind],
-              ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
-            ]
-              .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
-              .join(' · ')
+          ? keyWords(stepKeys(need))
+          : hasActs(need)
+            ? keyWords(needActs(i, need))
+            : [
+                ...NEED_KEYS[need.kind],
+                ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
+              ]
+                .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
+                .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
       [

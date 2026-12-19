@@ -156,11 +156,16 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     q = asProjectId('p2'),
     sha = 'a'.repeat(40)
   const pr = (o: Partial<LineItem> = {}) =>
-    factoryItem(p, 'DD-1', 'pr', now, { sha, mergeWhy: because('M5', { paths: 'x', sha: 'aaaaaaaaaaaa' }), ...o })
+    factoryItem(p, 'DD-1', 'pr', now, {
+      sha,
+      merges: true,
+      mergeWhy: because('M5', { paths: 'x', sha: 'aaaaaaaaaaaa' }),
+      ...o,
+    })
   const merge = pr(),
     signed = pr({ signed: sha })
-  const r5 = (project: typeof p, key: string, signoff: string | null = 'abc1234') =>
-    factoryItem(project, key, 'window', now, { releaseWhy: because('R5', { sha: 'abc1234' }), signoff })
+  const r5 = (project: typeof p, key: string) =>
+    factoryItem(project, key, 'window', now, { releaseWhy: because('R5', { sha: 'abc1234' }) })
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
   const busy = factoryItem(p, 'DD-5', 'hold', now, { busy: true })
   const n = (items: FactoryItem[], o: object = {}) =>
@@ -168,7 +173,7 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   expect(n([merge])).toBe(1)
   expect(n([signed])).toBe(0) // signed: the rule's
   expect(n(rel, { projects: { [p]: { signoff: 'abc1234' }, [q]: { signoff: 'def5678' } } })).toBe(2) // one a project
-  expect(n([r5(p, 'DD-2', null)])).toBe(0) // no candidate waits for the sign-off
+  expect(n([r5(p, 'DD-2')])).toBe(0) // no candidate waits for the sign-off
   expect(n([busy])).toBe(0)
   expect(shownNeed(busy)).toMatchObject({ kind: 'push' }) // shown as it is, not counted
   expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
@@ -201,8 +206,8 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   expect(needsYou({ items: relChats, decisions: [], lessons: [], projects }, chats2)).toBe(3)
   // every pending product decision of an owed item's run is that item's entry, not only the latest
   expect(n([ruled], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
-  const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')
-  expect([you(merge), you(signed), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([true, false, true, false])
+  const you = (i: FactoryItem) => fmtText(i, { now }).includes('YOU')
+  expect([you(merge), you(signed), you(rel[0]!), you(busy)]).toEqual([true, false, false, false])
 })
 
 test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
@@ -234,11 +239,11 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
     tone: 'need',
   })
   expect(s(item('A', 'build', { asking: { to: 'human', question: '?', ts: now - 120_000 } }))).toEqual({
-    text: 'needs you: asks you · 2m',
+    text: 'needs you: a question to you · 2m',
     tone: 'need',
   })
   expect(s(item('D', 'accept', { kind: 'research' }))).toEqual({
-    text: 'needs you: Document delivered: read it, then accept or reject',
+    text: 'needs you: a document to accept',
     tone: 'need',
   })
   // its cleared blocker (merged) is not named; one off the line is (the tracker's to say)
@@ -250,7 +255,7 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   expect(s(item('C', 'check')).text).toBe('check running · 5m')
   expect(s(item('I', 'review')).text).toBe('reviewers reading · 5m')
   expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
-  expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('at the gate · no rule lets it go')
+  expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('needs you: a ticket at the gate')
   expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
   expect(s(item('RD', 'accept', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
   expect(s(item('M', 'window', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')
@@ -495,7 +500,7 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
       'queue:c',
     ])
     // still at the gate: its current step is the gate, no verdict
-    expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
+    expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:w') // it waits for your go
   }
   {
     // a queue row's path: built again after a failed check, its review current; nothing ahead
@@ -784,6 +789,9 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
     ['duplicate', 0.93],
   ])
   expect(s.product?.verdict).toBe('kill')
+  // one that waits for the human's confirm stands over a newer matter the product has
+  const kept = d({ by: 'product:pm', verdict: 'drop', outcome: 'confirm', pending: true })
+  expect(stagesOf([kept, ...ds, d({ by: 'product:pm', outcome: 'asked' })], i).product).toBe(kept)
   expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
 })
 

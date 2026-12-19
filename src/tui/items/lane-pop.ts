@@ -13,9 +13,9 @@ import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tick
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
-import { type LaneData, stepKeys } from '../lane.ts'
+import { type LaneData, needActs, stepKeys } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
-import { resolveOpts } from './lane-answer.ts'
+import { needOpts, resolveOpts } from './lane-answer.ts'
 import { sure, type SetPop, type Run, type Pop } from './pop.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
@@ -70,20 +70,24 @@ export function lanePop(
     tHost = host || line?.host, // the ticket's host: its item's, else its line's
     again = () => showTicket(k, origin, start, line, { up }, v.ticket.tracker)
   const toLineKey = line && labOn('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
+  const need = i && shownNeed(i)
   const lane: LaneData = {
     v,
     c,
     i,
     log: f?.log ?? [],
     reviews,
+    ...(need?.kind === 'ruling' && {
+      ruling: lists.find((x) => x.h === host)?.r.decisions.find((d) => d.id === need.decision),
+    }),
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
     cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
   }
   const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === builderOf(i)?.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
   const go = (p: Promise<unknown>) => p.then(again)
-  const need = i && shownNeed(i),
-    send = (x: FactoryAct) => () => go(doAct(call, host, i!, x))
+  const send = (x: FactoryAct) => () => go(doAct(call, host, i!, x))
+  const cx = { host, setPop, call, did: go, after: () => void setTimeout(again) }
   const answers: Record<string, () => unknown> = !need
     ? {}
     : {
@@ -112,14 +116,9 @@ export function lanePop(
         ...(need.kind === 'step'
           && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
         ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
-        ...(need.kind === 'hold'
-          && resolveOpts(i!, resolveActs(i!), {
-            host,
-            setPop,
-            call,
-            did: go,
-            after: () => void setTimeout(again),
-          })),
+        ...(need.kind === 'hold' && resolveOpts(i!, resolveActs(i!), cx)),
+        ...((need.kind === 'go' || need.kind === 'ruling' || need.kind === 'merge')
+          && needOpts(i!, needActs(i!, need), cx)),
       }
   // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
   // ticket (title, description, epic: this one unless changed); the page read again after each.
@@ -250,7 +249,7 @@ export function lanePop(
       `t ${t('tui.k.newTicket')}`,
       start && !answers.s && `s ${t('tui.ticketStart')}`, // a dispute's s Stop wins (the needs-you bar's)
       blocker && `b ${blocker.key}`,
-      chat && `c ${t('work.openChat')}`,
+      chat && !answers.c && `c ${t('work.openChat')}`,
       toLineKey && `f ${t('factory.toLine')}`,
     ]
       .filter(Boolean)

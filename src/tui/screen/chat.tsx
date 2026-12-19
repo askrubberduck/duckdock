@@ -4,6 +4,7 @@ import { type ReactNode, Fragment } from 'react'
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { type PendingSend, sendPct } from '../../client/composer-domain.ts'
 import { kindLine } from '../../client/kind-line.ts'
+import { needText } from '../../client/lane.ts'
 import { AGENT_NAME, childChip, mcpName, shortModel, subMarks, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
@@ -27,7 +28,6 @@ import {
   pendingApproval,
 } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
-import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import {

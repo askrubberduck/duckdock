@@ -3,6 +3,7 @@ import {
   reviewerOf,
   factOf,
   needOf,
+  perKind,
   type FactoryDecision,
   type FactoryItem,
   type FactoryReleases,
@@ -62,7 +63,7 @@ export type Column = keyof typeof COLUMNS
 export const columnOf = (p: Phase) => (Object.keys(COLUMNS) as Column[]).find((c) => COLUMNS[c].some((x) => x === p))!
 
 // What fmt reads besides the item: its project's items (queue place, blockers), settings, decisions, merge queue,
-// release; the host's out providers; whether the project is halted; the release's sign-off waiting (its sha).
+// release; the host's out providers; whether the project is halted.
 export interface FmtCtx {
   items?: FactoryItem[]
   config?: FactorySettings
@@ -71,7 +72,6 @@ export interface FmtCtx {
   mergeQueue?: readonly string[]
   providers?: readonly ProviderOut[]
   release?: FactoryReleases
-  signoff?: string
   now?: number
 }
 
@@ -118,35 +118,26 @@ const prN = (i: FactoryItem) => {
   return n ? `#${n}` : 'PR'
 }
 
-// The YOU an item owes the human (needsHuman): its action, as the board says it; null: none.
-function youOf(i: FactoryItem, x: FmtCtx): string | null {
+// The YOU an item owes the human (needOf): its action, as the board says it; null: none.
+function youOf(i: FactoryItem): string | null {
   const n = needOf(i)
-  if (n)
-    return n.kind === 'question' || n.kind === 'approval'
-      ? 'answer'
-      : n.kind === 'dispute'
-        ? `keep ${n.criterion}?`
-        : n.kind === 'step'
-          ? n.question
-            ? 'answer'
-            : `accept ${i.kind}`
-          : n.kind === 'report'
-            ? `seen ${i.kind}`
-            : n.kind === 'watch'
-              ? `watch ${n.note}`
-              : n.why?.code === 'protected'
-                ? 'protected paths'
-                : 'resolve'
-  const w = i.waits.find((w) => w.by === 'human')
-  return !w
-    ? null
-    : w.kind === 'ruling'
-      ? 'confirm'
-      : w.kind === 'go'
-        ? 'put on line?'
-        : w.kind === 'merge'
-          ? `merge ${prN(i)}?`
-          : `sign off ${x.release?.next ?? 'release'}`
+  return n
+    ? perKind(
+        {
+          question: () => 'answer',
+          dispute: (n) => `keep ${n.criterion}?`,
+          approval: () => 'answer',
+          ruling: () => 'confirm',
+          step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
+          report: () => `seen ${i.kind}`,
+          hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
+          go: () => 'put on line?',
+          watch: (n) => `watch ${n.note}`,
+          merge: () => `merge ${prN(i)}?`,
+        },
+        n,
+      )
+    : null
 }
 
 // A WAIT's object and fact; null: it waits on nothing.
@@ -219,7 +210,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
     release = waitOf(i, 'release')?.why.code
   if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: placeOf(i) === 'escaped' ? 'reverted' : 'PR closed' }
   if (phase === 'RELEASE' && release === 'recipeFailed') return { phase, cond: 'FAIL', detail: 'recipe failed' }
-  const you = youOf(i, x)
+  const you = youOf(i)
   if (you) return { phase, cond: 'YOU', detail: you }
   if (x.halted && (rankable(i) || placeOf(i) === 'merge' || phase === 'RELEASE'))
     return {
@@ -282,24 +273,13 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   }
 }
 
-// A release's sign-off is its project's (factory.release_signoff) though every held ticket asks it: of a YOU list
-// (k: host/project/key) the first of a project keeps it, the rest go. A card that owes its own need (its YOU no
-// sign-off) stays.
 // The YOU strip's entries and the Floor's queue shown before their +N (a phone's strip: 1, the app's CSS).
 export const YOU_N = 3,
   QUEUE_N = 3
-export const oneSignoff = <X extends { k: string; f: Fmt }>(xs: X[], signoff: (x: X) => string | undefined) => {
-  const seen = new Set<string>()
-  return xs.filter((x) => {
-    if (x.f.phase !== 'RELEASE' || !signoff(x) || !x.f.detail?.startsWith('sign off ')) return true
-    const p = x.k.slice(0, x.k.lastIndexOf('/'))
-    return !seen.has(p) && !!seen.add(p)
-  })
-}
 
 // The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
 // for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
-// (a lesson, an admission) counted in.
+// (a lesson, an admission, a release to sign off) counted in.
 export interface Cell {
   id: 'line' | 'work' | 'you' | 'wait' | 'fail' | 'out'
   text: string

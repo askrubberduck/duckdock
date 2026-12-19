@@ -5,7 +5,7 @@
 // [Board] and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory-metrics.tsx; M too). Then
 // the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
-// merge's accept M5/M6, a release's sign-off R5, a decision, a lesson, a lost admission), a line of its question and
+// merge's accept M5/M6, a project's release to sign off, a decision, a lesson, a lost admission), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
-import { failing, factoryScreen, haltLine, questionOf, type ScreenTok } from '../client/factory-screen.ts'
+import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import {
   actsFor,
@@ -29,7 +29,6 @@ import {
   failedReview,
   short,
   PUSH,
-  shownNeed,
   stagesOf,
   whyLine,
   outcomeText,
@@ -75,7 +74,7 @@ import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
-import { inboxOf, type NeedEntry } from './factory-needs.tsx'
+import { formNeed, inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
@@ -117,6 +116,7 @@ type You = {
   where?: string // project · host
   fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
   ts?: number // since when
+  open?: () => void // its key's click, else its card
 }
 
 export function Factory({
@@ -279,7 +279,10 @@ export function Factory({
       client,
       notes,
       going,
-      needs: toks.filter((x) => shownNeed(x.i)).map(({ p, i, k }) => ({ p, i, k })),
+      needs: toks.flatMap(({ p, i, k }) => {
+        const n = formNeed(i)
+        return n ? [{ p, i, k, n }] : []
+      }),
       ruling: projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d }))),
       lost: projects.filter((p) => p.admission?.lost),
       proposed: projects.flatMap((p) =>
@@ -298,6 +301,13 @@ export function Factory({
             && y.i.key === x.key
             && y.p.decisions.some((d) => `${y.p.host}/${d.id}` === x.k),
         )
+
+  // A project's release sign-off, on the candidate it shows.
+  const signoff = (p: FactoryProject) => ({
+    label: t('factory.signoff', { sha: short(p.signoff!) }),
+    title: p.signoff,
+    act: () => act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+  })
 
   // The gate (factory-gate.tsx): a proposal's verdict with its note, kind, class and a write batch's rows.
   const checked = (x: GateEntry) =>
@@ -375,12 +385,7 @@ export function Factory({
           primary: true,
         },
       ],
-      signoff: () => [
-        {
-          label: t('factory.signoff', { sha: short(p.signoff!) }),
-          act: () => act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
-        },
-      ],
+      signoff: () => [signoff(p)],
       refine: () => [
         {
           label: t('factory.refine'),
@@ -507,20 +512,18 @@ export function Factory({
           </button>
         </div>,
       )
-    if (x.f.cond === 'YOU' && x.f.phase === 'RELEASE' && p.signoff)
+    if (x.f.phase === 'RELEASE' && p.signoff)
       parts.push(
         <div
           key="signoff"
           className="vstack items-start"
         >
-          <div>{t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })}</div>
+          <div>{signoffText(p)}</div>
           <button
             className="btn sm solid"
-            onClick={prim(() =>
-              act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
-            )}
+            onClick={prim(signoff(p).act)}
           >
-            {t('factory.signoff', { sha: short(p.signoff) })}
+            {signoff(p).label}
           </button>
         </div>,
       )
@@ -558,9 +561,8 @@ export function Factory({
     return parts.length ? parts : null
   }
 
-  // The YOU strip: an entry per YOU item, then the entries on no item (a lesson, an admission, a decision of a ticket
-  // not shown); a one-click act as its button where it needs no words, else Answer, opening its card.
-  const question = (x: Tok) => questionOf(x, inbox.find((y) => tokOf(y) === x)?.why)
+  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a lesson, an
+  // admission, a decision of a ticket not shown); a one-click act as its button where it needs no words, else Answer, opening its card.
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
   const mine = s.yous.map((x) => byK.get(x.k)!)
   const yous: You[] = [
@@ -581,27 +583,31 @@ export function Factory({
                   label: t('factory.accept.sha', { sha: short(i.sha!) }),
                   act: call(x, { do: 'sign' }),
                 }
-              : x.f.phase === 'RELEASE' && p.signoff
-                ? {
-                    label: t('factory.signoff', { sha: short(p.signoff) }),
-                    act: () =>
-                      act(p.host, client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
-                  }
-                : waitOf(i, 'report')
-                  ? { label: t('factory.seen'), act: call(x, { do: 'seen' }) }
-                  : answer(x.k)
+              : waitOf(i, 'report')
+                ? { label: t('factory.seen'), act: call(x, { do: 'seen' }) }
+                : answer(x.k)
       return {
         k: x.k,
         key: i.key,
         pc: x.pc,
         action: x.f.detail,
-        q: question(x),
+        q: questionOf(x),
         where: where(p),
         btn,
         fail: failing(i),
         ts: i.updatedAt,
       }
     }),
+    ...s.signoffs.map((p): You => ({
+      k: `${p.host}/${p.id}/signoff`,
+      key: p.releases?.next ?? p.name,
+      pc: pc.get(p),
+      action: 'sign off',
+      q: signoffText(p),
+      where: where(p),
+      btn: signoff(p),
+      open: () => setRel(`${p.host}/${p.id}`),
+    })),
     ...inbox
       .filter((e) => !tokOf(e))
       .map((e): You => ({
@@ -857,7 +863,7 @@ export function Factory({
                     <b>
                       <button
                         className="link mono"
-                        onClick={() => setOpen(y.k)}
+                        onClick={() => (y.open ? y.open() : setOpen(y.k))}
                       >
                         {y.key}
                       </button>
@@ -1033,21 +1039,7 @@ export function Factory({
       {relP && (
         <ReleaseInspect
           p={relP}
-          acts={
-            relP.signoff
-              ? [
-                  {
-                    label: t('factory.signoff', { sha: short(relP.signoff) }),
-                    title: relP.signoff,
-                    act: () =>
-                      act(
-                        relP.host,
-                        client.call(relP.host, 'factory.release_signoff', { project: relP.id, sha: relP.signoff! }),
-                      ),
-                  },
-                ]
-              : []
-          }
+          acts={relP.signoff ? [signoff(relP)] : []}
           close={() => setRel('')}
         />
       )}

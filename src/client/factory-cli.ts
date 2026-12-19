@@ -236,8 +236,12 @@ export async function main(argv: string[]) {
 
   if (cmd === 'list') {
     const r = await call('factory.list', project ? { project: pid(project) } : {})
-    for (const p of projects.filter((p) => r.items.some((i) => i.project === p.id) || r.projects[p.id]?.halted)) {
-      console.log(`${p.name}${r.projects[p.id]?.halted ? ' (halted)' : ''}`)
+    for (const p of projects) {
+      if (project && p.id !== pid(project)) continue
+      const { halted, signoff, releases } = r.projects[p.id] ?? {}
+      if (!halted && !signoff && !r.items.some((i) => i.project === p.id)) continue
+      console.log(`${p.name}${halted ? ' (halted)' : ''}`)
+      if (signoff) console.log(`  release ${releases?.next ?? ''}\twaits for you: release-signoff ${signoff}`)
       for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`)
     }
   } else if (cmd === 'line' && rest.length < 2) {
