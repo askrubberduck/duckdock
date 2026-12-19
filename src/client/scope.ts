@@ -168,8 +168,19 @@ export const hubMove = async (to: string | null, go: () => Promise<unknown>) => 
   })
   setRefused(null)
 }
-export const silentAsk = (from: string, to: string | null) =>
-  t(from === 'unknown' ? 'hub.unknownAsk' : 'hub.silentAsk', { from, to: to ?? 'local' })
+// What the human confirmed of a move (client/hub.ts moveHub).
+export type MoveOk = { own?: true; behind?: true }
+// The question that a refused move puts, and what its yes confirms; null: the human cannot go on with it.
+export const moveAsk = (e: unknown, to: string | null): { text: string; label: string; ok: MoveOk } | null => {
+  const from = silentSource(e)
+  if (from)
+    return {
+      text: t(from === 'unknown' ? 'hub.unknownAsk' : 'hub.silentAsk', { from, to: to ?? 'local' }),
+      label: t('hub.ownGo'),
+      ok: { own: true },
+    }
+  return isKind(e, 'behind') ? { text: (e as Error).message, label: t('hub.behindGo'), ok: { behind: true } } : null
+}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {

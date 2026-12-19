@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path'
 
 import { withLock } from '../hostd/flock.ts'
 import { configHome } from '../hostd/proc.ts'
-import { silentSource } from '../protocol.ts'
+import { isKind, silentSource } from '../protocol.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, urlBlock, validAlias } from './sshconfig.ts'
 
 export { validAlias }
@@ -258,8 +258,8 @@ export async function main([cmd, alias, flag, name]: string[]) {
       return void (await addAlias(u.alias))
     }
     const named = !!alias && (alias === 'local' || validAlias(alias))
-    if (flag !== undefined && !(flag === '--own' && (cmd === 'hub' || cmd === 'unhub')))
-      throw new Error('usage: duckdock host hub|unhub <ssh-alias>|local [--own]')
+    if (flag !== undefined && !((flag === '--own' || flag === '--behind') && (cmd === 'hub' || cmd === 'unhub')))
+      throw new Error('usage: duckdock host hub|unhub <ssh-alias>|local [--own|--behind]')
     if (named && off.includes(alias) && (cmd === 'hub' || cmd === 'unhub')) throw new Error(`host ${alias} is off`)
     // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no hub. moveHub over every host
     // that connects in 15 s: their epochs give the move's; one off line keeps the epoch it has.
@@ -279,9 +279,19 @@ export async function main([cmd, alias, flag, name]: string[]) {
         up = () => c.hosts().filter((h) => h.connected)
       while (Date.now() < until && up().length < all.length) await Bun.sleep(100)
       if (!up().some((h) => h.name === alias)) throw new Error(`host ${alias} is not connected`)
-      const failed = await moveHub(c.call, c.hosts(), cmd === 'hub' ? alias : null, flag === '--own').then(
+      const failed = await moveHub(
+        c.call,
+        c.hosts(),
+        cmd === 'hub' ? alias : null,
+        flag === '--own',
+        undefined,
+        flag === '--behind',
+      ).then(
         () => '',
-        (e: Error) => (silentSource(e) ? `${e.message}. To go on: duckdock host ${cmd} ${alias} --own` : e.message),
+        (e: Error) => {
+          const go = silentSource(e) ? '--own' : isKind(e, 'behind') && '--behind'
+          return go ? `${e.message}. To go on: duckdock host ${cmd} ${alias} ${go}` : e.message
+        },
       )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
       // a member not set up fails the command, yet the hub may stand

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../ducks.ts'
+import { centerIs } from '../../hostd/library-marks.ts'
 import {
   AGENTS,
   agentOn,
@@ -115,15 +116,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     group: mods().hostOf(host)?.group,
   })
   // As hostd's folder-sync.ts: each folder on the center and on each of its hosts that takes part. No Mac joins a mock
-  // hub. A hub's member is no center, nor is a library that moves or moved.
-  const partsOf = (center: string) => {
-    const lib = cx.call(center, 'library.state', {})
-    if (lib.pending || lib.wiped) return null
+  // hub.
+  const isOf = (center: string) => {
+    let member = false
     try {
       mods().fromHub(center)
     } catch {
-      return null
+      member = true
     }
+    return centerIs(cx.call(center, 'library.state', {}), member)
+  }
+  const partsOf = (center: string) => {
+    if (isOf(center) !== 'center') return null
     const g = cx.call(center, 'group.list', {}),
       sent = folderHosts.get(center) ?? [],
       members = mods().hubMembers(center),
@@ -168,7 +172,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   // The center's pass: it closes each folder that it opened and wants no more, and opens each one that is wanted.
   const syncFolders = (center: string) => {
     const parts = partsOf(center)
-    if (!parts) return
+    if (!parts) return void (isOf(center) === 'over' && opened.delete(center)) // it closes none
     const mine = opened.get(center) ?? opened.set(center, new Map()).get(center)!,
       want = new Set(parts.map(partKey)),
       up = (x: { host: string }) => H(x.host)?.connected

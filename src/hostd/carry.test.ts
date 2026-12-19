@@ -1007,7 +1007,16 @@ describe('restore', () => {
           kept.setSettings('folderHosts', { hosts: [{ host: 'box' }] })
           kept.setSettings('folderSync', { here: ['x'] })
           kept.setSettings('folders', {
-            open: [{ group: asGroupId(crypto.randomUUID()), folder: 'src', path: '~/src' }],
+            open: [
+              {
+                group: asGroupId(crypto.randomUUID()),
+                folder: 'src',
+                path: '~/src',
+                id: 'x',
+                real: join(user, 'src'),
+                dir: '1',
+              },
+            ],
           })
           kept.close()
           // codex in a home of A's own: only A's state.db names it, and B's fresh one does not.

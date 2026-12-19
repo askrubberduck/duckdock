@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { moveHub } from '../client/hub.ts'
 import { asGroupId, asMachineId } from '../ids.ts'
 import { centerRow, type FolderSync, type HostGroups, type LibraryState, type Result } from '../protocol.ts'
 import { setEnv, sh } from '../test-hostd.ts'
@@ -411,6 +412,7 @@ test('what the engine does not do, and a library that moves, change nothing', as
   expect(did().filter((x) => x.includes('create'))).toEqual([])
   fails('terminate', false)
   await t.run('~/hub ~/b')
+  await until(async () => (await t.state('box')) === 'synced', 10_000, 'the create to end') // a cut during it ends the pair
 
   // a library that moves
   const move = { from: 'other', id: t.mac.id, move: '33333333-3333-4333-8333-333333333333' }
@@ -419,7 +421,7 @@ test('what the engine does not do, and a library that moves, change nothing', as
   await t.hub.c.call('folders.hosts', { hosts: [{ host: 'box', off: true }] })
   await Bun.sleep(limits.folderPassMs * 4) // a pass that does nothing leaves no trace
   expect(did()).toEqual([])
-  expect(t.pairs()).toMatchObject([{ there: '~/b', paused: false }])
+  expect(t.pairs()).toMatchObject([{ there: '', paused: false }]) // no stream
   await t.hub.c.call('kit.pending', { ...move, op: 'unfreeze' })
   await until(() => t.pairs()[0]!.paused, 10_000, 'the pause')
 }, 60_000)
@@ -782,6 +784,100 @@ test('without a hub a hostd is the center of the hosts that it is told', async (
   await mac.c.call('folders.hosts', { hosts: [] })
   await until(async () => (await states()).join() === 'center synced', 10_000, 'box to go')
   expect(existsSync(join(user, 'box'))).toBe(true)
+}, 60_000)
+
+// The hub of three() and the human's client on the Mac: the hub goes off, its library and folders move to the Mac. Its
+// pairs are to box and to the Mac, from a copy of its own, as it is in another group.
+async function moving() {
+  const t = await three(),
+    { id } = await t.hub.c.call<{ id: string }>('group.put', { name: 'Out' })
+  await t.hub.c.call('settings.setHost', { patch: { group: id } })
+  await t.mac.c.call('folders.hosts', { hosts: [{ host: 'box' }] })
+  await t.put({})
+  await t.allow('~/mac')
+  const there = () =>
+    t
+      .pairs()
+      .map((p) => p.there)
+      .join()
+  await until(() => there() === '~/box,~/mac', 20_000, 'both pairs')
+  await until(async () => Object.values(await t.status()).every((r) => r.state === 'synced'), 10_000, 'all synced')
+  const marks = async () => [
+    await t.hub.c.call<LibraryState>('library.state'),
+    await t.mac.c.call<LibraryState>('library.state'),
+  ]
+  // frozen: once the hub's library is
+  const move = async (behind = false, frozen = async () => {}) => {
+    const call = async (h: string, m: string, p: object) => {
+      const r = await t[h === 'local' ? 'mac' : (h as Alias)].c.call(m, p as never)
+      if (m === 'kit.pending' && 'op' in p && p.op === 'freeze') await frozen()
+      return r
+    }
+    const hosts = [{ name: 'local' }, { name: 'hub', hub: ['box'] }, { name: 'box', member: { name: 'hub', epoch: 1 } }]
+    await moveHub(call as never, hosts, null, false, undefined, behind)
+    await t.mac.c.call('folders.hub', { hub: null })
+  }
+  // the Mac's pairs, as the center
+  const macs = async () => (await t.mac.c.call<Result<'folders.status'>>('folders.status')).rows
+  return { t, there, marks, move, macs, copy: t.pairs()[0]!.here }
+}
+
+test('a move of the center ends all pairs of the old one with its copy, and the new one syncs the same openings', async () => {
+  const { t, there, move, macs, copy } = await moving(),
+    opened = async () => (await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders.map((f) => f.id),
+    was = await opened()
+  await move(false, async () => {
+    await until(() => there() === ',', 10_000, 'the streams to end')
+    expect(await macs()).toEqual([])
+  })
+  await until(() => !existsSync(t.data) && !existsSync(copy), 10_000, "the hub's pairs and copy to go")
+  await until(
+    async () => {
+      const rows = await macs()
+      return rows.length === 2 && rows.every((r) => r.state === 'synced')
+    },
+    20_000,
+    "the Mac's pair",
+  )
+  expect(await opened()).toEqual(was)
+}, 60_000)
+
+test('a move of the center that is undone ends no pair: the same ones go on', async () => {
+  const { t, there, move, marks, copy } = await moving(),
+    made = () => t.calls().filter((x) => /^sync (create|terminate)/.test(x)), // a pair made again has the same id
+    was = made()
+  const [, mac] = await marks()
+  // the client goes just then, and the human stops the move
+  await expect(
+    move(false, async () => {
+      await until(() => there() === ',', 10_000, 'the streams to end')
+      await Bun.sleep(limits.folderPassMs * 4) // a pass that does nothing leaves no trace
+      throw new Error('gone')
+    }),
+  ).rejects.toThrow('gone')
+  const [hub] = await marks()
+  expect(hub).toMatchObject({ frozen: true })
+  await t.hub.c.call('kit.pending', { from: hub!.pending, move: hub!.move, op: 'unfreeze' })
+  await until(() => there() === '~/box,~/mac', 20_000, 'the streams to be back')
+  expect(t.pairs()).toHaveLength(2)
+  expect(made()).toEqual(was)
+  expect(existsSync(copy)).toBe(true)
+  expect((await marks())[1]!.id).toBe(mac!.id)
+}, 60_000)
+
+test('a move of the center asks while a machine is behind, changes nothing then, and goes on once confirmed', async () => {
+  const { t, marks, move, macs } = await moving()
+  await down('box', t.box)
+  await until(async () => (await t.state('box')) === 'offline', 10_000, 'box to be off line')
+  const was = await marks()
+  await expect(move()).rejects.toMatchObject({
+    kind: 'behind',
+    message: expect.stringContaining('src on box (offline)'),
+  })
+  expect(await marks()).toEqual(was)
+  await move(true)
+  await up('box', t.homes.box)
+  await until(async () => (await macs()).find((r) => r.host === 'box')?.state === 'synced', 20_000, 'box with the Mac')
 }, 60_000)
 
 test('a row shows the first state that holds', () => {

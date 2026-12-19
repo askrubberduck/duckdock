@@ -97,7 +97,8 @@ export function createFolderSync(o: {
   engine: FolderEngine
   places: Places
   kept: { get: () => Kept; set: (k: Kept) => void }
-  groups: () => HostGroups | null // null: this hostd is the center of none now, or it has no groups yet. A throw: not read
+  // held, over: this hostd is no center now (library-marks.ts centerIs). null: no groups yet. A throw: not read.
+  groups: () => HostGroups | 'held' | 'over' | null
   me: () => MachineId
   hosts: () => Host[]
   joins: () => boolean // machines join this hostd: it is a hub
@@ -125,6 +126,10 @@ export function createFolderSync(o: {
     engineError: string | undefined,
     said = ''
 
+  const center = () => {
+    const g = o.groups()
+    return typeof g === 'string' ? null : g
+  }
   // The center's own copy of a folder that it takes no part in itself. Its record is in the db, so a lost copy is an
   // error and keeps its pair, and never comes to be an empty one in its place.
   const copies = join(o.home, 'folder-copies')
@@ -273,7 +278,7 @@ export function createFolderSync(o: {
     allow: (p: Params<'folders.allow'>) => Promise<unknown>,
   ) {
     const want = () => {
-      const g = stopped ? null : o.groups()
+      const g = stopped ? null : center()
       return g && foldersOn(g, a.machine, host === undefined ? o.here.group() : a.group)
     }
     let moved = false
@@ -300,11 +305,33 @@ export function createFolderSync(o: {
     for (const k of want()?.map(key) ?? []) {
       const w = want()?.find((x) => key(x) === k)
       if (!w) continue
+      const at = a.folders.find((x) => key(x) === k)?.path
+      // A human opened it here at another path while a hub was the center: what is at the group's may be no part of it.
+      if (host === undefined && at && at !== w.path && !mine.has(k)) continue
       mine.add(k)
-      if (a.folders.find((x) => key(x) === k)?.path === w.path) refused.delete(where(host, w))
+      if (at === w.path) refused.delete(where(host, w))
       else await open(w, w.path)
     }
     return moved
+  }
+
+  const shut = () => {
+    gate.clear()
+    o.cut()
+  }
+  // Another is the center now. It begins its own pairs, so all of these go, with what this one knew. Each folder stays
+  // open, here and on each machine: the new center takes it as it is, and a Mac's human need not open it again.
+  async function leave() {
+    refused.clear() // of these pairs: none may stand when this host is the center again
+    waits.clear()
+    upNow.clear()
+    if (!o.engine.used() && !Object.keys(o.kept.get()).length) return
+    await o.engine.clear() // first: a pair that runs would take the files of its copy for deleted
+    listed = false
+    engineError = undefined
+    if (stopped || o.groups() !== 'over') return
+    dropCopies()
+    o.kept.set({})
   }
 
   // Each await makes what was read before it old. So a pass asks first, and then takes one view (the library, the
@@ -312,6 +339,10 @@ export function createFolderSync(o: {
   // after an await again looks at the gate, which push keeps true, or at the library of that moment.
   async function pass() {
     const g = o.groups()
+    if (typeof g === 'string') {
+      shut()
+      return g === 'over' ? leave() : undefined
+    }
     if (!g) return
     const was = o.kept.get(),
       any = groupFolders(g).length > 0,
@@ -377,7 +408,7 @@ export function createFolderSync(o: {
     save({ hosts })
     narrow()
     let have: PairState[] = []
-    const cur = o.groups() // again: a folder may have come since
+    const cur = center() // again: a folder may have come since
     if ((cur && groupFolders(cur).length) || o.engine.used())
       try {
         await o.engine.ready()
@@ -399,7 +430,7 @@ export function createFolderSync(o: {
     save({ halted: halts })
     for (const id of Object.keys(halts)) gate.delete(id)
     o.cut()
-    const now = o.groups()
+    const now = center()
     if (!now) return
     const own = new Set(foldersOn(now, o.me(), o.here.group()).map(key)),
       lacks = (r: Row) => !r.center && !own.has(key(r)) && !o.kept.get().copies?.[key(r)]
@@ -424,7 +455,7 @@ export function createFolderSync(o: {
     if (stopped) return
     // One that did not end still has a folder that a new pair may take: no new one till it has.
     const ended = ends.every(Boolean),
-      left = o.groups()
+      left = center()
     // now, too: the pairs of a folder that went since then run on.
     if (ended && left) dropCopies(now, left)
     await Promise.all(
@@ -468,6 +499,7 @@ export function createFolderSync(o: {
   function narrow() {
     const g = gate.size ? o.groups() : null
     if (!g) return
+    if (typeof g === 'string') return shut()
     const ok = approved(look(g))
     for (const id of gate.keys()) if (!ok.has(id)) gate.delete(id)
     o.cut()
@@ -534,7 +566,7 @@ export function createFolderSync(o: {
         have: PairState[] = []
       if (listed)
         have = await states.once('', false, () => o.engine.list()).catch((e: unknown) => ((error = textOf(e)), []))
-      const g = o.groups(),
+      const g = center(),
         by = new Map(have.map((s) => [s.id, s])),
         halted = o.kept.get().halted ?? {},
         engine = error && `the center: ${error}`

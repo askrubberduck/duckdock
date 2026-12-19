@@ -124,6 +124,14 @@ paths:
   it comes. Never resume one. One stray file in the emptied folder is enough for Mutagen to delete the rest elsewhere.
   Only a new opening syncs that folder again. Forget a halt only when its pair is neither wanted nor in the engine.
 - The center's own copy (`folder-copies`) has its record in the db. A lost one is an error, never a new empty one.
+- The library's move is the move of the folders too, with no history (the human, 2026-12-19). `centerIs`
+  (`src/hostd/library-marks.ts`) tells the three cases, for hostd and the mock. Never add a second state for it.
+  - center: the library is live, and this host is in no hub. It syncs.
+  - held: a move may still be undone. No stream, and nothing ends.
+  - over: the library is wiped, or this host is in a hub. Every pair ends (`clear`), then what the center knew and its
+    copies go. It closes no opening: the next center takes it as it is.
+- `moveHub` asks before it moves while a machine is behind (kind `behind`). `moveAsk` (`src/client/scope.ts`) makes the
+  question for the app and the TUI.
 - The sync engine is behind `FolderEngine` (`src/hostd/folder-engine.ts`). `mutagen.ts` knows no group, hub or
   machine, and `folder-sync.ts` knows no Mutagen. Its daemon is hostd's child with its own data directory. Never read
   or touch the human's own Mutagen.

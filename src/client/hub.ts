@@ -77,6 +77,8 @@ export const checkMembers = (members: string[]) =>
 // A copy lands only where nothing is kept. Both hold kits, secrets or folders: refused before anything changes (kind choose). The
 // old source holds none: the new one's own library serves as it is, nothing is copied or marked. The old source does not
 // answer: the same, only as the human confirmed (own); else refused too, HostError.host names that source.
+// A new source begins its folders' sync with no history. So a machine that is behind may bring a deleted file back, or
+// have a conflict: refused before anything changes (kind behind), unless the human confirmed (behind).
 // Refused while the source itself waits for its copy: moving on would copy an empty vault. A move that stopped half
 // way goes on, one the human stopped goes back to the library it was for.
 // A hub without a member is none, so its library would have no source: refused before anything moves.
@@ -86,6 +88,7 @@ export async function moveHub(
   hub: string | null,
   own = false,
   check = checkMembers,
+  behind = false,
 ) {
   const members = hub ? membersOf(hosts, hub) : []
   if (hub) {
@@ -160,6 +163,7 @@ export async function moveHub(
           )
       } else {
         if (lib) canTake(lib, there, to)
+        if (lib && !behind) await askBehind(call, src!)
         const move = crypto.randomUUID()
         const mark = { from: src ?? 'unknown', ...(lib && { id: lib.id }), ...(src && { move }) }
         await call(to, 'kit.pending', mark)
@@ -215,6 +219,21 @@ export async function moveHub(
   if (stays) await undo().catch(() => {})
   else if (copy && src) await moveLibrary(call, src, to).catch(() => {}) // the old source off line: at its connect
   if (why.length) throw new Error(why.join('. '))
+}
+
+// A question, not a guarantee: a machine may fall behind right after. One that waits for its human has no files yet.
+async function askBehind(call: Call, src: string) {
+  const s = await call(src, 'folders.status', {}).catch((e) => {
+    if (isKind(e, 'unknown_method')) return null // before 0.11.0: it syncs none
+    throw e
+  })
+  const late = s?.rows.filter((r) => !r.center && r.state !== 'synced' && r.state !== 'waiting') ?? []
+  if (!late.length) return
+  const what = [...new Set(late.map((r) => `${r.folder} on ${r.host ?? r.name} (${r.state})`))]
+  throw new HostError(
+    'behind',
+    `not every machine has the newest files: ${what.join(', ')}. After the move a deleted file may come back, and an edited one may be a conflict`,
+  )
 }
 
 // Its hub lets a removed name go and frees its tickets, name on line or not; then name, on line, erases the shared
