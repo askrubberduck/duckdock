@@ -214,11 +214,8 @@ export function ModelMenu({
               {value.model ? nameOf(host, value, project) : (m?.name ?? t('common.default'))}
             </span>
             <span>
-              <span className="chip-effort">
-                {[m?.efforts.length && ` · ${effortWord(effort ?? '')}`, value.fast && ` · ${t('models.fast')}`]
-                  .filter(Boolean)
-                  .join('')}
-              </span>
+              {!!m?.efforts.length && <span className="chip-effort"> · {effortWord(effort ?? '')}</span>}
+              {value.fast && ` · ${t('models.fast')}`}
               {' ▾'}
             </span>
           </>

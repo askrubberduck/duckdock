@@ -1000,6 +1000,12 @@ html.phone .lspec-row {
 html.phone .procs > header {
   flex-wrap: wrap;
 }
+html.phone .procs > header :is(h3, .host-n) {
+  min-width: 0;
+}
+html.phone .procs > header .host-n {
+  overflow-wrap: anywhere;
+}
 html.phone .procs > header > .seg {
   flex-shrink: 0;
 }
