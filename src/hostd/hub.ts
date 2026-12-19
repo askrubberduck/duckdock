@@ -14,6 +14,7 @@ import { archiveRunner, type ArchiveRunner } from '../client/archive-run.ts'
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
+import { memberBridge } from '../client/route.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
 import {
@@ -371,6 +372,12 @@ export function createHub(
         ?.hosts()
         .filter((h) => !leaving().includes(h.name))
         .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    // The argv of a connection of its own to a member.
+    bridge: (host: string) => {
+      if (out(host) || !members().includes(host))
+        throw new HostError('disconnected', `${host} is no member of this hub`)
+      return memberBridge(config, host)
+    },
     // A member the human removed: let go as one hub.set drops, the others' epoch as it is, its keys free for them.
     async drop({ host }: Params<'hub.drop'>): Promise<Result<'hub.drop'>> {
       if (out(host) || !members().includes(host)) return {}

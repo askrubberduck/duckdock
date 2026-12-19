@@ -1,5 +1,6 @@
 import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
+import type { createFolderLink } from './folder-link.ts'
 import type { createHubMember } from './hub-member.ts'
 import type { createHub } from './hub.ts'
 import type { createMcpAgent } from './mcp-agent.ts'
@@ -19,6 +20,7 @@ type HubDeps = {
   relay: ReturnType<typeof createMcpRelay<Sock>>
   mcpAgent: ReturnType<typeof createMcpAgent>
   trackers: ReturnType<typeof createTrackers<Sock>>
+  folders: ReturnType<typeof createFolderLink<Sock>>
   broadcast: Broadcast
   hubKeys: (drop: (key: string) => boolean) => void
 }
@@ -33,6 +35,7 @@ export function hubHandlers({
   relay,
   mcpAgent,
   trackers,
+  folders,
   broadcast,
   hubKeys,
 }: HubDeps) {
@@ -52,6 +55,8 @@ export function hubHandlers({
         const h = db.settings('host').hub
         if (h?.name && p.epoch > h.epoch) member.leave({ hub: h.name, epoch: p.epoch, key: '' })
       }
+      if (p.members.length) folders.leaveHub()
+      else folders.dropJoined()
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
@@ -60,7 +65,11 @@ export function hubHandlers({
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
-    'hub.join': member.join,
+    'hub.join': (p, s) => {
+      const r = member.join(p, s)
+      folders.leaveHub()
+      return r
+    },
     'hub.leave': (p) => {
       // removed from duckdock: its keys are the other members' now
       const was = member.hubbed()

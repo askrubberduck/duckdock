@@ -30,7 +30,8 @@ import {
 } from '../tmux.ts'
 import { self } from './bridge.ts'
 import { limits } from './limits.ts'
-import { killGroup, runFile } from './proc.ts'
+import { killGroup, pipeWrite, runFile } from './proc.ts'
+import type { End } from './splice.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
 // Any other failure of tmux is one: a list read as empty would close every client's tabs.
@@ -231,4 +232,18 @@ export function termProcess(p: Params<'term.attach'>, start: { dir: string; cmd?
     stdout: 'pipe',
     stderr: 'pipe',
   })
+}
+// That process as a raw stream's end: it goes as the client does, and what is typed never waits for it.
+export const termEnd = (t: ReturnType<typeof termProcess>): End => ({
+  read: termOutput(t),
+  write: (b) => void pipeWrite(t, b),
+  end: () => {},
+  kill: () => t.kill(),
+})
+async function* termOutput(t: ReturnType<typeof termProcess>) {
+  const err = new Response(t.stderr).text()
+  yield* t.stdout
+  // why it died: a line of no block, which term-control.ts keeps
+  const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
+  if (why) yield new TextEncoder().encode(`\n${why.split('\n').at(-1)}\n`)
 }

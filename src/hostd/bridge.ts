@@ -81,6 +81,7 @@ export async function bridge() {
   const s = await connectHostd()
   process.stdin.pipe(s)
   s.pipe(process.stdout)
-  s.on('close', () => process.exit(0))
+  process.stdout.on('error', () => process.exit(0)) // nobody reads any more
+  s.on('close', () => process.stdout.write('', () => process.exit(0))) // what stdout still holds goes first
   process.stdin.on('end', () => s.end())
 }

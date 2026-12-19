@@ -1001,6 +1001,10 @@ describe('restore', () => {
           )
           mkdirSync(join(user, '.claude/projects/-x'), { recursive: true })
           writeFileSync(join(user, '.claude/projects/-x/t.jsonl'), '{"a":1}\n')
+          // A's hub for its folders: the human let A join it, not B. Written past A's hostd, which would dial it.
+          const kept = openDb(home)
+          kept.setSettings('folderHub', { alias: 'hub' })
+          kept.close()
           // codex in a home of A's own: only A's state.db names it, and B's fresh one does not.
           await a.call('settings.setHost', { patch: { env: { CODEX_HOME: join(user, 'codex-alt') } } })
           mkdirSync(join(user, 'codex-alt/sessions'), { recursive: true })
@@ -1057,6 +1061,9 @@ describe('restore', () => {
           cur = b2
           expect(await done).toEqual({ skipped: ['notes/n.md'] })
           expect((await b2.call<{ restored?: string }>('host.info', {})).restored).toMatch(/^\d+$/)
+          const took = openDb(home)
+          expect(took.settings('folderHub')).toEqual({})
+          took.close()
           const chats = await b2.call<Session[]>('session.list', {})
           expect(chats.map((s) => [s.id, s.status])).toEqual([[chat.id, 'idle']])
           expect(existsSync(join(home, 'restore/before-1'))).toBe(false)

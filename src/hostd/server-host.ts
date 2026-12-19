@@ -31,8 +31,9 @@ import { listDirs } from './sessions-projects.ts'
 import type { Sessions } from './sessions.ts'
 import { typesafeView } from './settings-layers.ts'
 import type { Broadcast, Settings } from './settings.ts'
+import { type End, splice } from './splice.ts'
 import { hostProcs, hostSystem } from './system.ts'
-import { hostTerms, termKill, termProcess } from './terms.ts'
+import { hostTerms, termEnd, termKill, termProcess } from './terms.ts'
 import type { createScanner } from './usage-scan.ts'
 import { usageByBranch, usageReport } from './usage.ts'
 
@@ -63,7 +64,7 @@ type HostDeps = Pick<
   stop: () => Promise<void> // the server's: it is made after the handlers
   onShutdown: () => void
   drop: (s: Sock) => void
-  termPipe: (s: Sock, term: ReturnType<typeof termProcess>) => void
+  raw: (s: Sock) => End
   updates: Handlers['tool.updates']
   failure: (e: unknown, secrets: Record<string, string>) => string
   kitsDir: (s: HostSettings) => string
@@ -97,7 +98,7 @@ export function hostHandlers(d: HostDeps) {
     broadcast,
     onShutdown,
     drop,
-    termPipe,
+    raw,
     updates,
     failure,
     kitsDir,
@@ -208,13 +209,15 @@ export function hostHandlers(d: HostDeps) {
         ),
       ),
     'term.attach': (p, s) => {
-      if (p.session !== undefined) {
-        // no await up to the spawn: a chat taken back meanwhile starts no agent here
-        termPipe(s, termProcess(p, p.open ? sessions.native(p.session) : undefined))
-        return {}
-      }
-      // one that runs is attached whatever became of its workspace, and tmux says if it is gone
-      termPipe(s, termProcess(p, p.open ? sessions.workspaceTerm(p.workspace) : undefined))
+      // No await up to the spawn: a chat taken back meanwhile starts no agent here. Not open: one that runs is attached
+      // whatever became of its workspace, and tmux says if it is gone.
+      const start = !p.open
+        ? undefined
+        : p.session !== undefined
+          ? sessions.native(p.session)
+          : sessions.workspaceTerm(p.workspace)
+      const term = termEnd(termProcess(p, start)) // first: one that throws leaves s an RPC connection
+      void splice(raw(s), term)
       return {}
     },
     'term.kill': (p) => {

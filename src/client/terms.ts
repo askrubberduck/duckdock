@@ -2,7 +2,7 @@
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
 import { exitOf, pipeWrite, userScope } from '../hostd/proc.ts'
-import { rpcLine } from '../lines.ts'
+import { afterAnswer, rpcLine } from '../lines.ts'
 import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
@@ -22,7 +22,7 @@ type Wire = {
 const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => {
   const p = Bun.spawn(argv, { ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
   return {
-    write: (s: string) => pipeWrite(p, s),
+    write: (s: string) => void pipeWrite(p, s),
     read: p.stdout as AsyncIterable<Uint8Array>,
     err: new Response(p.stderr).text(),
     kill: () => p.kill(),
@@ -47,16 +47,6 @@ function sshWire(host: string, argv: string[], env: Record<string, string | unde
   }
 }
 
-// hostd's line before term.attach's answer; null: not one (a login's banner).
-function answer(l: string): { id?: number; error?: { message: string } } | null {
-  try {
-    const m = JSON.parse(l) as ReturnType<typeof answer>
-    return typeof m === 'object' ? m : null
-  } catch {
-    return null
-  }
-}
-
 // A host that only its hostd answers for (behind a hub): a connection of its own, term.attach on it, then tmux. bridge:
 // the argv of a hostd connection (route.ts). terms: the host's list, on the client's own connection.
 export function hostdWire(
@@ -74,30 +64,17 @@ export function hostdWire(
   let open = false
   const queued: string[] = [] // for tmux, which gets nothing before hostd answered
   async function* read() {
-    let head = new Uint8Array(0)
-    for await (const b of w.read) {
-      if (open) {
-        yield b
-        continue
-      }
-      const all = new Uint8Array(head.length + b.length)
-      ;(all.set(head), all.set(b, head.length))
-      head = all
-      // other lines (a notification, a ping) may come before the answer
-      for (let i = head.indexOf(10); i >= 0 && !open; i = head.indexOf(10)) {
-        const l = new TextDecoder().decode(head.subarray(0, i)).trim()
-        head = head.slice(i + 1)
-        if (!l) continue
-        const m = answer(l)
-        if (m && m.id !== 1) continue
-        if (!m || m.error) {
-          refused.resolve(m?.error?.message ?? 'unreadable answer from the host')
-          return w.kill()
+    try {
+      for await (const b of afterAnswer(w.read)) {
+        if (!open) {
+          open = true
+          queued.splice(0).forEach((s) => w.write(s))
         }
-        open = true
-        queued.splice(0).forEach((s) => w.write(s))
-        if (head.length) yield head
+        if (b.length) yield b
       }
+    } catch (e) {
+      refused.resolve((e as Error).message)
+      w.kill()
     }
   }
   w.write(rpcLine({ id: 1, method: 'term.attach', params: { ...(x ?? { session }), open: tmuxVerb(argv) === 'new' } }))

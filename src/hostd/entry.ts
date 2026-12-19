@@ -8,6 +8,7 @@ switch (cmd) {
     break
   case 'hostd':
     if (rest[0] === '--osc') await (await import('./term-status.ts')).main(rest[1]!) // before hostd's own modules
+    else if (rest[0] === '--folder') await (await import('./folder-bridge.ts')).main(rest.slice(1))
     else await (await import('./main.ts')).main(rest)
     break
   case 'mcp': // started by hostd (trackers.ts)

@@ -1,7 +1,7 @@
 // How this machine reaches a host's hostd: one route each, chosen by the host's `#duckdock via=` marker in duckdock's
 // ssh_config. conn.ts and the remote panel (serve/panel.ts) ask the route and never branch on its way. Another way is
 // another constructor here, and a case in routeOf for its marker.
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -9,8 +9,8 @@ import { duckdockHome } from '../hostd/db.ts'
 import { runFile } from '../hostd/proc.ts'
 import { quote } from '../shell-words.ts'
 import { ssh } from './deploy.ts'
-import { readOwn } from './hosts.ts'
-import { aliasOf, extra, kv } from './sshconfig.ts'
+import { blocks, readOwn } from './hosts.ts'
+import { aliasOf, DEFAULT_BIN, extra, kv } from './sshconfig.ts'
 
 export type Route = {
   // argv: a hostd bridge on its stdin and stdout
@@ -78,6 +78,12 @@ export const viaHub = (hub: string): Route => ({
   shell: false,
   mark: `#duckdock via=${hub}`,
 })
+
+// A hub's own way to its member: config, its ssh_config, names the member and its binary.
+export const memberBridge = (config: string, alias: string) => {
+  const bin = extra(blocks(readFileSync(config, 'utf8')).get(alias) ?? '', 'bin') ?? DEFAULT_BIN
+  return [...ssh(config), ...ALIVE_OPTS, alias, bin, 'hostd', '--bridge']
+}
 
 export const routeOf = (alias: string): Route => {
   const hub = extra(readOwn().get(alias) ?? '', 'via')
