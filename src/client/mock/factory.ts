@@ -1,5 +1,6 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
+import { lineView, pathView, ticketReads } from '../../hostd/factory-path.ts'
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft } from '../../hostd/factory-policy.ts'
 import {
   because,
@@ -41,6 +42,7 @@ import {
   notStarted,
   isBegun,
   isLive,
+  isEnd,
   isOffLine,
   hasWindow,
   takesWip,
@@ -94,6 +96,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
+  // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
+  const weekOf = (p: ProjectId) =>
+    fItems
+      .filter((i) => i.project === p && i.source !== 'human' && !atGate(placeOf(i)))
+      .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
+      .reduce((n, i) => n + i.costUsd, 0)
   const release = createRelease(cx, fItems, fEvents)
   const hostOf = (i: LineItem) => cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name // a project is on one host
   const settingsOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective
@@ -410,11 +418,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
                 ...(fPaused.has(id) && { paused: true }),
                 // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
                 held: its.filter((i) => (takesWip(placeOf(i)) || i.hold) && holds(i, new Set())).length,
-                // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
-                week: its
-                  .filter((i) => i.source !== 'human' && !atGate(placeOf(i)))
-                  .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
-                  .reduce((n, i) => n + i.costUsd, 0),
+                week: weekOf(id),
                 // hostd's mergeQueue: with a [factory.merge] rule
                 mergeQueue: (e.factory?.merge && mergeQueueOf(its, (x) => x.createdAt)[id]) || [],
                 ...(fAdmission[id] && { admission: fAdmission[id] }),
@@ -437,6 +441,39 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (p.on) fHalted.set(p.project, { at: Date.now(), by: 'the human' })
       else fHalted.delete(p.project)
       return {}
+    },
+    'factory.line': (host, p) => {
+      const s = cx.call(host, 'settings.get', { project: p.project }),
+        v = lineView(s),
+        f = s.effective.factory
+      if (!p.key || !v.steps.length || !f) return v
+      const key = p.key.toUpperCase(),
+        old = fItems.find((x) => x.project === p.project && x.key === key),
+        i = old && !isEnd(placeOf(old)) ? old : undefined,
+        c = factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...f }, s.effective.tasks))
+      const r = i
+        ? {
+            ...i,
+            hold: Number(i.hold),
+            done: i.doc ? ('document' as const) : ('commits' as const),
+            labels: null,
+            priority: null,
+            class_by: i.classBy,
+            max_usd: i.maxUsd,
+            max_turns: i.maxTurns,
+            reviewers: i.limits.reviewers,
+            risk: 0,
+            plan: i.step === 'plan' ? '' : null,
+            diff: null,
+            went: null,
+            rules: JSON.stringify(c.rules ?? []),
+          }
+        : {
+            ...ticketReads(mockView(key), kindsFrom(c), c),
+            ...(old && { class: old.class, class_by: old.classBy }),
+          }
+      const cap = { paused: fPaused.has(p.project), weekSpent: () => weekOf(p.project) }
+      return { ...v, item: pathView(key, r, !!i, c, cap, lineOf(s.effective).line) }
     },
     'factory.ready': (host, p) => {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},

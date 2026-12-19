@@ -4,7 +4,16 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { because, waitOf, type AdapterEvent, type FactoryItem, type Result, type Session } from '../protocol.ts'
+import { lineNotes } from '../client/factory-cli.ts'
+import {
+  because,
+  waitOf,
+  type AdapterEvent,
+  type FactoryItem,
+  type FactoryLineView,
+  type Result,
+  type Session,
+} from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
@@ -199,6 +208,96 @@ test("the project's rules set an item's class, limits and place as it goes on th
   await act(l.c, l.p.id, 'ENG-3', { do: 'stop' })
   await act(l.c, l.p.id, 'ENG-3', { do: 'drop' })
   expect(await l.enqueue('ENG-3')).toMatchObject({ class: 'standard', classBy: 'default', limits: { maxTurns: 30 } })
+})
+
+test("factory.line: the project's line with where each part comes from and what is wrong; a ticket's way on it, nothing written", async () => {
+  const l = await line('commit', { ...seats(1) })
+  const see = (key?: string) =>
+    l.c.call<FactoryLineView>('factory.line', { project: l.p.id, ...(key !== undefined && { key }) })
+  await l.c.call('settings.setHost', { patch: { factory: { steps: { check: { off: true } } } } })
+  const local = {
+    steps: { review: { when: { paths: 'src/**' } } },
+    rules: [
+      { when: { parent: 'ENG-9' }, set: { class: 'light', reviewers: 2 } },
+      { when: { paths: 'a' }, set: { maxUsd: 1 } },
+    ],
+  }
+  await set(l, local)
+  const v = await see()
+  expect([v.on, v.errors, v.item]).toEqual([true, [], undefined])
+  expect(v.steps.map((s) => [s.id, s.from, !!s.off])).toEqual([
+    ['plan', 'built-in', false],
+    ['build', 'built-in', false],
+    ['check', 'host', true],
+    ['review', 'local', false],
+    ['pr', 'built-in', false],
+    ['merge', 'built-in', false],
+    ['window', 'built-in', false],
+    ['accept', 'built-in', false],
+  ])
+  expect(v.steps[3]).toMatchObject({
+    when: { paths: 'src/**' },
+    outcomes: expect.arrayContaining([{ id: 'pass', to: 'pr' }]),
+  })
+  expect(v.rules.map((r) => r.from)).toEqual(['local', 'local'])
+
+  // a ticket that is not on the line: as the rules would set it, its diff not known; it is not on the line after
+  l.tk.put('ENG-1', undefined, { parent: 'ENG-9' })
+  const { item: it } = await see('eng-1')
+  expect(it).toMatchObject({
+    key: 'ENG-1',
+    at: null,
+    source: 'human',
+    class: 'light',
+    classBy: 'rule',
+    limits: { reviewers: 2 },
+    rules: [{ is: 'yes' }, { is: 'unknown', keys: ['paths'] }],
+  })
+  const way = (i: typeof it) => i!.steps.flatMap((s) => (s.is === 'yes' ? [] : [[s.id, s.is, s.by, ...(s.keys ?? [])]]))
+  expect(way(it)).toContainEqual(['review', 'unknown', 'when', 'paths'])
+  expect(way(it)).toContainEqual(['check', 'no', 'off'])
+  expect((await l.list()).items).toEqual([])
+  // an item on the line: its own line and its commit, whatever the settings say now
+  await l.enqueue('ENG-1', undefined, { parent: 'ENG-9' })
+  await l.reach('ENG-1', 'pr')
+  await set(l, { steps: { review: { when: { paths: '*.txt' } } } })
+  const { item: on } = await see('ENG-1')
+  expect(on).toMatchObject({ at: 'pr', class: 'light' })
+  // and the rules of its start, with the class that a commit to come may raise
+  await set(l, { rules: [{ set: { maxUsd: 2 } }] })
+  expect((await see('ENG-1')).item!.rules).toEqual([
+    { rule: local.rules[0]!, is: 'yes' },
+    { rule: local.rules[1]!, is: 'no', keys: ['paths'] },
+  ] as never)
+  // once it ended it comes as any other ticket does, by the rules of now, with the class that the human gave it
+  await act(l.c, l.p.id, 'ENG-1', { do: 'class', class: 'deep' })
+  prIs({ state: 'CLOSED', mergeCommit: null })
+  await l.reach('ENG-1', 'closed')
+  prIs(null)
+  expect((await see('ENG-1')).item).toMatchObject({
+    at: null,
+    class: 'deep',
+    classBy: 'human',
+    limits: { maxUsd: 2 },
+    rules: [{ is: 'yes' }],
+  })
+  expect(way(on)).toContainEqual(['review', 'no', 'when', 'paths'])
+
+  // a file that is not trusted sets nothing, and says what is wrong with it
+  mkdirSync(join(l.src, '.duckdock'))
+  const file = (s: string) => writeFileSync(join(l.src, '.duckdock', 'settings.toml'), s)
+  file('[factory.steps.review]\nwhen = { "\\u001B]52;c;cm0gLXJm\\u0007\\u202Elabel" = "ui" }\n')
+  const { notes } = lineNotes(await see()) // as the human's terminal gets it
+  expect(notes.at(-1)).toEqual('error: unknown setting project.factory.steps.review.when. label')
+  file('[factory.steps.review]\nwhen = { label = "ui" }\n')
+  const bad = await see()
+  expect(bad).toMatchObject({
+    file: 'untrusted',
+    errors: ['unknown setting project.factory.steps.review.when.label'],
+  })
+  expect(bad.steps).toHaveLength(8)
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  expect(await see('ENG-1')).toEqual({ on: true, errors: bad.errors, steps: [], rules: [], hooks: [] })
 })
 
 test('a new commit of an item raises its class and its reviewers by the rules, and lowers nothing', async () => {

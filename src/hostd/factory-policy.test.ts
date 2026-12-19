@@ -578,6 +578,10 @@ describe('rules', () => {
       {},
     ],
   ])('on the line: %s', (_, x, rs, want) => expect(rulesOn(row(x), rules(...rs), true).set).toEqual(want))
+  test('a rule that reads the class is certain once it holds: a raise to come takes nothing back', () => {
+    const rs = [on({ class: 'standard' }, { maxTurns: 1 }), on({ class: 'deep' }, { maxTurns: 2 })]
+    expect(rulesOn(row({}), rules(...rs), true).rules.map((x) => x.is)).toEqual(['yes', 'unknown'])
+  })
   test.each<[string, Partial<ItemRow>, FactoryRule[], object]>([
     ['a path raises the class', { diff }, [db], { class: 'deep' }],
     ['and no commit, nothing', {}, [db, notDb], {}],

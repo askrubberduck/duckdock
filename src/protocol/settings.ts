@@ -69,7 +69,8 @@ export interface SettingsView {
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
-  file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions' | 'tasks'> // the project file's [factory], [roles], [permissions] and [tasks], applied or not (trust)
+  file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions' | 'tasks' | 'scripts'> // the project file's [factory], [roles], [permissions] and [tasks], its [scripts] with them, applied or not (trust)
+  fileLineError?: string // what is wrong with the file's factory line (EffectiveSettings.lineError), applied or not
   // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan,
   // style, layout, subchats, feed and artifact value comes from, by dotted path; an object's path names the last layer that
   // touches it, an array is one value. A path absent here is the default's.

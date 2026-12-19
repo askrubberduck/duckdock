@@ -6,6 +6,7 @@ import {
   type FactoryAct,
   type FactoryItem,
   type FactoryLesson,
+  type FactoryLineView,
   type FactoryMetrics,
   type FactoryRoute,
   GATE_VERDICTS,
@@ -16,10 +17,16 @@ import {
   whyText,
   placeOf,
   hasPr,
+  nameOf,
+  type Holds,
+  type Walk,
 } from '../protocol.ts'
+import { HIDDEN } from '../settings-schema.ts'
+import { termText } from './board.ts'
 import { decisionLine } from './decisions.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
+       duckdock factory [--host H] line <project> [KEY-1]
        duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already|rerun|skip
@@ -39,6 +46,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
        duckdock factory [--host H] route [project]
+       line shows the line, or the way of one ticket on it. With an error in the settings it exits with 1.
        --wait ID, before <project>, is the wait that list showed. accept needs it. OUTCOME is a word
        that list shows for the step. resolve, gate, dispute and answer
        take it too. Without it they answer the wait open now.`
@@ -84,6 +92,78 @@ export const routeReport = (name: string, r: FactoryRoute) =>
     ]),
   ].join('\n')
 
+const HIDE = new RegExp(HIDDEN, 'gu')
+// A file that the human does not trust names what it likes: none of it reaches their terminal but as text on its line.
+const clean = (s: string) => termText(s).replace(HIDE, ' ')
+const goals = (os: FactoryLineView['steps'][number]['outcomes']) => os.map((o) => `${o.id}:${nameOf(o.to)}`).join(' ')
+const MARK = { yes: '+', no: '-', unknown: '?' }
+const whyNot = (w: Walk | undefined) =>
+  !w || w.is === 'yes'
+    ? ''
+    : [w.is === 'no' ? 'passed over' : 'not known yet', [w.by, ...(w.keys ?? [])].filter(Boolean).join(' ')].join(': ')
+// A project's line, and the way of one ticket on it: + the steps it walks, - those it does not, ? not known yet. Each cell
+// cleaned.
+export const lineReport = (name: string, v: FactoryLineView) => {
+  const i = v.item,
+    mark = (h: Holds | undefined) => (i ? `${h ? MARK[h.is] : ' '} ` : ''),
+    ways = new Map(i?.steps.map((s) => [s.id, s]))
+  // an item keeps the line it started with: a step that is not of this one any more
+  const gone = i?.steps.filter((s) => !v.steps.some((x) => x.id === s.id)) ?? []
+  // an item that started has the rules of its start
+  const rules = (i?.rules.map((h) => h.rule) ?? v.rules.map(({ from: _, ...x }) => x)).map((x, n) => {
+    const { from, ...now } = v.rules[n] ?? { from: '' },
+      text = JSON.stringify(x)
+    return [`  ${mark(i?.rules[n])}rule ${n + 1}`, text === JSON.stringify(now) ? from : 'as its run started', text]
+  })
+  const lines: string[][] = [
+    [`${name}${v.on ? '' : ': no factory settings ([factory] in its settings)'}`],
+    ...v.steps.map((s) => [
+      `  ${mark(ways.get(s.id))}${nameOf(s.id)}`,
+      s.type,
+      s.from,
+      goals(s.outcomes),
+      ...(s.title ? [s.title] : []),
+      ...(s.off ? ['off'] : []),
+      ...(s.minutes === undefined ? [] : [`${s.minutes} min`]),
+      ...(s.when ? [`when ${JSON.stringify(s.when)}`] : []),
+      ...(whyNot(ways.get(s.id)) ? [whyNot(ways.get(s.id))] : []),
+    ]),
+    ...gone.map((s) => [
+      `  ${mark(s)}${nameOf(s.id)}`,
+      'not in the settings any more',
+      ...(whyNot(s) ? [whyNot(s)] : []),
+    ]),
+    ...rules,
+    ...v.hooks.map((x) => ['  hook', x.from, x.on.join(', '), x.run.join(', ')]),
+    ...(i
+      ? [
+          [
+            i.key,
+            i.at ?? 'not on the line',
+            i.kind,
+            `from ${i.source}`,
+            `${i.class} (${i.classBy})`,
+            `${i.limits.reviewers} reviewers`,
+            `$${i.limits.maxUsd}`,
+            `${i.limits.maxTurns} turns`,
+            ...(i.rank ? ['first in the queue'] : []),
+            ...(i.go ? [`rule ${i.go} ${i.waits ? `does not let it go now: ${whyText(i.waits)}` : 'lets it go'}`] : []),
+          ],
+        ]
+      : []),
+  ]
+  return lines.map((xs) => xs.map(clean).join('\t')).join('\n')
+}
+// What is wrong with its settings, for stderr, each on its line. bad: a part of [factory] that is ignored is an error too.
+export const lineNotes = (v: FactoryLineView) => ({
+  bad: v.errors.length > 0 || /\w\.factory\b/.test(v.warning ?? ''),
+  notes: [
+    ...(v.file ? [`its settings file is ${v.file}: the line does not read it until you trust it`] : []),
+    ...(v.warning ? [v.warning] : []),
+    ...v.errors.map((e) => `error: ${e}`),
+  ].map(clean),
+})
+
 // A lesson line: its number, state, counts, source and text.
 const lessonLine = (l: FactoryLesson) =>
   [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join('\t')
@@ -91,6 +171,7 @@ const lessonLine = (l: FactoryLesson) =>
 export async function main(argv: string[]) {
   let host = 'local'
   if (argv[0] === '--host') [, host = fail(), ...argv] = argv
+  else if (argv[0] === 'line' && argv[1] === '--host') host = argv.splice(1, 2)[1] ?? fail()
   let acceptor: 'human' | undefined, agent: AgentKind | undefined, model: string | undefined
   while (argv[0] === 'enqueue' && ['--acceptor', '--agent', '--model'].includes(argv[1]!)) {
     const [, flag, v = fail()] = argv.splice(0, 3, 'enqueue')
@@ -106,7 +187,7 @@ export async function main(argv: string[]) {
   const until = Date.now() + 15_000
   while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
   if (!c.hosts()[0]?.connected) fail(`host ${host} is not connected`)
-  const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message))
+  const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(clean(e.message)))
   const projects = await call('project.list', {})
   const pid = (name?: string) =>
     !name
@@ -159,6 +240,12 @@ export async function main(argv: string[]) {
       console.log(`${p.name}${r.projects[p.id]?.halted ? ' (halted)' : ''}`)
       for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`)
     }
+  } else if (cmd === 'line' && rest.length < 2) {
+    const v = await call('factory.line', { project: pid(project), ...(rest[0] && { key: rest[0] }) })
+    console.log(lineReport(projects.find((p) => p.id === pid(project))!.name, v))
+    const { bad, notes } = lineNotes(v)
+    for (const x of notes) console.error(x)
+    process.exit(bad ? 1 : 0) // for a project's CI
   } else if (cmd === 'enqueue' && rest.length === 1) {
     const r = await call('factory.enqueue', {
       project: pid(project),

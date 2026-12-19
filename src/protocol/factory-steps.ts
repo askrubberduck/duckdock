@@ -4,7 +4,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import type { AgentConfig, FactorySettings } from '../settings-schema.ts'
 import { AGENTS } from './base.ts'
 import { taskRows } from './board.ts'
-import { readsDiff, whenOf, type When, type WhenFacts } from './factory-when.ts'
+import { readsDiff, readWhen, type Holds, type When, type WhenFacts } from './factory-when.ts'
 import type { EffectiveSettings } from './settings.ts'
 
 // An item is in one phase. proposed (a line agent's factory.propose, a chat's, the tracker's) waits at the gate: the
@@ -250,21 +250,66 @@ export interface LineFacts {
   check: boolean // [factory] check is set
   merge: boolean // [factory.merge] is set
   about?: WhenFacts // what a project's when reads; absent: nothing known of it
+  more?: boolean // a raise may still give it a reviewer (factory.line)
 }
-const walks = (line: readonly StepRow[], s: StepRow, f: LineFacts): boolean =>
-  !s.off
-  && (!s.when?.kind || (s.when.kind === 'doc') === f.doc)
-  && (!s.when?.class || (s.when.class === 'plan' ? f.plan : f.reviewers > 0))
-  && (!s.when?.rule || f[s.when.rule])
-  && whenOf(s.only, f.about)
-  // between the PR and its merge: only an item that the line merges
-  && !(isOwn(s.id) && baseOf(s.id) === 'pr' && !walksTo(line, 'merge', f))
+// Whether the item walks the step, and what passes it over. now: what the line goes by (readWhen). by: off; work (code or a
+// document); class (no plan stage, no reviewer); rule ([factory] check, [factory.merge]); merge (it stands between the
+// PR and a merge that the line does not make); when, its keys the ones that say so.
+export interface Walk extends Holds {
+  by?: 'off' | 'work' | 'class' | 'rule' | 'merge' | 'when'
+}
+function walkAt(line: readonly StepRow[], s: StepRow, f: LineFacts): Walk & { now: boolean } {
+  const w = readWhen(s.only, f.about)
+  const by = s.off
+    ? 'off'
+    : s.when?.kind && (s.when.kind === 'doc') !== f.doc
+      ? 'work'
+      : s.when?.class && !(s.when.class === 'plan' ? f.plan : f.reviewers > 0)
+        ? 'class'
+        : s.when?.rule && !f[s.when.rule]
+          ? 'rule'
+          : null
+  if (by === 'class' && s.when?.class === 'reviewers' && f.more && w.is !== 'no')
+    return { is: 'unknown', by, now: false }
+  if (by) return { is: 'no', by, now: false }
+  const own = { ...w, ...(w.is !== 'yes' && { by: 'when' as const }) }
+  if (w.is === 'no' || !(isOwn(s.id) && baseOf(s.id) === 'pr')) return own
+  const m = walkAt(
+      line,
+      line.find((x) => x.id === 'merge')!,
+      f,
+    ),
+    now = w.now && m.now
+  return m.is === 'no' || w.is === 'yes'
+    ? { is: m.is, ...(m.is !== 'yes' && { by: 'merge' as const }), now }
+    : { ...own, now }
+}
+const walks = (line: readonly StepRow[], s: StepRow, f: LineFacts) => walkAt(line, s, f).now
 // Whether the item's line has the step, on the facts as they are now.
 export const walksTo = (line: readonly StepRow[], id: StepId, f: LineFacts): boolean =>
   line.some((s) => s.id === id && walks(line, s, f))
 // The steps that the item walks, in order; at: where it stands now, always one of them.
 export const walkOf = (f: LineFacts, at?: StepId | null, line: readonly StepRow[] = LINE) =>
   line.filter((s) => walks(line, s, f) || s.id === at)
+// Each step of the line: whether the item walks it, unknown while a diff or a project's step to come may say (factory.line).
+// at: where it stands, always one of them; those before it have said what they say. A raise comes with a
+// commit, so it changes no step before the build.
+export function pathOf(line: readonly StepRow[], f: LineFacts, at?: StepId | null): (Walk & { id: StepId })[] {
+  const steps: string[] = [],
+    here = line.findIndex((s) => s.id === at),
+    built = line.findIndex((s) => s.id === 'build')
+  return line.map((s, i) => {
+    const past = i < Math.max(here, built),
+      yet = { ...f.about?.yet, steps: [...steps], ...(past && { class: [] }) },
+      { now: _, ...w } = walkAt(line, s, {
+        ...f,
+        more: f.more && !past,
+        ...(f.about && { about: { ...f.about, yet } }),
+      })
+    if (isOwn(s.id) && i >= here && w.is !== 'no') steps.push(nameOf(s.id))
+    return s.id === at ? { id: s.id, is: 'yes' } : { id: s.id, ...w }
+  })
+}
 // Where an outcome of a step leads, on the facts as they are now: its goal, or forward. A step that the item does not
 // walk is passed over to the next one it walks. hold: the human's, or a way back with no attempt left; spends: one that
 // takes an attempt.

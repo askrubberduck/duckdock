@@ -62,7 +62,7 @@ export const tagsYou = (p: Post) => p.tags.some((t) => t.kind === 'human')
 // A post that tells the human: new (its first broadcast) and tagging @human, theirs too (the human's choice, 2026-11-15).
 export const toastable = (p: Post, fresh: boolean) => fresh && !p.hidden && tagsYou(p)
 // An agent's text as a terminal shows it: no escape sequences, control characters as spaces, line breaks kept.
-const termText = (s: string) => s.replace(ANSI, '').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ' ')
+export const termText = (s: string) => s.replace(ANSI, '').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ' ')
 // A channel as a terminal may show it: its name and purpose (a chat's) cleaned.
 export const termChannel = (c: Channel): Channel => ({ ...c, name: termText(c.name), purpose: termText(c.purpose) })
 // A post as a terminal may show it: termText on its text, its author's title and every string of its call.

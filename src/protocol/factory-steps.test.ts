@@ -20,6 +20,7 @@ import {
   movedOf,
   nextOf,
   notStarted,
+  pathOf,
   type Place,
   PLACES,
   placesWhere,
@@ -32,7 +33,7 @@ import {
   walkOf,
 } from './factory-steps.ts'
 import type { When, WhenFacts } from './factory-when.ts'
-import { whenOf } from './factory-when.ts'
+import { readWhen, whenOf } from './factory-when.ts'
 
 // What hostd counts, polls and refuses by, as the line's positions give it: a step moved or put in shows here.
 test('what each place means, from its position on the line', () => {
@@ -442,4 +443,86 @@ test.each<[When | undefined, boolean, Partial<WhenFacts>?]>([
   [{ not: { labels: 'hotfix' } }, true],
   [{ kind: 'code', not: { class: 'standard', labels: 'ops' } }, false],
   [{ not: { class: 'standard', labels: 'hotfix' } }, true], // not all of them hold
+  [{ class: 'standard' }, true, { yet: { class: ['deep'] } }], // the line goes by the class it has
+  [{ not: { class: 'standard' } }, false, { yet: { class: ['deep'] } }],
 ])('when %j is %p', (w, want, o = {}) => expect(whenOf(w, { ...facts, ...o })).toBe(want))
+
+const unborn = { lines: null, steps: {}, facts: {} }
+test.each<[When, string, Partial<WhenFacts>?]>([
+  [{ kind: 'code' }, 'yes'],
+  [{ kind: 'doc', labels: 'hotfix', class: 'standard' }, 'no kind labels'],
+  [{ kind: 'doc', paths: 'a' }, 'no kind', unborn], // what is known decides first
+  [{ kind: 'code', paths: 'a', lines: { over: 1 } }, 'unknown paths lines', unborn],
+  [{ paths: 'a' }, 'no paths', { ...unborn, yet: { diff: false } }],
+  [{ class: 'deep' }, 'unknown class', { yet: { class: ['deep'] } }], // a raise may come
+  [{ class: 'standard' }, 'unknown class', { yet: { class: ['deep'] } }], // or pass it over
+  [{ class: ['standard', 'deep'] }, 'yes', { yet: { class: ['deep'] } }],
+  [{ not: { class: 'standard' } }, 'unknown not.class', { yet: { class: ['deep'] } }],
+  [{ class: 'light' }, 'no class', { yet: { class: ['deep'] } }], // and goes up alone
+  [{ steps: { risk: 'low' } }, 'no steps.risk'],
+  [{ steps: { risk: 'low' } }, 'unknown steps.risk', { ...unborn, yet: { steps: ['risk'] } }],
+  [{ steps: { risk: 'low' } }, 'no steps.risk', { ...unborn, yet: { steps: ['scan'] } }], // it was passed over
+  [{ facts: { score: { over: 5 } } }, 'unknown facts.score', { ...unborn, yet: { steps: ['scan'] } }],
+  [{ facts: { score: { over: 5 } } }, 'no facts.score', { ...unborn, yet: { steps: [] } }],
+  [{ not: { labels: 'ops' } }, 'no not'],
+  [{ not: { paths: 'a' } }, 'unknown not.paths', unborn],
+  [{ not: { labels: 'hotfix', paths: 'a' } }, 'yes', unborn], // one key that fails is enough
+])('when %j says %s', (w, want, o = {}) => {
+  const { is, keys = [] } = readWhen(w, { ...facts, ...o })
+  expect([is, ...keys].join(' ')).toBe(want)
+})
+
+test('the way on a line: what passes each step over, and what is not known yet', () => {
+  const { line } = made({
+    check: { off: true },
+    sec: { after: 'build', ...scan, when: { labels: 'auth' } },
+    risk: { before: 'review', run: ['risk'], outcomes: ['low', 'high'] },
+    legal: { after: 'risk', ask: 'human', when: { steps: { risk: 'high' } } },
+    audit: { after: 'legal', ask: 'human', when: { steps: { sec: 'fail' } } },
+    review: { when: { paths: 'src/**' } },
+    pre: { after: 'pr', ...scan },
+  })
+  const way = (f: Partial<LineFacts>, about: Partial<WhenFacts>, at?: StepId) =>
+    pathOf(line!, { ...code, ...f, about: { ...facts, ...about } }, at)
+      .filter((s) => s.is !== 'yes')
+      .map((s) => [s.id, s.is, s.by, ...(s.keys ?? [])].join(' '))
+  expect(way({ merge: false }, unborn)).toEqual([
+    'plan no class',
+    'check/sec no when labels',
+    'check no off',
+    'check/legal unknown when steps.risk',
+    'check/audit no when steps.sec', // sec is passed over: nothing can say it
+    'review unknown when paths',
+    'pr/pre no merge',
+    'merge no rule',
+    'accept no work',
+  ])
+  expect(way({}, { ...unborn, lines: 3, steps: { risk: 'low' } }, 'review')).toEqual([
+    'plan no class',
+    'check/sec no when labels',
+    'check no off',
+    'check/legal no when steps.risk',
+    'check/audit no when steps.sec',
+    'accept no work',
+  ])
+  // a raise to come may bring the first reviewer, and the class that a step waits for; not to a step that is past
+  const up = { more: true, reviewers: 0 },
+    deep = { lines: 3, yet: { class: ['deep'] } }
+  const of = (at?: StepId) =>
+    pathOf(
+      made({ sec: { after: 'build', ...scan, when: { class: 'deep' } } }).line!,
+      { ...code, ...up, about: { ...facts, ...deep } },
+      at,
+    )
+      .filter((s) => ['check/sec', 'review'].includes(s.id))
+      .map((s) => [s.is, s.by, ...(s.keys ?? [])].join(' '))
+  expect(of('build')).toEqual(['unknown when class', 'unknown class'])
+  expect(of('pr')).toEqual(['no when class', 'no class'])
+  // it may also pass a step over, but only one after the build: a raise comes with a commit
+  const own = { ...scan, when: { class: 'standard' } },
+    both = made({ pre: { before: 'build', ...own }, sec: { after: 'build', ...own } })
+  const is = pathOf(both.line!, { ...code, about: { ...facts, ...deep } }).filter(
+    (s) => s.id.includes('/') && s.by === 'when',
+  )
+  expect(is).toEqual([{ id: 'check/sec', is: 'unknown', by: 'when', keys: ['class'] }])
+})

@@ -12,7 +12,7 @@ import type {
   FactoryReview,
   FactoryRoute,
 } from './factory-item.ts'
-import type { FactoryEvent, FactoryNext, LineProject, PlaceNote, ProviderOut } from './factory-line.ts'
+import type { FactoryEvent, FactoryLineView, FactoryNext, LineProject, PlaceNote, ProviderOut } from './factory-line.ts'
 import type { Place } from './factory-steps.ts'
 
 export interface FactoryMethods {
@@ -38,6 +38,10 @@ export interface FactoryMethods {
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.
   'factory.ready': FactoryReady
+  // The project's line as its settings make it, with what is wrong with them; with a key, where that item, or that ticket
+  // if it is not on the line, goes on it and why (FactoryLineView). It runs and writes nothing. Refused: a ticket that
+  // does not read, or is not fit for the line. The human's: no agent tool reaches it.
+  'factory.line': FactoryLineView
   // A member's room for its hub (FactoryRoom): its git projects with an origin, their line and this host's.
   'factory.room': FactoryRoom
   // The keys of the project's mapped listing in its [factory.intake] status that its line never had, as its own intake
