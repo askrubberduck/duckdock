@@ -79,6 +79,7 @@ import { createGate, type GateCall } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
 import { createLessons } from './factory-lessons.ts'
+import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
@@ -316,6 +317,7 @@ export type Ctx = Deps & {
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
   gateBy(p: GateCall, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
+  readTicket(project: ProjectId, k: string): Promise<TicketView> // refused: no ticket of the mapped tracker here
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
   fixClass(r: ItemRow, answer?: string): void
@@ -656,6 +658,7 @@ export function createFactory({
   const out = createOutage(deps, mods)
   const { api: roles, acts: roleActs, ...o } = createRoles(deps, mods)
   const { api: gate, acts: gateActs, ...g } = createGate(deps, mods)
+  const { api: line } = createLine(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
   const { api: decide, ...dc } = createDecide(deps, mods)
@@ -755,6 +758,7 @@ export function createFactory({
     ...acts,
     ...roles,
     ...gate,
+    ...line,
     ...writes,
     ...product,
     ...decide,
