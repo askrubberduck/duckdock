@@ -1465,6 +1465,47 @@ describe('questions', () => {
     expect(events[1]).toMatchObject({ id: 'toolu_2', input: { reason: 'mine' } })
   })
 
+  // Catches: a bypass chat that waits for the human on an rm the CLI cannot resolve. Options recorded live (CLI 2.1.352).
+  test("claude: bypass refuses the CLI's rm check unasked, with its reason; plan mode, ask and an ask rule still ask", async () => {
+    const why = {
+      decisionReason: 'Dangerous rm operation on statically-unresolvable target: command substitution output',
+      decisionReasonType: 'safetyCheck',
+      suppressAlwaysAllowRule: true,
+    }
+    const run = async (o: Partial<AdapterStart>, x: object = {}, inPlan = () => false) => {
+      const events: AdapterEvent[] = [],
+        pending = new Map<string, (d: ApprovalDecision) => void>()
+      const r = claudeOptions(
+        { cwd: '/x', permission: 'bypass', emit: (e) => events.push(e), beforeTool: async () => {}, ...o },
+        'claude',
+        pending,
+        undefined,
+        undefined,
+        undefined,
+        inPlan,
+      ).canUseTool!(
+        'Bash',
+        { command: 'rm -rf "$(mktemp -d)"' },
+        { signal: new AbortController().signal, toolUseID: 't1', requestId: 'r', ...why, ...x },
+      )
+      pending.get('t1')?.('allow')
+      return { events: events.map((e) => e.type), r: await r }
+    }
+    const refused = await run({})
+    expect(refused.events).toEqual([])
+    expect(refused.r).toMatchObject({ behavior: 'deny', message: expect.stringContaining(why.decisionReason) })
+    expect(refused.r).not.toHaveProperty('interrupt') // the turn goes on
+    for (const asked of [
+      await run({ permission: 'ask' }),
+      await run({}, {}, () => true), // entered plan mode while it runs
+      await run({}, { matchedAskRule: { source: 'userSettings', toolName: 'Bash' } }),
+      await run({}, { decisionReasonType: 'hook', decisionReason: 'Hook PreToolUse:Bash asked' }),
+    ])
+      expect(asked).toMatchObject({ events: ['approval_request'], r: { behavior: 'allow' } })
+    // a plan chat whose plan was approved is back in bypass
+    expect((await run({ plan: true }, {}, () => false)).events).toEqual([])
+  })
+
   test('claude: an MCP form elicitation is asked and accepted with its content, or declined; a url one is declined', async () => {
     const events: AdapterEvent[] = []
     const asked = new Map<string, (a: string[][] | null) => void>()

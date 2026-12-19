@@ -34,6 +34,7 @@ import {
 import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
 import {
   claudeAskInput,
+  claudeAskWhy,
   claudeChannel,
   claudeSettingsEnv,
   claudeSettingsFile,
@@ -435,6 +436,7 @@ export function claudeOptions(
   asked = new Map<string, (a: string[][] | null) => void>(),
   deny: (rules: string[]) => void = () => {},
   sdk?: SubagentSdk, // the session's query: its agent types and its models
+  inPlan: () => boolean = () => true, // plan mode now, switched in a running session too; not told: as in plan, it asks
 ): Options {
   // "never" answers: the same tool and input again, and, for a directory grant, any later ask for a path under one
   // are refused unasked (the CLI has no deny for directories).
@@ -518,15 +520,13 @@ export function claudeOptions(
     ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
     ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
     ...(opts.permission === 'bypass' && { allowDangerouslySkipPermissions: true }),
-    // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode. AskUserQuestion comes
-    // here in bypass too (CLI 2.1, despite the SDK's warning that bypass shadows this callback).
+    // A bypass chat's asks are those of its plan mode, of the human's own ask rules and hooks, and of the CLI's check for
+    // a dangerous removal, which is refused unasked below. AskUserQuestion comes here in bypass too (CLI 2.1, despite
+    // the SDK's warning that bypass shadows this callback).
     // suppressAlwaysAllowRule: the rule "always" would write grants more than this ask, so none is offered
     // and an "always" answer counts as allow.
-    canUseTool: async (
-      tool,
-      toolInput,
-      { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath, decisionReason },
-    ): Promise<PermissionResult> => {
+    canUseTool: async (tool, toolInput, askOpts): Promise<PermissionResult> => {
+      const { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath, decisionReason } = askOpts
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback), the writes hostd
       // asks the human itself (MCP_HOSTD_ASKS)
       // and a factory role's answer and its step's outcome, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
@@ -572,6 +572,23 @@ export function claudeOptions(
         key = `${tool}\0${JSON.stringify(toolInput)}`
       if (never.has(key) || underNever(toolInput, blockedPath))
         return { behavior: 'deny', message: 'Denied by the human for the rest of this session' }
+      // The CLI's check for a dangerous removal: an rm of a target it cannot resolve or of the working directory, or a
+      // command it cannot parse, rm or not. Bypass: the human chose no asks, so the agent rewrites the command (the
+      // human, 2026-12-19). matchedAskRule: the human's own rule wants them asked. A hook's ask on such a command comes as
+      // the CLI's check alone, so it is refused too.
+      if (
+        opts.permission === 'bypass'
+        && !inPlan()
+        && tool === 'Bash'
+        && decisionReason
+        && !askOpts.matchedAskRule
+        && claudeAskWhy.safeParse(askOpts).data?.decisionReasonType === 'safetyCheck'
+      )
+        return {
+          behavior: 'deny',
+          message: `Not run, no part of it: Claude Code's safety check stopped this command, and this chat does not ask the human. ${decisionReason}
+If it removes nothing, send it again in plain syntax that bash and zsh both read. If it removes files, name each target as a literal absolute path or "\${VAR:?}"/name, with no cd, command substitution or sh -c around the rm. If the target is already a literal path, the path itself is refused: do not send it again. Do not delete the files another way. If you cannot rewrite it, leave the files and tell the human.`,
+        }
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined
       const always = grant && alwaysOf(grant)
       const decision = new Promise<{ d: ApprovalDecision; m?: string; stop?: boolean }>((r) => {
@@ -817,6 +834,7 @@ export const claude: AdapterFactory = async (opts) => {
         )
       },
       { supportedAgents: () => q.supportedAgents(), supportedModels: () => q.supportedModels() },
+      () => plan,
     ),
   })
   // The CLI runs its auto classifier in a plan entered from default, none in one entered from bypass (every write
