@@ -147,10 +147,12 @@ describe('the merge facts', () => {
     await git(dir, ['add', 'late.txt'])
     await commit(dir, 'late')
     expect(await item('ENG-1')).toMatchObject({ sha, waits: [{ kind: 'hold' }] })
+    db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on that commit
     await act(c, p.id, 'ENG-1', { do: 'toPr' })
     const late = (await git(dir, ['rev-parse', 'HEAD'])).trim()
     expect(await reach('ENG-1', 'merge')).toMatchObject({ sha: late, signed: null })
     expect(late).not.toBe(sha)
+    expect(db.query('SELECT check_out FROM factory_items').get()).toEqual({ check_out: null }) // not on the late one
   }, 30_000)
 
   test('a hostd restart at the merge: the item stays there and merges at its sha', async () => {
@@ -404,9 +406,11 @@ describe('the merge facts', () => {
     const head = (await git(dir, ['rev-parse', 'HEAD'])).trim()
     await git(dir, ['push', '-q', 'origin', `${head}:refs/heads/updated`])
     await git(dir, ['reset', '-q', '--hard', sha])
+    db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on the old head
     view({ headRefOid: head })
     await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
     expect((await item('ENG-1')).sha).toBe(head)
+    expect(db.query('SELECT check_out FROM factory_items').get()).toEqual({ check_out: null })
     expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
     expect((await list()).log.some((l) => l.from === 'merge' && l.to === 'review')).toBe(false)
   }, 30_000)
