@@ -268,6 +268,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
 export const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
 const pr = (number: number, head: string, base: string, title: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
+  forge: 'github',
   title,
   url: `https://github.com/me/demo/pull/${number}`,
   author: 'me',

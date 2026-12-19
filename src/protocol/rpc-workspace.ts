@@ -20,9 +20,8 @@ export interface WorkspaceMethods {
   'project.clone': Project
   // A new git project parent/name: one empty commit on main, then project.add. With forge, a private owner/name is
   // created on that forge and pushed, refused before any write when it exists. A failed forge step keeps the project
-  // and answers repo.error; a failed git step leaves no folder. Refused without git user.name and user.email. github
-  // (a client before 0.10.0): forge on GitHub, its answer in github too.
-  'project.create': { project: Project; repo?: RepoMade; github?: RepoMade }
+  // and answers repo.error; a failed git step leaves no folder. Refused without git user.name and user.email.
+  'project.create': { project: Project; repo?: RepoMade }
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   'project.remove': {}
   // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs

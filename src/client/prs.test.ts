@@ -6,6 +6,7 @@ import type { HostState } from './types.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
+  forge: 'github',
   title: '',
   url: '',
   author: '',

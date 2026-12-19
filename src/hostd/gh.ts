@@ -369,6 +369,7 @@ const MERGE: Record<string, PullRequest['mergeable']> = {
 
 const toPr = (j: GhPr, state: PullRequest['state']): PullRequest => ({
   number: j.number,
+  forge: 'github',
   title: j.title ?? '',
   url: web(j.url) ?? '',
   author: j.author?.login ?? '',

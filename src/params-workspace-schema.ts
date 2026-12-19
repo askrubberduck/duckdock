@@ -10,7 +10,6 @@ import {
   filled,
   forgeOwner,
   ownerOnForge,
-  ghOwner,
   gitObject,
   id,
   int,
@@ -52,8 +51,6 @@ export const WORKSPACE_PARAMS = {
   'project.create': P({
     name: rule<string>('a folder name', (v) => isStr(v) && dirName(v)),
     parent: str,
-    // github: forge on GitHub, for a client before 0.10.0
-    github: z.object({ owner: ghOwner }, { error: 'an object' }).optional(),
     forge: z
       .object({ kind: oneOf(FORGE_KINDS), owner: forgeOwner }, { error: 'an object' })
       .refine((f) => ownerOnForge(f.kind, f.owner), { error: 'forge.owner must be a GitHub owner' })

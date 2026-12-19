@@ -46,7 +46,6 @@ export interface HostMethods {
   // repositories (default: the login), at most 200, by the forge's order. name: owner/repo. Kept 60 s per forge and
   // owner. A forge without the repos cap: kind forge. No gh or no login: kind gh (glab: kind forge).
   'forge.repos': ForgeRepos
-  'gh.repos': ForgeRepos // forge.repos on GitHub, for a client before 0.10.0
   // Login state is checked with the agent CLIs; credential files are never read.
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.

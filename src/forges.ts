@@ -5,13 +5,10 @@ import { githubForge } from './forge-github.ts'
 import { gitlabForge } from './forge-gitlab.ts'
 import { sourcecraftForge } from './forge-sourcecraft.ts'
 import {
-  FORGE_KINDS,
-  FORGES,
   type FactoryReview,
   type ForgeCap,
   type ForgeAuth,
   type ForgeKind,
-  HostError,
   forgeKind,
   type PrCheck,
   type PrDetail,
@@ -101,58 +98,16 @@ export interface ForgePort {
   createRepo(env: Record<string, string>, repo: string, dir: string): Promise<string>
 }
 
-// A forge hostd has no port for yet: each call fails with kind forge, its name in the text.
-const unsupported = (kind: ForgeKind): ForgePort => {
-  const no = () => Promise.reject(new HostError('forge', `${FORGES[kind].name} is not supported yet`))
-  return {
-    kind,
-    caps: [],
-    list: no,
-    view: no,
-    pr: no,
-    landed: no,
-    checks: no,
-    checkLog: no,
-    rerun: no,
-    rerunFailed: no,
-    create: no,
-    edit: no,
-    ready: no,
-    close: no,
-    updateBranch: no,
-    merge: no,
-    comment: no,
-    noteEdit: no,
-    noteDelete: no,
-    reply: no,
-    resolve: no,
-    reviews: no,
-    openReview: no,
-    refspec: () => '',
-    owners: no,
-    repos: no,
-    missing: no,
-    clone: no,
-    createRepo: no,
-  }
-}
-const PORTS: Partial<Record<ForgeKind, ForgePort>> = {
+export const FORGE_PORTS: Record<ForgeKind, ForgePort> = {
   github: githubForge,
-  azure: azureForge,
-  bitbucket: bitbucketForge,
   gitlab: gitlabForge,
+  azure: azureForge,
   sourcecraft: sourcecraftForge,
+  bitbucket: bitbucketForge,
 }
-export const FORGE_PORTS = Object.values(PORTS)
-// A forge's port by its kind (none yet: the refusing one).
-export const portOf = (kind: ForgeKind): ForgePort => PORTS[kind] ?? unsupported(kind)
-// FORGES' caps and the ports agree: forgeInfo calls a forge with caps supported.
-for (const k of FORGE_KINDS)
-  if (!FORGES[k].caps.length !== !PORTS[k]) throw new Error(`forges.ts: ${k}'s caps and port disagree`)
 
 // The port of a repository (its key, host/owner/repo; null: a local origin), by forgeKind; forges: the host's [forges]
 // setting.
 export function forgeOf(repo: string | null, forges: HostSettings['forges']): ForgePort {
-  const kind = forgeKind(repo ?? '', forges)
-  return portOf(kind)
+  return FORGE_PORTS[forgeKind(repo ?? '', forges)]
 }

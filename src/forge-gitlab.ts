@@ -3,18 +3,11 @@ import { homedir } from 'node:os'
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
 import { gitlab as GL, type GitlabJob, type GitlabMr } from './external-gitlab-schema.ts'
+import { cannot, PAGES, prRef, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
-import {
-  FORGES,
-  HostError,
-  type PrCheck,
-  type PrNote,
-  type PrReviewer,
-  prNumber,
-  type PullRequest,
-} from './protocol.ts'
+import { FORGES, HostError, type PrCheck, type PrNote, type PrReviewer, type PullRequest } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 const LIMIT_MS = 30_000,
@@ -83,7 +76,6 @@ const trace = (cx: ForgeCx, url: string) => {
 const MANY = 'per_page=100'
 // Every page of a list a merge gate reads (an MR's discussions, its pipeline's jobs): one page short would let a merge
 // pass an open thread or a failed job. Past PAGES pages, refused.
-const PAGES = 50
 async function every(cx: ForgeCx, path: string, at?: string): Promise<unknown[]> {
   const out: unknown[] = []
   for (let page = 1; page <= PAGES; page++) {
@@ -95,12 +87,7 @@ async function every(cx: ForgeCx, path: string, at?: string): Promise<unknown[]>
   throw new Error(`glab api ${path}: more than ${PAGES * 100} items`)
 }
 
-// A PR as the factory stores it (its URL) or as a client names it (its number): the MR's iid.
-const iid = (pr: string) => {
-  const n = prNumber(pr) ?? Number(pr)
-  if (!Number.isInteger(n) || n <= 0) throw new Error(`not a GitLab merge request: ${pr}`)
-  return n
-}
+const iid = (pr: string) => prRef(pr, 'GitLab merge request')
 const mrOf = async (cx: ForgeCx, n: number) => parse(GL.mr, await api(cx, 'GET', `/merge_requests/${n}`), 'glab api')
 // A note's or a thread's id as the clients hold it: its MR's iid, then its own (GitLab's ids live under the MR).
 const ref = (n: number, id: string | number) => `${n}:${id}`
@@ -164,6 +151,7 @@ const REVIEW: Record<string, PullRequest['review']> = { not_approved: 'required'
 // /approvals per MR if a list must show it.
 const toPr = (m: GitlabMr): PullRequest => ({
   number: m.iid,
+  forge: 'gitlab',
   title: m.title ?? '',
   url: m.web_url ?? '',
   author: m.author?.username ?? '',
@@ -204,8 +192,6 @@ const counts = (diff: string) => {
 const DRAFT = /^\s*(\[draft\]|\(draft\)|draft:)\s*/i
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]|section_(start|end):\d+:\S+\r?/g
-const cannot = (what: string) => () =>
-  Promise.reject(new HostError('forge', `${FORGES.gitlab.name} cannot ${what} yet`))
 
 export const gitlabForge: ForgePort = {
   kind: 'gitlab',
@@ -332,13 +318,10 @@ export const gitlabForge: ForgePort = {
   // glab mr create --fill pushes again past the factory's pinned push. An open MR of head in this project: adopted.
   async create(cx, head) {
     const base = parse(GL.projectInfo, await api(cx, 'GET', ''), 'glab api').default_branch
-    const subject = await runFile(['git', 'log', '-1', '--format=%s', head, '--'], { cwd: cx.cwd, env: cx.env }).then(
-      (r) => (r.code === 0 && r.stdout.trim()) || head,
-    )
     const made = await api(cx, 'POST', '/merge_requests', {
       source_branch: head,
       target_branch: base,
-      title: `Draft: ${subject}`,
+      title: `Draft: ${await subjectOf(cx, head)}`,
     }).catch(async (e: Error) => {
       if (!/already exists/i.test(e.message)) throw e
       const own = parse(
@@ -375,7 +358,7 @@ export const gitlabForge: ForgePort = {
     if (comment !== undefined) await api(cx, 'POST', `/merge_requests/${n}/notes`, { body: comment })
     await api(cx, 'PUT', `/merge_requests/${n}`, { state_event: 'close' })
   },
-  updateBranch: cannot('merge the base into a branch'),
+  updateBranch: cannot(FORGES.gitlab.name, 'merge the base into a branch'),
   // No bypass of the project's rules on GitLab: admin asks nothing more.
   merge: (cx, pr, o) =>
     api(cx, 'PUT', `/merge_requests/${iid(pr)}/merge`, {
@@ -481,7 +464,6 @@ export const gitlabForge: ForgePort = {
       undefined,
       LONG_MS,
     ),
-  // A private project from dir: glab makes it and its origin, then the first push.
   // The project made over the API in its owner's namespace, then dir's origin set to it and pushed with glab's login as
   // git's credential (glab auth git-credential). glab's own repo create is not used: its local setup varies by version.
   async createRepo(env, repo, dir) {

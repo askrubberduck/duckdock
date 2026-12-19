@@ -525,24 +525,26 @@ test("a chat open in its agent's terminal holds the mock's archive and remove as
 })
 
 // As hostd: owner/repo clones by gh, refused where gh has no login; a created repo is the project's origin and is on
-// GitHub after; a project made without github has no remote.
+// GitHub after; a project made without a forge has no remote.
 test("the mock's clone and create follow hostd's gh rules", async () => {
   const c = createMockClient()
   const gh = await c.call('server-1', 'project.clone', { url: 'me/x', path: '~/src/x' }).catch((e: Error) => e)
   expect(isKind(gh, 'gh')).toBe(true)
-  const r = await c.call('local', 'project.create', { name: 'dd206', parent: '~/code', github: { owner: 'me' } })
+  const r = await c.call('local', 'project.create', {
+    name: 'dd206',
+    parent: '~/code',
+    forge: { kind: 'github', owner: 'me' },
+  })
   expect(r.project).toMatchObject({
     origin: 'https://github.com/me/dd206.git',
     approvedOrigin: 'https://github.com/me/dd206.git',
   })
   expect(
-    (await c.call('local', 'project.match', { origin: r.github && 'url' in r.github ? r.github.url : '' })).map(
-      (p) => p.id,
-    ),
+    (await c.call('local', 'project.match', { origin: r.repo && 'url' in r.repo ? r.repo.url : '' })).map((p) => p.id),
   ).toEqual([r.project.id])
-  expect((await c.call('local', 'gh.repos', {})).repos.map((x) => x.name)).toContain('me/dd206')
+  expect((await c.call('local', 'forge.repos', { forge: 'github' })).repos.map((x) => x.name)).toContain('me/dd206')
   await expect(
-    c.call('local', 'project.create', { name: 'dd206', parent: '~', github: { owner: 'me' } }),
+    c.call('local', 'project.create', { name: 'dd206', parent: '~', forge: { kind: 'github', owner: 'me' } }),
   ).rejects.toThrow(/exists on GitHub/)
   const bare = await c.call('local', 'project.create', { name: 'dd206b', parent: '~/code' })
   expect(bare.project).toMatchObject({ origin: null, approvedOrigin: null })

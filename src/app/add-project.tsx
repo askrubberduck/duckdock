@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { notify } from '../client/notices.ts'
-import { forgeRepos, repoMade, repoOn } from '../client/prs.ts'
 import { addToHost, groups, matchOn, repoDir, type Group } from '../client/sidebar.ts'
 import { msg, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
@@ -49,7 +48,7 @@ function useForgeRepos(call: WsClient['call'], host: string | null, forge: Forge
   useEffect(() => {
     if (!host) return
     let live = true
-    forgeRepos(call, host, forge, owner).then(
+    call(host, 'forge.repos', { forge, ...(owner && { owner }) }).then(
       (v) => live && setR({ host, key, v }),
       (e) => live && setR({ host, key, e }),
     )
@@ -210,10 +209,10 @@ export function AddProject({
     setErr(null)
     const name = newName.trim()
     const stale = () => !alive.current || at.current.host !== host || at.current.mode !== 'new'
-    call(host, 'project.create', { name, parent: root, ...(owner && repoOn(forge, owner)) }).then(
+    call(host, 'project.create', { name, parent: root, ...(owner && { forge: { kind: forge, owner } }) }).then(
       async (r) => {
         const p = r.project,
-          g = repoMade(r)
+          g = r.repo
         if (g && 'error' in g) notify(t('add.repoFailed', { error: g.error, forge: forgeName }), 'error')
         const w = await call(host, 'workspace.create', { project: p.id, mode: 'worktree' }).catch(
           (e) => (notify(e), null),

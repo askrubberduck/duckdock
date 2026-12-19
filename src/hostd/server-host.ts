@@ -155,7 +155,6 @@ export function hostHandlers(d: HostDeps) {
     },
     'fs.mkdir': sessions.fsMkdir,
     'forge.repos': sessions.forgeRepos,
-    'gh.repos': (p) => sessions.forgeRepos({ forge: 'github', ...p }), // before 0.10.0
     'fs.list': listDirs,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {

@@ -90,7 +90,7 @@ test('clone: the repo named exactly comes first, enter picks it', () => {
   expect(rows.map((x) => x.left)).toEqual([`GitHub  ${t('tui.add.owner')} [me]`, 'me/demo', 'me/demo2'])
 })
 
-test('new: github on with gh.repos not in yet waits; a root of ~ joins with a /', () => {
+test('new: github on with forge.repos not in yet waits; a root of ~ joins with a /', () => {
   const a = { create() {}, editRoot() {}, setPop() {} }
   const m = menu({ mode: 'new', q: 'play', root: '~', github: true })
   const wait = newProjectItems({ m, repos: null }, a)[0]!

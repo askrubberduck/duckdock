@@ -91,19 +91,19 @@ test('project.create: one empty commit on main and a project; refuses ../x, a pa
   bare.c.close()
 })
 
-test("project.create with github: refused when the repo is there; made and pushed when not; gh's failure keeps the project", async () => {
+test("project.create with forge: refused when the repo is there; made and pushed when not; gh's failure keeps the project", async () => {
   const { c, dir } = await rig()
   ghFile('repos', 'me/taken\n')
-  await expect(c.call('project.create', { name: 'taken', parent: dir, github: { owner: 'me' } })).rejects.toThrow(
-    /exists on GitHub/,
-  )
+  await expect(
+    c.call('project.create', { name: 'taken', parent: dir, forge: { kind: 'github', owner: 'me' } }),
+  ).rejects.toThrow(/exists on GitHub/)
   expect(existsSync(join(dir, 'taken'))).toBe(false)
   const r = await c.call<Result<'project.create'>>('project.create', {
     name: 'new',
     parent: dir,
-    github: { owner: 'me' },
+    forge: { kind: 'github', owner: 'me' },
   })
-  expect(r.github).toEqual({ url: 'https://github.com/me/new' })
+  expect(r.repo).toEqual({ url: 'https://github.com/me/new' })
   expect(ghCalls()).toContain(
     `repo create me/new --private --source=${realpathSync(join(dir, 'new'))} --remote=origin --push`,
   )
@@ -111,15 +111,15 @@ test("project.create with github: refused when the repo is there; made and pushe
   const f = await c.call<Result<'project.create'>>('project.create', {
     name: 'kept',
     parent: dir,
-    github: { owner: 'me' },
+    forge: { kind: 'github', owner: 'me' },
   })
   expect(f.project.path).toBe(realpathSync(join(dir, 'kept')))
-  expect(f.github).toEqual({ error: expect.stringContaining('rejected') })
+  expect(f.repo).toEqual({ error: expect.stringContaining('rejected') })
   expect(JSON.stringify(f)).not.toContain(SECRET)
   c.close()
 })
 
-test("gh.repos: the login and its orgs, the owner's repos; without gh kind gh, no secret", async () => {
+test("forge.repos: the login and its orgs, the owner's repos; without gh kind gh, no secret", async () => {
   const { c } = await rig()
   ghFile('orgs', JSON.stringify([{ login: 'acme' }]))
   ghFile(
@@ -128,13 +128,13 @@ test("gh.repos: the login and its orgs, the owner's repos; without gh kind gh, n
       { nameWithOwner: 'me/app', isPrivate: true, updatedAt: '2026-11-01T00:00:00Z', description: null },
     ]),
   )
-  expect(await c.call('gh.repos')).toEqual({
+  expect(await c.call('forge.repos', { forge: 'github' })).toEqual({
     owners: ['me', 'acme'],
     repos: [{ name: 'me/app', source: 'me/app', private: true, updatedAt: '2026-11-01T00:00:00Z', description: '' }],
   })
   expect(ghCalls()).toContain('repo list me --limit 200 --json nameWithOwner,isPrivate,updatedAt,description')
   await c.call('settings.setHost', { patch: { env: { GH_TOKEN: '${secret:GH}', PATH: '/usr/bin:/bin' } } })
-  const e = await fails(c.call('gh.repos', { owner: 'acme' }))
+  const e = await fails(c.call('forge.repos', { forge: 'github', owner: 'acme' }))
   expect(isKind(e, 'gh')).toBe(true)
   expect(e.message).not.toContain(SECRET)
   c.close()

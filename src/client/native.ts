@@ -104,9 +104,9 @@ function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
 export type LoginKind = AgentKind | ForgeCli
 export const LOGINS: LoginKind[] = [...AGENTS, ...FORGE_CLIS]
 export const loginName = (k: LoginKind) => (isForgeCli(k) ? FORGES[FORGE_CLI[k].forge].name : AGENT_NAME[k])
-// A login's state: a forge CLI's by its forge (a hostd before 0.10.0 reports gh's alone, as gh).
+// A login's state: a forge CLI's by its forge.
 export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) =>
-  isForgeCli(k) ? (st?.forges?.[FORGE_CLI[k].forge] ?? (k === 'gh' ? st?.gh : undefined)) : st?.agents[k]
+  isForgeCli(k) ? st?.forges[FORGE_CLI[k].forge] : st?.agents[k]
 
 // The argv of the chat's agent's TUI, in a terminal of its own. One that runs is attached to, never released again: a
 // release mints its MCP token anew (hostd's nativeMcp), and the running TUI holds the old one. `true`: it ended meanwhile,

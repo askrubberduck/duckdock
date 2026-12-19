@@ -1,15 +1,11 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it; a forge's repositories.
 import { t } from '../i18n/index.ts'
 import {
-  type ForgeInfo,
-  type ForgeKind,
   FORGES,
   isKind,
-  prOfUrl,
   type PrCheck,
   type ProjectId,
   type PullRequest,
-  type Result,
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
@@ -233,29 +229,6 @@ export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | nu
 // (after a merge, often empty: HEAD is on or past the base).
 export const defaultPick = (pr: PullRequest | undefined) => (pr?.state === 'merged' ? `p:${pr.number}` : '')
 
-// A PR's forge, as hostd says it (PullRequest.forge; a hostd before 0.10.0 says none: its URL's, else GitHub's): its
-// name ("Open on {forge}"), and the page of the PR's changed files or of one of its commits.
-type PrLink = Pick<PullRequest, 'url' | 'forge'>
-const forgeAt = (pr: PrLink) => FORGES[pr.forge ?? prOfUrl(pr.url)?.kind ?? 'github']
-export const forgeName = (pr: PrLink) => forgeAt(pr).name
-export const prPage = (pr: PrLink, commit?: string) => forgeAt(pr).page(pr.url, commit)
-// A project's PR list error as the frontends show it: a forge hostd has no port for, said in the human's language.
-export const prsError = (error: string, forge: ForgeInfo | undefined) =>
-  forge && !forge.supported ? t('pr.forgeOff', { forge: FORGES[forge.kind].name }) : error
-
-// A forge's owners and repositories on a host (forge.repos). A hostd before 0.10.0 lists GitHub's alone (gh.repos),
-// each repo cloned by its owner/repo.
-export const forgeRepos = (call: Client['call'], host: string, forge: ForgeKind, owner?: string) =>
-  call(host, 'forge.repos', { forge, ...(owner && { owner }) }).catch((e: unknown) => {
-    if (forge !== 'github' || !isKind(e, 'unknown_method')) throw e
-    return call(host, 'gh.repos', owner ? { owner } : {}).then((r) => ({
-      ...r,
-      repos: r.repos.map((x) => ({ ...x, source: x.name })),
-    }))
-  })
-// project.create's repo on forge for owner, and its answer: a hostd before 0.10.0 reads GitHub's as github.
-export const repoOn = (forge: ForgeKind, owner: string) => ({
-  forge: { kind: forge, owner },
-  ...(forge === 'github' && { github: { owner } }),
-})
-export const repoMade = (r: Result<'project.create'>) => r.repo ?? r.github
+// A PR's forge by name ("Open on {forge}"), and the page of the PR's changed files or of one of its commits.
+export const forgeName = (pr: Pick<PullRequest, 'forge'>) => FORGES[pr.forge].name
+export const prPage = (pr: Pick<PullRequest, 'url' | 'forge'>, commit?: string) => FORGES[pr.forge].page(pr.url, commit)

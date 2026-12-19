@@ -50,7 +50,7 @@ export function createPrs(o: {
         const h = settings.hostEnv()
         secrets = h.secrets
         const { f, cx } = on(proj, h.env)
-        return f.list(cx).then((prs) => prs.map((x) => ({ ...x, forge: f.kind })))
+        return f.list(cx)
       })()
         .then(
           (prs) => {

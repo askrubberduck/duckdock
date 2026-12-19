@@ -11,8 +11,6 @@ import {
   type FactoryReview,
   type ProjectId,
   prNumber,
-  FORGES,
-  forgeInfo,
   placeOf,
   notStarted,
   hasPr,
@@ -345,10 +343,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (from === 'hold') throw new HostError('refused', whyText(because('originChanged', {})))
       return hold(r, because('originChanged', {}))
     }
-    // no PR to open there: parked before the push, not pushed again each tick
     const { f } = settings.forge(r.project)
-    if (!forgeInfo(f.kind).supported)
-      return hold(r, because('other', { text: `${FORGES[f.kind].name} is not supported yet` }))
     const h = settings.hostEnv()
     // git rewrites an explicit URL by the config's url.<base>.(push)insteadOf too: a rule mapping the approved URL to
     // itself is the longest match, so it wins over any other. Only for this push: the human's own keep their rules.

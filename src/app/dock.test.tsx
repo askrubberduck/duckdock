@@ -453,7 +453,7 @@ test("a PR comment's Delete asks first; only the confirm deletes it", async () =
   const note = { id: 'n1', kind: 'comment', author: 'me', body: 'x', at: '2026-01-01T00:00:00Z' }
   const tree = treeOf(() =>
     Activity({
-      pr: { number: 7 } as never,
+      pr: { number: 7, forge: 'github' } as never,
       v: { viewer: 'me', notes: [note], threads: [], commits: [] } as never,
       act: async (m, p) => (did.push([m, p]), true),
       fix: undefined,
