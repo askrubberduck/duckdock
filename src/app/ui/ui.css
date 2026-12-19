@@ -690,7 +690,7 @@ kbd {
   border-color: var(--fg);
   background: var(--hover);
 }
-.chip.on {
+.chip:is(.on, [aria-pressed="true"]) {
   background: var(--selected);
   border-color: var(--fg);
   font-weight: 600;

@@ -376,7 +376,7 @@
     .row.on,
     .nav-it.on,
     .mi.on,
-    .chip.on,
+    .chip:is(.on, [aria-pressed="true"]),
     .card.on,
     .tok.on,
     .q-opt.on,

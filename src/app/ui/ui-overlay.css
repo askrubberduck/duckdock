@@ -149,6 +149,7 @@
   grid-area: 1 / 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: var(--lh-sm); /* the button's 1 would cut the tails of g, y and p */
 }
 .dd-sel-sizer {
   grid-area: 1 / 1;

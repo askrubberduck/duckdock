@@ -16,6 +16,7 @@ import { Composer } from './composer.tsx'
 import { mount } from './factory-harness.tsx'
 import { Pair } from './pair.tsx'
 import { mainBar } from './panes/bar.tsx'
+import { windowBanners } from './panes/chat.tsx'
 import { statusBar } from './panes/footer.tsx'
 import { sidePane } from './panes/side.tsx'
 import {
@@ -283,23 +284,30 @@ async function render() {
   })
   await mock.call('local', 'secret.set', { name: 'DB_PASS', value: 'p' })
   await Promise.all([readSettings(mock.call, 'local'), readHost(mock.call, 'local', 'secrets')])
-  const he = await host(() =>
-    Settings({
-      client: { call: mock.call, ...noDock } as never,
-      tickets: mockTickets() as never,
-      init: { tab: 'host', host: 'local', sec: 'env' },
-      close() {},
-      login() {},
-      logout() {},
-      install() {},
-      addHost() {},
-      reconnect() {},
-      openFile() {},
-      fileItems: () => [],
-    }),
-  )
-  const hostEnv = html(he.el())
-  he.done()
+  const page = async (init: Parameters<typeof Settings>[0]['init']) => {
+    const p = await host(() =>
+      Settings({
+        client: { call: mock.call, ...noDock } as never,
+        tickets: mockTickets() as never,
+        init,
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const out = html(p.el())
+    p.done()
+    return out
+  }
+  const hostEnv = await page({ tab: 'host', host: 'local', sec: 'env' })
+  // the hosts' groups: a list of four columns on the desktop
+  await Promise.all((['kitLib', 'groups'] as const).map((k) => readHost(mock.call, 'local', k)))
+  const groups = await page({ tab: 'groups' })
   asRemote(false) // the dock is the desktop's
   // the main bar as main.tsx builds it: a workspace with a long name, its chats' tabs, the panel's button pressed
   const h0 = state.hosts[0]!,
@@ -332,6 +340,12 @@ async function render() {
       ),
     )
   const [barPhone, barTablet] = [barOf(true), barOf(false)]
+  const offline = html(
+    windowBanners(
+      { client: { connected: () => true } as never, wsRow: { host: h0, ws: ws0 }, hostDown: true },
+      { restoreWs: async () => {} },
+    ),
+  )
   const d = { tab: 'run', mine: [], terms: [], show() {} } as any,
     ws = { id: 'w1', dir: '/w1', projectId: 'p1', name: 'w1', mode: 'worktree' } as any
   const sideOf = (phone: boolean) =>
@@ -387,6 +401,7 @@ async function render() {
     chat,
     question,
     strip,
+    offline,
     composer,
     slash,
     menu,
@@ -400,6 +415,7 @@ async function render() {
     boardView,
     settings,
     hostEnv,
+    groups,
     right,
     rightOpen,
     status,
@@ -424,6 +440,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     boardView,
     settings,
     hostEnv,
+    groups,
     right,
     pair,
   } = await markup()
@@ -437,6 +454,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     board: shell('on-work', side, '', boardView),
     settings: shell('', side, `${barPhone}${chat}${composer}`, settings),
     hostEnv: shell('', side, `${barPhone}${chat}${composer}`, hostEnv),
+    groups: shell('', side, `${barPhone}${chat}${composer}`, groups),
     side: shell('pane-side', side, '<div class="bar"></div>', right),
     pair,
     pairKb: pair,
@@ -451,6 +469,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     ['work', '.work .card'],
     ['ticket', '.wi-grid > *'],
     ['hostEnv', '.ls-row'],
+    ['groups', '.ls-row'],
   ] as const)
     expect([k, sel, L[k]!.boxes[sel]!.length > 0]).toEqual([k, sel, true])
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390]) // the phone's width, nothing scrolls sideways
@@ -494,6 +513,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // a host's tab Environment: each row and its action inside the phone, nothing cut off at the right
   for (const sel of ['.ls-row', '.ls-row > *'])
     for (const x of b('hostEnv', sel)) expect(x.x + x.w).toBeLessThanOrEqual(390)
+  expect(L.groups!.wide).toEqual([]) // nor does the page scroll sideways under a list of more columns
   // the right column's pane: alone, full width, the panel over the dock sharing the height
   expect([b('side', '.main').length, b('side', 'aside.right').map((x) => x.w)]).toEqual([0, [390]])
   const [panel, dock] = [b('side', '.panel')[0]!, b('side', '.dock')[0]!]
@@ -571,6 +591,30 @@ async function reach(devices: Record<string, Device>) {
 test('phones: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(PHONES)).toEqual([])
 }, 120_000)
+// A short phone: the strip gets less than its height, more so under the offline notice. Its command shrank to nothing
+// while its answers stayed whole (the human allowed what they could not read).
+test('an approval on a short phone shows its command', async () => {
+  const m = await markup(),
+    d = PHONES['320x568']!,
+    of = (over: string) => ({
+      ...d,
+      body: shell('', m.side, `${m.barPhone}${over}${m.chat}${m.strip}${m.composer}`),
+    })
+  const L = await layout(['.decision.strip', '.decision.strip .fold-box', '.decision.strip .output'], {
+    plain: of(''),
+    offline: of(m.offline),
+  })
+  for (const [k, f] of Object.entries(L)) {
+    const [strip, box, cmd] = Object.values(f.boxes).map((x) => x[0]!)
+    expect([k, cmd!.h > 0, box!.h >= cmd!.h, cmd!.y >= strip!.y, cmd!.y + cmd!.h <= strip!.y + strip!.h]).toEqual([
+      k,
+      true,
+      true,
+      true,
+      true,
+    ])
+  }
+}, 30_000)
 // The detector's self-test: a broken unreachable() would pass the matrices above vacuously.
 // Each check pinned by a screen that breaks it: a control under the notch, one under a transparent layer that takes its
 // taps, a scroller's last control under the home bar once scrolled to its end, a docked control over a double gap.

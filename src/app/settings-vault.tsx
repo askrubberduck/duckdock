@@ -409,7 +409,7 @@ function Shared({
                         <span className="mono xs">{r.value}</span>
                       ),
                     ),
-                    ...(isRemote ? [] : [<span key="groups">{groupsWord(groups, r.groups)}</span>]),
+                    ...(isRemote ? [] : [groupsWord(groups, r.groups)]),
                     <span key="sync">{sync(r)}</span>,
                   ]}
                   body={
@@ -736,7 +736,7 @@ export function VaultPage({
                     word={row.word}
                     hollow={row.state === 'nowhere'}
                   />,
-                  <span key="groups">{groupsWord(groups, e.groups)}</span>,
+                  groupsWord(groups, e.groups),
                 ]}
                 action={
                   row.state === 'conflict' ? (

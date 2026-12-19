@@ -230,13 +230,17 @@ export function KitsPage({
                       word={row.word}
                       hollow={row.state === 'nowhere'}
                     />,
-                    <span
-                      key="v"
-                      className="mono"
-                    >
-                      {k.missing ? '—' : short(k.version)}
-                    </span>,
-                    <span key="groups">{groupsWord(groups, k.groups)}</span>,
+                    k.missing ? (
+                      '—'
+                    ) : (
+                      <span
+                        key="v"
+                        className="mono"
+                      >
+                        {short(k.version)}
+                      </span>
+                    ),
+                    groupsWord(groups, k.groups),
                   ]}
                   action={
                     row.state === 'approve' ? (
