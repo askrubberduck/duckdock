@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import type { DiffCommit, DiffStat, GitSigning } from '../protocol.ts'
 export { originKey } from '../protocol.ts'
@@ -66,6 +66,21 @@ export async function gitSigning(env: Record<string, string> = {}): Promise<GitS
 }
 
 export const head = (dir: string) => tryGit(dir, ['rev-parse', '-q', '--verify', 'HEAD'])
+// dir's own git dir (HEAD, index, FETCH_HEAD, a merge's files) and the common one (config, info, worktrees), read from
+// its .git as git does: these paths are asked all the time, and a spawn costs ~10 ms. null: dir is no checkout's top.
+export function gitDirs(dir: string): { own: string; common: string } | null {
+  try {
+    const dot = resolve(dir, '.git')
+    const link = statSync(dot).isDirectory() ? dot : /^gitdir: (.+)$/m.exec(readFileSync(dot, 'utf8'))?.[1]
+    if (!link) return null
+    const own = resolve(dir, link) // a relative link is the dir's
+    if (!existsSync(join(own, 'HEAD'))) return null
+    const up = join(own, 'commondir')
+    return { own, common: existsSync(up) ? resolve(own, readFileSync(up, 'utf8').trim()) : own }
+  } catch {
+    return null
+  }
+}
 export const toplevel = (dir: string) => tryGit(dir, ['rev-parse', '--show-toplevel'])
 
 export const hasRef = async (dir: string, ref: string) =>
@@ -143,7 +158,7 @@ const OPS = [
 const opIn = (gitDir: string) => OPS.find(([f]) => existsSync(join(gitDir, f)))?.[1] ?? null
 const midOp = (gitDir: string) => !!opIn(gitDir)
 export const gitOp = async (dir: string) => {
-  const gitDir = await tryGit(dir, ['rev-parse', '--absolute-git-dir'])
+  const gitDir = gitDirs(dir)?.own ?? (await tryGit(dir, ['rev-parse', '--absolute-git-dir']))
   return gitDir ? opIn(gitDir) : null
 }
 export const gitBusy = async (dir: string) => !!(await gitOp(dir))
@@ -156,14 +171,13 @@ export async function snapshot(
   tmpRoot: string,
   timeoutMs?: number,
 ): Promise<{ tree: string; head: string | null } | null> {
-  // Every git here is a process spawn (~10 ms on macOS): one rev-parse for both paths, HEAD read alongside the add.
-  const [gitDir, index] =
-    (await tryGit(dir, ['rev-parse', '--absolute-git-dir', '--git-path', 'index']))?.split('\n') ?? []
-  if (!gitDir || !index || midOp(gitDir)) return null
+  // Every git here is a process spawn (~10 ms on macOS): HEAD is read alongside the add.
+  const gitDir = gitDirs(dir)?.own ?? (await tryGit(dir, ['rev-parse', '--absolute-git-dir']))
+  if (!gitDir || midOp(gitDir)) return null
   const tmp = await mkdtemp(join(tmpRoot, 'index-'))
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index') }
-    const indexPath = index.startsWith('/') ? index : join(dir, index)
+    const indexPath = join(gitDir, 'index')
     if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE) // seed: fast stat cache
     const [tree, h] = await Promise.all([
       git(dir, ['add', '-A', '--', '.'], env, timeoutMs).then(() => git(dir, ['write-tree'], env, timeoutMs)),

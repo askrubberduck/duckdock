@@ -65,7 +65,7 @@ import {
 } from '../settings-schema.ts'
 import { TRACKERS, type Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
-import { cleanOrigin } from './git.ts'
+import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
 import { redactWith, secretLines } from './redact.ts'
 import { secretLayers } from './secrets.ts'
@@ -354,7 +354,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     let c = origins.get(p.id)
     if (!c) {
       if (!existsSync(p.path)) return null // the folder is gone, for now: not cached, so its return is seen
-      const dir = p.git ? gitOut(p.path, ['rev-parse', '--git-common-dir']) : ''
+      const dir = p.git ? (gitDirs(p.path)?.common ?? gitOut(p.path, ['rev-parse', '--git-common-dir'])) : ''
       c = { config: dir ? join(resolve(p.path, dir), 'config') : null, key: '', origin: null }
       origins.set(p.id, c)
     }
