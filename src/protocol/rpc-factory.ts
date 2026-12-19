@@ -143,7 +143,7 @@ export interface FactoryMethods {
   // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
   'factory.dispute_open': {}
   // The MCP server's factory_outcome, token as tracker.call's: only the chat of the role that the item's step asks now
-  // (outcome: one of the step's, as the human's choose, by role:<name>); revert: the document it accepted, in its held window,
+  // (outcome: one of the step's, as the human's choose, by role:<name>), or of the step's agent, within its turn; revert: the document it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
   'factory.outcome': {}
   // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it

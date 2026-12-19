@@ -14,6 +14,7 @@ import {
   placeOf,
   atGate,
   type Place,
+  isOwn,
   stepsOf,
 } from '../protocol.ts'
 import { inRound, lineFacts, askShown, isDoc, limitsOf } from './factory-policy.ts'
@@ -217,13 +218,15 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
-    const active = inRound(r)
-      ? reviewerOf(i)?.session
-      : placeOf(r) === 'build'
-        ? builderOf(i)?.session
-        : placeOf(r) === 'plan'
-          ? i.chats.find((c) => c.role === 'planner')?.session
-          : null
+    const active = isOwn(placeOf(r))
+      ? i.chats.find((c) => c.role === r.step)?.session
+      : inRound(r)
+        ? reviewerOf(i)?.session
+        : placeOf(r) === 'build'
+          ? builderOf(i)?.session
+          : placeOf(r) === 'plan'
+            ? i.chats.find((c) => c.role === 'planner')?.session
+            : null
     const role = q && r.answer == null && !q.product ? q.to : mods().accepting(r)
     const product = q?.product || d?.product || r.asked?.startsWith('product:') ? store.product(i.project) : null
     const asked = product && store.decision(product.decision ?? 0)

@@ -3,6 +3,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import {
   because,
   canMove,
+  isOwn,
   isStep,
   nameOf,
   standsFast,
@@ -101,10 +102,18 @@ export function createMachine(
     const { reason } = said(why)
     log(r, placeOf(r), to, reason, w)
     if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
-    // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4).
+    // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
+    // that commits works once for each build: its word holds till the builder works again.
     const went = Object.entries(wentOf(now.went)),
-      at = isStep(to) ? stepsIn(now).findIndex((s) => s.id === to) : -1,
-      kept = at < 0 ? went : went.filter(([k]) => stepsIn(now).findIndex((s) => nameOf(s.id) === k) < at)
+      line = stepsIn(now),
+      at = isStep(to) ? line.findIndex((s) => s.id === to) : -1,
+      built = at > line.findIndex((s) => s.id === 'build'),
+      kept =
+        at < 0
+          ? went
+          : went.filter(([k]) =>
+              ((n) => n < at || (built && line[n]?.write))(line.findIndex((s) => nameOf(s.id) === k)),
+            )
     const fast = to === 'hold' && standsFast(placeOf(now)) // its why stays its PR's, or its merge's
     write(
       r,
@@ -118,6 +127,7 @@ export function createMachine(
         step_at: Date.now(), // also at the step it stands at: its minutes start again
         ...(now.poll_at && { poll_at: null }),
         ...(now.asked && { asked: null }),
+        ...(now.outcome && { outcome: null }),
         ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
         ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
         ...(!fast && now.hold_why && { hold_why: null }),
@@ -131,6 +141,7 @@ export function createMachine(
           moveItem(r, f)
           const asked = askingOf(now.asking)?.to // its question's role: its next matter starts its counts again
           if (asked) store.setChats(r, `role:${asked}`, { sent: 0, turns: 0 })
+          if (isOwn(to)) store.setChats(r, to, { sent: 0, turns: 0 }) // its agent's: asked anew
         })(),
     )
     for (const l of ls.move) l(r, now, to, reason)

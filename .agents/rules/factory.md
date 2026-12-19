@@ -102,3 +102,12 @@ paths:
   `skip`.
 - A client draws a project's step from its title, its question and its outcomes, as plain text. It has no code for one
   step.
+- A race needs a review that the work cannot put off (`readsWork`). A twin never acts at a step after the review.
+- Past the PR, `reason` is the PR's URL, and after the merge it is the landed sha. A step there never writes its own why
+  into it.
+- An answer to a step counts only after that step's question or brief went to that chat in the present stay.
+- A step's agent is an `ItemChat` whose role is the step's id. Pick its model with `stepPick`. Only a step before the
+  review may have `write`.
+- An item has no stored line while it is queued. The line is written at its first step.
+- An agent step of a project has 60 minutes unless `minutes` is set (`STEP_MIN`), as a role has. One with `write` stands
+  after the build and before the review. Past the PR, the item's limits stop nothing.

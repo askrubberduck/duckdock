@@ -205,14 +205,17 @@ export type Ctx = Deps & {
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>
-  // factory-stage-run.ts: a project's own step (its command run, its ask put), and where a project's step's outcome takes the item.
+  // factory-stage-run.ts: a project's own step (its command run, its ask put, its agent's chat), and where a project's step's outcome takes the item.
   runStep(r: ItemRow, at: StepRow): Promise<void>
   take(
     r: ItemRow,
     at: StepRow,
     outcome: string,
-    o: { facts?: Record<string, string>; how: string; text: string; by?: By },
+    o: { facts?: Record<string, string>; how: string; text: string; by?: By; moved?: boolean },
   ): Promise<void>
+  stepChat(r: ItemRow): Session | null // the agent's of the project's step that it stands at
+  byStep(id: SessionId): ItemRow | null
+  said(id: SessionId, wordOf: (at: StepRow) => string, note: string): Promise<void>
   // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
@@ -430,7 +433,9 @@ export function createFactory({
       ? 'held'
       : db.sessionOpts(id).reviewer && !(at?.b.role === 'reviewer' && at.r && inRound(at.r))
         ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
-        : null
+        : db.sessionOpts(id).write && !cx.byStep(id)
+          ? 'retired' // a step's agent past its step: a wake would change the tree that the line judges
+          : null
   })
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)

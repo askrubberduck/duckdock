@@ -17,6 +17,7 @@ import {
   LINE,
   type LineFacts,
   lineOf,
+  movedOf,
   nextOf,
   notStarted,
   type Place,
@@ -168,6 +169,7 @@ test.each<[string, Exclude<Place, 'hold'>, Partial<Went>, string]>([
 })
 
 type Steps = NonNullable<FactorySettings['steps']>
+const docs = { agent: { agent: 'claude' as const, model: 'haiku' }, instruction: 'Check the docs.' }
 const project = (steps: Steps) => ({
   factory: { merge: {}, steps },
   scripts: { run: { scan: { command: 'scan' }, risk: { command: 'risk' } } },
@@ -210,7 +212,26 @@ test.each<[string, Steps, string]>([
 test.each<[Steps, string]>([
   [{ docs: { after: 'lint', ...scan } }, 'docs.after must be a step of the line'],
   [{ docs: { ...scan } }, 'docs must be a step with one of after and before'],
-  [{ docs: { after: 'build' } }, 'docs must be a step with one of run and ask'],
+  [{ docs: { after: 'build' } }, 'docs must be a step with one of run, ask and agent'],
+  [{ docs: { after: 'build', ...scan, ...docs } }, 'docs must be a step with one of run, ask and agent'],
+  [{ docs: { after: 'build', ...docs, row: 'plan' } }, 'docs.row must be left out: agent names its model'],
+  [{ docs: { after: 'build', row: 'none', instruction: 'x' } }, 'docs.row must be a row of the model matrix'],
+  [{ docs: { after: 'build', agent: docs.agent } }, 'docs.instruction must be what its agent does'],
+  [{ docs: { after: 'build', ...scan, write: true } }, 'docs.write must be left out: a step with run has none'],
+  [{ docs: { after: 'build', ...docs, question: 'x' } }, 'docs.question must be left out: a step with agent has none'],
+  [
+    { docs: { before: 'build', ...docs, write: true } },
+    'docs.write must be left out before the build: the builder makes the first commit',
+  ],
+  // a new commit after the verdict would void it
+  [
+    { docs: { after: 'review', ...docs, write: true } },
+    'docs.write must be left out after the review: a new commit would void its verdict',
+  ],
+  [
+    { docs: { after: 'build', agent: { agent: 'opencode' }, instruction: 'x' } },
+    'docs.agent must be an agent that can be held read-only, or the step one with write = true',
+  ],
   [{ docs: { after: 'window', ...scan } }, 'docs.after must be a step up to merge'],
   [{ docs: { before: 'plan', ...scan } }, 'docs.before must be a step after plan'],
   [
@@ -303,6 +324,49 @@ test("a project's steps on the way: an outcome's goal, a step passed over, the a
       (s) => s.mark === 'now',
     ),
   ).toMatchObject({ id: 'review/design', title: 'design', type: 'ask' })
+})
+
+test("an agent's commit goes back to the first step that judged the one before, for free", () => {
+  const { line } = made({
+    lint: { after: 'build', ...scan },
+    docs: { before: 'review', ...docs, write: true },
+    legal: { after: 'docs', ...docs, write: true },
+  })
+  const f = { ...code, retryLeft: false, about: facts }
+  expect(nextOf(line!, 'check/docs', 'moved', f)).toEqual({ to: 'check/lint', spends: false })
+  expect(nextOf(line!, 'check/legal', 'moved', f)).toEqual({ to: 'check/lint', spends: false })
+  // a document has no commit to add
+  expect(walkOf({ ...f, doc: true }, null, line).map((s) => s.id)).not.toContain('check/docs')
+})
+
+test("an agent's commit and its outcome: the earlier of the two goals, the outcome's attempt spent", () => {
+  const { line } = made({
+    a: { after: 'build', ...scan },
+    lint: { after: 'a', ...scan },
+    docs: {
+      before: 'review',
+      ...docs,
+      write: true,
+      outcomes: ['ok', 'redo', 'again', 'late', 'stop'],
+      on: { redo: 'build', again: 'lint', late: 'docs', stop: 'hold' },
+    },
+  })
+  const f = { ...code, retryLeft: true, about: facts }
+  const to = (outcome: string, x = f, of = line!) => {
+    const m = movedOf(of, 'check/docs', outcome, x)
+    return `${m.to}${m.spends ? '!' : ''}${m.back ? ' back' : ''}`
+  }
+  expect(['ok', 'redo', 'again', 'late', 'stop'].map((o) => to(o))).toEqual([
+    'check/a back',
+    'build!',
+    'check/a! back',
+    'check/a! back',
+    'hold',
+  ])
+  expect(to('again', { ...f, retryLeft: false })).toBe('hold')
+  // the first judge of the line itself goes on
+  const alone = made({ check: { off: true }, docs: { after: 'build', ...docs, write: true } }).line!
+  expect(to('pass', f, alone)).toBe('review')
 })
 
 test("a step and an outcome named as Object's own keys are words like any other", () => {

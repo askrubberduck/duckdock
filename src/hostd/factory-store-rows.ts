@@ -160,7 +160,10 @@ export type ItemRow = {
   poll_at: number | null
   hold_why: string | null
   asked: string | null
+  outcome: string | null // StepOutcome, JSON
 }
+// What the agent of a project's step answered (factory_outcome), till its turn's end takes the item on.
+export type StepOutcome = { outcome: string; note: string }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
 // (ItemChat's). sent, turns: the messages the line sent it for the matter open now, and its

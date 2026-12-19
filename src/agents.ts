@@ -26,7 +26,8 @@ export interface AgentTraits {
   roles: boolean
   // A factory decision (watch, decide: a claude GateConfig) runs on its models: one turn, no tools.
   decides: boolean
-  // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
+  // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item, or do a
+  // project's step that does not commit.
   reviews: boolean
   // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
   transcripts: boolean

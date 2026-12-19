@@ -1,5 +1,15 @@
 import { outage as failedAtProvider } from '../adapters/usage-limit.ts'
-import { because, FACTORY_WATCH, type Session, type SessionEvent, type SessionId, placeOf } from '../protocol.ts'
+import {
+  because,
+  FACTORY_WATCH,
+  isOwn,
+  nameOf,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  placeOf,
+  standsFast,
+} from '../protocol.ts'
 import {
   inRound,
   actAfter,
@@ -23,12 +33,14 @@ import { limits } from './limits.ts'
 export function createChats(cx: Deps, mods: () => Ctx) {
   const { bindings, chat, config, db, gone, halted, log, must, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
-  const bgWait = new Set<SessionId>() // builder chats whose judgment waits for their background tasks (judgeNow)
+  const bgWait = new Set<SessionId>() // chats whose judgment waits for their background tasks (judgeNow, a step's agentStep)
   const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
+  // Past its PR the item's limit stops no work: the spend counts for the week alone.
+  const overNow = (r: ItemRow) => (standsFast(placeOf(r)) ? null : overOf(r, config(r.project)))
   // The provider's error that ended this turn (cost: its charge) or the chat (error status, NONE), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
-  // rewind: what a turn of a chat that owes an answer (a reviewer's, a planner's) undoes so it is sent again.
+  // rewind: what a turn of a chat that owes an answer (answers) undoes so it is sent again.
   const outage = (r: ItemRow, id: SessionId, cost: Charge, rewind?: () => void) => {
     const limit = sessions.limitOf(id)
     if (limit?.uncertain) {
@@ -45,26 +57,34 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
       .catch(() => {})
-    const over = overOf(r, config(r.project))
+    const over = overNow(r)
     if (over) hold(r, over)
     return true
   }
 
-  // A reviewer's or planner's turn an outage cut short: sent again, its binding's sent back by one (never below the
+  // A chat with an answer of its own to give, asked by bindings.ask: a reviewer's, a planner's, a project's step's
+  // agent's. Not a role's, which its own module follows (factory-roles.ts).
+  const answers = (b: ChatRow) => b.role !== 'builder' && !b.role.startsWith('role:')
+  // Its item stands where it answers; owes: and it waits for that answer.
+  const standsAt = (r: ItemRow, b: ChatRow) =>
+    b.role === 'reviewer' ? inRound(r) : b.role === 'planner' ? placeOf(r) === 'plan' : !r.hold && placeOf(r) === b.role
+  // Such a turn an outage cut short: sent again, its binding's sent back by one (never below the
   // turns counted).
   const rewound = (r: ItemRow, b: ChatRow) => () =>
     bindings.put(r, b.role, b.seat, { sent: Math.max(b.sent - 1, b.turns) })
-  // Its item waits on the chat's answer: a reviewing one's verdict of its round, a planning one's plan.
   const owes = (r: ItemRow, b: ChatRow) =>
-    b.role === 'reviewer' ? inRound(r) && !verdictOf(r, r.round, r.seat) : placeOf(r) === 'plan' && !r.plan
-  // The reviewer's or planner's turn, counted on the item (not for stalls) and on its binding while the item waits on
+    standsAt(r, b)
+    && !(b.role === 'reviewer' ? verdictOf(r, r.round, r.seat) : b.role === 'planner' ? r.plan : r.outcome)
+  // The turn of one of them, counted on the item (not for stalls) and on its binding while the item waits on
   // it; then step acts on what it left. An outage's turn is sent again (its sent back by one), once the wait is over.
-  function onReviewerTurn(r: ItemRow, b: ChatRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
+  function onAnswerTurn(r: ItemRow, b: ChatRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (owes(r, b) && outage(r, e.session, chargeOf(e), rewound(r, b))) return
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
-    if (b.role === 'reviewer' ? inRound(r) : placeOf(r) === 'plan')
-      bindings.put(r, b.role, b.seat, { turns: b.turns + 1 })
-    const over = overOf(r, config(r.project))
+    // a step's agent: no more turns than it was sent, so one that a stop cut short counts for no later message
+    if (standsAt(r, b))
+      bindings.put(r, b.role, b.seat, { turns: isOwn(b.role) ? Math.min(b.turns + 1, b.sent) : b.turns + 1 })
+    graced.delete(e.session) // the turn that its background tasks' end started, if any, is over
+    const over = overNow(r)
     if (over) return hold(r, over)
     mods().again(r) // after the turn's own end: hostd sets the chat idle right after this event
   }
@@ -90,9 +110,9 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       r = at?.r
     if (!at || !r || (at.b.role === 'builder' && placeOf(r) !== 'build')) return charge(at, c)
     patch(r, paid(r, c))
-    const over = overOf(r, config(r.project))
+    const over = overNow(r)
     if (over) return hold(r, over)
-    if (at.b.role === 'reviewer' || at.b.role === 'planner') return mods().again(r)
+    if (answers(at.b)) return mods().again(r)
     if (at.b.role !== 'builder') return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     if (!r.asking && !r.dispute) setTimeout(() => void mods().serial(r, () => mods().judgeNow(must(r.project, r.key)))) // as stored then
   }
@@ -140,7 +160,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     }
     const r = at.r
     if (!r) return charge(at, chargeOf(e)) // an earlier run's chat (its key enqueued again over), or a seat's before
-    if (at.b.role === 'reviewer' || at.b.role === 'planner') return onReviewerTurn(r, at.b, e)
+    if (answers(at.b)) return onAnswerTurn(r, at.b, e)
     if (at.b.role !== 'builder') return mods().onRoleTurn(r, at.b.role.slice('role:'.length), e)
     if (placeOf(r) !== 'build') return charge(at, chargeOf(e))
     if (sessions.limitOf(e.session) && outage(r, e.session, chargeOf(e))) return
@@ -202,14 +222,19 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       hold(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     mods().onProductSession(s)
-    // A reviewer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
+    // One that owes an answer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
     const at = bindings.bindingOf(s.id),
       q = at?.r,
       b = at?.b
-    if (!q || !b || (b.role !== 'reviewer' && b.role !== 'planner')) return
-    if (!(b.role === 'reviewer' ? inRound(q) : placeOf(q) === 'plan')) return
+    if (!q || !b || !answers(b) || !standsAt(q, b)) return
+    if (isOwn(b.role) && s.status === 'error' && !owes(q, b)) return mods().again(q) // a step's outcome stands
     if (!(s.status === 'error' && owes(q, b) && (q.wait_until || outage(q, s.id, NONE, rewound(q, b)))))
-      hold(q, because(placeOf(q) === 'plan' ? 'plannerChat' : 'reviewerChat', { status: s.status }))
+      hold(
+        q,
+        b.role === 'reviewer' || b.role === 'planner'
+          ? because(b.role === 'planner' ? 'plannerChat' : 'reviewerChat', { status: s.status })
+          : because('stepChat', { step: nameOf(q.step!), status: s.status }),
+      )
   }
 
   // Each binding lets go of it (start, step make a new chat); only an item that waits on it needs the human: a working
@@ -226,13 +251,15 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (r && at.b.role === 'builder' && placeOf(r) === 'build') gone(r)
     if (r && at.b.role === 'reviewer' && inRound(r)) hold(r, because('reviewerRemoved', {}))
     if (r && at.b.role === 'planner') mods().plannerGone(r)
+    if (r && at.b.role === r.step && standsAt(r, at.b)) hold(r, because('stepRemoved', { step: nameOf(r.step) }))
     setTimeout(mods().tick) // a wip place may be free
   }
 
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
   const watchOf = (r: ItemRow) => {
-    const s =
-        placeOf(r) === 'build'
+    const s = isOwn(placeOf(r))
+        ? mods().stepChat(r)
+        : placeOf(r) === 'build'
           ? r.asking
             ? null
             : chat(r)
@@ -268,7 +295,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           const { b, r } = at
           if (!r) return false
           if (b.role === 'builder') return placeOf(r) === 'build'
-          if (b.role === 'reviewer' || b.role === 'planner') return owes(r, b)
+          if (answers(b)) return owes(r, b)
           const name = b.role.slice('role:'.length)
           return (
             (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null)
@@ -279,7 +306,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
         return !!project && store.decision(store.product(project)?.decision ?? 0)?.outcome === 'asked'
       },
     },
-    // A builder chat's judgment held for its background tasks (judgeNow): onSession judges it once they end.
+    // A chat's judgment held for its background tasks (judgeNow): onSession judges a builder's once they end, the tick
+    // steps a step's agent's.
     waitBg: (id: SessionId) => void bgWait.add(id),
     // Its judgment is the background tasks' end's (onSession), not the tick's.
     bgWaits: (id: SessionId) => bgWait.has(id) || graced.has(id),
