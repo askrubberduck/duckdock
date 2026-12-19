@@ -8,7 +8,7 @@
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { groupList, kitSource } from '../client/kit-look.ts'
 import { useGroups } from '../client/kit-reads.ts'
@@ -41,7 +41,7 @@ import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { ForgeSignin, Trackers, type TicketsApi } from './settings-integrations.tsx'
+import { ForgeSignin, ForgeTokens, Trackers, type TicketsApi } from './settings-integrations.tsx'
 import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
@@ -976,11 +976,16 @@ export function Settings({
                             h={o}
                           />
                         ) : (
-                          <GitPage
-                            key={o.name}
-                            client={client}
-                            h={o}
-                          />
+                          <Fragment key={o.name}>
+                            <GitPage
+                              client={client}
+                              h={o}
+                            />
+                            <ForgeTokens
+                              client={client}
+                              h={o}
+                            />
+                          </Fragment>
                         )}
                       </>
                     )}

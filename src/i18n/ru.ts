@@ -1994,6 +1994,11 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.offline': '{host} не в сети — изменения применятся, когда он вернётся',
   'settings.quiet': '{host} затих в {at} — изменения применятся, когда он вернётся',
   'settings.env.title': 'Окружение',
+  'settings.git.tokens': 'Токены площадок',
+  'settings.git.tokensNote':
+    'С токеном площадки hostd работает с её PR, проверками и репозиториями. Чаты хоста тоже получают его в окружении.',
+  'settings.git.tokenEnv.AZURE_DEVOPS_ORG': 'Имя организации, как в dev.azure.com/<имя>.',
+  'settings.git.tokenEnv.BITBUCKET_EMAIL': 'Почта аккаунта Atlassian. Для access token оставьте поле пустым.',
   'settings.git.title': 'Ветки',
   'settings.git.hint':
     'Ветки новых worktree называются <префикс><воркспейс>; файл проекта или локальная настройка могут задать свой.',

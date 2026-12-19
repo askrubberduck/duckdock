@@ -27,9 +27,10 @@ import {
   otherAgent,
   actionsRun,
   forgeCan,
+  FORGE_TOKENS,
   isTokenForge,
+  SECRET_REF,
   noToken,
-  type TokenForge,
   FORGES,
   rerunPicks,
   secretNames,
@@ -222,16 +223,28 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     if (f && !forgeCan(f, m)) throw new HostError('forge', `${FORGES[f.kind].name} cannot do ${m}`)
   }
   // this mock's forges with a login, by their hosts; project.create adds to them
-  const forgeRepos: Record<Exclude<ForgeKind, TokenForge>, { host: string; repos: typeof GH_REPOS }> = {
+  const forgeRepos: Record<ForgeKind, { host: string; repos: typeof GH_REPOS }> = {
     github: { host: 'github.com', repos: [...GH_REPOS] },
     gitlab: {
       host: 'gitlab.com',
       repos: [{ name: 'me/legacy', private: true, updatedAt: '2026-11-30T10:00:00Z', description: 'The old exporter' }],
     },
+    azure: { host: 'dev.azure.com', repos: [] },
+    sourcecraft: { host: 'sourcecraft.dev', repos: [] },
+    bitbucket: { host: 'bitbucket.org', repos: [] },
   }
-  // as hostd: a forge by token has none here; off local, a CLI is not logged in
+  // as hostd: a forge by token needs it in the host's env; off local, a CLI is not logged in
   const reposOf = (host: string, kind: ForgeKind) => {
-    if (isTokenForge(kind)) throw new HostError('forge', noToken(kind))
+    if (isTokenForge(kind)) {
+      const env = mods().envOf(host)
+      // its own variables alone: the demo's GITHUB_TOKEN names no secret
+      for (const k of FORGE_TOKENS[kind].env)
+        for (const [, n] of (env[k] ?? '').matchAll(SECRET_REF))
+          if (!mods().secretsOf(host).has(n!) && !mods().sharedOf(host).has(n!))
+            throw new Error(`missing secret ${n} (used by env ${k}); add it with secret.set`)
+      if (!env[FORGE_TOKENS[kind].env[0]]) throw new HostError('forge', noToken(kind))
+      return forgeRepos[kind]
+    }
     if (host !== 'local')
       throw kind === 'github'
         ? new HostError('gh', NO_GH)

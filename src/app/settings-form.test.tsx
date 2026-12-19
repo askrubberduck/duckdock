@@ -6,12 +6,13 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { restartText } from '../client/look.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
-import { state } from '../client/store.ts'
+import { msg, state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { merge, underOf } from '../hostd/settings-layers.ts'
 import { t } from '../i18n/index.ts'
-import type { DockSettings } from '../protocol.ts'
+import { secretRef, type DockSettings } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { KeyField } from './agent-providers.tsx'
 import { settle } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
@@ -20,7 +21,7 @@ import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ProjectsPage } from './settings-fleet.tsx'
 import { ConnectionPage, EnvTab, HostKeep, OverviewTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { ForgeSignin, Trackers } from './settings-integrations.tsx'
+import { ForgeSignin, ForgeTokens, Trackers } from './settings-integrations.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { ProjectPage, type Sub } from './settings-project.tsx'
@@ -1153,6 +1154,37 @@ test("git opens with no host row open; Environment's Effective tab shows the pic
   } finally {
     state.hosts = was
   }
+})
+
+// A forge with no CLI: its token saved on Git signs the host in, as a secret that the env names; Remove signs it out.
+test("a forge's token saved on Git lists its repositories; removed, the host says where to set it", async () => {
+  const mock = createMockClient()
+  const gate = Promise.withResolvers<void>()
+  const call = async (h: string, m: 'secret.delete', p: { name: string }) => (
+    m === 'secret.delete' && (await gate.promise),
+    mock.call(h, m, p)
+  )
+  const r = await host(() => ForgeTokens({ client: { call, ...noDock } as never, h: mock.hosts()[0]! }))
+  const repos = () => mock.call('local', 'forge.repos', { forge: 'bitbucket' }).then((x) => x.owners, msg)
+  const env = async () => (await mock.call('local', 'settings.get', {})).host.env
+  const key = (name: string) => r.find((e) => e.type === KeyField && e.props.name === name)[0]!.props
+  await r.settle()
+  expect(await repos()).toContain('Settings › Git')
+  await act(async () => void (await key('BITBUCKET_TOKEN').save('tok', true)))
+  await act(async () => void (await r.find((e) => e.props.name === 'BITBUCKET_EMAIL')[0]!.props.save('me@acme.com')))
+  await r.settle()
+  expect(await env()).toMatchObject({ BITBUCKET_TOKEN: secretRef('BITBUCKET_TOKEN'), BITBUCKET_EMAIL: 'me@acme.com' })
+  expect([await repos(), key('BITBUCKET_TOKEN').used]).toEqual([['me', 'acme'], true])
+  await act(async () => void key('BITBUCKET_TOKEN').save(null, false))
+  await r.settle()
+  // the reference is gone, the secret not yet: no token action till then
+  expect(r.find((e) => e.type === 'fieldset').every((e) => e.props.disabled)).toBe(true)
+  await act(async () => gate.resolve())
+  await r.settle()
+  expect(await env()).not.toHaveProperty('BITBUCKET_TOKEN')
+  expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).not.toContain('BITBUCKET_TOKEN')
+  expect([await repos(), key('BITBUCKET_TOKEN').used]).toEqual([expect.stringContaining('Settings › Git'), false])
+  r.done()
 })
 
 // The nav's regroup (the human, 2026-12-06): Integrations split into Git (gh's sign-in) and Trackers.

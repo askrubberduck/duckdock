@@ -491,7 +491,7 @@ export const azureForge: ForgePort = {
     if (!org)
       throw new HostError(
         'forge',
-        `${NAME}: set AZURE_DEVOPS_ORG in this host's env (your organization's name, as in dev.azure.com/<name>)`,
+        `${NAME}: set AZURE_DEVOPS_ORG for this host in Settings › Git (your organization's name, as in dev.azure.com/<name>)`,
       )
     const ps = await pages<string, number>(`${NAME} projects`, async (skip = 0) => {
       const { value } = parse(

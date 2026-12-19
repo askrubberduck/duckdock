@@ -1983,6 +1983,11 @@ export const en = {
   'settings.offline': '{host} is offline — changes apply when it is back',
   'settings.quiet': '{host} went quiet at {at} — changes apply when it is back',
   'settings.env.title': 'Environment',
+  'settings.git.tokens': 'Forge tokens',
+  'settings.git.tokensNote':
+    "A forge's token signs in hostd for its PRs, checks and repositories. The host's chats get it in their env too.",
+  'settings.git.tokenEnv.AZURE_DEVOPS_ORG': "The organization's name, as in dev.azure.com/<name>.",
+  'settings.git.tokenEnv.BITBUCKET_EMAIL': "The Atlassian account's email. Leave it empty for an access token.",
   'settings.git.title': 'Branches',
   'settings.git.hint':
     'New worktree branches are named <prefix><workspace>; a project file or local override may set its own.',

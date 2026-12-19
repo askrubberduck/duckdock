@@ -32,10 +32,11 @@ export const FORGE_TOKENS = {
   },
 } as const
 export type TokenForge = keyof typeof FORGE_TOKENS
+export const TOKEN_FORGES = Object.keys(FORGE_TOKENS) as TokenForge[]
 export const isTokenForge = (k: ForgeKind): k is TokenForge => k in FORGE_TOKENS
 // Such a forge's refusal of a call on a host with no token for it (hostd's and the mock's).
 export const noToken = (k: TokenForge) =>
-  `${FORGES[k].name}: set ${FORGE_TOKENS[k].env[0]} in this host's env (${FORGE_TOKENS[k].what})`
+  `${FORGES[k].name}: set ${FORGE_TOKENS[k].env[0]} for this host in Settings › Git (${FORGE_TOKENS[k].what})`
 
 // A forge's login on a host (HostStatus.forges): its CLI's, by the forge hosts it signed in to (gh: github.com;
 // glab: gitlab.com and the human's own GitLabs).

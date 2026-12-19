@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
-// gh's sign-in on every host (on Settings › Git), and Settings › Trackers: Linear's and Jira's tokens, then the
+// The forges' sign-in (on Settings › Git): the CLIs' on every host, the tokens' in a host's row, and Settings › Trackers: Linear's and Jira's tokens, then the
 // trackers' agents mode and the repos mapped to their projects.
 import { useState } from 'react'
 
+import { usePageRead } from '../client/scope.ts'
 import { loadTickets, state } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
-import type { Client } from '../client/types.ts'
+import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { FORGE_CLIS, originKey } from '../protocol.ts'
+import { FORGE_CLIS, FORGE_TOKENS, FORGES, originKey, secretRef, TOKEN_FORGES } from '../protocol.ts'
 import {
   AGENTS_MODES,
   TRACKER_NAME as name,
@@ -17,10 +18,12 @@ import {
   type Tracker,
   type TrackersPatch,
 } from '../tickets-shared.ts'
+import { KeyField } from './agent-providers.tsx'
 import { HostsTable, type AgentsPage } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
-import { useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
+import { useHostSettings } from './settings-host.tsx'
+import { AutoField, useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
@@ -47,6 +50,75 @@ export function ForgeSignin({
         install={install}
       />
     ))
+  )
+}
+
+// One host's tokens of the forges with no CLI (FORGE_TOKENS): each a secret that the host's env names; the rest of such
+// a forge's variables (an organization, an email) is plain env. Never the shared list: its copy comes to the host later or
+// not at all, and a reference with no secret fails the whole host env.
+export function ForgeTokens({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, setHost } = useHostSettings(client, h)
+  const { v: secrets, err: secretsErr, reload } = usePageRead(client.call, h.name, 'secrets')
+  const s = useSave(),
+    key = useSave()
+  const setEnv = (k: string, v: string | null) => setHost({ env: { [k]: v } })
+  // the reference goes before its secret does: the env never names a deleted one
+  const save = (k: string) => (value: string | null | undefined, use: boolean) =>
+    key.go(async () => {
+      if (value) await client.call(h.name, 'secret.set', { name: k, value })
+      await setEnv(k, use ? secretRef(k) : null)
+      if (value === null) await client.call(h.name, 'secret.delete', { name: k })
+      await reload()
+    })
+  return (
+    <Sec
+      id="forgeTokens"
+      title={t('settings.git.tokens')}
+      head={
+        <>
+          <span className="grow" />
+          <Mark s={key} />
+          <Mark s={s} />
+        </>
+      }
+    >
+      <small className="muted">{t('settings.git.tokensNote')}</small>
+      <Err e={err || secretsErr || key.err || s.err} />
+      {hs
+        && TOKEN_FORGES.map((f) => {
+          const [token, ...rest] = FORGE_TOKENS[f].env
+          return (
+            <div key={f}>
+              <b>{FORGES[f].name}</b>
+              {/* one token action at a time: a token in removal may not be used again */}
+              <fieldset
+                className="host-page"
+                disabled={key.busy}
+              >
+                <KeyField
+                  name={token}
+                  envVar={token}
+                  secrets={secrets}
+                  own
+                  used={hs.env?.[token] === secretRef(token)}
+                  save={save(token)}
+                />
+              </fieldset>
+              {rest.map((k) => (
+                <AutoField
+                  key={k}
+                  label={k}
+                  value={hs.env?.[k] ?? ''}
+                  save={(v) => s.go(() => setEnv(k, v || null))}
+                  hint={t(`settings.git.tokenEnv.${k}`)}
+                  className="mono"
+                  name={k}
+                />
+              ))}
+            </div>
+          )
+        })}
+    </Sec>
   )
 }
 

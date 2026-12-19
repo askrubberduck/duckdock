@@ -885,6 +885,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   return {
     api,
     hostOf: (host: string) => hostSettings.get(host),
+    envOf: (host: string) => ({
+      ...repoEnv(appOf(host).env, (n) => hasSecret(host, n)).env,
+      ...hostSettings.get(host)?.env,
+    }),
     dockOf: (host: string) => dock.get(host),
     labsOn: (host: string) => labs.get(host) ?? true, // the client's Labs feed (settings.labs); the mock's own: on
     secretsOf, // the vault's host side (kits.ts vault.state, vault.secrets)
