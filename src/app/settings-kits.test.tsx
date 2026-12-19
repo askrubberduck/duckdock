@@ -5,16 +5,16 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import {
+  draftOf,
   draftParts,
-  enc,
   type KitDraft,
   removePart,
+  saveDraft,
   setCmd,
   toggleHostSkill,
   toggleMarketSkill,
   togglePlugin,
 } from '../client/kit-edit.ts'
-import { setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
@@ -212,6 +212,40 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
   r.renderer.destroy()
 })
 
+// A kit of an older build: its tools are in an install.sh that duckdock made. A title alone leaves it as it is; a
+// tool's change moves them all into kit.toml. One written by hand stays beside the items.
+test('Edit: changed tools take an install.sh that duckdock made into kit.toml, and keep one written by hand', async () => {
+  const commands = { rtk: { setup: 'rtk init -g --auto-patch </dev/null' }, uv: { install: 'my-uv' } }
+  const show = {
+    version: kit.version,
+    files: ['install.sh', 'kit.toml'].map((path) => ({ path, size: 1 })),
+    mcp: [],
+    tools: [],
+    manifest: { tools: { pkg: [{ name: 'curl' }, { name: 'jq' }] }, commands },
+  }
+  const k = { ...kit, agents: ['claude' as const] }
+  const edit = async (install: string, change: (d: KitDraft) => KitDraft) => {
+    let sent: unknown
+    const call = async (_: string, __: string, p: unknown) => ((sent = p), k)
+    await saveDraft(call as never, 'local', k, show, change(draftOf(k, show, 'local', install)))
+    return sent
+  }
+  const made = '# duckdock setup kit: made by duckdock\n# installs: uv rtk\n'
+  const base = { name: kit.name, base: kit.version }
+  expect(await edit(made, (d) => ({ ...d, title: 'База' }))).toEqual({ ...base, title: 'База' })
+  expect(await edit(made, (d) => ({ ...d, items: [...d.items, 'fd'] }))).toEqual({
+    ...base,
+    drop: ['install.sh'],
+    tools: { items: ['uv', 'fd', 'jq', 'rtk'] },
+    commands,
+  })
+  expect(await edit('echo mine', (d) => ({ ...d, items: [...d.items, 'uv'] }))).toEqual({
+    ...base,
+    tools: { items: ['curl', 'uv', 'jq'] },
+    commands: {},
+  })
+})
+
 // The library folder sits in the folded Advanced: a failed move opens it, so its error is never hidden.
 test('Kits: a failed library move opens Advanced with its error', async () => {
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
@@ -277,37 +311,23 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
       [['local', 'kit.edit', { ...base, title: 'База', drop: ['agents/r.md'] }]],
     ],
     [
-      'a tool ticked: [tools] keeps the bin, adds the package',
+      'a tool ticked: [tools] keeps the bin, adds the item',
       (d) => ({ ...d, items: [...d.items, 'jq'] }),
-      [['local', 'kit.edit', { ...base, tools: { pkg: [{ name: 'jq' }], bin: [rg] } }]],
+      [['local', 'kit.edit', { ...base, tools: { bin: [rg], items: ['jq'] }, commands: {} }]],
     ],
     [
-      "a tool's install changed: it leaves [tools] and runs alone in install.sh, its line in [commands]",
+      "a tool's install changed: its line in [commands]",
       (d) => setCmd({ ...d, items: [...d.items, 'jq'] }, 'jq', 'install', 'brew install jq'),
       [
         [
           'local',
           'kit.edit',
-          {
-            ...base,
-            tools: { bin: [rg] },
-            commands: { jq: { install: 'brew install jq' } },
-            put: [
-              {
-                path: 'install.sh',
-                data: enc(
-                  setupKit({ items: ['jq'], lib: true, commands: { jq: { install: 'brew install jq' } } }, 'vk-base')
-                    .install!,
-                ),
-                x: true,
-              },
-            ],
-          },
+          { ...base, tools: { bin: [rg], items: ['jq'] }, commands: { jq: { install: 'brew install jq' } } },
         ],
       ],
     ],
     [
-      "codegraph ticked: its setup for the kit's agents in [commands] and install.sh, after the installs",
+      "codegraph ticked: its setup for the kit's agents in [commands]",
       (d) => ({ ...d, items: [...d.items, 'codegraph'] }),
       [
         [
@@ -315,28 +335,8 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
           'kit.edit',
           {
             ...base,
-            tools: {
-              pkg: [{ name: 'nodejs', cmd: 'node' }, { name: 'npm' }],
-              npm: [{ name: '@colbymchenry/codegraph', cmd: 'codegraph' }],
-              bin: [rg],
-            },
+            tools: { bin: [rg], items: ['codegraph'] },
             commands: { codegraph: { setup: 'codegraph install --yes --target claude' } },
-            put: [
-              {
-                path: 'install.sh',
-                data: enc(
-                  setupKit(
-                    {
-                      items: ['codegraph'],
-                      lib: true,
-                      commands: { codegraph: { setup: 'codegraph install --yes --target claude' } },
-                    },
-                    'vk-base',
-                  ).install!,
-                ),
-                x: true,
-              },
-            ],
           },
         ],
       ],
@@ -403,7 +403,7 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
         sent.push([host, m, p])
         return m === 'kit.capture' ? { token: 'cap' } : kit
       },
-      setupKit: async () => ({ toml: '', install: null, data: '' }),
+      setupKit: async () => ({ toml: '' }),
     } as never
     let el: ReactNode
     function Host() {

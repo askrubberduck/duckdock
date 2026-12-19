@@ -28,6 +28,12 @@ export function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
   return host
 }
 
+// A tool's install under way. step: a command of it (term: its form in a terminal), false once it failed. a: pw, sudo
+// wants a password; code, its last failed command's (null: none ran).
+export type KitTry = {
+  step: (argv: string[], term?: string[]) => Promise<boolean>
+  a: { pw: boolean; code: number | null }
+}
 export function createKitSteps(o: {
   lines: (extra: Record<string, string>) => [string, string][]
   changed: () => void
@@ -156,7 +162,6 @@ export function createKitSteps(o: {
 
   // A tool's install, one for every kind: passed by when it is there (unless to retry), else running, then go and its
   // end. go runs its commands (step: argv, and its form in a terminal); a text it returns is why it failed.
-  type Step = (argv: string[], term?: string[]) => Promise<boolean>
   async function tool(
     name: string,
     x: KitTool,
@@ -165,19 +170,19 @@ export function createKitSteps(o: {
       retry: ReadonlySet<string>
       env: KitEnv
       argv: string[] // its run in a terminal
-      go: (step: Step, a: ReturnType<typeof askOf>) => Promise<boolean | string>
+      go: (t: KitTry) => Promise<boolean | string>
     },
   ) {
     alive(name)
     if (t.there() && !t.retry.has(keyOf(x))) return pass(name, x)
     mark(name, x)
     const a = askOf(name, x, t.argv)
-    const step: Step = async (argv, term) => {
+    const step: KitTry['step'] = async (argv, term) => {
       if (a.pw) return false
       if (term) a.argv = term
       return (await ran(name, a, () => exec(name, argv, userHome(), t.env, PKG_MS, a))) === 0
     }
-    const r = await t.go(step, a)
+    const r = await t.go({ step, a })
     if (typeof r !== 'string') return end(name, x, a, r && t.there())
     say(name, `${x.name}: ${r}\n`)
     mark(name, { ...x, state: 'failed', why: r })

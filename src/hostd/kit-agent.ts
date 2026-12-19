@@ -13,6 +13,7 @@ import {
   type SetupId,
   setupIn,
   setupLine,
+  setupPlan,
   toolsWith,
 } from '../client/setup-kit.ts'
 import { editKit, filesOf, type Kit, kitOf, kitTools, showKit } from '../kit.ts'
@@ -51,15 +52,14 @@ export function createKitAgent(o: {
     const f = k.files.get(path)
     return f && new TextDecoder().decode(f.data)
   }
-  // items in place of the kit's: [tools], [commands] and install.sh as the editor makes them.
+  // items in place of the kit's: [tools] and [commands] as the editor makes them; an install.sh that duckdock made goes
+  // (before 0.11.0).
   const withItems = (k: Kit, items: SetupId[]) => {
     const m = k.manifest,
       sh = textOf(k, 'install.sh')
-    if (sh !== undefined && !madeInstall(sh))
-      throw new Error('the kit has its own install.sh: drop it, or give no items')
     const had = setupIn(kitTools(m), sh)
     const commands: SetupCmds = Object.fromEntries(
-      items.map((i) => [
+      setupPlan(items).items.map((i) => [
         i,
         m.commands?.[i] ?? (had.includes(i) ? {} : { setup: setupLine(i, m.agents ?? KIT_AGENTS) }),
       ]),
@@ -72,9 +72,7 @@ export function createKitAgent(o: {
         base: k.version,
         tools: next.tools,
         commands: next.commands,
-        ...(next.install === null
-          ? { drop: ['install.sh'] }
-          : { put: [{ path: 'install.sh', data: Buffer.from(next.install).toString('base64'), x: true }] }),
+        ...(sh !== undefined && madeInstall(sh) && { drop: ['install.sh'] }),
       },
       () => null,
     )
@@ -113,7 +111,6 @@ export function createKitAgent(o: {
         if (now.dev !== st.dev || now.ino !== st.ino) throw new Error(`${path} changed while it was read`)
         if (st.nlink > 1) throw new Error(`${path} is a hard link: a kit holds regular files only`)
       })
-      if (p.items && files.has('install.sh')) throw new Error('give items, or an install.sh in the folder: not both')
       let k: Kit
       if (p.base === undefined) k = kitOf(files)
       else {

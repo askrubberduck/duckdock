@@ -89,7 +89,7 @@ export async function main(argv: string[]) {
     const g = await groups()
     for (const k of l.kits) console.log(kitRow(k, g))
   } else if (cmd === 'approve' && arg && !out) {
-    const r = await call('kit.review', { name: arg })
+    const r = await call('kit.review', { name: arg, items: true })
     const k = (await call('kit.list', { groups: true })).kits.find((x) => x.name === arg)
     console.log(`${arg}: ${r.from ? shortVersion(r.from.version) : '—'} -> ${shortVersion(r.to.version)}`)
     console.log(

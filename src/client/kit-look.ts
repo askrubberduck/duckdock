@@ -1,5 +1,3 @@
-// A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
-// the host and its kit.status. Free of node and zod: the app bundles it.
 import { t, tn } from '../i18n/index.ts'
 import {
   HostError,
@@ -24,6 +22,9 @@ import {
 } from '../protocol.ts'
 import type { Moves, Stuck } from './kit-sync.ts'
 import { AGENT_NAME, type Role } from './look.ts'
+// A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
+// the host and its kit.status. Free of node and zod: the app bundles it.
+import { setupLines } from './setup-kit.ts'
 import { dockHub, state, timer } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -140,9 +141,9 @@ export const kitSlug = (title: string) =>
 
 // A library kit's [tools], one line by kind (the wizard's My kits, Settings › Kits, the TUI's kits): '' none.
 export const kitToolsLine = (tools: KitTools | undefined) =>
-  (['pkg', 'npm', 'bin'] as const)
+  (['items', 'pkg', 'npm', 'bin'] as const)
     .filter((k) => tools?.[k]?.length)
-    .map((k) => `${k}: ${tools![k]!.join(', ')}`)
+    .map((k) => `${k === 'items' ? '' : `${k}: `}${tools![k]!.join(', ')}`)
     .join(' · ')
 
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
@@ -380,8 +381,16 @@ export function lineDiff(a: string, b: string): { op: ' ' | '-' | '+'; line: str
   return out
 }
 
+// A kit's setup items and their commands, for its approval: the human's install (none: duckdock's) and the setup.
+export const itemLines = (x: KitExec | null) =>
+  (x?.items ?? []).flatMap((i) => [
+    `tool ${i.name}`,
+    ...setupLines(i.install).map((l) => `  ${i.name} install: ${l}`),
+    ...setupLines(i.setup).map((l) => `  ${i.name} setup: ${l}`),
+  ])
 // What a version runs, a line each, for the approval's text.
 const execText = (x: KitExec | null) => [
+  ...itemLines(x),
   ...(x?.pkg ?? []).map((p) => `pkg ${p.name}`),
   ...(x?.npm ?? []).map((p) => `npm ${p.name}`),
   ...(x?.plugins ?? []).map((p) => `plugin: ${p.name}@${p.marketplace} (${p.agent})`),

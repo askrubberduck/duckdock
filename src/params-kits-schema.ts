@@ -24,7 +24,7 @@ import { bool, groupId, intRange, isStr, mcpName, mcpServer, oneOf, rule, str, t
 export const KIT_PARAMS = {
   'kit.list': P({ groups: readsGroups }),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
-  'kit.review': P({ name: kitName }),
+  'kit.review': P({ name: kitName, items: bool.optional() }), // items: the client shows KitExec.items (none: before 0.11.0)
   'kit.approve': P({ name: kitName, exec: hex64 }),
   'kit.put': P({
     token: str,
@@ -113,7 +113,7 @@ export const KIT_PARAMS = {
       })
       .max(100)
       .describe(
-        'All setup items the kit installs: duckdock makes [tools] and install.sh from them, so the folder has no install.sh. Unset: as the files say',
+        'All setup items the kit installs: they go into [tools] items, with their default [commands]. Unset: as the files say',
       )
       .optional(),
   }),

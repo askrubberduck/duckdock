@@ -16,7 +16,6 @@ import {
   type KitDraft,
   marketSkillOn,
   NO_PICKS,
-  ownInstall,
   pluginLines,
   plugAgent,
   pluginOn,
@@ -33,16 +32,15 @@ import {
 import { AGENT_NAME } from '../client/look.ts'
 import {
   dropped,
-  inScript,
   type KitPlugin,
   REC,
   SETUP_GROUPS,
   SETUP_ITEMS,
   type SetupId,
   type SetupSelection,
-  setupKit,
   setupLine,
   setupLines,
+  setupPlan,
 } from '../client/setup-kit.ts'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -148,9 +146,9 @@ function useMarkets(client: Call, host: string, agent: AgentKind, on: boolean) {
   }
 }
 
-// The preview of a selection's kit.toml and install.sh (serve's kit.setup).
+// The preview of a selection's kit.toml (serve's kit.setup).
 export function usePreview(client: Pick<WsClient, 'setupKit'>, sel: SetupSelection, name: string, on = true) {
-  const [preview, setPreview] = useState<{ toml: string; install: string | null } | null>(null)
+  const [preview, setPreview] = useState<{ toml: string } | null>(null)
   useEffect(() => {
     if (!on) return
     let live = true
@@ -163,13 +161,13 @@ export function usePreview(client: Pick<WsClient, 'setupKit'>, sel: SetupSelecti
   return preview
 }
 
-// The editor's side: kit.toml and install.sh as they will be, the plugins' CLI lines, then the caller's notes.
+// The editor's side: kit.toml as it will be, the plugins' CLI lines, then the caller's notes.
 export function KitSide({
   preview,
   plugins,
   children,
 }: {
-  preview: { toml: string; install: string | null } | null
+  preview: { toml: string } | null
   plugins: readonly KitPlugin[]
   children?: ReactNode
 }) {
@@ -178,8 +176,6 @@ export function KitSide({
     <div className="toml">
       <span className="lbl">kit.toml</span>
       <pre className="log">{preview?.toml ?? ''}</pre>
-      <span className="lbl">install.sh</span>
-      <pre className="log">{preview ? (preview.install ?? t('prep.kit.noScripts')) : ''}</pre>
       {!!cli.length && (
         <>
           <span className="lbl">{t('ke.side.plugins')}</span>
@@ -201,7 +197,6 @@ type KitEditorProps = {
   d: KitDraft
   set: (f: (d: KitDraft) => KitDraft) => void
   head: ReactNode // the caller's name rows
-  name: string // the kit's name, for its tools
   kit?: LibraryKit // the library kit edited (its texts); none: a new kit
   show?: KitShow
   others: LibraryKit[] // the library's other kits, for From another kit
@@ -218,7 +213,7 @@ export function KitEditor(p: KitEditorProps) {
   const [adding, setAdding] = useState<Add>(null)
   const [text, setText] = useState<{ path: string; value: string } | null>(null)
   const [textErr, setTextErr] = useState('')
-  const kit = setupKit({ items: d.items, lib: true }, p.name || 'kit')
+  const plan = setupPlan(d.items)
   const view = draftParts(d, p.show ?? EMPTY)
   const nC = view.parts.filter((x) => !x.gone && x.group !== 'toml').length + view.mcp.filter((m) => !m.gone).length
   const nP = KIT_AGENTS.reduce((n, g) => n + agentPicks(d, g), 0)
@@ -271,12 +266,12 @@ export function KitEditor(p: KitEditorProps) {
         value={sec}
         onChange={setSec}
         options={[
-          { value: 'tools', label: `${t('ke.sec.tools')} · ${kit.items.length}` },
+          { value: 'tools', label: `${t('ke.sec.tools')} · ${plan.items.length}` },
           { value: 'plug', label: `${t('ke.sec.plug')} · ${nP}` },
           { value: 'parts', label: `${t('kits.parts')} · ${nC}` },
         ]}
       />
-      {sec === 'tools' && toolsSec(p, kit, { open, setOpen, q, setQ })}
+      {sec === 'tools' && toolsSec(p, plan, { open, setOpen, q, setQ })}
       {sec === 'plug' && (
         <PlugSec
           p={p}
@@ -337,20 +332,19 @@ type Fold = { open: Set<string>; setOpen: (f: (s: Set<string>) => Set<string>) =
 // Tools: the setup items' groups (without Required), each item a row.
 function toolsSec(
   p: KitEditorProps,
-  kit: ReturnType<typeof setupKit>,
+  plan: ReturnType<typeof setupPlan>,
   f: Fold & { q: string; setQ: (q: string) => void },
 ) {
   const ql = f.q.trim().toLowerCase(),
-    on = new Set(kit.items),
-    picked = new Set(p.d.items),
-    own = ownInstall(p.d)
+    on = new Set(plan.items),
+    picked = new Set(p.d.items)
   const row = (i: SetupId) => {
-    const by = kit.why[i],
+    const by = plan.why[i],
       x: { how: (typeof SETUP_ITEMS)[SetupId]['how']; deps?: readonly string[] } = SETUP_ITEMS[i],
       na = dropped(i, picked)
-    const fixed = !!by || (own && inScript(i) && !picked.has(i))
+    const fixed = !!by
     const lit = on.has(i) && !na
-    const cmds = !na && !own, // a hand-written install.sh keeps its own commands
+    const cmds = !na,
       shown = cmds && f.open.has(`t:${i}`)
     return (
       <div key={i}>
@@ -412,7 +406,6 @@ function toolsSec(
           />
         </div>
       </div>
-      {own && <small className="muted">{t('ke.ownInstall')}</small>}
       {GROUPS.map(([g, ids]) => {
         const hit = ids.filter((i) => !ql || i.includes(ql))
         if (!hit.length) return null

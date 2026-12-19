@@ -11,12 +11,13 @@ import {
   installLine,
   type KitPlugin,
   madeInstall,
-  SETUP_ITEMS,
   type SetupCmd,
   type SetupCmds,
   type SetupId,
   setupIn,
+  setupKit,
   setupLine,
+  setupPlan,
   toolsWith,
 } from './setup-kit.ts'
 import type { HostState } from './types.ts'
@@ -83,15 +84,21 @@ export type KitDraft = {
   hostSkills: Partial<Record<AgentKind, string[]>> // the reading host's skills: files
   read: string // the host that reads the marketplaces and its skills
   cmds: SetupCmds // the lines the human wrote, by item (absent: duckdock's; setup '': none)
-  was: { items: SetupId[]; install: string | null } // the tools as shown and install.sh's text
+  was: Pick<KitDraft, 'items' | 'agents' | 'cmds'> & { install: string | null } // the tools as shown and install.sh's text
 }
 // install: the kit's install.sh text (null: none).
 export const draftOf = (k: LibraryKit, show: KitShow, read: string, install: string | null = null): KitDraft => {
   const m = show.manifest.tools
   const items = setupIn(
-    { pkg: m?.pkg?.map((x) => x.name), npm: m?.npm?.map((x) => x.name), bin: m?.bin?.map((x) => x.name) },
+    {
+      pkg: m?.pkg?.map((x) => x.name),
+      npm: m?.npm?.map((x) => x.name),
+      bin: m?.bin?.map((x) => x.name),
+      items: m?.items,
+    },
     install,
   )
+  const cmds = cmdsOf(show.manifest.commands, items, k.agents)
   return {
     ...newDraft(read),
     title: k.title ?? '',
@@ -99,15 +106,15 @@ export const draftOf = (k: LibraryKit, show: KitShow, read: string, install: str
     agents: k.agents,
     items,
     plugins: show.manifest.plugins ?? [],
-    cmds: cmdsOf(show.manifest.commands, items, k.agents),
-    was: { items, install },
+    cmds,
+    was: { items, agents: k.agents, cmds, install },
   }
 }
 // The kit's [commands] read back: an install as written; a setup unless it is duckdock's for the kit's agents (an item
 // with none written: none).
 function cmdsOf(c: KitShow['manifest']['commands'], items: SetupId[], agents: AgentKind[]): SetupCmds {
   return Object.fromEntries(
-    items.flatMap((i) => {
+    setupPlan(items).items.flatMap((i) => {
       const x = c?.[i],
         setup = x?.setup ?? ''
       const own = { ...(x?.install && { install: x.install }), ...(setup !== setupLine(i, agents) && { setup }) }
@@ -131,13 +138,14 @@ export const newDraft = (read: string): KitDraft => ({
   hostSkills: {},
   read,
   cmds: {},
-  was: { items: [], install: null },
+  was: { items: [], agents: [], cmds: {}, install: null },
 })
 // A tool's Install and Setup lines in the editor: the human's, else duckdock's (setup: from the kit's agents).
 export type CmdField = keyof SetupCmd
-const defCmd = (d: KitDraft, i: SetupId, f: CmdField) => (f === 'install' ? installLine(i) : setupLine(i, d.agents))
-export const cmdOf = (d: KitDraft, i: SetupId, f: CmdField) => d.cmds[i]?.[f] ?? defCmd(d, i, f)
-export const cmdChanged = (d: KitDraft, i: SetupId, f: CmdField) =>
+type Tools = Pick<KitDraft, 'items' | 'agents' | 'cmds'>
+const defCmd = (d: Tools, i: SetupId, f: CmdField) => (f === 'install' ? installLine(i) : setupLine(i, d.agents))
+export const cmdOf = (d: Tools, i: SetupId, f: CmdField) => d.cmds[i]?.[f] ?? defCmd(d, i, f)
+export const cmdChanged = (d: Tools, i: SetupId, f: CmdField) =>
   d.cmds[i]?.[f] !== undefined && d.cmds[i][f].trim() !== defCmd(d, i, f).trim()
 export const setCmd = (d: KitDraft, i: SetupId, f: CmdField, v: string): KitDraft => ({
   ...d,
@@ -147,10 +155,10 @@ export function resetCmd(d: KitDraft, i: SetupId, f: CmdField): KitDraft {
   const { [f]: _, ...rest } = d.cmds[i] ?? {}
   return { ...d, cmds: { ...d.cmds, [i]: rest } }
 }
-// setupKit's commands: a changed install, each setup (setupKit keeps the items' it installs).
-export const setupCmds = (d: KitDraft): SetupCmds =>
+// setupKit's commands: a changed install, each setup.
+export const setupCmds = (d: Tools): SetupCmds =>
   Object.fromEntries(
-    (Object.keys(SETUP_ITEMS) as SetupId[]).map((i) => [
+    setupPlan(d.items).items.map((i) => [
       i,
       { ...(cmdChanged(d, i, 'install') && { install: cmdOf(d, i, 'install') }), setup: cmdOf(d, i, 'setup') },
     ]),
@@ -338,12 +346,8 @@ async function relay(call: Call, src: string, name: string, c: Capture, head: He
   return (await uploaded(call, src, { files: [{ name: 'kit', data }] })).files![0]!.token
 }
 
-// install.sh written by hand (not setupKit's): a save keeps it, so a tool that needs it cannot be picked.
-export const ownInstall = (d: KitDraft) => !!d.was.install && !madeInstall(d.was.install)
-const sameSet = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x))
-const sameCmds = (a: KitShow['manifest']['commands'] = {}, b: KitShow['manifest']['commands'] = {}) =>
-  sameSet(Object.keys(a), Object.keys(b))
-  && Object.entries(a).every(([i, x]) => x.install === b[i]?.install && x.setup === b[i]?.setup)
+// The tools of a draft as kit.toml has them, to see a change.
+const toolsText = (d: Tools) => JSON.stringify(setupKit({ items: d.items, commands: setupCmds(d) }, 'kit'))
 
 // The draft saved: one kit.edit from show's version on the kits' source src, each capture's merge in it. k: the kit as
 // shown. caps: what to capture (a new kit's first went into its put).
@@ -359,15 +363,13 @@ export async function saveDraft(
   for (const c of caps) merges.push(await relay(call, src, k.name, c))
   const title = d.title.trim(),
     desc = d.desc.trim()
-  // tools or their commands changed: [tools] and [commands] again, and install.sh too where setupKit wrote it (a
-  // hand-written one stays, and so do the commands)
-  const own = !ownInstall(d)
-  const next = toolsWith(show.manifest.tools, d.items, k.name, own ? setupCmds(d) : {})
-  const cmds = own && !sameCmds(next.commands, show.manifest.commands)
-  const tools = (!sameSet(d.items, d.was.items) || cmds) && next
-  const sh = tools && own && tools.install !== d.was.install ? tools.install : undefined
-  const put = { ...d.put, ...(sh && { 'install.sh': sh }) }
-  const drop = [...d.drop, ...(tools && own && d.was.install && !tools.install ? ['install.sh'] : [])]
+  // Tools or their commands changed: [tools] and [commands] again, and an install.sh that duckdock made goes: they say
+  // what it did (before 0.11.0). One written by hand stays.
+  const tools = toolsText(d) !== toolsText(d.was) && toolsWith(show.manifest.tools, d.items, k.name, setupCmds(d))
+  const { 'install.sh': _, ...rest } = d.put
+  const made = tools && !!d.was.install && madeInstall(d.was.install)
+  const put = made ? rest : d.put
+  const drop = made ? [...new Set([...d.drop, 'install.sh'])] : d.drop
   const plugins = JSON.stringify(d.plugins) !== JSON.stringify(show.manifest.plugins ?? [])
   const edit: Params<'kit.edit'> = {
     name: k.name,
@@ -379,8 +381,7 @@ export async function saveDraft(
     ...(d.dropMcp.length && { dropMcp: d.dropMcp }),
     ...(d.take.length && { take: d.take }),
     ...(merges.length && { merge: merges }),
-    ...(tools && { tools: tools.tools }),
-    ...(cmds && { commands: next.commands }),
+    ...(tools && { tools: tools.tools, commands: tools.commands }),
     ...(plugins && { plugins: d.plugins }),
     ...(Object.keys(put).length && {
       put: Object.entries(put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),

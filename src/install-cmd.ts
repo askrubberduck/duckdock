@@ -24,7 +24,7 @@ export const SUDO_EXIT = 77
 // How a command runs: hidden (sudo -n, stdin closed), or in a terminal (the default).
 export type Hidden = { hidden?: boolean }
 
-// Linux's package managers in the order PKG tries them, each with its install of $p (setup-kit.ts picks names by it).
+// Linux's package managers in the order PKG tries them, each with its install of $p.
 const LINUX_PKG = {
   'apt-get': 'apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y $p',
   dnf: 'dnf install -y $p',
@@ -33,7 +33,6 @@ const LINUX_PKG = {
   pacman: 'pacman -S --noconfirm $p',
   zypper: 'zypper install -y $p',
 } as const satisfies Record<Exclude<Manager, 'brew'>, string>
-export const LINUX_MANAGERS = Object.keys(LINUX_PKG) as (keyof typeof LINUX_PKG)[]
 // $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
 // apt waits up to 5 min for another apt's dpkg lock (an unattended upgrade) instead of failing at once.
 export const PKG = (hidden?: boolean) =>

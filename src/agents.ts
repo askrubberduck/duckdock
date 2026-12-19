@@ -75,7 +75,7 @@ export interface AgentTraits {
   // The model names and efforts its own subagent start's input takes, as hostd routes one (spawn.native duckdock):
   // claude's Agent tool's enums (sdk-tools AgentInput); null: any id, any effort.
   subagentTakes: { models: readonly string[]; efforts: readonly string[] } | null
-  // Its plugins (kit.toml [[plugins]], hostd/kit-run.ts): its CLI's argv to add a marketplace (null: it has none; it
+  // Its plugins (kit.toml [[plugins]], hostd/kit-plugins.ts): its CLI's argv to add a marketplace (null: it has none; it
   // takes Claude's), to install plugin@marketplace and to uninstall it; dir: install takes the plugin's folder and uninstall
   // its name alone, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).

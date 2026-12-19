@@ -26,8 +26,6 @@ const num = z.number({ error: 'a number' }),
 const setupId = rule<SetupId>('a setup item', (v) => isStr(v) && Object.hasOwn(SETUP_ITEMS, v))
 const setupSelection = z.object({
   items: z.array(setupId).readonly(),
-  sudo: bool.optional(),
-  lib: bool.optional(),
   head: z
     .object({ title: str.optional(), description: str.optional(), agents: z.array(oneOf(KIT_AGENTS)).optional() })
     .optional(),
@@ -44,7 +42,7 @@ const prep = z.object({
   loginServer: str.optional(),
   tsHostname: str.optional(),
   key: str.optional(),
-  kit: setupSelection.optional(),
+  kit: z.object({ items: z.array(setupId).readonly(), sudo: bool.optional() }).optional(),
   authKey: str.optional(),
 }) satisfies z.ZodType<Prep>
 const moveOpts = z.object({
@@ -143,7 +141,7 @@ const request = z.discriminatedUnion(
     // Prepare server: the terminal's argv (pty.open on local) that runs host-prep.sh on the host. Result {argv}.
     req('host.prep', { prep, ...opt }),
     req('host.tailnet', { alias: str }), // Result {name}: the host's MagicDNS name, null: none
-    // The setup kit of these picks: kit.toml and install.sh to show, data (base64) for kit.put. Result as setupKitFiles.
+    // The kit.toml of these picks, to show. Result {toml}.
     req('kit.setup', { sel: setupSelection, name: str }),
     req('host.reconnect', { alias: str }), // a known host that is down: connect now, not after the backoff
     // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.

@@ -1,24 +1,26 @@
-// "Prepare server › Installation": the picks as a kit. kit.toml's [tools] takes what each package manager knows by
-// one name; install.sh takes the rest: a package whose name or command differs by manager (one table: pm), and the
-// installers that are no package (agents, gh, graphify and floorplan from install-cmd.ts, the language managers' own
-// scripts). kit-run.ts runs [tools] first, so a script's curl or unzip is there before install.sh. Ids only: the app
-// maps them to its copy. Zod- and node-free: the app bundles it.
+// The setup items: the tools a kit installs by id (kit.toml's [tools] items), each with the way it is installed, its
+// names by manager, what it needs and its default command lines. hostd installs them (hostd/kit-tools.ts); the editors
+// and Prepare server's packages show the same catalog. Ids only: the app maps them to its copy. Zod- and node-free: the
+// app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
-import { CODEGRAPH_NPM, GRAPHIFY_PKG, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
+import { CODEGRAPH_NPM, GRAPHIFY_PKG, installable, installCmd, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
 import type { AgentKind, KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 
 type Item<Id extends string = string> = {
-  by: 'pkg' | 'npm' | 'script' // how the kit installs it
+  by: 'pkg' | 'npm' | 'script' | 'plugin' // how hostd installs it
   how: 'system' | 'home' | 'vendor' // where it lands, as the row shows it
   name?: string // the package's name (default: the id)
-  cmd?: string | null // what shows it is there (default: the id); null: nothing does, its installer runs each time
+  cmd?: string | null // what shows it is there (default: the id); null: no command does
+  alt?: string // cmd's other name: Debian's
+  file?: string // what shows it is there, under ~
   deps?: readonly Id[] // pulled in with it
   needs?: Id // dropped without it
-  pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager: install.sh picks one
+  pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager, several apart by a space
   url?: readonly [url: string, shell: string, ...args: string[]] // a vendor's installer
+  plugin?: { agent: AgentKind; name: string; marketplace: string; source: string } // installed with the kit's [[plugins]]
   go?: string // go install's module@version, into ~/.local/bin (~/go/bin is on no chat's PATH)
 }
 const ALL = (n: string) => ({ 'apt-get': n, dnf: n, yum: n, apk: n, pacman: n, zypper: n, brew: n })
@@ -36,11 +38,18 @@ export const SETUP_ITEMS = {
   tmux: { by: 'pkg', how: 'system' },
   codegraph: { by: 'npm', how: 'home', name: CODEGRAPH_NPM, deps: ['nodejs', 'npm'] },
   graphify: { by: 'script', how: 'home', deps: ['uv'] },
-  floorplan: { by: 'script', how: 'home', cmd: null, needs: 'claude' }, // a Claude Code plugin, no command
+  floorplan: {
+    by: 'plugin',
+    how: 'home',
+    cmd: null,
+    needs: 'claude',
+    plugin: { agent: 'claude', name: 'floorplan', marketplace: 'floorplan', source: 'haydenschmitty/floorplan' },
+  },
   nvm: {
     by: 'script',
     how: 'vendor',
     cmd: null, // a shell function
+    file: '.nvm/nvm.sh',
     deps: ['curl'],
     url: ['https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh', 'bash'],
   },
@@ -49,11 +58,15 @@ export const SETUP_ITEMS = {
   rustup: { by: 'script', how: 'vendor', deps: ['curl'], url: ['https://sh.rustup.rs', 'sh', '-y'] },
   go: { by: 'pkg', how: 'system', pm: { ...ALL('go'), 'apt-get': 'golang', dnf: 'golang', yum: 'golang' } },
   ripgrep: { by: 'pkg', how: 'system', cmd: 'rg' },
-  // Debian's fd is fdfind and its bat is batcat: as [tools], their cmd would fail there and hold install.sh back.
-  fd: { by: 'pkg', how: 'system', pm: { ...ALL('fd'), 'apt-get': 'fd-find', dnf: 'fd-find', yum: 'fd-find' } },
+  fd: {
+    by: 'pkg',
+    how: 'system',
+    alt: 'fdfind',
+    pm: { ...ALL('fd'), 'apt-get': 'fd-find', dnf: 'fd-find', yum: 'fd-find' },
+  },
   jq: { by: 'pkg', how: 'system' },
   fzf: { by: 'pkg', how: 'system' },
-  bat: { by: 'pkg', how: 'system', pm: ALL('bat') },
+  bat: { by: 'pkg', how: 'system', alt: 'batcat' },
   htop: { by: 'pkg', how: 'system' },
   docker: { by: 'pkg', how: 'system', pm: { ...ALL('docker'), 'apt-get': 'docker.io', dnf: 'moby-engine' } },
   'build-essential': {
@@ -101,9 +114,9 @@ export const SETUP_ITEMS = {
   pipx: { by: 'pkg', how: 'system', pm: { ...ALL('pipx'), pacman: 'python-pipx', zypper: 'python3-pipx' } },
 } as const satisfies Record<string, Item>
 export type SetupId = keyof typeof SETUP_ITEMS
-const item = (i: SetupId): Item<SetupId> => SETUP_ITEMS[i] // and a dep that is no id fails here
-// An item that install.sh installs, not [tools]: a script's, or a package named by manager.
-export const inScript = (i: SetupId) => item(i).by === 'script' || !!item(i).pm
+export const setupItem = (i: SetupId): Item<SetupId> => SETUP_ITEMS[i] // and a dep that is no id fails here
+const isSetupId = (s: string): s is SetupId => Object.hasOwn(SETUP_ITEMS, s)
+const IDS = Object.keys(SETUP_ITEMS).filter(isSetupId)
 
 // The rows by group. hostd is a row, not a kit item: the host gets it by its deploy. nodejs, npm and unzip are no row:
 // they come only with what needs them.
@@ -131,59 +144,39 @@ export const SETUP_GROUPS = {
 // The recommended rows: they show a badge.
 export const REC = new Set<string>(SETUP_GROUPS.rec)
 
-// An item's command lines (kit.toml's [commands]): install in place of duckdock's, setup after all installs.
+// An item's command lines (kit.toml's [commands]): install in place of duckdock's, setup after it.
 export type SetupCmd = { install?: string; setup?: string }
 export type SetupCmds = Partial<Record<SetupId, SetupCmd>>
 
-// items: the human's picks. commands: the lines of each, as the editor resolved them (setupCmds). sudo: the user or sudo part needs sudo on the host. lib: a library kit, git not
-// required. head and plugins go into kit.toml as they are.
 export type KitPlugin = NonNullable<KitManifest['plugins']>[number]
+// A kit as its editor has it: items, the human's picks; commands, the lines of each as the editor resolved them
+// (setupCmds); head and plugins go into kit.toml as they are.
 export type SetupSelection = {
   items: readonly SetupId[]
-  sudo?: boolean
-  lib?: boolean
   head?: Pick<KitManifest, 'title' | 'description' | 'agents'>
   plugins?: readonly KitPlugin[]
   commands?: SetupCmds
 }
-type SetupKit = {
-  items: SetupId[] // what the kit installs, picks and what they pull in
-  why: Partial<Record<SetupId, SetupId[]>> // an item not picked: the items that pulled it in
-  manifest: KitManifest
-  install: string | null // install.sh, null: kit.toml alone does it
-}
 
-// The manager that PKG (install-cmd.ts) will use, found in its order: install.sh picks that manager's names.
-const MANAGER = `case $(uname -s) in Darwin) m=brew ;; *) m=; for x in ${LINUX_MANAGERS.join(' ')}; do command -v $x >/dev/null && { m=$x; break; }; done ;; esac`
-// A vendor's installer: $1 its URL, $2 the shell it needs, then its arguments. A failed download runs nothing.
-const GET =
+// What an install line may call: get, a vendor's installer ($1 its URL, $2 the shell it needs, then its arguments; a
+// failed download runs nothing).
+export const GET =
   'get() { u=$1; s=$2; shift 2; f=$(mktemp) || return 1; curl -fsSL "$u" -o "$f" && "$s" "$f" "$@"; r=$?; rm -f "$f"; return $r; }'
 const line = (argv: readonly string[]) => argv.map(quoted).join(' ')
-const present = (i: SetupId) => {
-  const c = item(i).cmd === undefined ? i : item(i).cmd
-  return c ? `command -v ${c} >/dev/null || ` : ''
-}
 
-const MADE = '# duckdock setup kit'
-// install.sh's line that sets KitScript.step (hostd/kit-run.ts reads it and keeps it out of the log).
-const step = (i: SetupId | 'packages') => `echo "@@duckdock step ${i}"`
-// An item that failed: its id once in the list that install.sh ends with, and a mark that hostd/kit-run.ts reads (the
-// line before it is the cause) and keeps out of the log. The empty echo ends a line that the item left open.
-const BAD =
-  'bad() { fail=1; echo; echo "@@duckdock failed $1"; case ", $failed," in *", $1,"*) ;; *) failed="${failed:+$failed, }$1" ;; esac; }'
-
-// An item's install as install.sh or [tools] runs it, the editor's default line: a package by apt's name (the host's
-// manager runs it otherwise, until the human changes it), npm's install, go's, a vendor's (get, install.sh's own), or
-// install-cmd.ts's installer.
+// An item's install as the editor shows it: a package by apt's name (the host's
+// manager runs it otherwise, until the human changes it), npm's install, go's, a vendor's (get), or install-cmd.ts's installer. hostd
+// runs the last three as they are.
 export function installLine(i: SetupId): string {
-  const x = item(i)
+  const x = setupItem(i)
   if (x.by === 'pkg')
     return pkgArgv('apt-get', x.pm?.['apt-get'] ?? x.name ?? i, { root: false, hidden: true }) // sudo -n: no password asked
       .map(line)
       .join(' && ')
   if (x.by === 'npm') return line(npmArgv(x.name ?? i))
   if (x.go) return `GOBIN=$HOME/.local/bin go install ${x.go}`
-  if (x.url) return `get ${line(x.url)}`
+  // nvm's own check of where it goes: file's place, whatever the host's env says
+  if (x.url) return `${x.file ? 'NVM_DIR= XDG_CONFIG_HOME= ' : ''}get ${line(x.url)}`
   // a skill there already (a kit's) stays: graphify's own would make it a conflict
   if (i === 'graphify')
     return line(
@@ -221,155 +214,109 @@ export const setupLines = (s: string | undefined) =>
     .map((l) => l.trim())
     .filter(Boolean)
 
-// A pick that the kit drops: its need not picked.
+// A pick that a kit drops: its need not picked.
 export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
-  const { needs } = item(i)
+  const { needs } = setupItem(i)
   return !!needs && !picked.has(needs)
 }
 
-// The items a library kit brings by its [tools], each kind by its own installer: a pkg an item that a system manager
-// installs, by its package name or a manager's name for it (a name of several words: all of them); an npm an npm item
-// by its name; a bin an item by its command. install.sh's installs: by its # installs line (setupKit's script).
+// picks with what they need: items, all of them, a dep or a need before its dependant; why, an item not picked: the
+// items that pulled it in.
+export function setupPlan(picks: readonly SetupId[]) {
+  const picked = new Set(picks)
+  const items: SetupId[] = [],
+    why: Partial<Record<SetupId, SetupId[]>> = {}
+  const visit = (i: SetupId) => {
+    if (items.includes(i)) return
+    const { deps = [], needs } = setupItem(i)
+    ;[...deps, ...(needs ? [needs] : [])].forEach(visit)
+    items.push(i)
+  }
+  IDS.filter((i) => picked.has(i) && !dropped(i, picked)).forEach(visit)
+  for (const i of items) for (const d of setupItem(i).deps ?? []) if (!picked.has(d)) (why[d] ??= []).push(i)
+  return { items, why }
+}
+// The system packages that host-prep.sh installs with the terminal's sudo (its pkg step): those of one name on each
+// manager. git always, sudo when a part needs it.
+export const isPrepPkg = (i: SetupId) => setupItem(i).by === 'pkg' && !setupItem(i).pm
+export function prepPkgs(sel: { items: readonly SetupId[]; sudo?: boolean }) {
+  const plan = setupPlan(['git', ...(sel.sudo ? (['sudo'] as const) : []), ...sel.items])
+  return { ...plan, names: plan.items.filter(isPrepPkg).map((i) => setupItem(i).name ?? i) }
+}
+
+// A kit's plugins: its [[plugins]], and those its items are. One with an install of the human's runs that instead.
+export function kitPlugins(m: Pick<KitManifest, 'tools' | 'plugins' | 'commands'>): KitPlugin[] {
+  const own = m.plugins ?? []
+  const more = setupPlan(m.tools?.items ?? []).items.flatMap((i) => {
+    const p = setupItem(i).plugin
+    return p && !m.commands?.[i]?.install ? [p] : []
+  })
+  const key = (p: KitPlugin) => `${p.agent} ${p.name}@${p.marketplace}`
+  return [...own, ...more.filter((p) => !own.some((x) => key(x) === key(p)))]
+}
+
+// The items a library kit brings: its [tools] items, and those its other [tools] are, each kind by its own installer: a
+// pkg an item that a system manager installs, by its package name or a manager's name for it (a name of several words:
+// all of them); an npm an npm item by its name; a bin an item by its command. install: an install.sh that duckdock
+// made names its own in a line # installs (before 0.11.0). One that another pulls in is out, unless items names it.
 export const setupIn = (tools: KitTools | undefined, install?: string | null): SetupId[] => {
-  const sh = new Set(install?.match(/^# installs: (.*)$/m)?.[1]?.split(' ') ?? [])
+  const named = new Set([...(tools?.items ?? []), ...(install?.match(/^# installs: (.*)$/m)?.[1]?.split(' ') ?? [])])
   const pkg = new Set(tools?.pkg ?? []),
     npm = new Set(tools?.npm ?? []),
     bin = new Set(tools?.bin ?? [])
   const inPkg = (n: string) => n.split(' ').every((w) => pkg.has(w))
-  return (Object.keys(SETUP_ITEMS) as SetupId[]).filter((i) => {
-    const x = item(i),
+  const ids = IDS.filter((i) => {
+    const x = setupItem(i),
       n = x.name ?? i,
       c = x.cmd === undefined ? i : x.cmd
-    if (sh.has(i)) return true
+    if (named.has(i)) return true
     if (x.by === 'pkg' && (inPkg(n) || Object.values(x.pm ?? {}).some(inPkg))) return true
     return (x.by === 'npm' && npm.has(n)) || (!!c && bin.has(c))
   })
+  return ids.filter((i) => tools?.items?.includes(i) || !ids.some((x) => setupItem(x).deps?.includes(i)))
 }
-
-export function setupKit(sel: SetupSelection, name: string): SetupKit {
+export function setupKit(sel: SetupSelection, name: string): KitManifest {
   const picked = new Set(sel.items)
-  const on = new Set<SetupId>([...(sel.lib ? [] : (['git'] as const)), ...(sel.sudo ? (['sudo'] as const) : [])])
-  for (const i of picked) if (!dropped(i, picked)) on.add(i)
-  const why: SetupKit['why'] = {}
-  for (const i of on)
-    // a Set's loop visits what it adds: deps of deps too
-    for (const d of item(i).deps ?? []) {
-      if (!picked.has(d)) (why[d] ??= []).push(i)
-      on.add(d)
-    }
-  const items = (Object.keys(SETUP_ITEMS) as SetupId[]).filter((i) => on.has(i))
-
-  // a changed install leaves [tools] and the managers' one run: install.sh runs it alone
-  const cmd = (i: SetupId) => sel.commands?.[i]
-  const own = (i: SetupId) => !!cmd(i)?.install?.trim()
+  const items = IDS.filter((i) => picked.has(i) && !dropped(i, picked))
   const commands = Object.fromEntries(
-    items.flatMap((i) => {
-      const install = cmd(i)?.install?.trim(),
-        setup = setupLines(cmd(i)?.setup).join('\n')
+    setupPlan(items).items.flatMap((i) => {
+      const install = sel.commands?.[i]?.install?.trim(),
+        setup = setupLines(sel.commands?.[i]?.setup).join('\n')
       return install || setup ? [[i, { ...(install && { install }), ...(setup && { setup }) }]] : []
     }),
   )
-  const tool = (i: SetupId) => {
-    const n = item(i).name ?? i,
-      c = item(i).cmd ?? i
-    return { name: n, ...(c !== n && { cmd: c }) }
-  }
-  const pkg = items.filter((i) => item(i).by === 'pkg' && !item(i).pm && !own(i)).map(tool)
-  const npm = items.filter((i) => item(i).by === 'npm' && !own(i)).map(tool)
-  const manifest: KitManifest = {
+  return {
     name,
     ...sel.head,
-    ...(pkg.length + npm.length > 0 && {
-      tools: { ...(pkg.length > 0 && { pkg }), ...(npm.length > 0 && { npm }) },
-    }),
+    ...(items.length > 0 && { tools: { items } }),
     ...(sel.plugins?.length && { plugins: [...sel.plugins] }),
     ...(Object.keys(commands).length > 0 && { commands }),
   }
-
-  // A dep's or a need's step before its dependant's (uv before graphify, claude before floorplan).
-  const order: SetupId[] = []
-  const visit = (i: SetupId) => {
-    if (order.includes(i)) return
-    const { deps = [], needs } = item(i)
-    ;[...deps, ...(needs ? [needs] : [])].forEach(visit)
-    order.push(i)
-  }
-  items.forEach(visit)
-  // The packages first, in one run of the manager (one apt-get update), then the installers and the changed installs
-  // in order, then the setups.
-  const pms = order.filter((i) => item(i).pm && !own(i))
-  const scripts = order.filter((i) => (!item(i).pm && item(i).by === 'script') || own(i))
-  const setups = order.filter((i) => commands[i]?.setup)
-  if (!pms.length && !scripts.length && !setups.length) return { items, why, manifest, install: null }
-  const pkgLines = pms.flatMap((i) => {
-    const by = Map.groupBy(Object.entries(item(i).pm!), ([, n]) => n)
-    const arms = [...by].map(([n, ms]) => `${ms.map(([m]) => m).join('|')}) p=${quoted(n)} ;;`)
-    return [
-      `case $m in ${arms.join(' ')} *) p= ;; esac`,
-      `${present(i)}if [ -n "$p" ]; then ps="$ps $p"; else echo "duckdock: no ${i} package for \${m:-this host}"; bad ${i}; fi`,
-    ]
-  })
-  const scriptLines = scripts.flatMap((i) => [
-    step(i),
-    `${present(i)}{ ${commands[i]?.install ?? installLine(i)}\n} || bad ${i}`, // grouped: a present tool runs no part
-  ])
-  const setupSh = setups.flatMap((i) => [step(i), ...setupLines(commands[i]!.setup).map((l) => `${l} || bad ${i}`)])
-  const install = [
-    `${MADE}: what [tools] cannot install by one name on each host`,
-    `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
-    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
-    'fail=0 failed=',
-    BAD,
-    ...(pms.length
-      ? [
-          step('packages'), // one run of the manager: one step
-          MANAGER,
-          'ps=',
-          ...pkgLines,
-          `pkg() { ${line(quiet(['sh', '-c', PKG(true), 'sh'], true))} "$1"; }`,
-          // brew takes PKG's $p as one formula name: one call a name there
-          'ok=1',
-          '[ -z "$ps" ] || if [ "$m" = brew ]; then for x in $ps; do pkg "$x" || ok=0; done; else pkg "${ps# }" || ok=0; fi',
-          // a failed run says no name: the items not there
-          `[ $ok = 1 ] || { fail=1; ${pms.map((i) => `${present(i)}bad ${i}`).join('; ')}; [ -n "$failed" ] || bad packages; }`,
-        ]
-      : []),
-    ...(scripts.some((i) => item(i).url) ? [GET] : []),
-    ...scriptLines,
-    ...setupSh,
-    '[ -z "$failed" ] || echo "duckdock: failed: $failed"',
-    'exit $fail',
-    '',
-  ].join('\n')
-  return { items, why, manifest, install }
 }
 
-type Tool = { name: string }
-// The kit's [tools] with the draft's items: an entry of no setup item stays, one whose items are all picked stays, the
-// rest go; the picks no entry covers come as setupKit makes them.
-// An item with its own install leaves [tools].
+// The kit's [tools] and [commands] with the draft's items: a pkg or an npm that is an item goes into items; a bin of an
+// item stays in its place while it is picked or needed (its sha256 is the human's); an entry of no item stays. items goes
+// always, empty too: an editor before 0.11.0 sends none (kit.ts editKit).
 export function toolsWith(was: KitManifest['tools'], items: SetupId[], name: string, commands: SetupCmds) {
-  const picked = new Set(items),
-    covered = new Set<SetupId>()
-  const keep = <E extends Tool>(k: 'pkg' | 'npm' | 'bin', l: E[] = []) =>
-    l.filter((e) => {
-      const ids = setupIn({ [k]: [e.name] })
-      if (ids.some((i) => !picked.has(i) || commands[i]?.install)) return false
-      ids.forEach((i) => covered.add(i))
-      return true
-    })
-  const pkg = keep('pkg', was?.pkg),
-    npm = keep('npm', was?.npm),
-    bin = keep('bin', was?.bin)
-  const sk = setupKit({ items, lib: true, commands }, name)
-  const add = <E extends Tool>(k: 'pkg' | 'npm', l: E[], more: E[] = []) => [
-    ...l,
-    ...more.filter((e) => !setupIn({ [k]: [e.name] }).every((i) => covered.has(i))),
-  ]
-  const p = add('pkg', pkg, sk.manifest.tools?.pkg),
-    n = add('npm', npm, sk.manifest.tools?.npm)
-  const tools = { ...(p.length && { pkg: p }), ...(n.length && { npm: n }), ...(bin.length && { bin }) }
-  return { tools, install: sk.install, commands: sk.manifest.commands ?? {} }
+  const plan = setupPlan(items).items
+  const of = (k: 'pkg' | 'npm' | 'bin', e: { name: string }) => setupIn({ [k]: [e.name] })
+  const pkg = (was?.pkg ?? []).filter((e) => !of('pkg', e).length),
+    npm = (was?.npm ?? []).filter((e) => !of('npm', e).length),
+    bin = (was?.bin ?? []).filter((e) => of('bin', e).every((i) => plan.includes(i) && !commands[i]?.install))
+  // the bin is the item, unless the item has a setup or another needs it picked
+  const needed = (i: SetupId) => !!commands[i]?.setup || items.some((x) => setupItem(x).needs === i)
+  const byBin = new Set(bin.flatMap((e) => of('bin', e)).filter((i) => !needed(i)))
+  const m = setupKit({ items: items.filter((i) => !byBin.has(i)), commands }, name)
+  return {
+    tools: {
+      ...(pkg.length && { pkg }),
+      ...(npm.length && { npm }),
+      ...(bin.length && { bin }),
+      items: m.tools?.items ?? [],
+    },
+    commands: m.commands ?? {},
+  }
 }
-// An install.sh as setupKit writes it, not one written by hand.
-export const madeInstall = (sh: string) => sh.startsWith(MADE)
+// An install.sh that duckdock made, not one written by hand (before 0.11.0): its items are read by setupIn, and a save
+// of the kit's tools takes it out.
+export const madeInstall = (sh: string) => sh.startsWith('# duckdock setup kit')
