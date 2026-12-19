@@ -147,6 +147,7 @@ export const shownItem = (
 ): FactoryItem => {
   const {
     hold: _o,
+    holdWhy: _y,
     ver: _v,
     busy: _b,
     asking: _a,
@@ -214,6 +215,7 @@ export const lineItem = (
   project,
   key,
   ...stand(place),
+  holdWhy: null,
   kind: 'code',
   result: null,
   writes: null,

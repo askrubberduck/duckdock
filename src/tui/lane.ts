@@ -120,6 +120,8 @@ const when = (ms?: number) =>
 
 // A waiting item's answers (resolveActs): their keys and words, the same in the needs-you bar, the ticket page and ^a.
 export const RESOLVE_KEYS: Record<ResolveAct, string> = {
+  rerun: 'r', // only where the rest but drop are not
+  skip: 's',
   rework: 'r',
   already: 'a',
   reviewAgain: 'R',

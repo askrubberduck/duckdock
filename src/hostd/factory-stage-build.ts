@@ -17,6 +17,7 @@ import {
   placeOf,
   isLive,
   isJudging,
+  isOwn,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
 import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
@@ -111,16 +112,14 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        const p =
-          !walks(r, 'plan') || r.plan || store.movedSince(r, (p) => p === 'build', 0)
-            ? null
-            : await mods().planPick(r, c) // planned once a run, before it builds
+        const built = store.movedSince(r, (p) => p === 'build', 0),
+          p = !walks(r, 'plan') || r.plan || built ? null : await mods().planPick(r, c) // planned once a run, before it builds
         if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
           !transition(
             r,
-            p && 'pick' in p ? 'plan' : 'build',
+            p && 'pick' in p ? 'plan' : built ? 'build' : leads(r, 'pass', 'plan'), // a project's step before the build: once
             whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
           )
         )
@@ -128,7 +127,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         store.setChats(r, 'planner', { sent: 0, turns: 0 }) // a plan again (back from the human): its counts from none
         store.setChats(r, 'builder', { judged: 0 }) // back from the human: its chat judged again as it stands
         if (!again) mods().ticket(r, 'started')
-        if (!again && !r.race && !(p && 'pick' in p)) mods().race(r, c, b, outs) // a deep item plans, never races
+        if (!again && !r.race && placeOf(r) === 'build') mods().race(r, c, b, outs) // one with a step before its build never races
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
       if (over) return hold(r, over)
@@ -159,6 +158,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         if (!on()) return
       }
       if (place === 'plan') return mods().plan(r, c) // the worktree its builder takes over
+      if (isOwn(place)) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
         const s = await sessions.create(

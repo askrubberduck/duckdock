@@ -22,7 +22,7 @@ import { decisionLine } from './decisions.ts'
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already
+       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already|rerun|skip
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
@@ -43,11 +43,13 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        take it too. Without it they answer the wait open now.`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
-const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already'> = {
+const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already' | 'rerun' | 'skip'> = {
   queued: 'requeue',
   dropped: 'drop',
   pr: 'toPr',
   already: 'already',
+  rerun: 'rerun',
+  skip: 'skip',
 }
 const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.

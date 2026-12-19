@@ -35,6 +35,9 @@ import {
   notStarted,
   isOffLine,
   atGate,
+  baseOf,
+  isOwn,
+  nameOf,
 } from '../protocol.ts'
 import { blockerCleared, draftOf, onLineOf, ticketOpen, rankOf, readyRowOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
@@ -355,6 +358,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
         ) // its report is on the item alone
+      if (old?.step && isOwn(old.step) && baseOf(old.step) === 'window')
+        throw new Error(
+          `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or skip it`,
+        )
       const run = (old?.run ?? 0) + 1 // the earlier runs' log rows stay, under their run
       if (old) store.keepRun(old)
       toGate(project, key, v, run, 'human', null, null, {

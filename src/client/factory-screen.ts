@@ -59,7 +59,7 @@ export const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
 
 // A YOU entry waits for you on a failure: a failed review, a dispute, a run back from its limits.
 export const failing = (i: FactoryItem) =>
-  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || placeOf(i) === 'hold'
+  (!!i.verdict && !i.verdict.pass) || !!waitOf(i, 'dispute') || !!waitOf(i, 'hold')
 
 // The question a YOU entry asks, in a line; why: its form's own words (factory-needs), else the item's reason or title.
 export function questionOf({ p, i, f }: ScreenTok, why?: string) {
@@ -77,7 +77,7 @@ export function questionOf({ p, i, f }: ScreenTok, why?: string) {
             ? `${dispute.criterion}: ${dispute.text}`
             : placeOf(i) === 'accept'
               ? t('factory.q.accept', { title: titleOf(i) })
-              : (why ?? (whyLine(i.why) || titleOf(i)))
+              : (why ?? (whyLine(waitOf(i, 'hold')?.why ?? i.why) || titleOf(i)))
 }
 
 // A host's list cut to one project, as needsYou counts it.

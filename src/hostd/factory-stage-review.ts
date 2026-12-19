@@ -208,7 +208,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       ),
     ),
     seat: 0, // its reviewers' counts from none, seat 0's chat new unless it was the seat (bindings.round)
-    check_out: null,
+    check_out: r.sha === (st.head?.sha ?? null) ? r.check_out : null, // passed on this commit already: not again
   }) // the human's drops out
 
   // The round's verdict, its turn over and counted: void if the worktree moved since the review began (a

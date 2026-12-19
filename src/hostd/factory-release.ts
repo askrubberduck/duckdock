@@ -412,10 +412,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
   // An item with its PR stands at merge while its line merges it ([factory.merge]), else at pr (the human merges it); the
-  // rule set or gone since: it moves. false: the item moved meanwhile.
+  // rule set or gone since: it moves. Between them it stands at a project's step. false: the item moved meanwhile.
   const mergeBy = (r: ItemRow) => {
     const rule = cx.walks(r, 'merge')
-    return rule === (placeOf(r) === 'merge') || advance(r, rule ? 'pass' : 'off', whyOf(r.why))
+    return rule === (placeOf(r) !== 'pr') || advance(r, rule ? 'pass' : 'off', whyOf(r.why))
   }
   // The reviewer's table on an item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
   // without its table.
@@ -525,8 +525,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!noted.has(runKey(r)))
           log(
             r,
-            'window',
-            'window',
+            placeOf(r),
+            placeOf(r),
             `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`,
           )
         noted.add(runKey(r))
@@ -859,7 +859,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!now) return
     const chats = mods().midChats(now)
     if (
-      !transition(now, 'window', because('landedOutside', { n: l.n, sha: l.sha }), {
+      !transition(now, leads(now, 'merged', 'merge'), because('landedOutside', { n: l.n, sha: l.sha }), {
         merged_at: l.at,
         held_until: l.at + heldDaysOf(r.project) * 86_400_000,
         held_days: heldDaysOf(r.project),

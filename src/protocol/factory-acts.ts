@@ -2,7 +2,17 @@
 // of zod and node imports: the app bundles it.
 import { builderOf, type FactoryItem } from './factory-item.ts'
 import { rankable } from './factory-line.ts'
-import { atGate, hasPr, hasWindow, isOffLine, placeOf, type Place, type Standing, takesWip } from './factory-steps.ts'
+import {
+  atGate,
+  hasPr,
+  hasWindow,
+  isOffLine,
+  placeOf,
+  type Place,
+  type Standing,
+  standsFast,
+  takesWip,
+} from './factory-steps.ts'
 import { waitOf, type WaitBy, type WaitKind } from './factory-waits.ts'
 import type { ErrorKind, Params } from './rpc.ts'
 
@@ -31,6 +41,9 @@ const asksHuman = (i: FactoryItem) => ['human', 'product'].includes(by(i, 'quest
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
 const gated = (i: FactoryItem) => atGate(placeOf(i))
 const isProposed = (i: FactoryItem) => i.phase === 'proposed'
+// A parked item's. A project's step past the PR that waits for the human has two of its own: its work is not built again.
+const parked = { on: 'hold', when: (i: FactoryItem) => placeOf(i) === 'hold' } as const
+const fast = { on: 'hold', when: (i: FactoryItem) => standsFast(placeOf(i)) } as const
 // In the order that a card shows them.
 export const ACTS: Record<ActId, ActRow> = {
   answer: { on: 'question', when: asksHuman, offer: (i) => by(i, 'question') === 'human' },
@@ -44,21 +57,24 @@ export const ACTS: Record<ActId, ActRow> = {
   clarify: { ...gate, offer: isProposed },
   research: { ...gate, offer: (i) => gated(i) && !i.writes }, // a write batch never runs
   sign: { on: 'merge', when: (i) => !!waitOf(i, 'merge')?.sign },
+  rerun: fast, // the step again
+  skip: fast, // on past it, as if it had passed
   // its builder chat still there, not failed for good (its park says so)
   rework: {
-    on: 'hold',
+    ...parked,
     offer: (i) => !!builderOf(i)?.session && !(i.why?.code === 'chat' && i.why.args.status === 'error'),
   },
-  already: { on: 'hold', offer: isDone }, // its builder's claim that no reviewer judged
+  already: { ...parked, offer: isDone }, // its builder's claim that no reviewer judged
   // in its workspace: its document handed in, or its branch's commits (sha: its last claim's); a done-already claim's
   // sha is the base's
-  reviewAgain: { on: 'hold', offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha) && !isDone(i) },
-  requeue: { on: 'hold' },
-  toPr: { on: 'hold', offer: (i) => !!i.workspace && !i.doc && !isDone(i) },
+  reviewAgain: { ...parked, offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha) && !isDone(i) },
+  requeue: parked,
+  toPr: { ...parked, offer: (i) => !!i.workspace && !i.doc && !isDone(i) },
   // hasPr: its PR taken over outside the line. Not offered during a dispute (the human, 2026-12-07).
   drop: {
     on: 'hold',
     from: hasPr,
+    when: (i) => parked.when(i) || hasPr(placeOf(i)),
     only: 'only a parked item or one with an open PR is dropped',
     offer: (i) => hasPr(placeOf(i)) || !waitOf(i, 'dispute'),
   },

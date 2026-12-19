@@ -89,6 +89,7 @@ import { createSeats } from './factory-seats.ts'
 import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
 import { createReview } from './factory-stage-review.ts'
+import { createStepRun } from './factory-stage-run.ts'
 import {
   askOf,
   createFactoryStore,
@@ -182,7 +183,7 @@ export type Ctx = Deps & {
   serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
   tick(): void
   step(r: ItemRow): Promise<void>
-  onward(r: ItemRow, v?: FactoryVerdict): Promise<void>
+  onward(r: ItemRow, v?: FactoryVerdict, outcome?: string): Promise<void>
   seatsNow(r: ItemRow, c: FactoryConfig): number
   again(r: ItemRow): void
   held(): Record<ProjectId, number>
@@ -204,6 +205,14 @@ export type Ctx = Deps & {
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>
+  // factory-stage-run.ts: a project's own command (its run), and where a project's step's outcome takes the item.
+  runStep(r: ItemRow, at: StepRow): Promise<void>
+  take(
+    r: ItemRow,
+    at: StepRow,
+    outcome: string,
+    o: { facts?: Record<string, string>; how: string; text: string; by?: By },
+  ): Promise<void>
   // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
@@ -476,7 +485,7 @@ export function createFactory({
       null,
     ),
   )
-  const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s, []), { line: LINE }))
+  const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s, ['run']), { line: LINE }))
   const stepsIn = (r: Pick<ItemRow, 'project' | 'line'>): readonly StepRow[] =>
     r.line ? JSON.parse(r.line) : (ownLine(r.project).line ?? LINE)
   const judgesOf: Deps['judgesOf'] = (r, builder) =>
@@ -614,6 +623,7 @@ export function createFactory({
   const { api: engine, ...en } = createEngine(deps, mods)
   const { api: build, ...bu } = createBuild(deps, mods)
   const ck = createCheck(deps, mods)
+  const { acts: stepActs, ...sr } = createStepRun(deps, mods)
   const { api: review, ...rv } = createReview(deps, mods)
   const { api: viewApi, gateViews, ...vw } = createViews(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
@@ -630,11 +640,12 @@ export function createFactory({
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const acts = createActs(deps, mods, { ...humanActs, ...roleActs, ...gateActs, ...releaseActs })
+  const acts = createActs(deps, mods, { ...humanActs, ...stepActs, ...roleActs, ...gateActs, ...releaseActs })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
     ...bu,
     ...ck,
+    ...sr,
     ...rv,
     ...vw,
     ...ch,

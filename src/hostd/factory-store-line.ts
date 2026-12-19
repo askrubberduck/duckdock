@@ -12,6 +12,7 @@ import {
   type FactoryEvent,
   type EndId,
   type Place,
+  baseOf,
   placeOf,
   type Standing,
   type FactoryVerdict,
@@ -38,6 +39,7 @@ import {
   type StoreCtx,
   inPlaces,
   outOf,
+  baseSql,
   placeSql,
   RUN_PLACE,
   STANDING,
@@ -53,6 +55,8 @@ const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, token
   cache_read = IFNULL(cache_read, 0) + ?4`
 
 const PLACE = placeSql()
+// A journal's move that landed its work: into the window, or into the first step after the merge.
+const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
 
 // The states of 0.10 (before 0.11.0) as places: each open and finished row, and the journal, converted one time, then
@@ -136,6 +140,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw.query('UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?').run(project, key),
     setBuilderModel: (project: string, key: string, model: string) =>
       raw.query('UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?').run(model, project, key),
+    setPollAt: (r: Pick<ItemRow, 'project' | 'key'>, at: number) =>
+      raw.query('UPDATE factory_items SET poll_at = ? WHERE project = ? AND key = ?').run(at, r.project, r.key),
     setStepAt: (r: Pick<ItemRow, 'project' | 'key'>, at: number) =>
       raw.query('UPDATE factory_items SET step_at = ? WHERE project = ? AND key = ?').run(at, r.project, r.key),
     setWatch: (project: string, key: string, note: string | null) =>
@@ -293,6 +299,13 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE ${PLACE} IN (${inPlaces((p) => p === 'queued' || takesWip(p) || p === 'hold')})
           ORDER BY rank, created_at
         `)
+        .all(),
+    // At a project's step past the PR, not the human's: no wip place.
+    pastPr: () =>
+      raw
+        .query<ItemRow, Bind>(
+          `SELECT * FROM factory_items WHERE hold = 0 AND (step LIKE 'pr/%' OR step LIKE 'window/%') ORDER BY rank, created_at`,
+        )
         .all(),
     owingComment: () =>
       raw
@@ -534,7 +547,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND ${RUN_PLACE} = ?
         `)
         .run(to, r.project, r.key, r.run, placeOf(r)).changes,
-    // The item's run kept as its key is enqueued again.
+    // The item's run kept as its key is enqueued again, at the place that setRunEnd ends: its window, also from a step of
+    // the project's after its merge.
     keepRun: (old: ItemRow) =>
       raw
         .query(`
@@ -550,7 +564,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.key,
           old.run,
           old.phase,
-          old.step,
+          old.step && baseOf(old.step),
           old.end,
           old.spent,
           Date.now(),
@@ -599,7 +613,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<Pick<LogRow, 'reason'>, Bind>(`
           SELECT reason FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND from_state IS NOT to_state
+          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} = ?
+            AND ${baseSql('from_state')} IS NOT ${baseSql('to_state')}
           ORDER BY rowid DESC
           LIMIT 1
         `)
@@ -609,7 +624,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<Pick<LogRow, 'ts'>, Bind>(`
           SELECT ts FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(isBegun)})
+          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(isBegun)})
             AND from_state IS NOT to_state
           ORDER BY rowid
           LIMIT 1
@@ -645,14 +660,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query(`
           SELECT 1 FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(isBegun)})
+          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(isBegun)})
         `)
         .get(r.project, r.key, r.run),
     movedSince: (r: Run, to: (p: Place) => boolean, ts: number) =>
       !!raw
         .query(`
           SELECT 1 FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state IN (${inPlaces(to)}) AND ts > ?
+          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(to)}) AND ts > ?
         `)
         .get(r.project, r.key, r.run, ts),
     // The week cap's runs: those a rule, the product or the decide model let go since, the research the product made and
@@ -679,7 +694,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<Pick<LogRow, 'key' | 'run' | 'reason'>, Bind>(`
           SELECT key, run, reason FROM factory_log
-          WHERE project = ? AND to_state = 'window' AND from_state IS NOT to_state
+          WHERE project = ? AND ${LANDED}
         `)
         .all(project),
     // An escape no longer blocks a release (R2) once a later run of its key merged or the human settled it.
@@ -690,7 +705,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ?
             AND key = ?
             AND (
-              (run > ? AND to_state = 'window' AND from_state IS NOT to_state)
+              (run > ? AND ${LANDED})
               OR (run = ? AND reason = 'settled by the human')
             )
         `)

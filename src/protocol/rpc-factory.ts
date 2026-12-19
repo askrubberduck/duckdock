@@ -90,6 +90,7 @@ export interface FactoryMethods {
   //   claim taken. toPr: a code item only, its branch with commits ahead and a clean tree, the line not halted: its HEAD
   //   pushed and a draft PR opened as the line does, over the reviewer's verdict; a repeat joins the one under way. drop:
   //   to dropped, a pr item too.
+  //   A project's step past the PR that waits for the human: rerun runs it again, skip goes on as if it had passed.
   //   stop: a running item to a hold, its chats interrupted. escape: the key's newest run still in its held window
   //   to escaped (the human saw it reverted or broken; it may be one the key was enqueued again over).
   //   settle: the key's newest escaped run settled (it no longer blocks a release). class: the human's class of an item

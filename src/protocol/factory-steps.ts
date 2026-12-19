@@ -37,8 +37,10 @@ export interface StepRow {
   minutes?: number
   skip?: readonly ('race' | 'diverge')[]
   row?: string // the review's: the matrix row that its models come from
-  // A project's run: its [scripts.run] names; its ask: who answers.
+  // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
+  // between two runs of one that says not yet. Its ask: who answers.
   run?: readonly string[]
+  every?: number
   ask?: string
 }
 // plan: a deep item's read-only plan (plannerPick). build: its builder's turns. check: the project's check, before the
@@ -142,11 +144,11 @@ export interface Standing {
   step: StepId | null // running alone
   end: EndId | null // ended alone
 }
-// hold: hostd's row says it; an item on the wire by its wait (push: the human's To PR of a parked one). A step after the
-// merge that waits for the human keeps its place: its work has landed.
+// hold: hostd's row says it; an item on the wire by its wait (push: the human's To PR of a parked one). A project's step
+// past the PR that waits for the human keeps its place: its PR, or its landed work, is followed there (standsFast).
 export const placeOf = (x: Standing & { hold?: unknown; waits?: unknown }): Place =>
   (x.hold || (Array.isArray(x.waits) && x.waits.some((w: { kind: string }) => w.kind === 'hold' || w.kind === 'push')))
-  && !(x.step && baseOf(x.step) === 'window')
+  && !(x.step && standsFast(x.step))
     ? 'hold'
     : (x.step ?? x.end ?? (x.phase as Exclude<Phase, 'running' | 'ended'>))
 // A place as an item's fields. A park keeps the fields it has.
@@ -176,6 +178,7 @@ export const notStarted = (p: Place) => (BEFORE as readonly Place[]).includes(p)
 export const takesWip = (p: Place) => within(p, null, 'pr')
 // A run's start: its first move to one of these (its ticket goes to started then).
 export const isBegun = (p: Place) => takesWip(p) && !isJudging(p)
+export const standsFast = (p: Place) => isOwn(p) && !takesWip(p)
 // Its builder's commit is judged: the line steps the item alone.
 export const isJudging = (p: Place) => within(p, 'build', 'pr')
 // The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
@@ -279,8 +282,9 @@ export const reaches = (line: readonly StepRow[], from: Place, to: Place, f: Par
   || (isStep(from) && !!line.find((s) => s.id === from)?.outcomes.some((o) => nextOf(line, from, o, f).to === to))
 
 export type OwnLine = { line: readonly StepRow[]; error?: undefined } | { line?: undefined; error: string }
-// The outcomes that GitHub and the window make: no word of a project.
+// The outcomes that GitHub and the window make: no word of a project, no answer of its step.
 const TAKEN = ['merged', 'moved', 'closed', 'off', 'kept', 'escaped']
+export const wordsIn = (s: StepRow) => s.outcomes.filter((x) => !TAKEN.includes(x))
 // A built-in step's settings: where each key holds. No place of it, no type: those are its code's.
 const SETS: Record<string, readonly BuiltIn[]> = {
   off: ['plan', 'check', 'review', 'merge'],
@@ -446,7 +450,7 @@ export function lineOf(
         ...(s.when && { only: s.when }),
         ...(s.off && { off: true as const }),
         ...(s.minutes !== undefined && { minutes: s.minutes }),
-        ...(s.run ? { run: s.run } : { ask: s.ask! }),
+        ...(s.run ? { run: s.run, ...(s.every !== undefined && { every: s.every }) } : { ask: s.ask! }),
       }
     }
   } catch (e) {
@@ -485,7 +489,17 @@ export function stepsOf(
     const went = id === 'review' ? f.verdict : id === 'check' ? !f.checkFailed : null
     const mark = k < n ? 'done' : k === n ? (i.end ? 'failed' : 'now') : back && went === false ? 'failed' : 'ahead'
     const outcome =
-      k === n && i.end ? i.end : k === n || mark === 'ahead' || went === null ? undefined : went ? 'pass' : 'fail'
+      k === n && i.end
+        ? i.end
+        : k === n || mark === 'ahead'
+          ? undefined
+          : isOwn(id)
+            ? f.about?.steps[nameOf(id)]
+            : went === null
+              ? undefined
+              : went
+                ? 'pass'
+                : 'fail'
     return { id, type, ...(isOwn(id) && { title: title ?? nameOf(id) }), mark, ...(outcome && { outcome }) }
   })
 }

@@ -53,4 +53,5 @@ export const whenOf = (w: When | undefined, f: WhenFacts | undefined): boolean =
 // Whether it reads the branch's diff.
 export const readsDiff = (w: When | undefined) => !!w && [w, w.not].some((x) => x?.paths ?? x?.lines)
 // Whether the item's work may change its answer: the diff, or what the project's steps said of it.
-export const readsWork = (w: When | undefined) => readsDiff(w) || (!!w && [w, w.not].some((x) => x?.steps ?? x?.facts))
+export const readsWork = (w: When | undefined) => readsDiff(w) || readsSteps(w)
+export const readsSteps = (w: When | undefined) => !!w && [w, w.not].some((x) => x?.steps ?? x?.facts)

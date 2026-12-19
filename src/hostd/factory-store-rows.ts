@@ -41,9 +41,9 @@ export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' |
 // A project's step reads as the built-in one that it shares its place with (baseOf).
 export const baseSql = (c: string) => `substr(${c}, 1, instr(${c} || '/', '/') - 1)`
 export const RUN_PLACE = `coalesce(${baseSql('step')}, end, phase)`
-// A step after the merge that waits for the human keeps its place: its work has landed.
+// A project's step past the PR that waits for the human keeps its place (standsFast).
 export const placeSql = (t = '') =>
-  `CASE WHEN ${t}hold = 1 AND coalesce(${baseSql(`${t}step`)}, '') != 'window' THEN 'hold' ELSE coalesce(${baseSql(`${t}step`)}, ${t}end, ${t}phase) END`
+  `CASE WHEN ${t}hold = 1 AND coalesce(${baseSql(`${t}step`)}, '') NOT IN ('pr', 'window') THEN 'hold' ELSE coalesce(${baseSql(`${t}step`)}, ${t}end, ${t}phase) END`
 export const STANDING = 'phase, step, end, hold'
 export const inPlaces = (f: (p: Place) => boolean) => sqlIn(placesWhere(f))
 
@@ -154,6 +154,9 @@ export type ItemRow = {
   labels: string | null
   priority: string | null
   diff: string | null
+  went: string | null
+  poll_at: number | null
+  hold_why: string | null
 }
 // A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
@@ -372,6 +375,10 @@ export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict a
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const diffOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as { paths: string[]; lines: number }) : null
+// The outcomes of the project's steps that its run passed on its sha, by name: their words, and the facts that their commands
+// wrote (redacted).
+export const wentOf = (s: string | null | undefined) =>
+  JSON.parse(s ?? '{}') as Record<string, { outcome: string; facts?: Record<string, string> }>
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const subtasksOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null

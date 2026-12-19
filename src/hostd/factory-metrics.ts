@@ -13,6 +13,7 @@ import {
   type ProjectId,
   linePick,
   placeOf,
+  baseOf,
   isEnd,
   isOffLine,
   isJudging,
@@ -221,7 +222,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 || (!!l.from_state && isJudging(l.from_state) && l.to_state === 'build'),
             )
             && inspections(x).length <= 1
-          const merged = all.filter((x) => x.real.some((l) => l.to_state === 'window' && l.ts >= since)),
+          const merged = all.filter((x) => x.real.some((l) => baseOf(l.to_state) === 'window' && l.ts >= since)),
             moved = all.filter((x) => x.real.some((l) => l.ts >= since))
           // The minutes runs waited for the human within [from, until), pending ones up to now.
           const humanIn = (from: number, until: number) => {
@@ -265,7 +266,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               b = d === Math.ceil(days) - 1 ? Infinity : a + 86_400_000,
               at = (ts: number) => ts >= a && ts < b
             const end = all.filter((x) => x.end && at(x.end.ts)),
-              merged = all.filter((x) => x.real.some((l) => l.to_state === 'window' && at(l.ts)))
+              merged = all.filter((x) => x.real.some((l) => baseOf(l.to_state) === 'window' && at(l.ts)))
             return {
               kept: end.filter((x) => x.end!.to_state === 'kept').length,
               usd: end.reduce((t, x) => t + spent(x), 0),
@@ -318,7 +319,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               n: moved.length,
             },
             humanMin: Math.round(humanMin),
-            inWindow: [...rows.values()].filter((r) => placeOf(r) === 'window').length,
+            inWindow: [...rows.values()].filter((r) => baseOf(placeOf(r)) === 'window').length,
             daily,
             ...(kinds.length && { kinds }),
             ...(watchUsd > 0 && { watchUsd }),

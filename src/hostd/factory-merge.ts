@@ -10,6 +10,7 @@ import {
   type FactoryWhy,
   placeOf,
   hasPr,
+  isOwn,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
 import {
@@ -232,7 +233,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).
   const mergeQueue = () => {
     const all = mergeQueueOf(
-        store.inPr().filter((r) => walks(r, 'merge')),
+        store.inPr().filter((r) => !isOwn(placeOf(r)) && walks(r, 'merge')), // one at a project's step holds up no other
         (r) => r.created_at,
       ),
       q: typeof all = {}

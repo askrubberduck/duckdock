@@ -92,7 +92,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
         ...(r && !r.startsWith('go by rule ') ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
     }
-    if (l.to === 'pr' && l.from !== 'pr' && /^https?:\/\//.test(r))
+    if (l.to === 'pr' && !(l.from && baseOf(l.from) === 'pr') && /^https?:\/\//.test(r))
       return [[`${FACTORY_LOOK.pr.glyph} ${t('factory.journal.pr')}`, FACTORY_LOOK.pr.role], ...tail()]
     // it waits for the human: why
     if (l.to === 'hold' && l.from !== l.to)

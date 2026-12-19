@@ -1001,6 +1001,18 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ['held: its window open', i('window', { heldUntil: now + 1 }), {}, ['escape']],
     ['held: its window shut', i('window', { heldUntil: now - 1 }), {}, []],
     ['unsettled', i('window', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
+    [
+      "at a project's step before its merge, yours",
+      i('pr', { step: 'pr/e2e', hold: 1, workspace: asWorkspaceId('w1'), sha: 'abc' }),
+      {},
+      ['rerun', 'skip', 'drop', 'class'],
+    ],
+    [
+      "landed, at a project's step, yours",
+      i('window', { step: 'window/staging', hold: 1, heldUntil: now + 1 }),
+      {},
+      ['rerun', 'skip', 'escape'],
+    ],
   ]
   for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
 })

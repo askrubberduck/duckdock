@@ -58,6 +58,8 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('clarify'), note, kind }),
     z.strictObject({ do: z.literal('research'), note }),
     z.strictObject({ do: z.literal('sign'), note }),
+    z.strictObject({ do: z.literal('rerun') }),
+    z.strictObject({ do: z.literal('skip') }),
     z.strictObject({ do: z.literal('rework'), note: filled.optional() }), // note: to the builder
     z.strictObject({ do: z.literal('already') }),
     z.strictObject({ do: z.literal('reviewAgain') }),
