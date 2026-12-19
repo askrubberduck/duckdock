@@ -289,18 +289,18 @@ html.phone:not(.kb) .chat-wrap:has(~ .decision.strip) {
 html.phone.kb .banner.flat {
   padding-block: 0; /* its button is 44 px: the composer stays above the keyboard */
 }
-/* a short phone: an approval's command and answers fit together under a notice of one line */
+/* a short phone: an approval's command and answers fit together under the offline host's notice of one line */
 @media (max-height: 600px) {
-  html.phone .decision.strip {
-    margin-bottom: var(--sp-1);
-  }
-  html.phone .main:has(.decision.strip) .banner.flat {
+  html.phone .main:has(.decision.strip:not(.question, .plan, .aside)) .banner.host-down {
     padding-block: 0;
   }
-  html.phone .main:has(.decision.strip) .banner.flat > .grow {
+  html.phone .main:has(.decision.strip:not(.question, .plan, .aside)) .banner.host-down > .grow {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  html.phone .decision.strip:not(.question, .plan, .aside) {
+    margin-bottom: var(--sp-1);
   }
 }
 html.phone.kb .chat-wrap {
@@ -944,6 +944,9 @@ html.phone .lane .evd .r > .grow {
 html.phone .work[data-item] > .topbar {
   flex-wrap: wrap;
   row-gap: 0;
+}
+html.phone .work[data-item] > .topbar > .hrow {
+  min-width: 0;
 }
 /* a place's name is whole, its hint takes what is left */
 html.phone .place-left > .place-mark + .trunc {
