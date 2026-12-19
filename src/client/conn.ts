@@ -145,6 +145,19 @@ export function verdict(version: string, self = VERSION): 'ok' | 'restart' | 'ne
   return built(version) < built(self) ? 'restart' : 'newer'
 }
 
+// The factory's reads: their wire gets no compatibility, so an older hostd's answer is not one this build can render.
+const FACTORY_READS: readonly Method[] = [
+  'factory.list',
+  'factory.counts',
+  'factory.line',
+  'factory.ready',
+  'factory.reviews',
+  'factory.metrics',
+  'factory.route',
+  'factory.decisions',
+  'factory.lessons',
+]
+
 // initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor;
 // onceMs: how long a ONCE call cut by a disconnect waits for the reconnect to send it again; askMs: how long a
 // tracker.ask's answer is kept by its id
@@ -657,6 +670,9 @@ export function createClient(
       },
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
         if (!state.connected) throw new HostError('disconnected', downText(name), name)
+        // the replaced hostd's connect reads them again (factory-reads.ts)
+        if (state.outdated === 'hostd' && FACTORY_READS.includes(method))
+          throw new HostError('refused', tr('factory.upgrade', { host: name }))
         if (
           !info?.workspaceTickets
           && (method === 'workspace.setTicket'

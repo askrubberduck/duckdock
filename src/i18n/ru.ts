@@ -3032,6 +3032,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.folders.ignore': 'Не синхронизировать (шаблоны через запятую)',
   'tui.folders.own': 'Путь на {host} (пусто: {path})',
   'tui.folders.allow': 'y разрешить',
+  'factory.upgrade': 'Фабрика на {host} появится после обновления hostd. Чтобы обновить сейчас, перезапустите hostd.',
   'folders.upgrade': 'Обновите hostd на {host} до 0.11: он не хранит папки групп.',
   'ticket.refine': 'Уточните название или введите ключ.',
   'ticket.suggested': 'По ветке',
