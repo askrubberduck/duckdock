@@ -20,7 +20,8 @@ Run the tests of the zone that you edited, not the full set:
 - `package.json` selects tmux tests by name. Name a new `tuiHarness` test `src/tui/tui-*.test.ts`, and no other test.
 - Commit only integration, scenario and structural tests. Never commit TDD steps (`.agents/rules/tests.md`).
 - A PR runs the tests of its zones. Run one `bun run test:all` only before a release.
-- CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. hostd and TUI tests run only locally.
+- CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. On a PR that can break hostd or the TUI it also runs their
+  tests (`slow`). A failed test in `slow` is a warning, not a red check. Read the job's summary before you merge.
 - `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
   machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
 - **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock. A bare
