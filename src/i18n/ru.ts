@@ -672,7 +672,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.item.codex': 'Codex CLI',
   'prep.item.opencode': 'OpenCode CLI',
   'prep.item.grok': 'Grok Build CLI',
-  'prep.item.antigravity': 'На Linux ставится вручную',
+  'prep.item.antigravity': 'Antigravity CLI',
   'prep.item.gh': 'PR и checks на панели PR',
   'prep.item.tmux': 'Терминалы живут после обрыва ssh',
   'prep.item.codegraph': 'Граф символов для агентов',

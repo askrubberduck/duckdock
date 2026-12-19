@@ -17,7 +17,6 @@ type Item<Id extends string = string> = {
   cmd?: string | null // what shows it is there (default: the id); null: nothing does, its installer runs each time
   deps?: readonly Id[] // pulled in with it
   needs?: Id // dropped without it
-  na?: true // no install on Linux
   pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager: install.sh picks one
   url?: readonly [url: string, shell: string, ...args: string[]] // a vendor's installer
   go?: string // go install's module@version, into ~/.local/bin (~/go/bin is on no chat's PATH)
@@ -31,7 +30,7 @@ export const SETUP_ITEMS = {
   claude: { by: 'script', how: 'vendor', deps: ['curl'] },
   codex: { by: 'script', how: 'vendor', deps: ['curl'] },
   opencode: { by: 'script', how: 'vendor', deps: ['curl'] },
-  antigravity: { by: 'script', how: 'vendor', na: true },
+  antigravity: { by: 'script', how: 'vendor', cmd: 'agy', deps: ['curl'] },
   grok: { by: 'script', how: 'vendor', deps: ['curl'] },
   gh: { by: 'script', how: 'home', deps: ['curl'] },
   tmux: { by: 'pkg', how: 'system' },
@@ -222,10 +221,10 @@ export const setupLines = (s: string | undefined) =>
     .map((l) => l.trim())
     .filter(Boolean)
 
-// A pick that the kit drops: no install on Linux, or its need not picked.
+// A pick that the kit drops: its need not picked.
 export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
-  const { na, needs } = item(i)
-  return !!na || (!!needs && !picked.has(needs))
+  const { needs } = item(i)
+  return !!needs && !picked.has(needs)
 }
 
 // The items a library kit brings by its [tools], each kind by its own installer: a pkg an item that a system manager

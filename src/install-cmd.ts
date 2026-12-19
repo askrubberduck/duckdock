@@ -142,19 +142,17 @@ export const INSTALLABLE = [
 ] as const satisfies readonly Installable[]
 export const installable = (t: string): t is Installable => (INSTALLABLE as readonly string[]).includes(t)
 
-// An agent's install (AgentTraits.install): its cask with Homebrew there, then its vendor's script, else its page.
+// An agent's install (AgentTraits.install): its cask with Homebrew there, else its vendor's script.
 // One that must be v2 (needsV2) warns over a v1 first.
 function agentInstall(a: AgentKind): string[] {
   const { install: x, needsV2 } = AGENT_TRAITS[a]
   const pre = [...(x.cask ? [viaBrew(`--cask ${x.cask}`, true)] : []), ...(needsV2 ? [OPENCODE_V1] : [])]
-  if (x.script) return ['sh', '-c', [...pre, RUN_URL].join('; '), 'sh', ...x.script]
-  const page = `echo "duckdock: install ${x.page.what} from ${x.page.url}, then check again"; exit 1`
-  return ['sh', '-c', [...pre, page].join('; ')]
+  return ['sh', '-c', [...pre, RUN_URL].join('; '), 'sh', ...x.script]
 }
 // An agent's own update, where its installer was not brew's or npm's; null: none.
 function agentUpdate(a: AgentKind): string[] | null {
   const { update, script } = AGENT_TRAITS[a].install
-  if (update === 'script') return script && ['sh', '-c', RUN_URL, 'sh', ...script]
+  if (update === 'script') return ['sh', '-c', RUN_URL, 'sh', ...script]
   return update && ['sh', '-c', update.sh]
 }
 

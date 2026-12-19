@@ -60,8 +60,10 @@ test('the whole catalog makes a kit that kitOf and sh accept', () => {
 // Catches a pick that installs without what it runs on, and floorplan's install failing on a host without claude.
 test('picks pull in their deps and drop what cannot install', () => {
   const k = setupKit({ items: ['codegraph', 'graphify', 'floorplan', 'antigravity'] }, 'x')
-  expect(k.items).toEqual(['git', 'curl', 'codegraph', 'graphify', 'uv', 'nodejs', 'npm'])
-  expect(k.why).toEqual({ nodejs: ['codegraph'], npm: ['codegraph'], uv: ['graphify'], curl: ['uv'] })
+  expect(k.items).toEqual(['git', 'curl', 'antigravity', 'codegraph', 'graphify', 'uv', 'nodejs', 'npm'])
+  expect(k.why).toEqual({ nodejs: ['codegraph'], npm: ['codegraph'], uv: ['graphify'], curl: ['antigravity', 'uv'] })
+  expect(k.install).toContain('https://antigravity.google/cli/install.sh')
+  expect(k.install).toContain('command -v agy >/dev/null')
   // uv's installer runs before graphify's, which needs it
   expect(k.install!.indexOf('astral.sh')).toBeLessThan(k.install!.indexOf('graphifyy'))
   const fp = setupKit({ items: ['floorplan', 'claude'] }, 'x').install!
