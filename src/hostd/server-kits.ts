@@ -2,6 +2,7 @@ import { groupOf } from '../protocol.ts'
 import type { Db } from './db.ts'
 import type { createHub } from './hub.ts'
 import type { createKitAgent } from './kit-agent.ts'
+import type { createKitCapture } from './kit-capture.ts'
 import type { createKitLibrary } from './kit-library.ts'
 import type { createKits } from './kits.ts'
 import type { Marketplaces } from './marketplaces.ts'
@@ -14,6 +15,7 @@ type KitsDeps = {
   settings: Settings
   hub: ReturnType<typeof createHub>
   kits: ReturnType<typeof createKits>
+  capture: ReturnType<typeof createKitCapture>
   kitAgent: ReturnType<typeof createKitAgent>
   library: ReturnType<typeof createKitLibrary>
   vault: ReturnType<typeof createVault>
@@ -29,6 +31,7 @@ export function kitsHandlers({
   settings,
   hub,
   kits,
+  capture,
   kitAgent,
   library,
   vault,
@@ -64,8 +67,8 @@ export function kitsHandlers({
     'kit.resolve': kits.resolve,
     'kit.rerun': kits.rerun,
     'kit.answer': kits.answer,
-    'kit.capturable': kits.capturable,
-    'kit.capture': kits.capture,
+    'kit.capturable': capture.capturable,
+    'kit.capture': capture.capture,
     'kit.marketplaces': markets['kit.marketplaces'],
     'kit.marketplace': markets['kit.marketplace'],
     'vault.list': () => (library.notWiped(), vault.list()),

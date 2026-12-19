@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { KitTool } from '../protocol.ts'
-import { toolLook } from './kit-run.ts'
+import { toolLook } from './kit-steps.ts'
 
 // The one precedence of a kit tool's state, over each pair of what a run keeps and what is on the host. Catches a
 // command on the host that hides a run still going or a failed install (npm's bin, then its postinstall failed), a

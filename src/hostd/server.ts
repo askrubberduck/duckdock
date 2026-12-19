@@ -64,6 +64,7 @@ import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createKitAgent } from './kit-agent.ts'
+import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
@@ -455,13 +456,10 @@ export async function startServer(
   const kits = createKits({
     home,
     ops,
-    pluginSkills: markets.pluginSkills,
     raw: db.raw,
     host: () => db.settings('host'),
     hasSecret: (n) => Object.hasOwn(settings.secretValues(), n),
     take: takeBlob,
-    hold: (b) => blobs.info(blobs.hold(b)),
-    secrets: () => [...settings.secretAll(), ...Object.values(vault.values()), ...vault.fileLines()],
     run: createKitRun({
       home,
       raw: db.raw,
@@ -479,6 +477,12 @@ export async function startServer(
       on: (a) => agentOn(db.settings('host'), a),
     }),
     changed: kitsChanged,
+  })
+  const capture = createKitCapture({
+    host: () => db.settings('host'),
+    pluginSkills: markets.pluginSkills,
+    hold: (b) => blobs.info(blobs.hold(b)),
+    secrets: () => [...settings.secretAll(), ...Object.values(vault.values()), ...vault.fileLines()],
   })
   settings.kits.instructions = kits.instructions
   settings.kits.mcp = kits.mcp
@@ -1015,7 +1019,20 @@ export async function startServer(
       broadcast,
       hubKeys,
     }),
-    ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
+    ...kitsHandlers({
+      db,
+      settings,
+      hub,
+      kits,
+      capture,
+      kitAgent,
+      library,
+      vault,
+      markets,
+      broadcast,
+      mcpChanged,
+      factorySeen,
+    }),
     ...folders.handlers,
     ...folderHost.handlers,
     'folders.hosts': ({ hosts }) => {
