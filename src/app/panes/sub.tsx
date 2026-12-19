@@ -319,5 +319,5 @@ export function childTab(c: Child): { mark: string; title: string } | null {
   if (!s) return null
   if ('call' in c)
     return { mark: '⑂', title: s.tasks?.find((x) => x.tool === c.call)?.description || t('sub.nativeTitle') }
-  return { mark: checkOf(s) ? '◇' : '⑂', title: s.title.trim() || s.id }
+  return { mark: checkOf(s) ? '◇' : '⑂', title: checkOf(s) ? checkTitle(s) : s.title.trim() || s.id }
 }

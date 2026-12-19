@@ -635,8 +635,9 @@ export const statFoot = (stat: readonly DiffStat[]) => ({
 
 // A chat review card's words (app chat.tsx, TUI views.tsx): the round's verdict, its meta line (sep: between the round
 // and its sha), a finding's glyph and its state's note ("" while open).
+const verdictWord = (pass: boolean) => t(pass ? 'review.approve' : 'review.reject')
 export const reviewVerdict = (r: ReviewRound) =>
-  r.pass === null ? (r.error ?? t('review.running')) : t(r.pass ? 'review.approve' : 'review.reject')
+  r.pass === null ? (r.error ?? t('review.running')) : verdictWord(r.pass)
 export const reviewMeta = (r: ReviewRound, sep = ' · ') =>
   [
     `r${r.round}${sep}${r.sha.slice(0, 7)}`,
@@ -781,7 +782,7 @@ export const subMarks = (s: Session) =>
     .filter(Boolean)
     .join(' · ')
 // A child's row (child-list.ts), the app's list and the TUI's /subs: a subchat (its title, agent and status; an aside
-// marked), a checker (its name less the chat's (of), its agent and status), a subagent (its text, status and step).
+// marked), a checker (its name less the chat's (of) and its round, its agent and checkWord), a subagent (its text, status and step).
 const subchatRow = (s: Session) => ({
   label: `↳ ${s.title.trim() || s.id}`,
   note: [
@@ -796,11 +797,17 @@ const subchatRow = (s: Session) => ({
     .filter(Boolean)
     .join(' · '),
 })
+// A checker's state: while it works, asks or failed that, else its verdict. An idle one is done, not waiting.
+const checkWord = ({ s, state }: Extract<ChildRow, { s: Session }>) => {
+  if (state === 'running') return t('status.working')
+  if (state !== 'done') return t(`status.${s.status}`)
+  return s.check && s.check.pass !== null ? verdictWord(s.check.pass) : t('tasks.completed')
+}
 export function childRow(r: ChildRow, of: Session) {
   if (r.kind !== 'agent')
     return r.kind === 'sub'
       ? subchatRow(r.s)
-      : { label: `◇ ${checkTitle(r.s, of)}`, note: [r.s.agent, t(`status.${r.s.status}`)].join(' · ') }
+      : { label: `◇ ${checkTitle(r.s, of)}`, note: [r.s.agent, checkWord(r)].join(' · ') }
   return { label: `⚙ ${r.text}`, note: [t(`tasks.${r.status}`), r.step].filter(Boolean).join(' · ') }
 }
 // The children chip's text: the subchat the chat waits on, then what waits for the human, failed and works, in that

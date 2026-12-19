@@ -402,9 +402,11 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     const l = kindLine(s, ss, chatLane(s, { items: [k.item], log: [] }, null))!
     return { l, text: pin(l).replace(/<[^>]+>/g, '') }
   }
-  expect(line(k.builder).text).toBe('⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2 · review r1')
+  expect(line(k.builder).text).toBe(
+    '⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2 r2 · review r1 ✕',
+  )
   expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
-  expect(line(k.reviewer).text).toBe('⚙ reviewer 2checks DD-29 Flakes under load')
+  expect(line(k.reviewer).text).toBe('⚙ reviewer 2 r2checks DD-29 Flakes under load')
   expect(line(k.role).text).toBe('⚙ role · architectquestion from DD-29 Flakes under loadawaits an answer')
   expect(line(k.check).text).toBe('◇ review r1checks DD-29 Flakes under load')
   expect([line(k.reviewer).l.of?.id, line(k.role).l.of?.id, line(k.check).l.of?.id]).toEqual([
@@ -421,10 +423,13 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   }
   expect(pin(parked)).toMatch(/needs you: tests fail<\/span><button class="btn sm solid">Answer<\/button>/)
   // an archived checker stays among them (its link opens it, as the sidebar's archive does)
-  expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2')
+  expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2 r2')
+  // an earlier round's reviewer is not among them; a review's rounds count apart
+  const before = { ...k.reviewer, id: 'r0' as Session['id'], check: { round: 1, pass: true } }
+  expect(line(k.builder, [...k.all, before]).l.by.map((c) => c.name)).toEqual(['reviewer 2 r2', 'review r1 ✕'])
   // the chat it checks gone: the title it knows, else "removed chat", as text
   const gone = line(k.check, [k.check])
   expect(gone.text).toBe('◇ review r1checks DD-29 Flakes under load')
   expect(pin(gone.l)).toContain('<span>DD-29 Flakes under load</span>')
-  expect(line({ ...k.check, title: 'r1' }, []).text).toBe('◇ r1checks removed chat')
+  expect(line({ ...k.check, title: 'mine' }, []).text).toBe('◇ mine r1checks removed chat')
 })

@@ -185,7 +185,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       remind: REMIND,
       note: 'review',
       hold: (why) => hold(r, why),
-      sending: () => patch(r, { wait_until: null }),
+      sending: () => {
+        patch(r, { wait_until: null })
+        sessions.setCheck(s!.id, { round: r.round, pass: null })
+      },
     })
     if (!answered) return
     if (r.wait_until) patch(r, { wait_until: null })
@@ -382,9 +385,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
           settings.redact(x, sessions.secrets(id)),
         )
         const s = reviewerOf(r)! // byReviewer found it so
+        const pass = criteria.every((x) => x.pass)
         store.putVerdict(
           r,
-          criteria.every((x) => x.pass) ? 1 : 0,
+          pass ? 1 : 0,
           JSON.stringify(criteria),
           settings.redact(p.notes ?? '', sessions.secrets(id)),
           {
@@ -392,6 +396,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
             model: db.lastEvent(id, 'turn_end')?.model ?? mods().reportedOf(r.project, s.agent, s.model ?? null),
           },
         )
+        sessions.setCheck(id, { round: r.round, pass })
         return {} // acted on once its turn ends and is counted (step)
       },
     },

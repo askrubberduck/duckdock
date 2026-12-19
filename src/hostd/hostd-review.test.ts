@@ -79,6 +79,11 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
   await expect(c.call('factory.verdict', { token: i1.token, criteria: pass(i1.sends[0]!) })).rejects.toThrow(
     'reviews no round now',
   ) // once
+  const marked = (await c.call<Session[]>('session.list')).find((s) => s.id === r1.id)!
+  expect([r1.check, marked.check]).toEqual([
+    { round: 1, pass: null },
+    { round: 1, pass: false },
+  ])
   let v = (await card())!.review
   expect([
     v.rounds.length,

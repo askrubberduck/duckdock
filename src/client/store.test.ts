@@ -862,7 +862,7 @@ test("a host's drop time: set when it goes down after being up, kept while down,
 test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
   const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
   const a = S('a', { title: 'fix it' }),
-    r1 = S('r1', { reviewOf: asSessionId('a'), title: 'review r1: fix it' }),
+    r1 = S('r1', { reviewOf: asSessionId('a'), title: 'review: fix it', check: { round: 1, pass: null } }),
     b = S('b'),
     i = S('i', { itemReviewOf: asSessionId('b') }),
     o = S('o', { reviewOf: asSessionId('gone') }),
@@ -876,7 +876,7 @@ test("withChecks: a chat's checkers right after it, in their order; an orphan ch
     asSessionId('r2'),
   ])
   expect(checkTitle(r1, a)).toBe('review r1')
-  expect(checkTitle(r1)).toBe('review r1: fix it')
+  expect(checkTitle(r1)).toBe('review: fix it r1')
 })
 
 test('event reads: one per host at a time, the open chat next whatever its place in the queue', async () => {

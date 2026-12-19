@@ -259,6 +259,14 @@ describe("a reviewer's verdict", () => {
     await c.call('session.remove', { session: second.session })
     expect((await item('ENG-9')).chats[0]).toEqual({ role: 'builder', seat: 0, agent: 'claude' }) // its agent stays
     expect(a.revs).toHaveLength(4)
+    // each reviewer chat keeps its own round and verdict (Session.check)
+    const checks = (await c.call<Session[]>('session.list')).flatMap((s) => (s.check ? [s.check] : []))
+    expect(checks).toEqual([
+      { round: 1, pass: true },
+      { round: 1, pass: false },
+      { round: 2, pass: true },
+      { round: 2, pass: true },
+    ])
     expect((await list()).log.map((l) => l.reason).filter((x) => x?.includes('next'))).toEqual([
       'reviewer 1 passed, reviewer 2 next',
       'reviewer 1 passed, reviewer 2 next',

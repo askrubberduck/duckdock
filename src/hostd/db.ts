@@ -376,6 +376,7 @@ export function openDb(home: string) {
       ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
       ...(o.itemReviewOf && { itemReviewOf: o.itemReviewOf }),
+      ...(o.check && { check: o.check }),
       ...(o.parent && { parent: o.parent }),
       ...(o.readOnly && { readOnly: true }),
       ...(o.aside && { aside: true }),
@@ -977,6 +978,7 @@ type SessionOpts = {
   startedBy?: SessionId
   reviewOf?: SessionId
   itemReviewOf?: SessionId
+  check?: Session['check']
   parent?: SessionId // session.fork sub
   readOnly?: boolean
   aside?: boolean // session.fork ask

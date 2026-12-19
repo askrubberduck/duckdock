@@ -16,7 +16,7 @@ const sessions = [
   chat,
   s({ id: 'sub', title: 'Port it', parent: 'c', status: 'working' }),
   s({ id: 'btw', title: 'aside', parent: 'c', aside: true }),
-  s({ id: 'rv', title: 'review r2: Fix it', reviewOf: 'c', agent: 'codex' }),
+  s({ id: 'rv', title: 'review: Fix it', reviewOf: 'c', agent: 'codex', check: { round: 2, pass: true } }),
   s({ id: 'old', title: 'review r1: Fix it', reviewOf: 'c', archivedAt: 1 }),
   s({ id: 'b', title: 'Build DD-1', kind: 'builder', tasks: [agent('t3', 'call3')] }),
   s({ id: 'frv', title: 'reviewer: Build DD-1', itemReviewOf: 'b' }),
