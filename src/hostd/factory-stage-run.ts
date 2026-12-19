@@ -91,6 +91,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     patch(r, {
       went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, ...(o.facts && { facts: o.facts }) } }),
     })
+    if (indexIn(r, at.id) < indexIn(r, 'review')) mods().raise(r) // its rules read the new commit, and what the step said
     const f = { ...lineFacts(r, config(r.project)), retryLeft: retryLeft(r) },
       goal = o.moved ? movedOf(stepsIn(r), at.id, outcome, f) : { to: leads(r, outcome), back: false, spends: false },
       { to, back } = goal,

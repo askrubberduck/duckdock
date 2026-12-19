@@ -340,7 +340,7 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
       for (const x of [
         'from ENG-163',
-        'no auto rule matches',
+        'no rule lets it go',
         'The /login fix needs the session store out of the router first.',
         'Read it before you put it on the line',
       ])

@@ -147,6 +147,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
         const now = parked(r)
         patch(now, diff)
+        mods().raise(now)
         const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
           f = {
             sha: st.head?.sha ?? null,

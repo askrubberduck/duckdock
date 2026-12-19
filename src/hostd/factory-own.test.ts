@@ -22,6 +22,7 @@ import {
   seats,
   start,
   temp,
+  tune,
   until,
   waitStatus,
 } from './hostd-harness.ts'
@@ -32,13 +33,28 @@ const { ghCalls, ghReset, prIs } = fakeGh()
 
 type Line = Awaited<ReturnType<typeof line>>
 const set = (l: Line, factory: object) => l.c.call('settings.setLocal', { project: l.p.id, patch: { factory } })
-const reviewer = (l: Line, n = 0) =>
-  until(() => (l.a.revs[n]?.sends.length ? l.a.revs[n]! : null), 10_000, 'the reviewer')
-const judge = async (l: Line, n = 0) => {
-  const r = await reviewer(l, n)
+const reviewer = (l: Line, n = 0, sends = 1) =>
+  until(() => ((l.a.revs[n]?.sends.length ?? 0) >= sends ? l.a.revs[n]! : null), 10_000, 'the reviewer')
+const judge = async (l: Line, n = 0, sends = 1) => {
+  const r = await reviewer(l, n, sends)
   const criteria = ids(r.sends[0]!).map((id) => ({ id, pass: true, evidence: 'seen' }))
   await l.c.call('factory.verdict', { token: r.token, criteria, notes: '' })
-  r.emits[0]!({ type: 'turn_complete' })
+  r.emits.at(-1)!({ type: 'turn_complete' })
+}
+
+// Another's push of src/a.ts to the PR of a branch.
+async function pushed(l: Line, branch: string) {
+  const other = await temp()
+  await git(other, ['clone', '-q', (await git(l.src, ['remote', 'get-url', 'origin'])).trim(), '.'])
+  await git(other, ['checkout', '-q', `duckdock/${branch}`])
+  mkdirSync(join(other, 'src'))
+  writeFileSync(join(other, 'src', 'a.ts'), 'export {}\n')
+  await git(other, ['add', '.'])
+  await commit(other, 'after the pull request')
+  await git(other, ['push', '-q', 'origin', 'HEAD'])
+  const head = (await git(other, ['rev-parse', 'HEAD'])).trim()
+  prIs({ state: 'OPEN', headRefOid: head, isDraft: false, mergeable: 'MERGEABLE', statusCheckRollup: [] })
+  return head
 }
 
 test("a project's settings shape its built-in steps; a run keeps the line it started with", async () => {
@@ -48,16 +64,7 @@ test("a project's settings shape its built-in steps; a run keeps the line it sta
   const it = await l.reach('ENG-1', 'pr') // its diff is f1.txt: no check, no review
   expect([it.steps?.map((s) => s.id), it.verdict?.pass]).toEqual([['build', 'pr', 'window'], undefined])
   // another's push to its PR that touches what its review reads: judged, by the new head's paths
-  const other = await temp()
-  await git(other, ['clone', '-q', (await git(l.src, ['remote', 'get-url', 'origin'])).trim(), '.'])
-  await git(other, ['checkout', '-q', 'duckdock/eng-1'])
-  mkdirSync(join(other, 'src'))
-  writeFileSync(join(other, 'src', 'a.ts'), 'export {}\n')
-  await git(other, ['add', '.'])
-  await commit(other, 'after the pull request')
-  await git(other, ['push', '-q', 'origin', 'HEAD'])
-  const head = (await git(other, ['rev-parse', 'HEAD'])).trim()
-  prIs({ state: 'OPEN', headRefOid: head, isDraft: false, mergeable: 'MERGEABLE', statusCheckRollup: [] })
+  const head = await pushed(l, 'eng-1')
   expect((await l.reach('ENG-1', 'review')).sha).toBe(head)
   await judge(l)
   await l.reach('ENG-1', 'pr')
@@ -82,7 +89,7 @@ test("a project's settings shape its built-in steps; a run keeps the line it sta
 })
 
 test('a trusted file whose line does not parse: nothing starts and the project says why; the rest of it holds', async () => {
-  const l = await line('commit', { ...seats(0) })
+  const l = await line('held', { ...seats(0), wip: 2 })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   mkdirSync(join(l.src, '.duckdock'))
   const file = (s: string) => writeFileSync(join(l.src, '.duckdock', 'settings.toml'), `[factory]\nmaxTurns = 7\n${s}`)
@@ -95,8 +102,40 @@ test('a trusted file whose line does not parse: nothing starts and the project s
     config: { maxTurns: 7 },
     settingsError: 'unknown setting project.factory.steps.review.when.label',
   })
-  file('[factory.steps.review]\nwhen = { labels = "ui" }\n')
-  await l.reach('ENG-1', 'pr')
+  await l.enqueue('ENG-2', undefined, { parent: 'ENG-9' }) // its review is on
+  await act(l.c, l.p.id, 'ENG-2', { do: 'class', class: 'standard' })
+  file(
+    '[factory.steps.review]\nwhen = { parent = "ENG-9" }\n[[factory.rules]]\nset = { class = "light", maxTurns = 5, reviewers = 1 }\n',
+  )
+  // queued while no rule could be read, they take the rules as they start; the human's class stays, with its reviewers
+  // until a commit raises them
+  expect(await l.reach('ENG-1', 'build')).toMatchObject({ class: 'light', classBy: 'rule', limits: { maxTurns: 5 } })
+  expect(await l.reach('ENG-2', 'build')).toMatchObject({
+    class: 'standard',
+    classBy: 'human',
+    limits: { maxTurns: 5, reviewers: 0 },
+  })
+})
+
+test('a run keeps the rules that it started with: its commit raises it while the settings do not parse', async () => {
+  const l = await line('held', {
+    ...seats(0),
+    rules: [{ when: { paths: '*.txt' }, set: { class: 'deep', reviewers: 1 } }],
+  })
+  await l.enqueue('ENG-1')
+  await l.reach('ENG-1', 'build')
+  const emit = await until(() => l.a.emits[0], 10_000, 'the prompt')
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  mkdirSync(join(l.src, '.duckdock'))
+  writeFileSync(join(l.src, '.duckdock', 'settings.toml'), '[[factory.rules]]\nwhen = { path = "db/**" }\n')
+  await until(async () => (await l.list()).projects[l.p.id]?.settingsError ?? null, 10_000, 'the error')
+  const ws = (await l.c.call<Session[]>('session.list'))[0]!.workspace
+  writeFileSync(join(ws.dir, 'f1.txt'), 'x')
+  await git(ws.dir, ['add', '.'])
+  await commit(ws.dir, 'work')
+  emit({ type: 'turn_complete' })
+  await reviewer(l)
+  expect(await l.item('ENG-1')).toMatchObject({ class: 'deep', classBy: 'rule', limits: { reviewers: 1 } })
 })
 
 test("a run keeps the model row of its review too, whatever the project's line is now", async () => {
@@ -133,6 +172,54 @@ test("a step's minutes end: the item is the human's, its chat stopped; their go 
   await aTick()
   expect((await l.item('ENG-1')).state).toBe('build')
 })
+
+test("the project's rules set an item's class, limits and place as it goes on the line; the human's place wins", async () => {
+  const l = await line('hang', {
+    rules: [
+      { when: { kind: 'code' }, set: { class: 'light', maxTurns: 4, reviewers: 2 } },
+      { when: { parent: 'ENG-9' }, set: { rank: 'first' } },
+    ],
+  })
+  await l.c.call('factory.halt', { project: l.p.id, on: true })
+  for (const k of ['ENG-1', 'ENG-2']) await l.enqueue(k)
+  const urgent = await l.enqueue('ENG-3', undefined, { parent: 'ENG-9' })
+  await l.enqueue('ENG-4', undefined, { parent: 'ENG-9' }, { before: 'ENG-2' })
+  expect(urgent).toMatchObject({ class: 'light', classBy: 'rule', limits: { maxTurns: 4, reviewers: 2 } })
+  const { items } = await l.list()
+  expect(items.sort((a, b) => a.rank - b.rank).map((x) => x.key)).toEqual(['ENG-3', 'ENG-1', 'ENG-4', 'ENG-2'])
+  // the human's class brings its own reviewers
+  expect(await act(l.c, l.p.id, 'ENG-1', { do: 'class', class: 'deep' })).toMatchObject({
+    classBy: 'human',
+    limits: { maxTurns: 4, reviewers: 0 },
+  })
+  // back on the line, by the rules of now: what the last ones set is gone
+  await set(l, { rules: [{ when: { class: 'light' }, set: { maxTurns: 1 } }] })
+  await l.c.call('factory.halt', { project: l.p.id, on: false })
+  await l.reach('ENG-3', 'build')
+  await act(l.c, l.p.id, 'ENG-3', { do: 'stop' })
+  await act(l.c, l.p.id, 'ENG-3', { do: 'drop' })
+  expect(await l.enqueue('ENG-3')).toMatchObject({ class: 'standard', classBy: 'default', limits: { maxTurns: 30 } })
+})
+
+test('a new commit of an item raises its class and its reviewers by the rules, and lowers nothing', async () => {
+  const l = await line('commit', {
+    rules: [
+      { set: { class: 'light' } },
+      { when: { paths: 'src/**' }, set: { class: 'standard', reviewers: 2, maxTurns: 1 } },
+    ],
+  })
+  tune({ classes: { light: { reviewers: 1 }, standard: { reviewers: 1 } } })
+  await l.enqueue('ENG-1')
+  await judge(l)
+  expect(await l.reach('ENG-1', 'pr')).toMatchObject({ class: 'light', limits: { reviewers: 1 } }) // f1.txt alone
+  const head = await pushed(l, 'eng-1')
+  const it = await l.reach('ENG-1', 'review')
+  expect(it).toMatchObject({ sha: head, class: 'standard', classBy: 'rule', limits: { reviewers: 2, maxTurns: 30 } }) // the class's turns
+  await judge(l, 0, 2) // its first reviewer again
+  await judge(l, 1)
+  await l.reach('ENG-1', 'pr')
+  prIs(null)
+}, 60_000)
 
 // A project's command as a step ([factory.steps.<name>] run).
 describe('a command', () => {

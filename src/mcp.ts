@@ -350,7 +350,7 @@ const TOOLS = [
     for: 'chat',
     method: 'factory.submit',
     description:
-      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or an auto rule the human set. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the human first.",
+      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or by a rule the human set. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the human first.",
     args: PARAMS['factory.submit'].omit(noToken),
     send: (a, token) => ({ token, key: a.key }),
     text: (r) =>

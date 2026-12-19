@@ -7,7 +7,8 @@ import {
   AGENTS,
   DECISION_PROTOCOLS,
   CHANNEL_PICKS,
-  FACTORY_AUTO_FROM,
+  FACTORY_CLASSES,
+  FACTORY_GO_FROM,
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
@@ -257,10 +258,6 @@ const gateModel = z.union([z.literal(false), gateConfig])
 const dockPermissions = table({ rules, review: table({ model: gateModel, agentRounds: turns }) })
 const hostPermissions = dockPermissions.extend({ codexServer: bool.optional() })
 
-const factoryAuto = z.strictObject(
-  { from: oneOf(FACTORY_AUTO_FROM), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
-  TABLE,
-)
 const factoryProduct = z.strictObject(
   {
     role: rule<string>("a role's name", (v) => isStr(v) && ROLE_NAME.test(v), 'set'),
@@ -335,15 +332,13 @@ const acceptor = rule<FactoryAcceptor>(
 // protected: globs over the repo's paths; a built code item whose branch (git diff --name-only <merge-base>..HEAD) touches
 // one goes to the human (held, the paths in its reason) before any reviewer or PR. [] guards none.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
-// auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
-// decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
-// spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
-// false: no cap. A human's go is never capped.
+// weekUsd: the spent of the items that a rule with go passed in the last 7 days, plus the candidate's maxUsd, stays
+// within it, else it waits; false: no cap. A human's go is never capped.
 // accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
 // else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
 // product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
-// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no auto rule
-// let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
+// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no rule let
+// go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
 // and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
 // (factory.confirm). goal: the project's, in the product's brief and the watch's context.
 // watch.model: the watch, a decision model apart from the product (GateConfig), each point one choice question (ok,
@@ -355,8 +350,6 @@ const acceptor = rule<FactoryAcceptor>(
 // decide.model: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (GateConfig; a provider
 // all in one call), before the product or the human: a proposal at the gate no rule let go (one_task, clear, fits,
 // injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
-// from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
-// tracker's (tracker, intake).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
@@ -365,8 +358,8 @@ const acceptor = rule<FactoryAcceptor>(
 const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
   error: 'a list of { agent, model, effort, off }',
 })
-// A step's condition (protocol/factory-when.ts whenOf): every key holds, one of a list is enough. source: whose proposal,
-// as auto's from, or human. parent: a ticket's key. priority: the tracker's word. paths: globs over the branch's changed
+// A step's condition (protocol/factory-when.ts whenOf): every key holds, one of a list is enough. source: whose proposal:
+// a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the tracker's (tracker, intake), or human. parent: a ticket's key. priority: the tracker's word. paths: globs over the branch's changed
 // paths; lines: how many it changed. steps: the outcomes of the project's earlier steps; facts: what their commands wrote.
 // not: the keys in it do not all hold.
 const words = rule<string | string[]>('a word or a list of words', (v) =>
@@ -386,6 +379,35 @@ const plainWhen = table({
   facts: z.record(z.string(), z.union([range, words]), TABLE),
 })
 const when = plainWhen.extend({ not: plainWhen.optional() })
+// [[factory.rules]]: what the human decides ahead for the items that when matches; none: every item. The rules are read in their
+// order, a later one wins, and class is read as an earlier rule set it.
+// set: as the item goes on the line. class: over decide's, never over the human's. reviewers: how many pass it in turn, in place of
+// its class's; risk adds its own on top. maxUsd, maxTurns: under its class's. rank: before the rest of the queue.
+// They are read again as its run starts, and the run keeps these: a later edit is for new runs. Each new commit reads the
+// run's rules, with paths, lines, steps and facts known: class and reviewers may then go up, never down.
+// go: a proposal passes the gate by itself, within weekUsd. None: every proposal waits for the human. source names whose
+// (FACTORY_GO_FROM); what the gate cannot know yet (the class, the work) decides no go.
+const factoryRule = table({
+  when,
+  set: table({
+    class: oneOf(Object.keys(FACTORY_CLASSES)),
+    reviewers: turns,
+    maxUsd: limitUsd,
+    maxTurns: turns,
+    rank: oneOf(['first']),
+  }),
+  go: rule<true>('true or left out', (v) => v === true),
+}).superRefine((r, ctx) => {
+  const no = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+  if (!r.go) return Object.keys(r.set ?? {}).length ? undefined : no([], 'a rule with set or go')
+  const from = [r.when?.source ?? []].flat()
+  if (!from.length || !from.every((x) => (FACTORY_GO_FROM as readonly string[]).includes(x)))
+    no(['when', 'source'], `${FACTORY_GO_FROM.map((x) => `"${x}"`).join(', ')} in a rule with go`)
+  for (const k of ['class', 'paths', 'lines', 'steps', 'facts'] as const)
+    for (const at of [['when'], ['when', 'not']])
+      if ((at[1] ? r.when?.not : r.when)?.[k] !== undefined)
+        no([...at, k], 'left out in a rule with go: the gate does not know it yet')
+})
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with one of run, ask and agent (or row). off: the line passes over it. minutes:
 // how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no race, no other builder for a
@@ -442,7 +464,8 @@ const factorySettings = table({
   ),
   merge: factoryMerge,
   release: factoryRelease,
-  auto: z.array(factoryAuto, { error: 'a list of rules' }),
+  rules: z.array(factoryRule, { error: 'a list of rules' }),
+  auto: rule<never>('left out: use [[factory.rules]] with when = { source = "<from>" } and go = true', () => false),
   writes: z.array(factoryWriteRule, { error: 'a list of rules' }),
   protected: globs,
   weekUsd: rule<number | false>('a number, 0 or more', (v) => v === false || (isNum(v) && v >= 0)),
@@ -507,6 +530,7 @@ export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
 export type FactoryStepSettings = z.infer<typeof factoryStep>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
+export type FactoryRule = z.infer<typeof factoryRule>
 export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
 export type FactorySettings = z.infer<typeof factorySettings>
 export type FactoryRole = z.infer<typeof factoryRole>
@@ -887,7 +911,7 @@ const say = (at: string, { path, message }: Issue) => {
         : message
 }
 // The [factory] tables that make the line (lineOf), a repository's of dock.json too: an issue's table, by its path.
-const LINE_TABLES: readonly PropertyKey[] = ['steps']
+const LINE_TABLES: readonly PropertyKey[] = ['steps', 'rules']
 const lineTable = (path: PropertyKey[]) => {
   const n = path[0] === 'repos' ? 2 : 0
   return path[n] === 'factory' && LINE_TABLES.includes(path[n + 1]!) ? path.slice(0, n + 2) : null

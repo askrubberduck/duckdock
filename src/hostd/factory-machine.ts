@@ -121,9 +121,13 @@ export function createMachine(
         ...f,
         ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
         ver: now.ver + 1,
-        // Its line from its run's start: none while it is queued, also again. A race's twin has its item's.
-        ...(to === 'queued' && { line: null }),
-        ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn({ project: now.project, line: null })) }),
+        // Its line and its rules from its run's start: none while it is queued, also again. A race's twin has its item's.
+        ...(to === 'queued' && { line: null, rules: null }),
+        ...(isStep(to)
+          && !now.line && {
+            line: JSON.stringify(stepsIn({ project: now.project, line: null })),
+            rules: JSON.stringify(mods().config(now.project)?.rules ?? []),
+          }),
         step_at: Date.now(), // also at the step it stands at: its minutes start again
         ...(now.poll_at && { poll_at: null }),
         ...(now.asked && { asked: null }),

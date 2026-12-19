@@ -17,6 +17,7 @@ import {
   whyText,
   type Place,
   type LineModel,
+  type FactoryRule,
   type FactoryWhy,
   type FactoryVerdict,
   type SessionId,
@@ -36,6 +37,8 @@ import {
   probed,
   stillProbed,
   autopassOf,
+  raiseOf,
+  rulesOn,
   backoff,
   heldUntil,
   nextTag,
@@ -83,13 +86,13 @@ import {
   raceOf,
   serialHolds,
 } from './factory-policy.ts'
-import type { MergeStep, Out, WatchEvalRow } from './factory-store.ts'
+import type { ItemRow, MergeStep, Out, WatchEvalRow } from './factory-store.ts'
 
 const DAY = 86_400_000
 const c: FactoryConfig = { ...FACTORY_DEFAULTS }
 const SHA = 'a'.repeat(40),
   SHA2 = 'b'.repeat(40)
-const lim = { class: null, max_usd: null, max_turns: null, turns: 0, cost_usd: 0 }
+const lim = { class: null, max_usd: null, max_turns: null, reviewers: null, turns: 0, cost_usd: 0 }
 const verdict = (pass: boolean, sha: string | null = SHA): FactoryVerdict => ({
   run: 1,
   round: 1,
@@ -147,13 +150,22 @@ describe('race', () => {
 })
 
 describe('limits', () => {
-  test("the class's limits under an auto rule's own", () => {
-    expect(limitsOf({ class: null, max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 10, maxTurns: 30 })
-    expect(limitsOf({ class: 'light', max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 3, maxTurns: 10 })
-    expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100 }, c)).toMatchObject({ maxUsd: 4, maxTurns: 60 })
+  test("the class's limits under a rule's own", () => {
+    expect(limitsOf({ class: null, max_usd: null, max_turns: null, reviewers: null }, c)).toMatchObject({
+      maxUsd: 10,
+      maxTurns: 30,
+    })
+    expect(limitsOf({ class: 'light', max_usd: null, max_turns: null, reviewers: null }, c)).toMatchObject({
+      maxUsd: 3,
+      maxTurns: 10,
+    })
+    expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100, reviewers: null }, c)).toMatchObject({
+      maxUsd: 4,
+      maxTurns: 60,
+    })
   })
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
-    const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, risk })
+    const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, reviewers: null, risk })
     expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
     // A9: a seat a risk signal over the class's
     expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), c, true)]).toEqual([4, 2])
@@ -487,29 +499,104 @@ describe('wip room', () => {
     ])
     expect(rerank(q, 'A', 'X')).toBeNull()
   })
-  const auto = (weekUsd: number | false = 20): FactoryConfig => ({
+  const go = (x: Partial<ItemRow>) => ({ source: 'agent', class: null, class_by: null, ...x }) as ItemRow
+  const ruled = (weekUsd: number | false = 20): FactoryConfig => ({
     ...c,
     weekUsd,
-    auto: [{ from: 'agent' }, { from: 'tracker', maxUsd: 2, maxTurns: 5 }],
+    rules: [
+      { when: { source: ['agent', 'tracker'] }, go: true },
+      { when: { source: 'tracker' }, set: { maxUsd: 2, maxTurns: 5 }, go: true },
+    ],
   })
-  test('the first matching rule, under the week cap', () => {
-    const pass = (p: ReturnType<typeof autopassOf>) => ('why' in p ? whyText(p.why) : p)
+  test('the last rule with go that matches, under the week cap', () => {
+    const pass = (p: ReturnType<typeof autopassOf>) => ('why' in p ? whyText(p.why) : p.rule)
     let reads = 0
     const spent = (n: number) => () => (reads++, n)
-    expect(pass(autopassOf(null, 'tracker:Todo', false, spent(0)))).toBe('no auto rule matches')
-    expect(pass(autopassOf(auto(), 'human', false, spent(0)))).toBe('no auto rule matches')
+    const todo = go({ source: 'tracker:Todo' }),
+      none = 'no rule lets it go'
+    expect(pass(autopassOf(todo, null, false, spent(0)))).toBe(none)
+    expect(pass(autopassOf(go({ source: 'human' }), ruled(), false, spent(0)))).toBe(none)
     expect(reads).toBe(0) // no rule: the week is not read
-    expect(autopassOf(auto(), 'tracker:Todo', false, spent(18))).toEqual({
-      rule: 2,
-      auto: { from: 'tracker', maxUsd: 2, maxTurns: 5 },
-    })
-    expect(pass(autopassOf(auto(), 'tracker:Todo', false, spent(18.004)))).toBe('week cap ($18 of $20)')
-    expect(pass(autopassOf(auto(), 'agent:FP-1', false, spent(10.5)))).toBe('week cap ($10.5 of $20)') // the project's $10
-    expect(pass(autopassOf(auto(), 'agent:FP-1', true, spent(0)))).toBe('autopass paused')
+    expect(pass(autopassOf(todo, ruled(), false, spent(18)))).toBe(2)
+    expect(pass(autopassOf(todo, ruled(), false, spent(18.004)))).toBe('week cap ($18 of $20)')
+    expect(pass(autopassOf(go({}), ruled(), false, spent(10.5)))).toBe('week cap ($10.5 of $20)') // the project's $10
+    expect(pass(autopassOf(go({}), ruled(), true, spent(0)))).toBe('autopass paused')
     reads = 0
-    expect(autopassOf(auto(false), 'agent:FP-1', false, spent(1e9))).toMatchObject({ rule: 1 })
+    expect(pass(autopassOf(go({}), ruled(false), false, spent(1e9)))).toBe(1)
     expect(reads).toBe(0) // no cap: the week is not read
-    expect(pass(autopassOf(auto(0), 'tracker:Todo', false, spent(0)))).toBe('week cap ($0 of $0)') // 0: a cap, not none
+    expect(pass(autopassOf(todo, ruled(0), false, spent(0)))).toBe('week cap ($0 of $0)') // 0: a cap, not none
+    // what a ticket is not says nothing of an item that has none
+    for (const not of [{ labels: 'risky' }, { parent: 'ENG-9' }, { priority: 'urgent' }]) {
+      const safe = { ...c, rules: [{ when: { source: 'agent' as const, not }, go: true as const }] }
+      expect(pass(autopassOf(go({ key: 'FP-1' }), safe, false, spent(0)))).toBe(none)
+      expect(pass(autopassOf(go({ key: 'ENG-1' }), safe, false, spent(0)))).toBe(1)
+    }
+    // the dollars of the class that the rules give, not the project's
+    const deep = { ...ruled(), rules: [...ruled().rules!, { set: { class: 'deep' } }] }
+    expect(pass(autopassOf(go({}), deep, false, spent(0)))).toBe('week cap ($0 of $20)')
+  })
+})
+
+describe('rules', () => {
+  const row = (x: Partial<ItemRow> = {}) =>
+    ({ kind: 'code', source: 'human', class: 'standard', class_by: 'default', labels: '["auth"]', ...x }) as ItemRow
+  const diff = JSON.stringify({ paths: ['db/a.sql'], lines: 40 })
+  const rules = (...rules: FactoryRule[]): FactoryConfig => ({ ...c, rules })
+  const on = (w: FactoryRule['when'], set: FactoryRule['set']): FactoryRule => ({ when: w, set })
+  const auth = on({ labels: 'auth' }, { class: 'deep', reviewers: 2 }),
+    db = on({ paths: 'db/**' }, { class: 'deep' }),
+    notDb = on({ not: { paths: 'db/**' } }, { class: 'light', reviewers: 1 })
+  test.each<[string, Partial<ItemRow>, FactoryRule[], object]>([
+    [
+      'a later rule wins, key by key',
+      {},
+      [auth, on({}, { class: 'light', maxUsd: 1 })],
+      { class: 'light', reviewers: 2, maxUsd: 1 },
+    ],
+    [
+      'a rule reads the class that an earlier one set',
+      {},
+      [auth, on({ class: 'deep' }, { rank: 'first' })],
+      { class: 'deep', reviewers: 2, rank: 'first' },
+    ],
+    [
+      "the human's class stays, and is what a rule reads",
+      { class: 'light', class_by: 'human' },
+      [auth, on({ class: 'deep' }, { maxTurns: 1 })],
+      { reviewers: 2 },
+    ],
+    [
+      "a protected path's class goes no lower",
+      { class: 'deep', class_by: 'protected' },
+      [on({}, { class: 'light' })],
+      {},
+    ],
+    [
+      'what reads the work says nothing yet, its not neither',
+      {},
+      [db, notDb, on({ steps: { scan: 'pass' } }, { maxUsd: 1 })],
+      {},
+    ],
+  ])('on the line: %s', (_, x, rs, want) => expect(rulesOn(row(x), rules(...rs), true).set).toEqual(want))
+  test.each<[string, Partial<ItemRow>, FactoryRule[], object]>([
+    ['a path raises the class', { diff }, [db], { class: 'deep' }],
+    ['and no commit, nothing', {}, [db, notDb], {}],
+    ['nothing goes down', { class: 'deep', diff: '{"paths":[],"lines":1}' }, [notDb], {}],
+    ['one that the gate set is set still', { class: 'deep', class_by: 'rule', reviewers: 2, diff }, [auth], {}],
+    [
+      "its own reviewers give way to a higher class's",
+      { class: 'light', reviewers: 1, diff },
+      [db],
+      { class: 'deep', reviewers: 3 },
+    ],
+    [
+      "the human's class stays, its reviewers go up",
+      { class: 'light', class_by: 'human', diff },
+      [db, auth],
+      { reviewers: 2 },
+    ],
+  ])('on a started item: %s', (_, x, rs, want) => {
+    expect(raiseOf(row({ ...x, rules: JSON.stringify(rs) }), c)).toEqual(want)
   })
 })
 

@@ -275,6 +275,18 @@ test.each<[Steps, string]>([
   ],
 ])('a line that cannot be: %j', (steps, want) => expect(made(steps).error).toBe(`factory.steps.${want}`))
 
+test('a rule reads the outcomes of the steps of the line alone', () => {
+  const rule = (steps: Record<string, string>) => {
+    const s = project({ risk: { after: 'review', run: ['risk'], outcomes: ['low', 'high'] } })
+    return lineOf({ ...s, factory: { ...s.factory, rules: [{ set: {} }, { when: { not: { steps } } }] } }).error
+  }
+  expect([rule({ risk: 'high' }), rule({ risk: 'mid' }), rule({ scan: 'pass' })]).toEqual([
+    undefined,
+    'factory.rules[1].when.steps.risk must be one of pass, fail, low, high',
+    "factory.rules[1].when.steps.scan must be left out: no step of the project's has this name",
+  ])
+})
+
 test('who accepts a document is set in one place', () => {
   const s = project({ accept: { ask: 'role:designer' } })
   expect(lineOf(s).line?.at(-1)).toMatchObject({ id: 'accept', ask: 'role:designer' })

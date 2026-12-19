@@ -110,8 +110,8 @@ export const FACTORY_WRITE_OPS = ['edit', 'comment', 'link', 'move', 'create'] a
 export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number]
 export const FACTORY_WRITE_PARTS = ['kind', 'criteria', 'title', 'body'] as const
 export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number]
-// Where a proposal comes from, as an auto-pass rule ([[factory.auto]]) names it.
-export const FACTORY_AUTO_FROM = ['agent', 'chat', 'tracker'] as const
+// Where a proposal comes from, as a rule with go ([[factory.rules]]) names it.
+export const FACTORY_GO_FROM = ['agent', 'chat', 'tracker'] as const
 export interface FactoryWrite {
   op: FactoryWriteOp
   args: TrackerArgs
@@ -170,7 +170,7 @@ export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 // A project's line facts (factory.list projects, each of the host's projects). config: its settings with the defaults,
 // absent: not set up. settingsError: why its settings do not read (a broken trusted file). paused: its autopass
 // (factory.resume). held: its wip places held now. week: the spent of its runs let go without the human in the last 7
-// days (an auto rule, the product, decide: the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
+// days (a rule, the product, decide: the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
 // merge order (mergeQueueOf). admission: with a watch model. signoff: the release candidate's sha waiting for the
 // human's factory.release_signoff (R5). releases: with a [factory.release] rule.
 export interface LineProject {

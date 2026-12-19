@@ -31,6 +31,7 @@ import {
   type FactoryNext,
   type FactoryReview,
   type FactoryRoute,
+  type FactoryRule,
   type FactorySettings,
   type LineConfig,
   type Params,
@@ -51,6 +52,10 @@ import {
   type Standing,
   isJudging,
   type LineFacts,
+  readsDiff,
+  readsTicket,
+  readsWork,
+  whenOf,
   type WhenFacts,
   hasPr,
 } from '../protocol.ts'
@@ -112,7 +117,7 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 
 // How many reviewers pass the item in turn: its class's, a document's at least one, plus its risk (risksOf, kept at its
 // highest). Never fewer than the class's; a class with none stays unreviewed.
-export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'risk'>, c: FactoryConfig, doc: boolean) =>
+export const seatsOf = (r: Own & Pick<ItemRow, 'risk'>, c: FactoryConfig, doc: boolean) =>
   ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
 // What its own line is made of (protocol.ts walkOf). plan: a class with one till it builds, then whether it got one.
 export const lineFacts = (r: ItemRow, c: FactoryConfig | null): LineFacts => ({
@@ -200,19 +205,22 @@ export const fallbackOf = <A>(order: { agent: A }[], n: number, out: boolean[], 
   const k = n % order.length
   return out[k] && order[k]!.agent !== e.agent ? order[k]!.agent : null
 }
-// An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
-export const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig) => {
+// An item's limits by its class (none yet: the default's): max_usd and max_turns, the rules' own, cap them, and
+// reviewers stands in place of the class's count.
+type Own = Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'reviewers'>
+export const limitsOf = (r: Own, c: FactoryConfig) => {
   const k = classLimits(r.class ?? FACTORY_CLASS, c)
   return {
     ...k,
     maxUsd: Math.min(k.maxUsd, r.max_usd ?? Infinity),
     maxTurns: Math.min(k.maxTurns, r.max_turns ?? Infinity),
+    reviewers: r.reviewers ?? k.reviewers,
   }
 }
 // The item's limits as counted so far (its class's, under a rule's): a park reason, else null; stall only for the
 // builder's turns.
 export const overOf = (
-  r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'turns' | 'cost_usd'>,
+  r: Own & Pick<ItemRow, 'turns' | 'cost_usd'>,
   c: FactoryConfig | null,
   stall?: number,
 ): FactoryWhy | null => {
@@ -306,27 +314,56 @@ export const nextStart = <R extends Parameters<typeof picks>[0][number]>(
   return r ? { project: r.project, key: r.key } : items.some((x) => placeOf(x) === 'queued') ? 'full' : 'empty'
 }
 
-// The owner's rule for a proposal from source: the first whose from matches lets it go (rule: its 1-based number),
-// within the week's cap (weekSpent: the week's spent of the runs let go, read only when the cap counts), unless the
-// autopass is paused; else why it waits.
+// The rules of a started item: its project's as its run started.
+export const rulesIn = (r: Pick<ItemRow, 'rules'>): FactoryRule[] => (r.rules ? JSON.parse(r.rules) : [])
+// What the project's rules ([[factory.rules]]) say of an item, read in their order. set: a later one's word over an
+// earlier one's; class: never over the human's, nor down from a protected path's. go: the last one that lets a proposal go (its
+// 1-based number); one that says what a ticket is not does not match an item with no ticket. gate: as the item goes on
+// the line, by the rules of now, where a rule that reads the work says nothing; on a started one, by its own (rulesIn),
+// where a rule that reads the diff waits for a commit.
+export const rulesOn = (r: ItemRow, c: FactoryConfig | null, gate: boolean) => {
+  const f = whenFacts(r),
+    set: RuleSet = {},
+    mine = r.class_by === 'human'
+  let go: number | null = null
+  for (const [i, x] of (gate ? (c?.rules ?? []) : rulesIn(r)).entries()) {
+    if ((gate ? readsWork(x.when) : !r.diff && readsDiff(x.when)) || !whenOf(x.when, f)) continue
+    if (x.go && FP.test(r.key) && readsTicket(x.when?.not)) continue
+    Object.assign(set, x.set)
+    if (x.set?.class && !mine) f.class = x.set.class
+    if (x.go) go = i + 1
+  }
+  if (mine || (r.class_by === 'protected' && !above(set.class, r.class))) delete set.class
+  return { set, go }
+}
+type RuleSet = NonNullable<FactoryRule['set']>
+// A class over another; none set yet: under every one.
+const above = (to: string | undefined, from: string | null) =>
+  to !== undefined
+  && ((order) => order.indexOf(to) > (from === null ? -1 : order.indexOf(from)))(Object.keys(FACTORY_CLASSES))
+// What a raise changes on a started item (to: the rules' by default): its class and its reviewers go up, never down.
+export const raiseOf = (r: ItemRow, c: FactoryConfig, to: RuleSet = rulesOn(r, c, false).set) => {
+  const cls = r.class_by !== 'human' && above(to.class, r.class) ? to.class! : null,
+    next = { ...r, ...(cls && { class: cls }) },
+    n = Math.max(limitsOf(r, c).reviewers, to.reviewers ?? (cls ? classLimits(cls).reviewers : 0))
+  return { ...(cls && { class: cls }), ...(n !== limitsOf(next, c).reviewers && { reviewers: n }) }
+}
+// Whether a rule lets a proposal go (rule: its number, rulesOn's go): within the week's cap (weekSpent: the week's spent
+// of the runs let go, read only when the cap counts) and unless the autopass is paused; else why it waits.
 export const autopassOf = (
+  r: ItemRow,
   c: FactoryConfig | null,
-  source: string,
   paused: boolean,
   weekSpent: () => number,
-): { rule: number; auto: NonNullable<FactorySettings['auto']>[number] } | { why: FactoryWhy } => {
-  const i = c?.auto?.findIndex((a) => a.from === source.split(':')[0]) ?? -1,
-    a = c && i >= 0 ? c.auto![i]! : null
-  const maxUsd = Math.min(c?.maxUsd ?? Infinity, a?.maxUsd ?? Infinity),
-    spent = !a || c!.weekUsd === false ? 0 : weekSpent()
-  const why = !a
-    ? because('noRule', {})
-    : paused
-      ? because('autopassPaused', {})
-      : c!.weekUsd !== false && spent + maxUsd > c!.weekUsd
-        ? because('weekCap', { spent: +spent.toFixed(2), cap: c!.weekUsd })
-        : null
-  return why ? { why } : { rule: i + 1, auto: a! }
+): { rule: number } | { why: FactoryWhy } => {
+  const { set, go } = rulesOn(r, c, true)
+  if (!c || go === null) return { why: because('noRule', {}) }
+  if (paused) return { why: because('autopassPaused', {}) }
+  const { maxUsd } = limitsOf({ ...r, class: set.class ?? r.class, max_usd: set.maxUsd ?? null }, c),
+    spent = c.weekUsd === false ? 0 : weekSpent()
+  return c.weekUsd !== false && spent + maxUsd > c.weekUsd
+    ? { why: because('weekCap', { spent: +spent.toFixed(2), cap: c.weekUsd }) }
+    : { rule: go }
 }
 
 // The watchdog's note on a working chat (its last activity a, its turn's start, its run of one tool call), at now.

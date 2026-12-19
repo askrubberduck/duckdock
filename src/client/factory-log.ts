@@ -85,7 +85,7 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
       const { glyph, role } = CRITERION_LOOK[v === 'kill' || v === 'clarify' ? 'fail' : 'pass'],
         rule = !!l.by?.startsWith('rule ')
       return [
-        // a rule's go: the auto rule's (») ; else the gate's verdict, ✓ or ✕
+        // a rule's go: the rule's (») ; else the gate's verdict, ✓ or ✕
         [rule ? `» ${t('factory.ways.auto')} · ` : `${glyph} `, role],
         [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }, () => t('factory.term.st.gate')), role],
         // pathText says who; a rule's reason (go by rule N) says it again
