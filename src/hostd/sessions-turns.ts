@@ -885,6 +885,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     account: (id: SessionId) => lives.get(id)?.account,
     onItem: (f: typeof itemOf) => void (itemOf = f),
     touch: (id: SessionId) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
+    // A reviewer chat's round begun (pass null) or judged (Session.check). Begun, its prompt's send shows the row: shown
+    // here, a chat that failed before would still say error, and the line would take that for a new failure.
+    setCheck(id: SessionId, check: NonNullable<Session['check']>) {
+      db.setSessionOpts(id, { ...db.sessionOpts(id), check })
+      if (check.pass !== null) broadcast('session', must(id))
+    },
     // Chats a hostd replace would cut short: a turn under way, or background work.
     // withTasks' status, bg and restartCuts, read without its row: host.info polls it.
     busy: () =>

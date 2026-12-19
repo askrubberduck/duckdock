@@ -39,6 +39,14 @@ export const runningSubs = (h: Pick<HostState, 'sessions'>, id: string) =>
 // A chat's live asides (/btw), oldest first: the cards under its transcript.
 export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => isAsideOf(s, id) && !s.archivedAt)
-// A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
+// A checker's name with its round: "reviewer 2 r8".
+export const withRound = (name: string, s: Session) => (s.check ? `${name} r${s.check.round}` : name)
+// A checker's name beside the chat it checks: its title less that chat's (hostd titles it "reviewer 2: <title>"), and
+// its round.
 export const checkTitle = (s: Session, of?: Session) =>
-  (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
+  withRound((of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id, s)
+// A chat's checkers of the latest round. The factory's reviewers and a review's count their rounds apart.
+export function lastRound(checkers: readonly Session[]) {
+  const round = (s: Session) => s.check?.round ?? 0
+  return checkers.filter((s) => checkers.every((x) => !x.reviewOf !== !s.reviewOf || round(x) <= round(s)))
+}

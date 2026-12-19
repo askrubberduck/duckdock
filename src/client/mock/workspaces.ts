@@ -864,10 +864,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       delete r.keepWarm // hostd's review chat: none
       r.kind = chatKind(r)
       const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] }
-      r.title = `review r${v.rounds.length + 1}: ${target.title}` // as hostd titles it
+      r.title = `review: ${target.title}` // as hostd titles it
       for (const f of v.rounds.flatMap((x) => x.findings))
         if (f.state === 'open') Object.assign(f, { state: 'fixed', sha: '9a0e3b1c' })
       const n = v.rounds.length + 1
+      r.check = { round: n, pass: false }
       v.rounds.push({
         round: n,
         sha: `4f1c2a${n}0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2`,

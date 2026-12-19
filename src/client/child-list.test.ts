@@ -79,7 +79,14 @@ test("a chat's children: each kind in its group, by state then newest first, cou
     s({ id: 'oops', title: 'Crash', parent: 'c', status: 'error', createdAt: 4 }),
     s({ id: 'gone', parent: 'c', archivedAt: 1 }),
     s({ id: 'other', parent: 'x' }),
-    s({ id: 'rv', title: 'review r2: c', reviewOf: 'c', agent: 'codex', status: 'working' }),
+    s({
+      id: 'rv',
+      title: 'review: c',
+      reviewOf: 'c',
+      agent: 'codex',
+      status: 'working',
+      check: { round: 2, pass: null },
+    }),
     s({ id: 'old', reviewOf: 'c', archivedAt: 1 }),
   ]
   const l = childList({ sessions }, chat, es)
@@ -109,6 +116,14 @@ test("a chat's children: each kind in its group, by state then newest first, cou
     ],
     ['checks', [['running', '◇ review r2']]],
   ])
+  // a checker at rest says its verdict, not that it is idle; none given: done
+  const rest = (check?: Session['check']) => {
+    const x = s({ id: 'f', title: 'reviewer: c', itemReviewOf: 'c', agent: 'codex', check })
+    return childRow(childList({ sessions: [x] }, chat, []).groups.at(-1)!.rows[0]!, chat)
+  }
+  expect(rest({ round: 8, pass: true })).toEqual({ label: '◇ reviewer r8', note: 'codex · APPROVE' })
+  expect(rest({ round: 8, pass: false }).note).toBe('codex · REJECT')
+  expect(rest()).toEqual({ label: '◇ reviewer', note: 'codex · done' })
   expect(childRow(l.groups[0]!.rows[3]!, chat).note).toBe('side question · claude · idle')
   expect(childRow(l.groups[1]!.rows[8]!, chat).note).toBe('stopped · 0 tool uses')
   expect(childChip(l)).toBe('waits for subchat «Port it» · 1 waits for you · 4 failed · 5 running')
@@ -139,7 +154,7 @@ test("a subchat's history, own agent and parent's wait show on its row, and noth
   const chat = s({ id: 'p' })
   const sub = (child: Partial<NonNullable<Session['child']>>) =>
     s({ id: 'c', title: 'Port it', parent: 'p', status: 'working', child: { from: 0, costUsd: 0, ...child } })
-  const note = (x: Session) => childRow(childList({ sessions: [x] }, chat, []).groups[0]!.rows[0]!, chat).note
+  const note = (x: Session) => childRow(childList({ sessions: [x] }, chat, []).groups.at(-1)!.rows[0]!, chat).note
   expect(note(sub({ history: true, as: 'reviewer', wait: true }))).toBe(
     'claude · working · with history · as reviewer · parent waits · $0.00',
   )

@@ -224,7 +224,7 @@ export function createReview(
         ...(fast && { fast }),
       },
       undefined,
-      { reviewOf: target.id, title: `review r${round}: ${target.title}` },
+      { reviewOf: target.id, title: `review: ${target.title}` },
     )
     if (!db.get(target.id)) {
       // removed while its reviewer was made: no review of it
@@ -250,6 +250,7 @@ export function createReview(
       ts: Date.now(),
     })
     save(v)
+    sessions.setCheck(s.id, { round, pass: null })
     const open = v.rounds.flatMap((r) => r.findings).filter((x) => x.state === 'open')
     const brief = [
       `duckdock review: review the work of another chat in this worktree, at commit ${sha}${base ? ` (its branch from ${base})` : ''}. You are read-only: change no file. A verdict counts only while HEAD is still that commit.`,
@@ -353,6 +354,7 @@ export function createReview(
         pass: criteria.every((c) => c.pass),
       })
       save(v)
+      sessions.setCheck(id, { round: r.round, pass: r.pass! })
       void post(v, r)
       return {}
     },

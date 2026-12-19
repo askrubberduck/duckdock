@@ -354,9 +354,19 @@ export function kindChats(base: Session) {
       key: 'DD-29',
     },
   })
-  const reviewer = chat('r2', { kind: 'reviewer', itemReviewOf: b1, title: `reviewer 2: ${title}` })
+  const reviewer = chat('r2', {
+    kind: 'reviewer',
+    itemReviewOf: b1,
+    title: `reviewer 2: ${title}`,
+    check: { round: 2, pass: null },
+  })
   const role = chat('a1', { kind: 'role', role: 'architect', title: 'architect' })
-  const check = chat('c1', { kind: 'reviewer', reviewOf: b1, title: `review r1: ${title}` })
+  const check = chat('c1', {
+    kind: 'reviewer',
+    reviewOf: b1,
+    title: `review: ${title}`,
+    check: { round: 1, pass: false },
+  })
   return {
     builder,
     reviewer,

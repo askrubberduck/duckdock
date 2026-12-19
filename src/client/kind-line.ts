@@ -4,7 +4,7 @@
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
 import { builderOf, isOwn, nameOf, type Session, type SessionId, placeOf } from '../protocol.ts'
-import { checkOf, checkTitle } from './children.ts'
+import { checkOf, checkTitle, lastRound, withRound } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
 import { itemWord, placeLook, type Role } from './look.ts'
 import type { LaneData } from './ticket-lane.ts'
@@ -17,7 +17,7 @@ export interface KindLine {
   round?: string // its review round under way (roundLine)
   state?: { text: string; role: Role }
   of?: ChatRef & { how: 'checks' | 'asks' } // the chat it checks; a role's: the builder asking it
-  by: ChatRef[] // the chats that check it, archived ones too
+  by: ChatRef[] // the chats that check it in their latest round, archived ones too, each with its verdict
   need?: Shown | null // a line chat's: its pin's needs-you (lane.pin.need)
 }
 
@@ -29,7 +29,9 @@ export function kindLine(s: Session, ss: readonly Session[], lane?: LaneData | n
 
 function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): KindLine | null {
   const ref = (x: Session, name = x.title || x.id): ChatRef => ({ id: x.id, name })
-  const by = ss.filter((x) => checkOf(x) === s.id).map((x) => ref(x, checkTitle(x, s)))
+  const by = lastRound(ss.filter((x) => checkOf(x) === s.id)).map((x) =>
+    ref(x, [checkTitle(x, s), x.check?.pass === true && '✓', x.check?.pass === false && '✕'].filter(Boolean).join(' ')),
+  )
   const of = checkOf(s)
   if (of) {
     // a checker's name less its chat's title (hostd's "reviewer 2: <title>"); its chat gone: that title as it knows it
@@ -37,7 +39,7 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
       cut = s.title.indexOf(': ')
     return {
       glyph: s.reviewOf ? '◇' : '⚙',
-      label: ofS ? checkTitle(s, ofS) : cut > 0 ? s.title.slice(0, cut) : s.title || s.id,
+      label: ofS ? checkTitle(s, ofS) : withRound(cut > 0 ? s.title.slice(0, cut) : s.title || s.id, s),
       of: {
         ...(ofS ? ref(ofS) : { id: of, name: cut > 0 ? s.title.slice(cut + 2) : t('kind.removed'), gone: true }),
         how: 'checks',
