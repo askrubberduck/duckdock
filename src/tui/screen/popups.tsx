@@ -242,7 +242,11 @@ export function popupView(m: PopupViewModel) {
                             : pop.kind === 'prefs'
                               ? t('prefs.keys')
                               : pop.kind === 'groups'
-                                ? t('tui.groups.keys')
+                                ? pop.folder
+                                  ? t('tui.folders.keys')
+                                  : pop.group
+                                    ? t('tui.folders.groupKeys')
+                                    : `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
                                 : pop.kind === 'kits'
                                   ? t('tui.kits.keys')
                                   : pop.kind === 'kitEdit'

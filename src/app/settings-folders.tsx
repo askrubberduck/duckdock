@@ -1,0 +1,290 @@
+/** @jsxImportSource react */
+// Settings › Groups: an open group's folders, the same on all its hosts (client/folders.ts). A row tells a folder's path
+// and how many machines have it in sync, and opens to its one form: the common path, the patterns left out, and each
+// machine's own path beside its state.
+import { useState } from 'react'
+
+import {
+  dropAsk,
+  folderActs,
+  type FolderEdit,
+  type FolderMachine,
+  type FolderRow,
+  type Folders,
+  ownOf,
+} from '../client/folders.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { GroupId, MachineId } from '../protocol.ts'
+import type { WsClient } from './app-types.ts'
+import { Err, Field, Row, useSave } from './settings-kit.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
+
+type Acts = ReturnType<typeof folderActs>
+
+export function GroupFolders({
+  client,
+  id,
+  folders,
+}: {
+  client: Pick<WsClient, 'call'>
+  id: GroupId
+  folders: Folders
+}) {
+  const acts = folderActs(client.call)
+  const s = useSave()
+  const [adding, setAdding] = useState<string | null>(null) // the new folder's path as typed
+  const [open, setOpen] = useState<string>()
+  const rows = folders.of(id)
+  const add = () =>
+    adding?.trim() && !s.busy && s.go(() => acts.add(id, adding, (name) => (setAdding(null), setOpen(name))))
+  return (
+    <>
+      <Row
+        id="group-folders"
+        title={t('folders.col')}
+        desc={t('folders.hint')}
+      >
+        {adding === null && (
+          <button
+            className="btn ghost sm"
+            onClick={() => setAdding('~/')}
+          >
+            {t('folders.add')}
+          </button>
+        )}
+      </Row>
+      <div className="vstack gap-3">
+        {adding !== null && (
+          <form
+            onSubmit={(e) => (e.preventDefault(), void add())}
+            onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setAdding(null))}
+          >
+            <Field
+              label={t('folders.path')}
+              value={adding}
+              set={setAdding}
+              hint={folders.joins(id)}
+              className="mono"
+              name="folder-new"
+              spellCheck={false}
+              autoFocus
+            />
+            <div className="ls-acts">
+              <span className="grow" />
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => setAdding(null)}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn solid sm"
+                disabled={!adding.trim() || s.busy}
+              >
+                {t('folders.addGo')}
+              </button>
+            </div>
+          </form>
+        )}
+        <Err e={s.err} />
+        {!!rows.length && (
+          <List
+            label={t('folders.col')}
+            cols="90px minmax(120px, 1.2fr) minmax(200px, 2fr)"
+            open={open}
+            setOpen={setOpen}
+          >
+            {rows.map((r) => (
+              <ListRow
+                key={r.name}
+                id={r.name}
+                name={r.name}
+                cells={[
+                  r.name,
+                  <>
+                    <span className="mono">{r.f.path}</span>
+                    {r.nOwn > 0 && <span className="xs muted"> {tn('folders.nOwn', r.nOwn)}</span>}
+                  </>,
+                  r.sum ? (
+                    <>
+                      <ListStatus {...r.sum} /> {r.note && <span className="chip warn">{r.note}</span>}
+                    </>
+                  ) : (
+                    '—'
+                  ),
+                ]}
+                body={
+                  <FolderForm
+                    id={id}
+                    r={r}
+                    acts={acts}
+                    hub={folders.hub}
+                  />
+                }
+              />
+            ))}
+          </List>
+        )}
+      </div>
+    </>
+  )
+}
+
+// What is typed stays through a refused save and through the status's reads; untouched, the fields show the folder.
+type Draft = { path?: string; ignore?: string; own?: Record<MachineId, string> }
+export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; acts: Acts; hub: boolean }) {
+  const s = useSave()
+  const [draft, setDraft] = useState<Draft>({})
+  const [drop, setDrop] = useState(false)
+  const path = draft.path ?? r.f.path,
+    ignore = (r.f.ignore ?? []).join('\n'),
+    owns = r.machines.filter((m) => (draft.own?.[m.machine] ?? m.own) !== m.own),
+    e: FolderEdit = {
+      ...(path !== r.f.path && { path }),
+      ...(draft.ignore !== undefined && draft.ignore !== ignore && { ignore: draft.ignore.split('\n') }),
+      ...(owns.length && { own: Object.fromEntries(owns.map((m) => [m.machine, ownOf(m, draft.own![m.machine]!)])) }),
+    },
+    dirty = Object.keys(e).length > 0
+  const submit = async () => {
+    if (!dirty || s.busy) return
+    if (await s.go(() => acts.save(id, r.name, e))) setDraft((d) => (d === draft ? {} : d)) // typed on meanwhile: kept
+  }
+  const acting = (m: FolderMachine) =>
+    (m.out || m.allow) && (
+      <span className="hrow">
+        {m.out && (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={s.busy}
+            onClick={() => void s.go(() => acts.leave(id, r.name, m.machine))}
+          >
+            {t('folders.leave')}
+          </button>
+        )}
+        {m.allow && (
+          <button
+            type="button"
+            className="btn solid sm"
+            disabled={s.busy}
+            onClick={() => void s.go(() => acts.allow(id, r.name))}
+          >
+            {t('folders.allow')}
+          </button>
+        )}
+      </span>
+    )
+  return (
+    <form
+      className="vstack gap-3"
+      onSubmit={(x) => (x.preventDefault(), void submit())}
+    >
+      <Err e={s.err} />
+      <Field
+        label={t('folders.path')}
+        value={path}
+        set={(v) => setDraft({ ...draft, path: v })}
+        hint={t('folders.pathHint')}
+        className="mono"
+        name="folder-path"
+        spellCheck={false}
+      />
+      <Field
+        area
+        label={t('folders.ignore')}
+        value={draft.ignore ?? ignore}
+        set={(v) => setDraft({ ...draft, ignore: v })}
+        hint={t('folders.ignoreHint')}
+        className="mono"
+      />
+      {!!r.machines.length && (
+        <table className="table folder-hosts">
+          <thead>
+            <tr>
+              <th>{t('agents.col.host')}</th>
+              <th>{t('folders.own')}</th>
+              <th>{t('agents.col.status')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {r.machines.map((m) => (
+              <tr key={`${m.host}/${m.machine}`}>
+                <td>
+                  <b className="mono">{m.host}</b>
+                  {m.away && <div className="xs muted">{t('folders.out')}</div>}
+                </td>
+                <td>
+                  <input
+                    className="input mono"
+                    aria-label={t('folders.ownOn', { host: m.host })}
+                    placeholder={path}
+                    value={draft.own?.[m.machine] ?? m.own}
+                    onChange={(x) => setDraft({ ...draft, own: { ...draft.own, [m.machine]: x.target.value } })}
+                    spellCheck={false}
+                  />
+                </td>
+                <td className="xs">
+                  <ListStatus
+                    role={m.role}
+                    word={m.word}
+                    pulse={m.pulse}
+                    hollow={m.hollow}
+                  />
+                  {m.notes.map((x) => (
+                    <div
+                      key={x}
+                      className="muted"
+                    >
+                      {x}
+                    </div>
+                  ))}
+                </td>
+                <td>{acting(m)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {r.me && (
+        <div>
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={s.busy}
+            onClick={() => void s.go(() => acts.join(id, r.name))}
+          >
+            {t('folders.join')}
+          </button>
+          {hub && <span className="xs muted"> {t('folders.hubWill')}</span>}
+        </div>
+      )}
+      {r.copyOn && <span className="xs muted">{t('folders.copy', { host: r.copyOn })}</span>}
+      <div className="ls-acts">
+        <button
+          type="button"
+          className="btn danger sm"
+          onClick={() => setDrop(true)}
+        >
+          {t('folders.delete')}
+        </button>
+        <span className="grow" />
+        <button
+          className="btn solid sm"
+          disabled={!dirty || s.busy}
+        >
+          {t('common.save')}
+        </button>
+      </div>
+      {drop && (
+        <ConfirmDialog
+          text={dropAsk(r)}
+          close={() => setDrop(false)}
+          act={() => s.go(() => acts.drop(id, r.name))}
+        />
+      )}
+    </form>
+  )
+}

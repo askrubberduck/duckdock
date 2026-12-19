@@ -20,6 +20,8 @@ paths:
   - "src/protocol/rpc-folders.ts"
   - "src/client/hub*.ts"
   - "src/client/kit-*.ts"
+  - "src/client/folders.ts"
+  - "src/app/settings-folders.tsx"
 ---
 # Hub and kits
 
@@ -132,6 +134,9 @@ paths:
     copies go. It closes no opening: the next center takes it as it is.
 - `moveHub` asks before it moves while a machine is behind (kind `behind`). `moveAsk` (`src/client/scope.ts`) makes the
   question for the app and the TUI.
+- The client's part: `folderRoles` (`src/client/kit-sync.ts`) alone tells the center its hosts and this computer its hub.
+  `src/client/folders.ts` makes the rows of both frontends and does each act: the group first, then this computer's
+  opening. An opening here starts only from an act of its human.
 - The sync engine is behind `FolderEngine` (`src/hostd/folder-engine.ts`). `mutagen.ts` knows no group, hub or
   machine, and `folder-sync.ts` knows no Mutagen. Its daemon is hostd's child with its own data directory. Never read
   or touch the human's own Mutagen.

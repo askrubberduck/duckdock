@@ -624,6 +624,25 @@ html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > :not(:first-child) {
 html.phone .ls:not(.agent-host-list) > .ls-item > .ls-row > .ls-act {
   margin-top: var(--sp-1);
 }
+/* a folder's hosts (settings-folders.tsx), the same way: host, own path, status, action */
+html.phone .folder-hosts thead,
+html.phone .folder-hosts td:empty {
+  display: none;
+}
+html.phone .folder-hosts :is(tbody, tr, td) {
+  display: block;
+}
+html.phone .folder-hosts tr {
+  padding-block: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+html.phone .folder-hosts td {
+  padding: var(--sp-1) 0;
+  border: none;
+}
+html.phone .folder-hosts .input {
+  width: 100%;
+}
 /* a bar of framed controls: room over and under their frames */
 html:is(.phone, .tablet) :is(.topbar.chrome, .subbar, .work[data-item] > .topbar:has(.btn)) {
   padding-block: var(--sp-1);

@@ -147,7 +147,8 @@ async function machine() {
     const [, pid, root] = /^(\d+) (.*)$/.exec(await ask('i '))!
     return { ask, pid: Number(pid), root, closed: () => closed }
   }
-  const installed = () => until(async () => (await list()).every((f) => !f.error), 10_000, 'the install')
+  const installed = () =>
+    until(async () => (await list()).every((f) => !f.error && !f.installing), 10_000, 'the install')
   return { s, c, id, allow, list, errorOf, openingOf, pipe, installed }
 }
 
@@ -311,7 +312,9 @@ test('an install that fails says why, waits before it tries again, and leaves no
   try {
     const m = await machine()
     await m.allow('src', '~/src')
-    expect(await m.errorOf('src')).toBe('installing mutagen on this machine')
+    const [first] = await m.list() // one answer: the install fails soon
+    expect(first).toMatchObject({ folder: 'src', installing: true })
+    expect(first).not.toHaveProperty('error')
     await expect(m.pipe('src')).rejects.toThrow('install')
     await until(async () => (await m.errorOf('src'))?.includes("sha256 is not the release's"), 10_000, 'the failure')
     for (let i = 0; i < 20; i++) await m.list()

@@ -872,7 +872,7 @@ test('a move of the center asks while a machine is behind, changes nothing then,
   const was = await marks()
   await expect(move()).rejects.toMatchObject({
     kind: 'behind',
-    message: expect.stringContaining('src on box (offline)'),
+    message: expect.stringContaining('src (box)'),
   })
   expect(await marks()).toEqual(was)
   await move(true)
@@ -891,7 +891,10 @@ test('a row shows the first state that holds', () => {
     [{}, { pair: { ...pair, conflicts: 2, problems: 1 } }, 'error', '1 file could not sync'],
     [{}, { pair, failed: 'no start' }, 'error', 'no start'],
     [{}, { pair: { ...pair, error: 'cut' }, failed: 'no start' }, 'error', 'cut'],
+    [{}, { pair: { ...pair, error: 'cut' }, installing: true }, 'installing'],
     [{}, { pair: { ...pair, error: 'cut' }, engine: 'no engine' }, 'error', 'no engine'],
+    [{ installing: true }, { pair: { ...pair, error: 'cut' }, failed: 'no start' }, 'installing'],
+    [{ installing: true }, { installing: true, engine: 'no engine' }, 'error', 'no engine'],
     [{}, { engine: 'no engine', halted: 'emptied' }, 'error', 'emptied'],
     [{ old: true }, { halted: 'emptied' }, 'error', 'update duckdock there: its version cannot sync folders'],
     [{ old: true, up: false }, { halted: 'emptied' }, 'offline'],
@@ -905,7 +908,7 @@ test('a row shows the first state that holds', () => {
   type Own = ReturnType<typeof centerRow>
   const own: [Own[], Own][] = [
     [[], { state: 'synced', conflicts: 0 }],
-    ...(['offline', 'waiting', 'paused', 'error', 'synced', 'syncing', 'conflicts'] as const).map(
+    ...(['offline', 'waiting', 'paused', 'installing', 'error', 'synced', 'syncing', 'conflicts'] as const).map(
       (state, i, all): [Own[], Own] => [
         all.slice(0, i + 1).map((s) => ({ state: s, conflicts: 0, ...(s === 'error' && { error: 'box: cut' }) })),
         { state, conflicts: 0, ...(state === 'error' && { error: 'box: cut' }) },

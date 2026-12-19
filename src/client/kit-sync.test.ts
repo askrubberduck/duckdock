@@ -244,3 +244,56 @@ test('a copy that a hub move left undone goes on once the old source, a member b
   await until(() => calls.includes('a library.export'))
   s.stop()
 })
+
+test('folder sync: the center hears of its hosts and this computer of its hub, once each, over a hub, its move and a reconnect', async () => {
+  const name = (n: string, x: object = {}) => ({
+    name: n,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+    ...x,
+  })
+  let hosts = [name('local'), name('a'), name('b', { connected: false })],
+    off = ['c']
+  const calls: string[] = []
+  let on = (_: unknown) => {}
+  const s = kitSync({
+    client: {
+      hosts: () => hosts,
+      on: (fn: typeof on) => ((on = fn), () => {}),
+      call: async (h: string, m: string, p: object) => {
+        if (m.startsWith('folders.')) return void calls.push(`${h} ${m} ${JSON.stringify(Object.values(p)[0])}`)
+        throw new Error('not here')
+      },
+    } as never,
+    off: () => off,
+    log: () => {},
+  })
+  const said = () => (on({ type: 'hosts' }), on({ type: 'hosts' }), calls.splice(0))
+  // b may be the hub: this computer is not told of "no hub" till b answers
+  expect(said()).toEqual(['local folders.hosts [{"host":"a"},{"host":"b"},{"host":"c","off":true}]'])
+  hosts = [name('local'), name('a'), name('b')]
+  expect(said()).toEqual(['local folders.hub null'])
+  hosts = [name('local'), name('a', { hub: ['b'] }), name('b', { member: { name: 'a', epoch: 1 } })]
+  expect(said()).toEqual(['a folders.hosts [{"host":"b"},{"host":"c","off":true}]', 'local folders.hub "a"'])
+  // c is on again
+  off = []
+  hosts = [...hosts, name('c')]
+  expect(said()).toEqual(['a folders.hosts [{"host":"b"},{"host":"c"}]'])
+  // the hub moves to b
+  hosts = [name('local'), name('a', { member: { name: 'b', epoch: 2 } }), name('b', { hub: ['a'] }), name('c')]
+  expect(said()).toEqual(['b folders.hosts [{"host":"a"},{"host":"c"}]', 'local folders.hub "b"'])
+  // b restarts: it keeps no list of hosts over that
+  const [local, a, , c] = hosts
+  hosts = [local!, a!, name('b', { hub: ['a'], connected: false }), c!]
+  expect(said()).toEqual([])
+  hosts = [local!, a!, name('b', { hub: ['a'] }), c!]
+  expect(said()).toEqual(['b folders.hosts [{"host":"a"},{"host":"c"}]'])
+  // to this computer, which forgets the hub that it joined, and back to b
+  hosts = [name('local', { hub: ['a', 'b', 'c'] }), name('a'), name('b'), name('c')]
+  expect(said()).toEqual(['local folders.hosts [{"host":"a"},{"host":"b"},{"host":"c"}]'])
+  hosts = [name('local'), name('a'), name('b', { hub: ['a', 'c'] }), name('c')]
+  expect(said()).toEqual(['local folders.hub "b"'])
+  s.stop()
+})

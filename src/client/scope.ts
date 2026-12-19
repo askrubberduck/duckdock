@@ -179,7 +179,13 @@ export const moveAsk = (e: unknown, to: string | null): { text: string; label: s
       label: t('hub.ownGo'),
       ok: { own: true },
     }
-  return isKind(e, 'behind') ? { text: (e as Error).message, label: t('hub.behindGo'), ok: { behind: true } } : null
+  return isKind(e, 'behind') // its message names the folders (client/hub.ts askBehind)
+    ? {
+        text: t('hub.behindAsk', { what: msg(e), to: to ?? 'local' }),
+        label: t('hub.behindGo'),
+        ok: { behind: true },
+      }
+    : null
 }
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.

@@ -607,9 +607,12 @@ export function useMenus(d: {
                                                                       group: kits.group,
                                                                       kits: kits.lib?.kits ?? [],
                                                                       entries: vault.v?.entries ?? [],
+                                                                      folders: kits.folders,
+                                                                      at: m,
                                                                     },
                                                                     {
                                                                       put: kits.groupPut,
+                                                                      folders: kits.folderActs,
                                                                       remove: kits.groupDelete,
                                                                       clock: Date.now,
                                                                       run,

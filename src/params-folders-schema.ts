@@ -11,6 +11,7 @@ const folder = { group: groupId, folder: folderName },
   n = chars(1, 100),
   opening = chars(1, 100), // AllowedFolder's id
   error = chars(1, 2000).optional(),
+  installing = z.literal(true).optional(),
   alias = rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v))
 
 export const FOLDER_PARAMS = {
@@ -18,7 +19,7 @@ export const FOLDER_PARAMS = {
   'folders.join': P({
     machine: machineId,
     name: chars(1, 255),
-    folders: z.array(P({ ...folder, id: opening, error }), { error: 'a list of folders' }).max(1000),
+    folders: z.array(P({ ...folder, id: opening, error, installing }), { error: 'a list of folders' }).max(1000),
   }),
   'folders.dial': P({ machine: machineId, n, error }),
   'folders.hub': P({ hub: alias.nullable() }),
@@ -35,7 +36,7 @@ export const foldersAnswer = P({
   machine: machineId,
   group: groupId.optional(),
   folders: z
-    .array(P({ ...folder, path: chars(1, 4096), id: opening, error }), { error: 'a list of folders' })
+    .array(P({ ...folder, path: chars(1, 4096), id: opening, error, installing }), { error: 'a list of folders' })
     .max(1000),
 })
 // The same of a 0.10 host: its kit.status and library.state.
