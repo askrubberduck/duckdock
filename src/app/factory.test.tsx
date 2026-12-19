@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, type ReactNode } from 'react'
+import { act, type ReactElement, type ReactNode } from 'react'
 
 import { bindHosts } from '../client/host-domain.ts'
 import { decision, factoryItem, lineProject, unsureClass, stand } from '../client/lane-fixture.ts'
@@ -1179,6 +1179,53 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   const dec = m.find((e) => e.props['data-decision'] === 99)!
   await m.press('Confirm', dec)
   expect(sent).toEqual([['factory.confirm', { project: 'p1', decision: 99, ok: true }]])
+  m.done()
+})
+
+test("the strip's button answers what it shows: a project's step after the PR signs no commit; a past run's decision is its own entry", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const p1 = asProjectId('p1'),
+    sent: [string, any][] = []
+  const now = decision({ id: 5, key: 'DD-2', run: 2, outcome: 'confirm', pending: true }),
+    past = decision({ id: 4, key: 'DD-2', run: 1, outcome: 'confirm', pending: true })
+  // its PR waits for CI, and the human may accept its sha; the project's own step asks first
+  const own = factoryItem(p1, 'DD-1', 'pr', 0, {
+    sha: 'abc1234',
+    merges: true,
+    mergeWhy: because('M3none', { sha: 'abc1234' }),
+  })
+  own.waits = [
+    { kind: 'step', by: 'human', id: '1', question: 'Is the design right?', outcomes: ['ok', 'redo'] },
+    ...own.waits,
+  ]
+  const call = (async (h: string, m: string, a: any) => {
+    if (m === 'factory.act' || m === 'factory.confirm') return void sent.push([m, a])
+    const r = await mock.call(h as never, m as never, a as never)
+    if (m !== 'factory.list' || h !== 'local') return r
+    return {
+      ...(r as Result<'factory.list'>),
+      items: [own, factoryItem(p1, 'DD-2', 'build', 0, { run: 2, decision: now })],
+      projects: { [p1]: lineProject() },
+      lessons: [],
+      decisions: [past, now],
+    }
+  }) as never
+  const counts: FactoryCounts[] = []
+  const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
+  expect((await m.you()).toSorted()).toEqual(['DD-1', 'DD-2', 'DD-2'])
+  expect(counts.at(-1)!.needs).toBe(3)
+  const entries = all(m.v.el).filter((e) => !!e.props['data-you']),
+    button = (e: ReactElement<any>) => all(e).find((x) => x.type === 'button' && /btn accent/.test(x.props.className))!
+  const step = entries.find((e) => e.props['data-you'] === 'DD-1')!
+  expect(html(step)).toContain('Is the design right?')
+  expect(button(step).props.children).toBe('Answer')
+  await act(async () => button(step).props.onClick())
+  await m.settle()
+  expect(html(m.drawer())).not.toContain('Accept the merge at')
+  const item = entries.find((e) => e.props['data-you'] === 'DD-2' && button(e).props.children === 'Confirm')!
+  await act(async () => button(item).props.onClick())
+  expect(sent).toEqual([['factory.confirm', { project: p1, decision: 5, ok: true }]])
   m.done()
 })
 
