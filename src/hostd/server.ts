@@ -1,4 +1,5 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 
 import type { Socket } from 'bun'
@@ -56,6 +57,8 @@ import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { createFolderHost } from './folder-host.ts'
 import { createFolderLink, type FolderEnds } from './folder-link.ts'
+import { createPlaces } from './folder-place.ts'
+import { createFolderSync } from './folder-sync.ts'
 import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
@@ -69,9 +72,11 @@ import { createMarketplaces } from './marketplaces.ts'
 import { createMcpAgent } from './mcp-agent.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
+import { createMutagenFiles } from './mutagen-files.ts'
+import { createMutagen, forgetPairs } from './mutagen.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
-import { reloadPath, transcriptRoots, userHome, which } from './proc.ts'
+import { reloadPath, transcriptRoots, userHome, which, within } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
@@ -271,14 +276,15 @@ export async function startServer(
   if (restored) {
     db.setSettings('hold', { on: true })
     db.setSettings('trees', { on: true })
-    // another machine's: its human let that one join and open its folders, not this
-    db.deleteSettings('folderHub')
-    db.deleteSettings('folders')
+    // another machine's: its human let that one join and open its folders, not this; and what it knew of its sync
+    for (const k of ['folderHub', 'folders', 'folderHosts', 'folderSync'] as const) db.deleteSettings(k)
+    forgetPairs(home)
   }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
+  let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
   // Workspace.views: its dir's builds, while not archived.
   const withViews = (w: Workspace): Workspace => {
     const v = w.archivedAt ? [] : (viewsAt?.inDir(w.dir) ?? [])
@@ -292,6 +298,7 @@ export async function startServer(
     }
     // an agent's MCP server reads only its answers and ping (src/mcp.ts)
     notify((s) => !s.data.agent, { method, params })
+    if (method === 'kits' || method === 'hub') folderSync?.push() // the groups, this host's own one, or the members
     if (clients) return
     if (method === 'removed') {
       const id = (params as Notifications['removed']).session
@@ -650,28 +657,64 @@ export async function startServer(
     (m, p) => Promise.resolve(handlers[m](p, NO_SOCK)),
     (p) => sessions.boardRelay(p),
     settings.copy,
+    () => folderSync?.push(),
   )
+  const folderLog = (s: string) => console.error(`duckdock hostd: ${s}`)
+  const mutagenFiles = createMutagenFiles(home, folderLog, () => foldersMoved())
+  life.add(mutagenFiles.stop)
+  // What is open here, or can sync here, is another now: the sync of this hostd hears of it, and the hub that it joined.
+  const foldersMoved = () => {
+    folderSync?.push()
+    folders.tell()
+  }
+  const ownGroup = () => db.settings('host').group
+  const places = createPlaces((path, at) => {
+    folderHost.seen(path, at)
+    folderSync?.seen(path, at)
+  })
   const folderHost = createFolderHost({
     home,
-    list: { get: () => db.settings('folders').open ?? [], set: (open) => db.setSettings('folders', { open }) },
+    places,
+    list: {
+      get: () => db.settings('folders').open ?? [],
+      set: (open) => {
+        db.setSettings('folders', { open })
+        foldersMoved()
+      },
+    },
+    mutagen: mutagenFiles,
+    self: () => {
+      const group = ownGroup()
+      return { machine: library.state().id, ...(group && { group }) }
+    },
     joins: () => !!db.settings('folderHub').alias,
-    log: (s) => console.error(`duckdock hostd: ${s}`),
   })
   life.add(folderHost.stop)
   // A hub calls its members alone, by its own ssh_config; any other hostd calls by the human's hosts.
+  const isHub = () => hub.members().length > 0
+  const wayTo = (host: string) => {
+    if (isHub()) return { argv: hub.bridge(host) }
+    const r = routeOf(host)
+    return { argv: r.bridge(host, remoteBin(host)), forget: () => r.forget?.(host) }
+  }
   const folders = createFolderLink<Sock>({
     start: folderHost.start,
-    host: () => undefined,
+    pair: (id) => folderSync!.pair(id),
+    approved: (id) => folderSync!.approved(id),
     ...folderEnds,
     home,
     machine: () => library.state().id,
-    isHub: () => hub.members().length > 0,
+    isHub,
     member: () => member.hubbed(),
-    way: (host) => {
-      if (hub.members().length) return { argv: hub.bridge(host) }
-      const r = routeOf(host)
-      return { argv: r.bridge(host, remoteBin(host)), forget: () => r.forget?.(host) }
-    },
+    way: wayTo,
+    self: async () => ({
+      machine: library.state().id,
+      name: hostname() || 'unnamed',
+      folders: await folderHost.forHub(),
+    }),
+    known: (m) => folderSync?.known(m),
+    joined: (p) => folderSync?.joined(p),
+    left: () => folderSync?.push(),
     hub: {
       get: () => db.settings('folderHub').alias,
       set: (alias) => (alias ? db.setSettings('folderHub', { alias }) : db.deleteSettings('folderHub')),
@@ -679,9 +722,52 @@ export async function startServer(
     raw,
     send,
     drop,
-    log: (s) => console.error(`duckdock hostd: ${s}`),
+    log: folderLog,
   })
   life.add(folders.stop)
+  const folderEngine = createMutagen({
+    home,
+    files: mutagenFiles,
+    env: folders.env,
+    halted: (id, why) => folderSync?.halted(id, why),
+    log: folderLog,
+  })
+  life.add(folderEngine.stop)
+  const centerOf = (folderSync = createFolderSync({
+    home,
+    engine: folderEngine,
+    places,
+    kept: { get: () => db.settings('folderSync'), set: (k) => db.setSettings('folderSync', k) },
+    // a member's center is its hub, and so is that of a machine that joined one
+    groups: () => (member.hubbed() || db.settings('folderHub').alias ? null : library.folderGroups()),
+    me: () => library.state().id,
+    hosts: () => {
+      const all = db.settings('folderHosts').hosts ?? []
+      if (!isHub()) return all
+      const off = new Set(all.filter((h) => h.off).map((h) => h.host))
+      return hub.folderHosts().map((h) => ({ ...h, ...(off.has(h.host) && { off: true as const }) }))
+    },
+    joins: isHub,
+    joinedUp: (m) => !!folders.reach(m)?.up,
+    call: (host, method, params) =>
+      isHub()
+        ? within(hub.call(host, method, params), limits.folderDialMs, () => {
+            throw new HostError('disconnected', `${host} gave no answer`)
+          })
+        : folders.call(wayTo(host), method, params),
+    here: {
+      group: ownGroup,
+      open: folderHost.open,
+      refresh: folderHost.refresh,
+      allow: folderHost.handlers['folders.allow'],
+    },
+    cut: folders.cut,
+    log: folderLog,
+  }))
+  life.add(centerOf.stop)
+  life.every(limits.folderPassMs, centerOf.tick, { unref: true })
+  // The open folders here, as a machine and as the center: one that vanished loses its stream and its history.
+  life.every(limits.folderCheckMs, () => void centerOf.check(), { unref: true })
   const kitAgent = createKitAgent({
     library,
     chat: (t) => db.get(sessions.chatCaller(t))!,
@@ -927,6 +1013,16 @@ export async function startServer(
     ...kitsHandlers({ db, settings, hub, kits, kitAgent, library, vault, markets, broadcast, mcpChanged, factorySeen }),
     ...folders.handlers,
     ...folderHost.handlers,
+    'folders.hosts': ({ hosts }) => {
+      db.setSettings('folderHosts', { hosts })
+      centerOf.push()
+      return {}
+    },
+    'folders.status': async () => {
+      const s = await centerOf.status(),
+        error = folders.hubError()
+      return error ? { ...s, engine: { ...s.engine, error } } : s
+    },
   }
 
   // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's
@@ -1120,5 +1216,6 @@ export async function startServer(
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
   prune()
+  centerOf.push()
   return server
 }

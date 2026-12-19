@@ -347,7 +347,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   }
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
-  const changed = (host: string, library: boolean) => cx.emit({ type: 'kits', host, library })
+  const changed = (host: string, library: boolean) => {
+    cx.emit({ type: 'kits', host, library })
+    if (library) mods().syncFolders(host)
+  }
   const fromHub = (host: string) => mods().fromHub(host)
 
   const place = (host: string, p: Params<'vault.put'>) => {

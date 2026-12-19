@@ -8,7 +8,6 @@ import { fake } from '../adapters/fake.ts'
 import { asGroupId } from '../ids.ts'
 import { ALIVE, type LibraryState, type MachineId } from '../protocol.ts'
 import { alive, setEnv, sh } from '../test-hostd.ts'
-import type { FolderEnds } from './folder-link.ts'
 import { cleanup, client, servers, sha256, start, temp, until } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { startServer } from './server.ts'
@@ -85,7 +84,8 @@ afterAll(() => {
 })
 
 // A hostd of this process that takes this test's children (the bridges) as clients.
-async function hostd(home: string, host: FolderEnds['host'] = () => undefined) {
+// A pair's id here is its machine and its folder.
+async function hostd(home: string, host: (m: MachineId) => string | undefined = () => undefined) {
   const u = undefined
   const s = (await startServer(
     home,
@@ -97,8 +97,14 @@ async function hostd(home: string, host: FolderEnds['host'] = () => undefined) {
     () => false,
     u,
     {
-      host,
-      start: ({ folder }) => {
+      pair: (id) => {
+        const [machine, folder] = id.split('/') as [MachineId, string]
+        if (folder === 'ended') throw new Error('no such pair')
+        return { machine, group: GROUP, folder, opening: 'now', host: host(machine) }
+      },
+      approved: () => true,
+      start: ({ folder, opening }) => {
+        if (opening !== 'now') throw new Error('another opening')
         if (folder === 'none') throw new Error('no folder none here')
         return Bun.spawn([process.execPath, join(dir, 'program.ts'), dir, folder], { stdin: 'pipe', stdout: 'pipe' })
       },
@@ -140,7 +146,7 @@ async function three() {
 
 // The engine's ssh stand-in.
 async function engine(s: Hostd, machine: MachineId, folder: string, env: Record<string, string> = {}) {
-  return Bun.spawn([process.execPath, MAIN, 'hostd', '--folder', machine, GROUP, folder], {
+  return Bun.spawn([process.execPath, MAIN, 'hostd', '--folder', `${machine}/${folder}`], {
     env: { ...process.env, ...(await s.folders.env()), ...env },
     stdin: 'pipe',
     stdout: 'pipe',
@@ -327,7 +333,7 @@ test('the Mac joins its hub again after a cut, a restart of either, and has one 
   // A newer join closes the older one; the Mac then joins again, the newer one, and closes the first.
   const c = await client(hub.path)
   const was = sshPids('hub').length
-  await c.call('folders.join', { machine: t.macId })
+  await c.call('folders.join', { machine: t.macId, name: 'mac', folders: [] })
   await until(() => c.closed(), 10_000, 'the older one closed')
   expect(sshPids('hub').length).toBeGreaterThan(was)
   // silent: the hub lets go of it, as of a frozen Mac
@@ -335,7 +341,7 @@ test('the Mac joins its hub again after a cut, a restart of either, and has one 
   const m = await client(mac.path)
   await m.call('folders.hub', { hub: null })
   await joined(false)
-  await other.call('folders.join', { machine: t.macId })
+  await other.call('folders.join', { machine: t.macId, name: 'mac', folders: [] })
   await joined(true)
   other.mute()
   await joined(false)
@@ -345,12 +351,12 @@ test("a stream's number works once, for its machine, for a short time; what cann
   const t = await three(),
     id = '11111111-1111-4111-8111-111111111111' as MachineId
   const mac = await client(t.hub.path)
-  await mac.call('folders.join', { machine: id })
+  await mac.call('folders.join', { machine: id, name: 'mac', folders: [] })
   const asked = (k: number) =>
     until(() => mac.notes.filter((x) => x.method === 'folders.open')[k]?.params as { n: string }, 10_000, 'the ask')
   const p = await engine(t.hub, id, 'src')
-  const { n, ...rest } = (await asked(0)) as { n: string; group: string; folder: string }
-  expect(rest).toEqual({ group: GROUP, folder: 'src' })
+  const { n, ...rest } = (await asked(0)) as { n: string; group: string; folder: string; opening: string }
+  expect(rest).toEqual({ group: GROUP, folder: 'src', opening: 'now' })
   const dial = async (machine: MachineId, num = n) => {
     const c = await client(t.hub.path)
     return c.call('folders.dial', { machine, n: num })
@@ -367,11 +373,13 @@ test("a stream's number works once, for its machine, for a short time; what cann
   expect(mac.notes.every((x) => x.method === 'folders.open')).toBe(true) // no broadcast
 
   expect(await failed(await engine(t.hub, '22222222-2222-4222-8222-222222222222' as MachineId, 'src'))).toContain(
-    'unknown or not connected',
+    'is not connected',
   )
   expect(await failed(await engine(t.hub, t.boxId, 'src', { DUCKDOCK_LINK_TOKEN: '00'.repeat(32) }))).toContain(
     'wrong token',
   )
+  // a pair that the center ended, whatever the engine still tries
+  expect(await failed(await engine(t.hub, t.boxId, 'ended'))).toContain('no such pair')
   // the machine's own refusal, by either way; it is there all the same
   for (const x of [t.boxId, t.macId]) {
     expect(await failed(await engine(t.hub, x, 'none'))).toContain('no folder none here')
@@ -405,7 +413,9 @@ test('only a machine outside a hub joins one, and it stops as it becomes a hub o
   const b = await client(t.box.path)
   await until(async () => (await b.call('settings.get')).host.hub?.name, 10_000, "the member's join")
   for (const c of [b, t.c]) await expect(c.call('folders.hub', { hub: 'hub' })).rejects.toMatchObject({ kind: 'hub' })
-  await expect(b.call('folders.join', { machine: t.macId })).rejects.toMatchObject({ kind: 'hub' })
+  await expect(b.call('folders.join', { machine: t.macId, name: 'mac', folders: [] })).rejects.toMatchObject({
+    kind: 'hub',
+  })
   await expect(t.m.call('folders.hub', { hub: '-oProxyCommand=x' })).rejects.toThrow('an ssh alias')
   await t.m.call('hub.join', { hub: 'other', epoch: 5, key: 'ssh-ed25519 AAAAtest duckdock-hub' })
   await until(() => t.hub.folders.reach(t.macId)?.up === false, 10_000, 'the Mac to leave')
@@ -418,12 +428,14 @@ test('a hostd refuses the folder methods to its own children, and starts nothing
     c = await client(s.path),
     { id: machine } = await c.call<LibraryState>('library.state')
   const calls = {
-    'folders.pipe': { machine, group: GROUP, folder: 'src' },
-    'folders.join': { machine },
+    'folders.pipe': { machine, group: GROUP, folder: 'src', opening: 'x' },
+    'folders.join': { machine, name: 'mac', folders: [] },
     'folders.dial': { machine, n: 'x' },
     'folders.hub': { hub: 'hub' },
     'folders.allow': { group: GROUP, folder: 'src', path: '~/src' },
     'folders.allowed': {},
+    'folders.hosts': { hosts: [] },
+    'folders.status': {},
   }
   const p = Bun.spawn([process.execPath, MAIN, 'hostd', '--bridge'], {
     env: { ...process.env, DUCKDOCK_HOME: home },

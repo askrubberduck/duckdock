@@ -86,6 +86,7 @@ export type Ctx = Deps & {
     done(): void
   }
   blobHold(buf: Buffer): string
+  syncFolders(center: string): void // after its groups changed
 }
 export type Seed = ReturnType<typeof seedHosts>
 

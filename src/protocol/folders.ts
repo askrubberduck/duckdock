@@ -8,8 +8,47 @@ import type { HostGroups } from './groups.ts'
 // MachineId: a hostd's lasting id, LibraryState.id (a host's name is each computer's own: "local").
 export type { GroupFolder, MachineId }
 
-// A folder that a machine's human opened to the sync there (folders.allow): path is that machine's own.
-export type AllowedFolder = { group: GroupId; folder: string; path: string }
+// A folder open to the sync on a machine (folders.allow): path is that machine's own, real the place it led to then.
+// id names this very opening: a folder opened anew, or that leads to another place, gets another. A sync keeps its
+// history for one opening only: with an older history, what is not in the new place would count as deleted.
+// dir tells the directory itself from another one at the same place (a disk of the same name), disk where it is, if it is
+// not away: see folder-place.ts in hostd. One that was away gets another id too.
+export type AllowedFolder = {
+  group: GroupId
+  folder: string
+  path: string
+  id: string
+  real: string
+  dir: string
+  disk?: string
+}
+
+// A folder on one machine that takes part in its sync (folders.status). host: the center's alias for it; name: what a
+// machine that joined the hub calls itself; center: the center's own.
+export type FolderState = 'error' | 'paused' | 'waiting' | 'offline' | 'conflicts' | 'synced' | 'syncing'
+export type FolderSync = {
+  group: GroupId
+  folder: string
+  machine: MachineId
+  host?: string
+  name?: string
+  center?: true
+  state: FolderState
+  conflicts: number
+  error?: string
+}
+
+// The center's own row, unless it has an error itself, from its folder's other rows. It tells of the machines that sync
+// with it now; only if there is none, of the others. So the error of one machine does not show in it while another one
+// syncs: that machine's row tells it, and the center's folder is good. Conflicts: the most of any one machine, as each
+// may have the same ones.
+export function centerRow(others: FolderSync[]): Pick<FolderSync, 'state' | 'conflicts' | 'error'> {
+  const first = (...states: FolderState[]) => states.map((s) => others.find((x) => x.state === s)).find(Boolean),
+    { state, error } = first('conflicts', 'syncing', 'synced')
+      ?? first('error', 'paused', 'waiting', 'offline') ?? { state: 'synced' as const, error: undefined },
+    conflicts = state === 'conflicts' ? Math.max(...others.map((x) => x.conflicts)) : 0
+  return { state, conflicts, ...(error && { error }) }
+}
 
 // Names as a disk compares them: macOS's ignores case by Unicode's full folding (ſ is s, ß is ss) and how an accent is
 // written, HFS+ also characters that show nothing. Only to compare, never to store.
@@ -82,7 +121,7 @@ export function folderPathOk(v: unknown): v is string {
 }
 export const MAX_FOLDERS = 50 // in a group: each is a pair to sync with every machine of it
 
-const folderOn = (f: GroupFolder, machine: MachineId) => f.own?.[machine]?.path ?? f.path
+export const folderOn = (f: GroupFolder, machine: MachineId) => f.own?.[machine]?.path ?? f.path
 
 // Two folders on one machine never coincide or nest: one group's files would get into another's. Throws on a clash that
 // the text shows: the common paths in one group, and the paths of a machine that both folders name in own. Which group

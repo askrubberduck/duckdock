@@ -50,6 +50,7 @@ import type {
   WorkspaceMode,
 } from '../protocol.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
+import type { Kept } from './folder-sync.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -1014,6 +1015,8 @@ type Scopes = {
   group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)
+  folderHosts: Partial<Params<'folders.hosts'>> // the hosts of the sync whose center is here, as the client sent them
+  folderSync: Kept // what the center last knew of them (folder-sync.ts)
   channels: Partial<Record<AgentKind, DistTag>> // the channel duckdock wrote last into each agent's config (server.ts)
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>

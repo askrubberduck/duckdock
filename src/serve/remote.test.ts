@@ -268,6 +268,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
     'folders.hub',
     'folders.allow',
     'folders.allowed',
+    'folders.hosts',
   ])
     await refused({ op: 'call', host: 'local', method, params: {} }) // a folder's files, or who gets them
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: null } }) // Start again erases a vault

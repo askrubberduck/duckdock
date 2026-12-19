@@ -8,19 +8,41 @@ import type { Method } from './protocol.ts'
 import { groupId, isStr, rule, str } from './settings-schema.ts'
 
 const folder = { group: groupId, folder: folderName },
-  n = chars(1, 100)
+  n = chars(1, 100),
+  opening = chars(1, 100), // AllowedFolder's id
+  error = chars(1, 2000).optional(),
+  alias = rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v))
 
 export const FOLDER_PARAMS = {
-  'folders.pipe': P({ machine: machineId, ...folder }),
-  'folders.join': P({ machine: machineId }),
-  'folders.dial': P({ machine: machineId, n, error: chars(1, 2000).optional() }),
-  'folders.hub': P({ hub: rule<string>('an ssh alias', (v) => isStr(v) && validAlias(v)).nullable() }),
+  'folders.pipe': P({ machine: machineId, ...folder, opening }),
+  'folders.join': P({
+    machine: machineId,
+    name: chars(1, 255),
+    folders: z.array(P({ ...folder, id: opening, error }), { error: 'a list of folders' }).max(1000),
+  }),
+  'folders.dial': P({ machine: machineId, n, error }),
+  'folders.hub': P({ hub: alias.nullable() }),
   'folders.allow': P({ ...folder, path: folderPath.nullable() }),
   'folders.allowed': P({}),
+  'folders.hosts': P({
+    hosts: z.array(P({ host: alias, off: z.literal(true).optional() }), { error: 'a list of hosts' }).max(1000),
+  }),
+  'folders.status': P({}),
 } satisfies Partial<Record<Method, z.ZodType>>
 
+// A machine's folders.allowed, as the center takes it: what a machine answers may be anything.
+export const foldersAnswer = P({
+  machine: machineId,
+  group: groupId.optional(),
+  folders: z
+    .array(P({ ...folder, path: chars(1, 4096), id: opening, error }), { error: 'a list of folders' })
+    .max(1000),
+})
+// The same of a 0.10 host: its kit.status and library.state.
+export const oldAnswer = P({ machine: machineId, group: groupId.optional() })
+
 // The hub's folders.open, as the machine takes it.
-export const folderOpen = P({ n, ...folder })
+export const folderOpen = P({ n, ...folder, opening })
 export type FolderOpen = z.infer<typeof folderOpen>
 // `duckdock hostd --folder`'s one line to its hostd.
-export const folderAsk = P({ token: str, machine: machineId, ...folder })
+export const folderAsk = P({ token: str, pair: str })

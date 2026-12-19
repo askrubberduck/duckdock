@@ -1,4 +1,4 @@
-// `duckdock hostd --folder <machine> <group> <folder>`: its stdin and stdout are that machine's sync program. The sync
+// `duckdock hostd --folder <pair>`: its stdin and stdout are the sync program of that pair's other machine. The sync
 // engine runs it, with the environment that folder-link.ts gave the engine. Free of hostd's own modules: it starts often.
 import { connect } from 'node:net'
 import { PassThrough } from 'node:stream'
@@ -7,7 +7,7 @@ import { afterAnswer, rpcLine } from '../lines.ts'
 
 const END_MS = 5000
 
-export async function main([machine, group, folder]: string[]) {
+export async function main([pair]: string[]) {
   const fail = (why: string): never => {
     console.error(`duckdock: ${why.replace(/\s+/g, ' ')}`)
     process.exit(1)
@@ -15,7 +15,7 @@ export async function main([machine, group, folder]: string[]) {
   const { DUCKDOCK_LINK: path, DUCKDOCK_LINK_TOKEN: token } = process.env
   if (!path || !token) return fail('only the folder sync of a running hostd starts this')
   const s = connect(path)
-  s.write(rpcLine({ id: 1, token, machine, group, folder }))
+  s.write(rpcLine({ id: 1, token, pair }))
   process.stdout.on('error', () => process.exit(1)) // the engine is gone
   let open = false
   // The engine is gone, or wants no more: nobody waits for an answer, and what it does not read by then goes nowhere.

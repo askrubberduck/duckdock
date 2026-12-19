@@ -216,11 +216,16 @@ export function createKitLibrary(o: {
     if (existsSync(o.vault)) for (const f of readdirSync(o.vault)) rmSync(join(o.vault, f), { recursive: true })
     mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
   }
-  // The format groups.json takes (none yet: any, and none made by the look). One that does not read throws.
-  const groupsFormat = () => {
+  // groups.json as it is: null if there is none yet, and none made by the look. One that does not read throws.
+  const groupsNow = () => {
     const f = join(o.dir(), 'groups.json'),
       j = readJson(f)
-    return j === null ? undefined : groupsNeed(parse(groupsJson, j, f))
+    return j === null ? null : parse(groupsJson, j, f)
+  }
+  // The format it takes (none yet: any).
+  const groupsFormat = () => {
+    const g = groupsNow()
+    return g ? groupsNeed(g) : undefined
   }
   const dropFolders = () => void (groupsFormat() && writeGroups(withoutFolders(readGroups())))
   // Kits or secrets are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
@@ -636,6 +641,12 @@ export function createKitLibrary(o: {
     },
     // groups.json (protocol.ts group.*). put: no id makes one; delete: never main, its assignments gone with it.
     groups: readGroups,
+    // The groups for the folder sync. null: no source now (a move has begun or is done), or no groups yet. The look makes
+    // no file.
+    folderGroups: () => {
+      const m = existsSync(o.marks) ? readMarks() : undefined
+      return m?.pending || m?.wiped ? null : groupsNow()
+    },
     putGroup: (p: Params<'group.put'>): { id: GroupId } => {
       notPending()
       const g = readGroups()

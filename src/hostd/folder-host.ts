@@ -2,29 +2,24 @@
 // folder by its name alone (folder-link.ts) and may be hostile: the path comes from the list here, and each start checks
 // the real one again, as a link can change.
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { type AllowedFolder, fold, folderPathOk, HostError, nested, type Params, type Result } from '../protocol.ts'
 import type { FolderEnds } from './folder-link.ts'
-import { createMutagenFiles } from './mutagen-files.ts'
+import { isIn, type Place, type Places, realOf, renewed } from './folder-place.ts'
+import type { MutagenFiles } from './mutagen-files.ts'
 import { exitOf, userHome } from './proc.ts'
 import type { Program } from './splice.ts'
 
 type Name = Pick<AllowedFolder, 'group' | 'folder'>
+type Checked = AllowedFolder & { error?: string }
 const SANDBOX = '/usr/bin/sandbox-exec'
 
-// A path with no link in it. What is not there stays as written, after the real place of what is.
-const realOf = (path: string): string => {
-  try {
-    return realpathSync(path)
-  } catch {
-    const up = dirname(path)
-    return up === path ? path : join(realOf(up), basename(path))
-  }
-}
-const placeOf = (path: string) => realOf(path.startsWith('~/') ? join(userHome(), path.slice(2)) : path)
+// The disk of a Mac takes "Src" for "src", and realpath may answer with either. Elsewhere they are two folders.
+const samePlace = (a: string, b: string) => a === b || (process.platform === 'darwin' && fold(a) === fold(b))
+const full = (path: string) => (path.startsWith('~/') ? join(userHome(), path.slice(2)) : path)
 
 // All is denied but the folder, the agent's own data and what a Go program reads of the system. "/" itself: the agent
 // opens each folder of its path from there. Real paths only: the kernel compares what a link leads to.
@@ -52,10 +47,11 @@ function profile(root: string, data: string, agent: string) {
 export function createFolderHost(o: {
   home: string
   list: { get: () => AllowedFolder[]; set: (l: AllowedFolder[]) => void }
+  mutagen: MutagenFiles
+  places: Places
+  self: () => Pick<Result<'folders.allowed'>, 'machine' | 'group'>
   joins: () => boolean // a hub, by itself: that hub has no other access here
-  log: (s: string) => void
 }) {
-  const mutagen = createMutagenFiles(o.home, o.log)
   const running = new Map<string, Name & { p: Program; root: string }>() // each till it has exited
   let stopped = false
   const key = (f: Name) => `${f.group}/${f.folder}`
@@ -64,15 +60,21 @@ export function createFolderHost(o: {
   // Hashed: a disk may take "Src" and "src" for one, and two agents share nothing.
   const dataOf = (f: Name) => join(o.home, 'folders', createHash('sha256').update(key(f)).digest('hex'))
 
-  // Its real path, there or not, or a throw that says why it may not sync.
-  function placed(f: AllowedFolder) {
-    const real = placeOf(f.path),
-      home = realOf(userHome())
+  // Whether it may sync at its real path, there or not, or a throw that says why not. Of the other folders it asks no
+  // disk: one of them may be dead.
+  function placed(f: Name & { path: string }, real: string) {
+    const home = realOf(userHome())
     const shown = real.startsWith(`${home}/`) ? `~${real.slice(home.length)}` : nested(real, home) ? '~' : real
     if (!folderPathOk(shown)) throw new HostError('refused', `${f.path} is ${shown} on this machine: it may not sync`)
     if (nested(real, realOf(o.home))) throw new HostError('refused', `${f.path} meets duckdock's own folder`)
     // An agent keeps the root it started with, wherever its folder's link leads by now.
-    const others = [...o.list.get().map((x) => ({ ...x, root: placeOf(x.path) })), ...running.values()],
+    // The sync of one whose link has moved may still run in its old place, too.
+    const others = [
+        ...o.list
+          .get()
+          .flatMap((x) => [x.real, o.places.last(full(x.path))?.real ?? x.real].map((root) => ({ ...x, root }))),
+        ...running.values(),
+      ],
       hit = others.find((x) => key(x) !== key(f) && nested(real, x.root))
     if (hit)
       // the center reads this: not the other one's path
@@ -80,39 +82,71 @@ export function createFolderHost(o: {
         'refused',
         `${f.path} meets the folder ${hit.folder}, open on this machine too: they may not be the same or one inside the other`,
       )
-    return { real, inHome: shown !== real }
+    return shown !== real
   }
-  function isThere({ path }: AllowedFolder, real: string) {
-    const st = statSync(real, { throwIfNoEntry: false })
-    if (!st) throw new Error(`the folder ${path} is not on this machine`)
-    if (!st.isDirectory()) throw new Error(`${path} is not a folder`)
+  function isThere(path: string, at: Place | undefined) {
+    if (!at || at.is === 'silent') throw new Error(`the folder ${path} does not answer on this machine`)
+    if (at.is === 'none') throw new Error(`the folder ${path} is not on this machine`)
+    if (at.is === 'other') throw new Error(`${path} is not a folder`)
   }
   function agent() {
     if (process.platform === 'darwin' && !existsSync(SANDBOX))
       throw new Error('this Mac has no sandbox-exec: it cannot limit a sync to one folder')
     if (process.platform !== 'darwin' && o.joins())
       throw new Error('a Linux computer that joins a hub cannot limit a sync to one folder yet: it syncs none')
-    return mutagen.ready().agent
+    return o.mutagen.ready().agent
   }
-  function ready(f: AllowedFolder) {
-    const { real } = placed(f)
-    isThere(f, real)
-    return { root: real, agent: agent() }
+  function rootOf(f: AllowedFolder, at = o.places.last(full(f.path))) {
+    if (at && at.is !== 'silent') placed(f, at.real)
+    isThere(f.path, at) // before the place: a link to a disk that is gone leads nowhere
+    if (!samePlace(at!.real, f.real)) throw new Error(`${f.path} leads to another place now: allow it again`)
+    if (at!.dir !== f.dir) throw new Error(`another folder is in the place of ${f.path} now: allow it again`)
+    return at!.real
   }
+  // At its path, which may be a link by now, and at the real place that it syncs.
+  const refresh = () =>
+    Promise.all(o.list.get().flatMap((f) => [...new Set([full(f.path), f.real])].map((path) => o.places.ask(path))))
+  // Each open folder, as refresh last saw it, with why it may not sync, if check throws.
+  const checked = (check: (f: AllowedFolder) => void) =>
+    o.list.get().map((f): Checked => {
+      try {
+        check(f)
+        return f
+      } catch (e) {
+        return { ...f, error: (e as Error).message.slice(0, 2000) } // as foldersAnswer takes it
+      }
+    })
+  const list = () => checked((f) => (rootOf(f), agent()))
 
   return {
     // The center always names the root "~": HOME leads it to the folder, so it needs no path of this machine.
     start: (async (name) => {
-      for (let r; (r = running.get(key(name)));) await end(r)
+      const opened = () => {
+        const f = o.list.get().find((x) => key(x) === key(name))
+        if (!f) throw new HostError('refused', `the folder ${name.folder} is not open on this machine`)
+        if (f.id !== name.opening)
+          throw new HostError('stale', `the folder ${name.folder} was opened anew on this machine`)
+        return f
+      }
+      const { path } = opened() // first: a center behind the times ends no agent
+      await refresh()
+      // Its own disk last, after all that may be slow: the other disks, the end of its agent or of another start's.
+      for (;;) {
+        const at = await o.places.ask(full(path))
+        if (at.is === 'silent') isThere(path, at)
+        const r = running.get(key(name))
+        if (!r) break
+        await end(r)
+      }
       // No await from here on: what is checked is what starts, and it is alone.
       if (stopped) throw new HostError('disconnected', 'duckdock stops on this machine')
-      const f = o.list.get().find((x) => key(x) === key(name))
-      if (!f) throw new HostError('refused', `the folder ${name.folder} is not open on this machine`)
-      const { root, agent } = ready(f),
+      const at = o.places.now(full(path)), // first: it may renew the opening
+        f = opened(),
+        root = rootOf(f, at),
+        bin = realpathSync(agent()),
         data = dataOf(f)
       mkdirSync(data, { recursive: true, mode: 0o700 })
-      const own = realpathSync(data),
-        bin = realpathSync(agent)
+      const own = realpathSync(data)
       const p = Bun.spawn(
         [...(process.platform === 'darwin' ? [SANDBOX, '-p', profile(root, own, bin)] : []), bin, 'synchronizer'],
         {
@@ -129,14 +163,20 @@ export function createFolderHost(o: {
     }) satisfies FolderEnds['start'],
     handlers: {
       'folders.allow': async ({ path, ...name }: Params<'folders.allow'>) => {
-        const all = o.list.get(),
-          was = all.find((x) => key(x) === key(name)),
-          rest = all.filter((x) => x !== was)
+        if (path !== null) {
+          await refresh()
+          const at = await o.places.ask(full(path)) // last: another disk may have been slow
+          if (stopped) throw new HostError('disconnected', 'duckdock stops on this machine')
+          if (at.is === 'silent') isThere(path, at)
+        }
+        // No await from here to the new list. An answer may change the list: read it after.
+        const last = () => o.list.get().find((x) => key(x) === key(name)),
+          rest = () => o.list.get().filter((x) => key(x) !== key(name))
         if (path === null) {
-          o.list.set(rest)
+          o.list.set(rest())
           const r = running.get(key(name))
           if (r) await end(r)
-          if (o.list.get().some((x) => key(x) === key(name))) return {} // open again meanwhile
+          if (last()) return {} // open again meanwhile
           const gone = join(o.home, 'tmp', `folder-${randomUUID()}`)
           try {
             renameSync(dataOf(name), gone)
@@ -144,37 +184,63 @@ export function createFolderHost(o: {
           } catch {} // it never ran
           return {}
         }
-        const f = { ...name, path },
-          { real, inHome } = placed(f)
+        const { real, is } = o.places.now(full(path)),
+          inHome = placed({ ...name, path }, real),
+          old = last()
         // Made once. Open already, it vanished: an empty one in its place would look like a deletion of all its files.
         // Out of the home, only in a folder that is there: that of a disk not mounted would come to be on this one.
-        if (!existsSync(real) && !(was && fold(placeOf(was.path)) === fold(real))) {
-          if (!inHome) isThere({ ...f, path: dirname(real) }, dirname(real))
+        if (is === 'none' && !(old && samePlace(o.places.last(full(old.path))?.real ?? old.real, real))) {
+          if (!inHome) isThere(dirname(real), o.places.now(dirname(real)))
           mkdirSync(real, { recursive: inHome })
         }
-        isThere(f, real)
-        o.list.set([...rest, f])
-        const r = running.get(key(f))
-        if (r && r.root !== real) await end(r)
+        const made = o.places.now(full(path)),
+          { disk } = made,
+          dir = made.dir!
+        isThere(path, made)
+        const was = last(),
+          same = !!was && was.path === path && samePlace(was.real, real) && isIn(was, made)
+        o.list.set([...rest(), { ...name, path, real, dir, disk, id: same ? was.id : randomUUID() }])
+        const r = running.get(key(name))
+        if (r && !same) await end(r)
         try {
           agent() // starts its install
         } catch {} // folders.allowed says it
         return {}
       },
-      'folders.allowed': (): Result<'folders.allowed'> => ({
-        folders: o.list.get().map((f) => {
-          try {
-            ready(f)
-            return f
-          } catch (e) {
-            return { ...f, error: (e as Error).message }
-          }
-        }),
-      }),
+      'folders.allowed': async (): Promise<Result<'folders.allowed'>> => {
+        await refresh()
+        return { ...o.self(), folders: list() }
+      },
+    },
+    // An answer of places. The agent of a folder that vanished ends at once: the engine may take long to see it.
+    seen(path: string, at: Place) {
+      if (stopped) return
+      const all = o.list.get(),
+        now = all.map((f) => {
+          // That its real place is there again does not tell that its path leads to it.
+          if (full(f.path) !== path && (f.real !== path || at.dir === f.dir)) return f
+          if (isIn(f, at)) return f
+          const r = running.get(key(f))
+          if (r) void end(r)
+          return renewed(f, at) ?? f
+        })
+      if (now.some((f, i) => f !== all[i])) o.list.set(now)
+    },
+    // The center's own part, which needs no agent, as refresh last saw it.
+    open: () => checked((f) => rootOf(f)),
+    refresh,
+    // What a hub may know of this machine: no path, so no error that names one.
+    forHub: async () => {
+      await refresh()
+      return list().map(({ group, folder, id, error }) => ({
+        group,
+        folder,
+        id,
+        ...(error && { error: 'it cannot sync this folder now: duckdock there says why' }),
+      }))
     },
     stop() {
       stopped = true
-      mutagen.stop()
       for (const r of running.values()) void end(r)
     },
   }

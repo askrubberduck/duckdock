@@ -1,8 +1,9 @@
 // Host groups on the kits' source (groups.json beside kits.json, hostd/kit-library.ts). Kits, vault entries, and the
 // shared env and MCP servers go to a group; a host takes its group's (HostSettings.group). Free of zod and node
 // imports: the app bundles it.
+import { asGroupId } from '../ids.ts'
 import type { DockSettings, GroupId, HostSettings } from '../settings-schema.ts'
-import { type GroupFolder, MAX_FOLDERS, noFolderClash } from './folders.ts'
+import { folderOn, type GroupFolder, type MachineId, MAX_FOLDERS, noFolderClash } from './folders.ts'
 import { FOLDERS_FORMAT } from './hub.ts'
 
 // A group: its name (not its key: a rename moves nothing), its env and MCP servers for its hosts (settings.group), the
@@ -20,6 +21,16 @@ export type HostGroups = { main: GroupId; groups: Record<GroupId, HostGroup> }
 // A host's group (HostSettings.group, kit.status's): none, or one gone, is main.
 export const groupOf = (g: HostGroups, id: GroupId | undefined): GroupId =>
   id && Object.hasOwn(g.groups, id) ? id : g.main
+// The folders that a machine takes part in, and its path for each: its group's, and those that name it in own. group
+// null: it has none here (a machine that joined a hub by itself).
+export const foldersOn = (g: HostGroups, machine: MachineId, group: GroupId | undefined | null) =>
+  groupFolders(g).flatMap(({ f, ...x }) =>
+    (group !== null && groupOf(g, group) === x.group) || f.own?.[machine] ? [{ ...x, path: folderOn(f, machine) }] : [],
+  )
+export const groupFolders = (g: HostGroups) =>
+  Object.entries(g.groups).flatMap(([id, x]) =>
+    Object.entries(x.folders ?? {}).map(([folder, f]) => ({ group: asGroupId(id), folder, f })),
+  )
 // A kit or a vault entry for a group's hosts. hostd, the client and the mock follow it.
 export const onGroup = (groups: readonly GroupId[] | undefined, group: GroupId) => !!groups?.includes(group)
 // The name main gets when groups.json is made; a page shows it in the human's language till the human renames it.

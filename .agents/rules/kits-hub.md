@@ -14,7 +14,8 @@ paths:
   - "src/hostd/secrets.ts"
   - "src/hostd/hub*.ts"
   - "src/hostd/folder-*.ts"
-  - "src/hostd/mutagen-files.ts"
+  - "src/hostd/mutagen*.ts"
+  - "src/mutagen-schema.ts"
   - "src/params-folders-schema.ts"
   - "src/protocol/rpc-folders.ts"
   - "src/client/hub*.ts"
@@ -88,13 +89,44 @@ paths:
 - A group's folders (`src/protocol/folders.ts`) name a machine by `MachineId`, its hostd's `LibraryState.id`, never by
   a host's name. `folderPathOk` is closed: a path under `~` or a known root, any other is refused. Compare its names
   through `fold` alone, as a disk does. Never add the name of one program's folder to it.
-- A folder's stream between two hostds is `src/hostd/folder-link.ts`'s alone. A call names the group and the folder. The
-  machine chooses its program and its root itself, from what its own human allowed. Never take a path, a command or a
-  program from the center. Only the human's client sets the hub that a machine joins (`folders.hub`).
+- A folder's stream between two hostds is `src/hostd/folder-link.ts`'s alone. A call names the group, the folder and its
+  opening. The machine chooses its program and its root itself, from what its own human allowed. Never take a path, a
+  command or a program from the center. Only the human's client sets the hub that a machine joins (`folders.hub`).
 - `src/hostd/folder-host.ts` owns the folders open on a machine (`folders.allow`) and the agent of each. It checks the
   real path at each allow and each start. It makes a missing folder only as it opens it: an empty folder in place of a
   vanished one looks like a deletion. On macOS an agent never runs without its sandbox. The center names the root `~`,
   and the agent's `HOME` is the folder, so the center needs no path of the machine.
+- An opening (`AllowedFolder.id`) names one real directory, and a pair's id is made of both its openings. A folder
+  closed and opened again, at another path or over a moved link is a new pair without a history. With the old history
+  the engine would delete on the other machines each file that the new directory lacks. Never move an opening's id.
+- `src/hostd/folder-place.ts` alone asks what is at a synced folder's path. `ask` is off the main thread, for a limited
+  time, with one question a path in flight. Never call a synchronous file function on such a path in a timer, a status,
+  a list or a pass: a dead disk would hold all of hostd. A start and an allow ask for their own path last, after each
+  other wait, then check with `now` with no await between.
+- `Place.dir` tells the directory itself: its inode and the time it was made. The inode alone is not enough, as two new
+  disks give the same one. Another directory in its place waits for the human.
+- A folder that was away (a disk unplugged) gets a new id as it is seen away (`renewed`, `src/hostd/folder-place.ts`), and
+  so does the center's copy. It goes on by itself once the very same directory is back, as a new pair: the disk may lack
+  its last writes, and the old history would delete those files elsewhere. A disk that does not answer keeps its id.
+- Away unseen shows only as another device number (`Place.disk`). macOS and Linux may give the same one again: such a gap
+  is not caught. The home's own disk never counts as away, whatever its number.
+- Each answer goes through `seen` in the step that stores it. So a new id is written before anything trusts the answer.
+- Mutagen sees a vanished root late or never. So hostd checks each open folder (`limits.folderCheckMs`)
+  and at each start of a stream, on both sides, and ends the stream itself.
+- Only the pass of `src/hostd/folder-sync.ts` ends a pair, and only if the groups and the openings want it no more. A
+  machine off line, a library that moves, a list that fails: what could not be read stays as last known and ends none.
+- An await makes what a pass read before it old. So a pass asks everyone first, and then takes one view with no await in
+  it: the gate, the ends and the plan come from that. After a later await, look at the gate or read the library again.
+- The gate: only a pair that the last pass approved gets a stream (`pair`). A push narrows the gate at once, only a
+  pass widens it. An engine that still tries an old pair gets nothing.
+- A pair of a host goes to that host alone, never to a machine that joined with its id. `folders.join` refuses that id.
+- A pair that halted as one side lost its folder or all its files stays stopped for good, over a restart too: `halted` is kept in the db as
+  it comes. Never resume one. One stray file in the emptied folder is enough for Mutagen to delete the rest elsewhere.
+  Only a new opening syncs that folder again. Forget a halt only when its pair is neither wanted nor in the engine.
+- The center's own copy (`folder-copies`) has its record in the db. A lost one is an error, never a new empty one.
+- The sync engine is behind `FolderEngine` (`src/hostd/folder-engine.ts`). `mutagen.ts` knows no group, hub or
+  machine, and `folder-sync.ts` knows no Mutagen. Its daemon is hostd's child with its own data directory. Never read
+  or touch the human's own Mutagen.
 - Every raw connection (a terminal, a folder) goes through `splice` (`src/hostd/splice.ts`): one owner of the
   back-pressure and of the closing.
 - A member edits `authorized_keys` only from a hostd in the default `~/.duckdock`: tests run with the real HOME.
