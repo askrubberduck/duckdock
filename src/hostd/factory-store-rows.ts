@@ -418,7 +418,7 @@ export const toItem = (
   verdict?: FactoryVerdict,
   result: string | null = null,
 ): Omit<FactoryItem, 'limits' | 'waits' | 'steps'> => {
-  const why: FactoryWhy | null = whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
+  const why = whyOf(r.why),
     pr = prOfWhy(why)
   return {
     project: r.project,

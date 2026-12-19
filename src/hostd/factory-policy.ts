@@ -1087,9 +1087,9 @@ export const acceptorFor = (
 
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 // w: its why, decoded.
-export const unready = (r: Pick<ItemRow, keyof Standing | 'hold' | 'reason'>, w: FactoryWhy | null) =>
-  placeOf(r) === 'proposed' && (notReady(w) || w?.code === 'clarify' || w?.code === 'clarifyBy')
-    ? ((notReady(w) ? r.reason : `not ready: ${r.reason}`) as string)
+export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy | null) =>
+  placeOf(r) === 'proposed' && w && (notReady(w) || w.code === 'clarify' || w.code === 'clarifyBy')
+    ? `${notReady(w) ? '' : 'not ready: '}${whyText(w)}`
     : null
 // The run's fast decisions (decide:<model>), oldest first: the questions' typed answers, never agents' text.
 export const fastLines = (
@@ -1119,7 +1119,6 @@ export const statusText = (f: {
     | 'key'
     | keyof Standing
     | 'hold'
-    | 'reason'
     | 'run'
     | 'turns'
     | 'spent'
@@ -1142,7 +1141,7 @@ export const statusText = (f: {
 }) => {
   const { r, edited, rounds, verdict: v, pr, merged: sha, runs } = f,
     day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-  const why = r.reason && (placeOf(r) === 'hold' || isDead(placeOf(r))) ? ` (${gist(r.reason)})` : ''
+  const why = f.why && (placeOf(r) === 'hold' || isDead(placeOf(r))) ? ` (${gist(whyText(f.why))})` : ''
   return [
     STATUS_HEAD(r.key),
     '',
