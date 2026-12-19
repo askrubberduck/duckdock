@@ -32,7 +32,7 @@ export interface PrCheck {
   startedAt?: string // ISO 8601
   completedAt?: string
   url?: string
-  actions?: true // its forge's own CI job: it has a log (pr.checkLog) and reruns (pr.rerun)
+  actions?: true // its forge's own CI job: what the log and rerun caps reach (pr.checkLog, pr.rerun)
 }
 
 // A GitHub Actions check's run and job, from its url github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>]; an

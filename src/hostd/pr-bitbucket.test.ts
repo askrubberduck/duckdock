@@ -21,6 +21,7 @@ const api = Bun.serve({
     calls.push({ m: req.method, path, ...(text && { body: JSON.parse(text) }), auth: req.headers.get('authorization') })
     const a = answers[`${req.method} ${path}`] ?? answers[`${req.method} ${u.pathname}`]
     if (a === undefined) return Response.json({ type: 'error', error: { message: `no ${path}` } }, { status: 404 })
+    if (a instanceof URL) return Response.redirect(a.href, 307)
     const no = a as { refused?: number; message?: string }
     return no.refused
       ? Response.json({ type: 'error', error: { message: no.message } }, { status: no.refused })
@@ -165,6 +166,27 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
     `Bitbucket POST ${P}/7/comments: token *** may not post`, // the token masked
   )
   expect(calls.at(-1)?.auth).toBe(`Basic ${Buffer.from('me@x.io:secret-tok').toString('base64')}`)
+  // a pipeline's log is its last failed step's, read where Bitbucket keeps it, without the token
+  const L = `${R}/pipelines/4/steps`,
+    step = (uuid: string, name: string) => ({ uuid, started_on: '2026-12-09T00:00:00Z', state: { result: { name } } })
+  const auths: (string | null)[] = []
+  const store = Bun.serve({
+    port: 0,
+    fetch: (req) => (auths.push(req.headers.get('authorization')), new Response('+ bun test\n\nboom\n')),
+  })
+  try {
+    Object.assign(answers, {
+      [`GET ${L}?pagelen=100`]: { values: [step('{a}', 'SUCCESSFUL'), step('{b}', 'FAILED'), { uuid: '{c}' }] },
+      [`GET ${L}/%7Bb%7D/log`]: store.url,
+    })
+    const url = v.checks[0]!.url!
+    expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, url })).toEqual({
+      tail: '+ bun test\nboom',
+    })
+    expect(auths).toEqual([null])
+  } finally {
+    void store.stop(true)
+  }
   // no cap: refused before any request
   const n = calls.length
   await expect(call('pr.rerun', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })

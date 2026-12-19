@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 // GitLab.com and self-hosted GitLab through the host's `glab`: its own login (`glab auth login`), or GITLAB_TOKEN in
 // the host env. Each call is `glab api` on REST v4 at the repository's own host, so one login per host serves all.
 import { gitlab as GL, type GitlabJob, type GitlabMr } from './external-gitlab-schema.ts'
-import { cannot, PAGES, prRef, subjectOf } from './forge-rest.ts'
+import { cannot, logTail, PAGES, prRef, rerunEach, subjectOf } from './forge-rest.ts'
 import type { ForgeCx, ForgePort, ForgePr } from './forges.ts'
 import { netEnv } from './hostd/git.ts'
 import { runFile } from './hostd/proc.ts'
@@ -143,7 +143,7 @@ const jobOf = (url: string) => {
 }
 const retry = (cx: ForgeCx, url: string) => {
   const j = jobOf(url)
-  return api(cx, 'POST', `/jobs/${j.id}/retry`, undefined, j.project)
+  return api(cx, 'POST', `/jobs/${j.id}/retry`, undefined, j.project).then(() => {})
 }
 
 const REVIEW: Record<string, PullRequest['review']> = { not_approved: 'required', requested_changes: 'changes' }
@@ -190,8 +190,7 @@ const counts = (diff: string) => {
   return { added, removed }
 }
 const DRAFT = /^\s*(\[draft\]|\(draft\)|draft:)\s*/i
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*[A-Za-z]|section_(start|end):\d+:\S+\r?/g
+const SECTION = /section_(start|end):\d+:\S+\r?/g // a job log's folds
 
 export const gitlabForge: ForgePort = {
   kind: 'gitlab',
@@ -296,24 +295,9 @@ export const gitlabForge: ForgePort = {
     }))
   },
   checks: async (cx, n) => jobs(cx, await mrOf(cx, n)),
-  async checkLog(cx, url, all) {
-    const tail = (await trace(cx, url))
-      .replace(ANSI, '')
-      .split('\n')
-      .filter((l) => l.trim())
-      .slice(all ? -60 : -8)
-      .join('\n')
-    if (!tail) throw new Error('glab printed no log')
-    return tail
-  },
-  rerun: (cx, url) => retry(cx, url).then(() => {}),
-  async rerunFailed(cx, picked, done) {
-    for (const c of picked) {
-      if (!c.url) continue
-      await retry(cx, c.url)
-      done([c])
-    }
-  },
+  checkLog: async (cx, url, all) => logTail('glab', (await trace(cx, url)).replace(SECTION, ''), all),
+  rerun: retry,
+  rerunFailed: rerunEach(retry),
   // A draft MR of head, already pushed, into the project's default branch, titled by head's last commit: over REST, as
   // glab mr create --fill pushes again past the factory's pinned push. An open MR of head in this project: adopted.
   async create(cx, head) {

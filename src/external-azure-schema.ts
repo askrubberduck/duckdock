@@ -78,6 +78,17 @@ export const azure = {
       context: obj({ buildId: n.nullish() }).nullish(),
     }),
   ),
+  timeline: obj({
+    records: list(
+      obj({
+        type: s.nullish(), // Stage, Phase, Job, Task, Checkpoint…
+        result: s.nullish(), // succeeded, succeededWithIssues, failed, canceled, skipped, abandoned
+        finishTime: s.nullish(),
+        log: obj({ id: n }).nullish(),
+      }),
+    ).nullish(),
+  }),
+  log: values(s), // its lines
   repo: obj({ defaultBranch: s.nullish() }),
   me: obj({
     authenticatedUser: obj({

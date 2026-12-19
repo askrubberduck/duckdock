@@ -210,8 +210,30 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   await expect(call('pr.comment', { project: p.id, number: 7, body: 'hi' })).rejects.toThrow(
     `Azure DevOps POST ${P}/7/threads: the PAT *** (***) may not post`,
   )
+  // a build's log is its last failed task's; run again, the build retries
+  const B = '/org/my%20proj/_apis/build/builds/42',
+    url = 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'
+  const task = (id: number, result: string, at: string) => ({ type: 'Task', result, finishTime: at, log: { id } })
+  Object.assign(answers, {
+    [`GET ${B}/timeline`]: {
+      records: [
+        { type: 'Job', result: 'failed', finishTime: '2026-12-08T05:00:00Z', log: { id: 9 } }, // all its tasks' together
+        task(5, 'succeeded', '2026-12-08T04:00:00Z'), // a cleanup after the failure
+        task(4, 'failed', '2026-12-08T03:00:00Z'),
+      ],
+    },
+    [`GET ${B}/logs/4`]: { count: 2, value: ['2026-12-08T03:00:00Z \u001b[31mboom\u001b[0m', ''] },
+    [`PATCH ${B}?retry=true`]: { id: 42 },
+  })
+  expect(await call<Result<'pr.checkLog'>>('pr.checkLog', { project: p.id, url })).toEqual({
+    tail: '2026-12-08T03:00:00Z boom',
+  })
+  await call('pr.rerun', { project: p.id, number: 7, url })
+  expect(calls.at(-1)).toMatchObject({ m: 'PATCH', path: `${B}?retry=true` })
+  const other = url.replace('/org/', '/other/') // a build of another organization: never asked for
+  await expect(call('pr.checkLog', { project: p.id, url: other })).rejects.toThrow('not an Azure DevOps build')
   // no cap: refused before any request
   const n = calls.length
-  await expect(call('pr.rerun', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
+  await expect(call('pr.updateBranch', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
   expect(calls.length).toBe(n)
 })

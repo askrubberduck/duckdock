@@ -10,7 +10,7 @@ import { checkTiming } from '../client/prs.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { PrCheck, ProjectId } from '../protocol.ts'
+import { forgeCan, type PrCheck, type ProjectId } from '../protocol.ts'
 import { Link, links } from './markdown.tsx'
 import { DOT, type PrActs } from './pr-parts.tsx'
 import { pressKeys } from './side.tsx'
@@ -92,7 +92,7 @@ export function Checks({
   project: ProjectId
   n: number
   checks: PrCheck[]
-  acts: Pick<PrActs, 'refresh' | 'fix'>
+  acts: Pick<PrActs, 'refresh' | 'fix' | 'forge'>
 }) {
   const send = useSendChecks(client, host, project, n, acts.fix)
   // ↻: hostd reports it running until GitHub starts it; the panel's refresh reads it in the panel and the tab.
@@ -103,10 +103,11 @@ export function Checks({
       .catch((e) => notify(e))
       .finally(() => acts.refresh()) // a rerun of several runs may fail after an earlier one started
   const fail = checks.filter((c) => c.state === 'fail')
+  const reruns = (c: PrCheck) => !!c.actions && !!c.url && forgeCan(acts.forge, 'pr.rerun')
   // two or more failed: each act for all, above the list
-  const bulk = (fail.filter((c) => c.actions).length > 1 || (send && fail.length > 1)) && (
+  const bulk = (fail.filter(reruns).length > 1 || (send && fail.length > 1)) && (
     <div className="hrow justify-end gap-1">
-      {fail.filter((c) => c.actions).length > 1 && (
+      {fail.filter(reruns).length > 1 && (
         <button
           type="button"
           className="btn ghost sm"
@@ -200,7 +201,7 @@ export function Checks({
                   {c.state === 'fail' ? (
                     <>
                       {toChat(c)}
-                      {c.actions && c.url && (
+                      {reruns(c) && (
                         <button
                           type="button"
                           className="link xs"

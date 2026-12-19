@@ -966,8 +966,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
             ]
       const f = proj(host, p.project).forge
       const checks = shown.map((c): PrCheck => {
-        // a port without log or rerun marks no check as having them
-        if (c.actions && !(forgeCan(f, 'pr.checkLog') && forgeCan(f, 'pr.rerun'))) {
+        // a port without log marks no check as having one
+        if (c.actions && !forgeCan(f, 'pr.checkLog')) {
           const { actions: _, ...plain } = c
           c = plain
         }
