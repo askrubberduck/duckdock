@@ -14,6 +14,7 @@ import type {
   AgentOption,
   AgentUsage,
   FactoryReady,
+  FactoryLineView,
   FactoryReview,
   ModelInfo,
   HostLoad,
@@ -69,6 +70,7 @@ export type Reads = {
   factory: Result<'factory.list'>
   reviews: FactoryReview[]
   ready: FactoryReady
+  line: FactoryLineView
   artifacts: Artifact[]
   threads: ArtifactThread[] // artifact.threads: a workspace's comment threads
   scripts: ScriptState[]
@@ -81,7 +83,8 @@ export type Reads = {
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
 // a project's settings; reviews/<project>/
-// <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card; artifacts/<workspace>: its list;
+// <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card;
+// line/<project>: its line and its tickets' ways, line/<project>/<key>: one ticket's; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
 // hosts; wsStatus/<workspace>: its git status).
 type ReadKey = ReadKind | `${ReadKind}/${string}`

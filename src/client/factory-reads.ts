@@ -46,22 +46,25 @@ type What =
   | { kind: 'factory'; host: string; project?: ProjectId }
   | ({ kind: 'reviews'; host: string } & Run)
   | { kind: 'ready'; host: string; project: ProjectId; key: string }
+  | { kind: 'line'; host: string; project: ProjectId; key?: string }
   | { kind: 'counts'; host: string; project?: undefined }
 type Kind = What['kind']
 type Of<K extends Kind> = Extract<What, { kind: K }>
 // The decisions of 2026-11-29 (the human): a list every FACTORY_FALLBACK_MS (a push lost over a reconnect) and on its
-// push; reviews every FACTORY_FALLBACK_MS (hostd reads them again at most once a minute, with no push); readiness on
-// its project's push alone; counts as a list, on any push of its host.
+// push; reviews every FACTORY_FALLBACK_MS (hostd reads them again at most once a minute, with no push); readiness
+// on its project's push alone; a project's line as a list, one ticket's on the push (its read may ask the tracker); counts as a list, on any push of its host.
 const EVERY: Record<Kind, number> = {
   factory: FACTORY_FALLBACK_MS,
   reviews: FACTORY_FALLBACK_MS,
   ready: 0,
+  line: FACTORY_FALLBACK_MS,
   counts: FACTORY_FALLBACK_MS,
 }
 const ON_PUSH: Record<Kind, (w: What, project: ProjectId) => boolean> = {
   factory: (w, p) => !w.project || w.project === p,
   reviews: () => false,
   ready: (w, p) => w.project === p,
+  line: (w, p) => w.project === p,
   counts: () => true,
 }
 const domainKey = <K extends Kind>(w: Of<K>) => readKey(w.kind, w)
@@ -92,7 +95,9 @@ const read = (k: Key) =>
         ? readReviews(k.call, k.host, k)
         : k.kind === 'ready'
           ? readReady(k.call, k.host, k.project, k.key)
-          : readHost(k.call, k.host, 'counts')
+          : k.kind === 'line'
+            ? readHost(k.call, k.host, 'line', { project: k.project, key: k.key })
+            : readHost(k.call, k.host, 'counts')
   ).catch(() => {})
 // A read under way: a new reader's read at once would read it twice (a page that read its lists, then mounts).
 // A landed answer is read again all the same: the line may have moved while nobody read it.
@@ -108,7 +113,7 @@ function sync() {
     // on first: the read's own emit runs this again
     if (on && !k.on) {
       k.on = true
-      if (EVERY[k.kind]) k.iv = setInterval(() => read(k), EVERY[k.kind])
+      if (EVERY[k.kind] && !(k.kind === 'line' && k.key)) k.iv = setInterval(() => read(k), EVERY[k.kind])
       if (!asking(k)) read(k)
     } else if (!on && k.on) (clearInterval(k.iv), (k.on = false), (k.iv = undefined), (k.last = undefined))
     else if (back) read(k)
@@ -177,6 +182,15 @@ export const useReady = (
   key: string | undefined,
   on = true,
 ) => useRead(client, host && project && key ? { kind: 'ready', host, project, key } : undefined, on)
+
+// A project's line with its tickets' ways, or with a key that ticket's way, read while on and shown.
+export const useLineView = (
+  client: Pick<Client, 'call' | 'on'>,
+  host: string,
+  project: ProjectId | undefined,
+  key: string | undefined,
+  on: boolean,
+) => useRead(client, project ? { kind: 'line', host, project, ...(key && { key }) } : undefined, on)
 
 // Each of hosts' own lists as last read, read while on; a host without one (none landed, or it dropped) is absent.
 export function useFactoryLists(client: Pick<Client, 'call' | 'on'>, hosts: string[], on = true) {

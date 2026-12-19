@@ -394,9 +394,11 @@ const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
   const n = x?.category === 'done' ? CODE_LINE.length : x?.category === 'started' ? 0 : -1
   return CODE_LINE.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
 }
+// A step's name: a project's own by its title, else its name.
+export const stepWord = (s: Pick<LineStep, 'id' | 'title'>) =>
+  isOwn(s.id) ? (s.title ?? nameOf(s.id)) : t(`lane.st.${s.id}`)
 // Its pips' steps in words.
-const stepWords = (xs: readonly Pick<LineStep, 'id' | 'title'>[]) =>
-  xs.map((s) => (isOwn(s.id) ? (s.title ?? nameOf(s.id)) : t(`lane.st.${s.id}`))).join(' · ')
+const stepWords = (xs: readonly Pick<LineStep, 'id' | 'title'>[]) => xs.map(stepWord).join(' · ')
 export const pipsTitle = (i?: Pick<FactoryItem, 'steps'>) => (i ? stepWords(i.steps) : stepWords(CODE_LINE))
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, 'category'>) => (i ? pipsOf(i) : ticketPips(x))
 

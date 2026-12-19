@@ -8,6 +8,9 @@ import {
   FACTORY_DEFAULTS,
   FACTORY_HEAD,
   FACTORY_WATCH,
+  isOwn,
+  lineOf,
+  nameOf,
   lineConfig,
   linePick,
   plannerPick,
@@ -18,6 +21,7 @@ import {
   type Place,
   type LineModel,
   type FactoryRule,
+  type FactorySettings,
   type FactoryWhy,
   type FactoryVerdict,
   type SessionId,
@@ -26,6 +30,7 @@ import type { Ticket, TicketView } from '../tickets.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
+import { pathView } from './factory-path.ts'
 import {
   checkCriteria,
   acceptorFor,
@@ -56,6 +61,7 @@ import {
   lessonModel,
   limitsOf,
   mergeFirstWait,
+  wentSo,
   openBlockers,
   overOf,
   readOf,
@@ -1734,4 +1740,54 @@ test("a verdict's criteria: each asked one once, in the asked order, evidence on
       { id: 'c2', pass: false },
     ]),
   ).toThrow('factory_verdict: criterion c1 passes without evidence')
+})
+
+const ok = (sha: string) => ({ pass: true, sha }),
+  no = (sha: string) => ({ pass: false, sha })
+const ownSteps: FactorySettings['steps'] = {
+  spec: { before: 'build', ask: 'human', outcomes: ['ok', 'no'] },
+  fix: { after: 'build', agent: { agent: 'claude', model: 'haiku' }, instruction: 'x', write: true },
+  scan: { after: 'fix', run: ['scan'] },
+}
+// verdicts: by seat, the latest last. checked: the check passed on the commit (check_out).
+// own: the commit that the outcomes of the project's steps are of, null: a row without it.
+type Run = { checked?: true; why?: FactoryWhy; verdicts?: { pass: boolean; sha: string }[]; own?: string | null }
+test.each<[string, 'build' | 'pr', Run, string, string, string?]>([
+  ['both passed', 'pr', { checked: true, verdicts: [ok(SHA), ok(SHA)] }, 'done pass', 'done pass'],
+  ['sent back by its review', 'build', { verdicts: [no(SHA)] }, 'ahead', 'failed fail'],
+  ['To PR past a failed review', 'pr', { checked: true, verdicts: [ok(SHA), no(SHA)] }, 'done pass', 'done fail'],
+  ['skipped past a failed check', 'pr', { why: because('checkFailed', { how: 'x' }) }, 'done fail', 'none'],
+  ['To PR past a failed check', 'pr', { why: because('pr', { n: 7, url: 'u' }) }, 'none', 'none'],
+  ['To PR from its build: nothing ran', 'pr', {}, 'none', 'none'],
+  ['its review passed an older commit', 'pr', { verdicts: [ok(SHA2), ok(SHA2)] }, 'none', 'none'],
+  ['its review failed an older commit', 'pr', { verdicts: [no(SHA2)] }, 'none', 'none'],
+  ['one of its two reviewers passed', 'pr', { checked: true, verdicts: [ok(SHA)] }, 'done pass', 'none'],
+  ["its project's steps spoke of it", 'pr', { own: SHA }, 'none', 'none', 'spec ok, fix pass, scan pass'],
+  ["its project's steps spoke of an older one", 'pr', { own: SHA2 }, 'none', 'none', 'spec ok, fix pass, scan none'],
+  [
+    "its row keeps no commit of its project's steps",
+    'pr',
+    { own: null },
+    'none',
+    'none',
+    'spec ok, fix pass, scan none',
+  ],
+])("a ticket's path: what its steps say of its commit, %s", (_, place, run, check, review, own = '') => {
+  const said = (outcome: string) => ({ outcome, ...(run.own && { sha: run.own }) })
+  const r = {
+      ...stand(place),
+      ...({ key: 'ENG-1', kind: 'code', done: 'commits', source: 'human', hold: 0, risk: 0 } as const),
+      ...{ labels: null, parent: null, priority: null, class: null, class_by: null, plan: null, diff: null },
+      ...{ max_usd: null, max_turns: null, reviewers: 2, rules: null },
+      went: run.own === undefined ? null : JSON.stringify({ spec: said('ok'), fix: said('pass'), scan: said('pass') }),
+      ...{ sha: SHA, round: 1, check_out: run.checked ? '' : null, why: run.why ? JSON.stringify(run.why) : null },
+    },
+    c = { ...FACTORY_DEFAULTS, check: ['test'] },
+    { line } = lineOf({ factory: { steps: ownSteps }, scripts: { run: { scan: { command: 'scan' } } } }),
+    went = wentSo(r, c, (_, seat) => (seat === undefined ? run.verdicts?.at(-1) : run.verdicts?.[seat]))
+  const path = pathView('ENG-1', r, true, c, { paused: false, weekSpent: () => 0 }, line, went).steps
+  const of = (id: string) => ((s) => [s.mark, s.outcome].filter(Boolean).join(' '))(path.find((s) => s.id === id)!)
+  expect([of('check'), of('review')]).toEqual([check, review])
+  const ours = path.filter((s) => isOwn(s.id) && s.mark && s.mark !== 'ahead')
+  expect(ours.map((s) => `${nameOf(s.id)} ${s.outcome ?? s.mark}`).join(', ')).toBe(own)
 })

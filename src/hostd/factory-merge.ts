@@ -17,7 +17,7 @@ import {
   mergeBlockers,
   mergeFirstWait,
   mergeStepOf,
-  seatsOf,
+  lastSeat,
   shownWait,
   specOf,
   waitCode,
@@ -45,8 +45,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       c = config(r.project)
     // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
     // later seat), nor is an earlier round's
-    const last = Math.max(0, seatsOf(r, c!, false) - 1)
-    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headSha, v.checks)
+    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, lastSeat(r, c!, false)), v.headSha, v.checks)
     if (head) return head
     const sha = r.sha!
     const pr = whyOf(r.why)

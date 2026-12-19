@@ -407,10 +407,12 @@ describe('the merge facts', () => {
     await git(dir, ['push', '-q', 'origin', `${head}:refs/heads/updated`])
     await git(dir, ['reset', '-q', '--hard', sha])
     db.query("UPDATE factory_items SET check_out = 'ok'").run() // its check passed on the old head
+    const went = (at: string) => JSON.stringify({ scan: { outcome: 'pass', sha: at } })
+    db.query('UPDATE factory_items SET went = ?').run(went(sha))
     view({ headRefOid: head })
     await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
     expect((await item('ENG-1')).sha).toBe(head)
-    expect(db.query('SELECT check_out FROM factory_items').get()).toEqual({ check_out: null })
+    expect(db.query('SELECT check_out, went FROM factory_items').get()).toEqual({ check_out: null, went: went(head) })
     expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
     expect((await list()).log.some((l) => l.from === 'merge' && l.to === 'review')).toBe(false)
   }, 30_000)

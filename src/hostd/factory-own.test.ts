@@ -263,6 +263,14 @@ test("factory.line: the project's line with where each part comes from and what 
   await set(l, { steps: { review: { when: { paths: '*.txt' } } } })
   const { item: on } = await see('ENG-1')
   expect(on).toMatchObject({ at: 'pr', class: 'light' })
+  // without a key, the same way of each ticket on the line, with what it has passed
+  const { ways } = await see()
+  expect(ways).toEqual([{ key: 'ENG-1', steps: on!.steps }])
+  expect(ways![0]!.steps.flatMap((s) => (s.mark ? [`${s.id} ${s.mark}`] : []))).toEqual([
+    'build done',
+    'pr now',
+    'window ahead',
+  ])
   // and the rules of its start, with the class that a commit to come may raise
   await set(l, { rules: [{ set: { maxUsd: 2 } }] })
   expect((await see('ENG-1')).item!.rules).toEqual([
@@ -884,6 +892,8 @@ describe('a question', () => {
     ])
     const pr = await act(l.c, l.p.id, 'ENG-1', { do: 'toPr' })
     expect([pr.state, pr.steps.find((s) => s.id === 'check/design')?.outcome]).toEqual(['pr', 'ok'])
+    const { ways } = await l.c.call<FactoryLineView>('factory.line', { project: l.p.id })
+    expect(ways![0]!.steps.find((s) => s.id === 'check/design')).toMatchObject({ mark: 'done', outcome: 'ok' }) // the same commit
     const answers = (await l.list()).log.filter((x) => x.reason?.startsWith('design: '))
     expect([answers.length, l.a.sends.length]).toEqual([1, 1]) // asked once, its builder told nothing
   })

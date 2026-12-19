@@ -1,6 +1,7 @@
 // The factory CLI's reports: of a route (factory.route's result as it comes over RPC), and of a line, over the mock.
 import { expect, test } from 'bun:test'
 
+import { lineView } from '../hostd/factory-path.ts'
 import { asProjectId } from '../ids.ts'
 import type { FactoryRoute } from '../protocol.ts'
 import { lineNotes, lineReport, routeReport } from './factory-cli.ts'
@@ -41,8 +42,8 @@ test("the CLI's line: each step with its layer and its outcomes, then what a tic
   expect(way.find((x) => x.startsWith('  ? review\t'))).toEndWith('not known yet: when paths')
   expect(way.at(-1)).toStartWith('ENG-151\tnot on the line\t')
   // a key of [factory] that is ignored fails a project's CI; one of another table is not the line's
-  const v = await c.call('local', 'factory.line', { project })
-  const bad = (warning?: string) => lineNotes({ ...v, ...(warning && { warning }) }).bad
+  const s = await c.call('local', 'settings.get', { project }),
+    bad = (warning?: string) => lineNotes(lineView({ ...s, ...(warning && { warning }) })).bad
   expect([
     bad(),
     bad('ignored unknown setting project.factory.wipp'),

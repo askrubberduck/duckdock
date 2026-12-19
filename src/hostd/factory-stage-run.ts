@@ -89,7 +89,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       said = human ? o.text : gist(o.text),
       why = because('stepFailed', { step: name, how: o.how })
     patch(r, {
-      went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, ...(o.facts && { facts: o.facts }) } }),
+      went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, sha: r.sha, ...(o.facts && { facts: o.facts }) } }),
     })
     outcomeOf(r, at.id, outcome)
     if (indexIn(r, at.id) < indexIn(r, 'review')) mods().raise(r) // its rules read the new commit, and what the step said

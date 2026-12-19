@@ -1,7 +1,7 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
-import { lineView, pathView, ticketReads } from '../../hostd/factory-path.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft } from '../../hostd/factory-policy.ts'
+import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft, wentSo } from '../../hostd/factory-policy.ts'
 import {
   because,
   LINE,
@@ -445,35 +445,60 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.line': (host, p) => {
       const s = cx.call(host, 'settings.get', { project: p.project }),
         v = lineView(s),
-        f = s.effective.factory
-      if (!p.key || !v.steps.length || !f) return v
+        f = s.effective.factory,
+        c = factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...f }, s.effective.tasks))
+      // an item as hostd's engine reads its row
+      const readsOf = (i: LineItem) => ({
+        ...i,
+        hold: Number(i.hold),
+        done: i.doc ? ('document' as const) : ('commits' as const),
+        labels: null,
+        priority: null,
+        class_by: i.classBy,
+        max_usd: i.maxUsd,
+        max_turns: i.maxTurns,
+        reviewers: i.limits.reviewers,
+        risk: 0,
+        plan: i.step === 'plan' ? '' : null,
+        diff: null,
+        went: null,
+        rules: JSON.stringify(c.rules ?? []),
+      })
+      // it keeps no check's result, and one verdict a run
+      const went = (i: LineItem) =>
+        wentSo(
+          {
+            ...readsOf(i),
+            sha: i.sha ?? null,
+            round: i.verdict?.round ?? 0,
+            check_out: null,
+            why: JSON.stringify(i.why),
+          },
+          c,
+          () => i.verdict ?? undefined,
+        )
+      if (!p.key) {
+        const on = fItems.filter((i) => i.project === p.project && !isEnd(placeOf(i)))
+        return {
+          ...v,
+          ways: waysView(
+            on.map((i) => ({ r: readsOf(i), line: stepsIn(i), went: went(i) })),
+            c,
+          ),
+        }
+      }
+      if (!v.steps.length || !f) return v
       const key = p.key.toUpperCase(),
         old = fItems.find((x) => x.project === p.project && x.key === key),
-        i = old && !isEnd(placeOf(old)) ? old : undefined,
-        c = factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...f }, s.effective.tasks))
+        i = old && !isEnd(placeOf(old)) ? old : undefined
       const r = i
-        ? {
-            ...i,
-            hold: Number(i.hold),
-            done: i.doc ? ('document' as const) : ('commits' as const),
-            labels: null,
-            priority: null,
-            class_by: i.classBy,
-            max_usd: i.maxUsd,
-            max_turns: i.maxTurns,
-            reviewers: i.limits.reviewers,
-            risk: 0,
-            plan: i.step === 'plan' ? '' : null,
-            diff: null,
-            went: null,
-            rules: JSON.stringify(c.rules ?? []),
-          }
+        ? readsOf(i)
         : {
             ...ticketReads(mockView(key), kindsFrom(c), c),
             ...(old && { class: old.class, class_by: old.classBy }),
           }
       const cap = { paused: fPaused.has(p.project), weekSpent: () => weekOf(p.project) }
-      return { ...v, item: pathView(key, r, !!i, c, cap, lineOf(s.effective).line) }
+      return { ...v, item: pathView(key, r, !!i, c, cap, lineOf(s.effective).line, i && went(i)) }
     },
     'factory.ready': (host, p) => {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},
