@@ -157,8 +157,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
-    transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
-    && (r.writes || ruled(r), fixClass(r), setTimeout(mods().tick), true)
+    raw.transaction(
+      () =>
+        transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
+        && (r.writes || ruled(r), fixClass(r), setTimeout(mods().tick), true),
+    )()
   // The last rule with go that matches lets a proposal go, within the week's cap,
   // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
   const autopass = (r: ItemRow) => {
@@ -695,58 +698,67 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
     else still(cx, r)
-    if (p.verdict === 'go') {
-      cycleOf(r.project, r.key, blockers)
-      const ruled = /^(product|decide):/.test(by) // go by product or decide: the week cap's, as a rule's
-      go(
-        r,
-        words ? because(ruled ? 'goByNote' : 'byNote', { by, note: words }) : because(ruled ? 'goBy' : 'by', { by }),
-        {
-          ...kind, // the rules read it
-          ...(blockers.length && {
-            blocked_by: JSON.stringify(blockers),
-            gate_by: JSON.stringify(blockers),
-            blocked: 1,
-          }),
-        },
-        w,
-      )
-    } else if (p.verdict === 'research') {
-      // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
-      const prompt =
-        `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note && !agent ? `\n\n${note}` : ''}\n\n`
-        + '## Acceptance criteria\n- the questions the task leaves open are named and each answered, or marked as unknown with what would answer it\n'
-        + '- the options for doing it are compared, each with its cost and its risk\n- one option is recommended, with why\n\n'
-        + `## The task\n\n${r.prompt
-          .split('\n')
-          .map((l: string) => `> ${l}`)
-          .join('\n')}`
-      const same = sameAs(r.project, prompt)
-      if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
-      raw.transaction(() => {
-        const key = fpKey(r.project),
-          now = Date.now()
-        store.putResearch(r.project, key, prompt, r.key, now)
-        ruled(must(r.project, key))
-        log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}${agent ? ` by ${by}` : ''}`, w)
-        const after = because('after', { key })
-        if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
-        else (log(r, placeOf(r), placeOf(r), said(after).reason, w), patch(r, said(after)))
-      })()
-      setTimeout(mods().tick)
-    } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred', 'deferredNote'), {}, w)
-    else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed', 'killedNote'), {}, w)
-    else {
-      // clarify
-      if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
-      if (!note) throw new Error('clarify needs a note: what to clarify')
-      const what = agent ? because('clarifyBy', { by, note: gist(note) }) : because('clarify', { note })
-      log(r, placeOf(r), placeOf(r), said(what).reason, w)
-      patch(r, said(what))
-      mods().status(r.project, r.key)
-    }
-    if (kind) patch(r, kind) // queued or at the gate still: before any start (tick runs after this call)
-    if (p.class !== undefined) setClass(r, p.class, 'human')
+    // as one: a go without its class or its place would start as another task
+    raw.transaction(() => {
+      if (p.verdict === 'go') {
+        cycleOf(r.project, r.key, blockers)
+        const ruled = /^(product|decide):/.test(by) // go by product or decide: the week cap's, as a rule's
+        go(
+          r,
+          words ? because(ruled ? 'goByNote' : 'byNote', { by, note: words }) : because(ruled ? 'goBy' : 'by', { by }),
+          {
+            ...kind, // the rules read it
+            ...(blockers.length && {
+              blocked_by: JSON.stringify(blockers),
+              gate_by: JSON.stringify(blockers),
+              blocked: 1,
+            }),
+          },
+          w,
+        )
+      } else if (p.verdict === 'research') {
+        // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
+        const prompt =
+          `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note && !agent ? `\n\n${note}` : ''}\n\n`
+          + '## Acceptance criteria\n- the questions the task leaves open are named and each answered, or marked as unknown with what would answer it\n'
+          + '- the options for doing it are compared, each with its cost and its risk\n- one option is recommended, with why\n\n'
+          + `## The task\n\n${r.prompt
+            .split('\n')
+            .map((l: string) => `> ${l}`)
+            .join('\n')}`
+        const same = sameAs(r.project, prompt)
+        if (same) throw new Error(`the same task is ${same.key} (${placeOf(same)})`)
+        raw.transaction(() => {
+          const key = fpKey(r.project),
+            now = Date.now()
+          store.putResearch(r.project, key, prompt, r.key, now)
+          ruled(must(r.project, key))
+          log(
+            { project: r.project, key, run: 1 },
+            null,
+            'queued',
+            `research for ${r.key}${agent ? ` by ${by}` : ''}`,
+            w,
+          )
+          const after = because('after', { key })
+          if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
+          else (log(r, placeOf(r), placeOf(r), said(after).reason, w), patch(r, said(after)))
+        })()
+        setTimeout(mods().tick)
+      } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred', 'deferredNote'), {}, w)
+      else if (p.verdict === 'kill') transition(r, 'dropped', byWhy('killed', 'killedNote'), {}, w)
+      else {
+        // clarify
+        if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
+        if (!note) throw new Error('clarify needs a note: what to clarify')
+        const what = agent ? because('clarifyBy', { by, note: gist(note) }) : because('clarify', { note })
+        log(r, placeOf(r), placeOf(r), said(what).reason, w)
+        patch(r, said(what))
+        mods().status(r.project, r.key)
+      }
+      if (kind) patch(r, kind) // queued or at the gate still: before any start (tick runs after this call)
+      if (p.class !== undefined) setClass(r, p.class, 'human')
+    })()
     return mods().view(must(r.project, r.key))
   }
   // The human's verdict at the gate (gateBy), journaled.

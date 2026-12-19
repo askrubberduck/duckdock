@@ -105,59 +105,61 @@ export function createMachine(
     if (now.ver !== r.ver) return false // moved since r was read (the human's stop while a PR was made, say): dropped
     if (!reaches(stepsIn(r), placeOf(r), to, factsOf(r)))
       throw new Error(`factory item ${r.key} cannot go from ${placeOf(r)} to ${to}`)
-    // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
-    if (now.ask) log(r, placeOf(r), placeOf(r), `question dropped (${to})`)
-    if (now.asking) log(r, placeOf(r), placeOf(r), `ask closed (${to})`) // its answer, if one comes, moves nothing
-    if (now.dispute) log(r, placeOf(r), placeOf(r), `dispute closed (${to})`) // a drop already made stands
     const { reason } = said(why)
-    log(r, placeOf(r), to, reason, w)
-    if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
-    // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
-    // that commits works once for each build: its word holds till the builder works again.
-    const went = Object.entries(wentOf(now.went)),
-      line = stepsIn(now),
-      at = isStep(to) ? line.findIndex((s) => s.id === to) : -1,
-      built = at > line.findIndex((s) => s.id === 'build'),
-      kept =
-        at < 0
-          ? went
-          : went.filter(([k]) =>
-              ((n) => n < at || (built && line[n]?.write))(line.findIndex((s) => nameOf(s.id) === k)),
-            )
-    const fast = to === 'hold' && standsFast(placeOf(now)) // its why stays its PR's, or its merge's
-    write(
-      r,
-      {
-        ...f,
-        ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
-        ver: now.ver + 1,
-        // Its line and its rules from its run's start: none while it is queued, also again. A race's twin has its item's.
-        ...(to === 'queued' && { line: null, rules: null }),
-        ...(isStep(to)
-          && !now.line && {
-            line: JSON.stringify(stepsIn({ project: now.project, line: null })),
-            rules: JSON.stringify(mods().config(now.project)?.rules ?? []),
-          }),
-        step_at: Date.now(), // also at the step it stands at: its minutes start again
-        ...(now.poll_at && { poll_at: null }),
-        ...(now.asked && { asked: null }),
-        ...(now.outcome && { outcome: null }),
-        ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
-        ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
-        ...(!fast && now.hold_why && { hold_why: null }),
-        ...(now.ask && { ask: null }),
-        ...(now.asking && { asking: null, answer: null }),
-        ...(now.dispute && { dispute: null }),
-        ...(to === 'build' && now.already && { already: null }), // a claim of done already holds one working stint
-      },
-      (f) =>
-        raw.transaction(() => {
+    // The log and the move as one: the line reads its log as what happened (movedSince, goesSince).
+    raw.transaction(() => {
+      // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
+      if (now.ask) log(r, placeOf(r), placeOf(r), `question dropped (${to})`)
+      if (now.asking) log(r, placeOf(r), placeOf(r), `ask closed (${to})`) // its answer, if one comes, moves nothing
+      if (now.dispute) log(r, placeOf(r), placeOf(r), `dispute closed (${to})`) // a drop already made stands
+      log(r, placeOf(r), to, reason, w)
+      if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
+      // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
+      // that commits works once for each build: its word holds till the builder works again.
+      const went = Object.entries(wentOf(now.went)),
+        line = stepsIn(now),
+        at = isStep(to) ? line.findIndex((s) => s.id === to) : -1,
+        built = at > line.findIndex((s) => s.id === 'build'),
+        kept =
+          at < 0
+            ? went
+            : went.filter(([k]) =>
+                ((n) => n < at || (built && line[n]?.write))(line.findIndex((s) => nameOf(s.id) === k)),
+              )
+      const fast = to === 'hold' && standsFast(placeOf(now)) // its why stays its PR's, or its merge's
+      write(
+        r,
+        {
+          ...f,
+          ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
+          ver: now.ver + 1,
+          // Its line and its rules from its run's start: none while it is queued, also again. A race's twin has its item's.
+          ...(to === 'queued' && { line: null, rules: null }),
+          ...(isStep(to)
+            && !now.line && {
+              line: JSON.stringify(stepsIn({ project: now.project, line: null })),
+              rules: JSON.stringify(mods().config(now.project)?.rules ?? []),
+            }),
+          step_at: Date.now(), // also at the step it stands at: its minutes start again
+          ...(now.poll_at && { poll_at: null }),
+          ...(now.asked && { asked: null }),
+          ...(now.outcome && { outcome: null }),
+          ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
+          ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
+          ...(!fast && now.hold_why && { hold_why: null }),
+          ...(now.ask && { ask: null }),
+          ...(now.asking && { asking: null, answer: null }),
+          ...(now.dispute && { dispute: null }),
+          ...(to === 'build' && now.already && { already: null }), // a claim of done already holds one working stint
+        },
+        (f) => {
           moveItem(r, f)
           const asked = askingOf(now.asking)?.to // its question's role: its next matter starts its counts again
           if (asked) store.setChats(r, `role:${asked}`, { sent: 0, turns: 0 })
           if (isOwn(to)) store.setChats(r, to, { sent: 0, turns: 0 }) // its agent's: asked anew
-        })(),
-    )
+        },
+      )
+    })()
     for (const l of ls.move) l(r, now, to, reason)
     return true
   }

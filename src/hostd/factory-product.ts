@@ -155,22 +155,20 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const handBack = (d: DecisionRow, outcome: FactoryDecision['outcome'], why: string) => {
     const r = openOf(d)
     if (!r) return setD(d, { outcome: 'void', pending: 0 })
-    if (d.subject === 'step')
-      // as one: after a stop between them the product's decision would be over and its step ask the product still
-      return raw.transaction(() => {
-        setD(d, { outcome, pending: r.race ? 0 : 1 })
-        log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
-        if (r.race) hold(r, because('other', { text: why })) // a race's twin never asks the human: it drops
-        else patch(r, { asked: 'human' })
-      })()
-    setD(d, { outcome, pending: 1 })
-    log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
-    if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
-    if (d.revises) return // a dispute's revision: its item holds no matter of it
-    const k = d.subject === 'dispute' ? 'dispute' : 'asking',
-      { product: _, ...m }: Asking | Dispute = JSON.parse(r[k]!)
-    const v = JSON.stringify(m)
-    patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
+    // as one: after a stop between them the product's decision would be over and its matter wait for the product still
+    raw.transaction(() => {
+      const drops = d.subject === 'step' && !!r.race // a race's twin never asks the human: it drops
+      setD(d, { outcome, pending: drops ? 0 : 1 })
+      log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
+      if (drops) return hold(r, because('other', { text: why }))
+      if (d.subject === 'step') return patch(r, { asked: 'human' })
+      if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
+      if (d.revises) return // a dispute's revision: its item holds no matter of it
+      const k = d.subject === 'dispute' ? 'dispute' : 'asking',
+        { product: _, ...m }: Asking | Dispute = JSON.parse(r[k]!)
+      const v = JSON.stringify(m)
+      patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
+    })()
   }
   // A project's step that asks the product (each tick): asked once, as the item stands now (its ver), with no answer in
   // its minutes the human's: its wait behind the project's other matters counts. Its chat's usage limit spends none of them. over: the item's limit, reached.
@@ -609,18 +607,21 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           step = d.subject === 'step' && r && cx.stepsIn(r).find((s) => s.id === r.step)
         if (p.verdict === 'answer' && step && !wordsIn(step).includes(p.text!.trim()))
           throw new Error(`factory_decide: the answer's text must be one of ${wordsIn(step).join(', ')}`)
-        setD(d, {
-          verdict: p.verdict,
-          reason,
-          text: p.verdict === 'answer' && p.text ? settings.redact(p.text.trim(), sec) : null,
-          outcome: r ? 'watching' : 'void',
-          journal: journalOf(project, d.id),
-        })
+        // as one: an escalation never stays behind as a verdict for the watch to apply
+        raw.transaction(() => {
+          setD(d, {
+            verdict: p.verdict,
+            reason,
+            text: p.verdict === 'answer' && p.text ? settings.redact(p.text.trim(), sec) : null,
+            outcome: r ? 'watching' : 'void',
+            journal: journalOf(project, d.id),
+          })
+          if (!r) return
+          log(r, placeOf(r), placeOf(r), `product ${p.verdict}: ${gist(reason)}`)
+          if (p.verdict === 'escalate') handBack(d, 'escalated', `escalated: ${gist(reason)}`)
+        })()
         setTimeout(() => void productStep(project)) // its next matter
-        if (!r) return {}
-        log(r, placeOf(r), placeOf(r), `product ${p.verdict}: ${gist(reason)}`)
-        if (p.verdict === 'escalate') handBack(d, 'escalated', `escalated: ${gist(reason)}`)
-        else take(d, project)
+        if (r && p.verdict !== 'escalate') take(d, project)
         return {}
       },
       // The product's revision of its own decision in effect (reviseOf): journaled with revises, then as a decision is.
