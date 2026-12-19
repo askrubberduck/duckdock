@@ -40,7 +40,7 @@ function where(cx: ForgeCx) {
   }
 }
 // v: the API version; policy evaluations and connectionData have only a preview one.
-async function api(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
+async function call(cx: ForgeCx, method: string, path: string, body?: object, v = '7.1') {
   const token = envOf(cx, 'AZURE_DEVOPS_EXT_PAT')
   if (!token)
     throw new HostError('forge', `${NAME}: set AZURE_DEVOPS_EXT_PAT in this host's env (a personal access token)`)
@@ -58,6 +58,7 @@ async function api(cx: ForgeCx, method: string, path: string, body?: object, v =
     body,
   )
 }
+const api = (...a: Parameters<typeof call>): Promise<unknown> => call(...a).then((r) => r.json)
 const pulls = (cx: ForgeCx, q: string) => `${where(cx).at}/pullrequests?${q}`
 // Every page of a PR search ($top, $skip).
 const every = (cx: ForgeCx, q: string) =>
@@ -186,6 +187,16 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
       })),
   ]
 }
+// Every page of a PR's commits, newest first (the next one's token in a header).
+const commitsOf = (cx: ForgeCx, n: number) =>
+  pages(`${NAME} commits`, async (token?: string) => {
+    const r = await call(
+      cx,
+      'GET',
+      `${where(cx).at}/pullrequests/${n}/commits?$top=1000${token ? `&continuationToken=${encodeURIComponent(token)}` : ''}`,
+    )
+    return { items: parse(AZ.commits, r.json, `${NAME} commits`).value, next: r.headers.get('x-ms-continuationtoken') }
+  })
 // Every page of an iteration's changes ($top, $skip; nextSkip while more).
 const changesOf = (cx: ForgeCx, n: number, it: number) =>
   pages<string, number>(`${NAME} changes`, async (skip = 0) => {
@@ -226,10 +237,7 @@ export const azureForge: ForgePort = {
       pullOf(cx, n),
       threadsOf(cx, n),
       lastIteration(cx, n),
-      // shortcut: one page (its continuation token is a header rest() drops); page it if a PR shows past 1000
-      api(cx, 'GET', `${w.at}/pullrequests/${n}/commits?$top=1000`).then((x) =>
-        parse(AZ.commits, x, `${NAME} commits`),
-      ),
+      commitsOf(cx, n),
       api(cx, 'GET', `/${w.home.split('/')[1]}/_apis/connectionData`, undefined, '7.1-preview.1').then((x) =>
         parse(AZ.me, x, `${NAME} user`),
       ),
@@ -269,7 +277,7 @@ export const azureForge: ForgePort = {
       checks: ch,
       notes: notes.sort((a, b) => b.at.localeCompare(a.at)),
       threads,
-      commits: cm.value.toReversed().map((c) => ({
+      commits: cm.toReversed().map((c) => ({
         sha: c.commitId,
         headline: (c.comment ?? '').split('\n')[0]!,
         author: c.author?.name ?? '',

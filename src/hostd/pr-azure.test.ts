@@ -27,8 +27,10 @@ const api = Bun.serve({
     })
     const a = answers[`${req.method} ${path}`] ?? answers[`${req.method} ${u.pathname}`]
     if (a === undefined) return Response.json({ message: `no ${path}` }, { status: 404 })
-    const no = a as { refused?: number; message?: string }
-    return no.refused ? Response.json({ message: no.message }, { status: no.refused }) : Response.json(a)
+    const { refused, message, token } = a as { refused?: number; message?: string; token?: string }
+    return refused
+      ? Response.json({ message }, { status: refused })
+      : Response.json(a, { headers: token ? { 'x-ms-continuationtoken': token } : {} })
   },
 })
 const keys = ['AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_API'],
@@ -95,8 +97,11 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     [`GET ${P}/7/commits?$top=1000`]: {
       value: [
         { commitId: 'a'.repeat(40), comment: 'second\n\nbody', author: { name: 'Ann', date: '2026-12-08T02:00:00Z' } },
-        { commitId: 'd'.repeat(40), comment: 'first', author: { name: 'Ann', date: '2026-12-08T01:00:00Z' } },
       ],
+      token: 'p 2', // the next page's, in a header
+    },
+    [`GET ${P}/7/commits?$top=1000&continuationToken=p%202`]: {
+      value: [{ commitId: 'd'.repeat(40), comment: 'first', author: { name: 'Ann', date: '2026-12-08T01:00:00Z' } }],
     },
     [`GET ${P}/7/statuses`]: {
       value: [

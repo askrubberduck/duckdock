@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 
+import { bitbucketForge } from '../forge-bitbucket.ts'
 import { FORGES, type PrDetail, type Project, type Result } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
 import { git } from './git.ts'
@@ -168,4 +169,20 @@ test('a Bitbucket project: its PRs listed and viewed over REST with the token, a
   const n = calls.length
   await expect(call('pr.rerun', { project: p.id, number: 7 })).rejects.toMatchObject({ kind: 'forge' })
   expect(calls.length).toBe(n)
+})
+
+test("a branch with a quote in its name: its merged PRs by the name's longest part, compared here", async () => {
+  const head = 'fix/"a"-thing'
+  const q = encodeURIComponent('source.branch.name~"-thing"')
+  answers = {
+    [`GET ${P}?state=MERGED&q=${q}&pagelen=50&fields=${MANY}`]: {
+      values: [
+        pull(5, { state: 'MERGED', source: end(head, 'a'.repeat(40)), merge_commit: { hash: 'c'.repeat(40) } }),
+        pull(6, { state: 'MERGED', source: end('other-thing', 'b'.repeat(40)) }),
+      ],
+    },
+  }
+  const env = { BITBUCKET_TOKEN: 't', BITBUCKET_API: api.url.origin }
+  const l = await bitbucketForge.landed({ cwd: '/', env, repo: 'bitbucket.org/ws/repo', onOrigin: true }, head)
+  expect(l.map((x) => [x.number, x.mergeSha])).toEqual([[5, 'c'.repeat(40)]])
 })
