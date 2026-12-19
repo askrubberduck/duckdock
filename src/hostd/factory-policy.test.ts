@@ -1307,7 +1307,7 @@ describe('status', () => {
     ])
   })
   test('unready only for a proposal', () => {
-    const of = (state: Place, w: FactoryWhy) => unready({ ...stand(state), reason: whyText(w) }, w)
+    const of = (state: Place, w: FactoryWhy) => unready(stand(state), w)
     expect(of('proposed', because('notReady', { fact: 'kind', text: 'add one' }))).toBe('not ready: kind: add one')
     expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
     expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
@@ -1618,7 +1618,6 @@ describe('statusText', () => {
   const base: Parameters<typeof statusText>[0]['r'] = {
     key: 'ENG-1',
     ...stand('build'),
-    reason: null,
     run: 2,
     turns: 3,
     spent: 1.5,
@@ -1670,9 +1669,21 @@ describe('statusText', () => {
       `${HEAD}State: build\nRun 2: 3 turns, $1.50, 2 review rounds\nTicket edited after run 2 started: this run goes on with the text it read then`,
       true,
     ],
-    ["the why of the human's, on one line", { r: { ...stand('hold'), reason: 'a\n  b' } }, 'State: hold (a b)'],
-    ["a dead end's why cut at 300", { r: { ...stand('dropped'), reason: 'x'.repeat(400) } }, `(${'x'.repeat(299)}…)`],
-    ['no why for a queued one', { r: { ...stand('queued'), reason: 'waits for ENG-2' } }, 'State: queued\n'],
+    [
+      "the why of the human's, on one line",
+      { r: stand('hold'), why: because('other', { text: 'a\n  b' }) },
+      'State: hold (a b)',
+    ],
+    [
+      "a dead end's why cut at 300",
+      { r: stand('dropped'), why: because('other', { text: 'x'.repeat(400) }) },
+      `(${'x'.repeat(299)}…)`,
+    ],
+    [
+      'no why for a queued one',
+      { r: stand('queued'), why: because('other', { text: 'waits for ENG-2' }) },
+      'State: queued\n',
+    ],
     [
       'the review, PR, rounds, merge, held window, release, fast decisions and earlier runs',
       {
@@ -1718,7 +1729,7 @@ describe('statusText', () => {
     ],
     [
       'escaped',
-      { r: { ...stand('escaped'), reason: 'revert r1' } },
+      { r: stand('escaped'), why: because('other', { text: 'revert r1' }) },
       'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
     ],
     [
