@@ -178,7 +178,10 @@ export async function main() {
     changed: () => send({ type: 'archive', ...archive.status() }),
   })
   life.add(archive.stop)
-  life.add(kitSyncClient({ client, log: (s) => console.error(`duckdock serve: ${s}`), dockEnv: dockIntoGroup }).stop)
+  life.add(
+    kitSyncClient({ client, log: (s) => console.error(`duckdock serve: ${s}`), dockEnv: dockIntoGroup, off: readOff })
+      .stop,
+  )
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.

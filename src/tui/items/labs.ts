@@ -23,5 +23,12 @@ export function labsItems({ on, copy }: { on: Lab[]; copy: boolean }, { setPop }
               setPop((m) => m && { ...m })
             ),
     })),
+    // a beta with no switch: it is on
+    {
+      lines: [[[`${t('labs.folders')} · ${t('settings.beta')}`, C.text]], [[`  ${t('folders.hint')} /groups`, C.dim]]],
+      left: t('labs.folders'),
+      right: '',
+      keep: true,
+    },
   ]
 }

@@ -52,8 +52,8 @@ export const groupsWord = (g: HostGroups | null, ids: readonly GroupId[]) =>
       .map((x) => x.name)
       .join(', '))
   || '—'
-// The groups page's rows, the app's and the TUI's: each group's hosts (by their kit.status group, groupOf), kits, and
-// variables (its env's names and its vault secrets).
+// The groups page's rows, the app's and the TUI's: each group's hosts (by their kit.status group, groupOf), kits,
+// folders, and variables (its env's names and its vault secrets).
 export const groupRows = (
   g: HostGroups,
   o: { group: Record<string, GroupId>; kits: LibraryKit[]; entries: VaultEntry[] },
@@ -63,6 +63,7 @@ export const groupRows = (
     name,
     hosts: Object.keys(o.group).filter((h) => o.group[h] === id),
     kits: o.kits.filter((k) => onGroup(k.groups, id)).map((k) => k.name),
+    folders: Object.keys(g.groups[id]?.folders ?? {}),
     vars: [
       ...new Set([
         ...Object.keys(g.groups[id]?.env ?? {}),

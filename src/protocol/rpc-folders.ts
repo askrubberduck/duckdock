@@ -4,7 +4,7 @@ import type { GroupId } from '../settings-schema.ts'
 // machine. A call names the group and the folder, never a program, a command or a path: the machine chooses these
 // itself. The center calls a machine that it reaches (pipe). A machine that it does not reach, a Mac under a hub, joins
 // the hub, and dials a stream of its own when it is asked (folders.open).
-import type { AllowedFolder, FolderSync, MachineId } from './folders.ts'
+import type { FolderSync, MachineId, OpenFolder } from './folders.ts'
 
 export interface FolderMethods {
   // After its answer this connection is the program's stdin and stdout, byte for byte, and no RPC. The program ends with
@@ -25,10 +25,12 @@ export interface FolderMethods {
   // made, but never again while it is open. From the human's client; on a hub's member, from its hub alone.
   'folders.allow': {}
   // This machine, its group (HostSettings.group) and the folders open on it. error: why one cannot sync now.
-  'folders.allowed': { machine: MachineId; group?: GroupId; folders: (AllowedFolder & { error?: string })[] }
+  // installing: it can once Mutagen is installed here, which goes on now.
+  'folders.allowed': { machine: MachineId; group?: GroupId; folders: OpenFolder[] }
   // To the center, from the human's client: the hosts that take part, by the center's own aliases; off: turned off in
   // duckdock, so its sync waits. A hub has its members instead, and reads only who is off.
   'folders.hosts': {}
-  // The center's sync, a row for each machine of each folder. engine.error: why it does not run. A read starts nothing.
-  'folders.status': { engine: { version: string; error?: string }; rows: FolderSync[] }
+  // The center's sync, a row for each machine of each folder. engine.error: why it does not run; installing: it
+  // installs now. A read starts nothing.
+  'folders.status': { engine: { version: string; error?: string; installing?: true }; rows: FolderSync[] }
 }

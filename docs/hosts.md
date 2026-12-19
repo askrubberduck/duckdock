@@ -45,6 +45,19 @@ you set: in Relay, an open client relays to them too; in Sync, they also hold th
 The hub's project MCP servers (README, Project MCP servers) serve its members' chats too: a member's chat calls the
 hub, which runs the server. While the hub is unreachable, such a call fails with "no host runs MCP server …".
 
+### Folders of a group (beta)
+
+A folder of a host group stays the same on all hosts of the group, with every client closed too. Add it in Settings ›
+Groups, or with `/groups` in the TUI. It has one path for all hosts. A host can have its own path, and you can leave
+files out by pattern. The hub passes the changes on; without a hub, this computer does. duckdock installs
+[Mutagen](https://mutagen.io) for it on each host, apart from your own.
+
+This computer takes part only where you allow it. It can then take part in a folder of any group. A hub can change the
+files in that folder, and in no other.
+
+If two hosts change one file at the same time, both versions stay and the folder shows a conflict. Delete the version
+that you do not want, on its host. If you delete the folder from the group, its files stay on all hosts.
+
 ### Updating and restarting hostd
 
 A packaged client (the app, or a built `duckdock`) brings an older hostd up to its own version by itself when

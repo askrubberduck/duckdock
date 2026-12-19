@@ -229,11 +229,8 @@ async function askBehind(call: Call, src: string) {
   })
   const late = s?.rows.filter((r) => !r.center && r.state !== 'synced' && r.state !== 'waiting') ?? []
   if (!late.length) return
-  const what = [...new Set(late.map((r) => `${r.folder} on ${r.host ?? r.name} (${r.state})`))]
-  throw new HostError(
-    'behind',
-    `not every machine has the newest files: ${what.join(', ')}. After the move a deleted file may come back, and an edited one may be a conflict`,
-  )
+  // the list alone: moveAsk and the CLI make the question of it, in their own language
+  throw new HostError('behind', [...new Set(late.map((r) => `${r.folder} (${r.host ?? r.name})`))].join(', '))
 }
 
 // Its hub lets a removed name go and frees its tickets, name on line or not; then name, on line, erases the shared

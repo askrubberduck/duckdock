@@ -6,6 +6,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
+import { HostError } from '../protocol.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 
@@ -25,8 +26,8 @@ const DOWNLOAD_MS = 15 * 60_000, // about 100 MB
   MAX_BYTES = 256 << 20
 
 export type MutagenFiles = ReturnType<typeof createMutagenFiles>
-// installed: the files are there now.
-export function createMutagenFiles(home: string, log: (s: string) => void, installed: () => void) {
+// settled: an install ended, with the files or without.
+export function createMutagenFiles(home: string, log: (s: string) => void, settled: () => void) {
   // There only whole: it moves into place as the last step. mutagen finds mutagen-agents.tar.gz beside itself.
   const dir = join(home, 'mutagen', VERSION),
     files = { agent: join(dir, 'mutagen-agent'), mutagen: join(dir, 'mutagen') },
@@ -78,7 +79,7 @@ export function createMutagenFiles(home: string, log: (s: string) => void, insta
   }
 
   return {
-    // The files' paths, else a throw that says why they are not there. It starts the install, and a failed one again,
+    // The files' paths, else a throw that says why they are not there, kind installing while they come. It starts the install, and a failed one again,
     // at most once in limits.mutagenRetryMs.
     ready() {
       if (all.every((f) => existsSync(f))) return files
@@ -87,15 +88,18 @@ export function createMutagenFiles(home: string, log: (s: string) => void, insta
         await install().then(
           () => {
             tries.delete('') // a file lost later comes back at once
-            installed()
+            settled()
           },
           (e: Error) => {
             failed = e.message || String(e)
-            if (!quit.signal.aborted) log(`mutagen did not install: ${failed}`)
+            if (quit.signal.aborted) return
+            log(`mutagen did not install: ${failed}`)
+            settled()
           },
         )
       })
-      throw new Error(failed ? `mutagen did not install: ${failed}` : 'installing mutagen on this machine')
+      if (failed) throw new Error(`mutagen did not install: ${failed}`)
+      throw new HostError('installing', 'installing mutagen on this machine')
     },
     stop: () => quit.abort(),
   }

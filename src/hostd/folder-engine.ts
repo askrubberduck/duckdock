@@ -20,7 +20,7 @@ export type PairState = {
 export interface FolderEngine {
   version: string
   used(): boolean // it has data on this disk: pairs of an earlier run may be there
-  ready(): Promise<void> // starts the engine, and its install first. A throw says what it waits for
+  ready(): Promise<void> // starts the engine, and its install first. A throw says what it waits for, kind installing
   list(): Promise<PairState[]> // starts nothing. A throw: nothing is known
   // Each settles once it is done, and throws if it is not.
   keep(pair: Pair): Promise<void> // a new pair, with no history: nothing counts as deleted

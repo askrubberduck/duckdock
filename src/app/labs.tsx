@@ -33,6 +33,13 @@ export function Labs({ close }: { close: () => void }) {
             />
           </div>
         ))}
+        {/* a beta with no switch: it is on */}
+        <div className="line-row lab-row">
+          <div className="grow">
+            <b>{t('labs.folders')}</b> <span className="lab-tag beta">{t('settings.beta')}</span>
+            <small className="muted">{t('labs.folders.note')}</small>
+          </div>
+        </div>
       </div>
       <div className="actions">
         <button

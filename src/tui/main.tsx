@@ -11,6 +11,7 @@ import {
   followHosts,
   hostNames,
   readDock,
+  readOff,
   readTrackers,
   trackersKnown,
   watchLoadout,
@@ -88,7 +89,7 @@ const archive = archiveRunner({
   },
   changed,
 })
-kitSyncClient({ client, log: logActivity, dockEnv: dockIntoGroup }) // as serve's: the TUI alone keeps the hosts' kits too
+kitSyncClient({ client, log: logActivity, dockEnv: dockIntoGroup, off: readOff }) // as serve's: the TUI alone keeps the hosts' kits too
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p)

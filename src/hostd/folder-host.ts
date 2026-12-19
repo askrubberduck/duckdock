@@ -6,7 +6,17 @@ import { existsSync, mkdirSync, realpathSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-import { type AllowedFolder, fold, folderPathOk, HostError, nested, type Params, type Result } from '../protocol.ts'
+import {
+  type AllowedFolder,
+  fold,
+  folderPathOk,
+  HostError,
+  isKind,
+  nested,
+  type OpenFolder,
+  type Params,
+  type Result,
+} from '../protocol.ts'
 import type { FolderEnds } from './folder-link.ts'
 import { isIn, type Place, type Places, realOf, renewed } from './folder-place.ts'
 import type { MutagenFiles } from './mutagen-files.ts'
@@ -14,7 +24,6 @@ import { exitOf, userHome } from './proc.ts'
 import type { Program } from './splice.ts'
 
 type Name = Pick<AllowedFolder, 'group' | 'folder'>
-type Checked = AllowedFolder & { error?: string }
 const SANDBOX = '/usr/bin/sandbox-exec'
 
 // The disk of a Mac takes "Src" for "src", and realpath may answer with either. Elsewhere they are two folders.
@@ -108,11 +117,12 @@ export function createFolderHost(o: {
     Promise.all(o.list.get().flatMap((f) => [...new Set([full(f.path), f.real])].map((path) => o.places.ask(path))))
   // Each open folder, as refresh last saw it, with why it may not sync, if check throws.
   const checked = (check: (f: AllowedFolder) => void) =>
-    o.list.get().map((f): Checked => {
+    o.list.get().map((f): OpenFolder => {
       try {
         check(f)
         return f
       } catch (e) {
+        if (isKind(e, 'installing')) return { ...f, installing: true }
         return { ...f, error: (e as Error).message.slice(0, 2000) } // as foldersAnswer takes it
       }
     })
@@ -232,10 +242,11 @@ export function createFolderHost(o: {
     // What a hub may know of this machine: no path, so no error that names one.
     forHub: async () => {
       await refresh()
-      return list().map(({ group, folder, id, error }) => ({
+      return list().map(({ group, folder, id, error, installing }) => ({
         group,
         folder,
         id,
+        ...(installing && { installing }),
         ...(error && { error: 'it cannot sync this folder now: duckdock there says why' }),
       }))
     },

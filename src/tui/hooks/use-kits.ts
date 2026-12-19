@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { KIT_AGENTS } from '../../agents.ts'
 import { download, uploaded } from '../../client/attach.ts'
+import { folderActs, useFolders } from '../../client/folders.ts'
 import { captureHosts, dec, draftOf, saveDraft } from '../../client/kit-edit.ts'
 import { kitSlug, kitSource } from '../../client/kit-look.ts'
 import { kitActs, useKitReads } from '../../client/kit-reads.ts'
@@ -25,16 +26,19 @@ export function useKits({
   call,
   client,
   open,
+  folders: withFolders,
   suspended,
 }: {
   call: Client['call']
   client: Client
   open: boolean
+  folders: boolean // /groups: its folders too
   suspended: Away['suspended']
 }) {
   const k = useKitReads(client, open),
     lib = k.lib ?? undefined,
     have = k.have
+  const folders = useFolders(withFolders)
   const acts = kitActs(call),
     loadLib = acts.reread
   return {
@@ -45,6 +49,8 @@ export function useKits({
     // a group named (no id: a new one) or deleted (group.list's own: main refused)
     groupPut: (p: { id?: GroupId; name: string }) => call(src(), 'group.put', p).then(loadLib),
     groupDelete: (id: GroupId) => call(src(), 'group.delete', { id }).then(loadLib),
+    folders,
+    folderActs: folderActs(call),
     assign: acts.assign,
     remove: acts.remove,
     setDir: acts.setDir,

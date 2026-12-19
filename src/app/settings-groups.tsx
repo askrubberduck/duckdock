@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// Settings › Groups: the host groups on the kits' source (group.list), each one's hosts, kits and variables. A row
+// Settings › Groups: the host groups on the kits' source (group.list), each one's hosts, kits, folders and variables. A row
 // opens to where the group is assembled: its name (saved by itself), its hosts (a click moves one here, as the host's
 // own page does; one off line moves once it connects, followMoves), its kits (kit.assign, as the Kits page does), its
-// variables (a count, edited on Environment) and its delete; main is never deleted.
+// folders (settings-folders.tsx), its variables (a count, edited on Environment) and its delete; main is never deleted.
 import { useState } from 'react'
 
+import { useFolders } from '../client/folders.ts'
 import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
 import { cancelMove, kitActs, queueMove, setHostGroup, useHostMoves, useKitReads } from '../client/kit-reads.ts'
 import { hostLook } from '../client/look.ts'
@@ -12,6 +13,7 @@ import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type GroupId, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { GroupFolders } from './settings-folders.tsx'
 import { AutoField, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -26,6 +28,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
   const vault = useVault(client)
   const acts = kitActs(client.call)
   const moves = useHostMoves()
+  const folders = useFolders()
   const s = useSave()
   const [open, setOpen] = useState<GroupId | null>(null)
   const [drop, setDrop] = useState<GroupId | null>(null)
@@ -74,8 +77,14 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
       {!!rows.length && (
         <List
           label={t('settings.page.groups')}
-          cols="minmax(120px, 1fr) minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(140px, 1.4fr)"
-          head={[t('groups.col.group'), t('kits.col.hosts'), t('settings.page.kits'), t('groups.col.vars')]}
+          cols={`minmax(120px, 1fr) minmax(120px, 1.2fr) ${folders ? 'minmax(100px, 1fr) ' : ''}minmax(100px, 1fr) minmax(140px, 1.4fr)`}
+          head={[
+            t('groups.col.group'),
+            t('kits.col.hosts'),
+            t('settings.page.kits'),
+            ...(folders ? [t('folders.col')] : []),
+            t('groups.col.vars'),
+          ]}
           open={open ?? undefined}
           setOpen={(x) => setOpen((x as GroupId | undefined) ?? null)}
         >
@@ -84,7 +93,13 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
               key={r.id}
               id={r.id}
               name={r.name}
-              cells={[r.name, names(r.hosts, true), names(r.kits), names(r.vars, true)]}
+              cells={[
+                r.name,
+                names(r.hosts, true),
+                names(r.kits),
+                ...(folders ? [names(r.folders, true)] : []),
+                names(r.vars, true),
+              ]}
               body={
                 <>
                   <AutoField
@@ -133,6 +148,13 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                       options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
                     />
                   </Row>
+                  {folders && (
+                    <GroupFolders
+                      client={client}
+                      id={r.id}
+                      folders={folders}
+                    />
+                  )}
                   <Row
                     id="group-vars"
                     title={t('groups.col.vars')}
@@ -162,6 +184,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
           ))}
         </List>
       )}
+      {folders && <ListStatus {...folders.center} />}
       {groups && <span className="xs muted">{t('groups.newHost', { name: groupName(groups, groups.main) })}</span>}
       {groups && state.hosts.length > 1 && (
         <>

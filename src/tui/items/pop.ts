@@ -9,6 +9,7 @@ import {
   type FactoryItem,
   type ForgeKind,
   type GateConfig,
+  type GroupId,
   type PostId,
   type ProjectId,
   type Result,
@@ -166,6 +167,8 @@ export type Pop = { up?: Pop } & (
       owner?: string
       forge?: ForgeKind // the repos' forge (REPO_FORGES); none: the first
       github?: true
+      group?: GroupId // /groups: the open group (its folders); folder: the open folder of it
+      folder?: string
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

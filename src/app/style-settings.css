@@ -300,6 +300,9 @@ fieldset.p-remote {
 .perm-rules tr.hit {
   background: var(--selected);
 }
+.folder-hosts b {
+  white-space: nowrap;
+}
 /* a vault secret's facts in its list body (settings-vault.tsx) */
 .ls-facts {
   display: grid;

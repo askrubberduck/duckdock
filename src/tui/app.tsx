@@ -327,10 +327,14 @@ export function App({ deps }: { deps: AppDeps }) {
       removeHost: (h) => removeHost(client, h, () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h))),
     },
   })
+  let under = nav.pop // /groups, or a prompt over it
+  while (under && !(under.k === 'menu' && under.kind === 'groups')) under = under.up ?? null
+  const inGroups = !!under
   const kits = useKits({
     call,
     client,
-    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'kits' || nav.pop.kind === 'groups'),
+    open: inGroups || (nav.pop?.k === 'menu' && nav.pop.kind === 'kits'),
+    folders: inGroups,
     suspended: away.suspended,
   })
   const vault = useVault({

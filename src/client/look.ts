@@ -29,6 +29,8 @@ import type {
   DiffStat,
   ToolStatus,
   ForgeCli,
+  FolderState,
+  FolderSync,
 } from '../protocol.ts'
 import {
   type BasePlace,
@@ -808,3 +810,17 @@ export function childChip({ count: c, waits }: { count: Record<ChildState, numbe
   ].filter(Boolean)
   return live.length ? live.join(' · ') : tn('sub.kids', c.done)
 }
+
+// A group folder on one machine (protocol/folders.ts): its colour role and its word.
+export const FOLDER_ROLE: Record<FolderState, Role> = {
+  synced: 'ok',
+  syncing: 'accent',
+  installing: 'accent',
+  conflicts: 'warn',
+  waiting: 'warn',
+  paused: 'muted',
+  offline: 'muted',
+  error: 'err',
+}
+export const folderWord = (r: Pick<FolderSync, 'state' | 'conflicts'>) =>
+  t(`folders.state.${r.state}`, { n: r.conflicts })

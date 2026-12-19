@@ -22,10 +22,13 @@ export type AllowedFolder = {
   dir: string
   disk?: string
 }
+// The same as its machine tells it (folders.allowed).
+export type OpenFolder = AllowedFolder & { error?: string; installing?: true }
 
 // A folder on one machine that takes part in its sync (folders.status). host: the center's alias for it; name: what a
 // machine that joined the hub calls itself; center: the center's own.
-export type FolderState = 'error' | 'paused' | 'waiting' | 'offline' | 'conflicts' | 'synced' | 'syncing'
+// installing: Mutagen installs on that machine, or on the center, now.
+export type FolderState = 'error' | 'installing' | 'paused' | 'waiting' | 'offline' | 'conflicts' | 'synced' | 'syncing'
 export type FolderSync = {
   group: GroupId
   folder: string
@@ -45,7 +48,7 @@ export type FolderSync = {
 export function centerRow(others: FolderSync[]): Pick<FolderSync, 'state' | 'conflicts' | 'error'> {
   const first = (...states: FolderState[]) => states.map((s) => others.find((x) => x.state === s)).find(Boolean),
     { state, error } = first('conflicts', 'syncing', 'synced')
-      ?? first('error', 'paused', 'waiting', 'offline') ?? { state: 'synced' as const, error: undefined },
+      ?? first('error', 'installing', 'paused', 'waiting', 'offline') ?? { state: 'synced' as const, error: undefined },
     conflicts = state === 'conflicts' ? Math.max(...others.map((x) => x.conflicts)) : 0
   return { state, conflicts, ...(error && { error }) }
 }

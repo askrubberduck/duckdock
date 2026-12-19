@@ -270,9 +270,11 @@ export async function unfreeze(call: Call, hosts: string[], src: string, x: Stuc
 // A library that waits for another's (pending) gets its copy once that host is connected, and an old source still to be
 // wiped is wiped then.
 // dockEnv: dock.json's env and MCP servers into the source's main group, as it comes up (prefs.ts dockIntoGroup).
+// off: the hosts turned off in duckdock (prefs.ts readOff), which the client does not list.
 export function kitSyncClient(o: {
   client: Client
   log: (s: string) => void
+  off?: () => string[]
   dockEnv?: (call: Call, src: string) => Promise<void>
 }) {
   const c = o.client
@@ -320,6 +322,41 @@ export function kitSyncClient(o: {
     } while (again)
     moving = false
   }
+  // Who the machines are to each other for the folder sync (protocol/rpc-folders.ts): the source is its center and gets
+  // the hosts, and local gets the hub that it joins. Told on a change, and again after a reconnect.
+  const told = new Map<string, string>()
+  const tell = <M extends 'folders.hub' | 'folders.hosts'>(host: string, m: M, p: Params<M>) => {
+    const k = `${host}\n${m}`,
+      v = JSON.stringify(p)
+    if (told.get(k) === v) return
+    told.set(k, v)
+    c.call(host, m, p).catch((e: Error) => {
+      if (isKind(e, 'unknown_method')) return // before 0.11.0: it syncs none
+      if (told.get(k) === v) told.delete(k) // the next update tries again
+      o.log(`folder sync on ${host}: ${e.message}`)
+    })
+  }
+  const folderRoles = () => {
+    const hs = c.hosts(),
+      center = kitSource(hs),
+      local = hs.find((h) => h.name === 'local'),
+      off = (o.off?.() ?? []).filter((n) => !on(n))
+    for (const k of told.keys()) if (!on(k.split('\n')[0]!)) told.delete(k)
+    if (!center) return
+    if (on(center))
+      tell(center, 'folders.hosts', {
+        hosts: [
+          ...hs.filter((h) => !off.includes(h.name)).map((h) => ({ host: h.name })),
+          ...off.map((host) => ({ host, off: true as const })),
+        ].filter((h) => h.host !== center && h.host !== 'local'),
+      })
+    if (!local?.connected) return
+    if (hubPlaced(local) || local.hub?.length) return void told.delete('local\nfolders.hub') // it forgot its hub
+    if (center !== 'local') return tell('local', 'folders.hub', { hub: center })
+    // At a start the hub may be a host that did not answer yet: "no hub" would then take local out of it.
+    if (told.has('local\nfolders.hub') || hs.every((h) => h.connected || h.version))
+      tell('local', 'folders.hub', { hub: null })
+  }
   const up = new Set<string>(), // connected at the last look
     free = new Set<string>() // of them, no hub's member: one its hub let go is back too
   let was: string | null = null // the source at the last look
@@ -327,6 +364,7 @@ export function kitSyncClient(o: {
     // A host's own kits changed (its settings too: an agent on or off, a dir moved): a redo may be due there.
     if (u.type === 'kits') return u.library ? u.host === src() && (s.all(), void pending()) : s.sync(u.host)
     if (u.type !== 'hosts') return
+    if (!u.change) folderRoles()
     const look = (was: Set<string>, now: string[]) => {
       const back = now.filter((h) => !was.has(h))
       was.clear()

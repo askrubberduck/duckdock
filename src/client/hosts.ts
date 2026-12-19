@@ -289,8 +289,12 @@ export async function main([cmd, alias, flag, name]: string[]) {
       ).then(
         () => '',
         (e: Error) => {
-          const go = silentSource(e) ? '--own' : isKind(e, 'behind') && '--behind'
-          return go ? `${e.message}. To go on: duckdock host ${cmd} ${alias} ${go}` : e.message
+          const behind = isKind(e, 'behind'),
+            go = silentSource(e) ? '--own' : behind && '--behind',
+            text = behind
+              ? `not all hosts have the newest files: ${e.message}. After the move a deleted file can come back, and a changed file can become a conflict`
+              : e.message
+          return go ? `${text}. To go on: duckdock host ${cmd} ${alias} ${go}` : text
         },
       )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits

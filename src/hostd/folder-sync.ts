@@ -33,7 +33,7 @@ import { type PairEnd, TOO_OLD } from './folder-link.ts'
 import { isIn, type Opened, type Place, type Places, renewed } from './folder-place.ts'
 
 type Name = { group: GroupId; folder: string }
-type Open = Name & { path: string; id: string; error?: string }
+type Open = Name & { path: string; id: string; error?: string; installing?: true }
 type Answer = { machine: MachineId; group?: GroupId; folders: Open[]; old?: true }
 // mine: the folders that this center wanted there, by key. It closes no other: another center may have opened it.
 type KeptHost = Answer & { mine: string[] }
@@ -48,7 +48,7 @@ export type Kept = {
 }
 // off: turned off in duckdock. up: a hub's member is connected; undefined: only a call tells.
 type Host = { host: string; off?: true; up?: boolean }
-type Side = { id?: string; real?: string; error?: string }
+type Side = { id?: string; real?: string; error?: string; installing?: true }
 
 // A machine's part in a folder, as far as the center knows it.
 type Row = Name & {
@@ -57,6 +57,7 @@ type Row = Name & {
   name?: string
   center?: true
   error?: string // it forbids the sync
+  installing?: true // so does this, for a while
   off?: boolean
   waiting?: boolean // a machine that joined has not opened the folder: its human does that
   up: boolean
@@ -72,21 +73,17 @@ const textOf = (e: unknown) => String((e as Error)?.message ?? e)
 
 // What a row shows: the first that holds. The center's own: centerRow.
 export function stateOf(
-  r: Pick<Row, 'error' | 'off' | 'waiting' | 'up' | 'old'>,
-  s: { pair?: PairState; halted?: string; engine?: string; failed?: string } = {},
+  r: Pick<Row, 'error' | 'installing' | 'off' | 'waiting' | 'up' | 'old'>,
+  s: { pair?: PairState; halted?: string; engine?: string; installing?: boolean; failed?: string } = {},
 ): Pick<FolderSync, 'state' | 'error'> {
   if (r.error) return { state: 'error', error: r.error }
   if (r.off) return { state: 'paused' }
   if (r.waiting) return { state: 'waiting' }
   if (!r.up) return { state: 'offline' }
   const n = s.pair?.problems,
-    error =
-      (r.old && TOO_OLD)
-      || s.halted
-      || s.engine
-      || s.pair?.error
-      || s.failed
-      || (n && `${n} ${n > 1 ? 'files' : 'file'} could not sync`)
+    fixed = (r.old && TOO_OLD) || s.halted || s.engine
+  if (!fixed && (r.installing || s.installing)) return { state: 'installing' }
+  const error = fixed || s.pair?.error || s.failed || (n && `${n} ${n > 1 ? 'files' : 'file'} could not sync`)
   if (error) return { state: 'error', error }
   if (s.pair?.conflicts) return { state: 'conflicts' }
   return { state: s.pair?.status === 'ok' ? 'synced' : 'syncing' }
@@ -124,6 +121,7 @@ export function createFolderSync(o: {
     again = false,
     listed = false, // the engine runs: a status may read it
     engineError: string | undefined,
+    installing = false, // the engine
     said = ''
 
   const center = () => {
@@ -202,6 +200,7 @@ export function createFolderSync(o: {
         folder,
         ...who,
         ...(error && { error }),
+        ...(side.installing && { installing: true }),
         ...(who.name && !side.id && { waiting: true }),
         ...(!twin
           && side.id
@@ -243,8 +242,8 @@ export function createFolderSync(o: {
   const approved = (rows: Row[]) => {
     const halted = o.kept.get().halted ?? {}
     return new Map(
-      rows.flatMap(({ group, folder, machine, host, pair, off, error }) => {
-        if (!pair || off || error || halted[pair.id]) return []
+      rows.flatMap(({ group, folder, machine, host, pair, off, error, installing }) => {
+        if (!pair || off || error || installing || halted[pair.id]) return []
         const { id, root, opening } = pair,
           at = o.places.last(root)
         if (at?.is !== 'dir') return []
@@ -327,7 +326,7 @@ export function createFolderSync(o: {
     upNow.clear()
     if (!o.engine.used() && !Object.keys(o.kept.get()).length) return
     await o.engine.clear() // first: a pair that runs would take the files of its copy for deleted
-    listed = false
+    listed = installing = false
     engineError = undefined
     if (stopped || o.groups() !== 'over') return
     dropCopies()
@@ -354,7 +353,7 @@ export function createFolderSync(o: {
       && !Object.keys(was.copies ?? {}).length
       && !Object.values(was.hosts ?? {}).some((h) => h.mine.length)
     )
-      return
+      return void (installing = false)
 
     // Ask: the disks here, then each machine, and open there what it lacks.
     const fresh = new Map<string, Answer>()
@@ -414,10 +413,12 @@ export function createFolderSync(o: {
         await o.engine.ready()
         have = await o.engine.list()
         listed = true
+        installing = false
         engineError = undefined
       } catch (e) {
         listed = false
-        engineError = textOf(e)
+        installing = isKind(e, 'installing')
+        engineError = installing ? undefined : textOf(e)
         return // nothing is known of the pairs: none changes
       }
     if (stopped) return
@@ -570,25 +571,33 @@ export function createFolderSync(o: {
         by = new Map(have.map((s) => [s.id, s])),
         halted = o.kept.get().halted ?? {},
         engine = error && `the center: ${error}`
-      const rows = (g ? look(g) : []).map(({ off, waiting, old, up, pair, error: e, ...r }): FolderSync => {
-        const s = pair && by.get(pair.id),
-          st = stateOf(
-            { error: e, off, waiting, old, up },
-            { pair: s, halted: pair && halted[pair.id], engine, failed: pair && waits.get(pair.id)?.error },
-          )
-        const who = `${r.host ?? r.name}: `,
-          text = st.error && (st.error === e || st.error === engine ? st.error : who + st.error)
-        return {
-          ...r,
-          state: st.state,
-          conflicts: s?.conflicts ?? 0,
-          ...(text && { error: text.replace(/\s+/g, ' ').slice(0, 300) }),
-        }
-      })
+      const rows = (g ? look(g) : []).map(
+        ({ off, waiting, old, up, pair, error: e, installing: own, ...r }): FolderSync => {
+          const s = pair && by.get(pair.id),
+            st = stateOf(
+              { error: e, installing: own, off, waiting, old, up },
+              {
+                pair: s,
+                halted: pair && halted[pair.id],
+                engine,
+                installing,
+                failed: pair && waits.get(pair.id)?.error,
+              },
+            )
+          const who = `${r.host ?? r.name}: `,
+            text = st.error && (st.error === e || st.error === engine ? st.error : who + st.error)
+          return {
+            ...r,
+            state: st.state,
+            conflicts: s?.conflicts ?? 0,
+            ...(text && { error: text.replace(/\s+/g, ' ').slice(0, 300) }),
+          }
+        },
+      )
       for (const r of rows)
-        if (r.center && r.state !== 'error')
+        if (r.center && r.state !== 'error' && r.state !== 'installing')
           Object.assign(r, centerRow(rows.filter((x) => !x.center && key(x) === key(r))))
-      return { engine: { version: o.engine.version, ...(error && { error }) }, rows }
+      return { engine: { version: o.engine.version, ...(error && { error }), ...(installing && { installing }) }, rows }
     },
     stop: () => void (stopped = true),
   }

@@ -53,8 +53,9 @@ export function HubPage({
     void s.go(() =>
       hubMove(to, () => api.set(to, ok)).catch((e) => {
         const a = moveAsk(e, to)
-        if (a) setAsk({ ...a, to, ok: { ...ok, ...a.ok } })
-        throw e
+        if (!a) throw e
+        setAsk({ ...a, to, ok: { ...ok, ...a.ok } })
+        throw new Error(a.text) // the line that stays if the human does not go on
       }),
     )
   const choices = [null, ...state.hosts.map((h) => h.name)]

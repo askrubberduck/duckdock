@@ -143,7 +143,7 @@ export const Field = ({
     {label && <span>{label}</span>}
     {area ? (
       <textarea
-        className="textarea"
+        className={`textarea ${rest.className ?? ''}`.trim()}
         rows={3}
         value={value}
         onChange={(e) => set(e.target.value)}

@@ -1,8 +1,8 @@
 // The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
-// link, and its reads (host.system once, host.procs every 2 s, a hub's host.info every 5 s, host.ports and host.terms every 5 s) read
-// once for every reader while one watches and the host is up; a kind's answer goes when its last reader leaves or the
-// host drops. Its load history comes from hostd (hist, then each load notification) and goes when the host drops. The
-// answers of readHost's reads stay when it drops, marked down (the human, 2026-11-30).
+// link, and its reads (host.system once, host.procs every 2 s, a hub's host.info, host.ports, host.terms and
+// folders.status every 5 s) read once for every reader while one watches and the host is up; a kind's answer goes when
+// its last reader leaves or the host drops. Its load history comes from hostd (hist, then each load notification) and
+// goes when the host drops. The answers of readHost's reads stay when it drops, marked down (the human, 2026-11-30).
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
@@ -29,11 +29,13 @@ import type {
   WorkspaceStatus,
   WorkspaceTerm,
 } from '../protocol.ts'
-import { LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
+import { isKind, LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
 import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
-export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms'
+export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms' | 'folders'
+// folders.status. here: local's own openings, which a paired device may not read.
+export type FoldersLoad = Result<'folders.status'> & { here?: Result<'folders.allowed'> }
 export type HostEntry = {
   host: HostState | null // its rows and fields as the client last said; null: none said yet
   up: boolean // host.connected
@@ -50,6 +52,8 @@ export type HostEntry = {
   portsErr: string
   terms: WorkspaceTerm[] | null // host.terms' last answer
   termsErr: string
+  folders: FoldersLoad | null // readFolders' last answer
+  foldersErr: string
   reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
@@ -127,6 +131,7 @@ type HostsActions = {
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
   ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
   terms: Reduce<{ host: string; terms?: WorkspaceTerm[]; err?: string }>
+  folders: Reduce<{ host: string; f?: FoldersLoad; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
   answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
@@ -149,12 +154,19 @@ declare module '@askrubberduck/eddy' {
 }
 
 // system: till one read lands, its load then comes as hostd's load notification
-const EVERY: Record<LoadKind, number> = { system: 5000, procs: LOAD_EVERY_MS, hub: 5000, ports: 5000, terms: 5000 }
+const EVERY: Record<LoadKind, number> = {
+  system: 5000,
+  procs: LOAD_EVERY_MS,
+  hub: 5000,
+  ports: 5000,
+  terms: 5000,
+  folders: 5000,
+}
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
-  want: { system: 0, procs: 0, hub: 0, ports: 0, terms: 0 },
+  want: { system: 0, procs: 0, hub: 0, ports: 0, terms: 0, folders: 0 },
   system: null,
   systemErr: '',
   procs: null,
@@ -166,6 +178,8 @@ const BLANK: HostEntry = {
   portsErr: '',
   terms: null,
   termsErr: '',
+  folders: null,
+  foldersErr: '',
   reads: {},
   updates: null,
   usage: {},
@@ -195,10 +209,22 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   hub: { hub: null, hubErr: '' },
   ports: { ports: null, portsErr: '' },
   terms: { terms: null, termsErr: '' },
+  folders: { folders: null, foldersErr: '' },
 }
 
 let call: Client['call'] | undefined // store.connect()'s client
-export const bindHosts = (c: Client['call'] | undefined) => void (call = c)
+export const bindHosts = (c: Client['call'] | undefined) => void ((call = c), (noAllowed = false))
+// local's own openings. A paired device is refused them: it asks once.
+let noAllowed = false
+export const readAllowed = async (call: Client['call']) =>
+  noAllowed ? undefined : call('local', 'folders.allowed', {}).catch((e) => void (noAllowed ||= isKind(e, 'refused')))
+export const readFolders = async (call: Client['call'], host: string): Promise<FoldersLoad> => {
+  const [status, here] = await Promise.all([
+    call(host, 'folders.status', {}),
+    host === 'local' ? readAllowed(call) : undefined,
+  ])
+  return { ...status, ...(here && { here }) }
+}
 
 // A host that comes up or drops: back, its pages read again; down, its load and NO_ANSWERS go, its reads' answers stay
 // with the down text as their err (stale till a read lands), and downSince is set. A host first seen down (BLANK, up
@@ -219,6 +245,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.hub,
           ...NO_LOAD.ports,
           ...NO_LOAD.terms,
+          ...NO_LOAD.folders,
           load: [],
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere
@@ -340,6 +367,19 @@ export const hosts = defineDomain('hosts', [], {
               : { termsErr: err ?? '' },
       ),
     ),
+    folders: reduce((s, { input: { host, f, err } }) =>
+      put(s, host, (e) =>
+        !live(e, 'folders')
+          ? undefined
+          : f
+            ? !e.foldersErr && same(f, e.folders)
+              ? undefined
+              : { folders: f, foldersErr: '' }
+            : err === e.foldersErr
+              ? undefined
+              : { foldersErr: err ?? '' },
+      ),
+    ),
     ask: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => {
         const a = e.reads[kind] ?? NONE
@@ -416,9 +456,7 @@ export const hosts = defineDomain('hosts', [], {
     poll: watch(
       (s) =>
         Object.entries(s.by)
-          .flatMap(([h, e]) =>
-            (['system', 'procs', 'hub', 'ports', 'terms'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`),
-          )
+          .flatMap(([h, e]) => (Object.keys(EVERY) as LoadKind[]).filter((k) => live(e, k)).map((k) => `${h}/${k}`))
           .sort(),
       (keys, _prev, ctx) => {
         for (const [k, id] of timers) if (!keys.includes(k)) (clearInterval(id), timers.delete(k))
@@ -434,6 +472,7 @@ export const hosts = defineDomain('hosts', [], {
               i?: HostInfo
               ports?: WorkspacePort[]
               terms?: WorkspaceTerm[]
+              f?: FoldersLoad
               err?: string
             }
             try {
@@ -446,7 +485,9 @@ export const hosts = defineDomain('hosts', [], {
                       ? { i: await call(host, 'host.info', {}) }
                       : kind === 'ports'
                         ? { ports: (await call(host, 'host.ports', {})).ports }
-                        : { terms: (await call(host, 'host.terms', {})).terms }
+                        : kind === 'terms'
+                          ? { terms: (await call(host, 'host.terms', {})).terms }
+                          : { f: await readFolders(call, host) }
             } catch (e) {
               x = { err: msg(e) }
             }
