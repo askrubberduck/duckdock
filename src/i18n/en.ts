@@ -3021,6 +3021,7 @@ export const en = {
   'tui.folders.ignore': 'Do not sync (patterns, separated by commas)',
   'tui.folders.own': 'Path on {host} (empty: {path})',
   'tui.folders.allow': 'y allow',
+  'factory.upgrade': 'The factory on {host} shows after its hostd updates. Restart hostd to update it now.',
   'folders.upgrade': 'Update hostd on {host} to 0.11: it does not keep group folders.',
   'ticket.refine': 'Refine the title or enter a key.',
   'ticket.suggested': 'From branch',

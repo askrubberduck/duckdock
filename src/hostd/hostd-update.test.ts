@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join, relative } from 'node:path'
 
 import { createClient } from '../client/conn.ts'
-import { type Project, type Session, VERSION, type Workspace } from '../protocol.ts'
+import { isKind, type Project, type Session, VERSION, type Workspace } from '../protocol.ts'
 import { stopHostd } from '../test-hostd.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -103,12 +103,16 @@ test('busy outdated hostd is left running and flagged; host.shutdown needs force
   await localClient(home, async (c) => {
     await until(() => c.hosts()[0]!.connected)
     expect(c.hosts()[0]!.outdated).toBe('hostd')
+    // an older build's items had no waits: a screen that rendered them crashed the whole app
+    const list = () => c.call('local', 'factory.list', {}).catch((e: unknown) => e)
+    expect(isKind(await list(), 'refused')).toBe(true)
     await expect(c.call('local', 'host.shutdown', {})).rejects.toThrow('hostd is busy')
     expect(old.exitCode).toBeNull()
     await c.call('local', 'host.shutdown', { force: true })
     await old.exited
     await until(() => c.hosts()[0]!.connected && !c.hosts()[0]!.outdated)
     expect(c.hosts()[0]!.workspaces.map((x) => x.id)).toEqual([w.id]) // state lives in the DB
+    expect(await list()).toMatchObject({ items: [] })
   })
 })
 
