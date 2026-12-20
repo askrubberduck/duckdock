@@ -182,6 +182,7 @@ export function AutoField({
   const [v, setV] = useState(value)
   const [bad, setBad] = useState(false)
   const sent = useRef<string | null>(null) // in flight or saved, so blur and unmount do not send it twice
+  useEffect(() => (setV(value), void (sent.current = null)), [value]) // a reset value takes the same text again
   const commit = () => {
     const x = raw ? v : v.trim()
     if (x === value || x === sent.current) return

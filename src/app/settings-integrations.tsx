@@ -146,6 +146,9 @@ export function Trackers({ api }: { api: TicketsApi }) {
     void save(sr, { repos: { [k]: m } }).then(
       (ok) => ok && repos.get(k)?.origins.forEach((o) => void loadTickets(api.list, o)),
     )
+  // a key saved or cleared: the account read with the old one goes
+  const saveKey = (s: Save, x: Tracker, patch: TrackersPatch) =>
+    save(s, patch).then((ok) => (ok && setUser((u) => ({ ...u, [x]: undefined })), ok))
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))))
   const saved = (s: Save, x: Tracker) => (
     <div className="line-row">
@@ -160,7 +163,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
       <button
         className="btn"
         disabled={s.busy}
-        onClick={() => save(s, { [x]: null }).then(() => setUser((u) => ({ ...u, [x]: undefined })))}
+        onClick={() => saveKey(s, x, { [x]: null })}
       >
         {t('trackers.clear')}
       </button>
@@ -185,7 +188,9 @@ export function Trackers({ api }: { api: TicketsApi }) {
           onSubmit={(e) => {
             e.preventDefault()
             const f = e.currentTarget
-            void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
+            void saveKey(sl, 'linear', { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then(
+              (ok) => ok && f.reset(),
+            )
           }}
         >
           <input
@@ -219,11 +224,12 @@ export function Trackers({ api }: { api: TicketsApi }) {
           className="hrow gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            const f = new FormData(e.currentTarget),
+            const el = e.currentTarget,
+              f = new FormData(el),
               token = String(f.get('token'))
-            void save(sj, {
+            void saveKey(sj, 'jira', {
               jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
-            })
+            }).then((ok) => ok && el.reset()) // the token goes from its field
           }}
         >
           <input

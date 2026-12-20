@@ -788,7 +788,7 @@ export function HostsTable({
       >
         {hosts.map((h) => (
           <AgentHostRow
-            key={h.name}
+            key={`${id}/${h.name}`}
             id={id}
             {...row(h)}
             setOn={setOn && ((on) => setOn(h.name, on))}
@@ -919,6 +919,57 @@ const limitModes = () =>
     label: t(`usageLimit.mode.${value}`),
   }))
 
+// An agent's update channel, every host's (the app layer).
+function Channel({
+  client,
+  agent,
+  dock,
+  off,
+  saveDock,
+}: {
+  client: Client
+  agent: AgentKind
+  dock: DockSettings | undefined
+  off: boolean
+  saveDock: (patch: unknown) => Promise<unknown>
+}) {
+  const s = useSave()
+  return (
+    <Sec
+      id="updates"
+      title={t('agents.updates')}
+      head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
+    >
+      <fieldset
+        className="host-page"
+        disabled={off}
+      >
+        <Row
+          id="channel"
+          title={t('agents.channel')}
+          desc={t('agents.channelHint', { agent: AGENT_NAME[agent] })}
+          mark={<Mark s={s} />}
+        >
+          <Seg
+            name={`${agent}-channel`}
+            label={t('agents.channel')}
+            value={dock?.agents?.[agent]?.channel ?? 'unset'}
+            onChange={(channel) =>
+              s.go(() =>
+                saveDock({ agents: { [agent]: { channel: channel === 'unset' ? null : channel } } }).then(() =>
+                  Promise.all(state.hosts.filter((o) => o.connected).map((o) => loadUpdates(client, o.name))),
+                ),
+              )
+            }
+            options={channels(agent)}
+          />
+        </Row>
+        <Err e={s.err} />
+      </fieldset>
+    </Sec>
+  )
+}
+
 // Settings › Agents: plan mode and answer style for every host (the app layer, dock.json), then a tab per
 // agent and TypeSafe. An agent's tab lists every host; a click on a row opens that host's sections under it, one host at
 // a time. TypeSafe lists every host too. A tool on no host, or an agent off on all of them, dims its tab.
@@ -962,8 +1013,7 @@ export function AgentsPage({
     groupS = useSave(),
     styleS = useSave(),
     steerS = useSave(),
-    limitS = useSave(),
-    chanS = useSave()
+    limitS = useSave()
   const [open, setOpen] = useState<string | null>(row ?? null) // the open host row: none till the human opens one, or a link's
   const { sts, ask } = useHostStatuses(client)
   const st = sts[host]?.st ?? null
@@ -1165,38 +1215,14 @@ export function AgentsPage({
         ))}
       </Tabs>
       {isAgent(agent) && AGENT_TRAITS[agent].channel && (
-        <Sec
-          id="updates"
-          title={t('agents.updates')}
-          head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
-        >
-          <fieldset
-            className="host-page"
-            disabled={!dock || dockBad}
-          >
-            <Row
-              id="channel"
-              title={t('agents.channel')}
-              desc={t('agents.channelHint', { agent: AGENT_NAME[agent] })}
-              mark={<Mark s={chanS} />}
-            >
-              <Seg
-                name={`${agent}-channel`}
-                label={t('agents.channel')}
-                value={dock?.agents?.[agent]?.channel ?? 'unset'}
-                onChange={(channel) =>
-                  chanS.go(() =>
-                    saveDock({ agents: { [agent]: { channel: channel === 'unset' ? null : channel } } }).then(() =>
-                      Promise.all(state.hosts.filter((o) => o.connected).map((o) => loadUpdates(client, o.name))),
-                    ),
-                  )
-                }
-                options={channels(agent)}
-              />
-            </Row>
-            <Err e={chanS.err} />
-          </fieldset>
-        </Sec>
+        <Channel
+          key={agent}
+          client={client}
+          agent={agent}
+          dock={dock}
+          off={!dock || dockBad}
+          saveDock={saveDock}
+        />
       )}
       {agent === 'typesafe' ? (
         <TypeSafeHosts
