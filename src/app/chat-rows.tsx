@@ -27,7 +27,7 @@ import {
 } from '../client/steps.ts'
 import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key, timer } from '../client/store.ts'
 import { type Item, type Ev, type Tool, lineAsk, callOf, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
-import { t, tn } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import { type AgentKind, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
 import { AttChip } from './attach.tsx'
 import { LineQuestion, FileDiffs } from './chat-cards.tsx'
@@ -372,6 +372,12 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
   )
 }
 
+// An output's first line, and how many more it has.
+const headOf = (out: string) => {
+  const [first, ...rest] = out.split('\n')
+  return { first, more: rest.length }
+}
+
 // One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
 // in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
 // a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
@@ -386,6 +392,13 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
     () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
     [x.call, x.ask, x.result, compact, spin],
   )
+  const bad = s.isError || denied(x.decision)
+  const out = x.result?.output ?? ''
+  // what the closed line says of the output, read once for each result (locale: read is text)
+  const { first, more, read, code } = useMemo(
+    () => ({ ...headOf(out), read: x.result ? readNote(s, out, bad) : '', code: exitCode(out) }),
+    [s, x.result, bad, locale()],
+  )
   if (x.sub || isAgentTool(x.call?.name ?? ''))
     return (
       <AgentRow
@@ -394,15 +407,11 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         compact={compact}
       />
     )
-  const bad = s.isError || denied(x.decision)
-  const out = x.result?.output ?? ''
-  const [first, ...rest] = out.split('\n')
   const ch = s.change
-  const read = x.result ? readNote(s, out, bad) : ''
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
     live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
-  const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
+  const why = failReason(s.error, shell && x.result && s.ms !== undefined ? code : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
   // a read of one file with a rendered view (an image, a pdf, html, md): open, it shows as its tab does
@@ -439,7 +448,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
               ) : (
                 <>
                   {first}
-                  {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                  {more ? ` ${tn('count.lines', more)}` : ''}
                 </>
               )}
             </span>
@@ -449,7 +458,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
         <RunEnd
           ms={s.ms}
           ok={!s.isError}
-          code={exitCode(out)}
+          code={code}
         />
       )}
       {ch && (
@@ -547,9 +556,11 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
 // A session.shell run, as a Bash row: ! command, the exit code when not 0, the output inside.
 export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const end = i.end,
-    out = end?.output.trimEnd() ?? '',
     bad = !!end && end.exitCode !== 0
-  const [first, ...rest] = out.split('\n')
+  const { out, first, more } = useMemo(() => {
+    const out = end?.output.trimEnd() ?? ''
+    return { out, ...headOf(out) }
+  }, [end])
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
   const head = (
     <>
@@ -561,7 +572,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
       {live.age ?? (
         <span className="meta trunc">
           {first || t('panel.noOutput')}
-          {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+          {more ? ` ${tn('count.lines', more)}` : ''}
         </span>
       )}
       {end && (
@@ -573,7 +584,7 @@ export function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
       )}
     </>
   )
-  return rest.length ? (
+  return more ? (
     <Row
       at={openKey(i)}
       className="tool-step"

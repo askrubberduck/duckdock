@@ -214,8 +214,19 @@ const DOCK_ORDER: DockKind[] = ['run', 'ports', 'terms']
 
 // A script's dot: its phase's role, pulsing while it runs.
 const dotOf = (p?: SetupState['state']) => (p ? `${SCRIPT_ROLE[p]}${p === 'running' ? ' pulse' : ''}` : '')
-// The last non-empty line of a log, as plain text.
-const lastLine = (s = '') => ((s = s.replace(ANSI, '').trimEnd()), s.slice(s.lastIndexOf('\n') + 1).trim())
+// The last non-empty line of a log, as plain text: read from its end, as a closed row asks for it on each render.
+const lastLine = (s = '') => {
+  for (let end = s.length; end > 0;) {
+    const at = s.lastIndexOf('\n', end - 1),
+      line = s
+        .slice(at + 1, end)
+        .replace(ANSI, '')
+        .trim()
+    if (line) return line
+    end = at
+  }
+  return ''
+}
 
 // Rows expanded this session, by host/workspace/script; collapsed by default.
 const opened = new Set<string>()
