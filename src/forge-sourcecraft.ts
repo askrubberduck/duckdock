@@ -155,6 +155,7 @@ const VERDICT: Record<string, PrReviewer['state']> = {
   block: 'changes',
   abstain: 'commented',
 }
+const RESOLVES = new Set(['awaiting_resolution', 'resolved'])
 const author = (c: ScComment) => c.author?.slug ?? ''
 
 export const sourcecraftForge: ForgePort = {
@@ -188,28 +189,28 @@ export const sourcecraftForge: ForgePort = {
       (c) => c.parent_id!,
     )
     const roots = cs.filter((c) => !c.parent_id)
+    // a thread on a line, or a general one (no path) with replies or a resolution; a lone comment is a note
+    const isThread = (c: ScComment) => !!c.anchor?.path || replies.has(c.id) || RESOLVES.has(c.resolution_state ?? '')
     const notes: PrNote[] = roots
-      .filter((c) => !c.anchor?.path)
+      .filter((c) => !isThread(c))
       .map((c) => ({ kind: 'comment', id: c.id, author: author(c), at: c.created_at ?? '', body: c.body ?? '' }))
-    const threads: PrThread[] = roots
-      .filter((c) => c.anchor?.path)
-      .map((c) => {
-        const line = c.anchor?.position?.to ?? c.anchor?.position?.from
-        return {
-          id: ref(n, c.id),
-          path: c.anchor!.path!,
-          ...(typeof line === 'number' && { line }),
-          hunk: c.anchor?.hunk?.patch ?? '',
-          resolved: c.resolution_state === 'resolved',
-          outdated: !!c.is_outdated,
-          comments: [c, ...(replies.get(c.id) ?? [])].map((x) => ({
-            id: x.id,
-            author: author(x),
-            at: x.created_at ?? '',
-            body: x.body ?? '',
-          })),
-        }
-      })
+    const threads: PrThread[] = roots.filter(isThread).map((c) => {
+      const line = c.anchor?.position?.to ?? c.anchor?.position?.from
+      return {
+        id: ref(n, c.id),
+        path: c.anchor?.path ?? '',
+        ...(typeof line === 'number' && { line }),
+        hunk: c.anchor?.hunk?.patch ?? '',
+        resolved: c.resolution_state === 'resolved',
+        outdated: !!c.is_outdated,
+        comments: [c, ...(replies.get(c.id) ?? [])].map((x) => ({
+          id: x.id,
+          author: author(x),
+          at: x.created_at ?? '',
+          body: x.body ?? '',
+        })),
+      }
+    })
     return {
       title: p.title ?? '',
       author: p.author?.slug ?? '',
@@ -288,6 +289,7 @@ export const sourcecraftForge: ForgePort = {
     api(cx, 'PATCH', `${where(cx).pulls}/${n}`, {
       ...(e.title !== undefined && { title: e.title }),
       ...(e.body !== undefined && { description: e.body }),
+      ...(e.base !== undefined && { target_branch: e.base }),
     }).then(() => {}),
   ready: (cx, pr) => api(cx, 'POST', `${where(cx).pulls}/${slug(pr)}/publish`).then(() => {}),
   async close(cx, pr, comment) {
