@@ -37,6 +37,7 @@ import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, MenuButton } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
+import { unsent } from './unsent.ts'
 
 type View = { only?: string } // only: a project's key
 
@@ -135,9 +136,9 @@ export function BoardAll({
     const x = text.trim()
     if (!x || busy || !dest) return // no copy to post to (its host gone): the text stays
     setBusy(true)
-    void run(post(x, reply).then(() => (setText(''), setReply(open ? (thread?.post ?? null) : null)))).finally(() =>
-      setBusy(false),
-    )
+    void run(
+      post(x, reply).then(() => (setText(unsent(text)), setReply(open ? (thread?.post ?? null) : null))),
+    ).finally(() => setBusy(false))
   }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {

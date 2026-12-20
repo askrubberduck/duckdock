@@ -19,6 +19,7 @@ import { prefs, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
+import { unsent } from './unsent.ts'
 
 // The PR edits: each a gh call on hostd, then the view and the list read again.
 type Op =
@@ -169,8 +170,8 @@ function events(v: PrDetail): Ev[] {
     return out
   }, [])
 }
-export function Activity({
 export type NoteEdit = { id: string; text: string }
+export function Activity({
   pr,
   v,
   act,
@@ -180,9 +181,9 @@ export type NoteEdit = { id: string; text: string }
   openCommit,
   text,
   setText,
-}: {
   editing,
   setEditing,
+}: {
   pr: PullRequest
   v: PrDetail
   act: Do
@@ -235,7 +236,7 @@ export type NoteEdit = { id: string; text: string }
         set={setText}
         placeholder={t('pr.commentHint')}
         label={t('pr.comment')}
-        send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(''))}
+        send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(unsent(text)))}
         fold
       />
       {shown.length === 0 && <div className="muted">{t('pr.noActivity')}</div>}

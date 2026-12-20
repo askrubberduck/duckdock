@@ -56,6 +56,7 @@ import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
+import { unsent } from './unsent.ts'
 
 const NO_POSTS: Post[] = [],
   NO_CHANNELS: Channel[] = []
@@ -178,7 +179,7 @@ export function Board({
     setBusy(true)
     void run(
       post(reply ? v : withTag(v, tag), reply).then(
-        () => (setText(''), setReply(open ? (thread?.post ?? null) : null)),
+        () => (setText(unsent(text)), setReply(open ? (thread?.post ?? null) : null)),
       ),
     ).finally(() => setBusy(false))
   }

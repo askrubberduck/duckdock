@@ -237,8 +237,8 @@ function usePrepRun(
     kitActs(call)
       .answer(alias, name, tool, at, text)
       .then(
-        () => setKitErr(''),
-        (e: unknown) => setKitErr(msg(e)),
+        () => (setKitErr(''), true),
+        (e: unknown) => (setKitErr(msg(e)), false),
       )
   const rerun = (name: string, script: boolean) =>
     void kitActs(call)
