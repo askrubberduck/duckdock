@@ -257,6 +257,7 @@ test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my
     opened = join(home, 'opened'),
     was = opener.argv
   writeFileSync(stub, `#!/bin/sh\necho "$1" >> "${opened}"\n`, { mode: 0o755 })
+  const noted = () => existsSync(opened) && readFileSync(opened, 'utf8').endsWith('\n') // the shell makes the file before it writes
   opener.argv = (u) => [stub, String(u)]
   try {
     const url = 'https://github.com/me/demo/actions/runs/7042/job/8042' // the mock's test check: an Actions job
@@ -269,7 +270,7 @@ test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my
     expect(existsSync(opened)).toBe(false)
     h.later(400) // a letter right after a choice opens is a typo, not the pick (CONFIRM_DELAY)
     await h.keys('b')
-    await h.until('the link opened', () => existsSync(opened))
+    await h.until('the link opened', noted)
     expect(readFileSync(opened, 'utf8')).toBe(`${url}\n`)
     await h.done()
 
@@ -280,7 +281,7 @@ test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my
     await h.type('test')
     await h.until('its row', (s) => /│› … test /.test(s))
     await h.keys('Enter')
-    await h.until('the link opened at once', () => existsSync(opened))
+    await h.until('the link opened at once', noted)
     expect(readFileSync(opened, 'utf8')).toBe(`${url}\n`)
     expect(await h.frame()).not.toContain(`open ${url}`)
   } finally {
