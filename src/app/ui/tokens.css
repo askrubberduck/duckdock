@@ -71,9 +71,6 @@
   --ansi-14: #1a8d98;
   --ansi-15: #9a948a;
   /* the usage report's series (report.tsx): categorical palette */
-  --syn-kw: #8250df;
-  --syn-ty: #1b7d46;
-  --syn-str: #b8420c;
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -153,7 +150,6 @@
   --z-toast: 60;
   --z-lightbox: 100;
   --shadow-cap: 0 1px 1px rgb(20 18 14 / 0.08);
-  --shadow-sm: 0 1px 2px rgb(20 18 14 / 0.08);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(20 18 14 / 0.11);
   --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(20 18 14 / 0.18);
   --dur: 120ms;
@@ -230,9 +226,6 @@
     --ansi-13: #d0b0ff;
     --ansi-14: #6fd8e0;
     --ansi-15: #f5f5f7;
-    --syn-kw: #c099ff;
-    --syn-ty: #6ee09e;
-    --syn-str: #ff9c6b;
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
@@ -244,7 +237,6 @@
     --series-other: #797980;
     --overlay: rgb(0 0 0 / 0.56);
     --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
     --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
     --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfbfc7' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -316,9 +308,6 @@
   --ansi-13: #d0b0ff;
   --ansi-14: #6fd8e0;
   --ansi-15: #f5f5f7;
-  --syn-kw: #c099ff;
-  --syn-ty: #6ee09e;
-  --syn-str: #ff9c6b;
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
@@ -330,7 +319,6 @@
   --series-other: #797980;
   --overlay: rgb(0 0 0 / 0.56);
   --shadow-cap: 0 1px 1px rgb(0 0 0 / 0.35);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 0 0 1px var(--border-strong), 0 8px 20px rgb(0 0 0 / 0.5);
   --shadow-dialog: 0 0 0 1px var(--border-strong), 0 16px 40px rgb(0 0 0 / 0.65);
   --chev-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bfbfc7' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

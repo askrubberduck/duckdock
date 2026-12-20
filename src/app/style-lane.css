@@ -197,10 +197,6 @@
   font-weight: 600;
   margin-bottom: var(--sp-1);
 }
-.pair-card .row-actions input {
-  width: 140px;
-  margin-left: var(--sp-1);
-}
 
 /* The phone's pairing screen (pair.tsx): a column, the action at the bottom within the thumb's reach */
 .pair-screen {

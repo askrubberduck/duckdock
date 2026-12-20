@@ -159,8 +159,7 @@ html:not(.tablet) .statusbar {
   font: var(--t-sm)/var(--font-extent) var(--font-mono);
   color: var(--fg);
 }
-.host-card .ver,
-.sid {
+.host-card .ver {
   font-family: var(--font-mono);
   color: var(--fg-muted);
 }
