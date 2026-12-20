@@ -20,7 +20,7 @@ import {
   standingAt,
   walksTo,
 } from '../protocol.ts'
-import { lineFacts, overOf, retryLeft } from './factory-policy.ts'
+import { lineFacts, overOf, retryLeft } from './factory-policy-rules.ts'
 import { askingOf, said, wentOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 

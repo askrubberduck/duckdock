@@ -23,22 +23,11 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import {
-  blockerWhy,
-  mergeHead,
-  descOf,
-  fastLines,
-  heldOf,
-  heldUntil,
-  statusText,
-  unready,
-  isDoc,
-  raiseOf,
-  landedOutside,
-  DEAD_BLOCKER,
-  FP,
-  tableOf,
-} from './factory-policy.ts'
+import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
+import { heldOf, heldUntil, landedOutside } from './factory-policy-release.ts'
+import { raiseOf } from './factory-policy-rules.ts'
+import { tableOf } from './factory-policy-verdict.ts'
+import { descOf, fastLines, statusText, unready, isDoc, FP } from './factory-policy.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitRun, tryGit } from './git.ts'

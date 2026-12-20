@@ -35,12 +35,9 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
+import { openBlockers } from './factory-policy-merge.ts'
+import { autopassOf, raiseOf, limitsOf, ruledOf, rulesOn } from './factory-policy-rules.ts'
 import {
-  autopassOf,
-  raiseOf,
-  limitsOf,
-  ruledOf,
-  rulesOn,
   byOf,
   classIn,
   cycleIn,
@@ -48,7 +45,6 @@ import {
   kindIn,
   gist,
   notReady,
-  openBlockers,
   readOf,
   ticketCols,
   unready,

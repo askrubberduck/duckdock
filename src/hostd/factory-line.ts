@@ -13,7 +13,7 @@ import {
 } from '../protocol.ts'
 import { onLineOf, ticketOpen, readyRowOf, type TicketView } from '../tickets.ts'
 import { lineView, pathView, ticketReads, waysView } from './factory-path.ts'
-import { wentSo } from './factory-policy.ts'
+import { wentSo } from './factory-policy-verdict.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 

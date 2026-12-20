@@ -1,7 +1,9 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
 import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft, wentSo } from '../../hostd/factory-policy.ts'
+import { retryLeft } from '../../hostd/factory-policy-rules.ts'
+import { wentSo } from '../../hostd/factory-policy-verdict.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
   because,
   LINE,

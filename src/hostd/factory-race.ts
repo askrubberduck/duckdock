@@ -12,7 +12,8 @@ import {
   takesWip,
   isOffLine,
 } from '../protocol.ts'
-import { isDoc, limitsOf, raceOf, type FactoryConfig } from './factory-policy.ts'
+import { limitsOf, raceOf } from './factory-policy-rules.ts'
+import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 

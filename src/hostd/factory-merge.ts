@@ -13,16 +13,9 @@ import {
   isOwn,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
-import {
-  mergeBlockers,
-  mergeFirstWait,
-  mergeStepOf,
-  lastSeat,
-  shownWait,
-  specOf,
-  waitCode,
-  FP,
-} from './factory-policy.ts'
+import { mergeBlockers, mergeFirstWait, mergeStepOf, shownWait, waitCode } from './factory-policy-merge.ts'
+import { lastSeat } from './factory-policy-verdict.ts'
+import { specOf, FP } from './factory-policy.ts'
 import type { Fetched } from './factory-release.ts'
 import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'

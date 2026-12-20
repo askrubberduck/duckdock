@@ -27,19 +27,9 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv } from './decide.ts'
-import {
-  admissionFrom,
-  chargeOf,
-  data,
-  fixedCriterion,
-  FP,
-  gist,
-  goUsd,
-  overOf,
-  overWeek,
-  paid,
-  zoneOf,
-} from './factory-policy.ts'
+import { goUsd, overOf, overWeek } from './factory-policy-rules.ts'
+import { fixedCriterion } from './factory-policy-verdict.ts'
+import { admissionFrom, chargeOf, data, FP, gist, paid, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import {
   disputeVerdictOf,

@@ -26,7 +26,8 @@ import {
   whyText,
   loggedAs,
 } from '../protocol.ts'
-import { DEAD_BLOCKER, unready } from './factory-policy.ts'
+import { DEAD_BLOCKER } from './factory-policy-merge.ts'
+import { unready } from './factory-policy.ts'
 import {
   type ItemRow,
   type RunRow,

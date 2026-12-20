@@ -19,7 +19,9 @@ import {
   isOwn,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
+import { overOf, retryLeft } from './factory-policy-rules.ts'
+import { defectOf } from './factory-policy-verdict.ts'
+import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'

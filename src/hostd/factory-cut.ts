@@ -8,7 +8,7 @@ import {
   placeOf,
 } from '../protocol.ts'
 import type { Effects } from './factory-acts.ts'
-import { releaseHeldOf, releaseNext } from './factory-policy.ts'
+import { releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { isVersion, type Fetched } from './factory-release.ts'
 import { whyTextOf, type ItemRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'

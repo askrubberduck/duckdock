@@ -19,7 +19,9 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { byKind, nextTag, OVER, routeFrom } from './factory-policy.ts'
+import { nextTag } from './factory-policy-release.ts'
+import { byKind, routeFrom } from './factory-policy-router.ts'
+import { OVER } from './factory-policy-rules.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 

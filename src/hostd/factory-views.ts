@@ -19,7 +19,8 @@ import {
   stepChatOf,
   stepsOf,
 } from '../protocol.ts'
-import { inRound, lineFacts, askShown, isDoc, limitsOf } from './factory-policy.ts'
+import { lineFacts, limitsOf } from './factory-policy-rules.ts'
+import { inRound, askShown, isDoc } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
   askingOf,

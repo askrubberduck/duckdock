@@ -17,7 +17,7 @@ import type {
 } from '../protocol.ts'
 import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { failedFiles } from './factory-policy.ts'
+import { failedFiles } from './factory-policy-verdict.ts'
 import { exitOf, killGroup, psRows, runFile } from './proc.ts'
 import { redactStream } from './redact.ts'
 import { type Broadcast, inside, type Settings } from './settings.ts'

@@ -27,7 +27,8 @@ import {
   type StepRow,
 } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { gist, isDoc, lineFacts, retryLeft } from './factory-policy.ts'
+import { lineFacts, retryLeft } from './factory-policy-rules.ts'
+import { gist, isDoc } from './factory-policy.ts'
 import { createPrompt, REMIND_STEP } from './factory-prompt.ts'
 import type { Fetched } from './factory-release.ts'
 import { OUT_MAX, outOf, planOf } from './factory-steps.ts'

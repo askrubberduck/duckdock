@@ -30,19 +30,9 @@ import {
 import { COMMENT_MAX } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import type { Tally } from './factory-bindings.ts'
-import {
-  acceptorFor,
-  agentText,
-  byOf,
-  chargeOf,
-  fixedCriterion,
-  gist,
-  isDoc,
-  overOf,
-  paid,
-  roleAcceptor,
-  tableOf,
-} from './factory-policy.ts'
+import { overOf } from './factory-policy-rules.ts'
+import { fixedCriterion, tableOf } from './factory-policy-verdict.ts'
+import { acceptorFor, agentText, byOf, chargeOf, gist, isDoc, paid, roleAcceptor } from './factory-policy.ts'
 import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
 import { STEP_MIN } from './factory-steps.ts'
 import { askingOf, droppedOf, answeredAs, type Dispute, type ItemRow, type RunRow } from './factory-store.ts'

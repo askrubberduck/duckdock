@@ -10,7 +10,8 @@ import {
   type ProjectId,
   readsDiff,
 } from '../protocol.ts'
-import { fallbackOf, isDoc, RISK, risksOf, rulesIn, seatOf, seatsOf, type FactoryConfig } from './factory-policy.ts'
+import { fallbackOf, RISK, risksOf, rulesIn, seatOf, seatsOf } from './factory-policy-rules.ts'
+import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import { chainOf, type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'

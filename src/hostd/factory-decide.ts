@@ -19,7 +19,8 @@ import {
   isOffLine,
 } from '../protocol.ts'
 import { ask, askerOf, UNCLEAR, type Question } from './decide.ts'
-import { data, goUsd, overWeek } from './factory-policy.ts'
+import { goUsd, overWeek } from './factory-policy-rules.ts'
+import { data } from './factory-policy.ts'
 import { askingOf, said, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 

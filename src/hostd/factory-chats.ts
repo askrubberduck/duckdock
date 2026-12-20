@@ -10,6 +10,7 @@ import {
   placeOf,
   standsFast,
 } from '../protocol.ts'
+import { overOf } from './factory-policy-rules.ts'
 import {
   inRound,
   actAfter,
@@ -17,7 +18,6 @@ import {
   chargeOf,
   isDoc,
   NONE,
-  overOf,
   paid,
   watchLog,
   watchNote,

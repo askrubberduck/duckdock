@@ -16,17 +16,9 @@ import {
   hasPr,
   takesWip,
 } from '../protocol.ts'
-import {
-  holds,
-  isDoc,
-  nextStart,
-  overOf,
-  picks,
-  roomOf,
-  seatsOf,
-  serialHolds,
-  type FactoryConfig,
-} from './factory-policy.ts'
+import { serialHolds } from './factory-policy-merge.ts'
+import { overOf, seatsOf } from './factory-policy-rules.ts'
+import { holds, isDoc, nextStart, picks, roomOf, type FactoryConfig } from './factory-policy.ts'
 import { STEP_MIN, tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'

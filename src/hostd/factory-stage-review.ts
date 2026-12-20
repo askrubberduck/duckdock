@@ -20,16 +20,8 @@ import {
   placeOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import {
-  inRound,
-  checkCriteria,
-  divergeOf,
-  gist,
-  settleOf,
-  isDoc,
-  type FactoryConfig,
-  criteriaOf,
-} from './factory-policy.ts'
+import { checkCriteria, divergeOf, settleOf, criteriaOf } from './factory-policy-verdict.ts'
+import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
