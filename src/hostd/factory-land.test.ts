@@ -264,8 +264,8 @@ describe('the merge facts', () => {
     await waits("M7 (the ticket's kind or criteria changed since the run read them)")
     tk.put('ENG-1', 'x', { category: 'canceled' })
     await waits('M8 (the ticket is canceled)')
+    view({ mergeable: 'UNKNOWN' }) // before the ticket opens again: a poll between the two merges
     tk.put('ENG-1', 'x')
-    view({ mergeable: 'UNKNOWN' })
     await waits('M9 (GitHub: unknown)')
     expect(merges()).toEqual([])
     view()

@@ -390,7 +390,7 @@ describe('enqueue to a PR and its end', () => {
     a.emits[1]!({ type: 'approval_request', id: 'q', tool: 'Bash', input: {} }) // its status: parked
     const it = await reach('ENG-20', 'hold')
     expect([it.reason, it.turns, it.attempts]).toEqual(['chat needs-approval', 1, 1])
-    const old = await item('OLD-1') // the tick holds it for its own chat gone, never for the live item's turns
+    const old = await reach('OLD-1', 'hold') // the tick holds it for its own chat gone, never for the live item's turns
     expect([old.reason, old.turns, old.attempts]).toEqual(['its chat was removed', 0, 0])
   })
 
