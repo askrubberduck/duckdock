@@ -1015,6 +1015,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
       // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
+      // hostd stops its agents one time: one started after that would outlive it. A wake or a queued row goes at the next start.
+      if (cx.down) throw new Error('hostd is stopping; send again')
       if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
       if (fromQueue?.steer && !canSteerQueued({ agent: s.agent, status: sendStatus(must(s.id)) }))
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
