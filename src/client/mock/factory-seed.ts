@@ -407,6 +407,7 @@ export function seedFactory(
         from: 'build' as const,
         to: 'build' as const,
         reason,
+        ...(n && { code: 'toHuman' as const }),
         by: null,
         p: null,
       }),

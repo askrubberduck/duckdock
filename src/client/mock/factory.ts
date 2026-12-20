@@ -219,7 +219,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     [K in ActId]: (host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>) => unknown
   } = {
     answer: (host, i, { text }) => {
-      said(i, `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`)
+      said(i, {
+        code: 'humanAnswered',
+        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`,
+      })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's reply)
