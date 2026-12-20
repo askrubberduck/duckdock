@@ -111,7 +111,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       kept = risks.slice(0, free),
       capped = risks.slice(free),
       risk = Math.max(now.risk, kept.length),
-      base = seatsOf({ ...now, risk: 0 }, c, false)
+      base = seatsOf({ ...now, risk: 0 }, c)
     if (risks.length <= now.risk) return {}
     const why = `${kept.length ? ` + ${kept.join(' + ')}` : ''}${capped.length ? `; capped: ${capped.join(', ')}` : ''}`
     log(r, placeOf(r), placeOf(r), `seats: ${base + risk} (class ${base}${why})`)

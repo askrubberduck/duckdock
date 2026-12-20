@@ -180,10 +180,17 @@ describe('limits', () => {
     })
   })
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
-    const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, reviewers: null, risk })
-    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
+    const k = (cls: string, risk = 0, done = 'commits') => ({
+      class: cls,
+      max_usd: null,
+      max_turns: null,
+      reviewers: null,
+      risk,
+      done,
+    })
+    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c))).toEqual([1, 2, 3])
     // A9: a seat a risk signal over the class's
-    expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), c, true)]).toEqual([4, 2])
+    expect([seatsOf(k('standard', 2), c), seatsOf(k('light', 1, 'document'), c)]).toEqual([4, 2])
     const no: Parameters<typeof risksOf>[0] = {
       hit: null,
       lines: 10,

@@ -123,8 +123,8 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 
 // How many reviewers pass the item in turn: its class's, a document's at least one, plus its risk (risksOf, kept at its
 // highest). Never fewer than the class's; a class with none stays unreviewed.
-export const seatsOf = (r: Own & Pick<ItemRow, 'risk'>, c: FactoryConfig, doc: boolean) =>
-  ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, doc))
+export const seatsOf = (r: Own & Pick<ItemRow, 'risk' | 'done'>, c: FactoryConfig) =>
+  ((n) => n && n + r.risk)(seatsFor(limitsOf(r, c).reviewers, isDoc(r)))
 // What the line and the rules read of an item: a ticket's that is not on the line has them too (factory.line).
 export type Reads = Own
   & Pick<
@@ -149,7 +149,7 @@ export type Reads = Own
 export const lineFacts = (r: Reads, c: FactoryConfig | null): LineFacts => ({
   doc: isDoc(r),
   plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
-  reviewers: c ? seatsOf(r, c, isDoc(r)) : 0,
+  reviewers: c ? seatsOf(r, c) : 0,
   check: !!c?.check?.length,
   merge: !!c?.merge,
   about: whenFacts(r),
@@ -580,18 +580,11 @@ export const routeFrom = (
 export const defectOf = (
   r: Pick<ItemRow, 'done' | 'doc' | 'already'>,
   st: Pick<Result<'workspace.status'>, 'ahead' | 'dirty'>,
-): string | null =>
-  r.already && !isDoc(r) && !st.ahead
-    ? st.dirty
-      ? `${st.dirty} uncommitted change(s)`
-      : null
-    : (isDoc(r) ? r.doc : st.ahead && st.dirty === 0)
-      ? null
-      : isDoc(r)
-        ? 'no result document'
-        : !st.ahead
-          ? 'no commits on the branch'
-          : `${st.dirty} uncommitted change(s)`
+): string | null => {
+  if (isDoc(r)) return r.doc ? null : 'no result document'
+  if (!st.ahead && !r.already) return 'no commits on the branch'
+  return (st.ahead ? st.dirty === 0 : !st.dirty) ? null : `${st.dirty} uncommitted change(s)`
+}
 
 // The round's verdict against the worktree now (st): void if it moved since the review began (a document's cannot
 // change); a pass gets the PR (pr: its protected check first) or, a document, is delivered; a fail goes back to the
@@ -740,8 +733,7 @@ export const releaseNext = (
 }
 
 // The seat whose pass is the round's: an earlier seat's is not every reviewer's (a human resolve past a later seat).
-export const lastSeat = (r: Parameters<typeof seatsOf>[0], c: FactoryConfig, doc: boolean) =>
-  Math.max(0, seatsOf(r, c, doc) - 1)
+export const lastSeat = (r: Parameters<typeof seatsOf>[0], c: FactoryConfig) => Math.max(0, seatsOf(r, c) - 1)
 // Whether the verdict (the round's last seat's) passes this commit.
 const reviewPassed = (sha: string | null, iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined) =>
   !!sha && !!iv?.pass && iv.sha === sha
@@ -759,8 +751,7 @@ export const wentSo = (
     said: {
       check: r.check_out !== null || (checkFailed ? false : null),
       review:
-        reviewPassed(r.sha, verdictOf(r.round, lastSeat(r, c, isDoc(r))))
-        || (v && !v.pass && v.sha === r.sha ? false : null),
+        reviewPassed(r.sha, verdictOf(r.round, lastSeat(r, c))) || (v && !v.pass && v.sha === r.sha ? false : null),
       own: Object.entries(wentOf(r.went)).flatMap(([k, x]) => (x.sha && x.sha === r.sha ? [k] : [])),
     },
   }
@@ -771,12 +762,12 @@ export const wentSo = (
 export const mergeFirstWait = (
   sha: string | null,
   iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
-  head: unknown,
+  head: string | null | undefined,
   checks: { state: string }[],
 ): FactoryWhy | null => {
   const at = sha?.slice(0, 12) ?? '?'
   if (!sha || !reviewPassed(sha, iv)) return because('M1', { sha: at })
-  if (head !== sha) return because('M2', { head: typeof head === 'string' ? head.slice(0, 12) : 'unknown', sha: at })
+  if (head !== sha) return because('M2', { head: head?.slice(0, 12) ?? 'unknown', sha: at })
   const fail = checks.filter((x) => x.state === 'fail').length,
     pending = checks.filter((x) => x.state === 'pending').length
   if (!checks.length) return because('M3none', { sha: at }) // just pushed: GitHub has not registered them
@@ -786,18 +777,17 @@ export const mergeFirstWait = (
 
 // The project's kinds (c: its factory settings): the built-in ones (their done fixed) with the owner's additions, and
 // the owner's own.
-export const kindsFrom = (c: Pick<FactorySettings, 'kinds'> | null | undefined): Kinds => ({
-  ...Object.fromEntries(FACTORY_KINDS.map((k) => [k, { done: k === 'code' ? 'commits' : 'document' }])),
-  ...Object.fromEntries(
-    Object.entries(c?.kinds ?? {}).map(([k, v]) => [
-      k,
-      {
-        ...v,
-        done: (FACTORY_KINDS as readonly string[]).includes(k) ? (k === 'code' ? 'commits' : 'document') : v.done!,
-      },
-    ]),
-  ),
-})
+export const kindsFrom = (c: Pick<FactorySettings, 'kinds'> | null | undefined): Kinds => {
+  const built: Kinds = Object.fromEntries(
+    FACTORY_KINDS.map((k) => [k, { done: k === 'code' ? 'commits' : 'document' }]),
+  )
+  return {
+    ...built,
+    ...Object.fromEntries(
+      Object.entries(c?.kinds ?? {}).map(([k, v]) => [k, { ...v, done: built[k]?.done ?? v.done! }]),
+    ),
+  }
+}
 // A class name checked against the built-in classes.
 export const classIn = (v: string) => {
   const ks = Object.keys(FACTORY_CLASSES)
@@ -854,18 +844,7 @@ export const readOf = (ks: Kinds, v: TicketView) => {
   }
 }
 // Its columns that the gate and a run's start both write.
-export const ticketCols = (t: ReturnType<typeof readOf>) => ({
-  prompt: t.prompt,
-  kind: t.kind,
-  done: t.done,
-  acceptance: t.acceptance,
-  url: t.url,
-  labels: t.labels,
-  priority: t.priority,
-  desc: t.desc,
-  parent: t.parent,
-  parent_title: t.parent_title,
-})
+export const ticketCols = ({ at: _, spec: _s, links: _l, blockers: _b, ...cols }: ReturnType<typeof readOf>) => cols
 // A run's first start whose ticket was unreadable: when it is tried again, a minute doubling with each wait (waits) to
 // 15.
 export const unreadUntil = (waits: number | null, now: number) => now + Math.min(2 ** (waits ?? 0), 15) * 60_000
@@ -1374,12 +1353,15 @@ export function checkCriteria(
 }
 export const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>` // agents' text, framed for the watch
 export const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
+export const criteriaTable = (cs: Pick<FactoryCriterion, 'pass' | 'text' | 'evidence'>[]) => [
+  '| | Criterion | Evidence |',
+  '|---|---|---|',
+  ...cs.map((c) => `| ${c.pass ? 'pass' : 'FAIL'} | ${cell(c.text)} | ${cell(c.evidence)} |`),
+]
 export const tableOf = (v: FactoryVerdict) =>
   [
     `duckdock factory review, round ${v.round} at ${v.sha ?? '?'}: ${v.pass ? 'all criteria pass' : 'failed'}`,
     '',
-    '| | Criterion | Evidence |',
-    '|---|---|---|',
-    ...v.criteria.map((c) => `| ${c.pass ? 'pass' : 'FAIL'} | ${cell(c.text)} | ${cell(c.evidence)} |`),
+    ...criteriaTable(v.criteria),
     ...(v.notes.trim() ? ['', v.notes.trim()] : []),
   ].join('\n')

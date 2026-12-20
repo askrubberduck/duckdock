@@ -128,7 +128,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     )
   }
   // The reviewers its round takes: none where its line has no review.
-  const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c, isDoc(r)) : 0)
+  const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c) : 0)
   // Past its step's minutes: the human's, its chats stopped. A wait (the human's, a provider's) and a halt stop the
   // clock: it starts again after them. A project's agent always has a limit. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
