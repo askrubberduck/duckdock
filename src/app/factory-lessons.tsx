@@ -2,9 +2,11 @@
 // A project's lessons on the Factory line (factory.lessons): active, proposed (edited and approved here), retired.
 import { useEffect, useState } from 'react'
 
+import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_LESSON, type FactoryLesson, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
+import { Err } from './settings-kit.tsx'
 import { Empty } from './ui/ui.tsx'
 
 type Act = (p: Promise<unknown>) => Promise<unknown>
@@ -75,19 +77,21 @@ export function Lessons({
 }) {
   const [open, setOpen] = useState(shown)
   const [ls, setLs] = useState<FactoryLesson[]>([])
+  const [err, setErr] = useState('')
   const [texts, setTexts] = useState<Record<number, string>>({})
   useEffect(() => {
     if (!open) return
     let live = true
     void client.call(host, 'factory.lessons', { project }).then(
-      (r) => live && setLs(r),
-      () => {},
+      (r) => live && (setLs(r), setErr('')),
+      (e) => live && setErr(msg(e)),
     )
     return () => void (live = false)
   }, [open, tick, host, project])
   const body = (
     <>
-      {open && !ls.length && <Empty>{t('factory.noLessons')}</Empty>}
+      <Err e={err} />
+      {open && !ls.length && !err && <Empty>{t('factory.noLessons')}</Empty>}
       {(['active', 'proposed', 'retired'] as const).map(
         (st) =>
           ls.some((l) => l.state === st) && (

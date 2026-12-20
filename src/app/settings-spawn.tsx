@@ -9,7 +9,7 @@ import { t } from '../i18n/index.ts'
 import { configText, type AgentConfig, type ProjectId } from '../protocol.ts'
 import type { SpawnSettings } from '../settings-schema.ts'
 import { loadout, ModelMenu } from './models.tsx'
-import { AutoField, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -90,6 +90,7 @@ export function SpawnSec({
         </>
       }
     >
+      <Err e={s.err} />
       {row(
         'mode',
         <Seg

@@ -142,6 +142,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                   >
                     <Toggles
                       label={t('settings.page.kits')}
+                      disabled={s.busy} // a second pick reads the first one's groups
                       on={kits.filter((k) => onGroup(k.groups, r.id)).map((k) => k.name)}
                       onChange={(name) =>
                         void s.go(() => acts.assign(name, toggleGroup(kits.find((k) => k.name === name)!.groups, r.id)))
