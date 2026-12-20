@@ -159,10 +159,10 @@ const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
   week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
 }
 const windowSpan = (l: string) => SPANS[l.startsWith('5h') ? '5h' : l.startsWith('week') ? 'week' : l] ?? null
-// A gauge's tick count (the app's Gauge, the TUI's gaugeSpans): a window's hours, 3 ticks each, or days, 2 each;
-// else BAR_TICKS (the context, credits).
+// A gauge's tick count (the TUI's limit rows): a window's hours, 3 ticks each, or days, 2 each;
+// else BAR_TICKS.
 const PER = { h: 3, d: 2 }
-export const BAR_TICKS = 20
+const BAR_TICKS = 20
 export function windowTicks(l: string) {
   const s = windowSpan(l)
   return s ? s.n * PER[s.unit] : BAR_TICKS
@@ -198,6 +198,11 @@ export function paceState(w: UsageWindow, now = Date.now()): 'done' | 'ahead' | 
   if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return 'done'
   const p = windowPace(w, now)
   return p !== null && (w.usedPercent ?? 0) > p * 100 ? 'ahead' : null
+}
+// Its colour: red when spent, warn when ahead.
+export const limitLevel = (w: UsageWindow, now = Date.now()) => {
+  const s = paceState(w, now)
+  return s === 'done' ? 'err' : s === 'ahead' ? 'warn' : ''
 }
 // A plan window's fill and elapsed marker on the same 0–100 scale.
 export function limitScale(w: UsageWindow, now: number) {

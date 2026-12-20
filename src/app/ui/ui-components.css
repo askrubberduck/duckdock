@@ -1051,46 +1051,30 @@ html:is(.phone, .tablet) .topbar {
   margin-left: 0.15em;
   color: var(--fg-muted);
 }
-/* The gauge (ui/gauge.tsx) and the load bar (ui/host-load.tsx .segs): thin ticks, as wide as their count, never
-   stretched to the column. A lit tick takes its heat (--h, by its position), else --fg; the mark is the accent, 2px
-   taller than the bar. */
-.gauge,
+/* The load bar (ui/host-load.tsx): thin ticks, as wide as their count, never stretched to the column. A lit tick takes
+   its heat (--h, by its position), else --fg. */
 .segs {
   display: flex;
   gap: var(--sp-1);
   height: 8px;
   justify-self: start;
 }
-.gauge.thin {
-  height: 4px;
-}
-.gauge i,
 .segs i {
   flex: none;
   width: 2px;
   background: var(--fg);
   opacity: 0.14;
 }
-.gauge i.on,
-.gauge i.half,
 .segs i.on {
   background: var(--h, var(--fg));
   opacity: 1;
 }
-.gauge i.half,
 .segs i.half {
   opacity: 0.5;
 }
-.segs i.own,
-.gauge i.mark {
+.segs i.own {
   background: var(--accent);
   opacity: 1;
-}
-.gauge i.mark {
-  margin: -1px 0;
-}
-.gauge i.mark:not(.on) {
-  opacity: 0.75;
 }
 
 .rail .nav-it.on > .meta,

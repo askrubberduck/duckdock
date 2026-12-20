@@ -17,7 +17,6 @@ import {
   type SessionEvent,
   type SessionStatus,
   type SetupState,
-  type UsageWindow,
   type Workspace,
   sameTicket,
   type WorkspaceMode,
@@ -284,16 +283,9 @@ export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`
 
 // Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
 export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100))
-// The warn and err thresholds (percent) of a context and of a plan window: their level, and their gauges' heat.
-export const CTX_AT = [80, 95] as const,
-  WINDOW_AT = [75, 90] as const
+// The warn and err thresholds (percent) of a context: its level, and its gauge's heat.
+export const CTX_AT = [80, 95] as const
 export const ctxLevel = (pct: number) => (pct >= CTX_AT[1] ? 'err' : pct >= CTX_AT[0] ? 'warn' : '')
-export const windowLevel = (w: UsageWindow) =>
-  w.status === 'rejected' || (w.usedPercent ?? 0) >= WINDOW_AT[1]
-    ? 'err'
-    : (w.usedPercent ?? 0) >= WINDOW_AT[0]
-      ? 'warn'
-      : ''
 // 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
 export const tokens = (n: number) =>
   n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)

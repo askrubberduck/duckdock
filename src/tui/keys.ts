@@ -1,11 +1,11 @@
 import { TICK_MS } from '../client/clock.ts'
 import { placeOf } from '../client/handoff.ts'
 import { AGENT_NAME, MARK_LOOK, usd } from '../client/look.ts'
-import { primaryWindows, windowLabel } from '../client/models.ts'
+import { limitLevel, primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { ctxLevel, ctxPct, MARKS, span, summary, tokens, windowLevel, type Mark } from '../client/store.ts'
+import { ctxLevel, ctxPct, MARKS, span, summary, tokens, type Mark } from '../client/store.ts'
 import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import {
@@ -590,7 +590,7 @@ export function statusSegs(
         w.usedPercent !== null
           ? one(
               `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ''}`,
-              windowLevel(w),
+              limitLevel(w, o.now),
             )
           : [],
       ),
