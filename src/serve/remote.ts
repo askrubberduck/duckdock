@@ -31,6 +31,7 @@ import { lifetime } from '../lifetime.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
+import { deniedWrite } from './denied-write.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
   BACKPRESSURE,
@@ -282,10 +283,14 @@ export async function main() {
   async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {
     if (denied(REMOTE_DENIED_OPS, m.op, ws.data.device)) throw refused(m.op)
     const log = (text: string) => send(ws, { type: 'log', text })
+    // sync puts the saved tokens on the hosts
+    if (m.op === 'trackers.set' && m.patch.agents !== undefined) throw refused('trackers.set agents')
     if (isShared(m)) return sharedOp({ client, tickets, store }, m, log, (s) => stateTo(ws, s))
     switch (m.op) {
       case 'call':
         if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(m.method)
+        const part = deniedWrite(m.method, m.params)
+        if (part) throw refused(`${m.method} ${part}`)
         known(client, m.host)
         return relay(client, m.host, m.method, m.params)
       case 'loadout.set':

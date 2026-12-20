@@ -143,12 +143,14 @@ export function KitsPage({
         head={
           <>
             <span className="grow" />
-            <button
-              className="btn"
-              onClick={() => file.current?.click()}
-            >
-              {t('kits.import')}
-            </button>
+            {!isRemote && ( // a kit's contents: the computer's (REMOTE_DENIED)
+              <button
+                className="btn"
+                onClick={() => file.current?.click()}
+              >
+                {t('kits.import')}
+              </button>
+            )}
             {agent && (
               <button
                 className="btn"
@@ -158,12 +160,14 @@ export function KitsPage({
                 {t('kits.agent')}
               </button>
             )}
-            <button
-              className="btn solid"
-              onClick={() => setMaking(true)}
-            >
-              {t('kits.new')}
-            </button>
+            {!isRemote && (
+              <button
+                className="btn solid"
+                onClick={() => setMaking(true)}
+              >
+                {t('kits.new')}
+              </button>
+            )}
             <input
               ref={file}
               type="file"
@@ -462,7 +466,7 @@ export function KitsPage({
                         title={t('kits.actions')}
                       >
                         <div className="ls-acts wide">
-                          {!k.missing && (
+                          {!k.missing && !isRemote && (
                             <button
                               className="btn"
                               onClick={() => setEditing(k)}

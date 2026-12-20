@@ -10,6 +10,7 @@ import { TYPESAFE_MODEL, TYPESAFE_URL, type HostSettings, type Result } from '..
 import { KeyField } from './agent-providers.tsx'
 import { HostWarning, useHostSettings } from './settings-host.tsx'
 import { AutoField, Err, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { List, ListRow } from './ui/list.tsx'
 import { Chip } from './ui/menu.tsx'
 
@@ -147,7 +148,7 @@ function TypeSafe({
   const model = own?.model ?? '',
     names = listed?.models ?? [],
     listFail = listed?.error || listErr
-  const field = (k: 'model' | 'url', placeholder: string) => (
+  const field = (k: 'model' | 'url', placeholder: string, disabled = false) => (
     <AutoField
       label={t(`agents.typesafe.${k}`)}
       value={own?.[k] ?? ''}
@@ -155,6 +156,7 @@ function TypeSafe({
       placeholder={placeholder}
       className="mono"
       name={`typesafe-${k}`}
+      disabled={disabled}
     />
   )
   return (
@@ -196,7 +198,7 @@ function TypeSafe({
           {listFail && <small className="muted">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
         </>
       )}
-      {field('url', TYPESAFE_URL)}
+      {field('url', TYPESAFE_URL, isRemote)}
       <small className="muted">{t('agents.typesafe.note')}</small>
       <Err e={sign.err || s.err} />
     </Sec>

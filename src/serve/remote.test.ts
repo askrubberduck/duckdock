@@ -538,6 +538,26 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
       'claude:a1'
     ].name,
   ).toBe('Work')
+  // Where a secret goes is the computer's to say: a provider's address and key, variables, MCP servers
+  const setHost = (patch: unknown) => ({ op: 'call', host: 'local', method: 'settings.setHost', params: { patch } })
+  const x = 'https://x.example'
+  for (const patch of [
+    { env: { A: '1' } },
+    { mcp: { a: { command: 'sh', repos: [] } } },
+    { agents: { claude: { env: { ANTHROPIC_BASE_URL: x } } } },
+    { decision: { typesafe: { url: x } } },
+    { decision: { typesafe: { key: 'DUCKDOCK_JIRA_TOKEN' } } },
+    { typesafe: { url: x } },
+    { agents: null },
+    { agents: { claude: null } },
+    { decision: { typesafe: null } },
+  ])
+    await refused(setHost(patch))
+  await refused({ ...setHost({}), method: 'group.put', params: { env: { A: '1' } } })
+  await refused({ op: 'trackers.set', patch: { agents: 'sync' } })
+  for (const method of ['kit.put', 'kit.edit', 'workspace.import'])
+    await refused({ op: 'call', host: 'local', method, params: {} })
+  await ok(setHost({ decision: { typesafe: { model: 'm' } } }))
   // Trackers: the scope switch saves; the view sent back carries no credential
   const map = { tracker: 'jira', jql: 'project = ENG' }
   writeFileSync(

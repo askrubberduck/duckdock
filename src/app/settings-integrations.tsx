@@ -24,6 +24,7 @@ import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
@@ -66,7 +67,8 @@ export function ForgeTokens({ client, h }: { client: Client; h: HostState }) {
   const save = (k: string) => (value: string | null | undefined, use: boolean) =>
     key.go(async () => {
       if (value) await client.call(h.name, 'secret.set', { name: k, value })
-      await setEnv(k, use ? secretRef(k) : null)
+      const ref = use ? secretRef(k) : null
+      if (ref !== (hs?.env?.[k] ?? null)) await setEnv(k, ref)
       if (value === null) await client.call(h.name, 'secret.delete', { name: k })
       await reload()
     })
@@ -113,6 +115,7 @@ export function ForgeTokens({ client, h }: { client: Client; h: HostState }) {
                   hint={t(`settings.git.tokenEnv.${k}`)}
                   className="mono"
                   name={k}
+                  disabled={isRemote}
                 />
               ))}
             </div>
@@ -283,9 +286,14 @@ export function Trackers({ api }: { api: TicketsApi }) {
               name="agents"
               value={v.agents}
               onChange={(m) => save(sa, { agents: m })}
-              options={AGENTS_MODES.map((m) => ({ value: m, label: t(`trackers.mode.${m}`), disabled: sa.busy }))}
+              options={AGENTS_MODES.map((m) => ({
+                value: m,
+                label: t(`trackers.mode.${m}`),
+                disabled: sa.busy || isRemote,
+              }))}
             />
             <small className="muted">{t(`trackers.modeNote.${v.agents}`)}</small>
+            {isRemote && <small className="muted">{t('env.onComputer')}</small>}
           </>
         )}
         <Err e={sa.err} />

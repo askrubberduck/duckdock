@@ -4597,6 +4597,7 @@ export const en = {
   'env.dropCopyAsk': 'Delete the copy of {name} on {host}? The source sends it again when it answers.',
   'env.phone':
     "On a paired device, you can replace a secret's value. Change variables and «Into all chats» on the computer.",
+  'env.onComputer': 'Change this on the computer.',
   'tui.env.secretPrompt': 'secret {name} {scope}, new value:',
   'tui.env.oneLine': 'A secret is one line: paste it without line breaks.',
   'tui.env.dropKey': 'x delete on {host}',

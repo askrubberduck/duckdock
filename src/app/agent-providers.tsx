@@ -9,6 +9,7 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { secretRef, type AgentKind, type AgentProvider, type Result } from '../protocol.ts'
 import { Ctx, Err, useLoad } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Dialog } from './ui/ui.tsx'
@@ -84,8 +85,9 @@ export function KeyField({
   const set = secrets?.find((x) => x.name === name)
   // The vault's secret is not this host's to remove: only the reference to it goes.
   const shared = set?.from === 'vault'
+  const fixed = isRemote && !noRef // a paired device replaces the key's value and no more (serve deniedWrite)
   const del =
-    shared && (noRef || !used) ? null : (
+    fixed || (shared && (noRef || !used)) ? null : (
       <>
         <button
           className="btn"
@@ -102,6 +104,13 @@ export function KeyField({
           />
         )}
       </>
+    )
+  if (fixed && !(set && used))
+    return (
+      <div className="line-row">
+        <span className="mono">{envVar}</span>
+        <span className="muted grow">{t('env.onComputer')}</span>
+      </div>
     )
   if (set && used && !edit) {
     return (
@@ -249,7 +258,7 @@ export function Providers({ client, host, a, env, secrets, save, login, logout }
             const items = key
               ? [
                   { label: t('providers.replace'), act: () => setEdit(p.id) },
-                  { label: t('providers.disconnect'), danger: true, act: () => setDrop(key) },
+                  ...(isRemote ? [] : [{ label: t('providers.disconnect'), danger: true, act: () => setDrop(key) }]),
                 ]
               : p.saved
                 ? [
@@ -300,7 +309,7 @@ export function Providers({ client, host, a, env, secrets, save, login, logout }
         <button
           className="btn"
           type="button"
-          disabled={!list}
+          disabled={!list || isRemote}
           onClick={() => setAdding(true)}
         >
           <Icon
@@ -309,7 +318,7 @@ export function Providers({ client, host, a, env, secrets, save, login, logout }
           />{' '}
           {t('providers.add')}
         </button>
-        <small className="muted">{t('providers.models')}</small>
+        <small className="muted">{t(isRemote ? 'env.onComputer' : 'providers.models')}</small>
       </div>
       {drop && (
         <ConfirmDialog
