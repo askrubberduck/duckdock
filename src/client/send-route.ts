@@ -12,7 +12,7 @@ export type SendCtx = {
 }
 // shell: session.shell; btw: an aside asked the rest; compact: session.compact; deny: the plan denied with the text,
 // planning goes on; send: session.send. null: nothing goes, the draft stays.
-export type SendRoute = 'shell' | 'btw' | 'compact' | 'deny' | 'send'
+type SendRoute = 'shell' | 'btw' | 'compact' | 'deny' | 'send'
 // Nothing to send: no text, no attachment, no reply.
 export const blank = (text: string, more: boolean) => !text.trim() && !more
 // Nothing goes to the host now: a send in flight, the host down, or the agent missing (a shell command still goes).

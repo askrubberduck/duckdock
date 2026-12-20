@@ -136,6 +136,22 @@ export const FACTORY_WHY = {
 } as const satisfies Record<string, readonly string[]>
 export type FactoryWhyCode = keyof typeof FACTORY_WHY
 export type FactoryWhy = { code: FactoryWhyCode; args: Record<string, string | number> }
+// What a journal row is (FactoryLog.code): its why's code, or a note's that is read again. A reader asks the code,
+// never the text. toHuman, humanAnswered, askClosed: a builder's ask as it waits for the human; question…: its chat's
+// own question. race, productResearch: an item that the line or the product put on. settled: an escape.
+export type FactoryLogCode =
+  | FactoryWhyCode
+  | 'questionAsked'
+  | 'questionOver'
+  | 'questionDropped'
+  | 'toHuman'
+  | 'humanAnswered'
+  | 'askClosed'
+  | 'race'
+  | 'productResearch'
+  | 'settled'
+// A journal row's words: a why, a note with its code, or a plain note.
+export type FactoryLogWhy = FactoryWhy | { code: FactoryLogCode; text: string } | string | null
 // A why with its code's args, checked against FACTORY_WHY.
 export const because = <C extends FactoryWhyCode>(
   code: C,
@@ -293,6 +309,11 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   noTag: (a) => `recipe ran on ${a.sha}, but no version tag contains it`,
   released: (a) => `released in ${a.tag}`,
 }
+// A journal row's code and text.
+export const loggedAs = (w: FactoryLogWhy): { code: FactoryLogCode | null; reason: string | null } =>
+  w === null || typeof w === 'string'
+    ? { code: null, reason: w }
+    : { code: w.code, reason: 'text' in w ? w.text : whyText(w) }
 // Total: a code none of FACTORY_WHY's (a value stored by another build) says itself as other does, its text or its JSON.
 export const whyText = (w: FactoryWhy) =>
   Object.hasOwn(WHY_TEXT, w.code)

@@ -193,6 +193,7 @@ export type Ctx = Deps & {
   onward(r: ItemRow, v?: FactoryVerdict, outcome?: string): Promise<void>
   seatsNow(r: ItemRow, c: FactoryConfig): number
   again(r: ItemRow): void
+  soon(r: ItemRow, f: () => Promise<unknown>): void // in its lock, once the caller has let go of it
   held(): Record<ProjectId, number>
   wipLeft(): { project(p: ProjectId): number; host: number }
   next(): FactoryNext
@@ -292,7 +293,6 @@ export type Ctx = Deps & {
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: ItemRow | RunRow, name: string): Session | null
-  byRole(id: SessionId): { r: ItemRow; name: string } | null
   freshRole(r: ItemRow, name: string): void
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
@@ -308,6 +308,7 @@ export type Ctx = Deps & {
   ): Promise<void>
   deliver(r: ItemRow, outcome?: string): void
   accepting(r: ItemRow): string | null
+  roleOwes(r: ItemRow, name: string): boolean
   acceptorOf(r: ItemRow): FactoryAcceptor
   answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem
   stepBy(r: ItemRow, outcome: string, note: string | null, by: string): Promise<void>
@@ -465,7 +466,7 @@ export function createFactory({
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const machine = createMachine({ store, settings, raw, moveItem, stepsIn: (r) => stepsIn(r) }, mods),
-    { log, hold } = machine
+    { logHere, hold } = machine
   // A build hostd's stop cut short: failed, its button builds again.
   for (const r of store.building()) {
     const vs = viewStates(r.views).map((v) =>
@@ -569,7 +570,7 @@ export function createFactory({
     const id = askOf(r.ask)?.id
     const s = bindings.of(r, 'builder')?.session
     if (s && sessions.asks(s).some(([k]) => k === id)) continue
-    log(r, placeOf(r), placeOf(r), 'question dropped (restart)')
+    logHere(r, { code: 'questionDropped', text: 'question dropped (restart)' })
     store.dropAsk(r)
   }
   // The item's builder chat, only while it is the one the line started.

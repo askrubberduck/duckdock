@@ -14,9 +14,12 @@ export type Later = {
   start(host: string, s: Session, q: Pick<MockQueued, 'text' | 'refs' | 'docs'>, handed?: Handed): void
 }
 
-// hostd's refusal of a released chat (sessions-turns.ts notReleased).
+// hostd's refusals of a released chat (sessions-turns.ts notReleased) and an archived one.
 export const notReleased = (s: Session) => {
   if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+}
+export const liveChat = (s: Session) => {
+  if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
 }
 
 // hostd's derived fields (db.ts toSession, sessions-turns.ts withTasks), from the chat's log: an ask dies with its

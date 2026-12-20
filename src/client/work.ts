@@ -16,7 +16,7 @@ export type Column = (typeof COLUMNS)[number]
 // How the project was found. fixed: a workspace's (or a PR's repo); suggested: the one mapped project (Trackers.repos
 // has its origin) whose listing has the ticket; ambiguous: several do; none: no mapped one does. An unmapped project
 // lists every ticket of mine, so its listing proves nothing.
-export type Rule = 'fixed' | 'suggested' | 'ambiguous' | 'none'
+type Rule = 'fixed' | 'suggested' | 'ambiguous' | 'none'
 export interface WorkWs {
   host: HostState
   ws: Workspace

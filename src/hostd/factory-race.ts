@@ -12,14 +12,15 @@ import {
   takesWip,
   isOffLine,
 } from '../protocol.ts'
-import { isDoc, limitsOf, raceOf, type FactoryConfig } from './factory-policy.ts'
+import { limitsOf, raceOf } from './factory-policy-rules.ts'
+import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The race (raceOf): an item's twin put on at its first start, the first of the two to pass review wins and hands its
 // build on, the loser or a twin whose race is over dropped.
 export function createRace(cx: Deps, mods: () => Ctx) {
-  const { bindings, get, log, transition, must, raw, sessions, patch, settings, store } = cx
+  const { bindings, get, log, logHere, transition, must, raw, sessions, patch, settings, store } = cx
   // A race (raceOf) at its item's first start: its twin, put on and started at once, its builder the rival. The twin
   // takes a wip place of its own: none free (the project's or the host's), no race. The week cap counts its dollars
   // (its put-on row, 'race of'), and each open twin's class limit left as spent already.
@@ -48,13 +49,16 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     if (!rival || get(r.project, key) || review?.skip?.includes('race') || readsWork(review?.only)) return
     const room = mods().wipLeft()
     if (room.project(r.project) <= 0 || room.host <= 0)
-      return log(r, placeOf(r), placeOf(r), `no race: no free wip place for ${configText(rival)}`)
+      return logHere(r, `no race: no free wip place for ${configText(rival)}`)
     raw.transaction(() => {
       store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())
       const t = must(r.project, key)
-      log(t, null, 'queued', `race of ${r.key}: ${configText(rival)} against ${configText(b)}`)
+      log(t, null, 'queued', {
+        code: 'race',
+        text: `race of ${r.key}: ${configText(rival)} against ${configText(b)}`,
+      })
       transition(t, 'build', null)
-      log(r, placeOf(r), placeOf(r), `race: ${configText(b)} against ${configText(rival)} in ${key}`)
+      logHere(r, `race: ${configText(b)} against ${configText(rival)} in ${key}`)
     })()
     void mods().start(must(r.project, key))
   }
@@ -135,7 +139,7 @@ export function createRace(cx: Deps, mods: () => Ctx) {
       patch(o, mine)
       patch(r, its)
       store.swapRun(o, r.key)
-      log(o, placeOf(o), placeOf(o), `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
+      logHere(o, `race won by ${builtText(o)} in ${r.key}: its build goes on here`)
       lose(r, because('raceLost', { to: builtText(o) }))
     })()
     return o

@@ -354,6 +354,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   }
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
+  const put = (host: string, b: string | Uint8Array) =>
+    cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') }).token
+  const kitBytes = (l: ReturnType<typeof libOf>, name: string) => {
+    const b = l.bytes.get(name)
+    if (!b) throw new Error(`no kit ${name}`)
+    return b
+  }
   const changed = (host: string, library: boolean) => {
     cx.emit({ type: 'kits', host, library })
     if (library) mods().syncFolders(host)
@@ -387,16 +394,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const b = (cur ? l.bytes : l.ready).get(p.name)
       if (!b) throw new Error(cur ? `no kit ${p.name}` : `${p.name} has no approved version yet`)
       if (p.export && scanKit(readKit(b).files).length) throw new Error(`what looks like a key is in ${p.name}`)
-      const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
-      return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
+      return { token: put(host, b), size: b.length, sha256: hash(b) }
     },
     'kit.put': (host, p) => {
       notPending(host)
       // as hostd's: from pack a key refuses it, from import it warns; as renames; dry writes nothing, keeps the blob
-      let b = p.dry
-        ? Buffer.from(cx.call(host, 'blob.read', { token: p.token, offset: 0 }).data, 'base64')
-        : take(host, p.token)
-      if (p.dry) cx.call(host, 'blob.write', { offset: 0, data: b.toString('base64') }) // the mock's read removed it
+      let b = take(host, p.token)
+      if (p.dry) put(host, b) // the mock's read removed it
       let k = readKit(b)
       if (p.as && p.as !== k.manifest.name) ((k = kitOf(renamed(k.files, p.as))), (b = Buffer.from(encodeKit(k.files))))
       const found = scanKit(k.files)
@@ -418,9 +422,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return { ...view(l, name), ...(found.length && { warnings: found }) }
     },
     'kit.show': (host, p) => {
-      const b = libOf(host).bytes.get(p.name)
-      if (!b) throw new Error(`no kit ${p.name}`)
-      return showKit(readKit(b))
+      return showKit(readKit(kitBytes(libOf(host), p.name)))
     },
     'kit.file': (host, p) => {
       const b = libOf(host).bytes.get(p.name)
@@ -432,8 +434,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.edit': (host, p) => {
       notPending(host)
       const l = libOf(host),
-        b = l.bytes.get(p.name)
-      if (!b) throw new Error(`no kit ${p.name}`)
+        b = kitBytes(l, p.name)
       const k = readKit(b)
       if (k.version !== p.base) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
       const lib = (n: string) => (l.bytes.has(n) ? readKit(l.bytes.get(n)!) : null)
@@ -496,8 +497,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         undefined,
         p.agents,
       )
-      const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
-      return { token, size: b.length, sha256: hash(b) }
+      return { token: put(host, b), size: b.length, sha256: hash(b) }
     },
     'kit.assign': (host, p) => {
       notPending(host)
@@ -568,8 +568,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         move = rules.exported(l.marks, p.self)
       const token = `lib-${host}-${Date.now()}`
       snaps.set(token, { move, lib: { ...l }, vault: new Map(vaultOf(host)) })
-      const { token: t } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(token).toString('base64') })
-      return { token: t, size: token.length, sha256: '' }
+      return { token: put(host, token), size: token.length, sha256: '' }
     },
     'library.import': (host, p) => {
       const snap = snaps.get(take(host, p.token).toString())
@@ -797,8 +796,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'kit.review': (host, p) => {
       const l = libOf(host),
-        b = l.bytes.get(p.name)
-      if (!b) throw new Error(`no kit ${p.name}`)
+        b = kitBytes(l, p.name)
       showsItems(readKit(b), p.items)
       const r = l.ready.get(p.name)
       return {
@@ -811,8 +809,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.approve': (host, p) => {
       notPending(host)
       const l = libOf(host),
-        b = l.bytes.get(p.name)
-      if (!b) throw new Error(`no kit ${p.name}`)
+        b = kitBytes(l, p.name)
       if (readKit(b).exec !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
       l.approved.set(p.name, new Set([...(l.approved.get(p.name) ?? []), p.exec]))
       promote(l, p.name)

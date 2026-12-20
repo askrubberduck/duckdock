@@ -21,7 +21,7 @@ import type { AgentOption, ModelInfo, UsageReport } from './usage.ts'
 import type { Project, Workspace } from './workspace.ts'
 
 // forge.repos' answer.
-export interface ForgeRepos {
+interface ForgeRepos {
   owners: string[]
   // name: owner/repo; source: what project.clone takes for it (GitHub's owner/repo, another forge's clone URL)
   repos: { name: string; source: string; private: boolean; updatedAt: string; description: string }[]

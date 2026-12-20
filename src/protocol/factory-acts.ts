@@ -92,7 +92,7 @@ export const waitIdOf = (i: FactoryItem, act: ActId) => {
   const on = ACTS[act].on
   return on && waitOf(i, on)?.id
 }
-export type Refusal = { kind: Extract<ErrorKind, 'stale' | 'refused'>; text: string }
+type Refusal = { kind: Extract<ErrorKind, 'stale' | 'refused'>; text: string }
 // Why the item as it is now does not take the act, wait the id that its call carries; null: it does. stale: what the
 // human saw is closed, or another one is open in its place.
 export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefined): Refusal | null {

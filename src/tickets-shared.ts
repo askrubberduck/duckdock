@@ -82,7 +82,7 @@ export interface TicketList {
 // Trackers (the file) and TrackersPatch (trackers.set's) are settings-schema.ts's.
 export type RepoMap = NonNullable<SyncedTrackers['repos']>[string]
 export const AGENTS_MODES = ['off', 'relay', 'sync'] as const
-export type AgentsMode = (typeof AGENTS_MODES)[number]
+type AgentsMode = (typeof AGENTS_MODES)[number]
 export type { Trackers, TrackersPatch }
 // What leaves serve: no secret value, only whether it is set.
 export type TrackersView = {

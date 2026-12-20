@@ -13,16 +13,9 @@ import {
   isOwn,
 } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
-import {
-  mergeBlockers,
-  mergeFirstWait,
-  mergeStepOf,
-  lastSeat,
-  shownWait,
-  specOf,
-  waitCode,
-  FP,
-} from './factory-policy.ts'
+import { mergeBlockers, mergeFirstWait, mergeStepOf, shownWait, waitCode } from './factory-policy-merge.ts'
+import { lastSeat } from './factory-policy-verdict.ts'
+import { specOf, FP } from './factory-policy.ts'
 import type { Fetched } from './factory-release.ts'
 import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -41,7 +34,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     gitEnv,
     halted,
     leads,
-    log,
+    logHere,
     must,
     settings,
     store,
@@ -62,7 +55,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       c = config(r.project)
     // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
     // later seat), nor is an earlier round's
-    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, lastSeat(r, c!, false)), v.headSha, v.checks)
+    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, lastSeat(r, c!)), v.headSha, v.checks)
     if (head) return head
     const sha = r.sha!
     const pr = whyOf(r.why)
@@ -147,7 +140,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
-        log(r, placeOf(r), placeOf(r), `merged by rule at ${r.sha}`, { by: 'rule merge' })
+        logHere(r, `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
         wait = because('ghFailed', { text: err(e) })
       }
@@ -180,12 +173,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       if (!o) return undefined
       for (const f of o.flaky ?? []) store.putFlake(r, f.file)
       const flaky = o.flaky ? ` on a rerun of ${o.flaky.map((f) => f.file).join(', ')}: a flake` : ''
-      log(
-        r,
-        placeOf(r),
-        placeOf(r),
-        o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`,
-      )
+      logHere(r, o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`)
       return o.failed ? { how: `${o.failed.name}: ${o.failed.how}`, tail: o.tail } : null
     })
     if (w === undefined) tested.delete(k)
@@ -243,7 +231,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
     bindings.shown(now)
     // a note of the journal's once its code changes: an error's text differs every poll
-    if (wait && waitCode(wait) !== waitCode(was)) log(r, placeOf(r), placeOf(r), whyText(wait))
+    if (wait && waitCode(wait) !== waitCode(was)) logHere(r, wait)
     mods().status(r.project, r.key)
   }
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).

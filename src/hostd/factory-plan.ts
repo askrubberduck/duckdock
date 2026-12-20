@@ -10,7 +10,7 @@ import {
   type SessionId,
   placeOf,
 } from '../protocol.ts'
-import { modelOpts, type FactoryConfig } from './factory-policy.ts'
+import { type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
 import { planOf } from './factory-steps.ts'
 import { subtasksOf, type ItemRow } from './factory-store.ts'
@@ -19,7 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
 // to its build, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
-  const { advance, bindings, log, must, hold, sessions, patch, settings, apply } = cx
+  const { advance, bindings, logHere, must, hold, sessions, patch, settings, apply } = cx
   const { planBrief } = createPrompt(cx, mods)
   // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
   const plannerOf = (r: ItemRow) => bindings.chatOf(r, 'planner')
@@ -42,7 +42,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     })
   // Its plan in, or none to come: to its build, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
-    if (note) log(r, placeOf(r), placeOf(r), note)
+    if (note) logHere(r, note)
     if (advance(r, 'pass', null)) setTimeout(mods().tick)
   }
   // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to its build.
@@ -88,16 +88,11 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
       if (!apply(r)) return
       if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
       const e = p.pick
-      s = await sessions.create(
-        {
-          workspace: r.workspace!,
-          agent: e.agent,
-          permission: 'ask',
-          plan: true,
-          ...modelOpts(e),
-        },
-        undefined,
-        { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
+      s = await bindings.make(
+        r.workspace!,
+        e,
+        { factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
+        true,
       )
       bindings.bind(r, 'planner', 0, s.id)
       if (!apply(r)) return

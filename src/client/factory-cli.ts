@@ -62,7 +62,7 @@ const RESOLVE: Record<string, 'requeue' | 'drop' | 'toPr' | 'already' | 'rerun' 
 }
 const gateVerdict = (s: string) => GATE_VERDICTS.find((v) => v === s)
 // The held rate with its interval: a small sample shows as wide as it is.
-export const report = (name: string, m: FactoryMetrics) =>
+const report = (name: string, m: FactoryMetrics) =>
   [
     `${name}, last ${m.days} days`,
     `  closed     ${m.closed.kept} kept, ${m.closed.escaped} escaped, ${m.closed.closed} PR closed, ${m.closed.dropped} dropped`,

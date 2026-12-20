@@ -35,12 +35,9 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
+import { openBlockers } from './factory-policy-merge.ts'
+import { autopassOf, raiseOf, limitsOf, ruledOf, rulesOn } from './factory-policy-rules.ts'
 import {
-  autopassOf,
-  raiseOf,
-  limitsOf,
-  ruledOf,
-  rulesOn,
   byOf,
   classIn,
   cycleIn,
@@ -48,7 +45,6 @@ import {
   kindIn,
   gist,
   notReady,
-  openBlockers,
   readOf,
   ticketCols,
   unready,
@@ -76,6 +72,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     kindsOf,
     listOf,
     log,
+    logHere,
     advance,
     transition,
     must,
@@ -92,7 +89,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
     if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
     patch(r, { class: cls, class_by: by, ...(by === 'human' && { reviewers: null }) }) // the human's: its own count again
-    if (by !== 'default') log(r, placeOf(r), placeOf(r), `class ${cls} (${by})`) // the default's: no news
+    if (by !== 'default') logHere(r, `class ${cls} (${by})`) // the default's: no news
   }
   // An item's class, set once: decide's answer (one of the built-in classes), else the default.
   const fixClass = (r: ItemRow, answer?: string) => {
@@ -110,7 +107,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   const setReviewers = (r: ItemRow, n: number, by: FactoryClassBy) => {
     patch(r, { reviewers: n })
-    log(r, placeOf(r), placeOf(r), `reviewers ${n} (${by})`)
+    logHere(r, `reviewers ${n} (${by})`)
   }
   // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS and its reviewers, the human's class kept.
   const raiseClass = (r: ItemRow) => {
@@ -133,7 +130,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       { set } = rulesOn(by === 'rule' ? { ...r, class: null, class_by: null } : r, config(r.project), true),
       n = by === 'human' ? reviewers : (set.reviewers ?? null)
     patch(r, { max_usd: set.maxUsd ?? null, max_turns: set.maxTurns ?? null, reviewers: n })
-    if (n && n !== reviewers) log(r, placeOf(r), placeOf(r), `reviewers ${n} (rule)`)
+    if (n && n !== reviewers) logHere(r, `reviewers ${n} (rule)`)
     if (by !== 'rule' || set.class !== cls) {
       unrule(r)
       if (set.class) setClass(r, set.class, 'rule')
@@ -183,7 +180,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (must(r.project, r.key).file === 2) {
         if (r.writes) return (transition(r, 'dropped', because('writesCut', {}), { file: 0 }), setTimeout(mods().tick))
         const cut = because('interrupted', {})
-        log(r, placeOf(r), placeOf(r), said(cut).reason)
+        logHere(r, cut)
         return (patch(r, { file: 0, ...said(cut) }), setTimeout(mods().tick))
       }
       if (r.writes) return mods().applyBatch(r)
@@ -208,7 +205,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             ]).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }))
       const now = get(r.project, r.key)
       if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued') return
-      if (out?.error) log(now, placeOf(now), placeOf(now), `tracker: ${out.error}`)
+      if (out?.error) logHere(now, `tracker: ${out.error}`)
       const key = out?.created[0]?.key?.toUpperCase()
       if (key && !get(r.project, key)) {
         raw.transaction(() => {
@@ -274,7 +271,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         autopass(must(r.project, k))
       } catch (e) {
         const s = must(r.project, k) // still proposed: the human's gate has it
-        log(s, placeOf(s), placeOf(s), `autopass: ${(e as Error)?.message ?? e}`)
+        logHere(s, `autopass: ${(e as Error)?.message ?? e}`)
       }
     return null
   }
@@ -312,10 +309,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const now = get(r.project, r.key)
     if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued' || halted(r.project)) return false
     if (unread !== null) {
-      const why = said(because('unreadable', { text: unread }))
-      if (why.reason !== now.reason) log(now, 'queued', 'queued', why.reason)
+      const why = because('unreadable', { text: unread })
+      if (whyText(why) !== now.reason) log(now, 'queued', 'queued', why)
       return (
-        patch(now, { ...why, wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false
+        patch(now, { ...said(why), wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false
       )
     }
     if (!t || !v) return (hold(now, because('unfit', { text: unfit ?? '' })), false)
@@ -514,7 +511,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       why = whyText(w)
     }
     patch(r, { seen_at: v.ticket.updatedAt })
-    if (w && why !== r.reason) (log(r, placeOf(r), placeOf(r), why), patch(r, said(w)), mods().status(r.project, r.key))
+    if (w && why !== r.reason) (logHere(r, w), patch(r, said(w)), mods().status(r.project, r.key))
     return why
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest. Its rank: the row's it replaces (the human's
@@ -598,7 +595,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (regate(now, v)) return
     const human = store.humanGate(now)
     if (human?.verdict === 'go') return void toLine(now, because('readyHuman', {}), { by: 'the human' }) // the human's go, waiting for the ticket
-    log(now, placeOf(now), placeOf(now), 'ready: back to the gate')
+    logHere(now, 'ready: back to the gate')
     autopass(now)
   }
 
@@ -737,12 +734,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             { project: r.project, key, run: 1 },
             null,
             'queued',
-            `research for ${r.key}${agent ? ` by ${by}` : ''}`,
+            by.startsWith('product:')
+              ? { code: 'productResearch', text: `research for ${r.key} by ${by}` }
+              : `research for ${r.key}${agent ? ` by ${by}` : ''}`,
             w,
           )
           const after = because('after', { key })
           if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
-          else (log(r, placeOf(r), placeOf(r), said(after).reason, w), patch(r, said(after)))
+          else (logHere(r, after, w), patch(r, said(after)))
         })()
         setTimeout(mods().tick)
       } else if (p.verdict === 'defer') transition(r, 'deferred', byWhy('deferred', 'deferredNote'), {}, w)
@@ -752,7 +751,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (placeOf(r) !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
         if (!note) throw new Error('clarify needs a note: what to clarify')
         const what = agent ? because('clarifyBy', { by, note: gist(note) }) : because('clarify', { note })
-        log(r, placeOf(r), placeOf(r), said(what).reason, w)
+        logHere(r, what, w)
         patch(r, said(what))
         mods().status(r.project, r.key)
       }

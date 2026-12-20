@@ -42,7 +42,7 @@ const save = (hosts: string[]) => {
 }
 
 // ~/.ssh/config's Host names the Add host dialog offers: no patterns (* ? !), Match blocks and Include not followed.
-export const sshAliases = (config: string) =>
+const sshAliases = (config: string) =>
   [
     ...new Set(
       config.split('\n').flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []),
@@ -63,7 +63,7 @@ export const readSshAliases = () => sshAliases(readUser())
 // file is the user's, kept byte for byte.
 const MARK = /^# duckdock: (\S+)\s*$/
 const END = (alias: string) => `# duckdock end: ${alias}`
-export function marked(text: string) {
+function marked(text: string) {
   const ls = text.split('\n'),
     out = new Map<string, { from: number; to: number }>()
   for (let i = 0; i < ls.length; i++) {

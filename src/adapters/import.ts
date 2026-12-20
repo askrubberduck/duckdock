@@ -30,8 +30,8 @@ export async function agentSession(agent: AgentKind, id: string, o: Opts, histor
 }
 
 // The agent's stored sessions whose cwd is dir, newest first (at: ms); one without a list has none.
-export async function agentSessions(agent: AgentKind, dir: string, o: Opts, limit = 100) {
-  return (await (await modules[agent]()).importer.list?.(dir, o, limit)) ?? []
+export async function agentSessions(agent: AgentKind, dir: string, o: Opts) {
+  return (await (await modules[agent]()).importer.list?.(dir, o, 100)) ?? []
 }
 
 // Names the agent's stored session as agentSession reads it; one without a rename stays as it is.

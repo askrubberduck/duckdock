@@ -1,6 +1,6 @@
 // The demo factory line's seed (p1): its items, journal, events, decisions, lessons and admission as it starts.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { because, whyText, atGate, hasPr, placeOf } from '../../protocol.ts'
+import { because, loggedAs, atGate, hasPr, placeOf } from '../../protocol.ts'
 import type {
   FactoryAdmission,
   FactoryDecision,
@@ -239,7 +239,7 @@ export function seedFactory(
       ts: at,
       from: null,
       to: hasPr(placeOf(i)) ? 'pr' : placeOf(i),
-      reason: i.why && whyText(i.why),
+      ...loggedAs(i.why),
       by: null,
       p: null,
     })
@@ -254,7 +254,7 @@ export function seedFactory(
           ts: at,
           from: why ? ('merge' as const) : ('pr' as const),
           to: 'merge' as const,
-          reason: why && whyText(why),
+          ...loggedAs(why),
           by: null,
           p: null,
         })),
@@ -407,6 +407,7 @@ export function seedFactory(
         from: 'build' as const,
         to: 'build' as const,
         reason,
+        ...(n && { code: 'toHuman' as const }),
         by: null,
         p: null,
       }),

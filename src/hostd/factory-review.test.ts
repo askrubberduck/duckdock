@@ -27,7 +27,7 @@ import { acceptanceOf } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
-import { criteriaOf } from './factory-policy.ts'
+import { criteriaOf } from './factory-policy-verdict.ts'
 import { createFactoryStore, type ChatRole } from './factory-store.ts'
 import { git } from './git.ts'
 import {

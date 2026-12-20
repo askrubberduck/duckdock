@@ -216,10 +216,7 @@ export function openDevices(dir = dirname(PREFS)) {
     close: () => db.close(),
   }
 }
-export type Devices = ReturnType<typeof openDevices>
 
-// The panel's own node's CLI (tsnode.ts): its status, serve config and sign-in.
-export const tailscale = (...args: string[]) => cli(...args)
 // The machine's own Tailscale CLI (PATH, else the Mac app's), if any: only to ask the tailnet's HTTPS before a move.
 export function systemTailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ['tailscale', '/Applications/Tailscale.app/Contents/MacOS/Tailscale'].find((b) =>
@@ -283,7 +280,7 @@ export function node(): { origin?: string; login?: string } {
   if (!asked || (!(asked.origin && asked.login) && Date.now() - asked.at > 5000)) {
     asked = { at: Date.now() }
     try {
-      const st = JSON.parse(tailscale('status', '--json').out),
+      const st = JSON.parse(cli('status', '--json').out),
         name = st?.Self?.DNSName,
         owner = st?.User?.[String(st?.Self?.UserID)]?.LoginName
       if (typeof name === 'string' && name) asked.origin = `https://${name.replace(/\.$/, '')}`

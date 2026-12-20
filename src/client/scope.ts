@@ -200,15 +200,18 @@ export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
   }, [key, kind])
   return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
 }
+// One host's load watched while its reader renders ('': none).
+const useWatch = (h: string, kind: LoadKind) =>
+  useEffect(() => {
+    if (!h) return
+    scope.emit('hosts.watch', { host: h, kind }).catch(report)
+    return () => void scope.emit('hosts.unwatch', { host: h, kind }).catch(report)
+  }, [h, kind])
 // A workspace's listening ports, its host's ports load watched while on; none while off. It takes the ports alone, so
 // its reader renders when they change, not on every change of the host's entry.
 export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, on = true) {
   const h = on && host ? host : ''
-  useEffect(() => {
-    if (!h) return
-    scope.emit('hosts.watch', { host: h, kind: 'ports' }).catch(report)
-    return () => void scope.emit('hosts.unwatch', { host: h, kind: 'ports' }).catch(report)
-  }, [h])
+  useWatch(h, 'ports')
   return wsPorts(
     useDomainValue('hosts', (s) => (h ? s.by[h]?.ports : null)),
     ws,
@@ -219,11 +222,7 @@ export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, 
 // null till a list lands.
 export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, on = true): HostTerm[] | null {
   const h = on && host ? host : ''
-  useEffect(() => {
-    if (!h) return
-    scope.emit('hosts.watch', { host: h, kind: 'terms' }).catch(report)
-    return () => void scope.emit('hosts.unwatch', { host: h, kind: 'terms' }).catch(report)
-  }, [h])
+  useWatch(h, 'terms')
   const all = useDomainValue('hosts', (s) => (h ? s.by[h]?.terms : null))
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }

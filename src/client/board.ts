@@ -93,7 +93,7 @@ function passes(p: Post, f: BoardFilter, muted: readonly string[]) {
   }
 }
 // A post all of whose labels the human muted: out of All, and no toast.
-export const mutedPost = (p: Post, muted: readonly string[]) => {
+const mutedPost = (p: Post, muted: readonly string[]) => {
   const keys = keysOf(p)
   return !!keys.length && keys.every((k) => muted.includes(k))
 }
@@ -192,7 +192,7 @@ export const tagName = (p: Post, ref: string, live?: string) =>
   live || (p.note && CHAT_NOTES.includes(p.note) ? factoryBody(p.text) : '') || ref
 
 // FOLD_MIN or more chat notes in a row (one note, one project, no replies, GROUP_MS apart at most) fold into one row.
-export const FOLD_MIN = 3
+const FOLD_MIN = 3
 export type QuietFold = { note: FactoryNote; posts: Post[] }
 export function foldQuiet(ths: readonly Thread[]): (Thread | QuietFold)[] {
   const out: (Thread | QuietFold)[] = []
@@ -466,7 +466,7 @@ export function readBoard(call: Client['call'], host: string, project: ProjectId
   )
 }
 // channel.list of a project into its page; a failure keeps the page's.
-export const readChannels = (call: Client['call'], host: string, project: ProjectId) =>
+const readChannels = (call: Client['call'], host: string, project: ProjectId) =>
   call(host, 'channel.list', { project }).then(
     (cs) => void scope.emit('board.channels', { k: pageKey(host, project), cs }).catch(report),
     () => {},

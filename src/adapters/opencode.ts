@@ -444,7 +444,7 @@ export const opencodeProviders = (xs: OcIntegration[]): AgentProvider[] =>
       ...(x.connections?.some((c) => c.type !== 'env') && { saved: true }),
     }
   })
-export const listProviders: ListProviders = (o) =>
+const listProviders: ListProviders = (o) =>
   retryLocked(() =>
     withServe(o, async (s) =>
       opencodeProviders(
@@ -869,10 +869,27 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   }
 }
 
+const PAGE = 200 // the most the endpoint gives at once
+// A session's messages, oldest first, a page at a time.
+async function* messagePages(s: Awaited<ReturnType<typeof serve>>, path: string) {
+  for (let cursor = ''; ;) {
+    const r = parse(
+      OC.messages,
+      await s.api(
+        'GET',
+        `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : 'order=asc'}`,
+      ),
+      'opencode messages',
+    )
+    yield r.data
+    if (r.data.length < PAGE || !r.cursor?.next) return
+    cursor = r.cursor.next
+  }
+}
+
 // opencode's serve, as the adapter runs it: the session (404: none) and its messages, oldest first, a page at a time.
 // Shell runs, synthetic and system messages are skipped.
 const CANCELLED = Symbol('cancelled') // prompt's: an interrupt came first, nothing was sent
-const PAGE = 200 // the most the endpoint gives at once
 async function opencodeSession(
   id: string,
   o: { binary?: string; env?: Record<string, string> },
@@ -893,45 +910,25 @@ async function opencodeSession(
   if (!cwd) return (s.p.kill(), null)
   const steps = async () => {
     const all: OcMessage[] = []
-    for (let cursor = ''; ;) {
-      const r = parse(
-        OC.messages,
-        await s.api(
-          'GET',
-          `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : 'order=asc'}`,
-        ),
-        'opencode messages',
-      )
-      all.push(...r.data)
-      if (r.data.length < PAGE || !r.cursor?.next) return all.flatMap(opencodeSteps)
-      cursor = r.cursor.next
-    }
+    for await (const page of messagePages(s, path)) all.push(...page)
+    return all.flatMap(opencodeSteps)
   }
   return { cwd, title: info?.data?.title || undefined, steps, close: () => s.p.kill() }
 }
 
 // opencode's fork copies the messages before its `before`: the first user message after at (none: all of them).
 // o.signal (in o) kills its serve.
-export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
+const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
   withServe({ ...o, untrusted: true }, async (s) => {
     const path = `/api/session/${encodeURIComponent(src.resume)}`
     let before: string | null = null,
       seen = false
-    for (let cursor = ''; !before;) {
-      const r = parse(
-        OC.messages,
-        await s.api(
-          'GET',
-          `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : 'order=asc'}`,
-        ),
-        'opencode messages',
-      )
-      for (const m of r.data) {
+    for await (const page of messagePages(s, path)) {
+      for (const m of page) {
         if (seen && m.type === 'user' && m.id) before ??= m.id
         if (m.id === src.at) seen = true
       }
-      if (r.data.length < PAGE || !r.cursor?.next) break
-      cursor = r.cursor.next
+      if (before) break
     }
     if (!seen) throw new Error(`opencode session ${src.resume} has no message ${src.at}`)
     const id = parse(OC.created, await s.api('POST', `${path}/fork`, { before }), 'opencode fork').data.id
@@ -941,7 +938,7 @@ export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
   })
 
 // opencode's stored sessions (import.ts): none to list; a rename is a session update through a short-lived server.
-export const importer: AgentImport = {
+const importer: AgentImport = {
   session: opencodeSession,
   rename: (id, title, o) =>
     withServe({ ...o, cwd: os.homedir(), untrusted: true }, (s) =>

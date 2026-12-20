@@ -14,19 +14,15 @@ import {
   HostError,
   isKind,
   type LibraryState,
-  type Method,
   onGroup,
   type Params,
   readsLibrary,
   reservedSecret,
-  type Result,
   type VaultEntry,
 } from '../protocol.ts'
 import { hubPlaced, kitSource } from './kit-look.ts'
-import { relay } from './move.ts'
+import { type Call, relay } from './move.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
-
-type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 export function kitSync(o: {
   call: Call // any host's, the source's too

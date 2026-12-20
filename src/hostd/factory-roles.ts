@@ -30,20 +30,9 @@ import {
 import { COMMENT_MAX } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import type { Tally } from './factory-bindings.ts'
-import {
-  acceptorFor,
-  agentText,
-  byOf,
-  chargeOf,
-  fixedCriterion,
-  gist,
-  isDoc,
-  overOf,
-  paid,
-  roleAcceptor,
-  tableOf,
-  modelOpts,
-} from './factory-policy.ts'
+import { overOf } from './factory-policy-rules.ts'
+import { fixedCriterion, tableOf } from './factory-policy-verdict.ts'
+import { acceptorFor, agentText, byOf, chargeOf, gist, isDoc, paid, roleAcceptor } from './factory-policy.ts'
 import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
 import { STEP_MIN } from './factory-steps.ts'
 import { askingOf, droppedOf, answeredAs, type Dispute, type ItemRow, type RunRow } from './factory-store.ts'
@@ -88,6 +77,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
+    logHere,
     advance,
     leads,
     must,
@@ -111,7 +101,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       name = roleAcceptor(acceptor)?.name
     if (!advance(r, outcome, null, { acceptor })) return
     if (name) fresh(r, name)
-    if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    if (roleAcceptor(r.acceptor)) mods().soon(r, () => roleStep(r))
   }
   // Who its line's accept step asks, else the level for its kind ([factory.accept]), unless the item was lowered to the human; a role not in [roles] (or not
   // claude's): the human.
@@ -161,13 +151,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       patch(r, paid(r, chargeOf(e)))
       return
     }
-    const open =
-      (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
+    const open = roleOwes(r, name)
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
     if (open) bindings.put(r, `role:${name}`, 0, { turns: (bindings.of(r, `role:${name}`)?.turns ?? 0) + 1 })
     const over = overOf(r, config(r.project))
     if (over) return accepting(r) && !takesWip(placeOf(r)) ? acceptToHuman(r, whyText(over)) : hold(r, over)
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
   }
   // The open question's way to its answer, from the item as stored (tick, the ask, each turn's end): a role's chat
   // made (or the item's own kept) and asked, reminded once, then the human's; an answer in goes to the builder once
@@ -227,16 +216,11 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if ((!s || s.status === 'error') && !settings.agentOn('claude')) return human(agentOffText('claude')) // no new role chat
     if (s && (sessions.limitOf(s.id) || !settled(s.status))) return // its turn's end comes back here
     if (!s || s.status === 'error') {
-      s = await sessions.create(
-        {
-          workspace: o.workspace,
-          agent: 'claude',
-          permission: 'ask',
-          plan: true,
-          ...modelOpts(role),
-        },
-        undefined,
-        { factory: true, factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },
+      s = await bindings.make(
+        o.workspace,
+        { ...role, agent: 'claude' },
+        { factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },
+        true,
       )
       o.made(s.id)
       if (!open()) return
@@ -260,6 +244,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const q = askedNow(r)
     return (q?.by === 'role' && q.who) || null
   }
+  // The role's matter at the item now: the builder's open question to it, or the step that asks it.
+  const roleOwes = (r: ItemRow, name: string) =>
+    (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
   const askedNow = (r: ItemRow) => asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role)
   // A step's question put: to the human (its wait shows it), to its role's chat or to the product's. A project's step first notes whom it
   // asks; the role's time for it (minutes) runs out as its turns do. A race's twin never asks the human: it drops.
@@ -422,7 +409,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // The question now the human's (Needs you), its wait from now.
   const toHuman = (r: ItemRow, why: string) => {
     const q = askingOf(r.asking)!
-    log(r, placeOf(r), placeOf(r), `to human: ${why}`)
+    logHere(r, { code: 'toHuman', text: `to human: ${why}` })
     patch(r, {
       asking: JSON.stringify({
         to: 'human',
@@ -440,14 +427,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     if (!s) return gone(r)
     if (!settled(s.status)) return // its turn's end comes back here
-    const text = settings.redactStored(r.answer as string)
-    log(
-      r,
-      placeOf(r),
-      placeOf(r),
-      `answered by ${q.by?.startsWith('product:') ? q.by : q.to} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
-      { by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`) },
-    )
+    const text = settings.redactStored(r.answer as string),
+      who = q.by?.startsWith('product:') ? q.by : q.to,
+      what = `answered by ${who} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`
+    logHere(r, who === 'human' ? { code: 'humanAnswered', text: what } : what, {
+      by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`),
+    })
     patch(r, { asking: null, answer: null })
     fresh(r, q.to)
     if (q.by)
@@ -529,7 +514,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const body = full.length > COMMENT_MAX ? full.slice(0, COMMENT_MAX - cut.length) + cut : full
         void tell(r.project, r.key, body).then(
           () => !cx.down && mods().ticket(at, 'done'),
-          (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
+          (e) => void (!cx.down && logHere(at, `tracker: ${(e as Error)?.message ?? e}`)),
         )
       }
       return
@@ -572,7 +557,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       answer: p.text.trim(),
       ...(by !== 'the human' && { asking: JSON.stringify({ ...askingOf(r.asking), by }) }),
     })
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
     return mods().view(r)
   }
   // On the open dispute; the builder is told once its turn is over (roleStep). drop: the criterion out of this run's
@@ -602,15 +587,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const note = p.note?.trim() || undefined,
       agent = by !== 'the human'
     raw.transaction(() => {
-      log(
+      logHere(
         r,
-        placeOf(r),
-        placeOf(r),
         `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${agent ? gist(note) : note}` : ''}`,
         byOf(by, conf),
       )
-      if (p.verdict === 'drop') log(r, placeOf(r), placeOf(r), `criterion dropped: ${d.text}`)
-      else if (revise) log(r, placeOf(r), placeOf(r), `criterion back: ${d.text}`)
+      if (p.verdict === 'drop') logHere(r, `criterion dropped: ${d.text}`)
+      else if (revise) logHere(r, `criterion back: ${d.text}`)
       const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
       patch(r, {
         dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(agent && { by }) }),
@@ -619,7 +602,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         }),
       })
     })()
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
     return mods().view(r)
   }
   // The human's verdict on the open dispute (disputeBy), journaled.
@@ -658,11 +641,16 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           product = !role && mods().wants(r.project, 'question') && !mods().decideOf(r.project) // the human's: the product's first (decide's first, then onward)
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          log(
+          logHere(
             r,
-            placeOf(r),
-            placeOf(r),
-            `${role ? `asked ${role}` : product ? 'asked product (for the human)' : to === 'human' ? 'asked human' : `asked human (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
+            role
+              ? `asked ${role}: ${gist(question)}`
+              : product
+                ? `asked product (for the human): ${gist(question)}`
+                : {
+                    code: 'toHuman',
+                    text: `asked human${to === 'human' ? '' : ` (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
+                  },
           )
           patch(r, {
             asking: JSON.stringify({
@@ -677,7 +665,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             asks_attempt: r.attempts,
           })
           if (role) fresh(r, role)
-          if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+          if (role) mods().soon(r, () => roleStep(r))
           else mods().escalate(r, 'question', ts, askText({ question, options }))
         })()
         return {}
@@ -691,7 +679,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         if (!o || placeOf(o.r) !== 'build' || q?.to !== o.name || o.r.answer != null)
           throw new Error('factory_answer: this chat has no open question to answer')
         patch(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
-        setTimeout(() => void mods().serial(o.r, () => roleStep(o.r)))
+        mods().soon(o.r, () => roleStep(o.r))
         return {}
       },
       // The builder's dispute of a criterion its run's latest verdict failed: only a working item's own chat, never one of
@@ -721,7 +709,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          log(r, placeOf(r), placeOf(r), `dispute ${c.id}: ${gist(why)}`)
+          logHere(r, `dispute ${c.id}: ${gist(why)}`)
           patch(r, {
             dispute: JSON.stringify({
               criterion: c.id,
@@ -803,14 +791,14 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       },
       seen(r, a) {
         const note = a.note?.trim()
-        log(r, placeOf(r), placeOf(r), note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
+        logHere(r, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
         patch(r, { report: 0 })
       },
       // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M5, M6).
       sign(r, a) {
         const note = a.note?.trim()
         patch(r, { signed: r.sha })
-        log(r, placeOf(r), placeOf(r), `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
+        logHere(r, `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
           by: 'the human',
         })
       },
@@ -835,7 +823,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     acceptorOf,
     accepting,
-    byRole,
+    roleOwes,
     freshRole: fresh,
     deliver,
     onRoleTurn,

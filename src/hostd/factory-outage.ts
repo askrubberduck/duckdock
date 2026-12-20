@@ -9,13 +9,22 @@ import {
   placeOf,
 } from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
-import { inRound, covers, maybeOut, outEntry, probed, stillProbed, type FactoryConfig } from './factory-policy.ts'
+import {
+  buildersIn,
+  inRound,
+  covers,
+  maybeOut,
+  outEntry,
+  probed,
+  stillProbed,
+  type FactoryConfig,
+} from './factory-policy.ts'
 import type { ItemRow, Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The providers out: an outage puts its chat's provider out, its items wait with it, a probe or the human brings it back.
 export function createOutage(cx: Deps, mods: () => Ctx) {
-  const { db, get, log, patch, settings, store, probe, verdictOf, sessions } = cx
+  const { db, get, logHere, patch, settings, store, probe, verdictOf, sessions } = cx
   // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
@@ -40,11 +49,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   }
   // The agents of the line's builder lists (code and routine) that are out for a new chat.
   // agents: those to ask (the builder rows' unless given).
-  const outsOf = async (
-    c: FactoryConfig,
-    project: ProjectId,
-    agents: readonly AgentKind[] = [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent),
-  ) => {
+  const outsOf = async (c: FactoryConfig, project: ProjectId, agents: readonly AgentKind[] = buildersIn(c)) => {
     const out = new Set<AgentKind>()
     for (const a of new Set(agents)) if (await outFor(a, project)) out.add(a)
     return out
@@ -91,7 +96,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
       const now = !cx.down && get(r.project, r.key),
         c = now && placeOf(now) === placeOf(r) && runsOn(now)
       if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
-      if (!now.wait_until) log(now, placeOf(now), placeOf(now), `provider ${e.key} out`)
+      if (!now.wait_until) logHere(now, `provider ${e.key} out`)
       patch(now, { wait_until: e.until })
     }
   }

@@ -10,6 +10,7 @@ import {
   placeOf,
   standsFast,
 } from '../protocol.ts'
+import { overOf } from './factory-policy-rules.ts'
 import {
   inRound,
   actAfter,
@@ -17,13 +18,12 @@ import {
   chargeOf,
   isDoc,
   NONE,
-  overOf,
   paid,
   watchLog,
   watchNote,
   type Act,
 } from './factory-policy.ts'
-import { askingOf, askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
+import { askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
@@ -31,7 +31,7 @@ import { limits } from './limits.ts'
 // (factory-bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
 // chat's status and its removal, the watchdog's notes, and a limit's resume.
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, gone, halted, log, must, hold, sessions, patch, store, verdictOf } = cx
+  const { bindings, chat, config, db, gone, halted, logHere, must, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const bgWait = new Set<SessionId>() // chats whose judgment waits for their background tasks (judgeNow, a step's agentStep)
   const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
@@ -50,14 +50,14 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const marked = limit && db.lastEvent(id, 'usage_limit')
     const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
     if (!err || (!limit && !failedAtProvider(err))) return false
-    const why = said(because('outage', { err: err.slice(0, 300) }))
+    const why = because('outage', { err: err.slice(0, 300) })
     if (!limit) rewind?.()
     patch(r, {
       ...paid(r, cost),
       wait_until: limit?.resetAt ?? backoff(0, Date.now()), // till markOut sets the provider's
-      ...(!standsFast(placeOf(r)) && why), // past its PR its why stays the PR's, or the merge's
+      ...(!standsFast(placeOf(r)) && said(why)), // past its PR its why stays the PR's, or the merge's
     })
-    log(r, placeOf(r), placeOf(r), why.reason)
+    logHere(r, why)
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
       .catch(() => {})
@@ -117,8 +117,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const over = overNow(r)
     if (over) return hold(r, over)
     if (answers(at.b)) return mods().again(r)
-    if (at.b.role !== 'builder') return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
-    if (!r.asking && !r.dispute) setTimeout(() => void mods().serial(r, () => mods().judgeNow(must(r.project, r.key)))) // as stored then
+    if (at.b.role !== 'builder') return void mods().soon(r, () => mods().roleStep(r))
+    if (!r.asking && !r.dispute) mods().soon(r, () => mods().judgeNow(must(r.project, r.key))) // as stored then
   }
 
   // After each turn: the limits, then the artifacts.
@@ -131,17 +131,15 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (e.type === 'question') {
       a.asked.set(e.id, now)
       const r = builtBy(bindings.bindingOf(e.session))
-      if (r && placeOf(r) === 'build') log(r, placeOf(r), placeOf(r), 'question asked') // the wait's start, for metrics
+      if (r && placeOf(r) === 'build') logHere(r, { code: 'questionAsked', text: 'question asked' }) // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
       // a wait a move or the turn's end dropped already logged its end
       const r = builtBy(bindings.bindingOf(e.session))
       if (r?.ask)
-        log(
-          r,
-          placeOf(r),
-          placeOf(r),
-          `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
-        )
+        logHere(r, {
+          code: 'questionOver',
+          text: `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
+        })
       a.asked.delete(e.id)
     }
     if (e.type !== 'turn_end') return
@@ -154,7 +152,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       else store.setRunModel(at.b, e.model)
     }
     if (mine?.ask)
-      (log(mine, placeOf(mine), placeOf(mine), 'question dropped (turn ended)'), patch(mine, { ask: null })) // its waits end with it
+      (logHere(mine, { code: 'questionDropped', text: 'question dropped (turn ended)' }), patch(mine, { ask: null })) // its waits end with it
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e, at)
@@ -172,7 +170,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (r.asking || r.dispute) {
       patch(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
-      return void (over ? hold(r, over) : setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))) // an answer in already goes now
+      return void (over ? hold(r, over) : mods().soon(r, () => mods().roleStep(r))) // an answer in already goes now
     }
     if (outage(r, e.session, chargeOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) || r.already ? 0 : r.stall + 1 // a document's turn need change no file, nor a claim of done already
@@ -185,7 +183,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const over = overOf(r, config(r.project), stall)
     if (over) return hold(r, over)
     // After the turn's own end: hostd sets the chat idle right after this event.
-    setTimeout(() => void mods().serial(r, () => mods().judgeNow(r)))
+    mods().soon(r, () => mods().judgeNow(r))
   }
   // The builder's ask: its oldest pending question, as sessions holds it (each change of them comes with a status).
   // A chat that fails or asks for approval needs the human; one waiting on questions alone does not, nor one failed
@@ -212,7 +210,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       was = askOf(w?.ask)?.id
     if (w && was !== first?.[0]) {
       // gone with no answer event (its agent stopped): the wait's end, for metrics
-      if (was && acts.get(s.id)?.asked.delete(was)) log(w, placeOf(w), placeOf(w), 'question dropped (agent stopped)')
+      if (was && acts.get(s.id)?.asked.delete(was))
+        logHere(w, { code: 'questionDropped', text: 'question dropped (agent stopped)' })
       patch(w, {
         ask: first
           ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() })
@@ -286,7 +285,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const note = watchOf(r),
       w = watchLog(note, r.watch)
     if (w.set) {
-      if (w.log) log(r, placeOf(r), placeOf(r), w.log)
+      if (w.log) logHere(r, w.log)
       store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
     }
   }
@@ -304,11 +303,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           if (!r) return false
           if (b.role === 'builder') return placeOf(r) === 'build'
           if (answers(b)) return owes(r, b)
-          const name = b.role.slice('role:'.length)
-          return (
-            (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null)
-            || mods().accepting(r) === name
-          )
+          return mods().roleOwes(r, b.role.slice('role:'.length))
         }
         const project = mods().byProduct(s.id)
         return !!project && store.decision(store.product(project)?.decision ?? 0)?.outcome === 'asked'

@@ -142,7 +142,7 @@ const hasHooks = (f: KitFile) => {
 // What a version may run: install.sh, an MCP server or a frontmatter's hooks can start any file of the kit, so the
 // whole version (the human's call, 2026-11-22: hooks count); [tools] and [[plugins]] alone run none of its files, so
 // their hash, with the items' [commands] (a plugin's install runs its code as a tool's does); nothing: '' (no approval needed).
-export function execOf(m: KitManifest, files: KitFiles, version: string): string {
+function execOf(m: KitManifest, files: KitFiles, version: string): string {
   if (files.has('install.sh') || Object.keys(m.mcp ?? {}).length) return version
   for (const [p, f] of files) if (p.endsWith('.md') && p !== 'instructions.md' && hasHooks(f)) return version
   const commands = m.commands && { commands: m.commands }

@@ -86,7 +86,7 @@ async function appFiles(): Promise<Map<string, Uint8Array>> {
   }
 }
 // The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
-export function csp(origin: string | undefined, html = '') {
+function csp(origin: string | undefined, html = '') {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${new Bun.CryptoHasher('sha256').update(m[1]!).digest('base64')}'`,
   )

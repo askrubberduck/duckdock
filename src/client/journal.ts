@@ -38,7 +38,7 @@ export const MAX_TEXT = 1 << 20
 // A draft text over serve's limit: sync() refuses its op, the writer keeps it shown.
 export const tooLong = (text: string) => text.length > MAX_TEXT
 // How many of ops, from the first, go in one request: at most MAX_OPS and MAX_BYTES (a first one over it alone).
-export function fits(ops: Op[]) {
+function fits(ops: Op[]) {
   let n = 0
   for (let bytes = 0; n < ops.length && n < MAX_OPS; n++)
     if ((bytes += 3 * JSON.stringify(ops[n]).length) > MAX_BYTES && n) break

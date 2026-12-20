@@ -15,18 +15,7 @@ import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } f
 // not on the last read; drop: dropped; join: joined the release candidate; probe: a provider out failed a probe again;
 // tag: a release tagged; doing: where it stands said otherwise; log: a journal line (factory-log.ts journal, its id)
 // new to this read.
-export type Motion =
-  | 'step'
-  | 'flash'
-  | 'beam'
-  | 'decide'
-  | 'arrive'
-  | 'drop'
-  | 'join'
-  | 'probe'
-  | 'tag'
-  | 'doing'
-  | 'log'
+type Motion = 'step' | 'flash' | 'beam' | 'decide' | 'arrive' | 'drop' | 'join' | 'probe' | 'tag' | 'doing' | 'log'
 export const MOTION_MS = 2000 // the longest any motion is drawn
 const marks = ttlCache<number[]>(MOTION_MS, 1000) // its lit glyphs (a beam's), else []
 

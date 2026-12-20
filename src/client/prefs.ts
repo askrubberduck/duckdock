@@ -60,27 +60,26 @@ const prefs = (file: string) => {
     return {}
   }
 }
-export const writeLoadout = (loadout: Slot[], file = PREFS) =>
-  write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + '\n')
+// A setting of one of these values, else its default.
+const oneOf = <T>(all: readonly T[], v: unknown, or: T) => all.find((x) => x === v) ?? or
+export const writeLoadout = (loadout: Slot[], file = PREFS) => writePrefs({ loadout: normalize(loadout) }, file)
 // How the TUI calls the human to a chat off screen (tui/notify.ts): "notify": "off" | "bell"; else a desktop
 // notification where the terminal shows one, the bell where not.
 export type Notify = 'off' | 'bell' | 'notify'
 const NOTIFY: Notify[] = ['off', 'bell', 'notify']
-export const readNotify = (file = PREFS): Notify =>
-  NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
-export const readLang = (file = PREFS): PrefLang => (PREF_LANGS.includes(prefs(file).lang) ? prefs(file).lang : 'auto')
+export const readNotify = () => oneOf(NOTIFY, prefs(PREFS).notify, 'notify')
+const readLang = () => oneOf(PREF_LANGS, prefs(PREFS).lang, 'auto')
 // The TUI's: DUCKDOCK_LANG, then the file's unless auto, then the locale in POSIX order (LC_ALL, LC_MESSAGES, LANG).
-export const tuiLang = (file = PREFS, env = process.env) =>
-  langOf(
-    env.DUCKDOCK_LANG || ((l) => (l === 'auto' ? '' : l))(readLang(file)) || env.LC_ALL || env.LC_MESSAGES || env.LANG,
-  )
+export const tuiLang = () => {
+  const { DUCKDOCK_LANG, LC_ALL, LC_MESSAGES, LANG } = process.env,
+    own = readLang()
+  return langOf(DUCKDOCK_LANG || (own === 'auto' ? '' : own) || LC_ALL || LC_MESSAGES || LANG)
+}
 // How a link opens, in the app and the TUI: asked each time, the system browser, or through the link's host (the
 // system browser for the local one). openLinks: a chat's, a log's, a login's page, duckdock's own; openGitLinks: a PR,
 // a CI check, a tracker's ticket.
-export const readOpenLinks = (file = PREFS): OpenLinks =>
-  OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
-export const readOpenGitLinks = (file = PREFS): OpenLinks =>
-  OPEN_LINKS.includes(prefs(file).openGitLinks) ? prefs(file).openGitLinks : 'ask'
+export const readOpenLinks = (file = PREFS) => oneOf(OPEN_LINKS, prefs(file).openLinks, 'ask')
+export const readOpenGitLinks = () => oneOf(OPEN_LINKS, prefs(PREFS).openGitLinks, 'ask')
 // Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
@@ -88,7 +87,7 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
   const p = prefs(file)
   return {
     browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined,
-    profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : 'host',
+    profile: oneOf(BROWSER_PROFILES, p.browserProfile, 'host'),
   }
 }
 export const readLabs = (file = PREFS): Lab[] =>
@@ -111,12 +110,12 @@ export const STATUS_FIELDS = [
 ] as const
 export type StatusField = (typeof STATUS_FIELDS)[number]
 export const STATUS_DEFAULT: StatusField[] = ['model', 'bg', 'todos', 'context', 'limits', 'cost', 'age']
-export function readStatusLine(file = PREFS): StatusField[] {
-  const l: unknown = prefs(file).statusLine
+export function readStatusLine(): StatusField[] {
+  const l: unknown = prefs(PREFS).statusLine
   const f = Array.isArray(l) ? [...new Set(l.filter((x): x is StatusField => STATUS_FIELDS.some((n) => n === x)))] : []
   return f.length ? f : STATUS_DEFAULT
 }
-export const writeStatusLine = (fields: StatusField[], file = PREFS) => writePrefs({ statusLine: fields }, file)
+export const writeStatusLine = (fields: StatusField[]) => writePrefs({ statusLine: fields })
 export type Links = {
   lang?: PrefLang
   openLinks?: OpenLinks
@@ -130,14 +129,7 @@ export const writeLinks = (v: Links, file = PREFS) => {
   const same = (a: Lab[], b: Lab[]) => JSON.stringify(sharedLabs(a)) === JSON.stringify(sharedLabs(b))
   if (v.labs && dockCopied(join(dirname(file), 'dock.json')) && !same(v.labs, readLabs(file)))
     throw new Error(t('settings.dockCopy'))
-  write(
-    file,
-    JSON.stringify(
-      { ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) },
-      null,
-      2,
-    ) + '\n',
-  )
+  writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
@@ -183,17 +175,16 @@ export const writePrefs = (v: Record<string, unknown>, file = PREFS) => {
   for (const k of Object.keys(v)) if (v[k] === null) delete p[k]
   write(file, JSON.stringify(p, null, 2) + '\n')
 }
-export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file)
+export const readPrefs = (): Record<string, unknown> => prefs(PREFS)
 
 // The hosts turned off ("off"): kept (an alias stays in hosts, its block in ssh_config), not connected to.
 export const readOff = (file = PREFS): string[] =>
   ((o) => (Array.isArray(o) ? o.filter((x): x is string => typeof x === 'string') : []))(prefs(file).off)
 // ponytail: read-modify-write of prefs.json without a lock: two clients toggling hosts at once may lose one's change;
 // a lock (hosts.ts editOwn's) if that is ever seen.
-export const writeOff = (names: string[], file = PREFS) => writePrefs({ off: [...new Set(names)] }, file)
+export const writeOff = (names: string[]) => writePrefs({ off: [...new Set(names)] })
 // The hosts a client connects to: "local" and the added ones, less those off.
-export const hostNames = (file = PREFS) =>
-  ((off) => ['local', ...readHosts()].filter((h) => !off.includes(h)))(readOff(file))
+export const hostNames = () => ((off) => ['local', ...readHosts()].filter((h) => !off.includes(h)))(readOff())
 // A host turned off or back on, and the client's connection with it. Off: a local hostd is stopped held (its chats wait
 // for the human's Deliver, its factory halted), after the off is written: from then no client starts one (conn.ts open);
 // a remote one keeps running, headless. stop: the mock's own.
@@ -225,19 +216,20 @@ export const fileMarks: MarksStore = {
   save: (at, m) => writePrefs({ board: { ...(prefs(PREFS).board as object | undefined), [at]: m } }),
 }
 // Every board's marks in the file (the board domain's feed).
-export function readAllMarks(file = PREFS): Record<string, BoardMarks> {
-  const b: unknown = prefs(file).board
+export function readAllMarks(): Record<string, BoardMarks> {
+  const b: unknown = prefs(PREFS).board
   return b && typeof b === 'object' ? Object.fromEntries(Object.keys(b).map((at) => [at, boardMarksIn(b, at)])) : {}
 }
 
 // The TUI's last open chat (last.ts), beside the prefs.
-export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({
+const LAST = join(dirname(PREFS), 'last.json')
+export const lastFile = (): LastStore => ({
   load: () => {
     try {
-      return JSON.parse(readFileSync(file, 'utf8'))
+      return JSON.parse(readFileSync(LAST, 'utf8'))
     } catch {}
   },
-  save: (l) => write(file, JSON.stringify(l)),
+  save: (l) => write(LAST, JSON.stringify(l)),
 })
 // Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
 // map not of its shape drops whole (a field of it dropped could widen its listing), any other key off trackersFile's
@@ -245,9 +237,9 @@ export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore =>
 // save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.
 export const TRACKERS = join(dirname(PREFS), 'trackers.json')
 const logged = new Set<string>()
+const once = (log: (s: string) => void, s: string) => !logged.has(s) && (logged.add(s), log(s))
 const repoMap = trackersFile.shape.repos.unwrap().valueType
 export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) => void = () => {}): Trackers {
-  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     const dropped: string[] = []
@@ -255,20 +247,20 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
     for (const [k, v] of Object.entries(repos))
       if (!repoMap.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
     const c = parse(trackersFile, raw, file, dropped)
-    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {
     if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return {}
     const why = `${file}: ${(e as Error)?.message ?? e}`
     if (refuse) throw new Error(`${why}: fix or remove it before saving trackers`)
-    say(`${why}; read as no trackers set`)
+    once(log, `${why}; read as no trackers set`)
     return {}
   }
 }
 // Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (conn.ts syncOnce).
-export const trackersKnown = (file = TRACKERS) => {
+export const trackersKnown = () => {
   try {
-    return isObj(JSON.parse(readFileSync(file, 'utf8')))
+    return isObj(JSON.parse(readFileSync(TRACKERS, 'utf8')))
   } catch {
     return false
   }
@@ -284,7 +276,6 @@ export const DOCK = join(dirname(PREFS), 'dock.json')
 export function readDock(file: string | undefined, refuse: true, log?: (s: string) => void): DockSettings
 export function readDock(file?: string, refuse?: boolean, log?: (s: string) => void): DockSettings | undefined
 export function readDock(file = DOCK, refuse = false, log: (s: string) => void = () => {}): DockSettings | undefined {
-  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
     const text = readFileSync(file, 'utf8')
     if (!text.trim()) return refuse ? {} : undefined
@@ -294,13 +285,13 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     // and without the shared variables, whole as they are, every chat would start without them
     const rules = dropped.filter((x) => /\.permissions\b/.test(x) || x.startsWith(`${file}.env`))
     if (rules.length) throw new Error(rules.join('; '))
-    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {
     if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return refuse ? {} : undefined
     const why = `${file}: ${(e as Error)?.message ?? e}`
     if (refuse) throw new Error(`${why}: fix or remove it before saving app settings`)
-    say(`${why}; not sent to the hosts`)
+    once(log, `${why}; not sent to the hosts`)
     return undefined
   }
 }
@@ -326,17 +317,13 @@ export async function dockIntoGroup(call: Client['call'], src: string, file = DO
   await call(src, 'group.put', { id: g.main, env: lacks(d.env, m.env), mcp: lacks(d.mcp, m.mcp) })
   patchDock({ env: null, mcp: null }, file)
 }
-// Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
-export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
-// The human's send mid-turn goes into the running turn (turn.ts steersOn): for the composer's hint.
-export const readSteer = (file = DOCK) => steersOn(readDock(file))
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
-export const dockRead = (file = DOCK): DockRead => {
+export const dockRead = (): DockRead => {
   try {
-    const dock = readDock(file, true)
-    if (dockCopied(file)) return { dock, copy: true }
-    return readDock(file) === undefined ? { dock, missing: true } : { dock } // parsed: undefined is missing or blank
+    const dock = readDock(DOCK, true)
+    if (dockCopied()) return { dock, copy: true }
+    return readDock() === undefined ? { dock, missing: true } : { dock } // parsed: undefined is missing or blank
   } catch (e) {
     return { error: (e as Error).message }
   }
@@ -358,18 +345,18 @@ export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void
 // What each hub took of this client's dock.json and Labs last, their sha256 by host (conn.ts dockWait), kept over a
 // restart. Its own file: no settings to lose in it, and nothing watches it. Best effort: one not written is sent again.
 const HUB_TOOK = join(dirname(PREFS), 'hub-took.json')
-const hubTook = (file: string): Record<string, unknown> => prefs(file)
-export const readHubTook = (host: string, file = HUB_TOOK): string | undefined => {
-  const all = hubTook(file),
+const hubTook = (): Record<string, unknown> => prefs(HUB_TOOK)
+export const readHubTook = (host: string): string | undefined => {
+  const all = hubTook(),
     x = Object.hasOwn(all, host) ? all[host] : undefined
   return typeof x === 'string' ? x : undefined
 }
-export function writeHubTook(host: string, sha: string | null, log: (s: string) => void = () => {}, file = HUB_TOOK) {
-  if (readHubTook(host, file) === (sha ?? undefined)) return
+export function writeHubTook(host: string, sha: string | null, log: (s: string) => void = () => {}) {
+  if (readHubTook(host) === (sha ?? undefined)) return
   try {
-    withLockSync(`${file}.lock`, 1000, `${file} is held`, () => {
-      const { [host]: _, ...rest } = hubTook(file)
-      write(file, JSON.stringify({ ...rest, ...(sha && { [host]: sha }) }) + '\n', 0o600)
+    withLockSync(`${HUB_TOOK}.lock`, 1000, `${HUB_TOOK} is held`, () => {
+      const { [host]: _, ...rest } = hubTook()
+      write(HUB_TOOK, JSON.stringify({ ...rest, ...(sha && { [host]: sha }) }) + '\n', 0o600)
     })
   } catch (e) {
     log(`duckdock: ${(e as Error).message}`)
@@ -390,8 +377,8 @@ export function prefsNow(log?: (s: string) => void) {
     browserProfile,
     labs: readLabs(),
     off: readOff(),
-    groupSteps: readGroupSteps(),
-    steer: readSteer(),
+    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (transcript.ts collapse)
+    steer: steersOn(readDock()), // a send mid-turn goes into the running turn: for the composer's hint
     dockCopy: dockCopied(),
   }
 }

@@ -138,7 +138,7 @@ const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.titl
 // A line chat's tracker writes: the [[factory.writes]] rules, the write batch at the gate and its apply, and the line's
 // own writes kept apart from another's (mine).
 export function createWrites(cx: Deps, mods: () => Ctx) {
-  const { chat, config, get, log, transition, raw, send, patch, store, ticketOf, writeOf } = cx
+  const { chat, config, get, log, logHere, transition, raw, send, patch, store, ticketOf, writeOf } = cx
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
   // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
@@ -354,7 +354,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
             t = Date.now()
           if (r.done) {
             store.putWrite(now, r.done, `[[factory.writes]] rule ${i + 1}`, `rule ${i + 1}`, t)
-            log(now, placeOf(now), placeOf(now), `${r.done} by write rule ${i + 1}`, { by: `rule ${i + 1}` })
+            logHere(now, `${r.done} by write rule ${i + 1}`, { by: `rule ${i + 1}` })
           }
           if (r.error && w.op !== 'create') throw new Error(r.error) // a create's answer names its error and what it made
           return r.out

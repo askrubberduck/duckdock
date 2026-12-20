@@ -100,7 +100,6 @@ type SessionRow = {
   permission: PermissionMode
   title: string
   created_at: number
-  base_sha: string | null
   opts: string | null
   context: string | null
   todos: string | null
@@ -212,7 +211,6 @@ export function openDb(home: string) {
       permission TEXT NOT NULL,
       title TEXT NOT NULL,
       created_at INTEGER NOT NULL,
-      base_sha TEXT,
       opts TEXT,
       context TEXT,
       todos TEXT,
@@ -418,10 +416,7 @@ export function openDb(home: string) {
       .map((r) => toSession(r, waits.get(r.id) ?? []))
   }
 
-  // Whether the human wrote to the chat themselves.
-  const humanWrote = (id: SessionId) =>
-    db.query(`SELECT 1 FROM events WHERE session_id = ? AND ${HUMAN} LIMIT 1`).get(id) !== null
-  // A subchat's last turn_start and turn_end, its dollars (events_cost: what a prune dropped) and humanWrote, in one query.
+  // A subchat's last turn_start and turn_end, its dollars (events_cost: what a prune dropped) and whether the human wrote to it, in one query.
   const CHILD_SQL = `
     SELECT
       (${lastOf(new Set(['turn_start']), 'seq')}) AS start_seq,
@@ -504,7 +499,6 @@ export function openDb(home: string) {
       listWhere(' WHERE s.workspace_id IN (SELECT id FROM workspaces WHERE project_id = ?)', project),
     subchats: (parent: SessionId) => listWhere(" WHERE json_extract(s.opts, '$.parent') = ?", parent),
     waiting: waitingIn,
-    humanWrote,
     // Every message event a chat got, a rewound one too.
     messages: (id: SessionId) =>
       db
@@ -538,10 +532,6 @@ export function openDb(home: string) {
     // A new handle; the one before it joins the aliases, so a tag of it still finds the chat.
     setHandle: (id: SessionId, handle: string, aliases: string[]) =>
       db.query('UPDATE sessions SET handle = ?, aliases = ? WHERE id = ?').run(handle, JSON.stringify(aliases), id),
-    // Set only for chats a pre-project build merged into another folder workspace: their diff base.
-    sessionBase: (id: SessionId) =>
-      db.query<Pick<SessionRow, 'base_sha'>, Bind>('SELECT base_sha FROM sessions WHERE id = ?').get(id)?.base_sha
-      ?? null,
     setStatus: (id: SessionId, status: SessionStatus) =>
       db.query('UPDATE sessions SET status = ? WHERE id = ?').run(status, id),
     setTitle: (id: SessionId, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),

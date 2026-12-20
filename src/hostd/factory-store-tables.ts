@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { standingFromState } from './factory-store-line.ts'
+import { codesFromReasons, standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -178,6 +178,7 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  codesFromReasons(raw)
   table(
     raw,
     `
@@ -190,7 +191,8 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       run INTEGER NOT NULL DEFAULT 1,
       by TEXT,
-      p REAL
+      p REAL,
+      code TEXT
     )
   `,
   )
@@ -338,6 +340,8 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
+  raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
   // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
   // done: run through. The latest done is the admission's, and the weekly's last time.
   // question: a decide model's run on it (decideEval), "" the watch's.

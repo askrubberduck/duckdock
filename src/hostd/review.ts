@@ -26,7 +26,8 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
-import { cell, checkCriteria, criteriaOf, data } from './factory-policy.ts'
+import { cell, criteriaTable, checkCriteria, criteriaOf } from './factory-policy-verdict.ts'
+import { data } from './factory-policy.ts'
 import { gitLimits, tryGit } from './git.ts'
 import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -80,9 +81,7 @@ const tableOf = (r: ReviewRound, agent: AgentKind) =>
   [
     `duckdock review r${r.round} at ${r.sha} by ${agent}: ${r.pass ? 'APPROVE' : 'REJECT'}`,
     '',
-    '| | Criterion | Evidence |',
-    '|---|---|---|',
-    ...r.criteria.map((c) => `| ${c.pass ? 'pass' : 'FAIL'} | ${cell(c.text)} | ${cell(c.evidence)} |`),
+    ...criteriaTable(r.criteria),
     ...(r.findings.length
       ? ['', 'Findings:', ...r.findings.map((f) => `- \`${f.file}:${f.line}\` ${cell(f.text)}`)]
       : []),

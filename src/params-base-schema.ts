@@ -220,7 +220,6 @@ export const agentKit = typed(
   'lower case letters, digits and - (up to 41), starting with a letter or digit',
   (v) => KIT_NAME.test(v),
 ).describe("The kit's name, as in its kit.toml")
-export const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 // The host groups a kit or a vault entry goes to ([] none): kit.assign, vault.set.
 export const groups = z.array(groupId, { error: 'a list of group ids' }).max(1000)
 // kit.list's, vault.list's: a client that reads groups. One before 0.10.0 sends none and is refused: its kit-sync

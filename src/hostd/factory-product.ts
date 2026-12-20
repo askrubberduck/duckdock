@@ -27,19 +27,9 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { ask, askerOf, gateEnv } from './decide.ts'
-import {
-  admissionFrom,
-  chargeOf,
-  data,
-  fixedCriterion,
-  FP,
-  gist,
-  goUsd,
-  overOf,
-  overWeek,
-  paid,
-  zoneOf,
-} from './factory-policy.ts'
+import { goUsd, overOf, overWeek } from './factory-policy-rules.ts'
+import { fixedCriterion } from './factory-policy-verdict.ts'
+import { admissionFrom, chargeOf, data, FP, gist, paid, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import {
   disputeVerdictOf,
@@ -84,7 +74,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     flip,
     get,
     halted,
-    log,
+    logHere,
     ownedChat,
     hold,
     paused,
@@ -171,7 +161,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       const drops = d.subject === 'step' && !!r.race // a race's twin never asks the human: it drops
       setD(d, { outcome, pending: drops ? 0 : 1 })
-      log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
+      logHere(r, { code: 'toHuman', text: `to human: product ${why}` })
       if (drops) return hold(r, because('other', { text: why }))
       if (d.subject === 'step') return patch(r, { asked: 'human' })
       if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
@@ -259,10 +249,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         ))
       }
     })
-  // The journal's last n decisions, oldest first, but one.
-  const journalOf = (project: ProjectId, but = 0, n = 50) =>
+  // The journal's last 50 decisions, oldest first, but one.
+  const journalOf = (project: ProjectId, but = 0) =>
     store
-      .journal(project, but, n)
+      .journal(project, but, 50)
       .map((d) =>
         settings.redactStored(
           `- #${d.id} ${d.key} ${d.subject}: ${d.verdict}${d.revises ? ` (revising #${d.revises})` : ''}${d.text ? ` "${gist(settings.redactStored(d.text))}"` : ''} by ${d.by}${d.reason ? `: ${gist(settings.redactStored(d.reason))}` : ''} (${d.outcome}${d.watch ? `; watch ${(JSON.parse(d.watch) as NonNullable<FactoryDecision['watch']>).answer} on ${(JSON.parse(d.watch) as NonNullable<FactoryDecision['watch']>).point}` : ''})`,
@@ -415,7 +405,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         (usd) => void store.addWatchUsd(id, usd),
       )
       if (!run) return
-      const { last, p } = run,
+      const { last } = run,
         now = store.decision(id)!,
         c2 = config(d.project)
       if (now.outcome !== 'watching' || stopped(now)) return // the human decided meanwhile
@@ -465,8 +455,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           'confirm',
           `revises #${now.revises} to ${now.verdict}: the watch finds it not safe without you`,
         )
-      if (last.answer !== 'no' || !(p >= FACTORY_WATCH.pass))
-        return handBack(now, 'unsure', `${now.verdict}: the watch is not sure (${last.point})`)
+      if (!run.no) return handBack(now, 'unsure', `${now.verdict}: the watch is not sure (${last.point})`)
       const n = (switches(d.project).blocks ?? 0) + 1,
         r = openOf(now)!
       flip(d.project, { blocks: n, ...(n >= FACTORY_WATCH.blocks && { paused: true }) })
@@ -475,7 +464,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         'blocked',
         `${now.verdict} blocked by the watch (${last.point})${last.reason ? `: ${gist(last.reason)}` : ''}`,
       )
-      if (n >= FACTORY_WATCH.blocks) log(r, placeOf(r), placeOf(r), `autopass paused: ${n} decisions blocked in a row`)
+      if (n >= FACTORY_WATCH.blocks) logHere(r, `autopass paused: ${n} decisions blocked in a row`)
     } catch (e) {
       if (cx.down) return // stopped mid-call (decide's stopped): the db is closing
       const d = store.decision(id)
@@ -633,7 +622,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
             journal: journalOf(project, d.id),
           })
           if (!r) return
-          log(r, placeOf(r), placeOf(r), `product ${p.verdict}: ${gist(reason)}`)
+          logHere(r, `product ${p.verdict}: ${gist(reason)}`)
           if (p.verdict === 'escalate') handBack(d, 'escalated', `escalated: ${gist(reason)}`)
         })()
         setTimeout(() => void productStep(project)) // its next matter
@@ -655,7 +644,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         const why = settings.redact(p.why.trim(), sessions.secrets(id)),
           now = Date.now()
         const d = store.decision(store.putRevision(d0, p.verdict, why, `product:${pd.role}`, journalOf(project), now))!
-        log(r, placeOf(r), placeOf(r), `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
+        logHere(r, `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
         take(d, project)
         return {}
       },
@@ -671,7 +660,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (!d || !r || d.project !== p.project || !toConfirm({ pending: !!d.pending, outcome: d.outcome }))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
-        else log(r, placeOf(r), placeOf(r), `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
+        else logHere(r, `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
         setD(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: 0 })
         return decisionOf(d)
       },

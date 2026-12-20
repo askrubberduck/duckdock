@@ -61,7 +61,7 @@ export type ScreenProject = ReturnType<typeof projectOf>
 // A ticket on the screen: its project, its item and its words; k: host/project/key.
 export type ScreenTok = { p: ScreenProject; i: FactoryItem; f: Fmt; k: string }
 
-export const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
+const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
   items: p.items,
   config: p.config,
   decisions: p.decisions,

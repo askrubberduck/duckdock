@@ -114,15 +114,12 @@ let version = 0
 // would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
 const versions = new Map<Slice, number>(),
   dirty = new Set<Slice>()
-const subs = new Set<() => void>(),
-  sliceSubs = new Set<{ want: (s: Slice) => boolean; fn: () => void }>()
-// The global ones hear every bump; subscribeTo only a frame whose bumps include a slice it wants.
-export const subscribe = (fn: () => void) => (subs.add(fn), () => void subs.delete(fn))
-export const getVersion = () => version
+const subs = new Set<{ want: (s: Slice) => boolean; fn: () => void }>()
+// A subscriber hears only a frame whose bumps include a slice it wants.
 export function subscribeTo(want: (s: Slice) => boolean, fn: () => void) {
   const x = { want, fn }
-  sliceSubs.add(x)
-  return () => void sliceSubs.delete(x)
+  subs.add(x)
+  return () => void subs.delete(x)
 }
 // The sum of the wanted slices' versions: it only rises, a useSyncExternalStore snapshot. One slice reads its own;
 // a predicate walks them once per bump (version), as a render asks for it again between bumps.
@@ -145,8 +142,7 @@ export function bump(...ss: Slice[]) {
     flushing = undefined
     const d = [...dirty]
     dirty.clear()
-    subs.forEach((fn) => fn())
-    for (const x of sliceSubs) if (d.some(x.want)) x.fn()
+    for (const x of subs) if (d.some(x.want)) x.fn()
   }, 16)
 }
 export const changed = () => bump('app')

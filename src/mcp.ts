@@ -722,7 +722,7 @@ const kitText = (k: KitShow) =>
   ].join('\n')
 const savedText = (k: LibraryKit) =>
   `Saved kit ${k.name}, version ${k.version}. ${k.approve ? 'It goes to no host yet: the human approves it on the Kits page in duckdock' : 'It is the version approved for the hosts already: nothing changes on them'}; only the human chooses its hosts.`
-export function reviewText(v: Review): string {
+function reviewText(v: Review): string {
   const r = v.rounds.at(-1)!
   const head = `review r${r.round} at ${r.sha.slice(0, 12)} by ${r.agent}: ${r.error ? `no verdict (${r.error})` : r.pass === null ? 'running' : r.pass ? 'APPROVE' : 'REJECT'}`
   const failed =
@@ -769,7 +769,7 @@ const chatLine = (c: BoardChat) =>
 const peerLine = (p: Peer) =>
   `${p.id} [${p.status}] ${p.title} (workspace ${p.workspace}${p.branch ? `, branch ${p.branch}` : ''})`
 
-export function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
+function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
   if (r && 'proposed' in r)
     return `Proposed in ${r.proposed} at the factory gate (${String(r.why)}): it is written on the human's go; carry on with your task.`
   if (op === 'get') {

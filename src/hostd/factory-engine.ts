@@ -16,17 +16,9 @@ import {
   hasPr,
   takesWip,
 } from '../protocol.ts'
-import {
-  holds,
-  isDoc,
-  nextStart,
-  overOf,
-  picks,
-  roomOf,
-  seatsOf,
-  serialHolds,
-  type FactoryConfig,
-} from './factory-policy.ts'
+import { serialHolds } from './factory-policy-merge.ts'
+import { overOf, seatsOf } from './factory-policy-rules.ts'
+import { buildersIn, holds, isDoc, nextStart, picks, roomOf, type FactoryConfig } from './factory-policy.ts'
 import { STEP_MIN, tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -128,7 +120,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     )
   }
   // The reviewers its round takes: none where its line has no review.
-  const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c, isDoc(r)) : 0)
+  const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c) : 0)
   // Past its step's minutes: the human's, its chats stopped. A wait (the human's, a provider's) and a halt stop the
   // clock: it starts again after them. A project's agent always has a limit. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
@@ -146,14 +138,12 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     for (const s of chats) void sessions.interrupt({ session: s.id }).catch(() => {})
     return true
   }
-  const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
+  // Once this call has let go of the item.
+  const soon = (r: ItemRow, f: () => Promise<unknown>) => void setTimeout(() => void serial(r, f))
+  const again = (r: ItemRow) => soon(r, () => step(r))
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
   const waitsOut = (r: ItemRow, c: FactoryConfig) => {
-    const out = new Set(
-      [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])]
-        .map((e) => e.agent)
-        .filter((a) => mods().outNow(a, r.project)),
-    )
+    const out = new Set(buildersIn(c).filter((a) => mods().outNow(a, r.project)))
     const b = mods().author(r, 'picked', c, out)
     return !!b && mods().outNow(b.agent, r.project)
   }
@@ -186,7 +176,9 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && !mods().lightView(r).waits.length
     )
   }
+  // Whether it gave one to the human: the rows read before it are stale then.
   const unstick = (items: ItemRow[]) => {
+    let held = false
     const now = Date.now(),
       was = now - ticked < STUCK * limits.factoryTickMs ? idle : new Map<string, { at: string; since: number }>() // the host slept
     ticked = now
@@ -198,8 +190,9 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
         x = was.get(k),
         since = x?.at === at ? x.since : now
       if (now - since < STUCK * limits.factoryTickMs) idle.set(k, { at, since })
-      else hold(r, because('stuck', {}))
+      else ((held = true), hold(r, because('stuck', {})))
     }
+    return held
   }
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); those judged step (after a halt, a restart).
@@ -207,8 +200,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   function tick() {
     if (cx.down) return
     mods().probeOuts()
-    unstick(store.toTick())
-    const items = store.toTick()
+    let items = store.toTick()
+    if (unstick(items)) items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
     for (const r of store.pastPr()) {
@@ -236,7 +229,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
   // One canStart() judges a whole queue: the PRs and the halts are read once for it, not once an item.
-  const canStart = (outs = store.providersOut().length) => {
+  const canStart = () => {
+    const outs = store.providersOut().length
     let pr: ItemRow[] | undefined
     const stops = new Map<ProjectId, boolean>()
     const stopped = (p: ProjectId) => stops.get(p) ?? (stops.set(p, halted(p)), stops.get(p)!)
@@ -289,5 +283,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     seatsNow,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
     again,
+    soon,
   }
 }

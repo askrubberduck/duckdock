@@ -1,7 +1,9 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
 import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
-import { classIn, cycleIn, gist, holds, kindsFrom, readOf, retryLeft, wentSo } from '../../hostd/factory-policy.ts'
+import { retryLeft } from '../../hostd/factory-policy-rules.ts'
+import { wentSo } from '../../hostd/factory-policy-verdict.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
   because,
   LINE,
@@ -14,6 +16,8 @@ import {
   refusalOf,
   queueOf,
   whyText,
+  loggedAs,
+  type FactoryLogWhy,
   mergeQueueOf,
   type PlaceNote,
   type Result,
@@ -116,7 +120,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const fMove = (i: LineItem, to: Place, why: FactoryWhy | null, by: string | null = null) => {
     if (!reaches(stepsIn(i), placeOf(i), to, factsOf(i)))
       throw new Error(`factory item ${i.key} cannot go from ${placeOf(i)} to ${to}`)
-    const reason = why && whyText(why)
     fLog.push({
       project: i.project,
       key: i.key,
@@ -124,7 +127,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       ts: Date.now(),
       from: placeOf(i),
       to,
-      reason,
+      ...loggedAs(why),
       by,
       p: null,
     })
@@ -165,7 +168,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons)
 
   // A step of the human's that leaves the item where it is, in its journal.
-  const said = (i: LineItem, reason: string, by: string | null = 'the human') =>
+  const said = (i: LineItem, why: FactoryLogWhy, by: string | null = 'the human') =>
     fLog.push({
       project: i.project,
       key: i.key,
@@ -173,7 +176,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       ts: Date.now(),
       from: placeOf(i),
       to: placeOf(i),
-      reason,
+      ...loggedAs(why),
       by,
       p: null,
     })
@@ -216,7 +219,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     [K in ActId]: (host: string, i: LineItem, a: Extract<FactoryAct, { do: K }>) => unknown
   } = {
     answer: (host, i, { text }) => {
-      said(i, `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`)
+      said(i, {
+        code: 'humanAnswered',
+        text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`,
+      })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's reply)
@@ -268,8 +274,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const note = a.note?.trim()
       if (!note) throw new Error('clarify needs a note: what to clarify')
       gateKind(i, a)
-      said(i, `clarify: ${note}`)
       i.why = because('clarify', { note })
+      said(i, i.why)
     },
     research: (_, i) => {
       if (i.writes)
@@ -347,7 +353,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     stop: (_, i) => (fMove(i, 'hold', because('stopped', {}), 'the human'), (i.ask = null)),
     settle: (_, i) => {
       if (placeOf(i) !== 'escaped') throw new Error(`${i.key} has no escaped run to settle`)
-      said(i, 'settled by the human')
+      said(i, { code: 'settled', text: 'settled by the human' })
       i.unsettled = undefined
     },
     escape: (_, i, { reason }) => {
@@ -654,7 +660,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           if (!why) return (Object.assign(old, facts(t)), toLine(old), place(old))
           const text = whyText(why)
           if (text !== (old.why && whyText(old.why))) {
-            fLog.push({ ...row(old), from: placeOf(old), to: placeOf(old), reason: text, by: null })
+            fLog.push({ ...row(old), from: placeOf(old), to: placeOf(old), ...loggedAs(why), by: null })
             Object.assign(old, { why, updatedAt: Date.now() })
           }
           if (placeOf(old) === 'deferred') fMove(old, 'proposed', why)
@@ -679,7 +685,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           : lineItem(p.project, p.key, 'proposed', Date.now(), { ...facts(t), run, rank })
         fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
         fLog.push({ ...row(i), from: null, to: 'proposed', reason: null, by: null })
-        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', reason: whyText(why), by: null })
+        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', ...loggedAs(why), by: null })
         else toLine(i)
         return place(i)
       } catch (e) {

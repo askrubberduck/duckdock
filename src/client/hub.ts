@@ -1,16 +1,15 @@
 // Makes a host the dock's hub (hostd/hub.ts): each member's Host block as this client's ssh resolves it, with the host
 // keys this client already trusts for it, then the hub's key in each member's authorized_keys, restricted to the bridge.
 import { runFile } from '../hostd/proc.ts'
-import { HostError, HUB_KEY, isKind, type Method, type Params, type Result } from '../protocol.ts'
+import { HostError, HUB_KEY, isKind } from '../protocol.ts'
 import { ssh } from './deploy.ts'
 import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
 import { kitSource, refuseHub } from './kit-look.ts'
 import { canTake, moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
+import type { Call } from './move.ts'
 import { readOff, writeHubTook } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
 import type { Client, HostState } from './types.ts'
-
-type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 // Appends the line read from stdin unless the file has it, on a line of its own (a last line without its newline
 // would swallow it, or break the key before it). No key text in the remote shell command.
@@ -284,7 +283,7 @@ export const unlistHost = async (name: string) => {
 // members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. Throws when the hub
 // itself could not be set; resolves to the members that cannot be one, or whose key could not be added, with why: the
 // others are set up, and the hub joins each at its connection.
-export async function setHub(call: Call, hub: string, members: string[], epoch: number) {
+async function setHub(call: Call, hub: string, members: string[], epoch: number) {
   const got = await Promise.allSettled(members.map(memberOf))
   const failed = got.flatMap((g, i) =>
     g.status === 'rejected' ? [{ name: members[i]!, why: String((g.reason as Error)?.message ?? g.reason) }] : [],

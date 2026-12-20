@@ -47,7 +47,7 @@ export interface ForgeAuth extends AgentAuth {
 // What a forge's port can do beyond list, view, create, merge and comment. threads: inline review threads; resolve:
 // resolve one; rerun: run a check again; log: read a check's log; updateBranch: merge the base into the head; draft:
 // draft PRs; stack: the forge's own PR stacks, merged up to a layer (pr.mergeStack).
-export const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'stack'] as const
+const FORGE_CAPS = ['threads', 'resolve', 'rerun', 'log', 'updateBranch', 'draft', 'stack'] as const
 export type ForgeCap = (typeof FORGE_CAPS)[number]
 
 // The cap each PR call needs: hostd (prs.ts) and the mock refuse the call without it, kind forge.
@@ -123,7 +123,7 @@ export const forgeInfo = (kind: ForgeKind): ForgeInfo => ({
 })
 
 // The forge whose PR URL url is, and its number; null: none. A query or a fragment does not count.
-export function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {
+function prOfUrl(url: string | null | undefined): { kind: ForgeKind; n: number } | null {
   const path = (url ?? '').replace(/[?#].*$/, '')
   for (const kind of FORGE_KINDS) {
     const m = FORGES[kind].pr.exec(path)

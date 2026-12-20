@@ -11,9 +11,6 @@ import {
   groupOf,
   type HostGroups,
   type KitRef,
-  type Method,
-  type Params,
-  type Result,
   secretRef,
   type SettingsView,
   TYPESAFE_KEY,
@@ -22,11 +19,10 @@ import {
 } from '../protocol.ts'
 import { groupList, kitSource, vaultLook, type VaultLook } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
+import type { Call } from './move.ts'
 import { lacking } from './rules-edit.ts'
 import { readSettings } from './scope.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
-
-type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 // A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
 // lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).

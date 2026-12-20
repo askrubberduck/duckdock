@@ -196,11 +196,15 @@ export function capRedacted(
   return from === 'head' ? r.slice(0, at) + mark : mark + r.slice(at)
 }
 
-// The head of text, redacted and cut to cap characters (mark where it was cut), without redacting all of a long one:
+// An error's text for a client: redacted, its first 2000 characters.
+export const errorHead = (e: unknown, redact: (s: string) => string) =>
+  capRedacted(String((e as Error)?.message ?? e), redact, 2000, 'head', '').trim()
+
+// The head of text, redacted and cut to cap characters, without redacting all of a long one:
 // it goes through redactStream a piece at a time until more than cap has come out, so what is kept is exactly the
 // head of the redacted text, however much a secret shrinks or grows in it.
 const PIECE = 64 << 10
-export function capHead(text: string, lines: [string, string][], cap: number, mark = '…'): string {
+export function capHead(text: string, lines: [string, string][], cap: number): string {
   let out = ''
   const push = redactStream(
     () => lines,
@@ -208,7 +212,7 @@ export function capHead(text: string, lines: [string, string][], cap: number, ma
   )
   for (let i = 0; out.length <= cap && i < text.length; i += PIECE)
     push(text.slice(i, i + PIECE), i + PIECE >= text.length)
-  return capRedacted(out, (x) => x, cap, 'head', mark)
+  return capRedacted(out, (x) => x, cap, 'head')
 }
 
 // Offset p in raw text moved off any secret it falls inside: to the start (back) or end (forward) of the overlapping

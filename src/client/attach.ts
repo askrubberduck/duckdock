@@ -55,7 +55,7 @@ export async function download(call: Client['call'], host: string, token: string
 
 // A queued message taken back to the composer (session.queue edit): refs, its images and files, and text(ns): its text
 // with their tags numbered ns where the old ones stood (one it does not tag goes at its end).
-export type BackRef = { image: ImageRef } | { file: FileRef }
+type BackRef = { image: ImageRef } | { file: FileRef }
 export function takenBack(m: { text: string; images?: ImageRef[]; files?: FileRef[] }) {
   const { segs, rest } = segments(m.text, m.images, m.files)
   const tagged = [...new Set(segs.filter((x) => typeof x !== 'string'))]

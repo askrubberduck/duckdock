@@ -35,7 +35,7 @@ import { downText, msg, type Client, type HostState, type RowChange } from './ty
 
 export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms' | 'folders'
 // folders.status. here: local's own openings, which a paired device may not read.
-export type FoldersLoad = Result<'folders.status'> & { here?: Result<'folders.allowed'> }
+type FoldersLoad = Result<'folders.status'> & { here?: Result<'folders.allowed'> }
 export type HostEntry = {
   host: HostState | null // its rows and fields as the client last said; null: none said yet
   up: boolean // host.connected
@@ -97,7 +97,7 @@ type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string
 // err, the last failure (the down text while its host is down);
 // n, the read whose v shows (an older read's answer lands nowhere); asking, the reads under way; at, when v landed;
 // fails, failed reads in a row; stale, v is from before a drop: no read landed since.
-export type Answer<T> = {
+type Answer<T> = {
   v: T | null
   err: string
   n: number
@@ -270,7 +270,7 @@ const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry
   return p && { by: { ...s.by, [host]: { ...e, ...p } } }
 }
 // A usage reading with something to show: its windows, credits or spend.
-export const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
+const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
 // The reading shown: the last good one of the same account (or of none: an error) while the new one is empty or
 // failed, so the limits do not blink out; else the new one.
 const keepUsage = (u: AgentUsage, good: AgentUsage | undefined) =>

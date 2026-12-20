@@ -229,6 +229,9 @@ export async function main() {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`)
   }
 
+  const launch = (argv: string[]) => {
+    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env }).unref() // mock paths don't exist
+  }
   // argv only (no shell). Missing local editor falls back to `open <dir>`; a remote one is an error.
   function openEditor(
     host: string,
@@ -244,8 +247,7 @@ export async function main() {
     let argv: string[]
     if (editor === 'custom') {
       argv = customArgv(template, { dir, file: path, host })
-      if (!process.env.DUCKDOCK_MOCK)
-        Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env }).unref()
+      launch(argv)
       return { argv, fallback: false }
     }
     if (host === 'local') argv = editor === 'code' ? ['code', dir, ...(file ? ['-g', path] : [])] : ['zed', path]
@@ -261,7 +263,7 @@ export async function main() {
       argv = ['open', dir]
       fallback = true
     }
-    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env }).unref() // mock paths don't exist
+    launch(argv)
     return { argv, fallback }
   }
 
@@ -553,8 +555,7 @@ export async function main() {
           if (!process.env.DUCKDOCK_MOCK) await hostBrowse(m.host, argv[1]!, undefined, loginLog)
           return { argv: [] }
         }
-        if (!process.env.DUCKDOCK_MOCK)
-          Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env }).unref()
+        launch(argv)
         return { argv }
       }
       case 'url.forward':

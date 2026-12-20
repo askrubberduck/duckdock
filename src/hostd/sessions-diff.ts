@@ -29,7 +29,7 @@ import {
   symRef,
   tryGit,
 } from './git.ts'
-import { capRedacted } from './redact.ts'
+import { errorHead } from './redact.ts'
 import { MAX_READ } from './sessions-files.ts'
 import { ref } from './sessions-live.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -352,7 +352,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       const h = settings.hostEnv()
       const { f, cx } = settings.forge(w.projectId, w.repoPath, h.env)
       const m = await mergedPr(f, cx, p.pr, settings.remote(w.projectId)).catch((e: Error) => {
-        throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
+        throw new Error(errorHead(e, (x) => redact(x, h.secrets)))
       })
       const from = await tryGit(dir, ['merge-base', m.head, `${m.merge}^1`])
       if (!from) throw new Error(`PR #${p.pr}: its head and merge commit share no history here`)

@@ -41,11 +41,9 @@ import {
   see,
   select,
   state,
-  subscribe,
   subscribeTo,
   versionOf,
   bump,
-  getVersion,
   type Slice,
   taskList,
   ticketOf,
@@ -603,32 +601,36 @@ test("live events: appended in seq order, blocks grow at their end, output tails
 
 test('changes coalesce: a burst notifies subscribers once', async () => {
   let n = 0
-  const off = subscribe(() => n++)
+  const off = subscribeTo(
+    () => true,
+    () => n++,
+  )
   for (let i = 0; i < 100; i++) changed()
   await Bun.sleep(30)
   off()
   expect(n).toBe(1)
 })
 
-// Slices (Design 2): one flush a frame; a slice subscriber hears only a frame with its slices; the global version and
-// subscribers move on every bump, so a subscriber not yet on slices sees no change.
-test('slices: one flush a frame, a subscriber hears only its slices, getVersion moves on every bump', async () => {
+// Slices (Design 2): one flush a frame; a subscriber hears only a frame with its slices; a version moves on every bump
+// of its slices, at once.
+test('slices: one flush a frame, a subscriber hears only its slices, versionOf moves on every bump', async () => {
   const heard = { all: 0, chat: 0, tree: 0 },
-    isChat = (s: Slice) => s === 'chat:h/a'
+    isChat = (s: Slice) => s === 'chat:h/a',
+    any = () => true
   const offs = [
-    subscribe(() => heard.all++),
+    subscribeTo(any, () => heard.all++),
     subscribeTo(isChat, () => heard.chat++),
     subscribeTo(
       (s) => s === 'tree',
       () => heard.tree++,
     ),
   ]
-  const v = getVersion(),
+  const v = versionOf(any),
     c = versionOf(isChat)
   bump('chat:h/a')
   bump('chat:h/a', 'app')
   changed()
-  expect([getVersion() - v, versionOf(isChat) - c]).toEqual([3, 2])
+  expect([versionOf(any) - v, versionOf(isChat) - c]).toEqual([4, 2]) // two chat, two app
   await until(() => heard.all)
   await Bun.sleep(30) // no second flush for the same frame
   expect(heard).toEqual({ all: 1, chat: 1, tree: 0 })

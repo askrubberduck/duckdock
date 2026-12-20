@@ -36,69 +36,62 @@ import type { Ticket, TicketView } from '../tickets.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
+import { closestLesson, lessonModel } from './factory-lessons.ts'
 import { pathView } from './factory-path.ts'
 import {
-  checkCriteria,
-  acceptorFor,
-  actAfter,
-  admissionFrom,
-  closestLesson,
-  covers,
-  maybeOut,
-  probed,
-  stillProbed,
+  blockerWhy,
+  mergeFirstWait,
+  openBlockers,
+  mergeBlockers,
+  headHeldOf,
+  mergeHead,
+  mergeStepOf,
+  serialHolds,
+} from './factory-policy-merge.ts'
+import { heldUntil, nextTag, heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
+import { routeFrom } from './factory-policy-router.ts'
+import {
   autopassOf,
   raiseOf,
   rulesOn,
-  backoff,
-  heldUntil,
-  nextTag,
-  outEntry,
-  statusText,
-  unreadUntil,
-  blockerWhy,
-  defectOf,
-  divergeOf,
-  failedFiles,
-  fastLines,
-  heldOf,
-  landedOutside,
-  chatNext,
-  lessonModel,
   limitsOf,
-  mergeFirstWait,
-  wentSo,
-  openBlockers,
   overOf,
-  readOf,
-  releaseHeldOf,
-  releaseNext,
-  roleAcceptor,
-  holds,
-  nextStart,
-  picks,
-  roomOf,
-  routeFrom,
   seatOf,
   fallbackOf,
   seatsOf,
   RISK,
   risksOf,
-  settleOf,
+  raceOf,
+  goUsd,
+  overWeek,
+} from './factory-policy-rules.ts'
+import { checkCriteria, defectOf, divergeOf, failedFiles, wentSo, settleOf } from './factory-policy-verdict.ts'
+import {
+  acceptorFor,
+  actAfter,
+  admissionFrom,
+  covers,
+  maybeOut,
+  probed,
+  stillProbed,
+  backoff,
+  outEntry,
+  statusText,
+  unreadUntil,
+  fastLines,
+  chatNext,
+  readOf,
+  roleAcceptor,
+  holds,
+  nextStart,
+  picks,
+  roomOf,
   unready,
   watchLog,
   watchNote,
   zoneOf,
   type FactoryConfig,
   type Kinds,
-  mergeBlockers,
-  headHeldOf,
-  mergeHead,
-  mergeStepOf,
-  raceOf,
-  serialHolds,
-  goUsd,
-  overWeek,
 } from './factory-policy.ts'
 import { placeSql } from './factory-store-rows.ts'
 import type { ItemRow, MergeStep, Out, WatchEvalRow } from './factory-store.ts'
@@ -180,10 +173,17 @@ describe('limits', () => {
     })
   })
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
-    const k = (cls: string, risk = 0) => ({ class: cls, max_usd: null, max_turns: null, reviewers: null, risk })
-    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
+    const k = (cls: string, risk = 0, done = 'commits') => ({
+      class: cls,
+      max_usd: null,
+      max_turns: null,
+      reviewers: null,
+      risk,
+      done,
+    })
+    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c))).toEqual([1, 2, 3])
     // A9: a seat a risk signal over the class's
-    expect([seatsOf(k('standard', 2), c, false), seatsOf(k('light', 1), c, true)]).toEqual([4, 2])
+    expect([seatsOf(k('standard', 2), c), seatsOf(k('light', 1, 'document'), c)]).toEqual([4, 2])
     const no: Parameters<typeof risksOf>[0] = {
       hit: null,
       lines: 10,

@@ -43,7 +43,7 @@ import {
   worktreeRemove,
 } from './git.ts'
 import { runFile } from './proc.ts'
-import { capRedacted } from './redact.ts'
+import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { openTerms } from './terms.ts'
 import { repoDir } from './views.ts'
@@ -174,7 +174,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       { f, cx } = settings.forge(project, repo, h.env)
     return resolveTarget(f, cx, t, settings.remote(project)).catch((e: Error) => {
-      throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
+      throw new Error(errorHead(e, (x) => redact(x, h.secrets)))
     })
   }
   const checkedOut = async (dir: string) => (await symRef(dir, 'HEAD'))?.replace(/^refs\/heads\//, '') || null
@@ -195,7 +195,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       timeoutMs: gitLimits.callMs,
     })
     if (r.code === 0) return
-    const why = capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, 'head', '').trim()
+    const why = errorHead(r.stderr, (x) => redact(x, h.secrets))
     const cmd = args.find((a) => !a.startsWith('-') && !a.includes('='))
     throw new Error(`git ${cmd}: ${why || (r.code === null ? 'no answer within 60 s' : `exit ${r.code}`)}`)
   }

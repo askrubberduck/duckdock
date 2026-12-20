@@ -110,6 +110,20 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await s.call('session.interrupt', { session: chat.id })
   })
 
+  on('in an unsafe project a chat asks by default, its fork after a change of agent too', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    await s.call('project.setTrust', { project, mode: 'unsafe' })
+    const w = await s.call('workspace.create', { project, mode: 'folder' })
+    const { id, permission } = await s.call('session.create', { workspace: w.id, agent: 'claude' })
+    await s.call('session.send', { session: id, text: 'go' })
+    await s.working(id)
+    const seq = (await s.call('session.events', { session: id, since: 0 })).at(-1)!.seq
+    const fork = await s.call('session.fork', { session: id, seq })
+    await s.call('session.configure', { session: fork.id, agent: 'codex' })
+    const now = (await s.call('session.list', {})).find((x) => x.id === fork.id)
+    expect([permission, now?.agent, now?.permission]).toEqual(['ask', 'codex', 'ask'])
+  })
+
   on('an interrupt of a chat that waits on an approval declines it and ends the turn', async (s) => {
     const project = (await s.call('project.add', { path: await s.repo() })).id
     const w = await worktree(s, project)

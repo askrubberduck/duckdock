@@ -9,7 +9,7 @@ import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } f
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
-import type { FactoryWhy } from './factory-why.ts'
+import type { FactoryLogCode, FactoryWhy } from './factory-why.ts'
 
 // A chat of an item's run, one a role and seat. role: a project's step's word is its agent's. seat: a reviewer's place in its round, from 0; every other role's is 0.
 // session: absent, its chat is gone and only who it was is known. fallback: a reviewer's, the pool entry its seat takes
@@ -334,6 +334,7 @@ export interface FactoryLog {
   from: Place | null
   to: Place
   reason: string | null
+  code?: FactoryLogCode | null // what the reason is; none: a plain note
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
   // "rule release": [factory.release]), "decide:<spec>", "opinion:<spec>", "product:<name>", "role:<name>"; null: the line's own.
   // p: the decide model's confidence (the lowest of the answers it applied), else null.

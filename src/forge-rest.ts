@@ -10,7 +10,7 @@ import { FORGE_TOKENS, HostError, noToken, prNumber, type TokenForge } from './p
 // A variable as a CLI port's process gets it: the host env layer over hostd's own.
 export const envOf = (cx: ForgeCx, k: string) => cx.env[k] ?? process.env[k]
 
-export interface RestApi {
+interface RestApi {
   name: string // the forge's, first in each error
   base: string
   auth: string // the authorization header
@@ -151,7 +151,7 @@ export const ownerName = (repo: string): [owner: string, name: string] => {
 }
 
 // git's credential for one clone or push: a helper (args: -c …) and what it reads from the env.
-export interface GitLogin {
+interface GitLogin {
   args: string[]
   env?: Record<string, string>
 }

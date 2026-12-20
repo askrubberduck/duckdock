@@ -10,7 +10,7 @@ import {
   chars,
   envPatch,
   groups,
-  hex64,
+  sha256Hex,
   kitAgent,
   nonNeg,
   posInt,
@@ -25,7 +25,7 @@ export const KIT_PARAMS = {
   'kit.list': P({ groups: readsGroups }),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
   'kit.review': P({ name: kitName, items: bool.optional() }), // items: the client shows KitExec.items (none: before 0.11.0)
-  'kit.approve': P({ name: kitName, exec: hex64 }),
+  'kit.approve': P({ name: kitName, exec: sha256Hex }),
   'kit.put': P({
     token: str,
     groups: groups.optional(),
@@ -61,7 +61,7 @@ export const KIT_PARAMS = {
   // A new version of a kit from its current one (base: the version seen): see editKit in src/kit.ts.
   'kit.edit': P({
     name: kitName,
-    base: hex64,
+    base: sha256Hex,
     title: upTo(80).nullable().optional(), // null: none
     description: upTo(200).nullable().optional(),
     agents: z.array(kitAgent).min(1).optional(),
@@ -145,7 +145,7 @@ export const KIT_PARAMS = {
   'library.import': P({ token: str }),
   'library.wipe': P({ self: str, move: str }),
   'library.wiped': P({ id: str }),
-  'kit.apply': P({ name: kitName, version: hex64, exec: z.union([hex64, z.literal('')]), token: str }),
+  'kit.apply': P({ name: kitName, version: sha256Hex, exec: z.union([sha256Hex, z.literal('')]), token: str }),
   'kit.drop': P({ name: kitName }),
   'kit.status': P({}),
   'kit.rerun': P({ name: kitName, script: bool.optional() }),
@@ -174,9 +174,9 @@ export const KIT_PARAMS = {
     path: vaultPath,
     mode: z.union([z.literal(0o600), z.literal(0o644)], { error: '0600 or 0644' }),
     data: rule<string>('base64', isStr),
-    over: z.union([hex64, z.literal('')]).optional(), // the sha256 seen there ('' none); none: the vault's own only
+    over: z.union([sha256Hex, z.literal('')]).optional(), // the sha256 seen there ('' none); none: the vault's own only
   }),
-  'vault.drop': P({ path: vaultPath, sha256: hex64 }),
+  'vault.drop': P({ path: vaultPath, sha256: sha256Hex }),
   'vault.state': P({
     secrets: z.array(rule<string>('a secret name', (v) => isStr(v) && /^[A-Z_][A-Z0-9_]*$/.test(v))).max(1000),
     files: z.array(vaultPath).max(1000),
@@ -187,14 +187,14 @@ export const KIT_PARAMS = {
       str.nullable(),
     ),
   }),
-  'vault.take': P({ id: str, host: str, seen: z.union([hex64, z.literal('')]) }),
-  'vault.keep': P({ name: vaultPath, seen: z.union([hex64, z.literal('')]) }),
+  'vault.take': P({ id: str, host: str, seen: z.union([sha256Hex, z.literal('')]) }),
+  'vault.keep': P({ name: vaultPath, seen: z.union([sha256Hex, z.literal('')]) }),
   'kit.log': P({ name: kitName, tail: intRange(1, KIT_LOG).optional() }),
   'kit.resolve': P({
     name: kitName,
     path: str,
     take: oneOf(['take', 'keep']),
-    disk: z.union([hex64, z.literal('')]),
-    kit: z.union([hex64, z.literal('')]),
+    disk: z.union([sha256Hex, z.literal('')]),
+    kit: z.union([sha256Hex, z.literal('')]),
   }),
 } satisfies Partial<Record<Method, z.ZodType>>

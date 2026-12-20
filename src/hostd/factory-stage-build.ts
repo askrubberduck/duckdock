@@ -1,6 +1,5 @@
 import {
   because,
-  whyText,
   settled,
   type AgentConfig,
   type AgentKind,
@@ -20,7 +19,9 @@ import {
   isOwn,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { defectOf, modelOpts, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
+import { overOf, retryLeft } from './factory-policy-rules.ts'
+import { defectOf } from './factory-policy-verdict.ts'
+import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
@@ -40,6 +41,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     gone,
     halted,
     log,
+    logHere,
     advance,
     leads,
     transition,
@@ -121,7 +123,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           mods().startRules(Object.assign(r, now))
           if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
         }
-        if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
+        if (p && 'why' in p) logHere(r, `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
           !transition(
@@ -168,16 +170,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (isOwn(place)) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
-        const s = await sessions.create(
-          {
-            workspace: r.workspace!,
-            agent: b.agent,
-            permission: 'bypass',
-            plan: false,
-            ...modelOpts({ model: b.model, effort, fast }),
-          },
-          undefined,
-          { factory: true, factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
+        const s = await bindings.make(
+          r.workspace!,
+          { ...b, effort, fast },
+          { factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
         bindings.bind(r, 'builder', 0, s.id)
@@ -186,7 +182,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           builder_asked: asked,
           builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
         })
-        if (b.why) log(r, placeOf(r), placeOf(r), b.why)
+        if (b.why) logHere(r, b.why)
         if (!on()) return
       }
       await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
@@ -283,7 +279,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const direct = !isJudging(leads(r, outcome))
       const claim = () =>
         direct
-          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why && whyText(why)), true)
+          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why), true)
           : advance(r, outcome, why, f)
       if (!(judged ? claim() : judge(r, seq, claim))) return
       if (!direct) return mods().step(r)
@@ -301,9 +297,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Its retry judged, the message never went (hostd stopped between): it goes once the line runs and the provider is
     // in, the retry not counted again.
     if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
-    const retry = said(because('retry', { text: defect! }))
-    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...retry }), true))) return
-    log(r, placeOf(r), placeOf(r), retry.reason)
+    const retry = because('retry', { text: defect! })
+    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...said(retry) }), true))) return
+    logHere(r, retry)
     await send(r, s.id, rework, 'rework')
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send

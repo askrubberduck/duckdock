@@ -176,7 +176,7 @@ export function heatAt(p: number, [warn, err]: readonly [number, number]) {
 }
 // A gauge's n ticks at pct: lit up to pct, the one pct falls inside half lit (a pct not finite: none lit). Each tick's
 // heat is its own position's (at: the gauge kind's thresholds). mark (0..1): the one tick it falls on, the accent.
-export type Tick = { on: boolean; half: boolean; heat: number; mark: boolean }
+type Tick = { on: boolean; half: boolean; heat: number; mark: boolean }
 export function gaugeTicks(pct: number | null, n: number, at: readonly [number, number], mark?: number | null): Tick[] {
   const lit = ((pct !== null && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0) / 100) * n,
     full = Math.floor(lit),
@@ -189,12 +189,12 @@ export function gaugeTicks(pct: number | null, n: number, at: readonly [number, 
   }))
 }
 // The share of the window passed, 0..1; null without its reset or its length.
-export function windowPace(w: UsageWindow, now = Date.now()) {
+function windowPace(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label)
   return s && w.resetsAt ? Math.min(1, Math.max(0, 1 - (w.resetsAt - now) / s.ms)) : null
 }
 // A window's state against its time: spent, used ahead of the time passed, else null.
-export function paceState(w: UsageWindow, now = Date.now()): 'done' | 'ahead' | null {
+function paceState(w: UsageWindow, now = Date.now()): 'done' | 'ahead' | null {
   if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return 'done'
   const p = windowPace(w, now)
   return p !== null && (w.usedPercent ?? 0) > p * 100 ? 'ahead' : null

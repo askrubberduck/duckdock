@@ -118,9 +118,9 @@ export function stateOf(out: string): { state?: string; url?: string; out: strin
   }
 }
 // Its state file (the keys: who it is), base64, "" none; a stopped node's only (the daemon rewrites it).
-export const exportNode = (dir?: string) => {
+export const exportNode = () => {
   try {
-    return readFileSync(join(nodeDir(dir), STATE)).toString('base64')
+    return readFileSync(join(nodeDir(), STATE)).toString('base64')
   } catch {
     return ''
   }
@@ -132,4 +132,4 @@ export function importNode(b64: string, dir?: string) {
   writeFileSync(join(nodeDir(dir), STATE), Buffer.from(b64, 'base64'), { mode: 0o600 })
 }
 // Gone from this machine once it runs elsewhere: never two daemons with one node's keys.
-export const forgetNode = (dir?: string) => rmSync(nodeDir(dir), { recursive: true, force: true })
+export const forgetNode = () => rmSync(nodeDir(), { recursive: true, force: true })

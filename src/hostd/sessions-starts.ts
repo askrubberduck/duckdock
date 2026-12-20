@@ -11,7 +11,6 @@ import {
   type AgentEvent,
   type AgentKind,
   type Params,
-  type ProjectId,
   type Session,
   type SessionId,
   type WorkspaceId,
@@ -24,7 +23,7 @@ import type { createAsks } from './sessions-asks.ts'
 import type { createHandles } from './sessions-handles.ts'
 import type { Live } from './sessions-live.ts'
 import { ordinaryTitleMessage, type createSessionTitles } from './sessions-titles.ts'
-import type { Ctx, Deps, Via } from './sessions.ts'
+import type { Check, Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings-layers.ts'
 
 // What creating a chat needs of createTurns' own closure: its live chats, events, titles, handles and its calls.
@@ -106,14 +105,7 @@ export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(
       p: Params<'session.create'>,
-      check: (
-        agent: AgentKind,
-        project: ProjectId,
-        model?: string,
-        effort?: string,
-        fast?: boolean,
-        options?: Record<string, string>,
-      ) => void | Promise<void> = () => {},
+      check: Check = () => {},
       link?: {
         handoffFrom?: SessionId
         title?: string

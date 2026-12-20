@@ -14,7 +14,7 @@ import type { EffectiveSettings } from './settings.ts'
 export const PHASES = ['proposed', 'deferred', 'queued', 'running', 'ended'] as const
 export type Phase = (typeof PHASES)[number]
 
-export type BuiltIn = 'plan' | 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accept'
+type BuiltIn = 'plan' | 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accept'
 // A project's own step ([factory.steps.<name>]): the built-in step whose place it shares (its base), then its name. The
 // word alone says what its place means, in hostd's SQL too.
 export type OwnStep = `${BuiltIn}/${string}`

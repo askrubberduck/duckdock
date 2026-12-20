@@ -782,7 +782,7 @@ export function railOf(
       Object.assign(head, { item: i, ...(plan?.length && { plan }) })
       if (i.release) {
         const rel = st.find((s) => s.kind === 'window'),
-          at = rs.find((r) => r.reason === `released in ${i.release}`)?.ts
+          at = rs.find((r) => r.code === 'released')?.ts
         if (rel) rel.reason = i.release
         else st.push({ kind: 'window', run, mark: 'd', ts: at ?? rs.at(-1)!.ts, reason: i.release })
       }
@@ -965,9 +965,10 @@ export function verdictOf(r: FactoryLog): GateVerdict | undefined {
   if (r.from === 'dropped' && r.to === 'queued') return 'go'
   if (r.from === 'queued' && r.to === 'dropped') return 'kill'
   if (!atGate(r.from)) return undefined
-  if (/^after FP-\d+$/.test(r.reason ?? '') && (r.to === 'deferred' || r.from === r.to)) return 'research'
-  if (r.from === r.to) return r.to === 'proposed' && r.reason?.startsWith('clarify') ? 'clarify' : undefined
-  if (r.to === 'dropped' && r.reason?.startsWith('split into its tickets: ')) return 'go'
+  if (r.code === 'after' && (r.to === 'deferred' || r.from === r.to)) return 'research'
+  if (r.from === r.to)
+    return r.to === 'proposed' && (r.code === 'clarify' || r.code === 'clarifyBy') ? 'clarify' : undefined
+  if (r.to === 'dropped' && (r.code === 'split' || r.code === 'splitSkipped')) return 'go'
   return VERDICT[r.to]
 }
 
@@ -1049,8 +1050,8 @@ const REWORK: Partial<Record<`${BasePlace}>${BasePlace}`, Rework>> = {
   'merge>review': 'rereview',
   'hold>queued': 'requeue',
 }
-export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'reason'>): Rework | null =>
-  r.from === 'build' && r.to === 'build' && r.reason?.startsWith('retry: ')
+export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'code'>): Rework | null =>
+  r.from === 'build' && r.to === 'build' && r.code === 'retry'
     ? 'retry'
     : (r.from && REWORK[`${baseOf(r.from)}>${baseOf(r.to)}`]) || null
 // A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its

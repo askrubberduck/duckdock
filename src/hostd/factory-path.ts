@@ -18,18 +18,8 @@ import {
   type Went,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
-import {
-  autopassOf,
-  limitsOf,
-  lineFacts,
-  mayRise,
-  ruledOf,
-  rulesOn,
-  readOf,
-  type FactoryConfig,
-  type Kinds,
-  type Reads,
-} from './factory-policy.ts'
+import { autopassOf, limitsOf, lineFacts, mayRise, ruledOf, rulesOn, type Reads } from './factory-policy-rules.ts'
+import { readOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { effective } from './settings-layers.ts'
 
 // factory.line, pure, hostd's and the mock's: the line as a project's settings make it, with what is wrong with them.

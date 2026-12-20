@@ -15,14 +15,15 @@ import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from
 import { parse } from '../settings-schema.ts'
 import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
-import { CODE_MS, node, openDevices, tailscale, whyNotServed } from './devices.ts'
+import { CODE_MS, node, openDevices, whyNotServed } from './devices.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
-import { exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
+import { cli, exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
-export const LABEL = 'dev.askrubberduck.duckdock.remote'
-export const UNIT = 'duckdock-remote.service'
+const LABEL = 'dev.askrubberduck.duckdock.remote'
+const UNIT = 'duckdock-remote.service'
 const LINUX = process.platform === 'linux'
+const argv = () => [...self(), 'serve', '--remote']
 const LOG = () => join(dirname(PREFS), 'remote.log')
 // The build the running panel started as (remote.ts writes it): another than this one's, setRemote(true) restarts it.
 export const BUILT = () => join(dirname(PREFS), 'remote.build')
@@ -34,7 +35,8 @@ export const unitPath = () =>
 const servicePath = () => (LINUX ? unitPath() : plistPath())
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 // Started by launchd as the user, kept alive; its log beside the prefs.
-export function plist(argv = [...self(), 'serve', '--remote'], log = LOG()) {
+function plist() {
+  const log = LOG()
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -42,7 +44,9 @@ export function plist(argv = [...self(), 'serve', '--remote'], log = LOG()) {
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-${argv.map((a) => `    <string>${xml(a)}</string>`).join('\n')}
+${argv()
+  .map((a) => `    <string>${xml(a)}</string>`)
+  .join('\n')}
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -55,16 +59,17 @@ ${argv.map((a) => `    <string>${xml(a)}</string>`).join('\n')}
 }
 // The same under systemd --user: started with the user's manager (lingering keeps it past logout), restarted if it dies.
 const sd = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`
-export function unit(argv = [...self(), 'serve', '--remote'], log = LOG()) {
+function unit() {
+  const log = LOG().replace(/%/g, '%%')
   return `[Unit]
 Description=duckdock remote panel (serve --remote)
 
 [Service]
-ExecStart=${argv.map(sd).join(' ')}
+ExecStart=${argv().map(sd).join(' ')}
 Restart=always
 RestartSec=2
-StandardOutput=append:${log.replace(/%/g, '%%')}
-StandardError=append:${log.replace(/%/g, '%%')}
+StandardOutput=append:${log}
+StandardError=append:${log}
 
 [Install]
 WantedBy=default.target
@@ -134,8 +139,7 @@ export function remoteStatus(): RemoteStatus {
     port,
     origin,
     own,
-    ...(nodeWhy(n.state, n.out, name)
-      ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), port)),
+    ...(nodeWhy(n.state, n.out, name) ?? whyNotServed(cli('status', '--json'), cli('serve', 'status'), port)),
     login: n.state === 'NeedsLogin' ? n.url : undefined,
   }
 }
@@ -233,12 +237,12 @@ const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   }
 }
 // A stopped panel's devices and node.
-export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, 'devices' | 'node' | 'vapid'> {
+export function exportPanel(): Pick<Bundle, 'devices' | 'node' | 'vapid'> {
   let devices = ''
   try {
-    devices = readFileSync(join(dir, 'remote.db')).toString('base64')
+    devices = readFileSync(join(dirname(PREFS), 'remote.db')).toString('base64')
   } catch {}
-  return { devices, node: exportNode(dir), vapid: vapidSecret() }
+  return { devices, node: exportNode(), vapid: vapidSecret() }
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
 // back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.

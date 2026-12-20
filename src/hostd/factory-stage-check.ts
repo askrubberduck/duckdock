@@ -1,4 +1,4 @@
-import { because, placeOf } from '../protocol.ts'
+import { because } from '../protocol.ts'
 import type { ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
@@ -7,7 +7,7 @@ import { runCheck } from './scripts.ts'
 // The check stage: the project's check, in the worktree as its scripts run (scripts.ts), before a round's reviewers, or
 // before the PR of an item with none.
 export function createCheck(cx: Deps, mods: () => Ctx) {
-  const { advance, chat, db, gone, leads, log, hold, outcomeOf, raw, send, patch, settings, apply, store } = cx
+  const { advance, chat, db, gone, leads, logHere, hold, outcomeOf, raw, send, patch, settings, apply, store } = cx
   // A pass goes on (its tail in the reviewer's brief), a failure or the cap back to the builder. A restart mid-run runs it again. A flake (runCheck) passes, its files recorded.
   async function check(r: ItemRow, names: string[]) {
     const dir = db.workspace(r.workspace!)?.dir
@@ -22,10 +22,8 @@ export function createCheck(cx: Deps, mods: () => Ctx) {
         patch(r, { check_out: out.tail })
       })()
       if (out.flaky)
-        log(
+        logHere(
           r,
-          placeOf(r),
-          placeOf(r),
           `check passed on a rerun of ${out.flaky.map((f) => f.file).join(', ')}: a flake\n${out.flaky.flatMap((f) => f.fails).join('\n')}`,
         )
       return mods().again(r)

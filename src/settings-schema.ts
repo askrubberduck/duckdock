@@ -203,7 +203,7 @@ const decisionName = (v: unknown): v is string =>
 // A gate's model (watch.model, decide.model): claude or a decision provider by name (typesafe, or the host's
 // [decision.<name>]; nothing checks it on a write: a name the host lacks answers unclear at the call), never an agent with tools (protocol.ts gateSpec);
 // false turns a lower layer's off.
-export const gateConfig = agentConfig.extend({
+const gateConfig = agentConfig.extend({
   agent: rule<string>(
     '"claude" or a decision provider\'s name (not codex: codex exec is an agent with shell and file tools)',
     (v) => v === 'claude' || decisionName(v),
@@ -543,12 +543,10 @@ const roles = z.record(
   { error: 'a table of roles' },
 )
 export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
-export type FactoryStepSettings = z.infer<typeof factoryStep>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
 export type FactoryRule = z.infer<typeof factoryRule>
 export type FactoryHook = z.infer<typeof factoryHook>
-export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
 export type FactorySettings = z.infer<typeof factorySettings>
 export type FactoryRole = z.infer<typeof factoryRole>
 
@@ -830,7 +828,7 @@ export const dockSettings = table({
   stream: bool, // live text on every host; default false
   suggest: bool, // a paid next-message suggestion after each turn (AGENT_TRAITS suggest) on every host; default false
   steer: bool, // steer mid-turn on every host; default true (protocol/turn.ts steersOn)
-  groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts readGroupSteps)
+  groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts prefsNow)
   style, // the answer style on every host; default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)

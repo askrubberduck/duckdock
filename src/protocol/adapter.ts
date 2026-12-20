@@ -312,7 +312,7 @@ export interface AgentModule {
 // error, hostd's last write of the human's choice failed (tool.updates channels).
 export type AgentChannel = { channel: DistTag; managed?: boolean; error?: string }
 // An agent's release channel, as its npm dist-tag.
-export const DIST_TAGS = ['latest', 'stable'] as const
+const DIST_TAGS = ['latest', 'stable'] as const
 export type DistTag = (typeof DIST_TAGS)[number]
 // The human's pick of it in duckdock: unset, duckdock does not write it (the agent's own config decides).
 export const CHANNEL_PICKS = ['unset', ...DIST_TAGS] as const

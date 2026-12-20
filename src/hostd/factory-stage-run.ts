@@ -27,7 +27,8 @@ import {
   type StepRow,
 } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
-import { gist, isDoc, lineFacts, modelOpts, retryLeft } from './factory-policy.ts'
+import { lineFacts, retryLeft } from './factory-policy-rules.ts'
+import { gist, isDoc } from './factory-policy.ts'
 import { createPrompt, REMIND_STEP } from './factory-prompt.ts'
 import type { Fetched } from './factory-release.ts'
 import { OUT_MAX, outOf, planOf } from './factory-steps.ts'
@@ -280,23 +281,12 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       if (!same(r)) return
       if ('why' in p) return hold(r, because('stepFailed', { step: name, how: p.why }))
       const e = p.pick
-      s = await sessions.create(
-        {
-          workspace: r.workspace,
-          agent: e.agent,
-          permission: 'bypass',
-          plan: false,
-          ...modelOpts(e),
-        },
-        undefined,
-        {
-          factory: true,
-          factoryKey: r.race ?? r.key,
-          title: `${r.key} ${name}`,
-          role,
-          ...(at.write && { write: true }),
-        },
-      )
+      s = await bindings.make(r.workspace, e, {
+        factoryKey: r.race ?? r.key,
+        title: `${r.key} ${name}`,
+        role,
+        ...(at.write && { write: true }),
+      })
       bindings.bind(r, role, 0, s.id)
       if (!same(r)) return
     }

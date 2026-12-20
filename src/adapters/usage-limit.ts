@@ -17,7 +17,7 @@ const OTHER_LIMIT =
 const THROTTLE = /\b429\b|please wait|throttl/i
 // Not a usage limit, nor an outage that waiting mends: the context, the tokens, the account's billing setup. The
 // factory judges such a turn (outage below), as the session shows it as an error.
-export const notALimit = (message: string) => OTHER_LIMIT.test(message) && !THROTTLE.test(message)
+const notALimit = (message: string) => OTHER_LIMIT.test(message) && !THROTTLE.test(message)
 
 // A rate limit by its type or class name too (rate_limit_error, RateLimitError), and an overload.
 const OVERLOAD = /\brate[\s_-]*limit|\b(?:overloaded(?:_error)?|capacity|429|529|503)\b/i

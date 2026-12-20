@@ -60,8 +60,8 @@ import {
 } from '../../protocol.ts'
 import { dockInput, knownDock, parse, quoted, refuseRetired } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
+import { MOCK_REMOTES } from './projects.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
-import { MOCK_REMOTES } from './workspaces.ts'
 
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
   const { proj, emit } = cx

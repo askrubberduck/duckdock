@@ -8,7 +8,7 @@ import type { Question, UsageLimit } from './session.ts'
 // provider; other items; GitHub; the line itself.
 export type WaitBy = 'human' | 'role' | 'product' | 'model' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
 // Each kind's own data. Agents' text (a question, a dispute) is untrusted.
-export interface WaitData {
+interface WaitData {
   push: object // the human's To PR under way (push, gh pr create): the only wait while it runs
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. unanswered: the role that gave no
   // answer. by line: its answer is in, on its way to the builder. product: the product was asked in the human's place, its answer in or not.

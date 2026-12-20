@@ -201,12 +201,12 @@ export function claudeAgentOptions(
   ]
   return opts.filter((x) => x.values.length)
 }
-export const listModels: ListModels = (o) =>
+const listModels: ListModels = (o) =>
   idle(o, async (q) => {
     const [ms, init] = await Promise.all([q.supportedModels(), q.initializationResult()])
     return { models: claudeModels(ms), options: claudeAgentOptions(init) }
   })
-export const listCommands: ListCommands = (o) => idle(o, async (q) => claudeCommands(await q.supportedCommands()))
+const listCommands: ListCommands = (o) => idle(o, async (q) => claudeCommands(await q.supportedCommands()))
 
 export function claudeUsage(a: AccountInfo, u: SDKControlGetUsageResponse | null): Omit<AgentUsage, 'fetchedAt'> {
   const plan = u?.subscription_type ?? undefined
@@ -243,7 +243,7 @@ export function claudeUsage(a: AccountInfo, u: SDKControlGetUsageResponse | null
   return { account, windows, ...(credits && { credits }) }
 }
 // Usage is experimental in the SDK: a failure there still reports the account.
-export const listUsage: ListUsage = (o) =>
+const listUsage: ListUsage = (o) =>
   idle({ ...o, untrusted: true }, async (q) => {
     const a = await q.accountInfo()
     const u = await q
@@ -709,7 +709,7 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
 // live). The SDK reads hostd's config dir alone (CLAUDE_CONFIG_DIR, else HOME's .claude): a chat whose env moves it
 // throws, and takes the transcript. No signal: the SDK's fork takes none, and spawns nothing.
 const configDir = (env: Record<string, string | undefined>) => agentHome('claude', env)
-export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
+const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
   if (configDir({ ...process.env, ...o.env }) !== configDir(process.env))
     throw new Error('claude: a fork under another config dir')
   return { resume: (await forkSession(src.resume, { upToMessageId: src.at })).sessionId }
@@ -722,7 +722,7 @@ export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 // It ends after WARM_MS, or with o.signal: a stalled CLI holds no chat's renewals.
 const denyAll = { behavior: 'deny', message: 'duckdock: a keep-warm request runs no tool' } as const
 const WARM_MS = 2 * 60_000
-export const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
+const warm: NonNullable<AdapterFactory['warm']> = async (o) => {
   const base = claudeOptions({ ...o, emit: () => {}, beforeTool: async () => {} }, mustExe(o), new Map())
   const abortController = new AbortController(),
     timer = setTimeout(() => abortController.abort(), WARM_MS),
@@ -1109,7 +1109,7 @@ export const channel = (env: Record<string, string | undefined>, managed = MANAG
 // object stays as it is: an error.
 // ponytail: a write of Claude Code's own (/config) between the read and the rename is lost; Claude Code takes no lock
 // to share. ponytail: the new file is hostd's user's, as Claude Code's own is: one user runs both.
-export const setChannel: NonNullable<AgentModule['setChannel']> = (env, c, { was, pin }) => {
+const setChannel: NonNullable<AgentModule['setChannel']> = (env, c, { was, pin }) => {
   const f = join(configDir(env), 'settings.json')
   let link = false
   try {

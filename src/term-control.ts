@@ -17,7 +17,6 @@ type ControlEvents = {
   // error: it never opened.
   exit: (code: number | null, error?: string) => void
 }
-export type Control = ReturnType<typeof termControl>
 
 const HISTORY = 10_000
 const CHUNK = 800 // characters of one send-keys: tmux reads a command line whole
@@ -34,7 +33,7 @@ function unescape(l: Uint8Array) {
   return o.subarray(0, n)
 }
 // What a key press or a paste is as commands: text literally, control bytes by their codes (a newline would end the line).
-export function keys(name: string, s: string): string[] {
+function keys(name: string, s: string): string[] {
   const out: string[] = []
   // oxlint-disable-next-line no-control-regex -- the split is by control characters
   for (const m of s.matchAll(/[\x00-\x1f\x7f]+|[^\x00-\x1f\x7f]+/g)) {

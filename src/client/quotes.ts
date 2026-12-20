@@ -3,7 +3,7 @@
 // plain markdown. A long paste goes the same way as a fenced block: a chip in the composer and in the transcript.
 import type { LineRange } from './line-threads.ts'
 
-export const quote = (s: string) =>
+const quote = (s: string) =>
   s
     .trim()
     .split('\n')

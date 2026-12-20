@@ -18,14 +18,15 @@ import {
   handoffTitle,
   waiting,
 } from '../../protocol.ts'
-import type { Session } from '../../protocol.ts'
+import type { AgentKind, ProjectId, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
-import { type Core, type Later, notReleased } from './sessions-core.ts'
+import { type Core, type Later, liveChat, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
+import { notArchived } from './workspaces-core.ts'
 
 export function createLifecycle(
   cx: Deps,
@@ -38,7 +39,7 @@ export function createLifecycle(
   s: Send,
   later: Later,
 ) {
-  const { hosts, H, ws, proj, emit } = cx
+  const { hosts, H, ws, emit } = cx
   const { log, reviews, runAsks, find, row, retitle, subchatsOf, heldIn, handleOf } = c
   const { boardChat } = b
   const { clearQueue } = q
@@ -58,13 +59,19 @@ export function createLifecycle(
     if (s.status === 'released') push(host, s.id, { type: 'status', status: 'idle' })
     for (const c of subchatsOf(host, s.id)) endTui(host, c)
   }
+  // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass. An import without a
+  // workspace goes to the demo's own, whose project the host can lack.
+  const permOf = (host: string, agent: AgentKind, project: ProjectId) =>
+    H(host).projects.find((x) => x.id === project)?.trustMode === 'unsafe'
+      ? 'ask'
+      : (mods().hostOf(host)?.agents?.[agent]?.defaultPermission ?? 'bypass')
   const gone: Session[] = [] // removed chats: workspace.history offers them back
   const api = {
     'session.create': (host, p) => {
       if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
-      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      notArchived(w)
       // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, a decided one's
       // (again) linked unchecked, one from another host (title) neither checked nor linked
       const { handed } = p
@@ -93,12 +100,7 @@ export function createLifecycle(
         && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
       )
         s.plan = true
-      // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
-      s.permission =
-        p.permission
-        ?? (proj(host, w.projectId).trustMode === 'unsafe'
-          ? 'ask'
-          : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
+      s.permission = p.permission ?? permOf(host, p.agent, w.projectId)
       if (src) s.handoffFrom = src.id
       // hostd's: the agent's setting, for a chat the human starts (a fork's, a review's or a copy's has none)
       if (keepWarmDefault(p.agent, mods().hostOf(host))) s.keepWarm = true
@@ -212,7 +214,7 @@ export function createLifecycle(
       if (was >= 0) gone.splice(was, 1)
       s.handle = handleOf(host, s.workspace)
       s.agentSessionId = p.agentSessionId
-      s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+      s.permission = p.permission ?? permOf(host, p.agent, s.workspace.projectId)
       hosts.find((h) => h.name === host)!.sessions.push(s)
       emit(row(host, s))
       boardChat(host, s, 'hatch')
@@ -249,7 +251,7 @@ export function createLifecycle(
         )
           s.plan = true
         s.title = handoffTitle(s, p.agent)
-        s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+        s.permission = p.permission ?? permOf(host, p.agent, s.workspace.projectId)
         s.agent = p.agent
       } else if (p.agent && p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
@@ -334,14 +336,14 @@ export function createLifecycle(
     },
     'session.release': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      liveChat(s)
+      notArchived(s.workspace)
       push(host, p.session, { type: 'status', status: 'released' })
       return { agentSessionId: s.agentSessionId, dir: s.workspace.dir }
     },
     'session.reclaim': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+      liveChat(s)
       cx.endNatives(host, [p.session]) // as hostd: its own TUI ends
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
@@ -368,7 +370,7 @@ export function createLifecycle(
     'session.restore': (host, p) => {
       const { s } = find(host, p.session)
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      notArchived(s.workspace)
       const was = s.archivedAt
       delete s.archivedAt
       emit(row(host, s))
