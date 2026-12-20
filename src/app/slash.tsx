@@ -25,6 +25,8 @@ import { Popover } from './ui/menu.tsx'
 // src: a chat's own commands, or a new chat's (askSlash). duckdock's own act on a chat, so only a chat lists them.
 // btw: the chat may have an aside (canSubchat), so /btw is listed.
 type Src = SlashSrc & { btw?: boolean }
+// A composer's command menu as its field calls useSlash.
+export type SlashOf = { call: Client['call']; host: string | undefined; src: Src | undefined; dest?: MentionAt }
 export function useSlash(
   call: Client['call'],
   host: string | undefined,

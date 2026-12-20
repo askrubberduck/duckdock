@@ -308,7 +308,7 @@ test("check 9: real → mock → real: a mock page's ops stay in the mock db; un
   expect(m.drafts().get('local/r9')).toBeUndefined()
   m.setDrafts((x) => new Map(x).set('local/m9', 'mock only'))
   m.shelfOp({ t: 'place', key: 'local/w9m', where: 'pin' })
-  m.keepCopy(m.drafts(), 'local/m9') // useDrafts' effect: main.rs's error page reads the text
+  m.keepCopy(m.drafts(), 'local/m9') // useDraft's effect: main.rs's error page reads the text
   expect(JSON.parse(ls.getItem('duckdock.draft')!).text).toBe('mock only')
   await m.idle()
   m.c.disconnect()
@@ -325,7 +325,7 @@ test("check 9: real → mock → real: a mock page's ops stay in the mock db; un
 test("a page reloaded while serve was away (a phone asleep): the open draft's copy comes back over the same db, never over a later write", async () => {
   const p1 = await page(real.url, () => new Promise(() => {})) // typed while serve is away: never answered
   p1.setDrafts((m) => new Map(m).set('local/c11', 'typed asleep'))
-  p1.keepCopy(p1.drafts(), 'local/c11') // useDrafts' effect
+  p1.keepCopy(p1.drafts(), 'local/c11') // useDraft's effect
   p1.c.disconnect()
   const p2 = await page(real.url)
   expect(p2.drafts().get('local/c11')).toBe('typed asleep')
@@ -490,7 +490,7 @@ test('an ack or echo equal to what is shown bumps nothing; its rev still moves',
   expect(sent.at(-1)).toEqual([{ t: 'draft', key: 'h/a', text: 'abc', base: 3 }])
 })
 
-// App re-renders for the open draft's text only (drafts.ts): another draft's change bumps drafts, not app, and an edit
+// Only a draft's field re-renders for its text (drafts.ts): another draft's change bumps drafts, not app, and an edit
 // over the open text still shown takes the shown rev, not the one of the map App rendered before.
 test("another draft's change bumps drafts alone; an edit over the unchanged open text takes its shown rev", async () => {
   const sent: Op[][] = []

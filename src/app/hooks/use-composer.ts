@@ -14,9 +14,8 @@ import { rows, type Slice } from '../../client/store.ts'
 import type { WsClient } from '../app-types.ts'
 import { useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
-import { putDraft, useDrafts } from '../drafts.ts'
+import { draftOf, setDraft, useDraftValue } from '../drafts.ts'
 import { useQuotes } from '../quote.tsx'
-import { drafts as currentDrafts } from '../shared.ts'
 import { isRemote } from '../tauri.ts'
 import { useSlice } from './use-slice.ts'
 
@@ -28,17 +27,13 @@ const SWEEP = (s: Slice) => s === 'drafts' || s === 'tree'
 export function ComposerSweep() {
   useSlice(SWEEP)
   useDomainValue('composers', (s) => s.by)
-  useEffect(() =>
-    sweepComposers((k) =>
-      k.startsWith('new:') || rows().some((r) => r.key === k) ? (currentDrafts().get(k) ?? '') : '',
-    ),
-  )
+  useEffect(() => sweepComposers((k) => (k.startsWith('new:') || rows().some((r) => r.key === k) ? draftOf(k) : '')))
   return null
 }
 
-// One composer's text: the draft of draftFor, its attachments and quotes, whether it runs as a shell command, and its
-// in-flight send state (client/composer-domain.ts: each composer of one draft sees the same). attachTo: where dropped
-// and pasted files go (undefined: nowhere). Called once per composer on screen.
+// One composer: the attachments and quotes of draftFor's draft, whether it runs as a shell command, and its in-flight
+// send state (client/composer-domain.ts: each composer of one draft sees the same). Its text is the field's to read
+// (drafts.ts). attachTo: where dropped and pasted files go (undefined: nowhere). Called once per composer on screen.
 export function useComposer({
   client,
   draftFor,
@@ -50,22 +45,16 @@ export function useComposer({
   attachTo: string | undefined
   input: RefObject<TextBox | null>
 }) {
-  // Each chat keeps its own draft, as does each workspace's new-chat composer ("new:" + the workspace). They outlive a
-  // quit and a reload (a restarted serve, desktop/src-tauri main.rs, whose error page shows the open one's text).
-  const [drafts, setDrafts] = useDrafts(draftFor)
-  const text = (draftFor && drafts.get(draftFor)) || ''
-  const setDraft = (k: string | undefined, v: string | ((was: string) => string)) =>
-    k && setDrafts((m) => putDraft(m, k, typeof v === 'function' ? v(m.get(k) ?? '') : v))
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v)
   const att = useAttachments(
     attachTo,
-    (k) => currentDrafts().get(k) ?? '',
+    draftOf,
     input,
     (k, s) => setDraft(k, (was) => was + s),
     isRemote ? undefined : (selection) => client.clipFiles(selection),
   )
-  const quotes = useQuotes(draftFor, text, input, setDraft, (k) => currentDrafts().get(k) ?? '')
-  const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
+  const quotes = useQuotes(draftFor, input, setDraft, draftOf)
+  const bang = useDraftValue(() => !isRemote && /^!\S/.test(draftOf(draftFor))) // runs as session.shell (never from a paired device)
   // the draft's send in flight (the guard read at once: a second Enter sees it), its bubble, its handed-off plan
   const slot = useComposerSlot(draftFor)
   // rid: cleared only while that hand-off is still the form's
@@ -77,12 +66,10 @@ export function useComposer({
     putComposer(k, (s) => ({ ...s, pulse: at }))
     setTimeout(() => putComposer(k, (s) => (s.pulse === at ? { ...s, pulse: undefined } : s)), 260)
   }
-  const draftNow = (k: string | undefined) => (k ? (currentDrafts().get(k) ?? '') : '')
   return {
-    text,
     setDraft,
     setText,
-    draftNow,
+    draftNow: draftOf,
     att,
     quotes,
     bang,

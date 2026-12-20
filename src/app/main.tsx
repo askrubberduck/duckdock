@@ -29,6 +29,7 @@ import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
+import { DraftCopy } from './drafts.ts'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { childPane, panelOf } from './hooks/panes-area.ts'
@@ -1107,6 +1108,7 @@ function App({ client }: { client: WsClient }) {
         {statusBar(footerModel, footerActs)}
         {dialogs(dialogsModel, dialogsActs)}
         <Toasts />
+        <DraftCopy k={draftFor} />
         <ComposerSweep />
         {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
       </div>

@@ -63,7 +63,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'at'
     | 'why'
     | 'pickSel'
-    | 'text'
     | 'pending'
     | 'setText'
     | 'att'
@@ -92,6 +91,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>
+    text: string // draftFor's, read as an act runs
     thePlan: string | undefined
     remoteBusy: Set<string>
     setRemoteBusy: Dispatch<SetStateAction<Set<string>>>

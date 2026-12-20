@@ -18,11 +18,10 @@ import { midTurn, type AgentKind, type PermissionMode, type Project } from '../.
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WsClient, Row } from '../app-types.ts'
-import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
 import { PlanBlock } from '../chat-rows.tsx'
 import { ChildrenChip, type ChildActs } from '../children.tsx'
-import { Composer } from '../composer.tsx'
+import { DraftComposer } from '../composer.tsx'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
@@ -54,10 +53,8 @@ export type ComposerPaneModel = {
   project: Project | undefined
   cur: Row | undefined
   composing: boolean
-  text: string
   pending: Ev<'approval_request'> | undefined
   pendingSend?: PendingSend | null
-  att: ReturnType<typeof useAttachments>
   bang: boolean
   pickSel: Slot
   agent: AgentKind
@@ -68,14 +65,13 @@ export type ComposerPaneModel = {
   at: { host: HostState; project: Project } | undefined // the new chat's host and project
   handoff: Handoff | undefined // the plan handed off to this new chat
   composer: Pick<
-    Parameters<typeof Composer>[0],
+    Parameters<typeof DraftComposer>[0],
     | 'warn'
     | 'slash'
     | 'att'
     | 'quotes'
     | 'input'
-    | 'text'
-    | 'setText'
+    | 'draftFor'
     | 'send'
     | 'sendOff'
     | 'sendTip'
@@ -93,6 +89,7 @@ export type ComposerPaneActions = {
   call: WsClient['call']
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   setHandoff: (k: string | undefined, h: null) => void
+  setText: (v: string) => void // the draft's
   chatSel: ChatActs['chatSel']
   switchModel: ChatActs['switchModel']
   busy: ChatActs['busy']
@@ -156,7 +153,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { setOverlay, setPerm, setPlan, setSel, call, setHandoff, settings } = a
   const planMode = AGENT_TRAITS[agent].plan && !handoff
   return composing && at ? (
-    <Composer
+    <DraftComposer
       {...composer}
       rows={phone ? 1 : 2}
       strip={
@@ -229,8 +226,21 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
-  const { client, overlay, phone, noted, project, text, pending, pendingSend, att, bang, composer } = m
-  const { setOverlay, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, queueAct, settings, mcpLogin } = a
+  const { client, overlay, phone, noted, project, pending, pendingSend, bang, composer } = m
+  const {
+    setOverlay,
+    call,
+    chatPlan,
+    chatSel,
+    switchModel,
+    busy,
+    interrupt,
+    histKey,
+    queueAct,
+    settings,
+    mcpLogin,
+    setText,
+  } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
@@ -240,7 +250,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
   const ctx = cur.session.context,
     pct = ctx ? ctxPct(ctx) : undefined
   return (
-    <Composer
+    <DraftComposer
       {...composer}
       ctxPct={pct}
       ctxLevel={pct !== undefined ? ctxLevel(pct) : undefined}
@@ -329,8 +339,8 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
         // Tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
         const hint = cur.session.suggestion
-        if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !composer.text)
-          return (e.preventDefault(), composer.setText(hint), true)
+        if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !e.currentTarget.value)
+          return (e.preventDefault(), setText(hint), true)
         if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
@@ -382,9 +392,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         )
       }
       stop={
-        canInterrupt(cur.key, cur.session)
-        && !text.trim()
-        && !att.atts.length && (
+        canInterrupt(cur.key, cur.session) && (
           <button
             className="btn sm send-btn stop"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}

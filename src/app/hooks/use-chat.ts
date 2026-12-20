@@ -16,7 +16,7 @@ import type { TextBox } from '../chip-text.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
 import { defaultPerm, type PlanPick, useHostSettingsValue, hasReviewer, usePlanDefault } from '../perm-plan.tsx'
-import { useSlash } from '../slash.tsx'
+import type { SlashOf } from '../slash.tsx'
 import { useComposer } from './use-composer.ts'
 import { useSelect } from './use-slice.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
@@ -81,7 +81,6 @@ export function useChat({
     project = wsProject ?? bare?.p
   const draftFor = wsRow ? (composing ? `new:${wsKey}` : cur?.key) : bare && `new:${key(bare.h.name, bare.p.id)}`
   const {
-    text,
     setDraft,
     setText,
     draftNow,
@@ -124,18 +123,18 @@ export function useChat({
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: 'claude', model: '' }
   // The composer's command menu: the chat's commands, or in the new-chat composer the picked agent's.
-  const slash = useSlash(
+  const slash: SlashOf = {
     call,
-    host?.name,
-    composing
+    host: host?.name,
+    src: composing
       ? handoff
         ? undefined // its message is the plan: no command
         : { agent: pickSel.agent, ...(project && { project: project.id }) }
       : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
-    text,
-    setText,
-    composing ? project && { project: project.id, ...(wsRow && { ws: wsRow.ws.id }) } : cur && chatAt(cur.session),
-  )
+    dest: composing
+      ? project && { project: project.id, ...(wsRow && { ws: wsRow.ws.id }) }
+      : cur && chatAt(cur.session),
+  }
   const agent = pickSel.agent
   const hostSettings = hostView && hostView.host
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
@@ -174,7 +173,6 @@ export function useChat({
     composing,
     at: host && project && { host, project }, // the new chat's host and project
     draftFor,
-    text,
     setDraft,
     setText,
     draftNow,
