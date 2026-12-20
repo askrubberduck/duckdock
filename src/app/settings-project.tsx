@@ -93,20 +93,7 @@ export const subOf = (sec?: string): Sub =>
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream', 'files'],
   scripts: ['scripts', 'env'],
-  chats: [
-    'prompt',
-    'plan',
-    'style',
-    'layout',
-    'subchats',
-    'feed',
-    'artifactCopy',
-    'artifactDir',
-    'commentWake',
-    'views',
-    'spawn',
-    'tasks',
-  ],
+  chats: [...SUBS.chats],
 }
 
 const TRUST_ORDER: TrustMode[] = ['ask', 'trusted', 'unsafe']
@@ -241,12 +228,14 @@ export function ProjectPage({
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
-  const save = (patch: unknown, done: () => void) =>
-    local.go(() =>
-      (onHost ? client.call(host, 'settings.setLocal', { project: p.id, patch }) : dock!({ repos: { [repo!]: patch } }))
-        .then(reload)
-        .then(done),
-    )
+  // The layer the form shows, and a write of it.
+  const ownNow = onHost ? v?.local : layer?.repos?.[repo!]
+  const write = (patch: unknown) =>
+    (onHost
+      ? client.call(host, 'settings.setLocal', { project: p.id, patch })
+      : dock!({ repos: { [repo!]: patch } })
+    ).then(reload)
+  const save = (patch: unknown, done: () => void) => local.go(() => write(patch).then(done))
   ctx.current = c
   // A tab opened before the human picks follows its own default. Not Overview (it edits no layer), and not over a draft,
   // which keeps its layer on every tab.
@@ -501,7 +490,7 @@ export function ProjectPage({
           <LocalForm
             key={`${gen}${onHost}`}
             sub={sub}
-            cur={(onHost ? v.local : layer?.repos?.[repo!]) ?? {}}
+            cur={ownNow ?? {}}
             from={v.from}
             note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
             off={up ? undefined : t('settings.repo.offline', { host })}
@@ -529,14 +518,9 @@ export function ProjectPage({
             host={host}
             project={p.id}
             inherit={projectInherit(onHost, !!repoKey(p.approvedOrigin))}
-            own={(onHost ? v.local : layer?.repos?.[repo!])?.spawn}
+            own={ownNow?.spawn}
             under={spawnUnder([v.app?.spawn, v.host.spawn, onHost && !v.repoHeld ? v.repo?.spawn : undefined])}
-            write={(patch) =>
-              (onHost
-                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
-                : dock!({ repos: { [repo!]: patch } })
-              ).then(reload)
-            }
+            write={write}
             off={!up}
           />
         )}
@@ -546,19 +530,14 @@ export function ProjectPage({
             call={client.call}
             host={host}
             project={p.id}
-            own={(onHost ? v.local : layer?.repos?.[repo!])?.tasks}
+            own={ownNow?.tasks}
             under={tasksUnder([
               v.app?.tasks,
               v.host.tasks,
               onHost && !v.repoHeld ? v.repo?.tasks : undefined,
               onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
             ])}
-            write={(patch) =>
-              (onHost
-                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
-                : dock!({ repos: { [repo!]: patch } })
-              ).then(reload)
-            }
+            write={write}
             off={!up}
           />
         )}

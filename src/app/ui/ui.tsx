@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, DialogX, ConfirmDialog, Confirm, Tabs, Switch,
+// Small components whose markup or behavior repeats: IconButton, Dialog, DialogX, dialogFoot, ConfirmDialog, Confirm, Tabs, Switch,
 // Checkbox, ScopeControl, Decision, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
 // Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
-// .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
+// .textarea, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
 // .drag-handle, .drop-zone, .spin.
 import {
   Component,
@@ -308,6 +308,51 @@ export function ConfirmDialog({
     </Dialog>
   )
 }
+
+// A drop on a row goes before it, or after it past its middle.
+export const pastMiddle = (e: { clientY: number; currentTarget: Element }) => {
+  const r = e.currentTarget.getBoundingClientRect()
+  return e.clientY > r.top + r.height / 2
+}
+
+// A dialog's foot: its ghost cancel, the caller's own buttons, its one primary act. Called, not mounted.
+export const dialogFoot = ({
+  close,
+  closing = t('common.cancel'),
+  label,
+  act,
+  off,
+  busy,
+  children,
+}: {
+  close: () => void
+  closing?: string
+  label: string
+  act: () => void
+  off?: boolean
+  busy?: boolean
+  children?: ReactNode
+}) => (
+  <div className="dialog-foot">
+    <button
+      className="btn ghost"
+      type="button"
+      disabled={busy}
+      onClick={close}
+    >
+      {closing}
+    </button>
+    {children}
+    <button
+      type="button"
+      className="btn solid"
+      disabled={off}
+      onClick={act}
+    >
+      {label}
+    </button>
+  </div>
+)
 
 // A button that asks once more in place: label → Cancel (focused) + "label?" (Esc cancels).
 // A button that asks once more before act; icon: an IconButton until armed.

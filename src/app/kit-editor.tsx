@@ -48,6 +48,7 @@ import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from 
 import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'
+import { tog } from './prep-parts.tsx'
 import { Seg } from './ui/menu.tsx'
 
 type Call = Pick<WsClient, 'call'>
@@ -57,12 +58,6 @@ const GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, read
   .map(([g, ids]) => [g, ids.filter((i): i is SetupId => i !== 'hostd')] as const)
 // the items with a row of their own: a dep among them shows there, not as a + badge
 const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
-const tog = <T,>(s: Set<T>, v: T) => {
-  const n = new Set(s)
-  if (n.has(v)) n.delete(v)
-  else n.add(v)
-  return n
-}
 const howBadge = (how: string) => <span className="badge how">{how}</span>
 const recBadge = () => <span className="badge">{t('ke.rec')}</span>
 

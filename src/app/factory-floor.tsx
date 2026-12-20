@@ -16,7 +16,7 @@ import { chipDrag, chipOf } from './factory-pool.ts'
 import { reduced } from './prefs.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Tabs } from './ui/ui.tsx'
+import { pastMiddle, Tabs } from './ui/ui.tsx'
 
 // Render functions, not components: the screen's tests read their elements (factory-harness.tsx); their state is the
 // screen's (FloorUi, BoardUi).
@@ -43,10 +43,25 @@ const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 const tone = (f: Fmt) => (f.cond === 'FAIL' ? ' bad' : '')
 // A queued chip's or card's drag (the act rank): drop on its top half before it, else after it.
 type Drag = { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void }
-const half = (e: { clientY: number; currentTarget: Element }) => {
-  const r = e.currentTarget.getBoundingClientRect()
-  return e.clientY > r.top + r.height / 2
-}
+// What a chip and a card share: their data, the press, the menu, the drag's start.
+const acts = (x: Tok, open: Open, menu: Menu, drag?: Drag) => ({
+  style: pcOf(x.pc),
+  'data-tok': x.k,
+  'data-key': x.i.key,
+  'data-state': placeOf(x.i),
+  draggable: !!drag,
+  onClick: () => open(x.k),
+  onContextMenu: (e: React.MouseEvent) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY })),
+  onDragStart:
+    drag
+    && ((e: React.DragEvent) => (
+      (e.dataTransfer.effectAllowed = 'move'),
+      e.dataTransfer.setData('text/x-dd-rank', x.k),
+      drag.start()
+    )),
+  onDragEnd: drag?.end,
+  onDragOver: drag && ((e: React.DragEvent) => drag.over && e.preventDefault()),
+})
 
 // A chip (the design's token): its key and its token (its COND, else a queued one's place or a running one's time;
 // the accent already says YOU), its title, its DETAIL and project. A YOU just raised lifts (motion.ts flash). on: open in
@@ -59,25 +74,9 @@ function chip(x: Tok, open: Open, menu: Menu, on: boolean, drag?: Drag) {
     <button
       key={x.k}
       className={`tok${tone(x.f)}${on ? ' on' : ''}${x.f.cond === 'YOU' && ageOf('flash', x.k) < MOTION_MS ? ' lift' : ''}`}
-      style={pcOf(x.pc)}
-      data-tok={x.k}
-      data-key={x.i.key}
-      data-state={placeOf(x.i)}
       title={drag ? t('factory.dragHint') : `${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
-      draggable={!!drag}
-      onClick={() => open(x.k)}
-      onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
-      onDragStart={
-        drag
-        && ((e) => (
-          (e.dataTransfer.effectAllowed = 'move'),
-          e.dataTransfer.setData('text/x-dd-rank', x.k),
-          drag.start()
-        ))
-      }
-      onDragEnd={drag?.end}
-      onDragOver={drag && ((e) => drag.over && e.preventDefault())}
-      onDrop={drag && ((e) => drag.over && (e.preventDefault(), drag.drop(half(e))))}
+      {...acts(x, open, menu, drag)}
+      onDrop={drag && ((e) => drag.over && (e.preventDefault(), drag.drop(pastMiddle(e))))}
     >
       <span className="tok-top">
         <span className="hstack gap-1">
@@ -543,25 +542,9 @@ function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
     <button
       key={x.k}
       className={`card tight${tone(x.f)}`}
-      style={pcOf(x.pc)}
-      data-tok={x.k}
-      data-key={x.i.key}
-      data-state={placeOf(x.i)}
-      draggable={!!drag}
       title={drag ? t('factory.dragHint') : undefined}
-      onClick={() => open(x.k)}
-      onContextMenu={(e) => (e.preventDefault(), menu(x.k, { x: e.clientX, y: e.clientY }))}
-      onDragStart={
-        drag
-        && ((e) => (
-          (e.dataTransfer.effectAllowed = 'move'),
-          e.dataTransfer.setData('text/x-dd-rank', x.k),
-          drag.start()
-        ))
-      }
-      onDragEnd={drag?.end}
-      onDragOver={drag && ((e) => drag.over && e.preventDefault())}
-      onDrop={drag && ((e) => drag.over && (e.preventDefault(), e.stopPropagation(), drag.drop(half(e))))}
+      {...acts(x, open, menu, drag)}
+      onDrop={drag && ((e) => drag.over && (e.preventDefault(), e.stopPropagation(), drag.drop(pastMiddle(e))))}
     >
       <span className="hstack meta">
         <i className="pc" />

@@ -120,6 +120,20 @@ export const StatePip = ({ state }: { state: Place }) => (
   </span>
 )
 
+// A question's option: its label, then its description.
+export const OptText = ({ o }: { o: { label: string; description?: string } }) => (
+  <span className="vstack gap-1">
+    <b>
+      <PathText s={o.label} />
+    </b>
+    {o.description && (
+      <span className="xs muted">
+        <PathText s={o.description} />
+      </span>
+    )}
+  </span>
+)
+
 // A review's verdict: its score, who reviewed, each criterion (its text when known) with its evidence, and the
 // notes (the reviewer's text, untrusted: shown, never run). In the reviewer's chat (its factory_verdict) and on the
 // Factory's card and Needs you alike; open: unfolded.
@@ -313,16 +327,7 @@ export function LineQuestion({
               onClick={() => pick(k)}
             >
               <span className="q-key">{answer && k < 9 && k + 1}</span>
-              <span className="vstack gap-1">
-                <b>
-                  <PathText s={o.label} />
-                </b>
-                {o.description && (
-                  <span className="xs muted">
-                    <PathText s={o.description} />
-                  </span>
-                )}
-              </span>
+              <OptText o={o} />
             </button>
           ))}
           {answer && (

@@ -7,7 +7,6 @@ import { readFactory, useFactoryLists, useReviews } from '../client/factory-read
 import {
   blockersOf,
   checklistOf,
-  classTip,
   critsOf,
   itemOf,
   pagePips,
@@ -41,7 +40,7 @@ import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
-import { Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
+import { classTag, Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
@@ -290,15 +289,7 @@ export function Item({
             <div className="wi-key">
               {head}
               {i && <span className="fac-kind">{kindName(i.kind)}</span>}
-              {i?.class && (
-                <span
-                  className="fac-kind"
-                  data-class={i.class}
-                  title={classTip(i)}
-                >
-                  {i.class}
-                </span>
-              )}
+              {classTag(i)}
               {chip}
               {v?.parent && (
                 <span>

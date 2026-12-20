@@ -24,7 +24,7 @@ import type { KitShow, LibraryKit, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { KitEditor, KitSide, usePreview } from './kit-editor.tsx'
 import { Err, useSave } from './settings-kit.tsx'
-import { Dialog, DialogX } from './ui/ui.tsx'
+import { Dialog, DialogX, dialogFoot } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 type Call = Pick<WsClient, 'call'>
@@ -115,15 +115,12 @@ export function KitImport({
           onChange={(e) => setAs(e.target.value)}
         />
       )}
-      <div className="dialog-foot">
-        <button
-          className="btn ghost"
-          type="button"
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        {k?.replaces && (
+      {dialogFoot({
+        close,
+        label: t('kits.importGo'),
+        off: !k,
+        act: () => void go(),
+        children: k?.replaces && (
           <button
             type="button"
             className="btn"
@@ -132,16 +129,8 @@ export function KitImport({
           >
             {as === null ? t('kits.importAs') : t('kits.importAsGo', { name: as.trim() || '…' })}
           </button>
-        )}
-        <button
-          type="button"
-          className="btn solid"
-          disabled={!k}
-          onClick={() => void go()}
-        >
-          {t('kits.importGo')}
-        </button>
-      </div>
+        ),
+      })}
     </Dialog>
   )
 }

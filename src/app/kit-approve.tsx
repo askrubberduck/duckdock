@@ -10,7 +10,7 @@ import type { KitExec, KitReview, LibraryKit } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { Err, useSave } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, dialogFoot } from './ui/ui.tsx'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
@@ -136,27 +136,16 @@ export function KitApprove({
           </p>
         </>
       )}
-      <div className="dialog-foot">
-        <button
-          className="btn ghost"
-          type="button"
-          onClick={close}
-        >
-          {t('kits.approve.later')}
-        </button>
-        <button
-          type="button"
-          className="btn solid"
-          disabled={!r}
-          onClick={() =>
-            void s.go(() =>
-              client.call(src(), 'kit.approve', { name: kit.name, exec: r!.to.exec }).then(() => (done(), close())),
-            )
-          }
-        >
-          {t('kits.approve.go', { v: short(r?.to.version ?? kit.version) })}
-        </button>
-      </div>
+      {dialogFoot({
+        close,
+        closing: t('kits.approve.later'),
+        label: t('kits.approve.go', { v: short(r?.to.version ?? kit.version) }),
+        off: !r,
+        act: () =>
+          void s.go(() =>
+            client.call(src(), 'kit.approve', { name: kit.name, exec: r!.to.exec }).then(() => (done(), close())),
+          ),
+      })}
     </Dialog>
   )
 }
@@ -184,22 +173,12 @@ export function KitLog({
       <h2 className="title">{t('kits.logTitle', { name, host })}</h2>
       <Err e={err} />
       {text ? <LogView text={text} /> : text === '' && <p className="muted">{t('kits.logNone')}</p>}
-      <div className="dialog-foot">
-        <button
-          className="btn ghost"
-          type="button"
-          onClick={close}
-        >
-          {t('settings.close')}
-        </button>
-        <button
-          type="button"
-          className="btn solid"
-          onClick={() => (close(), rerun())}
-        >
-          {t('kits.rerun')}
-        </button>
-      </div>
+      {dialogFoot({
+        close,
+        closing: t('settings.close'),
+        label: t('kits.rerun'),
+        act: () => (close(), rerun()),
+      })}
     </Dialog>
   )
 }

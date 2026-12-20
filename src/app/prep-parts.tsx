@@ -24,7 +24,7 @@ const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, 
   .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || isPrepPkg(i))] as const)
   .filter(([, ids]) => ids.length)
 
-const tog = <T,>(s: Set<T>, v: T) => {
+export const tog = <T,>(s: Set<T>, v: T) => {
   const n = new Set(s)
   if (n.has(v)) n.delete(v)
   else n.add(v)

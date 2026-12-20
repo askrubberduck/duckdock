@@ -183,24 +183,11 @@ export function FromHost({
           set={setPicks}
         />
       )}
-      <div className="actions">
-        <button
-          className="btn"
-          type="button"
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        <span className="grow" />
-        <button
-          type="button"
-          className="btn solid"
-          disabled={!Object.values(picks).some((l) => l.length)}
-          onClick={() => add({ host, agent, picks })}
-        >
-          {t('kits.add')}
-        </button>
-      </div>
+      <AddFoot
+        off={!Object.values(picks).some((l) => l.length)}
+        add={() => add({ host, agent, picks })}
+        close={close}
+      />
     </Dialog>
   )
 }
@@ -253,30 +240,11 @@ export function FromKit({
         </>
       )}
       <Err e={err} />
-      <div className="actions">
-        <button
-          className="btn"
-          type="button"
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        <span className="grow" />
-        <button
-          type="button"
-          className="btn solid"
-          disabled={!Object.values(picks).some((l) => l.length)}
-          onClick={() =>
-            add({
-              kit: name,
-              paths: picksPaths(picks),
-              mcp: picks.mcp,
-            })
-          }
-        >
-          {t('kits.add')}
-        </button>
-      </div>
+      <AddFoot
+        off={!Object.values(picks).some((l) => l.length)}
+        add={() => add({ kit: name, paths: picksPaths(picks), mcp: picks.mcp })}
+        close={close}
+      />
     </Dialog>
   )
 }
@@ -338,24 +306,32 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
         aria-label={t('kits.addText')}
         onChange={(e) => setText(e.target.value)}
       />
-      <div className="actions">
-        <button
-          className="btn"
-          type="button"
-          onClick={close}
-        >
-          {t('common.cancel')}
-        </button>
-        <span className="grow" />
-        <button
-          type="button"
-          className="btn solid"
-          disabled={!okName || !text.trim()}
-          onClick={() => add(pathFor(kind, name), text)}
-        >
-          {t('kits.add')}
-        </button>
-      </div>
+      <AddFoot
+        off={!okName || !text.trim()}
+        add={() => add(pathFor(kind, name), text)}
+        close={close}
+      />
     </Dialog>
   )
 }
+
+const AddFoot = ({ off, add, close }: { off: boolean; add: () => void; close: () => void }) => (
+  <div className="actions">
+    <button
+      className="btn"
+      type="button"
+      onClick={close}
+    >
+      {t('common.cancel')}
+    </button>
+    <span className="grow" />
+    <button
+      type="button"
+      className="btn solid"
+      disabled={off}
+      onClick={add}
+    >
+      {t('kits.add')}
+    </button>
+  </div>
+)

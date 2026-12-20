@@ -72,7 +72,7 @@ import { FactoryMark } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
-import { IconButton, Resizer, Stat } from './ui/ui.tsx'
+import { IconButton, pastMiddle, Resizer, Stat } from './ui/ui.tsx'
 
 // An aggregate's marks (store.ts marksOf) as MarkGlyph's props.
 export const marked = (x: { mark?: Mark; ask?: Ask }) => ({ m: x.mark, ask: x.ask })
@@ -178,10 +178,6 @@ export const pressKeys = (press: () => void) => ({
     && (e.key === 'Enter' || e.key === ' ')
     && (e.preventDefault(), e.stopPropagation(), press()),
 })
-const pastMiddle = (e: React.DragEvent) => {
-  const r = e.currentTarget.getBoundingClientRect()
-  return e.clientY > r.top + r.height / 2
-}
 // Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
 export function Rename({
   value,

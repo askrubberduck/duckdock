@@ -23,7 +23,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
-import { DiffLines, HostDown, SaveRule } from './chat-cards.tsx'
+import { DiffLines, HostDown, OptText, SaveRule } from './chat-cards.tsx'
 import type { ForkAt } from './chat.tsx'
 import { placeMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
@@ -527,16 +527,7 @@ export function QuestionCard({
               onClick={() => pick(k)}
             >
               <span className="q-key">{x.multi ? on && '✓' : k < 9 && k + 1}</span>
-              <span className="vstack gap-1">
-                <b>
-                  <PathText s={o.label} />
-                </b>
-                {o.description && (
-                  <span className="xs muted">
-                    <PathText s={o.description} />
-                  </span>
-                )}
-              </span>
+              <OptText o={o} />
             </button>
           )
         })}

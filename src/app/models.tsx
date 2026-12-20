@@ -156,6 +156,19 @@ const ProvDot = ({ agent, lg }: { agent: AgentKind; lg?: boolean }) => (
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
+type ModelPick = {
+  call: Call
+  host: string
+  project?: ProjectId
+  value: Slot
+  set: (s: Slot) => void
+  fixed?: AgentKind
+  locked?: string
+  handoff?: boolean
+  editLoadout?: () => void
+  agents?: readonly AgentKind[]
+  head?: HeadItem[]
+}
 export function ModelMenu({
   call,
   host,
@@ -171,20 +184,9 @@ export function ModelMenu({
   head,
   label: own,
 }: {
-  call: Call
-  host: string
-  project?: ProjectId
-  value: Slot
-  set: (s: Slot) => void
-  fixed?: AgentKind
-  locked?: string
-  handoff?: boolean
-  editLoadout?: () => void
   note?: string
-  agents?: readonly AgentKind[]
-  head?: HeadItem[]
   label?: string
-}) {
+} & ModelPick) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const why = useAvailability(call, host, true, project)
   useEffect(() => loadModels(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
@@ -269,21 +271,10 @@ function MenuPanel({
 }: {
   anchor: DOMRect
   close: () => void
-  call: Call
-  host: string
-  project?: ProjectId
-  value: Slot
-  set: (s: Slot) => void
-  fixed?: AgentKind
-  locked?: string
-  handoff?: boolean
-  editLoadout?: () => void
-  agents?: readonly AgentKind[]
-  head?: HeadItem[]
   why: (s: Slot, keep?: AgentKind) => string | null
   installed: AgentKind[]
   m: ModelInfo | undefined
-}) {
+} & ModelPick) {
   const [q, setQ] = useState('')
   const [idx, setIdx] = useState(-1)
   useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])
