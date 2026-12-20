@@ -28,14 +28,10 @@ import {
   type FeedOff,
   type Project,
   type Workspace,
-  placeOf,
-  isOffLine,
-  type Place,
 } from '../protocol.ts'
 import { type BoardMarks, type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
 import { useFactoryList } from './factory-reads.ts'
-import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
 import { clear, notify } from './notices.ts'
 import { labOn, report, scope, useDomainValue } from './scope.ts'
@@ -44,15 +40,10 @@ import { ANSI, rows, state } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client, HostState } from './types.ts'
 
-// The board's views, filters of its one feed. all: bots false leaves out the factory and its chats (PostAuthor line),
-// and a muted label's posts; you: the posts that wait for the human (youOpen); none: the posts without a label; ticket,
-// chat: a thread whole when one of its posts carries the label or is the chat's, by it or tagging it; channel: a private
-// channel's posts, which no other view but @you shows.
+// The board's views, filters of its one feed. all: a muted label's posts stay out; chat: a thread whole when one of
+// its posts is the chat's, by it or tagging it; channel: a private channel's posts, which no other view shows.
 export type BoardFilter =
-  | { k: 'all'; bots?: false }
-  | { k: 'you' }
-  | { k: 'none' }
-  | { k: 'ticket'; key: string }
+  | { k: 'all' }
   | { k: 'chat'; id: SessionId }
   | { k: 'channel'; id: ChannelId }
   | { k: 'hidden' }
@@ -89,25 +80,14 @@ const chatIds = (p: Post) => [
   ...(p.author.kind === 'chat' ? [p.author.id] : []),
   ...p.tags.flatMap((t) => (t.kind === 'chat' ? [t.ref] : [])),
 ]
-const bot = (p: Post) =>
-  p.author.kind === 'factory'
-  || ((p.author.kind === 'chat' || p.author.kind === 'remote') && !!p.author.line)
-  || (p.author.kind === 'remote' && p.author.who === 'factory')
-function passes(p: Post, f: BoardFilter, muted: readonly string[], posts: readonly Post[]) {
+function passes(p: Post, f: BoardFilter, muted: readonly string[]) {
   if (f.k === 'hidden') return p.hidden
   if (p.hidden) return false
   if (f.k === 'channel') return p.channel === f.id
-  if (p.channel && f.k !== 'you') return false // a channel keeps out of the feed's other views
-  const keys = keysOf(p)
+  if (p.channel) return false // a channel keeps out of the feed's other views
   switch (f.k) {
     case 'all':
-      return !(f.bots === false && bot(p)) && !mutedPost(p, muted)
-    case 'you':
-      return youOpen(p, posts)
-    case 'none':
-      return !keys.length
-    case 'ticket':
-      return keys.includes(f.key)
+      return !mutedPost(p, muted)
     case 'chat':
       return chatIds(p).includes(f.id)
   }
@@ -141,8 +121,8 @@ const topIn =
   }
 export function boardRows(posts: readonly Post[], f: BoardFilter, muted: readonly string[] = []): BoardRow[] {
   const topOf = topIn(new Map(posts.map((p) => [p.id, p])))
-  const hit = posts.filter((p) => passes(p, f, muted, posts))
-  const whole = f.k === 'ticket' || f.k === 'chat' ? new Set(hit.map(topOf)) : undefined
+  const hit = posts.filter((p) => passes(p, f, muted))
+  const whole = f.k === 'chat' ? new Set(hit.map(topOf)) : undefined
   const shown = (whole ? posts.filter((p) => !p.hidden && whole.has(topOf(p))) : hit).toSorted((a, b) => a.ts - b.ts)
   const tops = new Set(shown.map((p) => p.id))
   const under = new Map<PostId, Post[]>()
@@ -347,8 +327,8 @@ export function ticketsOf(posts: readonly Post[]): string[] {
   return [...n].toSorted((a, b) => b[1] - a[1]).map(([k]) => k)
 }
 
-// The tag a view puts in front of the human's post (its label's, its chat's), unless the text names it already.
-export const viewTag = (f: BoardFilter) => (f.k === 'ticket' ? `#${f.key}` : f.k === 'chat' ? `@${f.id}` : null)
+// The tag a view puts in front of the human's post (its chat's), unless the text names it already.
+export const viewTag = (f: BoardFilter) => (f.k === 'chat' ? `@${f.id}` : null)
 // Named as tagsIn reads a tag: whole, a ticket's key in any case, a chat's id as it is.
 export const withTag = (text: string, tag: string | null) =>
   tag
@@ -404,8 +384,7 @@ export function useBoardMarks(
   )
   return { marks: m, save }
 }
-export const viewKey = (f: BoardFilter) =>
-  f.k === 'ticket' ? `t:${f.key}` : f.k === 'chat' ? `c:${f.id}` : f.k === 'channel' ? `ch:${f.id}` : f.k
+export const viewKey = (f: BoardFilter) => (f.k === 'chat' ? `c:${f.id}` : f.k === 'channel' ? `ch:${f.id}` : f.k)
 // The view opened: read up to its newest post.
 export const readAll = (posts: readonly Post[], f: BoardFilter, m: BoardMarks): BoardMarks => {
   const last = Math.max(0, ...boardRows(posts, f, m.muted).map((r) => r.post.ts))
@@ -424,46 +403,25 @@ export const chatViewName = (c: { id: string; title: string; handle?: string }) 
   return title || (c.handle ? duckLabel(c.handle) : c.id)
 }
 
-// The board's list beside its feed: For you's open count, the labels in work (the newest post first, muted ones last)
-// and done (off the line: landed or ended), each with its item's place and title, and the project's chats (unread
-// first, then the latest post, silent last).
-export type BoardLabel = {
-  key: string
-  title?: string
-  at?: Place
-  unread: number
-  muted: boolean
-}
+// The posts that wait for the human, muted labels left out: the header count and the jump share this.
+export const waitingOf = (posts: readonly Post[], muted: readonly string[] = []) =>
+  posts.filter((p) => youOpen(p, posts) && !mutedPost(p, muted))
+// The board's list beside its feed: the wait count, hidden posts, muted labels, and the project's chats (unread first,
+// then the latest post, silent last).
 export function sideOf(
   posts: readonly Post[],
-  items: readonly FactoryItem[],
   chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent' | 'feedOff'>[],
   m: BoardMarks,
   channels: readonly Channel[] = [],
 ) {
-  const last = new Map<string, number>()
   const spoken = new Map<string, number>()
   for (const p of posts) {
     if (p.hidden || p.channel) continue
-    for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
     for (const id of chatIds(p)) spoken.set(id, Math.max(spoken.get(id) ?? 0, p.ts))
   }
-  const labels = [...last]
-    .toSorted((a, b) => b[1] - a[1])
-    .map(([key]): BoardLabel => {
-      const i = items.find((x) => x.key === key)
-      return {
-        key,
-        ...(i && { title: titleOf(i), at: placeOf(i) }),
-        unread: unreadIn(posts, { k: 'ticket', key }, m),
-        muted: m.muted.includes(key),
-      }
-    })
-  const done = (l: BoardLabel) => !!l.at && isOffLine(l.at)
   return {
-    you: posts.filter((p) => youOpen(p, posts)).length,
-    labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),
-    done: labels.filter(done),
+    you: waitingOf(posts, m.muted).length,
+    hidden: posts.filter((p) => p.hidden).length,
     chats: chats
       .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) }))
       .toSorted((a, b) => {
@@ -474,6 +432,7 @@ export function sideOf(
       .filter((c) => !c.closed)
       .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'channel', id: c.id }, m), human: humanIn(c) })),
     archived: channels.filter((c) => c.closed),
+    muted: m.muted,
   }
 }
 export { humanIn }
@@ -578,7 +537,7 @@ export function useBoardOpen(client: Pick<Client, 'call' | 'on'>, host?: string,
 // board at the post, in the view that shows it (a private channel's post: its channel). term: the frontend's own copy of the post (the TUI's terminal-safe text); sent: its own call
 // beside the toast (the app's desktop notification).
 const TOAST_TEXT = 120
-// The view a post shows in: its channel's, else All (which leaves channels out).
+// The view a post shows in: its channel's, else the project stream (which leaves channels out).
 const viewOfPost = (p: Post): BoardFilter => (p.channel ? { k: 'channel', id: p.channel } : { k: 'all' })
 export const onTagged = (
   client: Pick<Client, 'on'>,

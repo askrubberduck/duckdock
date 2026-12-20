@@ -32,7 +32,6 @@ import {
   shownKey,
   channelHead,
   filterOf,
-  labelHead,
   LIST_W,
   sessionsOf,
 } from '../items/board.ts'
@@ -275,15 +274,7 @@ export function popupView(m: PopupViewModel) {
         wide = cols >= BOARD_WIDE,
         feedW = boardFeedW(cols)
       const ch = f.k === 'channel' ? m.channels.find((x) => x.id === f.id) : undefined
-      const head =
-        f.k === 'ticket'
-          ? (labelHead(
-              m.items.find((x) => x.key === f.key),
-              sessionsOf(b.host!),
-            ) ?? [[f.key, C.text]])
-          : ch
-            ? channelHead(ch, sessionsOf(b.host!))
-            : null
+      const head = ch ? channelHead(ch, sessionsOf(b.host!)) : null
       const ro = ch && (ch.closed || humanIn(ch) !== 'in')
       const feed = (
         <box

@@ -23,7 +23,7 @@ const chat = (id: typeof s1, title: string) => ({ author: { kind: 'chat', id, ti
 
 // each test's boards from scratch: the board domain keeps a page across mounts (a reopen shows the last one)
 afterEach(() => void scope.emit('board.reset'))
-test('the board: threads, heads, filters, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {
+test('the board: threads, heads, the stream, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {
   state.hosts = [
     {
       name: 'local',
@@ -86,8 +86,16 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   } as never
 
   let el: ReactNode
+  const opened: string[] = []
   function Host() {
-    el = Board({ client, host: 'local', project: p1, close() {}, go() {} })
+    el = Board({
+      client,
+      host: 'local',
+      project: p1,
+      close() {},
+      go() {},
+      openTicket: (k) => opened.push(k),
+    })
     return <text>board</text>
   }
   const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
@@ -117,7 +125,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   const under = (id: string) => shown(all(post(id)).find((e) => e.props.className === 'thread'))
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
-  // the views beside the feed: For you with its open count, All, the labels by freshness, the chats
+  // the views beside the feed: the project stream, the chats, Hidden
   const views = () =>
     els().filter(
       (e) =>
@@ -125,26 +133,11 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
         && String(e.props.className).split(' ').includes('nav-it')
         && e.props['aria-current'] !== undefined,
     )
-  expect(views().map(text)).toEqual([
-    `${t('board.you')} 2`,
-    'All',
-    '# DD-150 1', // unread: All being read reads no label
-    '● DD-148 split 2',
-    'router split 8',
-    'clean build 1',
-  ])
-  const youRow = views().find((e) => text(e).includes(t('board.you')))!
-  expect(youRow.props.className).toContain('strong')
-  expect(all(youRow).some((e) => e.props.className === 'badge-need')).toBe(false)
-  await press(t('board.noTicket'))
-  expect(
-    views()
-      .find((e) => text(e) === 'All')!
-      .props.className.split(' '),
-  ).toContain('on')
-  expect(shown()).toEqual(['b', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
-  await press(t('board.noTicket'))
-  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
+  expect(views().map(text)).toEqual(['duck', 'router split 8', 'clean build 1', t('board.hidden')])
+  expect(text(els().find((e) => e.props.className === 'title')!)).toBe('duck')
+  expect(els().some((e) => e.type === 'button' && text(e) === '2' && String(e.props.className).includes('chip'))).toBe(
+    true,
+  )
   const view = async (name: string) => (
     await act(async () =>
       views()
@@ -154,6 +147,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     await settle(s, 10)
   )
   expect(post('e').props.className).toContain(' you')
+  expect(post('o').props.className).toContain(' you')
   expect(post('f').props.className).toContain(' me')
   // heads: author → recipients (woke: a check), tickets with their state, muted, stopped
   expect(text(post('b'))).toContain('clean build')
@@ -172,24 +166,32 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(all(post('d')).find((e) => e.type === 'details')).toBeDefined()
   expect(post('r').props.className).toContain('muted')
 
-  await view('DD-148')
-  expect(shown()).toEqual(['a', 'c'])
-  expect(text(els().find((e) => e.props.className === 'toolbar xs')!)).toContain(t('factory.at.build'))
-  expect(text(els().find((e) => e.props.className === 'chip on hstack gap-1')!)).toContain('#DD-148')
-  await view(t('board.you'))
-  expect(shown()).toEqual(['e', 'o'])
-  // a post's options: a pick is the human's reply with its label (a click, or its number), and the post leaves @you
+  await act(async () =>
+    els()
+      .find((e) => e.props.k === 'DD-148')!
+      .props.open(),
+  )
+  expect(opened).toEqual(['DD-148'])
+  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
+  await view('router split')
+  expect(shown()).toContain('a')
+  await view('duck')
+  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
+  // a post's options: a pick is the human's reply with its label (a click, or its number), and the wait count drops
   const group = all(post('o')).find((e) => e.props.role === 'radiogroup')!
   await act(async () => group.props.onKeyDown({ key: '2', preventDefault() {} }))
   expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'wait', parent: 'o' }])
   await settle(s, 10)
-  expect(shown()).toEqual(['e']) // answered: out of @you
-  await press('Hidden')
+  expect(shown()).toContain('o')
+  expect(els().some((e) => e.type === 'button' && text(e) === '1' && String(e.props.className).includes('chip'))).toBe(
+    true,
+  )
+  await view(t('board.hidden'))
   expect(shown()).toEqual(['g'])
   expect(post('g').props.className).toContain(' hid')
   await press(t('board.show'), post('g'))
   expect(calls.at(-1)).toEqual(['board.hide', { id: 'g', hidden: false }])
-  await view('All')
+  await view('duck')
 
   // "1 more" opens the thread aside, whole; the composer replies into it
   await press(t('board.replies', { n: 1 }))
@@ -212,12 +214,12 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     { project: p1, text: 'keep it @s1', parent: 'b' },
   ])
   expect(under('b')).toEqual(['n'])
-  // in a label's view the composer puts its tag in front, till the human takes it off
-  await view('DD-148')
+  // in a chat's view the composer puts its tag in front, till the human takes it off
+  await view('router split')
   await act(async () => box().props.onChange({ target: { value: 'next', selectionStart: 4 } }))
   await press(t('board.post'))
-  expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual(['board.say', { project: p1, text: '#DD-148 next' }])
-  await view('All')
+  expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual(['board.say', { project: p1, text: `@${s1} next` }])
+  await view('duck')
   expect(box().props.value).toBe('')
   expect(els().some((e) => e.props.className === 'hrow gap-2 muted')).toBe(false)
 
@@ -298,8 +300,27 @@ test('a channel: listed, read only till the human joins, then the composer posts
       .filter(Boolean)
   const btn = (label: string) => els().find((e) => e.type === 'button' && text(e).includes(label))!
   const press = async (label: string) => (await act(async () => btn(label).props.onClick()), await settle(s, 10))
-  expect(feed()).toEqual(['a']) // All keeps the channel out
-  await press('hub-protocol')
+  expect(feed()).toEqual(['a']) // the stream keeps the channel out
+  const wait = () =>
+    els().find((e) => e.type === 'button' && e.props.children === 1 && String(e.props.className).includes('chip'))
+  expect(wait()).toBeDefined()
+  await act(async () => wait()!.props.onClick())
+  await settle(s, 10)
+  expect(feed()).toEqual(['k'])
+  const view = async (name: string) => (
+    await act(async () =>
+      els()
+        .find(
+          (e) =>
+            e.type === 'button' && String(e.props.className).split(' ').includes('nav-it') && text(e).includes(name),
+        )!
+        .props.onClick(),
+    ),
+    await settle(s, 10)
+  )
+  await view('duck')
+  expect(feed()).toEqual(['a'])
+  await view('hub-protocol')
   expect(feed()).toEqual(['k'])
   expect(els().some((e) => e.type === 'textarea')).toBe(false) // read only: called, not joined
   expect(text(els().find((e) => e.props.className === 'info-strip')!)).toContain(t('board.chCalled'))
@@ -389,6 +410,16 @@ test('all projects: every project once (one origin on two hosts), posts in time 
       .filter((e) => e.props.className === 'badge line gap-1')
       .map(text),
   ).toEqual(['duck', 'site', 'duck']) // d goes on from c: one author, one project
+  const views = () =>
+    els().filter(
+      (e) =>
+        e.type === 'button'
+        && String(e.props.className).split(' ').includes('nav-it')
+        && e.props['aria-current'] !== undefined,
+    )
+  expect(views().map(text)).toEqual([t('board.allProjects'), 'duck', 'site'])
+  expect(text(els().find((e) => String(e.props.className).split(' ').includes('title'))!)).toBe(t('board.allProjects'))
+  expect(els().some((e) => e.type === 'button' && text(e).includes(t('board.you')))).toBe(false)
   // the open project is where a post goes
   const box = els().find((e) => e.type === 'textarea')!
   await act(async () => box.props.onChange({ target: { value: 'ship it', selectionStart: 7 } }))
@@ -400,5 +431,28 @@ test('all projects: every project once (one origin on two hosts), posts in time 
   )
   await settle(s, 10)
   expect(calls.filter((c) => c[1] === 'board.say')).toEqual([['vps', 'board.say', { project: p3, text: 'ship it' }]])
+  await act(async () =>
+    views()
+      .find((e) => text(e).includes('duck'))!
+      .props.onClick(),
+  )
+  await settle(s, 10)
+  expect(
+    all(els().find((e) => e.props.className === 'feed-stream')!)
+      .map((e) => e.props['data-post'])
+      .filter(Boolean),
+  ).toEqual(['a', 'c', 'd'])
+  expect(text(els().find((e) => String(e.props.className).split(' ').includes('title'))!)).toBe('duck')
+  await act(async () =>
+    views()
+      .find((e) => text(e).includes(t('board.allProjects')))!
+      .props.onClick(),
+  )
+  await settle(s, 10)
+  expect(
+    all(els().find((e) => e.props.className === 'feed-stream')!)
+      .map((e) => e.props['data-post'])
+      .filter(Boolean),
+  ).toEqual(['a', 'b', 'c', 'd', 'n'])
   act(() => s.renderer.destroy())
 })

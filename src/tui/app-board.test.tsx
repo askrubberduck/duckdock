@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { onPr42 } from './app-harness.tsx'
+import { boardPost } from '../client/board-fixture.ts'
+import type { Client } from '../client/types.ts'
+import { asSessionId } from '../ids.ts'
+import { appHarness, onPr42 } from './app-harness.tsx'
 
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
@@ -45,7 +48,7 @@ test('a paste goes to the board prompt, its lines as one line, and posts with en
 test('all projects: the list row opens them, the prompt names its project, ctrl+p picks another, enter posts there', async () => {
   const h = await onPr42('B', { labs: ['board'] })
   await h.until('the board', (s) => s.includes('post: '))
-  await h.keys('Tab', 'Up', 'Up') // All, @you, All projects
+  await h.keys('Tab', 'Up') // the project stream, then All projects
   const to = (s: string) => /to (\S+)› /.exec(s)?.[1]
   const first = to(await h.until('all projects', (s) => s.includes('Feed · All projects') && !!to(s)))
   await h.keys('Tab', 'C-p')
@@ -75,4 +78,59 @@ test('all projects: the list row opens them, the prompt names its project, ctrl+
   const [host, , p] = says[0]!
   const projects = h.calls.filter(([, m]) => m === 'board.list').map(([x, , q]) => `${x}/${(q as any).project}`)
   expect(projects).toContain(`${host}/${(p as any).project}`)
+})
+
+test('w jumps to the next wait from a read-only channel', async () => {
+  const h = await onPr42('B', { labs: ['board'] })
+  await h.until('the board', (s) => s.includes('Release the hub claim') && s.includes('post: '))
+  await h.keys('w')
+  const first = await h.settled()
+  if (!first.includes('A chat called you in')) {
+    expect(first).toContain('Release the hub claim')
+    await h.keys('w')
+  }
+  await h.until('read-only channel', (s) => s.includes('A chat called you in') && s.includes('agree on op drop'))
+  await h.keys('w')
+  await h.until('next wait', (s) => s.includes('Release the hub claim') && !s.includes('A chat called you in'))
+})
+
+test('all-projects w opens a folded waiting reply', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const base = createMockClient()
+  let project: string | undefined
+  const client: Client = {
+    ...base,
+    call: ((host, m, p) => {
+      if (m !== 'board.list' || !('project' in p)) return base.call(host, m, p)
+      const at = p.project
+      if (!at) return Promise.resolve([])
+      project ??= at
+      if (at !== project) return Promise.resolve([])
+      const author = { kind: 'chat' as const, id: asSessionId('s1'), title: 'reviewer' }
+      return Promise.resolve([
+        boardPost('root', 1, { project: at, text: 'ROOT_POST', author }),
+        boardPost('ask', 2, {
+          project: at,
+          parent: 'root',
+          depth: 1,
+          text: 'FOLDED_WAITING_ASK',
+          author,
+          tags: [{ kind: 'human' }],
+        }),
+        boardPost('r2', 3, { project: at, parent: 'root', depth: 1, text: 'SECOND_REPLY', author }),
+        boardPost('r3', 4, { project: at, parent: 'root', depth: 1, text: 'THIRD_REPLY', author }),
+      ])
+    }) as Client['call'],
+  }
+  const all = await appHarness({ client, prefs: { labs: ['board'] } })
+  await all.until('workspaces', (s) => s.includes('Request logging'))
+  await all.idle()
+  await all.keys('Tab', 'B')
+  await all.until('project feed', (s) => s.includes('ROOT_POST'))
+  expect(await all.frame()).not.toContain('FOLDED_WAITING_ASK')
+  await all.keys('Tab', 'Up', 'Tab')
+  await all.until('all feed', (s) => s.includes('Feed · All projects') && s.includes('ROOT_POST'))
+  expect(await all.frame()).not.toContain('FOLDED_WAITING_ASK')
+  await all.keys('w')
+  await all.until('folded wait', (s) => s.includes('FOLDED_WAITING_ASK') && s.includes('ROOT_POST'))
 })

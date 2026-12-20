@@ -1,14 +1,16 @@
 /** @jsxImportSource react */
-// The feed of all projects (DD-239): every project's posts in time order, each with its project; the list's @you, All
-// and the projects, each a filter; the human's post to one project, the open one's by default, a reply to its post's.
+// The feed of all projects (DD-239): every project's posts in time order, each with its project; the list's projects
+// each a filter; the human's post to one project, the open one's by default, a reply to its post's.
 // Agents stay in their project: this view only reads each board and posts to one.
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
   feedScopes,
   mutedPost,
+  pageKey,
   pickedOf,
   REPLIES_SHOWN,
+  saveMarks,
   scopeOf,
   threadOf,
   threads,
@@ -23,19 +25,20 @@ import { clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
-import { scopeMenu } from './items/board.ts'
+import { labelMenu, scopeMenu } from './items/board.ts'
 import { isMod, kbd, MAC } from './keys.ts'
-import { prefs } from './prefs.ts'
+import { prefs, prefsMarks } from './prefs.ts'
+import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { Menu, type MenuItems, MenuButton } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
 
-type View = { k: 'all' | 'you'; bots?: false; only?: string } // only: a project's key
+type View = { only?: string } // only: a project's key
 
 export function BoardAll({
   client,
@@ -56,13 +59,16 @@ export function BoardAll({
 }) {
   const scopes = feedScopes(state.hosts, { host, project })
   const { posts, where, home, loaded } = useFeedAll(client, scopes)
-  const [v, setV] = useState<View>({ k: 'all' })
+  const [v, setV] = useState<View>({})
   const [to, setTo] = useState(() => scopeOf(scopes, host, project)?.key ?? scopes[0]?.key ?? '')
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
   const [reply, setReply] = useState<Post | null>(null)
   const [open, setOpen] = useState<PostId | null>(null)
   const [busy, setBusy] = useState(false)
+  const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
+  const [jump, setJump] = useState<PostId | null>(null)
+  const waitAt = useRef(0)
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null),
@@ -73,15 +79,20 @@ export function BoardAll({
   // A post's project; a mute of its labels (its project's board marks) keeps it out of All, as there.
   const kept = posts.filter((p) => {
     const s = where.get(p.id)
-    return (!v.only || s?.key === v.only) && (v.k === 'you' || !mutedPost(p, mutedOf(s)))
+    return (!v.only || s?.key === v.only) && !mutedPost(p, mutedOf(s))
   })
-  const feedThreads = threads(
-    kept,
-    v.k === 'you' ? { k: 'you' } : { k: 'all', ...(v.bots === false && { bots: false }) },
-  )
+  const feedThreads = threads(kept, { k: 'all' })
   const thread = open ? threadOf(posts, open) : undefined
-  const youIn = (key?: string) =>
-    posts.filter((p) => (!key || where.get(p.id)?.key === key) && youOpen(p, posts)).length
+  const waits = (p: Post, key?: string) => {
+    const s = where.get(p.id)
+    return (!key || s?.key === key) && youOpen(p, posts) && !mutedPost(p, mutedOf(s))
+  }
+  const youIn = (key?: string) => posts.filter((p) => waits(p, key)).length
+  const waiting = posts.filter((p) => waits(p, v.only))
+  const openThread = (p: Post | null) => {
+    const th = p && threadOf(posts, p.id)
+    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
+  }
   // where a post goes: the reply's post's own copy, else the project picked; target names its project
   const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
     dest = reply ? home.get(reply.id) : target
@@ -90,8 +101,18 @@ export function BoardAll({
 
   useLayoutEffect(() => {
     const el = feed.current
+    if (el && jump) {
+      const to = el.querySelector(`[data-post="${CSS.escape(jump)}"]`)
+      if (to) to.scrollIntoView({ block: 'center' })
+      else {
+        const p = posts.find((x) => x.id === jump)
+        if (p) openThread(p)
+      }
+      setJump(null)
+      return
+    }
     if (el && loaded && stick.current) el.scrollTop = el.scrollHeight
-  }, [posts.length, loaded, v.k, v.only])
+  }, [posts.length, loaded, v.only, jump])
 
   const pick = (c: Mention) => {
     if (!comp) return
@@ -118,10 +139,6 @@ export function BoardAll({
       setBusy(false),
     )
   }
-  const openThread = (p: Post | null) => {
-    const th = p && threadOf(posts, p.id)
-    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
-  }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
     const ss = c ? sessionsOf(c) : []
@@ -133,6 +150,26 @@ export function BoardAll({
           key={`t:${key}`}
           k={key}
           open={openTicket && (() => openTicket(key))}
+          menu={
+            s
+            && ((e: MouseEvent) => {
+              const muted = mutedOf(s).includes(key)
+              setCtx({
+                at: { x: e.clientX, y: e.clientY },
+                items: labelMenu(
+                  { key, muted },
+                  {
+                    mute: (k, on) =>
+                      saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({
+                        ...m,
+                        muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k),
+                      })),
+                    copy,
+                  },
+                ),
+              })
+            })
+          }
         />
       ),
       picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
@@ -196,25 +233,34 @@ export function BoardAll({
   })
 
   const item = (x: View, glyph: ReactNode, name: string, n?: number) => {
-    const on = x.k === v.k && x.only === v.only
+    const on = x.only === v.only
     return (
       <button
-        key={`${x.k}:${x.only ?? ''}`}
+        key={x.only ?? 'all'}
         type="button"
         className={`nav-it${on ? ' on' : ''}${n ? ' strong' : ''}`}
         aria-current={on}
         onClick={() => (setV(x), openThread(null), x.only && setTo(x.only))}
       >
         <span className="lead">
-          <span className="ic-slot">{glyph}</span>
+          {glyph != null && <span className="ic-slot">{glyph}</span>}
           <span className="trunc">{name}</span>
         </span>
-        {!!n && <span className="badge-need">{n}</span>}
+        {!!n && <span className="meta">{n}</span>}
       </button>
     )
   }
   const viewed = v.only ? scopes.find((s) => s.key === v.only) : undefined
   const td = thread && dOf(thread.post)
+  const jumpWait = () => {
+    if (!waiting.length) return
+    const p = waiting[waitAt.current % waiting.length]!
+    waitAt.current += 1
+    setJump(p.id)
+  }
+  const mutedRows = scopes.flatMap((s) => (!v.only || v.only === s.key ? mutedOf(s) : []).map((key) => ({ s, key })))
+  const unmute = (s: FeedScope, key: string) =>
+    saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({ ...m, muted: m.muted.filter((x) => x !== key) }))
 
   return (
     <section
@@ -229,14 +275,29 @@ export function BoardAll({
           <span className="strong">{t('board.title')}</span>
         </div>
         <div className="rail-scroll">
-          <div className="rail-group">
-            {item({ k: 'you' }, '⚑', t('board.you'), youIn())}
-            {item({ k: 'all' }, '≡', t('board.all'))}
-          </div>
+          <div className="rail-group">{item({}, null, t('board.allProjects'))}</div>
           {scopes.length > 0 && (
             <div className="rail-group">
               <div className="rail-lbl">{t('board.projects')}</div>
-              {scopes.map((s) => item({ k: 'all', only: s.key }, dot(s.n), s.name, youIn(s.key)))}
+              {scopes.map((s) => item({ only: s.key }, dot(s.n), s.name, youIn(s.key)))}
+            </div>
+          )}
+          {mutedRows.length > 0 && (
+            <div className="rail-group">
+              {mutedRows.map(({ s, key }) => (
+                <button
+                  key={`m:${s.key}:${key}`}
+                  type="button"
+                  title={t('board.unmuteLabel')}
+                  className="nav-it mute"
+                  onClick={() => unmute(s, key)}
+                >
+                  <span className="lead">
+                    {dot(s.n)}
+                    <span className="trunc">{key}</span>
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -249,7 +310,7 @@ export function BoardAll({
           <div className="hrow gap-2 grow">
             {nav}
             {viewed && dot(viewed.n)}
-            <h1 className="title trunc">{viewed ? viewed.name : t(v.k === 'you' ? 'board.you' : 'board.all')}</h1>
+            <h1 className="title trunc">{viewed ? viewed.name : t('board.allProjects')}</h1>
             <ScopeSwitch
               host={host}
               project={project}
@@ -258,13 +319,13 @@ export function BoardAll({
             />
           </div>
           <div className="hrow gap-2">
-            {v.k === 'all' && (
+            {waiting.length > 0 && (
               <button
                 className="chip"
-                aria-pressed={v.bots === false}
-                onClick={() => setV(({ bots: _, ...x }) => (v.bots === false ? x : { ...x, bots: false }))}
+                title={tn('side.boardYou', waiting.length)}
+                onClick={jumpWait}
               >
-                {t('board.bots')}
+                {waiting.length}
               </button>
             )}
             {viewed && (
@@ -395,6 +456,13 @@ export function BoardAll({
           </div>
         </div>
       </div>
+      {ctx && (
+        <Menu
+          anchor={ctx.at}
+          items={ctx.items}
+          close={() => setCtx(null)}
+        />
+      )}
     </section>
   )
 }

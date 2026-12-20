@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
-import type { AgentEvent, Place, Post, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, Post, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   foldQuiet,
@@ -17,6 +17,7 @@ import {
   readAll,
   sideOf,
   withTag,
+  waitingOf,
   youOpen,
   postView,
   termPost,
@@ -28,7 +29,6 @@ import {
   viewKey,
   type BoardMarks,
 } from './board.ts'
-import { factoryItem } from './lane-fixture.ts'
 import { live, noticeActs } from './notices.ts'
 import { setPrefs } from './scope.ts'
 import { resetStore } from './store.ts'
@@ -41,29 +41,22 @@ test('oldest first; a reply, and a reply to it, sit under their top post in time
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a', '↳c', '↳d', 'b', 'e'])
 })
 
-test('filters: @you, a ticket, hidden; a reply whose post is filtered out stands alone', () => {
+test('filters: hidden; a reply whose post is filtered out stands alone', () => {
   const you = { tags: [{ kind: 'human' as const }] },
     tk = { tags: [{ kind: 'ticket' as const, ref: 'DD-1' }] }
   const posts = [p('a', 1), p('b', 2, { ...you, parent: 'a' }), p('c', 3, tk), p('d', 4, { hidden: true, ...you })]
-  expect(ids(boardRows(posts, { k: 'you' }))).toEqual(['b'])
-  expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['c'])
   expect(ids(boardRows(posts, { k: 'hidden' }))).toEqual(['d'])
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a', '↳b', 'c'])
+  expect(waitingOf(posts).map((x) => x.id)).toEqual(['b'])
 })
 
-test("all without the factory: not the factory's posts or its chats' (author line); a muted label's posts gone", () => {
-  const chat = (line?: true) => ({
-    author: { kind: 'chat' as const, id: asSessionId('s'), title: 'x', ...(line && { line }) },
-  })
-  const posts = [p('a', 1, chat(true)), p('b', 2, chat()), p('c', 3, { author: { kind: 'factory' } }), p('d', 4)]
-  expect(ids(boardRows(posts, { k: 'all', bots: false }))).toEqual(['b', 'd'])
+test("a muted label's posts stay out of the stream", () => {
   const tk = (...refs: string[]) => ({ tags: refs.map((ref) => ({ kind: 'ticket' as const, ref })) })
   const ps = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-1', 'DD-2')), p('c', 3)]
   expect(ids(boardRows(ps, { k: 'all' }, ['DD-1']))).toEqual(['b', 'c']) // b has a label not muted
-  expect(ids(boardRows(ps, { k: 'ticket', key: 'DD-1' }, ['DD-1']))).toEqual(['a', 'b']) // its own list keeps them
 })
 
-test('a ticket or a chat takes a thread whole when one of its posts matches; none: posts without a label', () => {
+test('a chat takes a thread whole when one of its posts matches', () => {
   const s = asSessionId('s1')
   const posts = [
     p('a', 1),
@@ -73,9 +66,7 @@ test('a ticket or a chat takes a thread whole when one of its posts matches; non
     p('e', 5, { tags: [{ kind: 'chat', ref: s }] }),
     p('f', 6, { tags: [{ kind: 'ticket', ref: 'DD-2' }] }),
   ]
-  expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['a', '↳b', '↳c'])
   expect(ids(boardRows(posts, { k: 'chat', id: s }))).toEqual(['d', 'e'])
-  expect(ids(boardRows(posts, { k: 'none' }))).toEqual(['a', '↳c', 'd', 'e'])
 })
 
 test("labelsOf: a reply's label not named in its text is inherited; youOpen: till the human answers or hides it", () => {
@@ -91,28 +82,28 @@ test("labelsOf: a reply's label not named in its text is inherited; youOpen: til
   expect(youOpen(ask, [ask, p('r', 2, { ...chat, parent: 'q' })])).toBe(true) // an agent's reply
   expect(youOpen(ask, [ask, p('r', 2, { parent: 'q' })])).toBe(false) // the human's
   expect(youOpen({ ...ask, hidden: true }, [ask])).toBe(false)
-  expect(ids(boardRows([ask, p('r', 2, { parent: 'q' })], { k: 'you' }))).toEqual([])
+  expect(waitingOf([ask, p('r', 2, { parent: 'q' })]).map((x) => x.id)).toEqual([])
 })
 
-test('sideOf: labels in work by freshness, muted last, landed ones done; unread per view since its read', () => {
+test('sideOf: wait count, hidden posts, unread per chat since its read', () => {
   const tk = (...refs: string[]) => ({
     tags: refs.map((ref) => ({ kind: 'ticket' as const, ref })),
     author: { kind: 'chat' as const, id: asSessionId('s1'), title: 'x' },
   })
-  const posts = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-2')), p('c', 3, tk('DD-3')), p('d', 4, tk('DD-1')), p('e', 5)]
-  const item = (key: string, at: Place) => factoryItem(asProjectId('p1'), key, at, 0)
+  const posts = [
+    p('a', 1, tk('DD-1')),
+    p('b', 2, { tags: [{ kind: 'human' }] }),
+    p('c', 3, { hidden: true }),
+    p('d', 4, tk('DD-1')),
+    p('e', 5),
+  ]
   const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const, agent: 'claude' as const }]
-  const side = sideOf(posts, [item('DD-3', 'window'), item('DD-2', 'build')], chats, {
-    read: { 't:DD-1': 1 },
-    muted: ['DD-2'],
-  })
-  expect(side.labels.map((l) => [l.key, l.unread, l.muted, l.at])).toEqual([
-    ['DD-1', 1, false, undefined],
-    ['DD-2', 1, true, 'build'],
-  ])
-  expect(side.done.map((l) => l.key)).toEqual(['DD-3'])
-  expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 4]])
-  expect(readAll(posts, { k: 'ticket', key: 'DD-1' }, { read: {}, muted: [] }).read).toEqual({ 't:DD-1': 4 })
+  const side = sideOf(posts, chats, { read: {}, muted: ['DD-1'] })
+  expect(side.you).toBe(1)
+  expect(side.hidden).toBe(1)
+  expect(side.muted).toEqual(['DD-1'])
+  expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 2]])
+  expect(readAll(posts, { k: 'all' }, { read: {}, muted: [] }).read).toEqual({ all: 5 })
 })
 
 test('chatViewName: the title, or the duck when the title is empty', () => {
@@ -142,10 +133,10 @@ test('sideOf orders chats: unread first, then the latest post, silent last', () 
   ]
   const chats = [chat(s3), chat(s2), chat(s1)]
   const read = { [`c:${s1}`]: 1, [`c:${s2}`]: 10, [`c:${s3}`]: 4 }
-  expect(sideOf(posts, [], chats, { read, muted: [] }).chats.map((c) => c.id)).toEqual([s2, s3, s1])
-  expect(
-    sideOf(posts, [], chats, { read: { [`c:${s2}`]: 10, [`c:${s3}`]: 4 }, muted: [] }).chats.map((c) => c.id),
-  ).toEqual([s1, s2, s3])
+  expect(sideOf(posts, chats, { read, muted: [] }).chats.map((c) => c.id)).toEqual([s2, s3, s1])
+  expect(sideOf(posts, chats, { read: { [`c:${s2}`]: 10, [`c:${s3}`]: 4 }, muted: [] }).chats.map((c) => c.id)).toEqual(
+    [s1, s2, s3],
+  )
 })
 
 test("toastable: a new post tagging @human, the human's own too; not a rebroadcast, not hidden", () => {
@@ -162,7 +153,7 @@ test('threads: replies under their post; a reply whose post is filtered out is i
     ['d', []],
   ])
   const you = { tags: [{ kind: 'human' as const }] }
-  expect(threads([p('a', 1), p('b', 2, { ...you, parent: 'a' })], { k: 'you' }).map((x) => x.post.id)).toEqual(['b'])
+  expect(waitingOf([p('a', 1), p('b', 2, { ...you, parent: 'a' })]).map((x) => x.id)).toEqual(['b'])
 })
 
 test('postView: a verdict call is its card, another call its fields; a factory note folds; a reminder is quiet', () => {
@@ -229,7 +220,7 @@ test("withTag: the view's tag in front unless the text names it whole; pickedOf:
   expect(lastAsk([p('x', 3)], answered)).toBeUndefined()
 })
 
-test('a channel: its posts in its view and @you alone; the list keeps it open or archived, and the human in it', () => {
+test('a channel: its posts in its view alone; the list keeps it open or archived, and the human in it', () => {
   const tk = { tags: [{ kind: 'ticket' as const, ref: 'DD-1' }] }
   const posts = [
     p('a', 1, tk),
@@ -237,9 +228,8 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
     p('c', 3, { channel: asChannelId('c1'), tags: [{ kind: 'human' }] }),
   ]
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a'])
-  expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['a'])
   expect(ids(boardRows(posts, { k: 'channel', id: asChannelId('c1') }))).toEqual(['b', 'c'])
-  expect(ids(boardRows(posts, { k: 'you' }))).toEqual(['c'])
+  expect(waitingOf(posts).map((x) => x.id)).toEqual(['c'])
   const ch = (id: string, o: object = {}) =>
     ({
       id,
@@ -251,13 +241,12 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
       members: [],
       ...o,
     }) as never
-  const side = sideOf(posts, [], [], { read: {}, muted: [] }, [
+  const side = sideOf(posts, [], { read: {}, muted: [] }, [
     ch(asChannelId('c1'), { members: [{ member: 'human', ts: 0 }] }),
     ch(asChannelId('c2'), { closed: 5 }),
   ])
   expect(side.channels.map((c) => [c.id, c.unread, c.human])).toEqual([[asChannelId('c1'), 0, 'called']])
   expect(side.archived.map((c) => c.id)).toEqual([asChannelId('c2')])
-  expect(side.labels.map((l) => l.key)).toEqual(['DD-1'])
   expect([humanIn({ members: [] }), humanIn({ members: [{ member: 'human', ts: 0, joined: true }] })]).toEqual([
     'reads',
     'in',

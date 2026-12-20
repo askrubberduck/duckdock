@@ -12,6 +12,7 @@ import {
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -603,19 +604,21 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
 }
 
 // A ticket by its key: its factory state when known (a dot coloured by placeLook, the state's word unless bare),
-// its title on hover; open: opens it.
+// its title on hover; open: opens it; menu: the chip's own menu (mute a feed label).
 export const TicketChip = ({
   k,
   state,
   title,
   bare,
   open,
+  menu,
 }: {
   k: string
   state?: Place
   title?: string
   bare?: boolean
   open?: () => void
+  menu?: (e: MouseEvent) => void
 }) => (
   <button
     type="button"
@@ -624,6 +627,13 @@ export const TicketChip = ({
     title={title ? `${k}: ${title}` : k}
     disabled={!open}
     onClick={open}
+    onContextMenu={
+      menu
+      && ((e) => {
+        e.preventDefault()
+        menu(e)
+      })
+    }
   >
     {state && <i className={placeLook(state).role} />}
     {k}

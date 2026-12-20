@@ -14,10 +14,10 @@ import {
   type FeedScope,
   type sideOf,
 } from '../../client/board.ts'
-import { clock, clockWidth, itemWord, memberLook, placeLook } from '../../client/look.ts'
+import { clock, clockWidth, memberLook } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { builderOf, type Channel, type FactoryItem, type Post, type Session, placeOf } from '../../protocol.ts'
+import { type Channel, type Post, type Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C, SERIES } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
@@ -44,29 +44,38 @@ const optionsLine = (p: Post, picked: string | undefined, pad: string): Cell[] =
     [`${i ? '   ' : ''}[${i + 1}] ${o.label}`, picked === undefined ? C.accent : picked === o.label ? C.bright : C.dim],
   ]),
 ]
-// The board's views in its list's order (↑↓ walks them): @you, All, No label, the labels in work, done, the chats,
-// Hidden; each with its glyph, name, colour and count.
+// The board's views in its list's order (↑↓ walks them): the project stream, the channels, the chats, Hidden when a
+// post is hidden; each with its glyph, name, colour and count.
 // key: the list's own (viewKey of f, else ALL or a project's p:<key> in all projects); only: the project it filters to.
-type View = { f: BoardFilter; glyph: string; name: string; fg: string; n: number; key?: string; only?: string }
+type View = {
+  f: BoardFilter
+  glyph: string
+  name: string
+  fg: string
+  n: number
+  key?: string
+  only?: string
+  quiet?: true
+}
 export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
 // The board's key of the view it shows.
 export const shownKey = (b: Pick<BoardPop, 'bf' | 'only'>) => (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
 // All projects' row, over a project's list: its posts for the human, summed.
 export const ALL = 'projects'
-export const allRow = (n: number): View => ({
+export const allRow = (n = 0): View => ({
   key: ALL,
   f: { k: 'all' },
   glyph: '◇',
   name: t('board.allProjects'),
   fg: C.text,
   n,
+  quiet: true,
 })
-// All projects' list (DD-239): @you, All, then each project, a filter of All; you: the posts waiting for the human,
-// in a project (its key) or in all.
+// All projects' list (DD-239): the combined stream, then each project, a filter of it; you: the posts waiting for the
+// human in that project, a quiet count.
 export function allViewsOf(scopes: readonly FeedScope[], you: (key?: string) => number): View[] {
   return [
-    { f: { k: 'you' }, glyph: '⚑', name: t('board.you'), fg: C.warn, n: you() },
-    { f: { k: 'all' }, glyph: '≡', name: t('board.all'), fg: C.text, n: 0 },
+    { f: { k: 'all' }, glyph: '', name: t('board.allProjects'), fg: C.text, n: you(), quiet: true },
     ...scopes.map((s) => ({
       key: `p:${s.key}`,
       only: s.key,
@@ -75,22 +84,14 @@ export function allViewsOf(scopes: readonly FeedScope[], you: (key?: string) => 
       name: s.name,
       fg: projectFg(s),
       n: you(s.key),
+      quiet: true as const,
     })),
   ]
 }
 export const projectFg = (s: Pick<FeedScope, 'n'>) => SERIES[s.n % SERIES.length]!
-export function viewsOf(side: Side): View[] {
-  const label = (l: Side['labels'][number], done: boolean): View => ({
-    f: { k: 'ticket', key: l.key },
-    glyph: l.at ? placeLook(l.at).glyph : '#',
-    name: l.title ? `${l.key} ${l.title}` : l.key,
-    fg: l.muted || done ? C.dim : C.text,
-    n: l.muted ? 0 : l.unread,
-  })
+export function viewsOf(side: Side, name: string): View[] {
   return [
-    { f: { k: 'you' }, glyph: '⚑', name: t('board.you'), fg: C.warn, n: side.you },
-    { f: { k: 'all' }, glyph: '≡', name: t('board.all'), fg: C.text, n: 0 },
-    { f: { k: 'none' }, glyph: '∅', name: t('board.none'), fg: C.text, n: 0 },
+    { f: { k: 'all' }, glyph: '', name, fg: C.text, n: side.you, quiet: true },
     ...side.channels.map((c) => ({
       f: { k: 'channel' as const, id: c.id },
       glyph: '◈',
@@ -98,8 +99,6 @@ export function viewsOf(side: Side): View[] {
       fg: c.human === 'in' ? C.text : C.dim,
       n: c.unread,
     })),
-    ...side.labels.map((l) => label(l, false)),
-    ...side.done.map((l) => label(l, true)),
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
       glyph: memberLook(c.status).glyph,
@@ -117,7 +116,7 @@ export function viewsOf(side: Side): View[] {
       fg: C.dim,
       n: 0,
     })),
-    { f: { k: 'hidden' }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 },
+    ...(side.hidden ? [{ f: { k: 'hidden' as const }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 }] : []),
   ]
 }
 // The view ↑ or ↓ of the one shown (its key) in the list.
@@ -136,7 +135,7 @@ export function boardList(vs: readonly View[], at: string, focus: boolean, w: nu
         on ? C.bright : v.fg,
         ...(on && focus ? (['rev'] as const) : on ? (['b'] as const) : []),
       ] as Cell,
-      [n, C.warn],
+      [n, v.quiet ? C.dim : C.warn],
     ]
   })
 }
@@ -149,7 +148,7 @@ export function boardTabs(vs: readonly View[], at: string, focus: boolean, w: nu
   let left = w
   const out: Cell[] = []
   for (const v of [...vs.slice(i), ...vs.slice(0, i)]) {
-    const s = ` ${v.f.k === 'ticket' ? v.f.key : v.name}${v.n ? ` ${v.n}` : ''} `
+    const s = ` ${v.name}${v.n ? ` ${v.n}` : ''} `
     if (s.length > left) break
     left -= s.length
     const on = v === vs[i]
@@ -172,22 +171,6 @@ export function channelHead(c: Channel, sessions: readonly Session[]): Cell[] {
     [` · ${t(h)}`, c.closed || humanIn(c) !== 'in' ? C.warn : C.ok],
   ]
 }
-// A label's head: its item as the factory has it (state, builder, review round, PR); null: no item.
-export function labelHead(item: FactoryItem | undefined, sessions: readonly Session[]): Cell[] | null {
-  if (!item) return null
-  const pr = item.pr,
-    run = builderOf(item)?.session,
-    b = run && sessions.find((s) => s.id === run)
-  return [
-    [`${placeLook(placeOf(item)).glyph} ${itemWord(item)}`, C.text],
-    ...(b ? [[` · ${t('board.builder')} ${b.title || b.id}`, C.dim] satisfies Cell] : []),
-    ...(item.review
-      ? [[` · ${t('board.review')} ${t('board.round', { n: item.review.round })}`, C.dim] satisfies Cell]
-      : []),
-    ...(pr ? [[` · PR${pr.n ? ` #${pr.n}` : ''}`, C.accent] satisfies Cell] : []),
-  ]
-}
-
 // A post's second line: what it is (postView), in a word or its text's first line.
 function gist(p: Post): [string, string] {
   const v = postView(p)

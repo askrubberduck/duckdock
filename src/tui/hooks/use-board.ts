@@ -5,12 +5,15 @@ import {
   feedScopes,
   humanIn,
   scopeOf,
+  mutedPost,
+  pageKey,
   youOpen,
   pickedOf,
   sideOf,
   termChannel,
   termPost,
   viewTag,
+  waitingOf,
   who,
   withTag,
   type BoardFilter,
@@ -45,7 +48,7 @@ import {
 } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
-import { run } from '../nav.ts'
+import { findProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }
@@ -75,10 +78,10 @@ export function useBoard(m: BoardModel) {
   const f = open ? filterOf(open) : { k: 'all' as const }
   const { items, read } = useBoardOpen(client, host, project)
   // the marks: the view read up to its newest post after the board's seen
-  const { marks: mk, save } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
+  const { marks: mk } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
+  const waitAt = useRef(0)
   const side = sideOf(
     posts,
-    items,
     host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
     mk,
     channels,
@@ -121,12 +124,23 @@ export function useBoard(m: BoardModel) {
   }
   // every post loaded (a reply's post stays found when a project row filters it out), and those shown
   const held = open?.all ? every.posts : posts
-  const shown = open?.all ? every.posts.filter((p) => !open.only || every.where.get(p.id)?.key === open.only) : posts
+  const mutedOf = (s?: FeedScope) => (s ? fileMarks.load(pageKey(s.host, s.project)).muted : mk.muted)
+  const shown = open?.all
+    ? every.posts.filter((p) => {
+        const s = every.where.get(p.id)
+        return (!open.only || s?.key === open.only) && !mutedPost(p, mutedOf(s))
+      })
+    : posts
   const youIn = (key?: string) =>
-    every.posts.filter((p) => (!key || every.where.get(p.id)?.key === key) && youOpen(p, every.posts)).length
+    every.posts.filter(
+      (p) =>
+        (!key || every.where.get(p.id)?.key === key)
+        && youOpen(p, every.posts)
+        && !mutedPost(p, mutedOf(every.where.get(p.id))),
+    ).length
   const views = scopes
     ? allViewsOf(scopes, youIn)
-    : [allRow(feedScopes(state.hosts).reduce((n, s) => n + s.you, 0)), ...viewsOf(side)]
+    : [allRow(side.you), ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || '')]
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
@@ -141,9 +155,9 @@ export function useBoard(m: BoardModel) {
   const answering = useRef<string | null>(null) // the post an option's pick is on its way to
   const edit = (f: (b: BoardPop) => Partial<BoardPop>) =>
     setPop((m) => ((b) => (b && m === b ? { ...b, ...f(b) } : m))(boardOf(m)))
-  // The board's own keys; false: the menu's (↑↓, esc). tab: the list of views has the keys (↑↓ walks it, m mutes its
-  // label, f switches All's factory, enter goes back to the feed; the feed's keys wait) or the feed. r, h, m and 1–9
-  // (the post's option, once) act only while nothing is typed: else they type.
+  // The board's own keys; false: the menu's (↑↓, esc). tab: the list of views has the keys (↑↓ walks it, enter goes
+  // back to the feed; the feed's keys wait) or the feed. r, h, m and 1–9 (the post's option, once) act only while
+  // nothing is typed: else they type.
   function boardKey(b: BoardPop, id: string, k: KeyEvent, it: Item | undefined): boolean {
     const p = shown.find((x) => x.id === it?.id),
       home = homeOf(b, p),
@@ -152,7 +166,7 @@ export function useBoard(m: BoardModel) {
       bf = filterOf(b)
     const view = (to: typeof bf, only?: string) =>
       edit(() => ({
-        bf: to.k === 'all' && to.bots !== false ? undefined : to,
+        bf: to.k === 'all' ? undefined : to,
         only,
         sel: undefined,
         idx: 0,
@@ -185,14 +199,29 @@ export function useBoard(m: BoardModel) {
       if (ss.length) edit(() => ({ to: ss[(i + 1) % ss.length]!.key }))
     } else if (b.bl && (id === 'up' || id === 'down')) pick(stepView(views, shownKey(b), id === 'up' ? -1 : 1))
     else if (b.bl && id === 'return') edit(() => ({ bl: undefined }))
-    else if (b.bl && empty && c === 'm' && bf.k === 'ticket') {
-      const on = !mk.muted.includes(bf.key)
-      save((m) => ({ ...m, muted: on ? [...m.muted, bf.key] : m.muted.filter((x) => x !== bf.key) }))
-    } else if (b.bl && empty && c === 'f' && bf.k === 'all')
-      view(bf.bots === false ? { k: 'all' } : { k: 'all', bots: false }, b.only)
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
-      else if (typed && !(empty && (c === 'm' || c === 'f'))) edit((x) => ({ q: x.q + c }))
+      else if (typed) edit((x) => ({ q: x.q + c }))
+    } else if (empty && c === 'w') {
+      const waits = b.all
+        ? every.posts.filter(
+            (p) =>
+              (!b.only || every.where.get(p.id)?.key === b.only)
+              && youOpen(p, every.posts)
+              && !mutedPost(p, mutedOf(every.where.get(p.id))),
+          )
+        : waitingOf(posts, mk.muted)
+      if (!waits.length) return true
+      const p = waits[waitAt.current % waits.length]!
+      waitAt.current += 1
+      const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+      edit(() => ({
+        bf: next.k === 'all' ? undefined : next,
+        sel: p.id,
+        home: true as const,
+        bl: undefined,
+        idx: 0,
+      }))
     } else if (ro && (typed || id === 'return' || id === 'backspace')) {
       // read only: e joins a call, c closes; the prompt is gone, so nothing types
       const ch = channels.find((x) => x.id === (bf as { id: string }).id)
@@ -270,7 +299,7 @@ export function useBoard(m: BoardModel) {
     channels,
     muted: mk.muted,
     openBoard,
-    read,
+    read: open?.all ? every.loaded : read,
     view,
     boardKey,
     boardPaste,
