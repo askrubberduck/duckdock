@@ -294,9 +294,10 @@ test("/devices: access off, then on; pair shows the code and the address as text
       && s.includes('server-1 is not one of the hosts')
       && /Runs on\s+This Mac/.test(s),
   )
-  await h.keys('Enter') // the access row: on (mock: the plist beside the prefs only)
+  await h.keys('Enter') // the access row: on (mock: the service's file beside the prefs only)
   await h.until('access on', (s) => /Access\s+on · This Mac/.test(s) && s.includes('+ Add a device'))
-  expect(existsSync(join(PREFS_DIR, 'dev.askrubberduck.duckdock.remote.plist'))).toBe(true)
+  const unit = process.platform === 'linux' ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist'
+  expect(existsSync(join(PREFS_DIR, unit))).toBe(true)
 
   await h.type('Add a device') // its name first
   await h.keys('Enter')

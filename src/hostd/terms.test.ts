@@ -167,6 +167,9 @@ test.skipIf(!Bun.which('tmux'))(
       // a shell at its prompt holds nothing, and goes too
       const idle = await make()
       open(termName(idle.id, 1), idle.dir, SHELL_CMD)
+      const atPrompt = async () =>
+        (await call<{ terms: HostTerm[] }>('host.terms', {})).terms.some((t) => t.workspace === idle.id && !t.busy)
+      await until(atPrompt, 5000, 'the shell') // till it starts, tmux's own process is in front
       await call('workspace.remove', { id: idle.id })
       expect([runs(termName(idle.id, 1)), runs(termName(undefined, 1))]).toEqual([false, true])
     } finally {
