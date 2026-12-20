@@ -4,7 +4,7 @@
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
-import { Database } from 'bun:sqlite'
+import { constants, Database } from 'bun:sqlite'
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -394,11 +394,13 @@ function grokFold(path: string, st: GrokState = { n: 0 }): Fold {
   }
 }
 
+// Asked for: only macOS's own SQLite reads a file: name as a URI by itself.
+const URI = constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI
 // A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.
 export function openVendor(path: string) {
   return existsSync(`${path}-shm`)
     ? new Database(path, { readonly: true })
-    : new Database(`file:${path.split('/').map(encodeURIComponent).join('/')}?immutable=1`, { readonly: true })
+    : new Database(`file:${path.split('/').map(encodeURIComponent).join('/')}?immutable=1`, URI)
 }
 
 // A test sets ms to 0: every pace() yields, so the work between yields is the code's, not the clock's.
