@@ -45,6 +45,7 @@ export function GroupFolders({
       <Row
         id="group-folders"
         title={t('folders.col')}
+        tag={<span className="lab-tag beta">{t('settings.beta')}</span>}
         desc={t('folders.hint')}
       >
         {adding === null && (

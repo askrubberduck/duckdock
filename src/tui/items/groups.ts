@@ -195,6 +195,7 @@ function groupItems(
       run: () => a.setPop((m) => screen(r.name, { group: g.id, folder: r.name }, m)),
       keys: { ...keys, e: () => editFolder(g.id, r, a), d: () => dropFolder(g.id, r, a, false) },
     })),
+    { left: `${t('folders.sync')} · ${t('settings.beta')}`, right: '', fg: C.dim, keep: true, keys },
     line(t('kits.col.hosts'), g.hosts),
     line(t('settings.page.kits'), g.kits),
     { left: center.word, right: '', fg: center.role === 'err' ? C.err : C.dim, keep: true, keys },

@@ -609,8 +609,8 @@ test('restore refuses a chat in an archived workspace', async () => {
 test("the Labs' board off: a chat gets no rules or board tools, cannot post or read, a tag wakes it only once on", async () => {
   const { c, p, a, b, post, starts } = await rig()
   await c.call('settings.labs', { board: false, artifacts: true })
-  await expect(post(a.token, `@${b.id} look`)).rejects.toThrow('the feed is off (Labs)')
-  await expect(c.call('board.read', { token: a.token })).rejects.toThrow('the feed is off (Labs)')
+  await expect(post(a.token, `@${b.id} look`)).rejects.toThrow('the feed is off in the settings')
+  await expect(c.call('board.read', { token: a.token })).rejects.toThrow('the feed is off in the settings')
   await c.call('board.say', { project: p.id, text: `@${b.id} stop and summarise` })
   const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
   const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })

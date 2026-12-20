@@ -466,6 +466,7 @@ test('/labs turns Factory on: /factory absent before, listed after', async () =>
   await h.until('the labs row', (s) => /│› Labs: features in testing\s+\/labs│/.test(s))
   await h.keys('Enter')
   await h.until('the lab, off', (s) => /Factory\s+off/.test(s))
+  expect(await h.frame()).not.toMatch(/Feed|Artifacts|Folder sync/) // betas: their switches are in /prefs
   await h.keys('Enter')
   await h.until('the lab, on', (s) => /Factory\s+on/.test(s))
   h.later(1100)
@@ -601,13 +602,17 @@ test("/prefs' row for every host turns step groups off and on; the open chat fol
   await h.until('the group again', (s) => !s.includes('Step groups') && group.test(s))
 })
 
-test("/prefs' artifact row writes dock.json, its default as none, and follows the file", async () => {
+test('/prefs turns the feed on; its artifact row writes dock.json, its default as none, and follows the file', async () => {
   const h = await appHarness({ prefs: { labs: ['artifacts'] } })
   const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
   await h.keys('C-k')
   await h.type('/prefs')
   await h.keys('Enter')
   await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
+  await to(h, 'Feed · beta: off')
+  await h.keys('Enter')
+  await h.until('the feed on', (s) => s.includes('Feed · beta: on'))
+  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).labs).toEqual(['artifacts', 'board'])
   await to(h, 'Claude Doc copy: on')
   await h.keys('Enter')
   await h.until('off', (s) => s.includes('Claude Doc copy: off'))

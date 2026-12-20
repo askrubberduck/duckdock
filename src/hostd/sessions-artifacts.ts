@@ -25,7 +25,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
   const { db, must, settings } = cx
   const threads = createThreadStore(db.raw)
   const labOn = () => {
-    if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Labs')
+    if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Settings, Artifacts')
   }
   const mustThread = (id: string) => {
     const t = threads.get(id)

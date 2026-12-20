@@ -463,7 +463,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // A chat out of the feed calls none of its tools (its agent started before it went out: it restarts, retrust).
   const off = (me: Session) => {
     const o = feedOff(me)
-    if (o) throw new Error(o === 'labs' ? 'the feed is off (Labs)' : `the feed is off for this chat (by its ${o})`)
+    if (o)
+      throw new Error(o === 'labs' ? 'the feed is off in the settings' : `the feed is off for this chat (by its ${o})`)
     return me
   }
   // Tags of chats out of the feed: refused, as the post would wake none of them.
