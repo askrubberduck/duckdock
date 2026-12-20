@@ -41,7 +41,14 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../protocol.ts'
+import {
+  type Project,
+  type ProjectId,
+  type PullRequest,
+  type Session,
+  type Workspace,
+  type WorkspaceId,
+} from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -366,6 +373,16 @@ export function Sidebar({
     }
   // a project row names its hosts only when its projects are on more than one host, connected or not
   const multiHost = new Set(side.flatMap((g) => g.on.map((x) => x.h.name))).size > 1
+  // one host's chats by workspace, built once a render: every row reads its own
+  const byWs = new Map<HostState, Map<WorkspaceId, Session[]>>()
+  const chatsIn = (h: HostState, w: Workspace) => {
+    if (!byWs.has(h))
+      byWs.set(
+        h,
+        Map.groupBy(h.sessions, (s) => s.workspace.id),
+      )
+    return byWs.get(h)!.get(w.id) ?? []
+  }
   const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = 'application/x-duckdock-ws'
@@ -455,7 +472,7 @@ export function Sidebar({
   // in the panel), else the diff vs base; hover covers it with the age and the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id),
-      ss = h.sessions.filter((s) => s.workspace.id === w.id)
+      ss = chatsIn(h, w)
     const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }], shelf().chatPins)
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
@@ -463,7 +480,7 @@ export function Sidebar({
       tk = ticketOf(p.approvedOrigin, w.ticket)
     const todo = ss.map(openTodos).find(Boolean) // its chat's task list while something is left
     const label = wsLabel(w),
-      at = wsActive(h, w),
+      at = wsActive(h, w, ss),
       rk = `w${k}`,
       pin = placeOf(shelf(), k) === 'pin'
     const showWsRun = () => (pickWs(h.name, w.id), showRun())
