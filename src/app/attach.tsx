@@ -513,7 +513,7 @@ export function AttChip({
     if (!image || held.current) return
     const h = image()
     held.current = h
-    h.v.then(setLoaded, () => {})
+    h.v.then(setLoaded, () => (h.release(), (held.current = null))) // the next hover or click asks again
   }
   const src = url ?? loaded
   const k = kindOf(name, mime)

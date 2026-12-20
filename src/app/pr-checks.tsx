@@ -141,13 +141,14 @@ export function Checks({
     )
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
+  const [errs, setErrs] = useState<Record<string, string>>({}) // a failed read: the next open asks again
   // a row's key: its check's name, numbered when the forge lists more of that name (two Azure policies, jobs of two
   // workflows); never its url, which a rerun changes
   const keys = new Map(
     [...Map.groupBy(checks, (c) => c.name)].flatMap(([name, cs]) => cs.map((c, i) => [c, i ? `${name}\0${i}` : name])),
   )
   const keyOf = (c: PrCheck) => keys.get(c)!
-  const at = (c: PrCheck) => `${c.url}#${c.startedAt ?? ''}`
+  const at = (c: PrCheck) => `${c.url}#${c.startedAt ?? ''}#${c.state}` // a check that ends has a new log
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
   const load = (c: PrCheck) => {
     const url = c.url
@@ -156,7 +157,7 @@ export function Checks({
     const log = c.state === 'pending' ? read() : LOGS.once(`${host}\0${project}\0${url}\0${at(c)}`, false, read)
     void log.then(
       (r) => setLogs((l) => ({ ...l, [at(c)]: r.tail })),
-      (e) => setLogs((l) => ({ ...l, [at(c)]: msg(e) })),
+      (e) => setErrs((l) => ({ ...l, [at(c)]: msg(e) })),
     )
   }
   const isOpen = (c: PrCheck) => open[keyOf(c)] ?? (c.state === 'fail' && !!c.actions)
@@ -233,7 +234,7 @@ export function Checks({
                 <div className="script-out">
                   {c.actions && c.url ? (
                     log === undefined ? (
-                      <div className="muted">{t('common.loading')}</div>
+                      <div className="muted">{errs[at(c)] ?? t('common.loading')}</div>
                     ) : log ? (
                       <LogView
                         text={log.replace(STAMP, '$1')}
