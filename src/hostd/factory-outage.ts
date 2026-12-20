@@ -9,7 +9,16 @@ import {
   placeOf,
 } from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
-import { inRound, covers, maybeOut, outEntry, probed, stillProbed, type FactoryConfig } from './factory-policy.ts'
+import {
+  buildersIn,
+  inRound,
+  covers,
+  maybeOut,
+  outEntry,
+  probed,
+  stillProbed,
+  type FactoryConfig,
+} from './factory-policy.ts'
 import type { ItemRow, Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -40,11 +49,7 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   }
   // The agents of the line's builder lists (code and routine) that are out for a new chat.
   // agents: those to ask (the builder rows' unless given).
-  const outsOf = async (
-    c: FactoryConfig,
-    project: ProjectId,
-    agents: readonly AgentKind[] = [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent),
-  ) => {
+  const outsOf = async (c: FactoryConfig, project: ProjectId, agents: readonly AgentKind[] = buildersIn(c)) => {
     const out = new Set<AgentKind>()
     for (const a of new Set(agents)) if (await outFor(a, project)) out.add(a)
     return out

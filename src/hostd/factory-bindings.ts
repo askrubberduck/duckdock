@@ -59,8 +59,7 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
   // A new chat for the binding: none of its turns judged yet (a builder's). f: its other columns (a reviewer's agent, fallback).
   const bind = (r: Run, role: ChatRole, seat: number, id: SessionId, f: ChatPatch = {}) =>
     put(r, role, seat, { ...f, session: id, judged: 0 })
-  const unbind = (r: Run, role: ChatRole, seat = 0) =>
-    put(r, role, seat, { session: null, agent: null, fallback: null })
+  const unbind = (r: Run, role: ChatRole) => put(r, role, 0, { session: null, agent: null, fallback: null })
   // A new review round: each seat's counts from none, and a new chat for each seat past the first; seat 0's too when
   // fresh (the last round ended past it). ponytail: a chat a seat a round; reuse past seat 0 if it matters.
   const round = (r: Run, fresh: boolean) => {

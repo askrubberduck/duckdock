@@ -193,6 +193,7 @@ export type Ctx = Deps & {
   onward(r: ItemRow, v?: FactoryVerdict, outcome?: string): Promise<void>
   seatsNow(r: ItemRow, c: FactoryConfig): number
   again(r: ItemRow): void
+  soon(r: ItemRow, f: () => Promise<unknown>): void // in its lock, once the caller has let go of it
   held(): Record<ProjectId, number>
   wipLeft(): { project(p: ProjectId): number; host: number }
   next(): FactoryNext
@@ -292,7 +293,6 @@ export type Ctx = Deps & {
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: ItemRow | RunRow, name: string): Session | null
-  byRole(id: SessionId): { r: ItemRow; name: string } | null
   freshRole(r: ItemRow, name: string): void
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void

@@ -351,7 +351,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       logHere(r, `question routed to ${to} by decide`, w)
       patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       mods().freshRole(r, to)
-      return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
+      return void mods().soon(r, () => mods().roleStep(r))
     }
     if (to === 'human') return void logHere(r, 'question routed to the human by decide', w)
     onward(r, 'question', at, question)

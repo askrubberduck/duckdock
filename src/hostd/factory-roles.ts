@@ -101,7 +101,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       name = roleAcceptor(acceptor)?.name
     if (!advance(r, outcome, null, { acceptor })) return
     if (name) fresh(r, name)
-    if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    if (roleAcceptor(r.acceptor)) mods().soon(r, () => roleStep(r))
   }
   // Who its line's accept step asks, else the level for its kind ([factory.accept]), unless the item was lowered to the human; a role not in [roles] (or not
   // claude's): the human.
@@ -157,7 +157,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (open) bindings.put(r, `role:${name}`, 0, { turns: (bindings.of(r, `role:${name}`)?.turns ?? 0) + 1 })
     const over = overOf(r, config(r.project))
     if (over) return accepting(r) && !takesWip(placeOf(r)) ? acceptToHuman(r, whyText(over)) : hold(r, over)
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
   }
   // The open question's way to its answer, from the item as stored (tick, the ask, each turn's end): a role's chat
   // made (or the item's own kept) and asked, reminded once, then the human's; an answer in goes to the builder once
@@ -555,7 +555,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       answer: p.text.trim(),
       ...(by !== 'the human' && { asking: JSON.stringify({ ...askingOf(r.asking), by }) }),
     })
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
     return mods().view(r)
   }
   // On the open dispute; the builder is told once its turn is over (roleStep). drop: the criterion out of this run's
@@ -600,7 +600,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         }),
       })
     })()
-    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    mods().soon(r, () => roleStep(r))
     return mods().view(r)
   }
   // The human's verdict on the open dispute (disputeBy), journaled.
@@ -663,7 +663,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             asks_attempt: r.attempts,
           })
           if (role) fresh(r, role)
-          if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+          if (role) mods().soon(r, () => roleStep(r))
           else mods().escalate(r, 'question', ts, askText({ question, options }))
         })()
         return {}
@@ -677,7 +677,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         if (!o || placeOf(o.r) !== 'build' || q?.to !== o.name || o.r.answer != null)
           throw new Error('factory_answer: this chat has no open question to answer')
         patch(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
-        setTimeout(() => void mods().serial(o.r, () => roleStep(o.r)))
+        mods().soon(o.r, () => roleStep(o.r))
         return {}
       },
       // The builder's dispute of a criterion its run's latest verdict failed: only a working item's own chat, never one of
@@ -821,7 +821,6 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     acceptorOf,
     accepting,
-    byRole,
     freshRole: fresh,
     deliver,
     onRoleTurn,

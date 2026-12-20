@@ -5,7 +5,6 @@ import { movedChats } from '../params-workspace-schema.ts'
 import {
   AGENTS,
   type AgentEvent,
-  type AgentKind,
   HostError,
   originKey,
   type Params,
@@ -27,18 +26,8 @@ import { newWorkspaceId } from './db.ts'
 import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, gitLimits, hasRef, netEnv, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import type { Ctx, Deps } from './sessions.ts'
+import type { Check, Ctx, Deps } from './sessions.ts'
 import { sessionOptsOf } from './settings-layers.ts'
-
-// session.create's model check (agent-catalog.ts checkModel).
-type Check = (
-  agent: AgentKind,
-  project: ProjectId,
-  model?: string,
-  effort?: string,
-  fast?: boolean,
-  options?: Record<string, string>,
-) => void | Promise<void>
 
 // A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {

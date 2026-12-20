@@ -249,10 +249,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         ))
       }
     })
-  // The journal's last n decisions, oldest first, but one.
-  const journalOf = (project: ProjectId, but = 0, n = 50) =>
+  // The journal's last 50 decisions, oldest first, but one.
+  const journalOf = (project: ProjectId, but = 0) =>
     store
-      .journal(project, but, n)
+      .journal(project, but, 50)
       .map((d) =>
         settings.redactStored(
           `- #${d.id} ${d.key} ${d.subject}: ${d.verdict}${d.revises ? ` (revising #${d.revises})` : ''}${d.text ? ` "${gist(settings.redactStored(d.text))}"` : ''} by ${d.by}${d.reason ? `: ${gist(settings.redactStored(d.reason))}` : ''} (${d.outcome}${d.watch ? `; watch ${(JSON.parse(d.watch) as NonNullable<FactoryDecision['watch']>).answer} on ${(JSON.parse(d.watch) as NonNullable<FactoryDecision['watch']>).point}` : ''})`,
@@ -405,7 +405,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         (usd) => void store.addWatchUsd(id, usd),
       )
       if (!run) return
-      const { last, p } = run,
+      const { last } = run,
         now = store.decision(id)!,
         c2 = config(d.project)
       if (now.outcome !== 'watching' || stopped(now)) return // the human decided meanwhile
@@ -455,8 +455,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           'confirm',
           `revises #${now.revises} to ${now.verdict}: the watch finds it not safe without you`,
         )
-      if (last.answer !== 'no' || !(p >= FACTORY_WATCH.pass))
-        return handBack(now, 'unsure', `${now.verdict}: the watch is not sure (${last.point})`)
+      if (!run.no) return handBack(now, 'unsure', `${now.verdict}: the watch is not sure (${last.point})`)
       const n = (switches(d.project).blocks ?? 0) + 1,
         r = openOf(now)!
       flip(d.project, { blocks: n, ...(n >= FACTORY_WATCH.blocks && { paused: true }) })

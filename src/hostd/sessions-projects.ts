@@ -17,7 +17,7 @@ import {
 import { newProjectId, type ProjectRow } from './db.ts'
 import { git, gitLimits, netEnv, originKey, toplevel, tryGit } from './git.ts'
 import { runFile, userHome } from './proc.ts'
-import { capRedacted } from './redact.ts'
+import { errorHead } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const MAX_DIRS = 500
@@ -118,7 +118,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
 
   // e's text redacted for the client, its kind kept.
   const hidden = (secrets: Record<string, string>, e: unknown) => {
-    const m = capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head', '').trim()
+    const m = errorHead(e, (x) => redact(x, secrets))
     return e instanceof HostError ? new HostError(e.kind, m) : new Error(m)
   }
   // One new folder in an existing one, never one that is there. shown: the path as the client gave it.

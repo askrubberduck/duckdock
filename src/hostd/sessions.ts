@@ -137,7 +137,6 @@ export type Ctx = Deps & {
   syncTodos(id: SessionId): boolean
   cutShort(s: Session, why: string, quiet?: boolean): void
   notReleased(s: Session): void
-  notMidTurn(s: Session): void
   adapterFor(s: Session, quiet?: boolean): Promise<Adapter>
   stopAdapter(id: SessionId, reason: StopReason): Promise<void>
   resetAgent(id: SessionId): void // agent_session_id cleared with the live chat's kept id

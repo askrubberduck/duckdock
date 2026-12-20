@@ -79,7 +79,7 @@ import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, transcriptRoots, userHome, which, within } from './proc.ts'
 import { createPrs } from './prs.ts'
-import { capRedacted } from './redact.ts'
+import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
@@ -611,8 +611,7 @@ export async function startServer(
   void scanner.run()
 
   const redact = settings.redact
-  const failure = (e: unknown, secrets: Record<string, string>) =>
-    capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head', '').trim()
+  const failure = (e: unknown, secrets: Record<string, string>) => errorHead(e, (x) => redact(x, secrets))
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
   const trusted = <T>(project: ProjectId, r: T) => (sessions.trustChanged(project), r)
   const {

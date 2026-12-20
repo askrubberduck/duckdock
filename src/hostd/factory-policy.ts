@@ -483,6 +483,9 @@ const HOUR = 3_600_000
 // A provider's next probe after waits outages (and failed probes) in a row: 5, 10, ... 60 minutes on.
 export const backoff = (waits: number, now: number) => now + Math.min(5 * 2 ** waits, 60) * 60_000
 
+// The agents of a line's builder lists (code and routine).
+export const buildersIn = (c: FactoryConfig) =>
+  [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])].map((e) => e.agent)
 // An out provider stands for a chat of agent on account: its own, or either one not known (unknown) when read.
 export const covers = (e: Pick<Out, 'agent' | 'account'>, agent: AgentKind, account: string) =>
   e.agent === agent && (e.account === account || e.account === 'unknown' || account === 'unknown')

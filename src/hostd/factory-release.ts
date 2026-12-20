@@ -373,7 +373,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     if (isStep(from) && !isOwn(from)) outcomeOf(was, from, 'pass')
     mergeBy(r)
-    if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
+    if (v) mods().soon(r, () => comment(r)) // a new act: the halt is looked at again first
   }
   // An item with its PR stands at merge while its line merges it ([factory.merge]), else at pr (the human merges it); the
   // rule set or gone since: it moves. Between them it stands at a project's step. false: the item moved meanwhile.

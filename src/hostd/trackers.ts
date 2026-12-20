@@ -99,6 +99,19 @@ export function createTrackers<S>(o: {
     if (c) return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
+  const reachable = () => !!synced() || offering.size > 0
+  // The factory line's own call, no chat's: to the repo's mapped tracker. null: no tracker known here (none synced, no
+  // client offering), or a write of a project not trusted.
+  const onMapped = async <T = unknown>(
+    project: ProjectId,
+    op: (typeof TRACKER_OPS)[number],
+    args: TrackerArgs,
+    write = true,
+  ): Promise<T | null> => {
+    const origin = o.origin(project)
+    if (!origin || (write && !o.settings.trusted(project)) || !reachable()) return null
+    return run(op, { ...args, origin, mapped: true }, write || o.settings.trusted(project)) as Promise<T>
+  }
   const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown
   // A client that lets an ask time out (a blocked event loop: DD-98's remote panel) goes first in the order, so the
   // next ask goes to another offerer; a read is asked of the next one at once. A write is not: the silent client may
@@ -177,7 +190,7 @@ export function createTrackers<S>(o: {
       tokens.set(token, session)
       const [command, ...args] = self()
       const build = process.env.DUCKDOCK_BUILD // from source: main.ts skips its git stamp
-      const tickets = !!synced() || offering.size > 0
+      const tickets = reachable()
       return {
         command: command!,
         args: [...args, 'mcp'],
@@ -286,7 +299,7 @@ export function createTrackers<S>(o: {
         // after its row is kept: a sync throw or a rejection at once is unknown too, not rolled back (once.ts)
         return await once(() => Promise.resolve().then(() => write(id, p.op, own)))
       }
-      if (rid && !synced() && !offering.size) throw new Error(NO_CLIENT) // nothing to ask: refused before its rid is kept
+      if (rid && !reachable()) throw new Error(NO_CLIENT) // nothing to ask: refused before its rid is kept
       if (rid) return await once(() => run(p.op, args, trusted, rid))
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
@@ -309,7 +322,7 @@ export function createTrackers<S>(o: {
       const s = o.session(session),
         key = s && (a.key?.toUpperCase() ?? sessionTicket(s))
       const origin = s && o.origin(s.workspace.projectId)
-      if (!s || !key || (!synced() && !offering.size)) return null
+      if (!s || !key || !reachable()) return null
       const k = seenKey(session, key)
       if (open.has(k)) return 'busy'
       const q: Open = { tracker: sessionTracker(s, key), ask, title: a.title, body: a.body }
@@ -340,61 +353,23 @@ export function createTrackers<S>(o: {
     // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
     // Only the repo's mapped tracker (mapped); not trusted, or no tracker known here (none synced, no client offering): null.
     // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.
-    async move(projectId: ProjectId, key: string, state: 'started' | 'done'): Promise<unknown> {
-      const origin = o.origin(projectId)
-      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
-      return run('move', { key, state, origin, mapped: true }, true)
-    },
+    move: (project: ProjectId, key: string, state: 'started' | 'done') => onMapped(project, 'move', { key, state }),
     // The factory line's comment on its item's ticket (an accepted document, its status), as move: in the mapped tracker
     // only. comment: the one to edit (a status's); the result's id is the one made or edited.
-    async comment(projectId: ProjectId, key: string, text: string, comment?: string): Promise<{ id: string } | null> {
-      const origin = o.origin(projectId)
-      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
-      return run('comment', { key, text, origin, mapped: true, ...(comment && { comment }) }, true) as Promise<{
-        id: string
-      } | null>
-    },
+    comment: (project: ProjectId, key: string, text: string, comment?: string) =>
+      onMapped<{ id: string }>(project, 'comment', { key, text, ...(comment && { comment }) }),
     // The factory line's release version on its item's ticket, as move: in the mapped tracker only.
-    async release(projectId: ProjectId, key: string, version: string): Promise<unknown> {
-      const origin = o.origin(projectId)
-      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
-      return run('release', { key, version, origin, mapped: true }, true)
-    },
+    release: (project: ProjectId, key: string, version: string) => onMapped(project, 'release', { key, version }),
     // The factory line's read of a blocker's ticket (factory.ts blocks), as move: in the mapped tracker only; a read, so
     // any project's. null: no tracker known here, or the key is not the mapped tracker's.
-    async get(projectId: ProjectId, key: string): Promise<TicketView | null> {
-      const origin = o.origin(projectId)
-      if (!origin || (!synced() && !offering.size)) return null
-      return run('get', { key, origin, mapped: true }, o.settings.trusted(projectId)) as Promise<TicketView | null>
-    },
+    get: (project: ProjectId, key: string) => onMapped<TicketView>(project, 'get', { key }, false),
     // The factory line's intake listing (factory.ts intake), as get: the repo's mapped tracker's open tickets only.
-    async list(projectId: ProjectId): Promise<TicketList | null> {
-      const origin = o.origin(projectId)
-      if (!origin || (!synced() && !offering.size)) return null
-      return run(
-        'search',
-        { query: '', origin, mapped: true },
-        o.settings.trusted(projectId),
-      ) as Promise<TicketList | null>
-    },
+    list: (project: ProjectId) => onMapped<TicketList>(project, 'search', { query: '' }, false),
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
-    async create(
-      projectId: ProjectId,
-      items: TicketDraft[],
-    ): Promise<{ created: { key: string }[]; error?: string } | null> {
-      const origin = o.origin(projectId)
-      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
-      return run('create', { items, origin, mapped: true }, true) as Promise<{
-        created: { key: string }[]
-        error?: string
-      }>
-    },
+    create: (project: ProjectId, items: TicketDraft[]) =>
+      onMapped<{ created: { key: string }[]; error?: string }>(project, 'create', { items }),
     // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.
-    async write(projectId: ProjectId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs): Promise<unknown> {
-      const origin = o.origin(projectId)
-      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
-      return run(op, { ...args, origin, mapped: true }, true)
-    },
+    write: (project: ProjectId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => onMapped(project, op, args),
     // At a chat's turn_end: its task list as one comment in the linked ticket, edited in place, sent
     // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents
     // "off", or relay with no client), checked again when its turn in the chain comes. A cleared list leaves the
@@ -407,7 +382,7 @@ export function createTrackers<S>(o: {
         key = s && sessionTicket(s),
         items = s?.todos
       const origin = s && o.origin(s.workspace.projectId)
-      const open = () => !!s && o.settings.trusted(s.workspace.projectId) && (!!synced() || offering.size > 0)
+      const open = () => !!s && o.settings.trusted(s.workspace.projectId) && reachable()
       // open() is checked in the chain alone: a settings read that throws (trusted) is warned of there, never thrown
       if (!items || !ws || !key || !origin) return Promise.resolve()
       const tracker = s && sessionTracker(s, key),

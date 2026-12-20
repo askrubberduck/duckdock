@@ -18,7 +18,7 @@ import {
 } from '../protocol.ts'
 import { serialHolds } from './factory-policy-merge.ts'
 import { overOf, seatsOf } from './factory-policy-rules.ts'
-import { holds, isDoc, nextStart, picks, roomOf, type FactoryConfig } from './factory-policy.ts'
+import { buildersIn, holds, isDoc, nextStart, picks, roomOf, type FactoryConfig } from './factory-policy.ts'
 import { STEP_MIN, tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -138,14 +138,12 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     for (const s of chats) void sessions.interrupt({ session: s.id }).catch(() => {})
     return true
   }
-  const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
+  // Once this call has let go of the item.
+  const soon = (r: ItemRow, f: () => Promise<unknown>) => void setTimeout(() => void serial(r, f))
+  const again = (r: ItemRow) => soon(r, () => step(r))
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
   const waitsOut = (r: ItemRow, c: FactoryConfig) => {
-    const out = new Set(
-      [...(c.tasks?.code ?? []), ...(c.tasks?.routine ?? [])]
-        .map((e) => e.agent)
-        .filter((a) => mods().outNow(a, r.project)),
-    )
+    const out = new Set(buildersIn(c).filter((a) => mods().outNow(a, r.project)))
     const b = mods().author(r, 'picked', c, out)
     return !!b && mods().outNow(b.agent, r.project)
   }
@@ -231,7 +229,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
   // One canStart() judges a whole queue: the PRs and the halts are read once for it, not once an item.
-  const canStart = (outs = store.providersOut().length) => {
+  const canStart = () => {
+    const outs = store.providersOut().length
     let pr: ItemRow[] | undefined
     const stops = new Map<ProjectId, boolean>()
     const stopped = (p: ProjectId) => stops.get(p) ?? (stops.set(p, halted(p)), stops.get(p)!)
@@ -284,5 +283,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     seatsNow,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
     again,
+    soon,
   }
 }

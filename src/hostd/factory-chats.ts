@@ -117,8 +117,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const over = overNow(r)
     if (over) return hold(r, over)
     if (answers(at.b)) return mods().again(r)
-    if (at.b.role !== 'builder') return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
-    if (!r.asking && !r.dispute) setTimeout(() => void mods().serial(r, () => mods().judgeNow(must(r.project, r.key)))) // as stored then
+    if (at.b.role !== 'builder') return void mods().soon(r, () => mods().roleStep(r))
+    if (!r.asking && !r.dispute) mods().soon(r, () => mods().judgeNow(must(r.project, r.key))) // as stored then
   }
 
   // After each turn: the limits, then the artifacts.
@@ -170,7 +170,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (r.asking || r.dispute) {
       patch(r, paid(r, chargeOf(e)))
       const over = overOf(r, config(r.project))
-      return void (over ? hold(r, over) : setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))) // an answer in already goes now
+      return void (over ? hold(r, over) : mods().soon(r, () => mods().roleStep(r))) // an answer in already goes now
     }
     if (outage(r, e.session, chargeOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) || r.already ? 0 : r.stall + 1 // a document's turn need change no file, nor a claim of done already
@@ -183,7 +183,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const over = overOf(r, config(r.project), stall)
     if (over) return hold(r, over)
     // After the turn's own end: hostd sets the chat idle right after this event.
-    setTimeout(() => void mods().serial(r, () => mods().judgeNow(r)))
+    mods().soon(r, () => mods().judgeNow(r))
   }
   // The builder's ask: its oldest pending question, as sessions holds it (each change of them comes with a status).
   // A chat that fails or asks for approval needs the human; one waiting on questions alone does not, nor one failed
