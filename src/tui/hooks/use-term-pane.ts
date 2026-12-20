@@ -4,7 +4,7 @@ import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from 
 import { useEffect, useRef, useState } from 'react'
 
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
-import { notify, clear } from '../../client/notices.ts'
+import { notify, clear, run } from '../../client/notices.ts'
 import { reattach } from '../../client/reattach.ts'
 import { pickTerm, useTerms } from '../../client/scope.ts'
 import { msg } from '../../client/store.ts'
@@ -13,7 +13,6 @@ import { t } from '../../i18n/index.ts'
 import { type SessionId, type WorkspaceId } from '../../protocol.ts'
 import { typed } from '../../term-control.ts'
 import { termName, tmuxAttach, tmuxNew } from '../../tmux.ts'
-import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 const LEAVE = 'ctrl+]'

@@ -8,7 +8,7 @@ import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import { isSending, peekStatus, setPendingSend, setSending, useComposerSlot } from '../../client/scope.ts'
 import { blank, held, routeSend } from '../../client/send-route.ts'
@@ -32,7 +32,7 @@ import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
-import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
+import { isShell, unbang, COMPOSER_MAX, textRows } from '../nav.ts'
 import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -203,7 +203,7 @@ export function useComposer(m: ComposerModel) {
       try {
         return [fileAtt(p)]
       } catch (e) {
-        return (notify(`✕ ${(e as Error).message}`), [])
+        return (notify(e), [])
       }
     })
     if (!read.length) return false

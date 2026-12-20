@@ -2,7 +2,7 @@ import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
 import { handoffOf } from '../../client/handoff.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
 import {
   rows,
@@ -22,7 +22,6 @@ import { handoffPick } from '../handoff-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
 import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
-import { run } from '../nav.ts'
 import { type Chat } from './use-chat.ts'
 import { type ChatForm } from './use-form.tsx'
 import { type Nav } from './use-nav.ts'

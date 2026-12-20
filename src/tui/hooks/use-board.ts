@@ -27,6 +27,7 @@ import {
   useBoardPage,
 } from '../../client/board.ts'
 import { fmtTime } from '../../client/look.ts'
+import { run } from '../../client/notices.ts'
 import { fileMarks } from '../../client/prefs.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -50,7 +51,7 @@ import {
 } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
-import { findProject, run } from '../nav.ts'
+import { findProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }

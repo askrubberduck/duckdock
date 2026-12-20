@@ -1,10 +1,11 @@
 import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
 import { useMetrics } from '../../client/metrics.ts'
+import { run } from '../../client/notices.ts'
 import { type Client } from '../../client/types.ts'
 import { useViewEnds } from '../../client/views.ts'
 import { type Result } from '../../protocol.ts'
-import { connectedHosts, run } from '../nav.ts'
+import { connectedHosts } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
 

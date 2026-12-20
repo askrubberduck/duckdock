@@ -1,6 +1,7 @@
 import { type KeyEvent } from '@opentui/core'
 
 import { installOf } from '../client/installs.ts'
+import { run } from '../client/notices.ts'
 import { ANSI } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -16,7 +17,7 @@ import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
 import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
-import { run, parentOf, connectedHosts, scrolls } from './nav.ts'
+import { parentOf, connectedHosts, scrolls } from './nav.ts'
 
 type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>
   & Pick<Composer, 'compose'>

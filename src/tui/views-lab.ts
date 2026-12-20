@@ -1,4 +1,4 @@
-import { notify } from '../client/notices.ts'
+import { notify, run } from '../client/notices.ts'
 import { labOn } from '../client/scope.ts'
 import { type Client } from '../client/types.ts'
 import { lastLine, viewCause } from '../client/views.ts'
@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import { type Params, type ViewState } from '../protocol.ts'
 import type { Links } from './hooks/use-links.ts'
 import { type Nav } from './hooks/use-nav.ts'
-import { findProject, run } from './nav.ts'
+import { findProject } from './nav.ts'
 
 type ViewsLabModel = Pick<Nav, 'cur' | 'setPop'> & { call: Client['call']; openLink: Links['openLink'] }
 // The views lab: a view's open and rebuild, its chooser, and the open chat's workspace's views.

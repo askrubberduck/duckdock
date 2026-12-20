@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
 
+import { run } from '../../client/notices.ts'
 import { waitPort } from '../../client/scope.ts'
 import { readScripts, useScriptList, useScriptLogs, useStarts } from '../../client/scripts.ts'
 import { ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
-import { LOAD_DELAY, run } from '../nav.ts'
+import { LOAD_DELAY } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type ScriptsModel = Pick<Nav, 'at' | 'view'> & { call: Client['call']; client: Client }

@@ -2,14 +2,13 @@ import { useState } from 'react'
 
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { useCapacity, useOwnPolicy } from '../../client/factory-reads.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
 import { readHost, readSettings } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { type Client, type HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type SettingsView } from '../../protocol.ts'
-import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type FactorySettingsModel = Pick<Nav, 'pop' | 'setPop'> & {
