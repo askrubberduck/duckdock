@@ -23,7 +23,10 @@ import {
   channelAct,
   sayOnBoard,
   pageKey,
+  muteLabel,
   useBoardMarks,
+  useNextWait,
+  viewOfPost,
   useBoardOpen,
   useBoardPage,
   foldQuiet,
@@ -100,7 +103,7 @@ export function Board({
   const [busy, setBusy] = useState(false)
   const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
   const [jump, setJump] = useState<PostId | null>(null) // a waiting post the header count asked for
-  const waitAt = useRef(0)
+  const nextWait = useNextWait()
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
@@ -110,7 +113,8 @@ export function Board({
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   // read: this open's read settled: the post at is placed in its answer, not in the last page shown meanwhile
   const { items, read } = useBoardOpen(client, host, project)
-  const { marks, save } = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
+  const marks = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
+  const mute = (label: string, on: boolean) => muteLabel(prefsMarks, pageKey(host, project), label, on)
   useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
   const h = state.hosts.find((x) => x.name === host)
@@ -212,17 +216,16 @@ export function Board({
           ...(i && { onLine: true }),
         }))(items.find((x) => x.key === key)),
         {
-          mute: (k, on) => save((m) => ({ ...m, muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k) })),
+          mute,
           ...(openFactory && { openFactory }),
           copy,
         },
       ),
     })
   const jumpWait = () => {
-    if (!waiting.length) return
-    const p = waiting[waitAt.current % waiting.length]!
-    waitAt.current += 1
-    const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+    const p = nextWait(waiting)
+    if (!p) return
+    const next = viewOfPost(p)
     if (viewKey(f) !== viewKey(next)) view(next)
     setJump(p.id)
   }
@@ -351,7 +354,7 @@ export function Board({
           {
             pick: view,
             setArchOpen,
-            unmute: (key) => save((m) => ({ ...m, muted: m.muted.filter((x) => x !== key) })),
+            unmute: (key) => mute(key, false),
           },
         )}
         <div className="feed-col">

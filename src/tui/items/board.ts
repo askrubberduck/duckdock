@@ -63,17 +63,16 @@ export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
 // The board's key of the view it shows.
 export const shownKey = (b: Pick<BoardPop, 'bf' | 'only' | 'ml'>) =>
   b.ml ?? (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
-// The muted labels' rows, last in the list.
-export const mutedRows = (at: string, labels: readonly string[], fg = C.dim): View[] =>
-  labels.map((label) => ({
-    key: `m:${at}:${label}`,
-    f: { k: 'all' },
-    glyph: '×',
-    name: `${label} · ${t('tui.boardUnmute')}`,
-    fg,
-    n: 0,
-    mute: { at, label },
-  }))
+// A muted label's row, last in the list.
+export const mutedRow = (at: string, label: string, fg = C.dim): View => ({
+  key: `m:${at}:${label}`,
+  f: { k: 'all' },
+  glyph: '×',
+  name: `${label} · ${t('tui.boardUnmute')}`,
+  fg,
+  n: 0,
+  mute: { at, label },
+})
 // All projects' row, over a project's list: its posts for the human, summed.
 export const ALL = 'projects'
 export const allRow = (n = 0): View => ({

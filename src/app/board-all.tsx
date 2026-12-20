@@ -6,16 +6,16 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 
 import {
   feedScopes,
-  mutedPost,
+  feedAllView,
+  muteLabel,
   pageKey,
   pickedOf,
   REPLIES_SHOWN,
-  saveMarks,
   scopeOf,
   threadOf,
   threads,
   who,
-  youOpen,
+  useNextWait,
   type FeedScope,
   sayOnBoard,
   foldQuiet,
@@ -32,7 +32,7 @@ import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu, scopeMenu } from './items/board.ts'
 import { isMod, kbd, MAC } from './keys.ts'
-import { prefs, prefsMarks } from './prefs.ts'
+import { prefsMarks } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, MenuButton } from './ui/menu.tsx'
@@ -69,27 +69,16 @@ export function BoardAll({
   const [busy, setBusy] = useState(false)
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [jump, setJump] = useState<PostId | null>(null)
-  const waitAt = useRef(0)
+  const nextWait = useNextWait()
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null),
     stick = useRef(true)
 
   const sessionsOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)?.sessions ?? []
-  const mutedOf = (s: FeedScope | undefined) => (s && prefs().board?.[`${s.host}/${s.project}`]?.muted) || []
-  // A post's project; a mute of its labels (its project's board marks) keeps it out of All, as there.
-  const kept = posts.filter((p) => {
-    const s = where.get(p.id)
-    return (!v.only || s?.key === v.only) && !mutedPost(p, mutedOf(s))
-  })
-  const feedThreads = threads(kept, { k: 'all' })
+  const { shown, waiting, youIn, muted } = feedAllView(prefsMarks, scopes, { posts, where }, v.only)
+  const feedThreads = threads(shown, { k: 'all' })
   const thread = open ? threadOf(posts, open) : undefined
-  const waits = (p: Post, key?: string) => {
-    const s = where.get(p.id)
-    return (!key || s?.key === key) && youOpen(p, posts) && !mutedPost(p, mutedOf(s))
-  }
-  const youIn = (key?: string) => posts.filter((p) => waits(p, key)).length
-  const waiting = posts.filter((p) => waits(p, v.only))
   const openThread = (p: Post | null) => {
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
@@ -154,19 +143,12 @@ export function BoardAll({
           menu={
             s
             && ((e: MouseEvent) => {
-              const muted = mutedOf(s).includes(key)
+              const at = pageKey(s.host, s.project)
               setCtx({
                 at: { x: e.clientX, y: e.clientY },
                 items: labelMenu(
-                  { key, muted },
-                  {
-                    mute: (k, on) =>
-                      saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({
-                        ...m,
-                        muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k),
-                      })),
-                    copy,
-                  },
+                  { key, muted: prefsMarks.load(at).muted.includes(key) },
+                  { mute: (k, on) => muteLabel(prefsMarks, at, k, on), copy },
                 ),
               })
             })
@@ -254,14 +236,9 @@ export function BoardAll({
   const viewed = v.only ? scopes.find((s) => s.key === v.only) : undefined
   const td = thread && dOf(thread.post)
   const jumpWait = () => {
-    if (!waiting.length) return
-    const p = waiting[waitAt.current % waiting.length]!
-    waitAt.current += 1
-    setJump(p.id)
+    const p = nextWait(waiting)
+    if (p) setJump(p.id)
   }
-  const mutedRows = scopes.flatMap((s) => (!v.only || v.only === s.key ? mutedOf(s) : []).map((key) => ({ s, key })))
-  const unmute = (s: FeedScope, key: string) =>
-    saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({ ...m, muted: m.muted.filter((x) => x !== key) }))
 
   return (
     <section
@@ -283,19 +260,19 @@ export function BoardAll({
               {scopes.map((s) => item({ only: s.key }, dot(s.n), s.name, youIn(s.key)))}
             </div>
           )}
-          {mutedRows.length > 0 && (
+          {muted.length > 0 && (
             <div className="rail-group">
-              {mutedRows.map(({ s, key }) => (
+              {muted.map(({ s, label }) => (
                 <button
-                  key={`m:${s.key}:${key}`}
+                  key={`m:${s.key}:${label}`}
                   type="button"
                   title={t('board.unmuteLabel')}
                   className="nav-it mute"
-                  onClick={() => unmute(s, key)}
+                  onClick={() => muteLabel(prefsMarks, pageKey(s.host, s.project), label, false)}
                 >
                   <span className="lead">
                     {dot(s.n)}
-                    <span className="trunc">{key}</span>
+                    <span className="trunc">{label}</span>
                   </span>
                 </button>
               ))}

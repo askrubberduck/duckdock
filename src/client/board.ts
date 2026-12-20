@@ -1,6 +1,6 @@
 // The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
 // theirs.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
@@ -358,13 +358,16 @@ export const NO_MARKS: BoardMarks = { read: {}, muted: [] }
 export type MarksStore = { load: (k: string) => BoardMarks; save: (k: string, m: BoardMarks) => void }
 // The marks changed from the stored ones (another client may have saved since this one read them): into the domain
 // and the store. Unchanged: nothing.
-export function saveMarks(store: MarksStore, k: string, f: (m: BoardMarks) => BoardMarks) {
+function saveMarks(store: MarksStore, k: string, f: (m: BoardMarks) => BoardMarks) {
   const cur = store.load(k),
     m = f(cur)
   if (m === cur) return
   scope.emit('board.marks', { k, m }).catch(report)
   store.save(k, m)
 }
+// A label muted on board k, or back.
+export const muteLabel = (store: MarksStore, k: string, label: string, on: boolean) =>
+  saveMarks(store, k, (m) => ({ ...m, muted: on ? [...m.muted, label] : m.muted.filter((x) => x !== label) }))
 // A board's marks as a frontend shows them (as stored when it opens, then its own saves), and the view shown read
 // up to its newest post once its page loaded.
 // k undefined: no board (all projects'), no marks.
@@ -377,12 +380,11 @@ export function useBoardMarks(
   const open = useMemo(() => ({ m: k ? store.load(k) : NO_MARKS, was: k && scope.read('board').marks[k] }), [k])
   const now = useDomainValue('board', (s) => (k ? s.marks[k] : undefined))
   const m = now && now !== open.was ? now : open.m
-  const save = (f: (m: BoardMarks) => BoardMarks) => void (k && saveMarks(store, k, f))
   useEffect(
-    () => void (view.loaded && save((x) => readAll(view.posts, view.f, x))),
+    () => void (k && view.loaded && saveMarks(store, k, (x) => readAll(view.posts, view.f, x))),
     [k, view.posts, view.loaded, viewKey(view.f)],
   )
-  return { marks: m, save }
+  return m
 }
 export const viewKey = (f: BoardFilter) => (f.k === 'chat' ? `c:${f.id}` : f.k === 'channel' ? `ch:${f.id}` : f.k)
 // The view opened: read up to its newest post.
@@ -403,9 +405,17 @@ export const chatViewName = (c: { id: string; title: string; handle?: string }) 
   return title || (c.handle ? duckLabel(c.handle) : c.id)
 }
 
-// The posts that wait for the human, muted labels left out: the header count and the jump share this.
-export const waitingOf = (posts: readonly Post[], muted: readonly string[] = []) =>
-  posts.filter((p) => youOpen(p, posts) && !mutedPost(p, muted))
+// The posts that wait for the human, muted labels (a post's project's, in all projects) left out: each count and the jump
+// share this.
+export const waitingOf = (
+  posts: readonly Post[],
+  muted: readonly string[] | ((p: Post) => readonly string[]) = [],
+): Post[] => posts.filter((p) => youOpen(p, posts) && !mutedPost(p, typeof muted === 'function' ? muted(p) : muted))
+// The jump through the posts that wait: the next one each time, round.
+export function useNextWait() {
+  const n = useRef(0)
+  return (ps: readonly Post[]) => (ps.length ? ps[n.current++ % ps.length] : undefined)
+}
 // The board's list beside its feed: the wait count, hidden posts, muted labels, and the project's chats (unread first,
 // then the latest post, silent last).
 export function sideOf(
@@ -538,7 +548,7 @@ export function useBoardOpen(client: Pick<Client, 'call' | 'on'>, host?: string,
 // beside the toast (the app's desktop notification).
 const TOAST_TEXT = 120
 // The view a post shows in: its channel's, else the project stream (which leaves channels out).
-const viewOfPost = (p: Post): BoardFilter => (p.channel ? { k: 'channel', id: p.channel } : { k: 'all' })
+export const viewOfPost = (p: Post): BoardFilter => (p.channel ? { k: 'channel', id: p.channel } : { k: 'all' })
 export const onTagged = (
   client: Pick<Client, 'on'>,
   o: {
@@ -600,6 +610,27 @@ export function feedScopes(hosts: HostState[], cur?: { host: string; project: Pr
 // The scope a project of a host reads in, if any.
 export const scopeOf = (scopes: readonly FeedScope[], host: string, project: ProjectId) =>
   scopes.find((s) => s.on.some((x) => x.host === host && x.project === project))
+
+// The all-projects feed's posts, all or one project's (only, its key): a label muted in a post's project keeps the post out
+// of shown and waiting, as in that project's own feed. youIn: how many wait in a project, or in all; muted: each label
+// with its project. Each board's marks are read once.
+export function feedAllView(
+  store: MarksStore,
+  scopes: readonly FeedScope[],
+  { posts, where }: { posts: readonly Post[]; where: ReadonlyMap<PostId, FeedScope> },
+  only?: string,
+) {
+  const by = new Map(scopes.map((s) => [s.key, store.load(pageKey(s.host, s.project)).muted]))
+  const mutedOf = (p: Post) => by.get(where.get(p.id)?.key ?? '') ?? []
+  const inScope = (ps: readonly Post[], key?: string) => ps.filter((p) => !key || where.get(p.id)?.key === key)
+  const waits = waitingOf(posts, mutedOf)
+  return {
+    shown: inScope(posts, only).filter((p) => !mutedPost(p, mutedOf(p))),
+    waiting: inScope(waits, only),
+    youIn: (key?: string) => inScope(waits, key).length,
+    muted: scopes.flatMap((s) => (!only || only === s.key ? by.get(s.key)! : []).map((label) => ({ s, label }))),
+  }
+}
 
 // The posts this client loaded (a board's pages, merged) or heard live (onPost), for HELD_MS: what a chat's reply to
 // one names. Each hold drops the stale ones.

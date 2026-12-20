@@ -5,9 +5,11 @@ import {
   feedScopes,
   humanIn,
   scopeOf,
-  mutedPost,
   pageKey,
-  youOpen,
+  feedAllView,
+  muteLabel,
+  useNextWait,
+  viewOfPost,
   pickedOf,
   sideOf,
   termChannel,
@@ -19,7 +21,6 @@ import {
   type BoardFilter,
   type FeedScope,
   channelAct,
-  saveMarks,
   sayOnBoard,
   onTagged,
   useBoardMarks,
@@ -45,7 +46,7 @@ import {
   shownKey,
   stepView,
   threadDoc,
-  mutedRows,
+  mutedRow,
   viewsOf,
   type BoardPop,
 } from '../items/board.ts'
@@ -65,7 +66,7 @@ export function useBoard(m: BoardModel) {
     one = open?.all ? undefined : open,
     host = one?.host,
     project = one?.project,
-    at = one && `${host}/${project}`
+    at = one && pageKey(one.host, one.project)
   const scopes = open?.all ? feedScopes(state.hosts, { host: open.host, project: open.project }) : null
   const every = useFeedAll(client, scopes, { term: termPost })
   // A post's host and project: all projects', the copy it was read from; else the board's.
@@ -81,8 +82,8 @@ export function useBoard(m: BoardModel) {
   const f = open ? filterOf(open) : { k: 'all' as const }
   const { items, read } = useBoardOpen(client, host, project)
   // the marks: the view read up to its newest post after the board's seen
-  const { marks: mk } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
-  const waitAt = useRef(0)
+  const mk = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
+  const nextWait = useNextWait()
   const side = sideOf(
     posts,
     host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
@@ -127,32 +128,19 @@ export function useBoard(m: BoardModel) {
   }
   // every post loaded (a reply's post stays found when a project row filters it out), and those shown
   const held = open?.all ? every.posts : posts
-  const mutedOf = (s?: FeedScope) => (s ? fileMarks.load(pageKey(s.host, s.project)).muted : mk.muted)
-  const shown = open?.all
-    ? every.posts.filter((p) => {
-        const s = every.where.get(p.id)
-        return (!open.only || s?.key === open.only) && !mutedPost(p, mutedOf(s))
-      })
-    : posts
-  const youIn = (key?: string) =>
-    every.posts.filter(
-      (p) =>
-        (!key || every.where.get(p.id)?.key === key)
-        && youOpen(p, every.posts)
-        && !mutedPost(p, mutedOf(every.where.get(p.id))),
-    ).length
-  const views = scopes
-    ? [
-        ...allViewsOf(scopes, youIn),
-        ...scopes.flatMap((s) =>
-          !open?.only || open.only === s.key ? mutedRows(pageKey(s.host, s.project), mutedOf(s), projectFg(s)) : [],
-        ),
-      ]
-    : [
-        allRow(side.you),
-        ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || ''),
-        ...(host && project ? mutedRows(pageKey(host, project), side.muted) : []),
-      ]
+  const all = scopes && feedAllView(fileMarks, scopes, every, open?.only)
+  const shown = all ? all.shown : posts
+  const views =
+    scopes && all
+      ? [
+          ...allViewsOf(scopes, all.youIn),
+          ...all.muted.map(({ s, label }) => mutedRow(pageKey(s.host, s.project), label, projectFg(s))),
+        ]
+      : [
+          allRow(side.you),
+          ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || ''),
+          ...(at ? side.muted.map((label) => mutedRow(at, label)) : []),
+        ]
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
@@ -216,25 +204,16 @@ export function useBoard(m: BoardModel) {
       if (ss.length) edit(() => ({ to: ss[(i + 1) % ss.length]!.key }))
     } else if (b.bl && (id === 'up' || id === 'down')) pick(stepView(views, shownKey(b), id === 'up' ? -1 : 1))
     else if (b.bl && c === 'u' && mute) {
-      saveMarks(fileMarks, mute.at, (m) => ({ ...m, muted: m.muted.filter((x) => x !== mute.label) }))
+      muteLabel(fileMarks, mute.at, mute.label, false)
       edit(() => ({ ml: undefined }))
     } else if (b.bl && id === 'return') edit(() => ({ bl: undefined, ml: undefined }))
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
       else if (typed) edit((x) => ({ q: x.q + c }))
     } else if (empty && c === 'w') {
-      const waits = b.all
-        ? every.posts.filter(
-            (p) =>
-              (!b.only || every.where.get(p.id)?.key === b.only)
-              && youOpen(p, every.posts)
-              && !mutedPost(p, mutedOf(every.where.get(p.id))),
-          )
-        : waitingOf(posts, mk.muted)
-      if (!waits.length) return true
-      const p = waits[waitAt.current % waits.length]!
-      waitAt.current += 1
-      const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+      const p = nextWait(all ? all.waiting : waitingOf(posts, mk.muted))
+      if (!p) return true
+      const next = viewOfPost(p)
       edit(() => ({
         bf: next.k === 'all' ? undefined : next,
         sel: p.id,
