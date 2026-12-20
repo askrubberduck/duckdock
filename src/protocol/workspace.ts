@@ -7,7 +7,6 @@ import type { ViewState } from './board.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import { SECRET_REF } from './secret-ref.ts'
-import type { PermissionMode, SessionEvent } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
 // Project.layout: what the sidebar lists under a project, its chats or its workspaces. set: the effective setting
@@ -127,36 +126,6 @@ export interface WorkspaceStatus {
   conflicts?: string[] // unmerged paths, at most 200
 }
 
-// One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
-export interface MovedChat {
-  id: SessionId
-  handle?: string // kept on the target unless one of its chats holds it
-  agent: AgentKind
-  permission: PermissionMode
-  title: string
-  createdAt: number
-  opts: {
-    model?: string
-    effort?: string
-    fast?: boolean
-    options?: Record<string, string>
-    plan?: boolean
-    env?: Record<string, string>
-    handoffFrom?: SessionId
-    factory?: boolean
-    factoryKey?: string
-    reviewer?: boolean
-    role?: string
-    product?: boolean
-    reviewOf?: SessionId
-    itemReviewOf?: SessionId
-    parent?: SessionId
-    readOnly?: boolean
-    aside?: boolean
-  } // parent, readOnly, aside: a subchat's (Session.parent, Session.aside), kept when its parent moves with it; itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
-  movedFrom?: { host: string; session: SessionId }
-  events: SessionEvent[]
-}
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
 export const secretNames = (s: Pick<HostSettings & ProjectSettings, 'env' | 'agents'>): string[] =>
   [

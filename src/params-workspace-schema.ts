@@ -17,6 +17,7 @@ import {
   moved,
   name100,
   num,
+  permission,
   posInt,
   project,
   projectId,
@@ -24,6 +25,8 @@ import {
   rid,
   session,
   sessionId,
+  sessionOpts,
+  ticketKey,
   workspaceTicket,
   token,
   view,
@@ -31,8 +34,8 @@ import {
   workspaceId,
   ws,
 } from './params-base-schema.ts'
-import { FORGE_KINDS, MAX_ASK, type Method, TRUST_MODES, dirName } from './protocol.ts'
-import { bool, HIDDEN, httpsUrl, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+import { FORGE_KINDS, MAX_ASK, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
+import { bool, HIDDEN, httpsUrl, isObj, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
 // A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
 // a browser. The length first and a pattern that cannot backtrack, as httpsUrl. Nothing HIDDEN: a bidi override would
@@ -42,6 +45,37 @@ const webUrl = typed(
   'an http(s) URL of up to 2000 characters',
   (v) => v.length <= 2000 && /^https?:\/\/[^\s/]\S*$/i.test(v) && !HIDDEN.test(v),
 )
+
+// workspace.import's chats blob, from another hostd through the client: each chat's row and every event as stored (seq
+// and ts kept). handle: kept on the target unless one of its chats holds it. opts' parent, readOnly, aside: a subchat's
+// (Session.parent, Session.aside), kept when its parent moves with it; factory: started by a factory line.
+const movedChat = z.object({
+  id: sessionId,
+  handle: str.optional(),
+  agent,
+  permission,
+  title: str,
+  createdAt: int,
+  opts: sessionOpts.extend({
+    handoffFrom: sessionId.optional(),
+    factory: bool.optional(),
+    factoryKey: ticketKey.optional(),
+    parent: sessionId.optional(),
+    readOnly: bool.optional(),
+    aside: bool.optional(),
+  }),
+  movedFrom: z.object({ host: str, session: sessionId }).optional(),
+  events: z
+    .array(
+      rule<SessionEvent>(
+        'an event with its type, seq and ts',
+        (e) => isObj(e) && isStr(e.type) && Number.isSafeInteger(e.seq) && Number.isSafeInteger(e.ts),
+      ),
+    )
+    .refine((es) => es.every((e, i) => e.seq > (i ? es[i - 1]!.seq : 0)), { error: 'events in the order of seq' }),
+})
+export type MovedChat = z.infer<typeof movedChat>
+export const movedChats = z.array(movedChat)
 
 export const WORKSPACE_PARAMS = {
   'project.add': P({ path: str }),

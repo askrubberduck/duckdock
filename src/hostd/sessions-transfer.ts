@@ -1,10 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ticketKey } from '../params-base-schema.ts'
+import { movedChats } from '../params-workspace-schema.ts'
 import {
   AGENTS,
-  PERMISSIONS,
   type AgentEvent,
   type AgentKind,
   HostError,
@@ -184,37 +183,6 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     })
   }
 
-  // The chats blob comes from another hostd through the client: checked like params before anything changes.
-  function movedChats(text: string): MovedChat[] {
-    const chats = JSON.parse(text) as MovedChat[]
-    const ok =
-      Array.isArray(chats)
-      && chats.every(
-        (c) =>
-          typeof c?.id === 'string'
-          && AGENTS.includes(c.agent)
-          && PERMISSIONS.includes(c.permission)
-          && typeof c.title === 'string'
-          && Number.isSafeInteger(c.createdAt)
-          && typeof c.opts === 'object'
-          && Array.isArray(c.events)
-          && c.events.every(
-            (e, i) =>
-              typeof e?.type === 'string'
-              && Number.isSafeInteger(e.seq)
-              && e.seq > (i ? c.events[i - 1]!.seq : 0)
-              && Number.isSafeInteger(e.ts),
-          ),
-      )
-    if (!ok) throw new Error('invalid chats in the move')
-    for (const c of chats) {
-      checkSessionOpts(c.opts)
-      if (c.opts.factoryKey !== undefined)
-        c.opts.factoryKey = parse(ticketKey, c.opts.factoryKey, 'factoryKey').toUpperCase()
-    }
-    return chats
-  }
-
   // workspace.import, see protocol.ts.
   async function importWorkspace(
     p: Params<'workspace.import'>,
@@ -239,7 +207,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         for (const b of [p.bundle, p.chats])
           if ((await blobs.info(b?.token)).sha256 !== b.sha256)
             throw new Error('a blob does not match its checksum; retry the move')
-        const chats = movedChats(readFileSync(blobs.path(p.chats.token), 'utf8'))
+        const chats = parse(movedChats, JSON.parse(readFileSync(blobs.path(p.chats.token), 'utf8')), 'chats')
         const file = blobs.path(p.bundle.token)
         // Prerequisites missing: the project's remote may have them (fetched with this host's credentials), else the client sends a full bundle.
         const verify = async () => {
@@ -391,7 +359,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
                 ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
                 ...(c.opts.factory === true && {
                   factory: true,
-                  ...(c.opts.factoryKey !== undefined && { factoryKey: c.opts.factoryKey }),
+                  ...(c.opts.factoryKey !== undefined && { factoryKey: c.opts.factoryKey.toUpperCase() }),
                 }),
                 ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
                 ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too

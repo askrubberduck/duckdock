@@ -43,6 +43,7 @@ export type {
   TrackerArgs,
   WorkspaceId,
 } from './params-base-schema.ts'
+export type { MovedChat } from './params-workspace-schema.ts'
 
 export const PARAMS = {
   ...HOST_PARAMS,
