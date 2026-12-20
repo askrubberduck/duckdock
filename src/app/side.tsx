@@ -68,9 +68,9 @@ import { RailLimits } from './provider-limits.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
-import { FactoryMark, factoryRow } from './side-factory.tsx'
+import { FactoryMark } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
-import { Chev, Icon } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
 
@@ -178,6 +178,10 @@ export const pressKeys = (press: () => void) => ({
     && (e.key === 'Enter' || e.key === ' ')
     && (e.preventDefault(), e.stopPropagation(), press()),
 })
+const pastMiddle = (e: React.DragEvent) => {
+  const r = e.currentTarget.getBoundingClientRect()
+  return e.clientY > r.top + r.height / 2
+}
 // Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
 export function Rename({
   value,
@@ -210,6 +214,31 @@ export function Rename({
     />
   )
 }
+
+// The row of a page for every project: Work, Factory, Feed. Called, not mounted: the Sidebar's tree holds it.
+const pageRow = (
+  icon: IconName,
+  label: string,
+  { on, open }: { on: boolean; open: () => void },
+  end: React.ReactNode,
+) => (
+  <div
+    className={`nav-it${on ? ' on' : ''}`}
+    onClick={open}
+    {...pressKeys(open)}
+  >
+    <span className="lead">
+      <span className="ic-slot">
+        <Icon
+          name={icon}
+          size={14}
+        />
+      </span>
+      <span className="trunc">{label}</span>
+    </span>
+    {end}
+  </div>
+)
 
 type Placed = { h: HostState; p: Project; w: Workspace }
 // What the sidebar does, all of it App's: its picks, menus and edits.
@@ -412,8 +441,7 @@ export function Sidebar({
   const dropProj = {
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault()
-      const r = e.currentTarget.getBoundingClientRect(),
-        after = e.clientY > r.top + r.height / 2,
+      const after = pastMiddle(e),
         to = (e.currentTarget as HTMLElement).dataset.key
       if (dragP!.to !== to || dragP!.after !== after) setDragP({ ...dragP!, to, after })
     },
@@ -436,8 +464,7 @@ export function Sidebar({
     onDragOver: (e: React.DragEvent) => {
       if (over === null) return
       e.preventDefault()
-      const r = e.currentTarget.getBoundingClientRect(),
-        after = e.clientY > r.top + r.height / 2
+      const after = pastMiddle(e)
       if (line?.k !== k || line.after !== after) setLine({ k, after })
     },
     onDragLeave: (e: React.DragEvent) =>
@@ -468,6 +495,29 @@ export function Sidebar({
   })
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
   const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch
+  // A workspace's and a chat's row share these: the badge of a host that is not the current one, and the pin.
+  const onHost = (h: HostState) =>
+    h.name !== curHost && (
+      <span
+        className="hstack muted"
+        title={t('side.onHost', { host: h.name })}
+        aria-label={t('side.onHost', { host: h.name })}
+      >
+        <Icon
+          name="server"
+          size={12}
+        />
+      </span>
+    )
+  const pinAct = (on: boolean, act: () => void, keys = '') => (
+    <IconButton
+      icon="pin"
+      className={on ? 'on' : ''}
+      aria-pressed={on}
+      label={t(on ? 'menu.unpin' : 'menu.pin') + keys}
+      onClick={(e) => (e.stopPropagation(), act())}
+    />
+  )
   // A workspace's row (a project's or a group's), draggable. Its end: the ticket and the PR (plain badges: their tabs are
   // in the panel), else the diff vs base; hover covers it with the age and the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
@@ -536,18 +586,7 @@ export function Sidebar({
             title={t('todos.title')}
           >{`${todoCount(todo).done}/${todo.length}`}</span>
         )}
-        {h.name !== curHost && (
-          <span
-            className="hstack muted"
-            title={t('side.onHost', { host: h.name })}
-            aria-label={t('side.onHost', { host: h.name })}
-          >
-            <Icon
-              name="server"
-              size={12}
-            />
-          </span>
-        )}
+        {onHost(h)}
         {w.setup?.state === 'failed' && (
           <span
             className="err"
@@ -600,13 +639,7 @@ export function Sidebar({
           ) : null}
           <span className="ws-acts">
             {at ? <span className="meta">{ago(Date.now() - at)}</span> : null}
-            <IconButton
-              icon="pin"
-              className={pin ? 'on' : ''}
-              aria-pressed={pin}
-              label={`${t(pin ? 'menu.unpin' : 'menu.pin')} (${kbd('P')})`}
-              onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : 'pin'))}
-            />
+            {pinAct(pin, () => putWs(k, pin ? null : 'pin'), ` (${kbd('P')})`)}
             {w.mode === 'worktree' && h.connected && (
               <IconButton
                 icon="archive"
@@ -699,31 +732,14 @@ export function Sidebar({
             </span>
           )}
         </span>
-        {h.name !== curHost && (
-          <span
-            className="hstack muted"
-            title={t('side.onHost', { host: h.name })}
-            aria-label={t('side.onHost', { host: h.name })}
-          >
-            <Icon
-              name="server"
-              size={12}
-            />
-          </span>
-        )}
+        {onHost(h)}
         <span className="ws-end">
           {!folder && <span className="meta trunc">{w.branch ?? wsLabel(w)}</span>}
           <FactoryMark k={factoryKind([s])} />
           {pr && <PrBadge pr={pr} />}
           <span className="ws-acts">
             <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
-            <IconButton
-              icon="pin"
-              className={pin ? 'on' : ''}
-              aria-pressed={pin}
-              label={t(pin ? 'menu.unpin' : 'menu.pin')}
-              onClick={(e) => (e.stopPropagation(), pinChat(k))}
-            />
+            {pinAct(pin, () => pinChat(k))}
             {h.connected && (
               <IconButton
                 icon="archive"
@@ -803,48 +819,33 @@ export function Sidebar({
       >
         {/* every project's and host's work, above them all */}
         <div className="rail-group">
-          <div
-            className={`nav-it${work.on ? ' on' : ''}`}
-            onClick={work.open}
-            {...pressKeys(work.open)}
-          >
-            <span className="lead">
-              <span className="ic-slot">
-                <Icon
-                  name="columns2"
-                  size={14}
-                />
-              </span>
-              <span className="trunc">{t('work.title')}</span>
-            </span>
-            {work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>}
-          </div>
-          {factoryRow(factory)}
-          {feed && (
-            <div
-              className={`nav-it${board.all ? ' on' : ''}`}
-              onClick={feed.open}
-              {...pressKeys(feed.open)}
-            >
-              <span className="lead">
-                <span className="ic-slot">
-                  <Icon
-                    name="board"
-                    size={14}
-                  />
-                </span>
-                <span className="trunc">{t('board.title')}</span>
-              </span>
-              {feed.n > 0 && (
+          {pageRow(
+            'columns2',
+            t('work.title'),
+            work,
+            work.n > 0 && <span className="meta">{`${work.n} ${t('work.waiting')}`}</span>,
+          )}
+          {lab('factory')
+            && pageRow(
+              'zap',
+              t('factory.title'),
+              { on: factory.on, open: () => factory.open() },
+              factory.n.needs > 0 && <span className="badge-need">{factory.n.needs}</span>,
+            )}
+          {feed
+            && pageRow(
+              'board',
+              t('board.title'),
+              { on: board.all, open: feed.open },
+              feed.n > 0 && (
                 <span
                   className="badge-need"
                   title={tn('side.boardYou', feed.n)}
                 >
                   {feed.n}
                 </span>
-              )}
-            </div>
-          )}
+              ),
+            )}
         </div>
         {needs.length + others.length > 0 && (
           <div className="rail-group">
