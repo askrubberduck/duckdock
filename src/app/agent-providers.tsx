@@ -30,6 +30,7 @@ type Props = {
   host: string
   a: AgentKind
   env: Record<string, string> | undefined
+  secrets: Result<'secret.list'> | null
   save: Save
   login: (target: string) => void
   logout: (target: string) => void
@@ -214,7 +215,7 @@ function KeyForm({
   )
 }
 
-export function Providers({ client, host, a, env, save, login, logout }: Props) {
+export function Providers({ client, host, a, env, secrets, save, login, logout }: Props) {
   // Asked fresh each time the section opens: a key or a terminal sign-in may have changed it since.
   const [list, err, reload] = useLoad(
     () => client.call(host, 'agent.providers', { agent: a, refresh: true }),
@@ -312,7 +313,12 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
       </div>
       {drop && (
         <ConfirmDialog
-          text={t('confirm.removeSecret', { name: providerSecret(a, drop) })}
+          text={
+            // the vault's key is not this host's to remove: only the reference to it goes
+            secrets?.find((x) => x.name === providerSecret(a, drop))?.from === 'vault'
+              ? t('confirm.disconnectShared', { name: drop, host })
+              : t('confirm.removeSecret', { name: providerSecret(a, drop) })
+          }
           label={t('providers.disconnect')}
           act={() => keep(drop)(null, false)}
           close={() => setDrop(null)}

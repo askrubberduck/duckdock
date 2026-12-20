@@ -223,6 +223,7 @@ test('a provider is disconnected only after the confirm', async () => {
       host: 'local',
       a: 'opencode',
       env: { OPENAI_API_KEY: '${secret:OPENCODE_OPENAI_API_KEY}' },
+      secrets: null,
       save: (name) => async (v) => (saved.push([name, v]), true),
       login() {},
       logout() {},

@@ -223,6 +223,7 @@ export const en = {
   'confirm.disableLocal': 'Disable this Mac? Chats on this Mac will stop.',
   'confirm.removeProject': 'Remove project {name}?',
   'confirm.removeSecret': 'Remove secret {name}? What references it gets the shared value, or none.',
+  'confirm.disconnectShared': 'Disconnect {name} on {host}? Its key stays in the vault for all hosts.',
   'confirm.removeProjectWs':
     'Remove project {name} and its {n} workspace with its chats (worktrees and duckdock branches are deleted)?|Remove project {name} and its {n} workspaces with their chats (worktrees and duckdock branches are deleted)?',
   'confirm.removeWs': 'Remove workspace {name}?',

@@ -287,6 +287,7 @@ export function AgentBody({
               host={host}
               a={a}
               env={cur.env}
+              secrets={secrets}
               save={key}
               login={login}
               logout={logout}

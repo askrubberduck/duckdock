@@ -223,6 +223,7 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.disableLocal': 'Отключить этот Mac? Чаты на этом Mac остановятся.',
   'confirm.removeProject': 'Удалить проект {name}?',
   'confirm.removeSecret': 'Удалить секрет {name}? Ссылки на него получат общее значение или останутся без значения.',
+  'confirm.disconnectShared': 'Отключить {name} на {host}? Ключ останется в хранилище для всех хостов.',
   'confirm.removeProjectWs':
     'Удалить проект {name} и его {n} воркспейс с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейса с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейсов с чатами (worktree и ветки duckdock будут удалены)?',
   'confirm.removeWs': 'Удалить воркспейс {name}?',
