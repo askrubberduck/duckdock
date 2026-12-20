@@ -2158,6 +2158,7 @@ export const en = {
   'usage.passedShare': '{n}% of the window passed',
   'usage.passedH': '{n} h of {of} passed|{n} h of {of} passed',
   'usage.passedD': '{n} day of {of} passed|{n} days of {of} passed',
+  'usage.spendUnavailable': 'Spend is unavailable',
   'usage.afterReply': 'Usage appears after the next reply',
   'usage.offline': 'Unavailable while {host} is offline',
   'loadout.title': 'Loadout',

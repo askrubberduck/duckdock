@@ -13,17 +13,18 @@ import {
   type AccountEntry,
   type Reading,
 } from '../client/accounts.ts'
-import { AGENT_NAME, usd } from '../client/look.ts'
-import { creditsText, paceState, paceText, resetText, usageNote, windowLabel, windowPace } from '../client/models.ts'
+import { useSlowTick } from '../client/clock.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type AgentKind, type UsageWindow } from '../protocol.ts'
+import { AGENTS, type AgentKind } from '../protocol.ts'
+import { ProviderUsage } from './provider-limits.tsx'
 import { UsageBar } from './report.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { consoleOf, updatedText, UsageReader } from './usage.tsx'
 
 // A reading worth a row: a known account, or limits read without one.
-const shown = (r: Reading) => !!r.u && (!!r.u.account?.id || r.u.windows.length > 0 || !!r.u.credits)
+const shown = (r: Reading) => !!r.u && (!!r.u.account || r.u.windows.length > 0 || !!r.u.credits)
 // The page waits for every host's first answer, then draws once; a host that keeps silent this long waits no more.
 const FIRST_WAIT_MS = 5000
 
@@ -38,6 +39,8 @@ export function Accounts({
   nav?: ReactNode
   toHost: (agent: AgentKind, host: string) => void
 }) {
+  useSlowTick()
+  const now = Date.now()
   const [rs, setRs] = useState<Record<string, Reading>>({})
   const gets = useRef(new Map<string, (refresh?: boolean) => void>())
   const hosts = client.hosts()
@@ -59,6 +62,7 @@ export function Accounts({
     <AccountRow
       key={e.key}
       e={e}
+      now={now}
       toHost={(h) => toHost(e.agent, h)}
       onCharge={(d) => void setCharge(client, e.key, d).then(() => refresh(e.agent, e.hosts))}
     />
@@ -72,10 +76,7 @@ export function Accounts({
               key={a}
               className="acc-group"
             >
-              <h2 className="acc-gh">
-                {AGENT_NAME[a]}
-                {xs.length > 1 && <span className="muted">{xs.length}</span>}
-              </h2>
+              <h2 className="acc-gh">{AGENT_NAME[a]}</h2>
               {xs.map(row)}
             </div>,
           ]
@@ -117,12 +118,14 @@ export function Accounts({
             />
           )),
         )}
-        <p
-          className="acc-notes muted trunc"
-          title={notes.join('\n') || undefined}
-        >
-          {ready && notes.join(' · ')}
-        </p>
+        {ready && notes.length > 0 && (
+          <p
+            className="acc-notes muted trunc"
+            title={notes.join('\n')}
+          >
+            {notes.join(' · ')}
+          </p>
+        )}
         {!ready ? (
           <p className="muted">{t('common.loading')}</p>
         ) : !entries.length ? (
@@ -135,17 +138,14 @@ export function Accounts({
   )
 }
 
-// One account: who and its plan, its hosts and read time, a row a limit window (name, bar, percent, reset; the pace
-// under the bar), its credits or a key's spend, then its billing. Every account shares one grid, so the columns line
-// up down the page; a window's pace line is always there, so a late one moves nothing.
-// toHost: a host's agent settings; onCharge: the human's next charge date ("" drops it), offered for a subscription
-// the page knows by id.
 export function AccountRow({
   e,
+  now = Date.now(),
   toHost,
   onCharge,
 }: {
   e: AccountEntry
+  now?: number
   toHost: (host: string) => void
   onCharge?: (date: string) => void
 }) {
@@ -153,7 +153,6 @@ export function AccountRow({
     a = u?.account
   const who = a?.name ?? a?.email ?? a?.plan ?? AGENT_NAME[e.agent]
   const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
-  const [first, ...more] = e.hosts
   return (
     <div className="acc">
       <div className="acc-id">
@@ -167,21 +166,36 @@ export function AccountRow({
           </span>
         )}
       </div>
+      <div className="acc-limits">
+        {u && !a && AGENT_TRAITS[e.agent].usage === null && !u.windows.length && !u.credits ? (
+          <span className="meta">{t('usage.none', { agent: AGENT_NAME[e.agent] })}</span>
+        ) : (
+          <ProviderUsage
+            u={u}
+            now={now}
+            spent={e.spent}
+          />
+        )}
+        {a?.kind === 'apiKey' && (
+          <div className="meta">
+            {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
+          </div>
+        )}
+      </div>
       <div className="acc-who muted">
-        {first && (
+        {e.hosts.map((host) => (
           <button
+            key={host}
             type="button"
             className="link mono"
-            title={t('accounts.toAgent', { agent: AGENT_NAME[e.agent], host: first })}
-            onClick={() => toHost(first)}
+            title={t('accounts.toAgent', { agent: AGENT_NAME[e.agent], host })}
+            onClick={() => toHost(host)}
           >
-            {first}
+            {host}
           </button>
-        )}
-        {more.length > 0 && <span title={more.join(', ')}>{`+${more.length}`}</span>}
+        ))}
         {u && <span className="acc-read">{updatedText(u)}</span>}
       </div>
-      {u && <Limits e={e} />}
       <Billing
         e={e}
         onCharge={onCharge}
@@ -189,110 +203,6 @@ export function AccountRow({
     </div>
   )
 }
-
-// The account's limit rows: a window each, its credits; a key's spend instead; else why there are none.
-function Limits({ e }: { e: AccountEntry }) {
-  const u = e.u!,
-    a = u.account
-  if (a?.kind === 'apiKey')
-    return (
-      <>
-        {e.spent && (
-          <div className="acc-win">
-            <Name text={t('ctx.spent30')} />
-            <span />
-            <span />
-            <span className="acc-rs acc-fig">{usd(e.spent.month)}</span>
-            <span className="acc-pace">
-              {[t('ctx.spent24', { n: usd(e.spent.day) }), e.spent.unpriced && t('report.unpriced')]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </div>
-        )}
-        <p className="acc-none">
-          {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
-        </p>
-      </>
-    )
-  const c = u.credits
-  const cpct = c && c.used !== undefined && c.limit ? (c.used / c.limit) * 100 : null
-  if (!u.windows.length && !c)
-    return (
-      <p className="acc-none">
-        {AGENT_TRAITS[e.agent].usage === null ? t('usage.none', { agent: AGENT_NAME[e.agent] }) : usageNote(u)}
-      </p>
-    )
-  return (
-    <>
-      {u.windows.map((w) => (
-        <Window
-          key={w.label}
-          w={w}
-        />
-      ))}
-      {c && (
-        <div className={`acc-win${cpct !== null && cpct >= 100 ? ' err' : ''}`}>
-          <Name text={t('usage.credits')} />
-          {cpct === null ? (
-            <span />
-          ) : (
-            <Bar
-              pct={cpct}
-              label={t('usage.credits')}
-            />
-          )}
-          <span className="acc-pct">{cpct === null ? '' : `${Math.round(cpct)}%`}</span>
-          <span className="acc-rs" />
-          <span className="acc-pace trunc">{creditsText(c)}</span>
-        </div>
-      )}
-    </>
-  )
-}
-
-// A row's name in the label column, cut to one line.
-const Name = ({ text }: { text: string }) => (
-  <span
-    className="trunc"
-    title={text}
-  >
-    {text}
-  </span>
-)
-
-// A window: name, bar (its hairline where the window's time is), percent, reset; the pace under the bar. Red only
-// when spent; a use ahead of the time colours its words, not the bar.
-function Window({ w }: { w: UsageWindow }) {
-  const st = paceState(w)
-  return (
-    <div className={`acc-win${st === 'done' ? ' err' : st === 'ahead' ? ' fast' : ''}`}>
-      <Name text={windowLabel(w.label)} />
-      <Bar
-        pct={w.usedPercent ?? 0}
-        at={windowPace(w)}
-        label={windowLabel(w.label)}
-      />
-      <span className="acc-pct">{w.usedPercent === null ? '—' : `${w.usedPercent}%`}</span>
-      <span className="acc-rs">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
-      <span className="acc-pace">{paceText(w)}</span>
-    </div>
-  )
-}
-
-const Bar = ({ pct, at, label }: { pct: number; at?: number | null; label: string }) => (
-  <span
-    className="acc-bar"
-    role="meter"
-    aria-label={label}
-    aria-valuemin={0}
-    aria-valuemax={100}
-    aria-valuenow={Math.round(pct)}
-  >
-    <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
-    {at != null && <b style={{ left: `${at * 100}%` }} />}
-  </span>
-)
 
 // The last row: the billing fact, its date in the reset column; Change (Set) and Reset for a date the human keeps.
 function Billing({ e, onCharge }: { e: AccountEntry; onCharge?: (date: string) => void }) {

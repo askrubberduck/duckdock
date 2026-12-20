@@ -3,12 +3,9 @@
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from 'react'
 
-import { useSlowTick } from '../client/clock.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { AGENT_NAME, clock } from '../client/look.ts'
-import { creditsText, paceState, railWindows, resetText, windowLabel, windowPace } from '../client/models.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { run } from '../client/notices.ts'
-import { useDomainValue } from '../client/scope.ts'
 import {
   type ArchivedRow,
   membersOn,
@@ -44,17 +41,7 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  AGENTS,
-  type AgentKind,
-  type AgentUsage,
-  type UsageWindow,
-  type Project,
-  type ProjectId,
-  type PullRequest,
-  type Session,
-  type Workspace,
-} from '../protocol.ts'
+import { type Project, type ProjectId, type PullRequest, type Session, type Workspace } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
@@ -70,12 +57,13 @@ import { usePhone } from './phone.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ProcsButton } from './procs.tsx'
+import { RailLimits } from './provider-limits.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { SideArchive } from './side-archive.tsx'
 import { FactoryMark, factoryRow } from './side-factory.tsx'
 import { HostSwitch } from './side-hosts.tsx'
-import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
+import { Chev, Icon } from './ui/icons.tsx'
 import { type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
 
@@ -1190,8 +1178,10 @@ export function Sidebar({
         </div>
       </div>
       <div className="rail-foot">
-        <Limits
-          curHost={curHost}
+        <RailLimits
+          key={curHost}
+          call={call}
+          host={curHost}
           open={accounts.open}
         />
         <div className="util-bar">
@@ -1225,107 +1215,5 @@ export function Sidebar({
         </div>
       </div>
     </aside>
-  )
-}
-
-// An agent's row hint: its name and plan, then each window on its own line (the used share, the reset, the pace),
-// the credits, when it was read.
-const limitsRowTip = (agent: AgentKind, u: AgentUsage) =>
-  [
-    [AGENT_NAME[agent], u.account?.plan, u.account?.email ?? u.account?.name].filter(Boolean).join(' · '),
-    u.windows.length > 0 && t('usage.usedHead'),
-    ...u.windows.map((w) => {
-      const st = paceState(w)
-      return [
-        `${windowLabel(w.label)} — ${w.usedPercent ?? '?'}%`,
-        st === 'done' && t('usage.exhausted'),
-        w.resetsAt && resetText(w.resetsAt),
-        st === 'ahead' && t('usage.ahead'),
-      ]
-        .filter(Boolean)
-        .join(', ')
-    }),
-    u.credits && creditsText(u.credits),
-    t('usage.updatedAt', { time: clock(u.fetchedAt) }),
-  ]
-    .filter(Boolean)
-    .join('\n')
-
-// A window's bar: its used share, a tick at the share of its time passed (the even pace), the use past it in warn;
-// all red once spent.
-function LimitBar({ w, now }: { w: UsageWindow | null; now: number }) {
-  const state = w && paceState(w, now)
-  const done = state === 'done'
-  if (!w || (w.usedPercent == null && !done)) return <i className="lim-bar none" />
-  const pace = windowPace(w, now)
-  const used = done ? 100 : Math.min(100, Math.max(0, w.usedPercent ?? 0))
-  const mark = pace === null ? null : pace * 100
-  const ahead = state === 'ahead' && mark !== null
-  return (
-    <i className={`lim-bar${done ? ' done' : ''}`}>
-      <i style={{ width: `${ahead ? mark : used}%` }} />
-      {ahead && (
-        <i
-          className="ahead"
-          style={{ left: `${mark}%`, width: `${used - mark}%` }}
-        />
-      )}
-      {mark !== null && (
-        <i
-          className="mark"
-          style={{ left: `${mark}%` }}
-        />
-      )}
-    </i>
-  )
-}
-
-// The rail's limits strip: a row of agents, each a glyph and two bars, the 5-hour window over the week. The numbers are
-// in the agent's hint. A click opens the Accounts page.
-function Limits({ curHost, open }: { curHost: string; open: () => void }) {
-  const usage = useDomainValue('hosts', (s) => s.by[curHost]?.usage)
-  useSlowTick(!!usage) // the ticks move on with the time
-  const now = Date.now()
-  const rows = AGENTS.flatMap((agent) => {
-    const u = usage?.[agent]
-    const cells = u ? railWindows(u.windows) : []
-    return u && cells.some(Boolean) ? [{ agent, u, cells }] : []
-  })
-  if (!rows.length) return null
-  return (
-    <button
-      type="button"
-      className="limits-bar"
-      onClick={open}
-    >
-      {rows.map(({ agent, u, cells }) => {
-        const tip = limitsRowTip(agent, u)
-        return (
-          <span
-            key={agent}
-            className="lim-item"
-            title={tip}
-            role="img"
-            aria-label={tip}
-          >
-            <span className="lim-ag">
-              <AgentGlyph
-                agent={agent}
-                size={12}
-              />
-            </span>
-            <span className="lim-bars">
-              {cells.map((w, i) => (
-                <LimitBar
-                  key={w?.label ?? i}
-                  w={w}
-                  now={now}
-                />
-              ))}
-            </span>
-          </span>
-        )
-      })}
-    </button>
   )
 }

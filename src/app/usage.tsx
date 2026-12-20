@@ -3,12 +3,10 @@
 import { useEffect, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { useElapsed } from '../client/clock.ts'
-import { goodUsage } from '../client/host-domain.ts'
+import { useElapsed, useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
 import {
   creditsText,
-  paceText,
   primaryWindows,
   spentText,
   resetText,
@@ -18,11 +16,12 @@ import {
   windowTicks,
 } from '../client/models.ts'
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
-import { ctxLevel, ctxPct, span, tokens, windowLevel as level } from '../client/store.ts'
+import { ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Link } from './markdown.tsx'
+import { ProviderUsage } from './provider-limits.tsx'
 import { Row } from './settings-kit.tsx'
 import { Gauge, Lcd } from './ui/gauge.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -98,6 +97,7 @@ export function ContextChip({
   cost?: number
 }) {
   const [u, get] = useUsage(client, host, agent, true)
+  useSlowTick(open)
   useEffect(() => void (open && get()), [open]) // a key's spend, current when the popover opens
   const c = session?.context
   const pct = c ? ctxPct(c) : null
@@ -196,58 +196,11 @@ export function ContextChip({
               <b>{u?.account?.kind === 'apiKey' ? t('ctx.usage') : t('ctx.limitsShort')}</b>
               <span className="meta">{u?.account?.kind === 'apiKey' ? t('ctx.perToken') : u?.account?.plan}</span>
             </div>
-            {!u ? (
-              <span className="meta">{t('common.loading')}</span>
-            ) : u.account?.kind === 'apiKey' ? (
-              u.spent && (
-                <div
-                  className="ctx-row"
-                  title={t('ctx.spentTip')}
-                >
-                  <span className="muted">{spentText(u.spent).foot}</span>
-                  <span className="mono strong">{spentText(u.spent).month}</span>
-                </div>
-              )
-            ) : (
-              <>
-                {primaryWindows(u.windows).map((w) => {
-                  const p = windowPace(w),
-                    l = level(w)
-                  return (
-                    <div
-                      key={w.label}
-                      className="pace-row"
-                    >
-                      <div className="pace-head">
-                        <span title={paceText(w)}>
-                          <span className="mono strong">{windowLabel(w.label, true)}</span>{' '}
-                          <span className={`mono${l ? ` ${l}` : ''}`}>{w.usedPercent ?? '?'}%</span>{' '}
-                          <PaceWord
-                            w={w}
-                            p={p}
-                          />
-                        </span>
-                        {w.resetsAt && (
-                          <span
-                            className="meta"
-                            title={resetText(w.resetsAt)}
-                          >
-                            {resetShort(w.resetsAt)}
-                          </span>
-                        )}
-                      </div>
-                      <PaceBar
-                        pct={w.usedPercent ?? 0}
-                        lvl={l}
-                        tick={p}
-                        tip={p === null ? undefined : t('usage.passedShare', { n: Math.round(p * 100) })}
-                      />
-                    </div>
-                  )
-                })}
-                {!goodUsage(u) && <span className="meta">{usageNote(u)}</span>}
-              </>
-            )}
+            <ProviderUsage
+              u={u}
+              now={Date.now()}
+              primary
+            />
           </Sec>
           {session && (
             <Sec
@@ -273,24 +226,6 @@ export function ContextChip({
       )}
     </span>
   )
-}
-
-// The popover's short pace (the design's): "+25%" in --warn where the use is ahead of the window's time, else "in pace";
-// the long words (paceText) on hover.
-function PaceWord({ w, p }: { w: UsageWindow; p: number | null }) {
-  if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return <span className="err">{t('usage.exhausted')}</span>
-  if (p === null) return null
-  const ahead = Math.round((w.usedPercent ?? 0) - p * 100)
-  return ahead > 0 ? <span className="warn">{`+${ahead}%`}</span> : <span className="muted">{t('ctx.inPace')}</span>
-}
-// When a window resets, short: "2h5m" under a day, else "Thu 14:00".
-const resetShort = (at: number) => {
-  const d = at - Date.now()
-  return d < 0
-    ? t('usage.resetsPast')
-    : d < 86_400_000
-      ? span(d)
-      : new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 // A pace bar: the fill is the use; the tick (0..1) where the window's time, or the auto-compact, is.
