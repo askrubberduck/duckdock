@@ -483,7 +483,7 @@ test('the New workspace screen: a failed start keeps its workspace for the retry
       perm: '',
       plan: '',
       place,
-      setPlace: (p: Placed) => (place = p),
+      setPlace: (f: (now: Placed) => Placed) => (place = f(place)),
       quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
       pickWs: (host: string, ws: string) => did.push(['pick', host, ws]),
       createWs: async (host: string, p: { id: string }, v: unknown) => (did.push(['ws', host, p.id, v]), { id: 'w7' }),

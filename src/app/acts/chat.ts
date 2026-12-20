@@ -100,7 +100,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     perm: '' | PermissionMode
     plan: PlanPick
     place: Placed // the New workspace screen's (no workspace row)
-    setPlace: (p: Placed) => void
+    setPlace: Dispatch<SetStateAction<Placed>>
   }
 
 export function chatActs(deps: ChatDeps) {
@@ -127,7 +127,7 @@ export function chatActs(deps: ChatDeps) {
   // ^⌘1…8: a loadout slot this host can run.
   function pickSlot(i: number) {
     const s = loadout()[i]
-    if (!s || deps.why(s) || !deps.wsRow) return
+    if (!s || deps.why(s)) return
     if (deps.composing) return deps.setSel(s)
     if (deps.cur) switchModel(deps.cur, s)
   }
@@ -520,7 +520,8 @@ export function chatActs(deps: ChatDeps) {
       optimistic(undefined, host, prompt.trim() || !h ? prompt : planName(h), async (up) => {
         const workspace = await placeWs(deps.call, host, project, place)
         // made: a retry after a failed start reuses it
-        if (place.k !== 'workspace') deps.setPlace({ ...deps.place, at: { k: 'workspace', id: workspace } })
+        if (place.k !== 'workspace')
+          deps.setPlace((now) => (now === deps.place ? { ...now, at: { k: 'workspace', id: workspace } } : now))
         const chat = { workspace, ...params }
         const { s, edited, warn }: Awaited<ReturnType<typeof startHandoff>> = h
           ? await startHandoff(deps.call, h, host, { ...chat, ...up }, [JSON.stringify(chat), ...atts])

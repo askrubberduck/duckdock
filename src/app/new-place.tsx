@@ -2,7 +2,7 @@
 // The New workspace screen's place, under the duck and above the composer: a new branch (the default), the project's
 // folder, or a branch, PR or ticket from its list (in the rows' place; Esc goes back). A ticket fills the
 // draft; with breakdown, a draft to break it into tickets.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { type Dispatch, type KeyboardEvent, type SetStateAction, useEffect, useRef, useState } from 'react'
 
 import { defaultPlace, FOLDER, NEW_BRANCH, nextDraft, ticketDraft, type Placed, type Spot } from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
@@ -29,7 +29,7 @@ export function NewPlace({
   host: HostState
   p: Project
   value: Placed
-  set: (v: Placed) => void
+  set: Dispatch<SetStateAction<Placed>>
   preset: Ticket | null // Start work's: its list open on it
   open: (w: Workspace) => void
   setText: (f: (was: string) => string) => void
@@ -46,7 +46,7 @@ export function NewPlace({
       (d) => n === seq.current && (setText((was) => nextDraft(was, last.current, d)), (last.current = d)),
     )
   }
-  useEffect(() => set(defaultPlace(p)), [])
+  useEffect(() => set({ ...defaultPlace(p) }), []) // its own object: another project's start under way leaves it (acts/chat.ts)
   // another place: a ticket's draft still loading is dropped
   const pick = (spot: Spot) =>
     spot === 'folder'
