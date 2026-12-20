@@ -168,6 +168,7 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
     setAt(button.current.getBoundingClientRect())
     read()
   }
+  if (!rows.length && !AGENTS.some((agent) => usage?.[agent]?.account?.kind === 'apiKey')) return null
   return (
     <div
       className="rail-limits"
