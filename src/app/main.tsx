@@ -72,7 +72,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
-import type { Overlay, SignInAsk } from './overlay.ts'
+import { isPage, type Overlay, type SignInAsk } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -1037,13 +1037,7 @@ function App({ client }: { client: WsClient }) {
     { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
     () => (focused() || chat).keys,
   )
-  const page =
-    working
-    || overlay?.k === 'report'
-    || overlay?.k === 'accounts'
-    || overlay?.k === 'factory'
-    || overlay?.k === 'term'
-    || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
+  const page = isPage(overlay) && (overlay!.k !== 'board' || lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

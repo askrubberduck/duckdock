@@ -23,7 +23,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
 import { undoable } from '../notices.ts'
-import type { Overlay } from '../overlay.ts'
+import { isPage, type Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 
@@ -239,17 +239,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     )
   }
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
-  const leaveWork = () =>
-    deps.setOverlay((o) =>
-      o?.k === 'work'
-      || o?.k === 'report'
-      || o?.k === 'accounts'
-      || o?.k === 'factory'
-      || o?.k === 'board'
-      || o?.k === 'term'
-        ? null
-        : o,
-    )
+  const leaveWork = () => deps.setOverlay((o) => (isPage(o) ? null : o))
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
   // at: its index among the place's other members (all hosts'), from a drop on a row; absent: the end.
   const putWs = (k: string, to: Place, at?: number) => (
