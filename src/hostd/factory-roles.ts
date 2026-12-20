@@ -836,6 +836,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     acceptorOf,
     accepting,
     byRole,
+    freshRole: fresh,
     deliver,
     onRoleTurn,
     onRoleSession,

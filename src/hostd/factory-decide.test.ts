@@ -468,11 +468,17 @@ describe('fast decisions', () => {
       verdict: 'architect',
       outcome: 'applied',
     })
+    const again = () => db.run("UPDATE factory_items SET asking = NULL WHERE key = 'ENG-1'")
+    again()
+    a.roles[0]!.emits.at(-1)!({ type: 'turn_complete' })
+    // the same role asked before gets the next question itself, not a reminder of the last
+    await c.call('factory.ask', { token, to: 'human', question: 'Where do the logs live?' })
+    expect(await until(() => a.roles[0]!.sends[1] ?? null, 10_000, 'asked again')).toContain('Where do the logs live?')
     db.run('DELETE FROM factory_watch_evals WHERE project = ?', [p.id])
-    db.run("UPDATE factory_items SET asking = NULL WHERE key = 'ENG-1'")
+    again()
     await c.call('factory.ask', { token, to: 'human', question: 'Ship it on Friday?' })
     await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
-    expect((await fast(2))[1]!.outcome).toBe('shadow')
+    expect((await fast(3))[2]!.outcome).toBe('shadow')
   }, 30_000)
 
   test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per question; a failed call agrees with nothing", async () => {

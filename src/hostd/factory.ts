@@ -293,6 +293,7 @@ export type Ctx = Deps & {
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: ItemRow | RunRow, name: string): Session | null
   byRole(id: SessionId): { r: ItemRow; name: string } | null
+  freshRole(r: ItemRow, name: string): void
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
   onRoleSession(s: Session): void
