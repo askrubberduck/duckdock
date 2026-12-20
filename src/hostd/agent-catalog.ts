@@ -186,13 +186,14 @@ export function createAgentCatalog(o: {
     && (a.resetsAt !== null && b.resetsAt !== null
       ? Math.abs(a.resetsAt - b.resetsAt) < 60_000
       : (a.resetsAt ?? b.resetsAt ?? Infinity) > Date.now())
-  // Windows with what others say of them: a percentage that they lack, and the windows that they lack.
+  // Windows with what others say of them: a percentage that they lack, with its reset, and the windows that they lack.
   const filled = (windows: UsageWindow[], from: UsageWindow[]) => [
     ...from.filter((w) => !windows.some((x) => x.label === w.label)),
-    ...windows.map((x) => ({
-      ...x,
-      usedPercent: x.usedPercent ?? from.find((w) => sameWindow(w, x))?.usedPercent ?? null,
-    })),
+    ...windows.map((x) => {
+      const w = x.usedPercent === null ? from.find((w) => sameWindow(w, x)) : undefined
+      // a percentage comes with its reset, so that it ends with its window
+      return w ? { ...x, usedPercent: w.usedPercent, resetsAt: x.resetsAt ?? w.resetsAt } : x
+    }),
   ]
   const probe = (agent: AgentKind) =>
     usageRuns.run(agent, () => {

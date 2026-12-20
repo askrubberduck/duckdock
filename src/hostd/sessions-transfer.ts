@@ -28,7 +28,7 @@ import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, gitLimits, hasRef, 
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { checkSessionOpts } from './settings-layers.ts'
+import { sessionOptsOf } from './settings-layers.ts'
 
 // session.create's model check (agent-catalog.ts checkModel).
 type Check = (
@@ -355,7 +355,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
               },
               w.id,
               {
-                ...checkSessionOpts(c.opts),
+                ...sessionOptsOf(c.opts),
                 ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
                 ...(c.opts.factory === true && {
                   factory: true,
@@ -404,7 +404,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     if (chats.length !== 1 || c.id !== f.session) throw new Error('a copy carries its one chat')
     const agent = settings.agentOn(c.agent) ? c.agent : AGENTS.find((a) => settings.agentOn(a))
     if (!agent) throw new HostError('refused', 'every agent is turned off on this host')
-    const { model, effort, fast, options, plan, env } = checkSessionOpts(c.opts)
+    const { model, effort, fast, options, plan, env } = sessionOptsOf(c.opts)
     const envDropped: string[] = []
     const refs = Object.entries(env ?? {}).filter(([k, v]) => {
       try {
