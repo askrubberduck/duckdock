@@ -274,7 +274,7 @@ export async function main([cmd, alias, flag, name]: string[]) {
           ...(off.includes('local') ? [] : ['local']),
         ]),
       ]
-      const c = createClient(all, { read: () => readTrackers(), known: trackersKnown }),
+      const c = createClient(all, { read: () => readTrackers(), known: trackersKnown, warn: console.error }),
         until = Date.now() + 15_000,
         up = () => c.hosts().filter((h) => h.connected)
       while (Date.now() < until && up().length < all.length) await Bun.sleep(100)

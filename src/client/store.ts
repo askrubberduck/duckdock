@@ -42,7 +42,7 @@ import {
 } from './events.ts'
 import { bindHosts } from './host-domain.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
-import { peekPrs, peekTickets, scope } from './scope.ts'
+import { peekPrs, peekTickets, report as lost, scope } from './scope.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
 export { key, msg, wsLabel, type Key }
@@ -878,11 +878,9 @@ export function connect(client: Client, seen?: SeenStore) {
   client.on((u) => {
     if (current !== client) return // a later connect() (a test's next client) took the store
     if (u.type === 'hosts') return take(u)
-    if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(console.error)
+    if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(lost)
     if (u.type === 'usage')
-      return void scope
-        .emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() })
-        .catch(console.error)
+      return void scope.emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() }).catch(lost)
     // A workspace's lasts while it is listed; conn.ts's failure (no workspace) while its host is down.
     if (u.type === 'notice')
       return void (u.host

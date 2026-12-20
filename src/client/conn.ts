@@ -191,7 +191,13 @@ const latest = (run: () => Promise<void>) => {
 export function createClient(
   names: string[],
   // read: strict, for a call with a token: a hub's throws while its secrets.json does not read
-  trackers?: { read: (strict?: boolean) => Trackers; known?: () => boolean; fetch?: typeof fetch },
+  // warn: what this client could not set on a host (log without it)
+  trackers?: {
+    read: (strict?: boolean) => Trackers
+    known?: () => boolean
+    fetch?: typeof fetch
+    warn?: (s: string) => void
+  },
   log?: (s: string) => void,
   via?: Via,
   dock?: () => DockSettings | undefined | null,
@@ -200,6 +206,7 @@ export function createClient(
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
   trackers ??= via && { read: () => ({}) } // a via connection offers its MCP servers with no trackers too
+  const warned = trackers?.warn ?? log ?? (() => {}) // never console: the TUI's stderr is its screen
   const tickets = trackers && createTickets(() => trackers.read(true), trackers.fetch)
 
   const host = (name: string) => {
@@ -359,7 +366,7 @@ export function createClient(
       const c = trackers!.read(),
         mode = state.hub?.length && c.agents !== 'off' ? 'sync' : (c.agents ?? 'relay')
       const warn = (e: unknown) =>
-        console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
+        warned(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       if (via) {
         if (via.out?.(name)) return
         await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn)
@@ -447,7 +454,7 @@ export function createClient(
       const hub = !!state.hub?.length,
         { d, labs, sha } = toSend()
       if (d === null) return
-      if (!hub && hubTook.read(name)) hubTook.write(name, null) // a hub no more
+      if (!hub && hubTook.read(name)) hubTook.write(name, null, warned) // a hub no more
       waits(sha)
       if (hubPlaced(state)) return
       let labsOk = true
@@ -473,7 +480,7 @@ export function createClient(
             },
           )
       await labsSent
-      if (hub && labsOk && !dockError) hubTook.write(name, sha)
+      if (hub && labsOk && !dockError) hubTook.write(name, sha, warned)
       waits(sha)
     })
 

@@ -364,7 +364,7 @@ export const readHubTook = (host: string, file = HUB_TOOK): string | undefined =
     x = Object.hasOwn(all, host) ? all[host] : undefined
   return typeof x === 'string' ? x : undefined
 }
-export function writeHubTook(host: string, sha: string | null, file = HUB_TOOK) {
+export function writeHubTook(host: string, sha: string | null, log: (s: string) => void = () => {}, file = HUB_TOOK) {
   if (readHubTook(host, file) === (sha ?? undefined)) return
   try {
     withLockSync(`${file}.lock`, 1000, `${file} is held`, () => {
@@ -372,7 +372,7 @@ export function writeHubTook(host: string, sha: string | null, file = HUB_TOOK) 
       write(file, JSON.stringify({ ...rest, ...(sha && { [host]: sha }) }) + '\n', 0o600)
     })
   } catch (e) {
-    console.warn(`duckdock: ${(e as Error).message}`)
+    log(`duckdock: ${(e as Error).message}`)
   }
 }
 

@@ -67,7 +67,7 @@ if (process.env.DUCKDOCK_MOCK) {
 } else {
   client = (await import('../client/conn.ts')).createClient(
     hostNames(),
-    { read: () => readTrackers(), known: trackersKnown },
+    { read: () => readTrackers(), known: trackersKnown, warn: logActivity },
     undefined,
     undefined,
     () => dockToSend(),
