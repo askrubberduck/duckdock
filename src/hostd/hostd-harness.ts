@@ -16,7 +16,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { fake } from '../adapters/fake.ts'
+import { fake, listModels } from '../adapters/fake.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Call } from '../client/move.ts'
 import type {
@@ -163,7 +163,7 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
     home,
     () => factory,
     undefined,
-    undefined,
+    () => listModels,
     usage && (() => usage),
     undefined,
     undefined,
