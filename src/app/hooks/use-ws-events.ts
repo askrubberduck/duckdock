@@ -85,7 +85,8 @@ export function useWsEvents({
   scriptsRef.current = scripts
   // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
   // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
-  useListsPoll(client, client.tickets.list, true, () => document.hasFocus())
+  const open = wsHost && project ? key(wsHost, project.id) : undefined
+  useListsPoll(client, client.tickets.list, true, () => document.hasFocus(), open)
   useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey])
   // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
   useEffect(
