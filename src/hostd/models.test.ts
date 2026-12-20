@@ -458,6 +458,19 @@ test("agent.usage: a live update with no percentage right after start keeps the 
   h.close()
 })
 
+test("agent.usage: a window that began after the full reading does not take the old one's percentage", async () => {
+  // the reading's 5h window ends at another time than the live update's
+  const h = await hostd(fakeModels, undefined, fake, async () => ({
+    windows: [{ label: '5h', usedPercent: 96, resetsAt: Date.now() - 1000 }],
+  }))
+  await h.call('agent.usage', { agent: 'claude' })
+  await turn(h, await chat(h), '!usage?')
+  expect((await h.call<AgentUsage>('agent.usage', { agent: 'claude' })).windows).toMatchObject([
+    { label: '5h', usedPercent: null },
+  ])
+  h.close()
+})
+
 test('agent.usage: live updates with no percentage that come during a read take what it read', async () => {
   const read = Promise.withResolvers<void>()
   const h = await hostd(fakeModels, undefined, fake, async (o) => (await read.promise, fakeUsage(o)))
