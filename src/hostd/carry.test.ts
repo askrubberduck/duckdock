@@ -493,8 +493,8 @@ describe('move and copy', () => {
   test('copy: one chat up to seq to a new workspace on another host; the source stays; a folder outside git and another origin are refused', async () => {
     const { src, a, b, pb } = await twoHosts()
     await a.call('secret.set', { name: 'ONLY_A', value: 'only-a-1234' })
-    // haiku has no effort "bogus": a has no cached listing to check it against, b has
-    const sa = await chat(a, src, 'worktree', { model: 'haiku', effort: 'bogus', env: { K: '${secret:ONLY_A}' } })
+    // fake-big has no effort "bogus": a has no cached listing to check it against, b has
+    const sa = await chat(a, src, 'worktree', { model: 'fake-big', effort: 'bogus', env: { K: '${secret:ONLY_A}' } })
     await b.call('agent.models', { agent: 'claude', project: pb.id })
     await b.call('settings.setHost', { patch: { agents: { claude: { defaultPermission: 'ask' } } } })
     for (const text of ['one', 'two']) {

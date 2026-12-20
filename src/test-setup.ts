@@ -40,6 +40,26 @@ const bin = `${tmp}/dd-test-bin`
 await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests" >&2\nexit 1\n')
 ;(await import('node:fs')).chmodSync(`${bin}/gh.${process.pid}`, 0o755)
 ;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
+// Nor this machine's agents: an installed one is probed and asked for its models or a login, so a run would depend on it
+// and reach its vendor. A test that wants one puts its own first. (opencode-real.test.ts opts in to the real one.)
+const agents = ['agy', 'claude', 'codex', 'grok', 'opencode'].filter(
+  (a) => a !== 'opencode' || process.env.OPENCODE_REAL !== '1',
+)
+// A bare bun test keeps the dir: an earlier run's stub would hide the real one.
+if (process.env.OPENCODE_REAL === '1') (await import('node:fs')).rmSync(`${bin}/opencode`, { force: true })
+for (const a of agents) {
+  await Bun.write(`${bin}/${a}.${process.pid}`, `#!/bin/sh\necho "${a}: none in tests" >&2\nexit 127\n`)
+  ;(await import('node:fs')).chmodSync(`${bin}/${a}.${process.pid}`, 0o755)
+  ;(await import('node:fs')).renameSync(`${bin}/${a}.${process.pid}`, `${bin}/${a}`)
+}
+// The tests start tens of thousands of gits. Apple's own binary starts in half the time of Homebrew's and of the
+// /usr/bin one, which looks it up each time. Xcode's: a link to the CommandLineTools' looks for its helpers in Xcode too.
+const appleGit = '/Applications/Xcode.app/Contents/Developer/usr/bin/git'
+if ((await import('node:fs')).existsSync(appleGit)) {
+  ;(await import('node:fs')).rmSync(`${bin}/git.${process.pid}`, { force: true })
+  ;(await import('node:fs')).symlinkSync(appleGit, `${bin}/git.${process.pid}`)
+  ;(await import('node:fs')).renameSync(`${bin}/git.${process.pid}`, `${bin}/git`)
+}
 process.env.PATH = `${bin}:${process.env.PATH}`
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/proc.ts')
