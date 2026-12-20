@@ -169,7 +169,7 @@ export function KeyField({
           <button
             className="btn"
             type="button"
-            onClick={() => setEdit(false)}
+            onClick={() => (setV(''), setEdit(false))}
           >
             {t('common.cancel')}
           </button>

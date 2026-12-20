@@ -55,6 +55,7 @@ import { oneLine } from '../keys.ts'
 import { findProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
+const ALL_POSTS: BoardFilter = { k: 'all' }
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }
 
 // The project board popup (B): its posts, live while it is open (seen then too), its keys; a post tagging the human
@@ -79,7 +80,7 @@ export function useBoard(m: BoardModel) {
   const page = useBoardPage(host, project)
   const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
   const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
-  const f = open ? filterOf(open) : { k: 'all' as const }
+  const f = open ? filterOf(open) : ALL_POSTS
   const { items, read } = useBoardOpen(client, host, project)
   // the marks: the view read up to its newest post after the board's seen
   const mk = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
@@ -213,7 +214,8 @@ export function useBoard(m: BoardModel) {
     } else if (empty && c === 'w') {
       const p = nextWait(all ? all.waiting : waitingOf(posts, mk.muted))
       if (!p) return true
-      const next = viewOfPost(p)
+      // all projects' keeps its view: a private channel's post, in none of its rows, opens its thread (useMenus)
+      const next = b.all ? ALL_POSTS : viewOfPost(p)
       edit(() => ({
         bf: next.k === 'all' ? undefined : next,
         sel: p.id,
