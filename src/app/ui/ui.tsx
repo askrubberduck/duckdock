@@ -65,17 +65,15 @@ export function Dialog({
   const [asking, setAsking] = useState(false)
   const busy = !!rest['aria-busy']
   const leave = () => busy || (dirty ? setAsking(true) : onClose())
-  const esc = (e: Pick<KeyboardEvent, 'preventDefault' | 'stopPropagation'>) => (
-    e.preventDefault(),
-    e.stopPropagation(),
-    leave()
-  )
-  // A control disabled while it had the focus leaves it on the body: the top dialog still takes Esc, before the window's
-  // listeners (Settings' closes the whole screen).
+  // On the document: a control disabled while it had the focus leaves it on the body. The top dialog takes Esc, before
+  // the window's listeners (Settings' closes the whole screen).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || imeKey(e)) return
-      if ([...document.querySelectorAll('.modal')].at(-1) === ref.current) esc(e)
+      if ([...document.querySelectorAll('.modal')].at(-1) !== ref.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      leave()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -105,7 +103,6 @@ export function Dialog({
           onKeyDown={(e) => {
             onKeyDown?.(e)
             if (e.defaultPrevented) return
-            if (e.key === 'Escape') return esc(e)
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               const b = ref.current!.querySelector<HTMLButtonElement>(
                 '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',

@@ -19,10 +19,7 @@ export function KitAsk({
 }) {
   const [v, setV] = useState('')
   const [busy, setBusy] = useState(false)
-  const go = (text: string) => (
-    setBusy(true),
-    void send(text).then((ok) => (setBusy(false), ok && setV(text === v ? unsent(v) : '')))
-  )
+  const go = (text: string) => (setBusy(true), void send(text).then((ok) => (setBusy(false), ok && setV(unsent(v)))))
   const [before, after = ''] = t('ke.q.waits', { t: '\0' }).split('\0')
   return (
     <div className="decision question ke-ask">

@@ -84,7 +84,7 @@ export function useKeys(
       const t = e.target as HTMLElement
       if (t.closest?.('.menu, .open-ask')) return // the open menu (an ask) has the keys
       const inTerm = !!t.closest?.('.xterm')
-      const modal = document.querySelector('.modal')
+      const modal = document.querySelector('.modal, .lightbox')
       const mod = isMod(e, MAC, inTerm)
       const editable = t.isContentEditable || !!t.matches?.('input, textarea, select')
       const typing = t !== input.current && editable

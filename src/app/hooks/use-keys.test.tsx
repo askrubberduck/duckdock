@@ -15,7 +15,7 @@ afterEach(() => void Object.assign(g, had))
 async function keys(o: { modal?: boolean; overlay?: object }) {
   g.window = new EventTarget()
   g.document = {
-    querySelector: (q: string) => (q === '.modal' && o.modal ? {} : null),
+    querySelector: (q: string) => (q === '.modal, .lightbox' && o.modal ? {} : null),
     querySelectorAll: () => [],
   }
   const did: unknown[] = []
