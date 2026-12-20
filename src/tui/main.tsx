@@ -30,6 +30,7 @@ import { procStats } from '../hostd/proc.ts'
 import { t, setLang, tn } from '../i18n/index.ts'
 import { panel } from '../serve/panel.ts'
 import { type Tickets, createTickets } from '../tickets.ts'
+import { logged } from './activity.ts'
 import { App } from './app.tsx'
 import { copyText } from './clip.ts'
 import { PUSH_TITLE, POP_TITLE } from './hooks/use-away.ts'
@@ -42,7 +43,7 @@ import { watchdog } from './watchdog.ts'
 procStats.onLost = () => {} // stderr would garble the screen; procStats.polled still counts
 const remotePanel = panel() // /devices: serve --remote's, wherever it runs
 
-// Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
+// Activity log (/log): the RPCs this TUI made but its polls (activity.ts), each with its host and outcome, and script exits.
 // Notices too (notices.ts), taken on each store change.
 const activity: string[] = []
 function pushActivity(line: string) {
@@ -90,15 +91,7 @@ const archive = archiveRunner({
   changed,
 })
 kitSyncClient({ client, log: logActivity, dockEnv: dockIntoGroup, off: readOff }) // as serve's: the TUI alone keeps the hosts' kits too
-const rpc = client.call.bind(client)
-client.call = ((host, m, p) => {
-  const x = rpc(host, m, p)
-  x.then(
-    () => logActivity(`${host} ${m}`),
-    (e) => logActivity(`${host} ${m} ✕ ${e?.message ?? e}`),
-  )
-  return x
-}) as Client['call']
+client.call = logged(client.call.bind(client), logActivity)
 client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), logActivity))
 client.on(
   (u) =>

@@ -74,6 +74,7 @@ export async function appHarness(
     { synced },
     { App },
     { followPrefs },
+    { logged },
     { PREFS },
     { CONFIG },
   ] = await Promise.all([
@@ -86,6 +87,7 @@ export async function appHarness(
     import('./synced.ts'),
     import('./app.tsx'),
     import('./prefs-feed.ts'),
+    import('./activity.ts'),
     import('../client/prefs.ts'),
     import('../client/hosts.ts'),
   ])
@@ -101,7 +103,6 @@ export async function appHarness(
   if (o.prefs) writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify(o.prefs))
   mock.mockLimits.speed = o.speed ?? 10
   const base = o.client ?? mock.createMockClient(),
-    rpc = base.call.bind(base),
     offs: (() => void)[] = []
   // As main.tsx's: /log's activity, the client's calls logged there. Each call also lands in calls.
   const activity: string[] = []
@@ -110,6 +111,7 @@ export async function appHarness(
     if (activity.length > 500) activity.shift()
     store.changed()
   }
+  const rpc = logged(base.call.bind(base), logActivity)
   const calls: [host: string, method: string, params: unknown][] = []
   const archived: string[] = [] // /archive's runs asked (its now), by host
   const inflight = new Set<Promise<unknown>>()
@@ -121,10 +123,6 @@ export async function appHarness(
       const x = rpc(host, m, p)
       inflight.add(x)
       void x.catch(() => {}).finally(() => inflight.delete(x))
-      x.then(
-        () => logActivity(`${host} ${m}`),
-        (e) => logActivity(`${host} ${m} ✕ ${e?.message ?? e}`),
-      )
       return x
     }) as Client['call'],
   }
