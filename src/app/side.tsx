@@ -918,17 +918,8 @@ export function Sidebar({
                 >
                   {/* the name's clicks are its double-click rename's: only the rest of the row collapses */}
                   <div
-                    className={`nav-it strong${over === gid ? ' on' : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={!g.collapsed}
+                    className={`nav-it strong hit${over === gid ? ' on' : ''}`}
                     {...menuOn(() => userGroupMenu(g))}
-                    onClick={() => editGroup(g.id, { collapsed: !g.collapsed })}
-                    onKeyDown={(e) =>
-                      e.target === e.currentTarget
-                      && (e.key === 'Enter' || e.key === ' ')
-                      && (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
-                    }
                   >
                     <span className="lead grow">
                       <span className={`tag t-${g.color}`} />
@@ -942,13 +933,21 @@ export function Sidebar({
                       ) : (
                         <span
                           className="trunc"
-                          onClick={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
+                          style={{ position: 'relative', zIndex: 1 }}
+                          onDoubleClick={() => setRenaming(gid)}
                         >
                           {g.name}
                         </span>
                       )}
-                      <Chev />
+                      <button
+                        type="button"
+                        className="hit-main"
+                        aria-label={g.name}
+                        aria-expanded={!g.collapsed}
+                        onClick={() => editGroup(g.id, { collapsed: !g.collapsed })}
+                      >
+                        <Chev />
+                      </button>
                     </span>
                     <span className="ws-end">
                       {mine.length > 0 && <span className="meta">{mine.length}</span>}
@@ -1046,7 +1045,7 @@ export function Sidebar({
               >
                 <div
                   // open: its New workspace row shows the selection
-                  className={`nav-it strong${(newOn && !open) || over === pid ? ' on' : ''}`}
+                  className={`nav-it strong hit${(newOn && !open) || over === pid ? ' on' : ''}`}
                   title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
                   draggable={renaming !== pid}
                   onDragStart={(e) => (
@@ -1056,12 +1055,21 @@ export function Sidebar({
                   )}
                   onDragEnd={() => setDragP(null)}
                   {...menuOn(() => groupMenu(g))}
-                  onClick={(e) => e.detail < 2 && press()}
-                  {...pressKeys(press)}
-                  aria-expanded={open}
                 >
                   <span className="lead grow">
-                    <Chev />
+                    <button
+                      type="button"
+                      className="hit-main"
+                      aria-label={g.name}
+                      aria-expanded={open}
+                      onClick={(e) => e.detail < 2 && press()}
+                      onDoubleClick={() => (
+                        press(), // its first click folded or opened it: back as it was
+                        g.on.some((x) => x.h.connected) && setRenaming(pid)
+                      )}
+                    >
+                      <Chev />
+                    </button>
                     {renaming === pid ? (
                       <Rename
                         value={g.name}
@@ -1076,16 +1084,7 @@ export function Sidebar({
                         }
                       />
                     ) : (
-                      <span
-                        className="proj-title trunc"
-                        onDoubleClick={(e) => (
-                          e.stopPropagation(),
-                          press(), // its first click folded or opened it: back as it was
-                          g.on.some((x) => x.h.connected) && setRenaming(pid)
-                        )}
-                      >
-                        {g.name}
-                      </span>
+                      <span className="proj-title trunc">{g.name}</span>
                     )}
                     {/* two clones under one name: each row shows its folder */}
                     {side.some((x) => x !== g && x.name === g.name) && (

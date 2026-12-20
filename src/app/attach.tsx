@@ -462,15 +462,23 @@ function headOf(data?: string) {
 
 // A picture over the whole window; a click or Esc closes it.
 function Lightbox({ url, label, close }: { url: string; label: string; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    ref.current!.focus()
     // prevented: the propagation stops short of main.tsx's Esc guard, and the desktop would leave full screen
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), e.preventDefault(), close())
     window.addEventListener('keydown', esc, true)
-    return () => window.removeEventListener('keydown', esc, true)
+    return () => (window.removeEventListener('keydown', esc, true), prev?.focus())
   }, [])
   return (
     <div
       className="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      tabIndex={-1}
+      ref={ref}
       onClick={close}
     >
       <img
