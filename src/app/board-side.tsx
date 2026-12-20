@@ -117,10 +117,7 @@ export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArc
             {side.chats.map((c) =>
               row(
                 { k: 'chat', id: c.id },
-                <DuckMark
-                  s={c}
-                  small
-                />,
+                <DuckMark s={c} />,
                 chatViewName(c),
                 c.unread,
                 memberLook(c.status).cls + (c.feedOff ? ' mute' : ''),

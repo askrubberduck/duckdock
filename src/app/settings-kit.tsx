@@ -706,21 +706,18 @@ export function Dirty({
 
 // A per-host page's hosts (Settings' layout A): each a disclosure row, one open at a time, its form under it, loaded only
 // while open and disabled while its host is offline.
-// Without render: summary rows, each with its link (Environment's, to the host's own tab).
 export function HostRows({
   hosts,
   open,
   setOpen,
   render,
   summary,
-  link,
 }: {
   hosts: HostState[]
-  open?: string | null
-  setOpen?: (host: string | null) => void
-  render?: (h: HostState) => ReactNode
+  open: string | null
+  setOpen: (host: string | null) => void
+  render: (h: HostState) => ReactNode
   summary?: (h: HostState) => string | null // after the status, a connected host's page in one line
-  link?: (h: HostState) => ReactNode
 }) {
   return (
     <Sec
@@ -731,9 +728,8 @@ export function HostRows({
         label={t('agents.hosts')}
         className="host-rows"
         cols="minmax(140px, 1fr) minmax(160px, 2fr)"
-        act={link && '220px'}
         open={open ?? undefined}
-        setOpen={setOpen && ((x) => setOpen(x ?? null))}
+        setOpen={(x) => setOpen(x ?? null)}
       >
         {hosts.map((h) => {
           const look = hostLook(h),
@@ -755,16 +751,13 @@ export function HostRows({
                   {sum && <span className="muted">{` · ${sum}`}</span>}
                 </Fragment>,
               ]}
-              action={link?.(h)}
               body={
-                render && (
-                  <fieldset
-                    className="host-page"
-                    disabled={!h.connected}
-                  >
-                    {render(h)}
-                  </fieldset>
-                )
+                <fieldset
+                  className="host-page"
+                  disabled={!h.connected}
+                >
+                  {render(h)}
+                </fieldset>
               }
             />
           )

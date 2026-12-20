@@ -28,9 +28,9 @@ type Open = (k: string) => void
 type Menu = (k: string, at: { x: number; y: number }) => void
 
 // PHASE, COND (its object) and DETAIL as board codes; phase: shown (the board's cards, the card's head).
-export const ann = (f: Fmt, phase?: boolean) => (
+export const ann = (f: Fmt) => (
   <span className="hstack flex-wrap gap-1">
-    {phase && <span className={`badge${f.phase === 'FAILED' ? ' err' : ''}`}>{f.phase}</span>}
+    <span className={`badge${f.phase === 'FAILED' ? ' err' : ''}`}>{f.phase}</span>
     {f.cond && <span className={condClass(f.cond)}>{[f.cond, f.obj].filter(Boolean).join(' ')}</span>}
     <span className="meta">{f.detail}</span>
   </span>
@@ -551,7 +551,7 @@ function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
         <span className={x.f.cond === 'YOU' ? 'accent' : undefined}>{x.i.key}</span>
       </span>
       <span className="wcard-title">{titleOf(x.i)}</span>
-      {ann(x.f, true)}
+      {ann(x.f)}
     </button>
   )
 }

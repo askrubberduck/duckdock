@@ -203,8 +203,10 @@ export function Menu({
   const rows = useRef<(HTMLDivElement | null)[]>([])
   const ids = useId() // an item's id: the menu, which keeps the focus, names the highlighted one (aria-activedescendant)
   // first: the checked item (a radio menu's current value), else the first live one
-  const firstAt = (c = items.findIndex((x) => x?.checked && !x.disabled)) =>
-    c >= 0 ? c : items.findIndex((x) => x && !x.disabled)
+  const firstAt = () => {
+    const c = items.findIndex((x) => x?.checked && !x.disabled)
+    return c >= 0 ? c : items.findIndex((x) => x && !x.disabled)
+  }
   const [idx, setIdx] = useState(() => (first ? firstAt() : -1)),
     [moved, setMoved] = useState(!first)
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null)

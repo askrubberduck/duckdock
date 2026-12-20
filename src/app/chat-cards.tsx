@@ -47,7 +47,7 @@ export const FileDiffs = ({ ch }: { ch: Change }) =>
 // The one card of a fact that asks the human or tells of an agent's act, in the chat and on the Factory's screens alike
 // (DD-55): an approval, a question, a dispute, a document or decision to accept. Accent while it waits for the human,
 // muted (done) once closed or when it only reports. head: its title line, aside beside it; foot: its actions (each
-// screen's own), hint after them; label: its region's name (default head).
+// screen's own); label: its region's name (default head).
 export function AskCard({
   head,
   aside,
@@ -55,7 +55,6 @@ export function AskCard({
   className,
   label,
   foot,
-  hint,
   children,
 }: {
   head: ReactNode
@@ -64,7 +63,6 @@ export function AskCard({
   className?: string
   label?: string
   foot?: ReactNode
-  hint?: ReactNode
   children?: ReactNode
 }) {
   return (
@@ -78,12 +76,7 @@ export function AskCard({
         {aside}
       </div>
       {children}
-      {(foot || hint) && (
-        <div className="decision-actions">
-          {foot}
-          {hint && <span className="xs muted">{hint}</span>}
-        </div>
-      )}
+      {foot && <div className="decision-actions">{foot}</div>}
     </div>
   )
 }

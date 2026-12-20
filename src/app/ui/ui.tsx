@@ -692,20 +692,18 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
   )
 }
 
-// A ticket by its key: its factory state when known (a dot coloured by placeLook, the state's word unless bare),
+// A ticket by its key: its factory state when known (a dot coloured by placeLook, the state's word),
 // its title on hover; open: opens it; menu: the chip's own menu (mute a feed label).
 export const TicketChip = ({
   k,
   state,
   title,
-  bare,
   open,
   menu,
 }: {
   k: string
   state?: Place
   title?: string
-  bare?: boolean
   open?: () => void
   menu?: (e: MouseEvent) => void
 }) => (
@@ -726,7 +724,7 @@ export const TicketChip = ({
   >
     {state && <i className={placeLook(state).role} />}
     {k}
-    {state && !bare && <span>{placeWord(state)}</span>}
+    {state && <span>{placeWord(state)}</span>}
   </button>
 )
 
@@ -742,17 +740,15 @@ export function SplitAction({
   title,
   onExternal,
   extTitle,
-  className = '',
 }: {
   children: ReactNode
   onClick?: () => void
   title?: string
   onExternal?: () => void
   extTitle?: string
-  className?: string
 }) {
   return (
-    <span className={`split-btn ${className}`.trim()}>
+    <span className="split-btn">
       <button
         type="button"
         title={title}

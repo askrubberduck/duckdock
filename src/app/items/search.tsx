@@ -14,7 +14,6 @@ import { t } from '../../i18n/index.ts'
 import { MarkGlyph } from '../marks.tsx'
 import type { PickItem } from '../ui/menu.tsx'
 
-type SearchActions = { open: (x: MsgRow) => void; all?: () => void }
 type Item = PickItem & { run: () => void }
 const none = () => {}
 const note = (id: string, label: string, group: string): Item => ({
@@ -27,13 +26,13 @@ const note = (id: string, label: string, group: string): Item => ({
 })
 
 // A message hit: its chat's path, the snippet under it (plain text, the matches marked), host, agent and age.
-const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void, now = Date.now()): Item => ({
+const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void): Item => ({
   id: `m${x.id}`,
   group,
   label: hitPath(x.x),
   title: hitPath(x.x), // project › workspace › chat: hits of same-titled chats differ
   aside: AGENT_NAME[x.x.session.agent],
-  asideSub: `${x.archived ? `${t('side.archivedTag')} · ` : ''}${ago(now - x.m.ts)}`,
+  asideSub: `${x.archived ? `${t('side.archivedTag')} · ` : ''}${ago(Date.now() - x.m.ts)}`,
   glyph: (
     <MarkGlyph
       m={x.x.mark}
@@ -53,7 +52,7 @@ const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void,
 const notes = (f: Found, group: string): Item[] => searchNotes(f).map((n) => note(n.id, n.text, group))
 
 // The palette's group: the best hits, then the link to all of them. Nothing found: no group.
-export function messageItems(f: Found, { open, all }: SearchActions): Item[] {
+export function messageItems(f: Found, { open, all }: { open: (x: MsgRow) => void; all?: () => void }): Item[] {
   if (!searchable(f.q)) return []
   const g = t('pal.inMessages')
   const rows = f.rows.map((x) => hitItem(x, g, f.q, open))
@@ -65,7 +64,7 @@ export function messageItems(f: Found, { open, all }: SearchActions): Item[] {
 }
 
 // The full list: every hit newest first, its notes above it, a short query's hint, the page still coming below.
-export function allItems(f: Found, { open }: SearchActions): Item[] {
+export function allItems(f: Found, open: (x: MsgRow) => void): Item[] {
   if (!searchable(f.q)) return [note('m-hint', t('pal.searchHint'), '')]
   const { head, more } = listNotes(f)
   return [

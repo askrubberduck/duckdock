@@ -711,12 +711,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {n.kind === 'ruling' && lane.ruling && rulingBody(lane.ruling)}
           {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
-          {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && (
-            <ItemVerdict
-              v={i.verdict}
-              open
-            />
-          )}
+          {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && <ItemVerdict v={i.verdict} />}
           {compact && n.kind === 'question' && (
             <div>
               <span className="fac-untrusted">{t('factory.question')}</span>

@@ -83,22 +83,13 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
   ms === undefined ? null : <span className={`meta flex-none${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
-// also: runs on the click too (a user message remembers its files).
 // className: reveal, unless its row reveals it as a whole.
-export const CopyBtn = ({
-  text,
-  also,
-  className = 'reveal',
-}: {
-  text: string
-  also?: () => void
-  className?: string
-}) => (
+export const CopyBtn = ({ text, className = 'reveal' }: { text: string; className?: string }) => (
   <IconButton
     icon="copy"
     className={className}
     label={t('chat.copy')}
-    onClick={() => (copy(text), also?.())}
+    onClick={() => copy(text)}
   />
 )
 

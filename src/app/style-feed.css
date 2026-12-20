@@ -217,20 +217,12 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 16px;
+  height: 16px;
   box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   background: var(--surface-2);
 }
 .duck svg {
-  width: 20px;
-  height: 20px;
-}
-.duck.s {
-  width: 16px;
-  height: 16px;
-}
-.duck.s svg {
   width: 12px;
   height: 12px;
 }

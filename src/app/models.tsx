@@ -121,8 +121,7 @@ const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: Proje
   peekModels(host, s.agent, project)?.models.find((m) => m.id === s.model)
 const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   listedName(peekModels(host, s.agent, project)?.models, s.model) ?? s.model
-export const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
-  modelLabel(s, peekModels(host, s.agent, project)?.models)
+export const slotLabel = (host: string, s: Slot) => modelLabel(s, peekModels(host, s.agent)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
 export const fastOf = (host: string, s: Slot, project?: ProjectId) =>
@@ -151,7 +150,7 @@ const ProvDot = ({ agent, lg }: { agent: AgentKind; lg?: boolean }) => (
 
 // The one model menu (the design's composer model picker): the working set (greyed where this host can't run a slot),
 // search over every listed model, the current model's effort and fast. fixed: a running chat's agent; other agents'
-// rows show disabled, with locked as the reason, or with handoff under "Other agents", picked as any (set opens a new
+// rows show disabled, or with handoff under "Other agents", picked as any (set opens a new
 // chat on them).
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
@@ -163,7 +162,6 @@ type ModelPick = {
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind
-  locked?: string
   handoff?: boolean
   editLoadout?: () => void
   agents?: readonly AgentKind[]
@@ -176,7 +174,6 @@ export function ModelMenu({
   value,
   set,
   fixed,
-  locked,
   handoff,
   editLoadout,
   note,
@@ -232,7 +229,7 @@ export function ModelMenu({
         <MenuPanel
           anchor={at}
           close={() => setAt(null)}
-          {...{ call, host, project, value, set, fixed, locked, handoff, editLoadout, agents, head, why, installed, m }}
+          {...{ call, host, project, value, set, fixed, handoff, editLoadout, agents, head, why, installed, m }}
         />
       )}
     </>
@@ -260,7 +257,6 @@ function MenuPanel({
   value,
   set,
   fixed,
-  locked,
   handoff,
   editLoadout,
   agents,
@@ -281,7 +277,7 @@ function MenuPanel({
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
   const away = (s: Slot) => !!handoff && !!fixed && s.agent !== fixed // a pick opens a new chat on it
-  const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && locked ? locked : null)
+  const off = (s: Slot) => why(s, fixed)
   const row = (s: Slot, i?: number): Row => {
     const reason = off(s)
     return {
@@ -801,7 +797,6 @@ export function Loadout({
 export function gateMenu({
   call,
   host,
-  project,
   cur,
   set,
   note,
@@ -809,7 +804,6 @@ export function gateMenu({
 }: {
   call: Call
   host: string
-  project?: ProjectId
   cur: GateConfig | false | undefined
   set: (c: GateConfig | null) => void
   note: string
@@ -820,7 +814,6 @@ export function gateMenu({
     <ModelMenu
       call={call}
       host={host}
-      project={project}
       value={c ? slotOf(c) : { agent: 'claude', model: '' }}
       set={(x) => set(configOf(x) as GateConfig)}
       agents={['claude']}

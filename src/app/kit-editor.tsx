@@ -105,18 +105,18 @@ export function Group({
 }
 
 // A host's marketplaces for an agent (kit.marketplaces), each read when it opens (kit.marketplace), and those added by
-// their source. on: the section shows.
-function useMarkets(client: Call, host: string, agent: AgentKind, on: boolean) {
+// their source.
+function useMarkets(client: Call, host: string, agent: AgentKind) {
   const key = `${host}\0${agent}`
   const [by, setBy] = useState<Record<string, Marketplace[] | string>>({})
   const [added, setAdded] = useState(() => new Set<string>())
   useEffect(() => {
-    if (!on || !host || by[key]) return
+    if (!host || by[key]) return
     client.call(host, 'kit.marketplaces', { agent }).then(
       (r) => setBy((b) => ({ ...b, [key]: r.marketplaces })),
       (e: unknown) => setBy((b) => ({ ...b, [key]: msg(e) })),
     )
-  }, [key, on])
+  }, [key])
   const put = (m: Marketplace) =>
     setBy((b) => {
       const l = Array.isArray(b[key]) ? b[key] : []
@@ -482,7 +482,7 @@ function PlugSec({
 }: { p: KitEditorProps; a: AgentKind; setAg: (a: AgentKind) => void } & Fold) {
   const { d, set } = p
   const host = d.read
-  const mk = useMarkets(p.client, host, a, true)
+  const mk = useMarkets(p.client, host, a)
   const tr = AGENT_TRAITS[a]
   const what = useCapturable(p.client, tr.capture ? host : '', a)
   const [mp, setMp] = useState('')

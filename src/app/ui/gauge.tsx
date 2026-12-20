@@ -6,10 +6,10 @@ import type { CSSProperties } from 'react'
 const known = (x: number | null) => (x !== null && Number.isFinite(x) ? x : null)
 
 // A percent figure in tabular monospace; null: unknown ("--").
-export function Lcd({ pct, className }: { pct: number | null; className?: string }) {
+export function Lcd({ pct }: { pct: number | null }) {
   const p = known(pct)
   return (
-    <span className={className ? `lcd ${className}` : 'lcd'}>
+    <span className="lcd">
       <span className="lcd-d">{p === null ? '--' : String(Math.round(p))}</span>
       <span className="lcd-u">%</span>
     </span>
