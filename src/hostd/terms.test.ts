@@ -20,6 +20,8 @@ import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tm
 import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
+// Two words: tmux gives a single one to the login shell, which may stay in front of it (dash).
+const SHELL_CMD = ['sh', '-i']
 const was = process.env.TMUX_TMPDIR
 afterEach(async () => {
   await cleanup()
@@ -46,10 +48,10 @@ test.skipIf(!Bun.which('tmux'))(
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
       const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms
       expect(await list()).toEqual([]) // no server yet
-      open(termName(ws.id, 1), ['sh'])
+      open(termName(ws.id, 1), SHELL_CMD)
       open(termName(ws.id, 10), ['sleep', '60'])
       open(`dd-${ws.id}-native`, ['sleep', '60'])
-      open('dd-gone-1', ['sh'])
+      open('dd-gone-1', SHELL_CMD)
       const want = [
         { workspace: ws.id, n: 1, busy: false },
         { workspace: ws.id, n: 10, name: 'sleep 60', busy: true },
@@ -73,7 +75,7 @@ test.skipIf(!Bun.which('tmux'))(
       expect(run(['mkfifo', ...fifos]).exitCode).toBe(0)
       shows.forEach(([args], i) => open(termName(ws.id, 20 + i), ['sh', '-c', `cd ${tmp}; exec cat ${args}`]))
       // in a shell: a group whose leader is gone keeps tmux's own name, the shell's
-      open(termName(ws.id, 40), ['sh'])
+      open(termName(ws.id, 40), SHELL_CMD)
       const keys = ['send-keys', '-t', `=${termName(ws.id, 40)}:`, 'true | sleep 60', 'Enter']
       expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
       const named = [...shows.map(([, name]) => name), expect.stringMatching(SHELL)]
@@ -138,14 +140,14 @@ test.skipIf(!Bun.which('tmux'))(
         rmSync(join(w.dir, 'up'))
       }
 
-      open(termName(undefined, 1), '/', ['sh']) // the host's own stays
+      open(termName(undefined, 1), '/', SHELL_CMD) // the host's own stays
       for (const method of ['workspace.archive', 'workspace.remove'] as const) {
         const x = await make(),
           s = await released(x.id)
         tui(s)
         await up(x)
         // a shell with a program in front that ignores the hangup
-        open(termName(x.id, 1), x.dir, ['sh'])
+        open(termName(x.id, 1), x.dir, SHELL_CMD)
         const held = `sh -c 'trap "" HUP; echo $$ > held; while :; do mkdir -p ${x.dir}/.late; sleep 0.05; done'`
         const keys = ['send-keys', '-t', `=${termName(x.id, 1)}:`, held, 'Enter']
         expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
@@ -164,7 +166,7 @@ test.skipIf(!Bun.which('tmux'))(
       }
       // a shell at its prompt holds nothing, and goes too
       const idle = await make()
-      open(termName(idle.id, 1), idle.dir, ['sh'])
+      open(termName(idle.id, 1), idle.dir, SHELL_CMD)
       await call('workspace.remove', { id: idle.id })
       expect([runs(termName(idle.id, 1)), runs(termName(undefined, 1))]).toEqual([false, true])
     } finally {
@@ -191,7 +193,7 @@ test.skipIf(!Bun.which('tmux'))(
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
       const name = termName(ws.id, 1)
       const list = async () => (await call<{ terms: HostTerm[] }>('host.terms', {})).terms[0]
-      expect(run(tmuxNew(name, tmp, ['sh']).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
+      expect(run(tmuxNew(name, tmp, SHELL_CMD).flatMap((x) => (x === '-A' ? ['-d'] : [x]))).exitCode).toBe(0)
       await until(async () => !!(await list()), 5000, 'listed') // the list starts its reader
       const wait = (f: string) => `while [ ! -e ${f} ]; do sleep 0.05; done`
       const cmd = `${wait('go')}; printf '\\033]7501;state=working\\007'; ${wait('end')}; printf '\\033]7501;state=done\\033\\\\'`

@@ -12,6 +12,7 @@ export const GONE = [
   ["can't find session"],
   ['no sessions'],
   ['no server running'],
+  ['server exited unexpectedly'], // it ended as this call came
   ['error connecting to ', '(No such file or directory)'],
   ['error connecting to ', '(Connection refused)'],
 ]
