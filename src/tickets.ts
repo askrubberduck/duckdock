@@ -104,8 +104,11 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
   if (p.jira === null) delete out.jira
   else if (p.jira) {
     const j = { ...c.jira, ...Object.fromEntries(Object.entries(p.jira).filter(([, v]) => v !== undefined)) }
-    const site = new URL(str(j.site, 'Jira site').replace(/^(?!https?:\/\/)/, 'https://'))
+    const site = new URL(str(j.site, 'Jira site').replace(/^(?!https?:\/\/)/i, 'https://'))
     if (site.protocol !== 'https:') throw new Error('Jira site must be https')
+    // Who changes the site may not know the saved token: it never goes to another one.
+    if (c.jira && site.origin !== c.jira.site && !p.jira.token)
+      throw new Error('a new Jira site needs its API token: enter it again')
     out.jira = { site: site.origin, email: str(j.email, 'Jira email'), token: str(j.token, 'Jira API token') }
   }
   if (p.repos) {

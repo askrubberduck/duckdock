@@ -343,6 +343,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (to && roles.includes(to)) {
       log(r, placeOf(r), placeOf(r), `question routed to ${to} by decide`, w)
       patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
+      mods().freshRole(r, to)
       return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
     if (to === 'human') return void log(r, placeOf(r), placeOf(r), 'question routed to the human by decide', w)

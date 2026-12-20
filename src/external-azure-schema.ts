@@ -72,6 +72,7 @@ export const azure = {
       completedDate: s.nullish(),
       configuration: obj({
         isEnabled: b.nullish(),
+        isBlocking: b.nullish(), // false: an optional policy, which holds no merge
         type: obj({ displayName: s.nullish() }).nullish(),
         settings: obj({ displayName: s.nullish() }).nullish(),
       }).nullish(),

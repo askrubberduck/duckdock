@@ -59,6 +59,7 @@ import type {
   Review,
   Session,
   SessionEvent,
+  SessionId,
   Workspace,
   WorkspaceId,
 } from '../../protocol.ts'
@@ -255,16 +256,31 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   // Each host's own folders: fs.mkdir and project.create add to them.
   const trees = new Map<string, Record<string, string[]>>()
   const treeOf = (host: string) => trees.get(host) ?? trees.set(host, structuredClone(TREE)).get(host)!
-  // As hostd's: the chats in their agent's own TUI and the workspace's terminals hold an archive or a remove, which end
-  // them.
-  const busyWhy = (host: string, id: string, working: number) => {
+  // As hostd's: why the workspace's tree can't change under it now, or null. terms: what runs in its terminals
+  // (termsWhy), for an archive, a remove or a move, which end them.
+  const busyWhy = (host: string, w: Workspace, terms = '') => {
+    const chats = H(host).sessions.filter((s) => s.workspace.id === w.id),
+      working = chats.filter((s) => midTurn(s.status)).length,
+      tasks = chats.reduce((n, s) => n + (s.bg ?? 0), 0),
+      shells = chats.reduce((n, s) => n + shellsOf(s.id), 0),
+      runs = (w.running ?? 0) + (w.setup?.state === 'running' ? 1 : 0)
+    const why = [
+      working && `${working} chat(s) working`,
+      tasks && `${tasks} background task(s) running`,
+      shells && `${shells} shell run(s) going`,
+      runs && `${runs} script(s) running`,
+      terms,
+    ].filter(Boolean)
+    return why.length ? `workspace busy: ${why.join(', ')}` : null
+  }
+  const shellsOf = (id: SessionId) =>
+    mods()
+      .events(id)
+      .reduce((n, e) => n + (e.type === 'shell' ? 1 : e.type === 'shell_end' ? -1 : 0), 0)
+  const termsWhy = (host: string, id: string) => {
     const open = nativesIn(host, id).length,
       busy = cx.terms.filter((x) => x.host === host && x.workspace === id && x.busy).length
-    return [
-      working && `${working} chat(s) working`,
-      open && `${open} chat(s) open in the agent's terminal`,
-      busy && `${busy} terminal(s) running a program`,
-    ]
+    return [open && `${open} chat(s) open in the agent's terminal`, busy && `${busy} terminal(s) running a program`]
       .filter(Boolean)
       .join(', ')
   }
@@ -598,11 +614,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
     'workspace.remove': (host, p) => {
       const w = ws(host, p.id)
-      const busy = w.archivedAt
-        ? 0
-        : H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
-      const why = busyWhy(host, w.id, busy)
-      if (why && !p.force) throw new HostError('busy', `workspace busy: ${why}; pass force to remove anyway`)
+      const open = termsWhy(host, w.id),
+        why = w.archivedAt ? open : busyWhy(host, w, open)
+      if (why && !p.force) throw new HostError('busy', `${why}; pass force to remove anyway`)
       dropWorkspace(host, p.id)
       emit({ type: 'hosts', host }) // its chats go with it
       return {}
@@ -612,9 +626,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => midTurn(s.status)).length
-      const why = busyWhy(host, w.id, busy)
-      if (why && !p.force) throw new HostError('busy', `workspace busy: ${why}; pass force to archive anyway`)
+      const why = busyWhy(host, w, termsWhy(host, w.id))
+      if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       endTerms(host, w.id)
       for (const s of chats) {
         if (!s.archivedAt) mods().boardChat(host, s, 'gone') // as hostd's archive: out of its channels too
@@ -647,8 +660,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => midTurn(s.status)).length
-      if (busy) throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
+      const why = busyWhy(host, w)
+      if (why) throw new HostError('busy', why)
       let to = p.branch
       if (p.pr !== undefined) {
         const x = (w.projectId === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr)
@@ -709,7 +722,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         commits,
       }
     },
-    'workspace.revert': (host, p) => (ws(host, p.id), {}),
+    'workspace.revert': (host, p) => {
+      const w = ws(host, p.id)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const why = busyWhy(host, w)
+      if (why) throw new HostError('busy', why)
+      return {}
+    },
     // The mock's diffs name no trees (no git here, as hostd outside one), so no tree has the file.
     'workspace.blob': (host, p) => {
       ws(host, p.id)
@@ -828,9 +847,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const w = ws(host, p.id),
         k = `${host}/${w.id}`,
         sync = syncs.get(k) ?? { ahead: 0, behind: 2 }
-      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
-      if (busy && !p.force && p.op !== 'fetch' && p.op !== 'push')
-        throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const why = busyWhy(host, w)
+      if (why && !p.force && p.op !== 'fetch' && p.op !== 'push') throw new HostError('busy', why)
       if (p.check && p.op !== 'stackRebase') throw new Error('check is for stackRebase only')
       if (p.op === 'stackContinue') throw new Error('no rebase under way')
       // as hostd: its own layer onto the layer below, pushed; its PR no longer behind
@@ -848,12 +867,14 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     // A round answered at once: a REJECT with two findings, the first of the round before fixed.
     'workspace.review': (host, p) => {
       const w = ws(host, p.id)
+      if (w.archivedAt) throw new Error(`no workspace ${p.id}`)
       const target = p.session
         ? mods().find(host, p.session).s
         : H(host)
             .sessions.filter((s) => s.workspace.id === w.id && !s.reviewOf)
             .at(-1)
       if (!target) throw new Error(`workspace ${w.name} has no chat to review`)
+      if (target.reviewOf) throw new Error('a reviewer chat is not reviewed')
       const r = cx.call(host, 'session.create', {
         workspace: w.id,
         agent: otherAgent(target.agent),
@@ -1274,9 +1295,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = src ? [src] : H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = src ? 0 : chats.filter((s) => midTurn(s.status)).length
-      const why = src ? '' : busyWhy(host, w.id, busy)
-      if (why) throw new HostError('busy', `workspace busy: ${why}`)
+      const why = src ? null : busyWhy(host, w, termsWhy(host, w.id))
+      if (why) throw new HostError('busy', why)
       const copied =
         src
         && mods()

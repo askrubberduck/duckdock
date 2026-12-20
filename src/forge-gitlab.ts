@@ -71,17 +71,23 @@ const trace = (cx: ForgeCx, url: string) => {
 }
 // shortcut: one page of 100 (a project's MRs, a login's groups and projects); page when one lists more.
 const MANY = 'per_page=100'
-// Every page of a list a merge gate reads (an MR's discussions, its pipeline's jobs): one page short would let a merge
-// pass an open thread or a failed job. Past PAGES pages, refused.
-async function every(cx: ForgeCx, path: string, at?: string): Promise<unknown[]> {
+// Every page of an MR's list (its discussions, jobs, commits, files): one page short would let a merge pass an open
+// thread or a failed job. Past PAGES pages, refused. per: a page's size; GitLab 16 gives 30 files at most.
+async function every(cx: ForgeCx, path: string, at?: string, per = 100): Promise<unknown[]> {
   const out: unknown[] = []
   for (let page = 1; page <= PAGES; page++) {
-    const x = await api(cx, 'GET', `${path}${path.includes('?') ? '&' : '?'}${MANY}&page=${page}`, undefined, at)
+    const x = await api(
+      cx,
+      'GET',
+      `${path}${path.includes('?') ? '&' : '?'}per_page=${per}&page=${page}`,
+      undefined,
+      at,
+    )
     if (!Array.isArray(x)) throw new Error(`glab api ${path}: not a list`)
     out.push(...x)
-    if (x.length < 100) return out
+    if (x.length < per) return out
   }
-  throw new Error(`glab api ${path}: more than ${PAGES * 100} items`)
+  throw new Error(`glab api ${path}: more than ${PAGES * per} items`)
 }
 
 const iid = (pr: string) => prRef(pr, 'GitLab merge request')
@@ -204,8 +210,8 @@ export const gitlabForge: ForgePort = {
       mrOf(cx, n),
       every(cx, `/merge_requests/${n}/discussions`).then((x) => parse(GL.discussions, x, 'glab api')),
       api(cx, 'GET', `/merge_requests/${n}/reviewers`).then((x) => parse(GL.reviewers, x, 'glab api')),
-      api(cx, 'GET', `/merge_requests/${n}/commits?${MANY}`).then((x) => parse(GL.commits, x, 'glab api')),
-      api(cx, 'GET', `/merge_requests/${n}/diffs?${MANY}`).then((x) => parse(GL.diffs, x, 'glab api')),
+      every(cx, `/merge_requests/${n}/commits`).then((x) => parse(GL.commits, x, 'glab api')),
+      every(cx, `/merge_requests/${n}/diffs`, undefined, 30).then((x) => parse(GL.diffs, x, 'glab api')),
       // the login, not the project's: GET /user
       glab(cx, ['api', '--hostname', where(cx).host, 'user']).then((x) => parse(GL.user, JSON.parse(x), 'glab api')),
     ])

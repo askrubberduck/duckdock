@@ -995,6 +995,22 @@ describe('the release', () => {
     expect((await list()).log.some((x) => x.reason?.startsWith('released in v0.2.0'))).toBe(true) // by rule, or the tag scan (releaseOf) saw the tag first
   }, 30_000)
 
+  test('a hostd restart in the middle of the recipe: the release says it was cut off, and never runs it again', async () => {
+    const marks = await temp()
+    const l = await landed({ test: 'true', recipe: `echo x >> ${marks}/ran && sleep 30` })
+    await until(() => (existsSync(join(marks, 'ran')) ? true : null), 15_000, 'the recipe')
+    l.c.close()
+    await l.s.stop()
+    const c = await client((await start(l.home, agent('hang').factory)).path)
+    await tracker(c)
+    const why = async () =>
+      waitOf((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!, 'release')?.why ?? null
+    await until(async () => ((await why())?.code === 'recipeFailed' ? true : null), 15_000, 'the cut-off recipe')
+    expect((await why())!.args).toEqual({ sha: await l.head(), how: 'cut off by a hostd restart' })
+    await polls(3)
+    expect(readFileSync(join(marks, 'ran'), 'utf8')).toBe('x\n')
+  }, 40_000)
+
   test('no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it', async () => {
     const one = await landed({ test: 'false' })
     await one.shows(`waits for R4 (test failed on ${await one.head()}: t: exit 1)`)

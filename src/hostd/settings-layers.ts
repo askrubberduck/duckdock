@@ -1,4 +1,6 @@
 // The settings layers, pure: how a patch merges, what each layer checks and sets, and the trust rules over them.
+import type { z } from 'zod'
+
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { sessionOpts } from '../params-schema.ts'
@@ -132,17 +134,15 @@ export const checkProject = (
   }
   return p
 }
-export const checkSessionOpts = (p: unknown) => {
-  const o = parse(sessionOpts, p, '')
-  return {
-    env: o.env,
-    model: o.model,
-    effort: o.effort,
-    ...(o.fast && { fast: true }),
-    ...(o.options && Object.keys(o.options).length && { options: o.options }),
-    ...(o.plan !== undefined && { plan: o.plan }),
-  }
-}
+export const sessionOptsOf = (o: z.infer<typeof sessionOpts>) => ({
+  env: o.env,
+  model: o.model,
+  effort: o.effort,
+  ...(o.fast && { fast: true }),
+  ...(o.options && Object.keys(o.options).length && { options: o.options }),
+  ...(o.plan !== undefined && { plan: o.plan }),
+})
+export const checkSessionOpts = (p: unknown) => sessionOptsOf(parse(sessionOpts, p, ''))
 
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
 export const trustState = (

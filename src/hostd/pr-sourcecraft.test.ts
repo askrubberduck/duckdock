@@ -66,6 +66,8 @@ test('a SourceCraft project: its PRs listed and viewed over REST with the token,
           anchor: { path: 'a.ts', position: { to: 3 }, hunk: { patch: '@@ -1 +1 @@' } },
         },
         { id: 'c3', body: 'done', parent_id: 'c2', author: { slug: 'ann' } },
+        // on the whole PR, to be resolved: a thread too
+        { id: 'c4', body: 'split it', author: { slug: 'bob' }, resolution_state: 'awaiting_resolution' },
       ],
     },
     [`GET ${P}/7/reviewers?page_size=100`]: { reviewers: [{ user: { slug: 'bob' }, review_decision: 'block' }] },
@@ -80,6 +82,7 @@ test('a SourceCraft project: its PRs listed and viewed over REST with the token,
     'GET /user': { username: 'me' },
     'GET /pull_comments/id:c2': { id: 'c2', resolution_state: 'no_resolution_needed' },
     'PATCH /pull_comments/id:c2': { id: 'c2' },
+    [`PATCH ${P}/7`]: pull('7', { target_branch: 'next' }),
     [`POST ${P}/7/merge`]: { operation_id: 'op1', status: 'scheduled' },
     'GET /operations/merge/id:op1': { operation_id: 'op1', status: 'success' },
     [`POST ${P}/7/comments`]: { refused: 403, message: 'bearer sc-token is not allowed here' }, // it echoes the token
@@ -111,6 +114,7 @@ test('a SourceCraft project: its PRs listed and viewed over REST with the token,
   ])
   expect(v.threads.map((x) => [x.id, x.path, x.line, x.resolved, x.comments.map((c) => c.id)])).toEqual([
     ['7:c2', 'a.ts', 3, false, ['c2', 'c3']],
+    ['7:c4', '', undefined, false, ['c4']],
   ])
   expect(v.checks.map((c) => [c.name, c.state, !!c.actions])).toEqual([
     ['test', 'fail', false],
@@ -125,6 +129,8 @@ test('a SourceCraft project: its PRs listed and viewed over REST with the token,
     { resolution_state: 'awaiting_resolution' },
     { resolution_state: 'resolved' },
   ])
+  await call('pr.edit', { project: p.id, number: 7, base: 'next' })
+  expect(calls.find((c) => c.m === 'PATCH' && c.path === `${P}/7`)?.body).toEqual({ target_branch: 'next' })
   await call('pr.merge', { project: p.id, number: 7 })
   expect(calls.slice(-2)).toMatchObject([
     { m: 'POST', path: `${P}/7/merge`, body: { squash: true } },

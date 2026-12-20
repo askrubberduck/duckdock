@@ -41,6 +41,7 @@ export type {
   FileInput,
   ImageInput,
   MoveMeta,
+  MovedChat,
   ProjectId,
   RelayChat,
   RelayPost,

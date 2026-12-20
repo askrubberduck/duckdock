@@ -15,6 +15,7 @@ import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
+import { claudeCredentials } from '../external-auth-schema.ts'
 import { claudeAiContent } from '../external-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
@@ -29,6 +30,7 @@ import {
   type WorkspaceId,
   usesSecret,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import type { Db } from './db.ts'
 import { agentHome } from './proc.ts'
 
@@ -77,7 +79,7 @@ async function claudeToken(home: string, service: string): Promise<string | null
   }
   try {
     raw ||= readFileSync(join(home, '.credentials.json'), 'utf8')
-    return JSON.parse(raw)?.claudeAiOauth?.accessToken || null
+    return parse(claudeCredentials, JSON.parse(raw), 'claude login').claudeAiOauth?.accessToken || null
   } catch {
     return null
   }

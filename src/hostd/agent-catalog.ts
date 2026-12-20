@@ -179,13 +179,21 @@ export function createAgentCatalog(o: {
   // An API key's spend, read fresh each time: never in usageCache.
   const withSpent = (agent: AgentKind, u: AgentUsage): AgentUsage =>
     u.account?.kind === 'apiKey' && u.account.id ? { ...u, spent: spentOf(db.raw, agent, u.account.id, Date.now()) } : u
-  // Windows with what others say of them by label: a percentage that they lack, and the windows that they lack.
+  // Two readings of one window: they end together (sources round a reset by up to a second), or one names no reset and
+  // the other's is still to come. A window after its reset is a new one.
+  const sameWindow = (a: UsageWindow, b: UsageWindow) =>
+    a.label === b.label
+    && (a.resetsAt !== null && b.resetsAt !== null
+      ? Math.abs(a.resetsAt - b.resetsAt) < 60_000
+      : (a.resetsAt ?? b.resetsAt ?? Infinity) > Date.now())
+  // Windows with what others say of them: a percentage that they lack, with its reset, and the windows that they lack.
   const filled = (windows: UsageWindow[], from: UsageWindow[]) => [
     ...from.filter((w) => !windows.some((x) => x.label === w.label)),
-    ...windows.map((x) => ({
-      ...x,
-      usedPercent: x.usedPercent ?? from.find((w) => w.label === x.label)?.usedPercent ?? null,
-    })),
+    ...windows.map((x) => {
+      const w = x.usedPercent === null ? from.find((w) => sameWindow(w, x)) : undefined
+      // a percentage comes with its reset, so that it ends with its window
+      return w ? { ...x, usedPercent: w.usedPercent, resetsAt: x.resetsAt ?? w.resetsAt } : x
+    }),
   ]
   const probe = (agent: AgentKind) =>
     usageRuns.run(agent, () => {

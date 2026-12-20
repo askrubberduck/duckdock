@@ -173,23 +173,40 @@ const lastIteration = async (cx: ForgeCx, n: number) =>
     await api(cx, 'GET', `${where(cx).at}/pullrequests/${n}/iterations`),
     `${NAME} iterations`,
   ).value.at(-1)?.id ?? 0
-// A PR's checks: its statuses (the latest of each; of an earlier iteration: none, its head is gone), then its policies'
-// evaluations (a build's links to its page). last: the PR's latest iteration.
+// A PR's policies as checks (a build's links to its page).
+async function policiesOf(cx: ForgeCx, p: AzPull): Promise<PrCheck[]> {
+  const w = where(cx),
+    project = p.repository?.project?.id
+  if (!project) return []
+  const artifact = encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${project}/${p.pullRequestId}`)
+  const x = await api(
+    cx,
+    'GET',
+    `${w.home}/_apis/policy/evaluations?artifactId=${artifact}`,
+    undefined,
+    '7.1-preview.1',
+  )
+  return parse(AZ.evaluations, x, `${NAME} policies`)
+    .value.filter((e) => e.configuration?.isEnabled !== false)
+    .map((e): PrCheck => {
+      const state = POLICY[e.status ?? ''] ?? 'pending'
+      return {
+        name: e.configuration?.settings?.displayName ?? e.configuration?.type?.displayName ?? '',
+        state: state !== 'pass' && e.configuration?.isBlocking === false ? 'skipped' : state,
+        ...(e.startedDate && { startedAt: e.startedDate }),
+        ...(e.completedDate && { completedAt: e.completedDate }),
+        ...(e.context?.buildId && { url: buildUrl(w, e.context.buildId), actions: true as const }),
+      }
+    })
+}
+// A PR's checks: its statuses (the latest of each; of an earlier iteration: none, its head is gone), then its
+// policies. last: the PR's latest iteration.
 async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[]> {
   const w = where(cx),
-    n = p.pullRequestId,
-    project = p.repository?.project?.id
-  const [st, ev, it] = await Promise.all([
+    n = p.pullRequestId
+  const [st, policies, it] = await Promise.all([
     api(cx, 'GET', `${w.at}/pullrequests/${n}/statuses`).then((x) => parse(AZ.statuses, x, `${NAME} statuses`).value),
-    project
-      ? api(
-          cx,
-          'GET',
-          `${w.home}/_apis/policy/evaluations?artifactId=${encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${project}/${n}`)}`,
-          undefined,
-          '7.1-preview.1',
-        ).then((x) => parse(AZ.evaluations, x, `${NAME} policies`).value)
-      : [],
+    policiesOf(cx, p),
     last ?? lastIteration(cx, n),
   ])
   // each context's latest status; one of an earlier iteration only: pending, as its new result is still to come
@@ -210,18 +227,7 @@ async function checksOf(cx: ForgeCx, p: AzPull, last?: number): Promise<PrCheck[
         ...(s.targetUrl && { url: s.targetUrl }),
       })
   }
-  return [
-    ...[...latest.values()].map(({ at: _, ...c }) => c),
-    ...ev
-      .filter((e) => e.configuration?.isEnabled !== false)
-      .map((e): PrCheck => ({
-        name: e.configuration?.settings?.displayName ?? e.configuration?.type?.displayName ?? '',
-        state: POLICY[e.status ?? ''] ?? 'pending',
-        ...(e.startedDate && { startedAt: e.startedDate }),
-        ...(e.completedDate && { completedAt: e.completedDate }),
-        ...(e.context?.buildId && { url: buildUrl(w, e.context.buildId), actions: true as const }),
-      })),
-  ]
+  return [...[...latest.values()].map(({ at: _, ...c }) => c), ...policies]
 }
 // Every page of a PR's commits, newest first (the next one's token in a header).
 const commitsOf = (cx: ForgeCx, n: number) =>
@@ -265,7 +271,19 @@ export const azureForge: ForgePort = {
         (x) => parse(AZ.pulls, x, `${NAME} pulls`).value,
       ),
     ])
-    return [...open, ...merged].map((p) => toPr(cx, p))
+    // shortcut: one read of the policies for each open PR that has no conflict; a batch if a list gets slow
+    const held = await Promise.all(
+      open.map(
+        async (p) =>
+          !p.isDraft
+          && p.mergeStatus === 'succeeded'
+          && (await policiesOf(cx, p)).some((c) => c.state !== 'pass' && c.state !== 'skipped'),
+      ),
+    )
+    return [
+      ...open.map((p, i) => ({ ...toPr(cx, p), ...(held[i] && { mergeable: 'blocked' as const }) })),
+      ...merged.map((p) => toPr(cx, p)),
+    ]
   },
   async view(cx, n) {
     const w = where(cx)

@@ -1067,6 +1067,17 @@ describe('an agent', () => {
     prIs(null)
   }, 60_000)
 
+  test("past the PR its provider's outage leaves the item's why, the landed commit", async () => {
+    const l = await landed({})
+    const why = (await l.item('ENG-1')).why
+    expect(why?.code).toBe('landed')
+    l.r.emits[0]!({ type: 'error', message: 'claude: API Error: 529 overloaded' })
+    l.r.emits[0]!({ type: 'turn_complete' })
+    await until(async () => waitOf(await l.item('ENG-1'), 'outage') ?? null, 10_000, 'the wait')
+    expect((await l.item('ENG-1')).why).toEqual(why)
+    prIs(null)
+  }, 30_000)
+
   test("a builder's task that never ends holds back an agent that commits for an hour at most", async () => {
     const l = await line('held', {})
     await set(l, { steps: { docs: { ...docs, write: true } } })

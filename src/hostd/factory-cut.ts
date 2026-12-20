@@ -100,6 +100,12 @@ export function createCut(cx: Deps, mods: () => Ctx) {
     if (joined.cand && joined.cand !== switches(project).rel?.cand) store.putEvent(project, 'candidate', at)
     if (JSON.stringify(switches(project).rel) !== JSON.stringify(joined)) flip(project, { rel: joined })
     if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
+    // One poll cuts a project at a time: a recipe still running here is one that hostd's stop cut off.
+    const last = switches(project).cut
+    if (last?.sha === cand && last.out?.code === 'recipeRunning')
+      flip(project, {
+        cut: { sha: cand, out: because('recipeFailed', { sha: at, how: 'cut off by a hostd restart' }) },
+      })
     const sw = switches(project),
       held = releaseHeldOf(sw, cand, bad)
     if (held !== null) return say(held)

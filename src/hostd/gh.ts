@@ -2,6 +2,7 @@
 import { homedir } from 'node:os'
 
 import { gh as GH, type GhCheck, type GhPr, type GhReviews, type GhView } from '../external-gh-schema.ts'
+import { logTail } from '../forge-rest.ts'
 import type { ForgeCx, ForgePort } from '../forges.ts'
 import {
   actionsRun,
@@ -254,13 +255,7 @@ export async function checkLog(cwd: string, url: string, env: Record<string, str
     ['run', 'view', ...(a.job ? ['--job', a.job] : [a.run]), '-R', a.repo, all ? '--log' : '--log-failed'],
     env,
   )
-  const tail = out
-    .split('\n')
-    .filter((l) => l.trim())
-    .slice(all ? -60 : -8)
-    .join('\n')
-  if (!tail) throw new Error(all ? 'gh printed no log' : 'gh printed no failed log')
-  return tail
+  return logTail('gh', out, all)
 }
 
 // An Actions check run again: its job, or, by a run url, its run's failed jobs.

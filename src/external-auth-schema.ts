@@ -31,6 +31,8 @@ export const claudeConfig = obj({
     subscriptionCreatedAt: s.nullish(),
   }).nullish(),
 })
+// The claude.ai login as the claude CLI keeps it: a keychain item, or <home>/.credentials.json (hostd/remote.ts).
+export const claudeCredentials = obj({ claudeAiOauth: obj({ accessToken: s.nullish() }).nullish() })
 // The id_token's claims; ChatGPT's plan and subscription dates under its auth namespace.
 export const jwtClaims = obj({
   email: s.nullish(),

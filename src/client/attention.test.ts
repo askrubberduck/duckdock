@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { CODEX_PLAN, type Session } from '../protocol.ts'
-import { type Attention, pushes, watchAttention } from './attention.ts'
+import { type Attention, watchAttention } from './attention.ts'
 import { createMockClient } from './mock.ts'
 import type { ClientUpdate } from './types.ts'
 
-test("a chat's rows tell each thing once: a second approval in a turn, not the older one shown again; a snapshot is silent", () => {
+test("a chat's rows tell each thing once: a second approval in a turn, not the older one shown again; a subchat's or factory chat's turn end calls nobody; a snapshot is silent", () => {
   const h = createMockClient().hosts()[0]!
   const { approval: _, question: __, pending: ___, ...base } = h.sessions[0]!
   let host = { ...h, sessions: [{ ...base, status: 'idle' } as Session] },
@@ -34,6 +34,14 @@ test("a chat's rows tell each thing once: a second approval in a turn, not the o
   expect(row({ status: 'idle', pending: 1 })).toEqual(['message'])
   expect(row({ status: 'error' })).toEqual(['error'])
   expect(row({ status: 'error' })).toEqual([])
+  // a subchat's and a factory chat's turn ends call nobody, their asks and errors do
+  for (const not of [{ parent: 'p' as never }, { kind: 'builder' as const }]) {
+    row({ ...not, status: 'working' })
+    expect(row({ ...not, status: 'idle' })).toEqual([])
+    expect(row({ ...not, status: 'needs-approval', approval: ask(8) })).toEqual(['approval'])
+    expect(row({ ...not, status: 'error' })).toEqual(['error'])
+    row({ status: 'idle' })
+  }
   // A reconnect: what came meanwhile is where it starts.
   host = { ...h, sessions: [at({ status: 'needs-approval', approval: ask(9) })] }
   told.length = 0
@@ -41,12 +49,4 @@ test("a chat's rows tell each thing once: a second approval in a turn, not the o
   expect(told).toEqual([])
   expect(row({ status: 'needs-approval', approval: ask(9) })).toEqual([])
   expect(row({ id: 'new' as never, status: 'needs-approval', approval: ask(1) })).toEqual([]) // a new chat
-})
-
-test("a device is told of the human's own chats' turns, any chat's asks and errors, no waiting message", () => {
-  const all: Attention[] = ['approval', 'question', 'turn', 'error', 'message']
-  const of = (s: Parameters<typeof pushes>[0]) => all.filter((k) => pushes(s, k))
-  expect(of({ kind: 'chat' })).toEqual(['approval', 'question', 'turn', 'error'])
-  expect(of({ kind: 'chat', parent: 'p' as never })).toEqual(['approval', 'question', 'error'])
-  expect(of({ kind: 'builder' })).toEqual(['approval', 'question', 'error'])
 })
