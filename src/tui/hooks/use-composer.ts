@@ -148,10 +148,11 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(text)) // only a "!" changed: setText of the same text fires no change
     setSlash(isShell(text) ? null : slashAt(text, text.length))
   }
-  // A chat that is gone takes its attachments, chips and question along; the drafts are the shared store's.
+  // A chat that is gone takes its attachments, chips and question along; the drafts are the shared store's. One that lives
+  // keeps every attachment: its draft lags the textarea, so a tag just put in is not in it yet (onText drops the rest).
   useEffect(() => {
     const live = new Set(rows().map((r) => r.key))
-    sweepComposers((k) => (live.has(k) ? (drafts.current.get(k) ?? '') : ''))
+    sweepComposers((k) => (live.has(k) ? attsOf(k).map(tag).join('') : ''))
     for (const k of askedAt.current.keys()) if (!live.has(k)) askedAt.current.delete(k)
     if ([...quotesRef.current.keys()].some((k) => !live.has(k)))
       setQuotesState((quotesRef.current = new Map([...quotesRef.current].filter(([k]) => live.has(k)))))
