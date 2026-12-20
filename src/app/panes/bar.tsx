@@ -86,7 +86,7 @@ export type BarActions = {
 
 const WIDTHS = ['narrow', 'medium', 'full'] as const
 const WIDTH_ICON = { narrow: 'widthNarrow', medium: 'widthMedium', full: 'widthFull' } as const
-export type PhoneTab = 'chat' | 'changes' | 'files' | 'run'
+type PhoneTab = 'chat' | 'changes' | 'files' | 'run'
 // Diff's +/− lines: the changes view's files once read (the panel's numbers), else the workspace's vs its base
 const lines = (changes: BarModel['changes'], wsRow?: WsRow) => {
   const added = changes.sum('added'),

@@ -14,11 +14,11 @@ export type Who = { node: string | null; login: string; owner: boolean; paired: 
 // (or none: a guest, a tagged node) may not pair; offline: the Mac does not answer (asleep, serve --remote down).
 type PairState = 'code' | 'done' | 'error' | 'revoked' | 'foreign' | 'offline'
 const ALPHABET = /[^A-HJKMNP-Z2-9]/g // devices.ts's: no 0/O, 1/I/L
-export const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
+const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
 
 // null: refused (403: no tailnet login came with the request); anything else that fails throws (tailscale serve
 // answers 502 while serve --remote is down).
-export async function who(token?: string | null): Promise<Who | null> {
+async function who(token?: string | null): Promise<Who | null> {
   const r = await fetch('/pair', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
   if (r.status === 403) return null
   if (!r.ok) throw new Error(`GET /pair: ${r.status}`)

@@ -16,7 +16,7 @@ import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 
-export type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
+type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
 // The system packages host-prep.sh installs (its pkg step: one name for each manager), by group; hostd is
 // a row of its own: its deploy brings it.

@@ -50,11 +50,6 @@
 .badge.accent {
   --c: var(--accent-text);
 }
-.spent {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
 
 .fac-kind {
   display: inline-block;

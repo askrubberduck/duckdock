@@ -24,8 +24,8 @@ import { Tabs } from './ui/ui.tsx'
 export type Tok = { p: FactoryProject; i: FactoryItem; k: string; f: Fmt; pc: string }
 // A backlog ticket (the tracker's, not on the line): its tracker, the projects it may go to.
 export type Back = { origin: string; x: Ticket; pc: string; ids: string }
-export type Open = (k: string) => void
-export type Menu = (k: string, at: { x: number; y: number }) => void
+type Open = (k: string) => void
+type Menu = (k: string, at: { x: number; y: number }) => void
 
 // PHASE, COND (its object) and DETAIL as board codes; phase: shown (the board's cards, the card's head).
 export const ann = (f: Fmt, phase?: boolean) => (

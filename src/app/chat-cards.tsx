@@ -3,7 +3,7 @@
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
-import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role, spent } from '../client/look.ts'
+import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
@@ -118,11 +118,6 @@ export const StatePip = ({ state }: { state: Place }) => (
   >
     {placeLook(state).glyph} {placeWord(state)}
   </span>
-)
-
-// What an item spent (look.ts spent).
-export const Spent = ({ turns, cost }: { turns: number; cost: number }) => (
-  <span className="spent">{spent(turns, cost)}</span>
 )
 
 // A review's verdict: its score, who reviewed, each criterion (its text when known) with its evidence, and the

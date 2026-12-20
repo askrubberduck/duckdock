@@ -19,7 +19,7 @@ type SideModel = {
   name: string
   archOpen: boolean
 }
-export type SideActions = {
+type SideActions = {
   pick: (f: BoardFilter) => void
   setArchOpen: (on: boolean) => void
   unmute: (key: string) => void

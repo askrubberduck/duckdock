@@ -10,7 +10,7 @@ import { type HostTerm, isKind, type WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 
 // No id: the host itself, its terminals in the home folder (no dir).
-export interface TermPlace {
+interface TermPlace {
   host: string
   id?: WorkspaceId
   dir?: string
