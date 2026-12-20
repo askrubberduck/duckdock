@@ -34,7 +34,7 @@ import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
-import { AutoField, Err, Loading, Mark, Over, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Leave, Loading, Mark, Over, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
@@ -117,7 +117,9 @@ export function PermissionsPage({
     inh = inheritedReview(all)
   const s = useSave()
   const list = ruleRows(all?.rules, own?.rules ?? {})
-  const [edit, setEdit] = useState<{ k?: string; d: RuleDraft } | null>(null)
+  const [edit, setEdit] = useState<{ k?: string; d: RuleDraft; was: RuleDraft } | null>(null)
+  const openRule = (d: RuleDraft, k?: string) => setEdit({ k, d, was: d })
+  const typeRule = (d: RuleDraft) => setEdit((x) => x && { ...x, d })
   const [probe, setProbe] = useState('')
   const hit = testLine(Object.fromEntries(list.map((x) => [x.k, x.r])), probe)
   // one rule a write, by its name (k): another writer's rules stay
@@ -133,7 +135,7 @@ export function PermissionsPage({
         <td colSpan={5}>
           <RuleEditor
             d={edit.d}
-            set={(d) => setEdit({ k, d })}
+            set={typeRule}
             save={() => void save(k, ruleOf(edit.d))}
             cancel={() => setEdit(null)}
             busy={s.busy}
@@ -170,7 +172,7 @@ export function PermissionsPage({
                 type="button"
                 className="btn ghost sm"
                 aria-label={`${t('archive.own')}: ${ruleText(r)}`}
-                onClick={() => setEdit({ k: x.k, d: draftOf(r) })}
+                onClick={() => openRule(draftOf(r), x.k)}
               >
                 {t('archive.own')}
               </button>
@@ -191,7 +193,7 @@ export function PermissionsPage({
               <button
                 type="button"
                 className="btn ghost sm"
-                onClick={() => setEdit({ k, d: draftOf(r) })}
+                onClick={() => openRule(draftOf(r), k)}
               >
                 {t('perm.edit')}
               </button>
@@ -227,13 +229,17 @@ export function PermissionsPage({
     <button
       type="button"
       className="btn solid sm"
-      onClick={() => setEdit({ d: newDraft() })}
+      onClick={() => openRule(newDraft())}
     >
       + {t('perm.add')}
     </button>
   )
   return (
     <>
+      <Leave
+        on={!!edit && edit.d !== edit.was}
+        discard={() => setEdit(null)}
+      />
       <Sec
         id="rules"
         title={t('perm.rules')}
@@ -294,7 +300,7 @@ export function PermissionsPage({
                       <td colSpan={5}>
                         <RuleEditor
                           d={edit.d}
-                          set={(d) => setEdit({ d })}
+                          set={typeRule}
                           save={() => void save(newRuleKey(), ruleOf(edit.d))}
                           cancel={() => setEdit(null)}
                           busy={s.busy}

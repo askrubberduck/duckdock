@@ -2,7 +2,7 @@
 // Settings › Groups: an open group's folders, the same on all its hosts (client/folders.ts). A row tells a folder's path
 // and how many machines have it in sync, and opens to its one form: the common path, the patterns left out, and each
 // machine's own path beside its state.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import {
   dropAsk,
@@ -16,11 +16,12 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import type { GroupId, MachineId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Err, Field, Row, useSave } from './settings-kit.tsx'
+import { Ctx, Err, Field, Leave, Row, useSave } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
 type Acts = ReturnType<typeof folderActs>
+const NEW = '~/' // a new folder's path field as it opens
 
 export function GroupFolders({
   client,
@@ -32,6 +33,7 @@ export function GroupFolders({
   folders: Folders
 }) {
   const acts = folderActs(client.call)
+  const c = useContext(Ctx)
   const s = useSave()
   const [adding, setAdding] = useState<string | null>(null) // the new folder's path as typed
   const [open, setOpen] = useState<string>()
@@ -48,7 +50,7 @@ export function GroupFolders({
         {adding === null && (
           <button
             className="btn ghost sm"
-            onClick={() => setAdding('~/')}
+            onClick={() => setAdding(NEW)}
           >
             {t('folders.add')}
           </button>
@@ -60,6 +62,10 @@ export function GroupFolders({
             onSubmit={(e) => (e.preventDefault(), void add())}
             onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setAdding(null))}
           >
+            <Leave
+              on={adding.trim() !== NEW}
+              discard={() => setAdding(null)}
+            />
             <Field
               label={t('folders.path')}
               value={adding}
@@ -94,7 +100,7 @@ export function GroupFolders({
             label={t('folders.col')}
             cols="90px minmax(120px, 1.2fr) minmax(200px, 2fr)"
             open={open}
-            setOpen={setOpen}
+            setOpen={(x) => c.guard(() => setOpen(x))}
           >
             {rows.map((r) => (
               <ListRow
@@ -181,6 +187,10 @@ export function FolderForm({ id, r, acts, hub }: { id: GroupId; r: FolderRow; ac
       className="vstack gap-3"
       onSubmit={(x) => (x.preventDefault(), void submit())}
     >
+      <Leave
+        on={dirty}
+        discard={() => setDraft({})}
+      />
       <Err e={s.err} />
       <Field
         label={t('folders.path')}
