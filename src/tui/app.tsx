@@ -310,6 +310,7 @@ export function App({ deps }: { deps: AppDeps }) {
     shared,
     at: nav.at,
     focusRef: nav.focusRef,
+    pickChat: nav.pickChat,
     pickWs: nav.pickWs,
     setPop: nav.setPop,
     setWsPick: nav.setWsPick,

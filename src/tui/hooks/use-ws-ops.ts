@@ -23,14 +23,14 @@ import { type Nav } from './use-nav.ts'
 
 // The workspace's verbs: remove, archive, restore, move, git, the PR stack, its checks; and / commands.
 type Shared = ReturnType<typeof synced>
-type WsOpsModel = Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
+type WsOpsModel = Pick<Nav, 'at' | 'focusRef' | 'pickChat' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
   & Pick<Changes, 'setDiffTick' | 'st' | 'stErr'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const { at, call, focusRef, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
+  const { at, call, focusRef, pickChat, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
@@ -133,7 +133,7 @@ export function useWsOps(m: WsOpsModel) {
     setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
   }
   // r on an archived worktree: workspace.restore after a y, then it opens, as the app's Restore; a refusal (branch gone) is the notice.
-  // On an archived chat's row: session.restore after a y.
+  // On an archived chat's row: session.restore after a y, then it opens.
   function restoreWs() {
     const s = at?.s
     if (at && s?.archivedAt && onWs()) {
@@ -144,7 +144,10 @@ export function useWsOps(m: WsOpsModel) {
         text: t('tui.restoreChat', { title: s.title }),
         opts: {
           y: () =>
-            call(host, 'session.restore', { session: s.id }).then(() => notify(t('toast.restored', { name: s.title }))),
+            call(host, 'session.restore', { session: s.id }).then(() => {
+              notify(t('toast.restored', { name: s.title }))
+              pickChat(key(host, s.id))
+            }),
         },
       })
     }
