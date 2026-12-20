@@ -24,6 +24,8 @@ Run the tests of the zone that you edited, not the full set:
   tests (`slow`). A failed test in `slow` is a warning, not a red check. Read the job's summary before you merge.
 - `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
   machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
+- `check` and `test:ui` go through `scripts/light.sh`. It has its own machine lock: one light run goes beside one heavy
+  run, and others wait some seconds.
 - **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock. A bare
   `bun test` of a few named files is light: the core zone's row above uses it.
 - Before you finish, run `bun run check` (oxfmt, type-aware oxlint, tsc). `bun run fix` formats and applies safe
