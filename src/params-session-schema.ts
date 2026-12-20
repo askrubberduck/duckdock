@@ -177,6 +177,11 @@ export const SESSION_PARAMS = {
     as: ownAgentName
       .describe("The name of one of your own agents (its .md file): the subchat acts by that agent's instructions")
       .optional(),
+    alone: bool
+      .describe(
+        'true: it judges on its own, out of the project feed and with no sight of other chats (an independent reviewer)',
+      )
+      .optional(),
   }),
   'session.tell': P({ ...rid, ...token, ...session, prompt: filled.describe('The message') }),
   'session.close': P({ ...token, ...session }),

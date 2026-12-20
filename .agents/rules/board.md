@@ -70,6 +70,9 @@ paths:
   `off` refuses. A subchat that the human opened still goes through Deliver both ways.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. Then it gets a new worktree.
   Its permission is its parent's. A plan-mode parent starts only readers. A subchat starts none.
+- With `alone` (the human, 2026-12-20) a subchat judges on its own, as an independent reviewer does. It starts out of
+  the feed (`setFeedOff`), and hostd refuses its `session.peers`, `session.read` and `session.review` (`peerCaller`). The human can put it back in the
+  feed. Its news goes to the parent as any subchat's.
 - Its news (`ChildNews`: done, failed, asks) goes to the parent once a turn, when the parent is settled and the
   subchat has no background task. The parent gets it framed as untrusted. Only the human answers a subchat's ask.
 - The human's message in the subchat ends its automatic news. The human's stop of the parent holds its news till the
