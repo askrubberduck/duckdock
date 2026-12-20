@@ -493,12 +493,18 @@ export function LocalForm({
               </>
             }
           >
-            <KV
-              rows={env}
-              set={setEnv}
-              err={sv.err}
-              at="local.env"
-            />
+            <fieldset
+              className="host-page"
+              disabled={isRemote}
+            >
+              <KV
+                rows={env}
+                set={setEnv}
+                err={sv.err}
+                at="local.env"
+              />
+            </fieldset>
+            {isRemote && <small className="muted">{t('env.onComputer')}</small>}
             <small className="muted">
               {t('settings.project.envOverrides')}{' '}
               <button

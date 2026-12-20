@@ -169,8 +169,9 @@ export function AgentBody({
   const key = (envVar: string, name: string) => (value: string | null | undefined, use: boolean, all?: boolean) =>
     sign.go(async () => {
       if (value) await saveKey(client.call, client.on, host, name, value, all ?? true)
-      await setHost({ agents: { [a]: { env: { [envVar]: use ? secretRef(name) : null } } } })
-      inDraft(envVar, use ? secretRef(name) : null)
+      const ref = use ? secretRef(name) : null
+      if (ref !== (cur.env?.[envVar] ?? null)) await setHost({ agents: { [a]: { env: { [envVar]: ref } } } })
+      inDraft(envVar, ref)
       // the vault's: hostd refuses it
       if (value === null && secrets?.find((x) => x.name === name)?.from !== 'vault')
         await client.call(host, 'secret.delete', { name })
@@ -224,7 +225,7 @@ export function AgentBody({
       aria-checked={on}
       className={`card tight auth-card${on ? ' on' : ''}`}
       onClick={act}
-      disabled={sign.busy}
+      disabled={sign.busy || isRemote} // it sets the agent's variables: not a paired device's
     >
       <Icon
         name={icon}
@@ -317,20 +318,24 @@ export function AgentBody({
           {h.root && rootBlocked(hs, app?.env).includes(a) && (
             <div className="banner warn">
               {t('host.root.banner')}
-              <button
-                className="btn sm"
-                title={t('host.root.autoNote')}
-                onClick={() => fixRoot('auto')}
-              >
-                {t('host.root.toAuto')}
-              </button>
-              <button
-                className="btn sm"
-                title={t('host.root.bypassNote')}
-                onClick={() => fixRoot('bypass')}
-              >
-                {t('host.root.bypass')}
-              </button>
+              {!isRemote && (
+                <>
+                  <button
+                    className="btn sm"
+                    title={t('host.root.autoNote')}
+                    onClick={() => fixRoot('auto')}
+                  >
+                    {t('host.root.toAuto')}
+                  </button>
+                  <button
+                    className="btn sm"
+                    title={t('host.root.bypassNote')}
+                    onClick={() => fixRoot('bypass')}
+                  >
+                    {t('host.root.bypass')}
+                  </button>
+                </>
+              )}
             </div>
           )}
           <Row
@@ -457,6 +462,7 @@ export function AgentBody({
               label={t('agents.home', { v: traits.homeEnv })}
               value={cur.env?.[traits.homeEnv] ?? ''}
               save={envSet(traits.homeEnv, homeS)}
+              disabled={isRemote}
               hint={homeS.err || undefined}
               placeholder={t('agents.homePlaceholder')}
               className="mono"
@@ -484,6 +490,7 @@ export function AgentBody({
                 label={t('agents.baseUrl', { v: a2.base })}
                 value={cur.env?.[a2.base] ?? ''}
                 save={envSet(a2.base)}
+                disabled={isRemote}
                 placeholder="https://proxy.example.com/v1"
                 className="mono"
                 name={`${a}-base`}
@@ -507,6 +514,7 @@ export function AgentBody({
           <details
             className="section adv"
             open={!!draft}
+            hidden={isRemote}
           >
             <summary>
               <Chev />

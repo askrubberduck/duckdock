@@ -660,6 +660,7 @@ export function EnvTab({
                       className="mono"
                       raw
                       value={r.value ?? ''}
+                      disabled={isRemote}
                       // over the shared: empty gives it back; an own one keeps an empty value
                       save={(x) => env(r.name, r.from === 'over' ? x || null : x)}
                     />
@@ -667,7 +668,7 @@ export function EnvTab({
                   ...(isRemote ? [] : [<span key="from">{fromWord(r)}</span>]),
                 ]}
                 action={
-                  r.from === 'group' ? (
+                  isRemote && r.kind === 'var' ? null : r.from === 'group' ? (
                     link(r, t('env.own'), () =>
                       r.kind === 'var' ? void env(r.name, r.value ?? '') : setTyping(r.name),
                     )
@@ -701,7 +702,9 @@ export function EnvTab({
             ))}
           </List>
         )}
+        {isRemote && <div className="banner warn">{t('env.phone')}</div>}
         <EnvAdd
+          vars={!isRemote}
           busy={s.busy}
           has={(kind, name) => !!rows?.some((r) => r.kind === kind && r.name === name && r.from !== 'group')}
           add={(kind, name, x) =>

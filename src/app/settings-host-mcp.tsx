@@ -157,7 +157,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
     })
   const hostMcp = (host: string) => views.find(([h]) => h === host)?.[1].host.mcp ?? {}
   const defAt = (name: string, at: At) => (at.k === 'group' ? gs?.get(name)?.def : hostMcp(at.host)[name])
-  const editable = (f: McpFrom): f is At => mcpEditable(f, canGroups && !!src)
+  const editable = (f: McpFrom): f is At => !isRemote && mcpEditable(f, canGroups && !!src)
   const done = () => Promise.all([src && readGroups(client.call, src), reload()])
   const save = (x: Draft) =>
     s
@@ -181,7 +181,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
       ? row.from.filter(editable)
       : [
           ...(groups && canGroups && src ? groupList(groups).map((g): At => ({ k: 'group', groups: [g.id] })) : []),
-          ...up.map((host): At => ({ k: 'host', host })),
+          ...(isRemote ? [] : up.map((host): At => ({ k: 'host', host }))),
         ]
   const whereName = (a: At) =>
     a.k === 'host' ? a.host : a.groups.map((id) => groups?.groups[id]?.name ?? id).join(', ')
