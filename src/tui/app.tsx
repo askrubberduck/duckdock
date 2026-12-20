@@ -195,7 +195,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { openForm: (...a) => form.openForm(...a) },
   })
   // PRs and tickets while not away; a wrapper: tickets.list's second argument is a query, not loadTickets' refresh
-  useListsPoll(client, (o) => tickets.list(o), !away.away)
+  useListsPoll(client, (o) => tickets.list(o), !away.away, undefined, nav.at && key(nav.at.h.name, nav.at.p.id))
   const changes = useChanges({
     call,
     client,
