@@ -52,7 +52,11 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (!err || (!limit && !failedAtProvider(err))) return false
     const why = said(because('outage', { err: err.slice(0, 300) }))
     if (!limit) rewind?.()
-    patch(r, { ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
+    patch(r, {
+      ...paid(r, cost),
+      wait_until: limit?.resetAt ?? backoff(0, Date.now()), // till markOut sets the provider's
+      ...(!standsFast(placeOf(r)) && why), // past its PR its why stays the PR's, or the merge's
+    })
     log(r, placeOf(r), placeOf(r), why.reason)
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
