@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { asGroupId } from '../ids.ts'
+import { afterAnswer, rpcLine } from '../lines.ts'
 import { ALIVE, type LibraryState, type MachineId } from '../protocol.ts'
 import { alive, setEnv, sh } from '../test-hostd.ts'
 import { cleanup, client, servers, sha256, start, temp, until } from './hostd-harness.ts'
@@ -59,6 +60,8 @@ if (what === 'flood') {
   for (let n = 0; n < ${SIZE};) { const r = readSync(0, b); if (!r) break; n += r; h.update(b.subarray(0, r)) }
   put(new TextEncoder().encode(h.digest('hex')))
   setInterval(() => {}, 1000)
+} else if (what === 'short') {
+  put(new Uint8Array(${MB}))
 } else if (what === 'orphan') { // its stdout gets no end: a child of its own holds it, as when Bun loses the event
   const c = spawn('sleep', ['60'], { stdio: ['ignore', 1, 'ignore'], detached: true })
   writeFileSync(dir + '/sleep.pid', String(c.pid))
@@ -191,7 +194,8 @@ test.each(['box', 'mac'] as const)(
       return !r.done
     }
     await take()
-    const sent = await still(() => Number(readFileSync(join(dir, 'flood.sent'), 'utf8')))
+    const count = join(dir, 'flood.sent') // comes after the first bytes
+    const sent = await still(() => (existsSync(count) ? Number(readFileSync(count, 'utf8')) : 0))
     expect(sent - n).toBeLessThan(MOST)
     while (await take()); // to the last byte, though the program ended long before
     expect(n).toBe(SIZE)
@@ -219,6 +223,23 @@ test.each(['box', 'mac'] as const)(
   },
   60_000,
 )
+
+// Bun drops what a paused socket has not read once its peer closes.
+test('a bridge whose reader lags still gives it the last bytes of a program that ended', async () => {
+  const home = await temp()
+  writeFileSync(join(dir, 'box.home'), home)
+  const machine = await idOf(await hostd(home))
+  const p = Bun.spawn([process.env.DUCKDOCK_SSH!, 'box'], { stdin: 'pipe', stdout: 'pipe' })
+  const params = { machine, group: GROUP, folder: 'short', opening: 'now' }
+  void p.stdin.write(rpcLine({ id: 1, method: 'folders.pipe', params }))
+  await p.stdin.flush()
+  let n = 0
+  for await (const b of afterAnswer(p.stdout)) {
+    n += b.length
+    await Bun.sleep(2)
+  }
+  expect(n).toBe(MB)
+}, 30_000)
 
 test.each(['box', 'mac'] as const)(
   'a stream to the %s ends whole, whichever part of it ends',

@@ -266,7 +266,15 @@ export async function startServer(
         flush(s)
         if (s.data.outBytes > RAW_QUEUE) return below(RAW_QUEUE)
       },
-      end: () => below(0).then(() => s.end()),
+      // Only this half closes, then the peer once it has read all. A full close loses the last bytes of a peer that is a
+      // Bun process and does not keep up: its paused socket sees the close before them, as a reset.
+      end: async () => {
+        await below(0)
+        if (s.readyState <= 0) return
+        const closed = new Promise<void>((r) => (s.data.wake = (gone) => void (gone && r())))
+        s.shutdown()
+        await within(closed, ALIVE.deadMs, () => {})
+      },
       kill: () => s.terminate(),
     }
   }
