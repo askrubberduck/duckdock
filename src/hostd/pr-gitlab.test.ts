@@ -75,11 +75,11 @@ test('a GitLab project: its MRs listed and viewed through glab api, a thread res
       },
     ],
     [`GET ${P}/merge_requests/7/reviewers`]: [{ user: { username: 'bob' }, state: 'requested_changes' }],
-    [`GET ${P}/merge_requests/7/commits?per_page=100`]: [
+    [`GET ${P}/merge_requests/7/commits?per_page=100&page=1`]: [
       { id: 'c2', title: 'two' },
       { id: 'c1', title: 'one' },
     ],
-    [`GET ${P}/merge_requests/7/diffs?per_page=100`]: [{ new_path: 'a.ts', diff: '@@\n+x\n+y\n-z\n' }],
+    [`GET ${P}/merge_requests/7/diffs?per_page=100&page=1`]: [{ new_path: 'a.ts', diff: '@@\n+x\n+y\n-z\n' }],
     // the source project's pipeline (a fork's)
     'GET projects/99/pipelines/90/jobs?per_page=100&page=1': [
       { id: 501, name: 'test', status: 'failed', web_url: 'https://gitlab.com/grp/sub/r/-/jobs/501' },
