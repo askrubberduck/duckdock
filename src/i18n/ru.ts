@@ -2170,6 +2170,7 @@ export const ru: Record<keyof typeof en, string> = {
   'usage.passedShare': 'Прошло {n} % окна',
   'usage.passedH': 'прошёл {n} ч из {of}|прошло {n} ч из {of}|прошло {n} ч из {of}',
   'usage.passedD': 'прошёл {n} день из {of}|прошло {n} дня из {of}|прошло {n} дней из {of}',
+  'usage.spendUnavailable': 'Данных о расходах пока нет',
   'usage.afterReply': 'Использование появится после следующего ответа',
   'usage.offline': 'Недоступно: {host} не в сети',
   'loadout.title': 'Набор моделей',

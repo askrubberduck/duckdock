@@ -2,17 +2,17 @@ import { clock, ctxHint } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
+  limitScale,
   paceText,
   resetText,
   spentText,
   usageNote,
   windowLabel,
-  windowPace,
   windowTicks,
 } from '../../client/models.ts'
 import { notify } from '../../client/notices.ts'
 import { loadUsage } from '../../client/scope.ts'
-import { CTX_AT, ctxLevel, ctxPct, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, tokens } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type AgentUsage } from '../../protocol.ts'
@@ -49,6 +49,17 @@ export function gaugeSpans(pct: number | null, n: number, at: readonly [number, 
   }
   return out
 }
+function limitSpans(w: AgentUsage['windows'][number], n: number, now: number): Cell[] {
+  const { used, mark, state } = limitScale(w, now)
+  const marker = mark === null ? -1 : Math.min(n - 1, Math.floor((mark / 100) * n))
+  const fill = ((used ?? 0) / 100) * n
+  return Array.from({ length: n }, (_, k) => {
+    if (k === marker) return [state === 'done' ? '▏' : '┃', state === 'done' ? C.err : C.text]
+    const glyph = k + 1 <= fill ? '▮' : k < fill ? '▯' : '·'
+    const color = state === 'done' ? C.err : k >= fill ? C.faint : state === 'ahead' && k > marker ? C.warn : C.dim
+    return [glyph, color]
+  })
+}
 const pctText = (p: number | null) => (p === null ? '?' : `${Math.round(p)}%`).padStart(4)
 // A reading's plan windows as gauges (3 ticks an hour, 2 a day; ┃ the window's time now), each with its pace and
 // reset; its credits, else why none.
@@ -57,7 +68,8 @@ export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
   const gw = Math.max(...u.windows.map((y) => windowTicks(y.label)))
   return [
     ...u.windows.map((x): Item => {
-      const fg = lvl(windowLevel(x)),
+      const { state } = limitScale(x, now)
+      const fg = state === 'done' ? C.err : state === 'ahead' ? C.warn : C.text,
         n = windowTicks(x.label),
         tail = `  ${[paceText(x, now), x.resetsAt && resetText(x.resetsAt, now)].filter(Boolean).join(' · ')}`
       return {
@@ -65,7 +77,7 @@ export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
         lines: [
           [
             [`${indent}${windowLabel(x.label).padEnd(w)} `, fg],
-            ...gaugeSpans(x.usedPercent, n, WINDOW_AT, windowPace(x, now)),
+            ...limitSpans(x, n, now),
             [`${' '.repeat(gw - n)} ${pctText(x.usedPercent)}`, fg],
             [tail, C.dim],
           ],
@@ -126,7 +138,7 @@ export function usageItems(
       : u.account?.kind === 'apiKey'
         ? u.spent
           ? [L(`${spentText(u.spent).month}  ${spentText(u.spent).foot}`), L(t('usage.perToken'), C.dim)]
-          : [L(t('usage.perToken'), C.dim)]
+          : [L(t('usage.spendUnavailable'), C.dim), L(t('usage.perToken'), C.dim)]
         : [
             ...limitRows(u, now),
             L(

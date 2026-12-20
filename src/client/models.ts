@@ -199,6 +199,16 @@ export function paceState(w: UsageWindow, now = Date.now()): 'done' | 'ahead' | 
   const p = windowPace(w, now)
   return p !== null && (w.usedPercent ?? 0) > p * 100 ? 'ahead' : null
 }
+// A plan window's fill and elapsed marker on the same 0–100 scale.
+export function limitScale(w: UsageWindow, now: number) {
+  const state = paceState(w, now)
+  const pace = windowPace(w, now)
+  return {
+    used: state === 'done' ? 100 : w.usedPercent === null ? null : Math.min(100, Math.max(0, w.usedPercent)),
+    mark: pace === null ? null : pace * 100,
+    state,
+  }
+}
 // The line under a window's meter: the limit hit, use ahead of the time passed, or the time passed.
 export function paceText(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label),

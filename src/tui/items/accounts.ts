@@ -60,7 +60,7 @@ export function accountsItems(
   const reread = (host: string, agent: (typeof AGENTS)[number]) => loadUsage(call, host, agent, true)
   const on = hosts.filter((h) => h.connected)
   const rs = on.flatMap((h) => AGENTS.map((agent) => ({ host: h.name, agent, u: usage[`${h.name}/${agent}`] ?? null })))
-  const shown = rs.filter((r) => r.u && (r.u.account?.id || r.u.windows.length || r.u.credits))
+  const shown = rs.filter((r) => r.u && (r.u.account || r.u.windows.length || r.u.credits))
   const off = hosts.filter((h) => !h.connected).map((h) => h.name)
   const rowsOf = (es: AccountEntry[]) =>
     es.flatMap((e) => {
@@ -109,7 +109,14 @@ export function accountsItems(
           : []),
         line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
         ...(a?.kind === 'apiKey'
-          ? [...(spent ? [line(spentText(spent).line, C.text, '  ')] : []), line(t('usage.perToken'), C.dim, '  ')]
+          ? [
+              line(
+                spent ? spentText(spent).foot + ' · ' + spentText(spent).month : t('usage.spendUnavailable'),
+                spent ? C.text : C.dim,
+                '  ',
+              ),
+              line(t('usage.perToken'), C.dim, '  '),
+            ]
           : limitRows(u!, now, '  ')),
         ...charge,
       ]

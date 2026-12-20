@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { UsageWindow } from '../protocol.ts'
-import { byEffort, creditsText, nextEffort, railWindows, typesafeOf } from './models.ts'
+import { byEffort, creditsText, limitScale, nextEffort, railWindows, typesafeOf } from './models.ts'
 
 test('byEffort: levels from the lowest up; an unknown level last, in the agent order', () => {
   for (const [raw, sorted] of [
@@ -38,6 +38,24 @@ test('railWindows keeps the 5-hour window and the week, in that order, even when
     '5h:Fable',
     'week:Fable',
   ])
+})
+
+test('limit scale shares the elapsed marker across normal, ahead, exhausted and unknown windows', () => {
+  const now = 20 * 3_600_000
+  const window = { label: '5h', resetsAt: now + 2.5 * 3_600_000 }
+  const cases: ReturnType<typeof limitScale>[] = [
+    { used: 30, mark: 50, state: null },
+    { used: 70, mark: 50, state: 'ahead' },
+    { used: 100, mark: 50, state: 'done' },
+    { used: null, mark: 50, state: null },
+  ]
+  for (const expected of cases) expect(limitScale({ ...window, usedPercent: expected.used }, now)).toEqual(expected)
+  expect(limitScale({ ...window, usedPercent: null, status: 'rejected' }, now)).toEqual(cases[2]!)
+  expect(limitScale({ ...window, usedPercent: 70, resetsAt: null }, now)).toEqual({
+    used: 70,
+    mark: null,
+    state: null,
+  })
 })
 
 test("nextEffort cycles the model's levels, then back to the default", () => {
