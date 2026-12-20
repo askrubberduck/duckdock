@@ -1042,6 +1042,7 @@ const REWORK: Partial<Record<`${BasePlace}>${BasePlace}`, Rework>> = {
   'review>build': 'fail',
   'accept>build': 'fail',
   'pr>build': 'fail', // a project's step between the PR and its merge
+  'merge>build': 'fail', // a conflict, a base that moved on, a failed merge test
   'pr>check': 'rereview',
   'pr>review': 'rereview',
   'merge>check': 'rereview',
