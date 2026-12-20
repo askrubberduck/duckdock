@@ -10,7 +10,7 @@ import {
   type SessionId,
   placeOf,
 } from '../protocol.ts'
-import { modelOpts, type FactoryConfig } from './factory-policy.ts'
+import { type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND_PLAN } from './factory-prompt.ts'
 import { planOf } from './factory-steps.ts'
 import { subtasksOf, type ItemRow } from './factory-store.ts'
@@ -88,16 +88,11 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
       if (!apply(r)) return
       if (!p || 'why' in p) return toBuild(r, p ? `no plan: ${p.why}` : null)
       const e = p.pick
-      s = await sessions.create(
-        {
-          workspace: r.workspace!,
-          agent: e.agent,
-          permission: 'ask',
-          plan: true,
-          ...modelOpts(e),
-        },
-        undefined,
-        { factory: true, factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
+      s = await bindings.make(
+        r.workspace!,
+        e,
+        { factoryKey: r.key, title: `planner: ${r.key}`, role: PLANNER_ROLE },
+        true,
       )
       bindings.bind(r, 'planner', 0, s.id)
       if (!apply(r)) return

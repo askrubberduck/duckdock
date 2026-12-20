@@ -810,12 +810,6 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
     throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
   return { kind: v, done: ks[v]!.done }
 }
-// A pick's model for a new chat (session.create).
-export const modelOpts = (e: Pick<AgentConfig, 'model' | 'effort' | 'fast'>) => ({
-  ...(e.model && { model: e.model }),
-  ...(e.effort && { effort: e.effort }),
-  ...(e.fast && { fast: true }),
-})
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
 // is not open, an epic, its kind none of the project's (ks), or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).

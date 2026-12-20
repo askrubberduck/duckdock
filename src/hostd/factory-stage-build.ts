@@ -19,7 +19,7 @@ import {
   isOwn,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { defectOf, modelOpts, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
+import { defectOf, overOf, retryLeft, isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
 import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
@@ -167,16 +167,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (isOwn(place)) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
-        const s = await sessions.create(
-          {
-            workspace: r.workspace!,
-            agent: b.agent,
-            permission: 'bypass',
-            plan: false,
-            ...modelOpts({ model: b.model, effort, fast }),
-          },
-          undefined,
-          { factory: true, factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
+        const s = await bindings.make(
+          r.workspace!,
+          { ...b, effort, fast },
+          { factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
         bindings.bind(r, 'builder', 0, s.id)

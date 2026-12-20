@@ -29,7 +29,6 @@ import {
   isDoc,
   type FactoryConfig,
   criteriaOf,
-  modelOpts,
 } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
@@ -156,22 +155,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       const b = chat(r),
         e = await mods().seat(r, c)
       if (!e || !apply(r)) return
-      const n = await sessions.create(
-        {
-          workspace: r.workspace!,
-          agent: e.agent,
-          permission: 'bypass',
-          plan: false,
-          ...modelOpts(e),
-        },
-        undefined,
-        {
-          factory: true,
-          factoryKey: r.race ?? r.key,
-          reviewer: true,
-          ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
-        },
-      )
+      const n = await bindings.make(r.workspace!, e, {
+        factoryKey: r.race ?? r.key,
+        reviewer: true,
+        ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
+      })
       bindings.bind(r, 'reviewer', r.seat, n.id, { agent: e.agent, fallback: e.fallback })
       return mods().again(r)
     }

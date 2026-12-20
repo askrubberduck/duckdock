@@ -42,7 +42,6 @@ import {
   paid,
   roleAcceptor,
   tableOf,
-  modelOpts,
 } from './factory-policy.ts'
 import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
 import { STEP_MIN } from './factory-steps.ts'
@@ -227,16 +226,11 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if ((!s || s.status === 'error') && !settings.agentOn('claude')) return human(agentOffText('claude')) // no new role chat
     if (s && (sessions.limitOf(s.id) || !settled(s.status))) return // its turn's end comes back here
     if (!s || s.status === 'error') {
-      s = await sessions.create(
-        {
-          workspace: o.workspace,
-          agent: 'claude',
-          permission: 'ask',
-          plan: true,
-          ...modelOpts(role),
-        },
-        undefined,
-        { factory: true, factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },
+      s = await bindings.make(
+        o.workspace,
+        { ...role, agent: 'claude' },
+        { factoryKey: o.factoryKey, title: o.title, role: name, ...(o.product && { product: true }) },
+        true,
       )
       o.made(s.id)
       if (!open()) return

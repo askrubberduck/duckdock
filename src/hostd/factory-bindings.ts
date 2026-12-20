@@ -1,4 +1,13 @@
-import { PLANNER_ROLE, type FactoryNote, type FactoryWhy, type Session, type SessionId, settled } from '../protocol.ts'
+import {
+  PLANNER_ROLE,
+  type AgentConfig,
+  type FactoryNote,
+  type FactoryWhy,
+  type Session,
+  type SessionId,
+  type WorkspaceId,
+  settled,
+} from '../protocol.ts'
 import type { Db } from './db.ts'
 import { chatNext } from './factory-policy.ts'
 import type { ChatPatch, ChatRole, ChatRow, ItemRow } from './factory-store.ts'
@@ -120,6 +129,26 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     await t.send(s.id, text, n.text === 'remind' ? 'remind' : o.note)
     return false
   }
-  return { of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, chatFacts, ask }
+  // A new chat of the line in a workspace, on the model picked for it. reads: it has no write tools (a plan mode's).
+  const make = (
+    workspace: WorkspaceId,
+    e: AgentConfig,
+    link: NonNullable<Parameters<typeof sessions.create>[2]>,
+    reads = false,
+  ) =>
+    sessions.create(
+      {
+        workspace,
+        agent: e.agent,
+        permission: reads ? 'ask' : 'bypass',
+        plan: reads,
+        ...(e.model && { model: e.model }),
+        ...(e.effort && { effort: e.effort }),
+        ...(e.fast && { fast: true }),
+      },
+      undefined,
+      { factory: true, ...link },
+    )
+  return { make, of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, chatFacts, ask }
 }
 export type Bindings = ReturnType<typeof createBindings>
