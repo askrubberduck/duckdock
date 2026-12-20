@@ -13,6 +13,7 @@ import { parse } from '../settings-schema.ts'
 import {
   acpAdapter,
   mapAcpUpdate,
+  outputOf,
   type AcpModel,
   type AcpModelIds,
   type AcpPlanNotes,
@@ -133,15 +134,7 @@ const agyModels = (out: string): ModelInfo[] =>
   )
 
 export const listModels: ListModels = async (o) => {
-  const p = Bun.spawn([o.binary ?? 'agy', 'models'], {
-    cwd: o.cwd,
-    env: { ...process.env, ...o.env },
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    signal: o.signal,
-  })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+  const [out, err, code] = await outputOf([o.binary ?? 'agy', 'models'], o)
   if (code !== 0) throw new Error(err.trim().split('\n').at(-1) || `agy models exited with ${code}`)
   return { models: agyModels(out) }
 }
@@ -190,28 +183,16 @@ export function agyUsage(u: AgyUsageResult, c: AgyCreditsResult | null = null): 
   }
 }
 
-async function agyPrint(o: Parameters<ListUsage>[0], cmd: string, env: Record<string, string | undefined>) {
-  const p = Bun.spawn([o.binary ?? 'agy', '-p', cmd, '--output-format', 'json'], {
-    cwd: o.cwd,
-    env,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    signal: o.signal,
-  })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+async function agyPrint(o: Parameters<ListUsage>[0], cmd: string) {
+  const [out, err, code] = await outputOf([o.binary ?? 'agy', '-p', cmd, '--output-format', 'json'], o)
   if (code !== 0)
     throw new Error(err.trim().split('\n').at(-1) || out.trim().split('\n').at(-1) || `agy ${cmd} exited with ${code}`)
   return JSON.parse(out) as unknown
 }
 
 export const listUsage: ListUsage = async (o) => {
-  const env: Record<string, string | undefined> = { ...process.env, ...o.env }
-  if (env.GEMINI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
-  const [usageRaw, creditsRaw] = await Promise.all([
-    agyPrint(o, '/usage', env),
-    agyPrint(o, '/credits', env).catch(() => null),
-  ])
+  if ({ ...process.env, ...o.env }.GEMINI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
+  const [usageRaw, creditsRaw] = await Promise.all([agyPrint(o, '/usage'), agyPrint(o, '/credits').catch(() => null)])
   const u = parse(agyResult.usage, usageRaw, 'agy /usage')
   let c: AgyCreditsResult | null = null
   if (creditsRaw !== null) {
@@ -225,11 +206,10 @@ export const listUsage: ListUsage = async (o) => {
 // A limit with no reset of its own: the reset of the model's group in agy's /usage; null: unknown (a key's, another
 // model's).
 async function agyLimitReset(o: Parameters<AdapterFactory>[0], model: string | undefined) {
-  const env = { ...process.env, ...o.env }
-  if (env.GEMINI_API_KEY) return null
+  if ({ ...process.env, ...o.env }.GEMINI_API_KEY) return null
   const group = model?.startsWith('gemini-') ? 'gemini' : /^(?:claude|gpt)-/.test(model ?? '') ? 'claude and gpt' : null
   if (!group) return null
-  const raw = await agyPrint({ ...o, signal: AbortSignal.timeout(5000) }, '/usage', env)
+  const raw = await agyPrint({ ...o, signal: AbortSignal.timeout(5000) }, '/usage')
   const usage = parse(agyResult.usage, raw, 'agy /usage')
   const groups = usage.command?.data?.groups?.filter((g) => shortGroup(g.name).toLowerCase() === group)
   return limitReset(agyUsage({ command: { data: { groups } } }).windows)

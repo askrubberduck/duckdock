@@ -18,7 +18,7 @@ import {
   handoffTitle,
   waiting,
 } from '../../protocol.ts'
-import type { Session } from '../../protocol.ts'
+import type { AgentKind, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
@@ -59,6 +59,7 @@ export function createLifecycle(
     if (s.status === 'released') push(host, s.id, { type: 'status', status: 'idle' })
     for (const c of subchatsOf(host, s.id)) endTui(host, c)
   }
+  const permOf = (host: string, agent: AgentKind) => mods().hostOf(host)?.agents?.[agent]?.defaultPermission ?? 'bypass'
   const gone: Session[] = [] // removed chats: workspace.history offers them back
   const api = {
     'session.create': (host, p) => {
@@ -95,11 +96,7 @@ export function createLifecycle(
       )
         s.plan = true
       // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
-      s.permission =
-        p.permission
-        ?? (proj(host, w.projectId).trustMode === 'unsafe'
-          ? 'ask'
-          : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
+      s.permission = p.permission ?? (proj(host, w.projectId).trustMode === 'unsafe' ? 'ask' : permOf(host, p.agent))
       if (src) s.handoffFrom = src.id
       // hostd's: the agent's setting, for a chat the human starts (a fork's, a review's or a copy's has none)
       if (keepWarmDefault(p.agent, mods().hostOf(host))) s.keepWarm = true
@@ -213,7 +210,7 @@ export function createLifecycle(
       if (was >= 0) gone.splice(was, 1)
       s.handle = handleOf(host, s.workspace)
       s.agentSessionId = p.agentSessionId
-      s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+      s.permission = p.permission ?? permOf(host, p.agent)
       hosts.find((h) => h.name === host)!.sessions.push(s)
       emit(row(host, s))
       boardChat(host, s, 'hatch')
@@ -250,7 +247,7 @@ export function createLifecycle(
         )
           s.plan = true
         s.title = handoffTitle(s, p.agent)
-        s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+        s.permission = p.permission ?? permOf(host, p.agent)
         s.agent = p.agent
       } else if (p.agent && p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {

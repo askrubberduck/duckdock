@@ -20,7 +20,7 @@ import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
-import { type Device, noHttps, openDevices, systemTailscale, tailscale } from './devices.ts'
+import { type Device, noHttps, openDevices, systemTailscale } from './devices.ts'
 import {
   type Bundle,
   exportPanel,
@@ -33,7 +33,7 @@ import {
   take,
   untake,
 } from './remote-cli.ts'
-import { forgetNode, NODE_BIN, tailscaledFor } from './tsnode.ts'
+import { cli, forgetNode, NODE_BIN, tailscaledFor } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
 export const PANEL = '~/.duckdock/bin/duckdock-panel'
@@ -91,7 +91,7 @@ const locked = <T>(fn: () => Promise<T>) =>
 // machine's Tailscale; neither answering, the target's node says so once it runs (and the move is undone).
 function tailnetHttps() {
   if (process.env.DUCKDOCK_MOCK) return
-  const st = tailscale('status', '--json')
+  const st = cli('status', '--json')
   const any = st.ok ? st : systemTailscale('status', '--json')
   return any.ok ? noHttps(any.out) : undefined
 }

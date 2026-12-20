@@ -34,6 +34,7 @@ import {
   str,
 } from './settings-schema.ts'
 
+const stamp = rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) // an archive's
 export const HOST_PARAMS = {
   'host.info': P({}),
   'host.bootstrap': P({ chatsOnly: bool.optional() }),
@@ -115,14 +116,14 @@ export const HOST_PARAMS = {
   'archive.now': P({ host: str }),
   'archive.restoreTo': P({ from: str, to: str }),
   'archive.write': P({
-    stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)),
+    stamp,
     path: str,
     offset: nonNeg,
     data: rule<string>('base64', isStr),
     sha256: sha256Hex.optional(),
     roots: z.array(archivePath, { error: 'a list of paths' }).max(100).optional(), // the archive's (ArchiveMeta roots)
   }),
-  'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
+  'archive.restore': P({ stamp }),
   // days: the age a transcript must pass; files: those the archive holds whole, as archive.list named them
   'archive.clean': P({
     days: intRange(1, 3650),

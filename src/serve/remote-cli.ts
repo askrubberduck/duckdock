@@ -15,9 +15,9 @@ import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from
 import { parse } from '../settings-schema.ts'
 import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
-import { CODE_MS, node, openDevices, tailscale, whyNotServed } from './devices.ts'
+import { CODE_MS, node, openDevices, whyNotServed } from './devices.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
-import { exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
+import { cli, exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
 const LABEL = 'dev.askrubberduck.duckdock.remote'
@@ -139,8 +139,7 @@ export function remoteStatus(): RemoteStatus {
     port,
     origin,
     own,
-    ...(nodeWhy(n.state, n.out, name)
-      ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), port)),
+    ...(nodeWhy(n.state, n.out, name) ?? whyNotServed(cli('status', '--json'), cli('serve', 'status'), port)),
     login: n.state === 'NeedsLogin' ? n.url : undefined,
   }
 }

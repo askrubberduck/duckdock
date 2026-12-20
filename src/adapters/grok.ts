@@ -21,7 +21,15 @@ import type {
   AgentImport,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { acpAdapter, type AcpAsk, type AcpNamedTool, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
+import {
+  acpAdapter,
+  outputOf,
+  type AcpAsk,
+  type AcpNamedTool,
+  type AcpState,
+  type AcpTool,
+  type AcpToolCall,
+} from './acp.ts'
 import { rpcLines } from './rpc.ts'
 import { grokUsage } from './turn-usage.ts'
 import { limitReset } from './usage-limit.ts'
@@ -299,22 +307,9 @@ function billingUsage(r: GrokBilling): Omit<AgentUsage, 'fetchedAt'> {
 
 // Grok 2 reads the plan through its background service. Older CLIs need ACP.
 export const listUsage: ListUsage = async (o) => {
-  const env = { ...process.env, ...o.env }
-  if (env.XAI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
+  if ({ ...process.env, ...o.env }.XAI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
   o.signal?.throwIfAborted()
-  const p = Bun.spawn([o.binary ?? 'grok', 'usage', '--json'], {
-    cwd: o.cwd,
-    env,
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'pipe',
-    signal: o.signal,
-  })
-  const [code, stdout, stderr] = await Promise.all([
-    p.exited,
-    new Response(p.stdout).text(),
-    new Response(p.stderr).text(),
-  ])
+  const [stdout, stderr, code] = await outputOf([o.binary ?? 'grok', 'usage', '--json'], o)
   o.signal?.throwIfAborted()
   if (code === 0) {
     if (!stdout.trim()) throw new Error('grok usage returned no data')
@@ -339,8 +334,7 @@ export const listUsage: ListUsage = async (o) => {
 }
 
 async function grokLimitReset(o: AdapterStart) {
-  const env = { ...process.env, ...o.env }
-  if (env.XAI_API_KEY) return null
+  if ({ ...process.env, ...o.env }.XAI_API_KEY) return null
   const u = await listUsage({ ...o, signal: AbortSignal.timeout(5000) })
   return limitReset(u.windows)
 }

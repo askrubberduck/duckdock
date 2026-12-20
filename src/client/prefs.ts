@@ -237,9 +237,9 @@ export const lastFile = (): LastStore => ({
 // save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.
 export const TRACKERS = join(dirname(PREFS), 'trackers.json')
 const logged = new Set<string>()
+const once = (log: (s: string) => void, s: string) => !logged.has(s) && (logged.add(s), log(s))
 const repoMap = trackersFile.shape.repos.unwrap().valueType
 export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) => void = () => {}): Trackers {
-  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     const dropped: string[] = []
@@ -247,13 +247,13 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
     for (const [k, v] of Object.entries(repos))
       if (!repoMap.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
     const c = parse(trackersFile, raw, file, dropped)
-    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {
     if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return {}
     const why = `${file}: ${(e as Error)?.message ?? e}`
     if (refuse) throw new Error(`${why}: fix or remove it before saving trackers`)
-    say(`${why}; read as no trackers set`)
+    once(log, `${why}; read as no trackers set`)
     return {}
   }
 }
@@ -276,7 +276,6 @@ export const DOCK = join(dirname(PREFS), 'dock.json')
 export function readDock(file: string | undefined, refuse: true, log?: (s: string) => void): DockSettings
 export function readDock(file?: string, refuse?: boolean, log?: (s: string) => void): DockSettings | undefined
 export function readDock(file = DOCK, refuse = false, log: (s: string) => void = () => {}): DockSettings | undefined {
-  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
     const text = readFileSync(file, 'utf8')
     if (!text.trim()) return refuse ? {} : undefined
@@ -286,13 +285,13 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     // and without the shared variables, whole as they are, every chat would start without them
     const rules = dropped.filter((x) => /\.permissions\b/.test(x) || x.startsWith(`${file}.env`))
     if (rules.length) throw new Error(rules.join('; '))
-    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    if (dropped.length) once(log, `${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {
     if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return refuse ? {} : undefined
     const why = `${file}: ${(e as Error)?.message ?? e}`
     if (refuse) throw new Error(`${why}: fix or remove it before saving app settings`)
-    say(`${why}; not sent to the hosts`)
+    once(log, `${why}; not sent to the hosts`)
     return undefined
   }
 }

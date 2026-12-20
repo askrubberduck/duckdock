@@ -16,6 +16,7 @@ import {
   type AdapterEvent,
   type AdapterImage,
   type AdapterStart,
+  type ListUsage,
   type ApprovalDecision,
   type ContextUsage,
   type FileDiff,
@@ -728,4 +729,17 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     },
   }
   return adapter
+}
+
+// What one run of an agent's CLI prints, beside its ACP: stdout, stderr and the exit code.
+export function outputOf(argv: string[], o: Parameters<ListUsage>[0]) {
+  const p = Bun.spawn(argv, {
+    cwd: o.cwd,
+    env: { ...process.env, ...o.env },
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+    signal: o.signal,
+  })
+  return Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
 }

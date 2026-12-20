@@ -4,9 +4,10 @@
 // bundles it.
 import { AGENT_TRAITS, type AgentTraits, PLUGIN_AGENTS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, KitShow, LibraryKit, Marketplace, Method, Params, Result } from '../protocol.ts'
+import type { AgentKind, KitShow, LibraryKit, Marketplace, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
 import { hubPlaced } from './kit-look.ts'
+import type { Call } from './move.ts'
 import {
   installLine,
   type KitPlugin,
@@ -333,7 +334,6 @@ function capturesOf(d: KitDraft): Capture[] {
   return out
 }
 
-type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 type Head = { title?: string; description?: string; agents?: AgentKind[] }
 // A capture on its host, relayed to the kits' source src: its token there. head: a new kit's title and agents.
 async function relay(call: Call, src: string, name: string, c: Capture, head: Head = {}) {
