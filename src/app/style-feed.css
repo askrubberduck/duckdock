@@ -1,9 +1,4 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
-.post-author {
-  overflow-wrap: anywhere;
-  flex-wrap: wrap;
-  min-width: 0;
-}
 
 /* the screen: the views' rail, then the column of the head, the stream (a thread beside it) and the composer */
 .feed {

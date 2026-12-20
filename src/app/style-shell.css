@@ -353,10 +353,6 @@ html:not(.phone, .tablet) .side.rail {
 [data-tauri] .app.left-off > :is(.main, .work) > :is(.bar, .topbar) {
   padding-left: var(--titlebar-left);
 }
-/* the kit's crumb trigger (system.css .btn.ghost.crumb) shrinks in a row */
-.btn.ghost.crumb {
-  min-width: 0;
-}
 /* the workspace crumb's name: the button that opens its summary, in the crumb's own look */
 .crumb-open {
   min-width: 0;
@@ -939,9 +935,6 @@ input.rename {
 .rail-head button {
   white-space: nowrap;
 }
-.composer {
-  flex-shrink: 0;
-} /* only the transcript gives way */
 
 /* the workspace crumb's summary popover (panes/bar.tsx; system.css .ws-pop) */
 .crumb-wrap {

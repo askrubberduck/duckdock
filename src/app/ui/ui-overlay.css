@@ -9,6 +9,10 @@
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+  max-width: 420px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Menu ---------- */
@@ -20,6 +24,7 @@
   box-shadow: var(--shadow-pop);
   min-width: 210px;
   max-width: 360px;
+  transform-origin: top left;
 }
 .menu-search {
   padding: var(--sp-2);
@@ -37,6 +42,8 @@
   padding: 0 var(--sp-3);
   color: var(--fg);
   cursor: pointer;
+  text-align: start;
+  white-space: nowrap;
 }
 /* is-hover: the item the keys moved to */
 .mi:hover,
@@ -90,6 +97,7 @@
   background: var(--bg);
   border-radius: var(--r-float);
   box-shadow: var(--shadow-dialog);
+  transform-origin: top center;
 }
 .dialog-head {
   display: flex;
@@ -171,17 +179,10 @@
    at once. Reduced motion keeps the fade only (ui.css). */
 .menu:not(.pop),
 .dialog {
-  transform-origin: top left;
   transition:
     opacity 100ms ease,
     translate 100ms ease,
     scale 100ms ease;
-}
-.dialog {
-  transform-origin: top center;
-}
-.pop {
-  transform-origin: top left;
 }
 .pop[data-side="up"] {
   transform-origin: bottom left;
@@ -271,12 +272,6 @@
 :where(.app:has(> .main > .tabs .tab, > .main .pane-group > .bar > .tabs .tab)) > .toasts {
   top: calc(max(var(--titlebar-h), var(--h-bar) + var(--sp-2)) + var(--h-tab) + var(--sp-1));
 }
-.toast {
-  pointer-events: auto;
-  max-width: 420px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .toast > .icon {
   color: var(--fg-muted);
 }
@@ -312,12 +307,9 @@
   border-radius: var(--r-float);
   box-shadow: var(--shadow-pop);
   outline: none;
+  transform-origin: top left;
 }
 /* Menu item parts: its label, a check column in a radio menu, a second line, an aside, its own actions */
-.mi {
-  text-align: start;
-  white-space: nowrap;
-}
 .mi.off,
 .seg button.off {
   opacity: 0.45;
@@ -368,9 +360,6 @@
 }
 .chip.err {
   color: var(--err);
-}
-.seg {
-  max-width: 100%;
 }
 /* joined buttons: an action and its menu */
 .split {

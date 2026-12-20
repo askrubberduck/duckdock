@@ -628,6 +628,7 @@ kbd {
   gap: 2px;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  max-width: 100%;
 }
 .seg button {
   height: calc(var(--h-md) - 6px);
@@ -1164,6 +1165,7 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
 }
 .table th {
   text-align: left;
@@ -1241,9 +1243,6 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 }
 .setting-row:has(:focus-visible) {
   background: var(--hover);
-}
-.inspector {
-  container-type: inline-size;
 }
 @container (max-width: 360px) {
   .split-btn > button {
@@ -1622,9 +1621,6 @@ input[type="radio"] {
 .trust .icon {
   width: 12px;
   height: 12px;
-}
-.table {
-  font-variant-numeric: tabular-nums;
 }
 .table tbody tr:hover,
 .ver .ring:hover {

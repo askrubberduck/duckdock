@@ -17,6 +17,7 @@
 }
 .composer {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  flex-shrink: 0; /* only the transcript gives way */
 }
 .composer > * {
   max-width: var(--composer-max);

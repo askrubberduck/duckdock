@@ -188,6 +188,7 @@
   background: var(--bg);
   border: 1px solid var(--border-strong);
   font: 400 var(--t-sm) / var(--lh-sm) var(--font-sans);
+  white-space: normal; /* inside the diff's pre */
 }
 /* Empty (ui.tsx) */
 .empty-note {
