@@ -81,6 +81,7 @@ const was = { HOME: process.env.HOME, url: mutagenRelease.url, sha256: { ...muta
   wasRetry = limits.mutagenRetryMs
 let release: ReturnType<typeof Bun.serve>,
   asks = 0,
+  served: Promise<void> | undefined, // the release waits for it
   user: string, // this user's home
   home: string // duckdock's
 
@@ -94,12 +95,13 @@ beforeAll(async () => {
   run('tar', '-czf', 'mutagen-agents.tar.gz', platform)
   run('tar', '-czf', 'release.tar.gz', 'mutagen', 'mutagen-agents.tar.gz')
   const bytes = readFileSync(join(d, 'release.tar.gz'))
-  release = Bun.serve({ port: 0, fetch: () => (asks++, new Response(bytes)) })
+  release = Bun.serve({ port: 0, fetch: async () => (asks++, await served, new Response(bytes)) })
   mutagenRelease.url = release.url.href
   for (const k in mutagenRelease.sha256) mutagenRelease.sha256[k] = sha256(bytes)
 })
 beforeEach(async () => {
   asks = 0
+  served = undefined
   user = await realTemp()
   home = ownHome(join(user, 'dd'))
   setEnv('HOME', user)
@@ -310,12 +312,15 @@ test('an install that fails says why, waits before it tries again, and leaves no
     said = spyOn(console, 'error').mockImplementation(() => {})
   for (const k in good) mutagenRelease.sha256[k] = '0'.repeat(64)
   try {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    served = promise
     const m = await machine()
     await m.allow('src', '~/src')
-    const [first] = await m.list() // one answer: the install fails soon
+    const [first] = await m.list()
     expect(first).toMatchObject({ folder: 'src', installing: true })
     expect(first).not.toHaveProperty('error')
     await expect(m.pipe('src')).rejects.toThrow('install')
+    resolve()
     await until(async () => (await m.errorOf('src'))?.includes("sha256 is not the release's"), 10_000, 'the failure')
     for (let i = 0; i < 20; i++) await m.list()
     expect(asks).toBe(1)
