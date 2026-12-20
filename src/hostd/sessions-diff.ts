@@ -26,6 +26,7 @@ import {
   statWorking,
   hasRef,
   head,
+  symRef,
   tryGit,
 } from './git.ts'
 import { capRedacted } from './redact.ts'
@@ -50,22 +51,14 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   async function baseOf(w: Workspace): Promise<Base | null> {
     const o = settings.remote(w.projectId)
     const [def, here] = await Promise.all([
-      tryGit(w.dir, ['symbolic-ref', '-q', `refs/remotes/${o}/HEAD`]).then((r) =>
-        r?.slice(`refs/remotes/${o}/`.length),
-      ),
+      symRef(w.dir, `refs/remotes/${o}/HEAD`).then((r) => r?.slice(`refs/remotes/${o}/`.length)),
       mods().checkedOut(w.repoPath),
     ])
     const names = [w.baseBranch, def, 'main', 'master', here].filter((n): n is string => !!n)
-    // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
-    // only exact names count.
-    const refs = names.flatMap((n) => [`refs/heads/${n}`, `refs/remotes/${o}/${n}`])
-    const out = await tryGit(w.dir, ['for-each-ref', '--format=%(refname)', ...refs])
-    if (out === null) return null
-    const have = new Set(out.split('\n'))
-    const ref = (r: string) => (have.has(r) ? r : null)
+    const ref = async (r: string) => ((await hasRef(w.dir, r)) ? r : null)
     for (const name of names) {
-      const local = ref(`refs/heads/${name}`),
-        origin = ref(`refs/remotes/${o}/${name}`)
+      const local = await ref(`refs/heads/${name}`),
+        origin = await ref(`refs/remotes/${o}/${name}`)
       if (local || origin) return { name, local, origin }
     }
     return null

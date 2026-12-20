@@ -34,8 +34,10 @@ import {
   gitOp,
   hasRef,
   netEnv,
+  refSha,
   removeCheckpoints,
   snapshot,
+  symRef,
   tryGit,
   worktreeAdd,
   worktreeRemove,
@@ -175,8 +177,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
     })
   }
-  const checkedOut = async (dir: string) =>
-    (await tryGit(dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '') || null
+  const checkedOut = async (dir: string) => (await symRef(dir, 'HEAD'))?.replace(/^refs\/heads\//, '') || null
   // Refused while a merge or rebase is under way in dir (shown: the dir the error names).
   const notBusy = async (dir: string, shown: string) => {
     if (await gitBusy(dir)) throw new Error(`a merge or rebase is under way in ${shown}; finish or abort it first`)
@@ -218,7 +219,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const dir = dirOf(w)
     // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
     const [branchRef, porcelain, origin, last, gitDir, unmerged, op] = await Promise.all([
-      tryGit(dir, ['symbolic-ref', '-q', 'HEAD']),
+      symRef(dir, 'HEAD'),
       tryGit(dir, ['status', '--porcelain']),
       tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
       tryGit(dir, ['log', '-1', '--format=%H%x00%ct%x00%s']),
@@ -592,8 +593,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       // Deleted by archive (deleteBranchOnArchive): made again at its kept tip, which goes once the worktree is back. A
       // branch of that name at another commit is other work's: refused, the tip kept.
       const [tip, head] = await Promise.all([
-        tryGit(w.repoPath, ['rev-parse', '-q', '--verify', tipRef(w.id)]),
-        tryGit(w.repoPath, ['rev-parse', '-q', '--verify', `refs/heads/${w.branch}`]),
+        refSha(w.repoPath, tipRef(w.id)),
+        refSha(w.repoPath, `refs/heads/${w.branch}`),
       ])
       if (tip && head && head !== tip)
         throw new Error(`branch ${w.branch} now holds other work; this workspace's is kept at ${tip.slice(0, 12)}`)
@@ -744,8 +745,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           // A kept tip: archive deleted its branch, so a branch of that name now is other work's, unless it stands at
           // that tip (a restore that made it again and stopped).
           const [tip, head] = await Promise.all([
-            tryGit(w.repoPath, ['rev-parse', '-q', '--verify', tipRef(id)]),
-            w.branch ? tryGit(w.repoPath, ['rev-parse', '-q', '--verify', `refs/heads/${w.branch}`]) : null,
+            refSha(w.repoPath, tipRef(id)),
+            w.branch ? refSha(w.repoPath, `refs/heads/${w.branch}`) : null,
           ])
           if (!w.archivedAt) await endTerms(w, open)
           await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id) && (!tip || head === tip))
