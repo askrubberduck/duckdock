@@ -344,7 +344,7 @@ const SIGN_IN: Record<AgentKind | ForgeCli, (info: Map<string, string>) => SignI
   glab: (info) => ({ who: info.get('account') }),
 }
 
-export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefined, now = Date.now()) {
+export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefined) {
   const lost = auth?.auth === 'missing' ? auth.lostLogin : undefined
   const rows = lost ? lost.info : auth?.auth === 'ok' ? auth.info : undefined
   const tip = rows
@@ -352,7 +352,7 @@ export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefi
     .map(([key, value]) => `${t(`agents.info.${key}` as MsgKey)}: ${value}`)
     .join('\n')
   const signIn = auth?.auth === 'ok' || lost ? SIGN_IN[agent](new Map(rows)) : {}
-  const observed = lost && t('agents.signIn.lost', { ago: ago(now - lost.at) })
+  const observed = lost && t('agents.signIn.lost', { ago: ago(Date.now() - lost.at) })
   return {
     method: signIn.method,
     who: observed || signIn.who,
@@ -365,7 +365,6 @@ export function agentHostLook(
   auth: AgentAuth | undefined,
   tool: 'ok' | 'absent' | 'old', // the agent's CLI there: found, not found, or a version it must replace
   error: string,
-  now = Date.now(),
 ) {
   const link = hostLook(h)
   if (!h.connected)
@@ -374,7 +373,7 @@ export function agentHostLook(
       hollow: true,
       login: false,
       word: h.downSince
-        ? t('agents.hostOfflineSince', { ago: ago(now - h.downSince) })
+        ? t('agents.hostOfflineSince', { ago: ago(Date.now() - h.downSince) })
         : h.error
           ? t('agents.hostOffline')
           : link.word,
@@ -552,12 +551,9 @@ export function usageLimitText(limit: UsageLimit) {
         : time
   return t(limit.scheduled ? 'usageLimit.scheduled' : 'usageLimit.manual', { at })
 }
-// An out provider on the factory page (ProviderOut): who and its next probe; in warn. probes: those failed since it went
-// out (its waits less the outage).
+// An out provider on the factory page (ProviderOut): who and its next probe.
 export const providerOut = (p: ProviderOut) => ({
   text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
-  role: 'warn' as Role,
-  probes: Math.max(0, p.waits - 1),
 })
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 

@@ -116,8 +116,8 @@ export function systemFacts(s: HostSystem, now = Date.now()) {
   return facts
 }
 // host.system as label/value rows, for the TUI's host popup.
-export const systemRows = (s: HostSystem, now = Date.now()): [string, string][] =>
-  systemFacts(s, now).map((f) => [f.label, f.value])
+export const systemRows = (s: HostSystem): [string, string][] =>
+  systemFacts(s, Date.now()).map((f) => [f.label, f.value])
 
 // Latest load rows with their per-sample overall and duckdock share series in one pass over hist.
 export function loadHistory(hist: readonly HostLoad[]) {

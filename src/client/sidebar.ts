@@ -159,12 +159,12 @@ export function chatsNeedYou(hosts: HostState[], only?: string | null, mark = ch
 }
 
 // A workspace's hover card's chat: its most urgent (MARKS' order), else its latest.
-export function urgentChat(host: string, ss: Session[], mark = chatMark, at = lastActive) {
+export function urgentChat(host: string, ss: Session[]) {
   const rank = (s: Session) => {
-    const m = mark(host, s)
+    const m = chatMark(host, s)
     return m ? MARKS.indexOf(m) : MARKS.length
   }
-  return [...ss].sort((a, b) => rank(a) - rank(b) || at(host, b) - at(host, a))[0]
+  return [...ss].sort((a, b) => rank(a) - rank(b) || lastActive(host, b) - lastActive(host, a))[0]
 }
 
 // The host's asking or failed chats, asking first (chatsNeedYou's order): the switcher's counts; the first is the one to open.
