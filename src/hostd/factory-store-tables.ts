@@ -340,6 +340,8 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
+  raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
   // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
   // done: run through. The latest done is the admission's, and the weekly's last time.
   // question: a decide model's run on it (decideEval), "" the watch's.

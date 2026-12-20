@@ -186,7 +186,9 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && !mods().lightView(r).waits.length
     )
   }
+  // Whether it gave one to the human: the rows read before it are stale then.
   const unstick = (items: ItemRow[]) => {
+    let held = false
     const now = Date.now(),
       was = now - ticked < STUCK * limits.factoryTickMs ? idle : new Map<string, { at: string; since: number }>() // the host slept
     ticked = now
@@ -198,8 +200,9 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
         x = was.get(k),
         since = x?.at === at ? x.since : now
       if (now - since < STUCK * limits.factoryTickMs) idle.set(k, { at, since })
-      else hold(r, because('stuck', {}))
+      else ((held = true), hold(r, because('stuck', {})))
     }
+    return held
   }
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); those judged step (after a halt, a restart).
@@ -207,8 +210,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   function tick() {
     if (cx.down) return
     mods().probeOuts()
-    unstick(store.toTick())
-    const items = store.toTick()
+    let items = store.toTick()
+    if (unstick(items)) items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
     for (const r of store.pastPr()) {
