@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The PR tab's activity (pr-full.tsx): comments, reviews, review threads and pushed commits, with the comment box; Write,
 // the Markdown box of each PR edit.
-import { useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { REVIEW_ROLE } from '../client/look.ts'
@@ -170,6 +170,7 @@ function events(v: PrDetail): Ev[] {
   }, [])
 }
 export function Activity({
+export type NoteEdit = { id: string; text: string }
   pr,
   v,
   act,
@@ -180,6 +181,8 @@ export function Activity({
   text,
   setText,
 }: {
+  editing,
+  setEditing,
   pr: PullRequest
   v: PrDetail
   act: Do
@@ -188,11 +191,12 @@ export function Activity({
   forge?: PrActs['forge']
   openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
   text: string // the comment box's
-  setText: (s: string) => void
+  setText: Dispatch<SetStateAction<string>>
+  editing: NoteEdit | null
+  setEditing: (x: NoteEdit | null) => void
 }) {
   const [filter, setFilter] = useState<ActivityFilter>('all')
   const [oldest, setOldest] = useState(!!prefs().prOldest)
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const mine = (who: string) => who === v.viewer
   const shown = events(v).filter((e) =>
     filter === 'open'

@@ -48,6 +48,7 @@ export async function host(render: () => ReactNode) {
         (el = null),
         (
           <Probe
+            key={r.key}
             f={r.type as never}
             p={r.props as object}
           />

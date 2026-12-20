@@ -405,6 +405,7 @@ export function Work({
   if (open)
     return (
       <Item
+        key={open.key}
         client={client}
         c={open}
         setItem={setItem}

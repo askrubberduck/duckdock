@@ -460,6 +460,8 @@ test("a PR comment's Delete asks first; only the confirm deletes it", async () =
       confirm: (text, _label, act) => (did.push(text), (yes = act)),
       text: '',
       setText() {},
+      editing: null,
+      setEditing() {},
     }),
   )
   const del = tree.flatMap((e) =>

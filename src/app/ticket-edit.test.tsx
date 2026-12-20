@@ -143,10 +143,14 @@ test('removing one of two relations to a ticket keeps the other', async () => {
 })
 
 test("the ticket page's Edit turns its task into the form", async () => {
-  const w = await board('ENG-142')
+  const w = await board('ENG-142', { view: async () => read({ parent: 'API-88' }) })
   await act(async () => w.find((e) => e.props['data-edit'])[0]!.props.onClick())
   await w.settle()
   expect(w.find((e) => e.type === TicketEdit).length).toBe(1)
+  // another ticket opened from here came up in edit too, with this one's text in its form
+  await act(async () => w.find((e) => e.type === 'button' && e.props.children === 'API-88')[0]!.props.onClick())
+  await w.settle()
+  expect(w.find((e) => e.type === TicketEdit).length).toBe(0)
   w.done()
 })
 
