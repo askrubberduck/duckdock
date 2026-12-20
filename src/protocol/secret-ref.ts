@@ -7,7 +7,7 @@ export const usesSecret = (v: string) => v.includes('${secret:')
 export const SECRET_ONLY = /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/
 // An env name that looks secret: its value is taken as a ${secret:NAME}, never as a literal. ponytail: a name
 // heuristic; a literal value under another name goes unwarned.
-export const SECRET_LIKE = /TOKEN|KEY|SECRET|PASSWORD|PASS|AUTH/i
+const SECRET_LIKE = /TOKEN|KEY|SECRET|PASSWORD|PASS|AUTH/i
 // A URL with a password in it (postgres://user:pw@host).
 export const URL_CREDS = /:\/\/[^/\s:@]+:[^/\s@]+@/
 // The secret name an env name stands for: SECRET_ONLY's form (uppercase, any other character "_").

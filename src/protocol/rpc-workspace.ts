@@ -8,7 +8,7 @@ import type { ChatKind, DiffCommit, DiffSides, DiffStat, Review, Session } from 
 import type { Project, ScriptState, Workspace, WorkspaceStatus } from './workspace.ts'
 
 // project.create's new repository, or why the forge refused it.
-export type RepoMade = { url: string } | { error: string }
+type RepoMade = { url: string } | { error: string }
 export interface WorkspaceMethods {
   // Returns the existing project when the path is already added. A leading ~ is hostd's home.
   'project.add': Project

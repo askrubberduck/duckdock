@@ -107,7 +107,7 @@ export const risksOf = (x: {
 // (builderModels) of another family that fit takes (on, not out, in the human's bounds). Inside the week cap: the
 // twin's class limit fits in what the week has left. A class with no reviewers never races: its claim goes to its PR at
 // once, with no pass to race to. null: no race.
-export const RACE = { share: 0.1 }
+const RACE = { share: 0.1 }
 export const raceOf = (x: {
   key: string
   cls: string | null
