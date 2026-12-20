@@ -149,7 +149,16 @@ export function App({ deps }: { deps: AppDeps }) {
   const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
-  const title = useTitle({ r, client, away: away.away, covered, cur: nav.cur, pop: nav.pop, view: nav.view })
+  const title = useTitle({
+    r,
+    client,
+    away: away.away,
+    covered,
+    at: nav.at,
+    cur: nav.cur,
+    pop: nav.pop,
+    view: nav.view,
+  })
   const scroll = useScroll({
     cols,
     lines,

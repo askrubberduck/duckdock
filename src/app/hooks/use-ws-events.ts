@@ -1,14 +1,15 @@
 // What the open workspace's feed moves: a script or a turn ending ticks its reloads, a notification for what the human
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
-import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { type Attention, noteOf, watchAttention } from '../../client/attention.ts'
-import { beside, key, loadPrs, rows, state, wsLabel, type Key } from '../../client/store.ts'
+import { scriptDone } from '../../client/scripts.ts'
+import { beside, key, loadPrs, rows, state, type Key } from '../../client/store.ts'
 import { setTicketRepos } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
 import type { Project, Session } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
-import { scriptDone, useScripts } from '../dock.tsx'
+import { useScripts } from '../dock.tsx'
 import { prefs } from '../prefs.ts'
 import { invoke } from '../tauri.ts'
 import type { WsRow } from './use-workspace.ts'
@@ -24,13 +25,10 @@ function onAttention(host: string, s: Session, kind: Attention) {
   invoke('notify', noteOf(host, s, kind))
 }
 
-// A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
-// workspace's scripts), else its name.
-function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; workspace: string }, title: string) {
-  const body = scriptDone(u, title)
-  if (!body || document.hasFocus()) return
-  const w = state.hosts.find((h) => h.name === u.host)?.workspaces.find((x) => x.id === u.workspace)
-  invoke('notify', { title: `${w ? wsLabel(w) : u.workspace} · ${u.host}`, body })
+// A run script ending (client scriptDone) while the window is in the background, as enabled in app prefs.
+function onScriptExit(u: Parameters<typeof scriptDone>[0]) {
+  const done = prefs().notify.script && !document.hasFocus() && scriptDone(u)
+  if (done) invoke('notify', { title: done.where, body: done.text })
 }
 
 export function useWsEvents({
@@ -55,10 +53,8 @@ export function useWsEvents({
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type === 'scriptExit') {
-        const mine = key(u.host, u.workspace) === wsRef.current,
-          s = mine ? scriptsRef.current.find((x) => x.name === u.name) : undefined
-        onScriptExit(u, s?.title ?? u.name)
-        return void (mine && setTick((n) => n + 1))
+        onScriptExit(u)
+        return void (key(u.host, u.workspace) === wsRef.current && setTick((n) => n + 1))
       }
       if (u.type !== 'event') return
       const k = key(u.host, u.event.session)
@@ -81,8 +77,6 @@ export function useWsEvents({
     wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null,
     tick,
   )
-  const scriptsRef = useRef(scripts)
-  scriptsRef.current = scripts
   // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
   // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
   const open = wsHost && project ? key(wsHost, project.id) : undefined
