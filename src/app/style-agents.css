@@ -131,6 +131,12 @@
   padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
   border-bottom: 1px solid var(--border);
 }
+.level:is(.warn, .err) .lcd {
+  color: var(--c);
+}
+.level .lim-bar {
+  width: 72px;
+}
 .exe {
   display: flex;
   gap: var(--sp-2);

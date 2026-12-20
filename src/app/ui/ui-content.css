@@ -196,6 +196,17 @@
   color: var(--fg-muted);
 }
 
+/* level meters: --c is muted, warn or err */
+.level {
+  --c: var(--fg-muted);
+}
+.level.warn {
+  --c: var(--warn);
+}
+.level.err {
+  --c: var(--err);
+}
+
 /* Version (version.tsx): the number and its ring */
 .ver {
   display: inline-flex;
