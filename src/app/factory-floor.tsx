@@ -43,7 +43,7 @@ const pcOf = (pc: string) => ({ '--pc': pc }) as CSSProperties
 const tone = (f: Fmt) => (f.cond === 'FAIL' ? ' bad' : '')
 // A queued chip's or card's drag (the act rank): drop on its top half before it, else after it.
 type Drag = { start: () => void; end: () => void; over: boolean; drop: (after: boolean) => void }
-// What a chip and a card share: their data, the press, the menu, the drag's start.
+// What a chip and a card share: their data, the press, the menu, the drag and the drop.
 const acts = (x: Tok, open: Open, menu: Menu, drag?: Drag) => ({
   style: pcOf(x.pc),
   'data-tok': x.k,
@@ -61,6 +61,9 @@ const acts = (x: Tok, open: Open, menu: Menu, drag?: Drag) => ({
     )),
   onDragEnd: drag?.end,
   onDragOver: drag && ((e: React.DragEvent) => drag.over && e.preventDefault()),
+  // the card's alone: neither its cell's nor the window's, which attaches a file to the open chat
+  onDrop:
+    drag && ((e: React.DragEvent) => drag.over && (e.preventDefault(), e.stopPropagation(), drag.drop(pastMiddle(e)))),
 })
 
 // A chip (the design's token): its key and its token (its COND, else a queued one's place or a running one's time;
@@ -76,7 +79,6 @@ function chip(x: Tok, open: Open, menu: Menu, on: boolean, drag?: Drag) {
       className={`tok${tone(x.f)}${on ? ' on' : ''}${x.f.cond === 'YOU' && ageOf('flash', x.k) < MOTION_MS ? ' lift' : ''}`}
       title={drag ? t('factory.dragHint') : `${x.i.key} · ${x.p.name}: ${titleOf(x.i)}`}
       {...acts(x, open, menu, drag)}
-      onDrop={drag && ((e) => drag.over && (e.preventDefault(), drag.drop(pastMiddle(e))))}
     >
       <span className="tok-top">
         <span className="hstack gap-1">
@@ -544,7 +546,6 @@ function card(x: Tok, open: Open, menu: Menu, drag?: Drag) {
       className={`card tight${tone(x.f)}`}
       title={drag ? t('factory.dragHint') : undefined}
       {...acts(x, open, menu, drag)}
-      onDrop={drag && ((e) => drag.over && (e.preventDefault(), e.stopPropagation(), drag.drop(pastMiddle(e))))}
     >
       <span className="hstack meta">
         <i className="pc" />

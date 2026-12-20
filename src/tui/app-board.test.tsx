@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { boardPost } from '../client/board-fixture.ts'
 import type { Client } from '../client/types.ts'
-import { asSessionId } from '../ids.ts'
+import { asChannelId, asSessionId } from '../ids.ts'
 import { appHarness, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
@@ -105,7 +105,8 @@ test('w jumps to the next wait from a read-only channel', async () => {
   await h.until('next wait', (s) => s.includes('Release the hub claim') && !s.includes('A chat called you in'))
 })
 
-test('all-projects w opens a folded waiting reply', async () => {
+// A reply folded under its thread; a private channel's post, which no row of the feed shows.
+test.each(['reply', 'channel'])('all-projects w opens a waiting post that no row shows: %s', async (kind) => {
   const { createMockClient } = await import('../client/mock.ts')
   const base = createMockClient()
   let project: string | undefined
@@ -122,8 +123,7 @@ test('all-projects w opens a folded waiting reply', async () => {
         boardPost('root', 1, { project: at, text: 'ROOT_POST', author }),
         boardPost('ask', 2, {
           project: at,
-          parent: 'root',
-          depth: 1,
+          ...(kind === 'reply' ? { parent: 'root', depth: 1 } : { channel: asChannelId('c1') }),
           text: 'FOLDED_WAITING_ASK',
           author,
           tags: [{ kind: 'human' }],
@@ -143,5 +143,7 @@ test('all-projects w opens a folded waiting reply', async () => {
   await all.until('all feed', (s) => s.includes('Feed · All projects') && s.includes('ROOT_POST'))
   expect(await all.frame()).not.toContain('FOLDED_WAITING_ASK')
   await all.keys('w')
-  await all.until('folded wait', (s) => s.includes('FOLDED_WAITING_ASK') && s.includes('ROOT_POST'))
+  await all.until('its thread', (s) => s.includes('FOLDED_WAITING_ASK'))
+  await all.keys('Escape')
+  await all.until('the feed behind it', (s) => s.includes('Feed · All projects') && s.includes('ROOT_POST'))
 })
