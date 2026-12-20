@@ -110,7 +110,12 @@ test('removeHost: a hub with members that answers is refused before anything; a 
     removeHost: async (h: string) => void done.push(`disconnect ${h}`),
   })
   const rm = (connected: boolean, name: string) =>
-    removeHost(at(connected) as never, name, async () => done.push(`unlist ${name}`))
+    removeHost(
+      at(connected) as never,
+      name,
+      async () => done.push(`unlist ${name}`),
+      () => {},
+    )
   expect(isKind(await rm(true, 'hub').catch((e: Error) => e), 'refused')).toBe(true)
   expect(done).toEqual([])
   await rm(false, 'hub')

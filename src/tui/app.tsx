@@ -6,7 +6,7 @@ import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import { run } from '../client/notices.ts'
+import { notify, run } from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
 import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
@@ -333,7 +333,13 @@ export function App({ deps }: { deps: AppDeps }) {
       restore: archive.restore,
       workspaces: (h) => client.call(h, 'workspace.list', {}),
       rekey: shared.rekey,
-      removeHost: (h) => removeHost(client, h, () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h))),
+      removeHost: (h) =>
+        removeHost(
+          client,
+          h,
+          () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h)),
+          (s) => notify(`✕ ${s}`),
+        ),
     },
   })
   let under = nav.pop // /groups, or a prompt over it

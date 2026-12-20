@@ -263,6 +263,7 @@ export async function removeHost(
   client: Pick<Client, 'call' | 'hosts' | 'removeHost'>,
   name: string,
   unlist: () => Promise<unknown>,
+  log: (s: string) => void,
 ) {
   refuseHub(client.hosts(), name)
   const done = await forgetHost((h, m, p) => client.call(h, m, p), client.hosts(), name).then(
@@ -270,7 +271,7 @@ export async function removeHost(
     (error: Error) => ({ erased: false, error }),
   )
   await unlist()
-  writeHubTook(name, null)
+  writeHubTook(name, null, log)
   await client.removeHost(name)
   if (done.error) throw done.error
   return done.erased
