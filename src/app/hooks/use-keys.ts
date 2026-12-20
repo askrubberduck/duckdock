@@ -14,7 +14,7 @@ import type { Row, WsClient } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
-import { boardDialogEsc, type Overlay } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
 type KeysModel = {
   view: string
@@ -84,6 +84,7 @@ export function useKeys(
       const t = e.target as HTMLElement
       if (t.closest?.('.menu, .open-ask')) return // the open menu (an ask) has the keys
       const inTerm = !!t.closest?.('.xterm')
+      const modal = document.querySelector('.modal, .lightbox')
       const mod = isMod(e, MAC, inTerm)
       const editable = t.isContentEditable || !!t.matches?.('input, textarea, select')
       const typing = t !== input.current && editable
@@ -118,18 +119,19 @@ export function useKeys(
         return e.preventDefault()
       }
       // settings guards its draft; a form waits for its submit; the report's rename field and the charge date cancel only themselves
-      if (e.key === 'Escape' && boardDialogEsc(ov, t)) return
+      if (e.key === 'Escape' && modal) return // the dialog's (ui.tsx Dialog)
+      if (e.key === 'Escape' && t.closest?.('.wi-edit')) return // the ticket form's own
       if (e.key === 'Escape' && ov?.k === 'work' && ov.item) return setOverlay({ k: 'work' }) // an item: back to the board
       if (
         e.key === 'Escape'
         && ov
         && ov.k !== 'settings'
         && !(ov.k === 'term' && (inTerm || t.closest?.('.term-find'))) // its program's, its find line's
-        && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
+        && !document.querySelector('.ff-drawer')
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
         return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
-      if (ov || inTerm) return
+      if (ov || inTerm || modal) return // y in a dialog never answers the chat under it
       // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat-composer.tsx)
       const n = keyChar(e)
       if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {

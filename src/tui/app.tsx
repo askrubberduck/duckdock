@@ -6,7 +6,7 @@ import { useArtifacts } from '../client/artifacts.ts'
 import { sentRefs } from '../client/complete.ts'
 import { removeHost, unlistHost } from '../client/hub.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import {} from '../client/notices.ts'
+import { notify, run } from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
 import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
@@ -64,7 +64,7 @@ import { sessionsOf } from './items/board.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factoryLayout, paint, screenOf } from './items/factory.ts'
 import { sideCols, footBorder, selAt } from './keys.ts'
-import { wsId, run, connectedHosts, findProject } from './nav.ts'
+import { wsId, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
 import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
@@ -149,7 +149,16 @@ export function App({ deps }: { deps: AppDeps }) {
   const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
-  const title = useTitle({ r, client, away: away.away, covered, cur: nav.cur, pop: nav.pop, view: nav.view })
+  const title = useTitle({
+    r,
+    client,
+    away: away.away,
+    covered,
+    at: nav.at,
+    cur: nav.cur,
+    pop: nav.pop,
+    view: nav.view,
+  })
   const scroll = useScroll({
     cols,
     lines,
@@ -301,6 +310,7 @@ export function App({ deps }: { deps: AppDeps }) {
     shared,
     at: nav.at,
     focusRef: nav.focusRef,
+    pickChat: nav.pickChat,
     pickWs: nav.pickWs,
     setPop: nav.setPop,
     setWsPick: nav.setWsPick,
@@ -324,7 +334,13 @@ export function App({ deps }: { deps: AppDeps }) {
       restore: archive.restore,
       workspaces: (h) => client.call(h, 'workspace.list', {}),
       rekey: shared.rekey,
-      removeHost: (h) => removeHost(client, h, () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h))),
+      removeHost: (h) =>
+        removeHost(
+          client,
+          h,
+          () => (process.env.DUCKDOCK_MOCK ? Promise.resolve() : unlistHost(h)),
+          (s) => notify(`✕ ${s}`),
+        ),
     },
   })
   let under = nav.pop // /groups, or a prompt over it

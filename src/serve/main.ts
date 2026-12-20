@@ -344,10 +344,15 @@ export async function main() {
         alias(m.alias)
         return byAlias(m.alias, async () => {
           if (!process.env.DUCKDOCK_MOCK && !readHosts().includes(m.alias)) await removeAlias(m.alias) // throws
-          await removeHost(client, m.alias, async () => {
-            if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
-            await sshOps.unset(m.alias)
-          })
+          await removeHost(
+            client,
+            m.alias,
+            async () => {
+              if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
+              await sshOps.unset(m.alias)
+            },
+            console.error,
+          )
           return {}
         })
       case 'host.enable': {

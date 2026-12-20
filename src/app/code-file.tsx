@@ -47,8 +47,6 @@ export default function CodeFile({
   }
   // a send that failed (false) keeps the box and its text
   const done = async (r: Sent) => (await r) !== false && setBox(null)
-  // the agent rewrote the file under an open box: its lines may be gone
-  useEffect(() => setBox(null), [text])
   const comments = !!(toChat || toThread)
   const lines = lineThreads(threads, box, acts, focus)
   const focused = lines.focused(path)

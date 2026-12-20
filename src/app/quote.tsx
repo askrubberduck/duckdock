@@ -256,17 +256,32 @@ const QuoteChip = ({ text, x }: { text: string; x?: ReactNode }) => (
   </span>
 )
 
+// A chip's content: with an act, the chip's one button (ui.css .hit), as a file chip's.
+const Act = ({ act, children }: { act?: () => void; children: ReactNode }) =>
+  act ? (
+    <button
+      type="button"
+      className="att-open hit-main"
+      onClick={act}
+    >
+      {children}
+    </button>
+  ) : (
+    children
+  )
+
 // A long paste as a chip: its line count; its first lines on hover. on: a sent one shown open below it.
 const PasteChip = ({ text, on, flip, x }: { text: string; on?: boolean; flip?: () => void; x?: ReactNode }) => (
   <span
-    className={`inline-att${flip ? ' act' : ''}${on ? ' on' : ''}`}
+    className={`inline-att${flip ? ' act hit' : ''}${on ? ' on' : ''}`}
     title={text.split('\n').slice(0, 5).join('\n')}
     data-tag={flip && !on ? text : undefined} // a copy of a sent message takes the text; open, its body has it
     onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
-    onClick={flip}
   >
-    <Ic name="braces" />
-    <span className="trunc mono">{tn('count.pasted', text.split('\n').length)}</span>
+    <Act act={flip}>
+      <Ic name="braces" />
+      <span className="trunc mono">{tn('count.pasted', text.split('\n').length)}</span>
+    </Act>
     {x}
   </span>
 )
@@ -278,14 +293,15 @@ function CommentChip({ c, x }: { c: Commented | (Commented & Chip); x?: ReactNod
   const act = go && 'n' in c ? () => go(c) : undefined
   return (
     <span
-      className={`inline-att${act ? ' act' : ''}`}
+      className={`inline-att${act ? ' act hit' : ''}`}
       title={`${commentAt(c)}\n${c.text}`}
       onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
-      onClick={act}
     >
-      <Ic name="pencil" />
-      <span className="trunc mono">{commentAt(c)}</span>
-      <span className="trunc muted">«{first(c.text)}»</span>
+      <Act act={act}>
+        <Ic name="pencil" />
+        <span className="trunc mono">{commentAt(c)}</span>
+        <span className="trunc muted">«{first(c.text)}»</span>
+      </Act>
       {x}
     </span>
   )
@@ -298,14 +314,15 @@ function ReplyChip({ c, x }: { c: Replied | (Replied & Chip); x?: ReactNode }) {
   const act = go && 'n' in c && c.at ? () => go(c) : undefined // none: picked outside a row (an artifact's)
   return (
     <span
-      className={`inline-att${act ? ' act' : ''}`}
+      className={`inline-att${act ? ' act hit' : ''}`}
       title={`${c.quote}\n\n${c.text}`}
       onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
-      onClick={act}
     >
-      <Ic name="reply" />
-      <span className="trunc muted">«{first(c.quote)}»</span>
-      <span className="trunc">{first(c.text)}</span>
+      <Act act={act}>
+        <Ic name="reply" />
+        <span className="trunc muted">«{first(c.quote)}»</span>
+        <span className="trunc">{first(c.text)}</span>
+      </Act>
       {x}
     </span>
   )

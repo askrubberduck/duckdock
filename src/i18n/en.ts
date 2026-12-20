@@ -223,6 +223,7 @@ export const en = {
   'confirm.disableLocal': 'Disable this Mac? Chats on this Mac will stop.',
   'confirm.removeProject': 'Remove project {name}?',
   'confirm.removeSecret': 'Remove secret {name}? What references it gets the shared value, or none.',
+  'confirm.disconnectShared': 'Disconnect {name} on {host}? Its key stays in the vault for all hosts.',
   'confirm.removeProjectWs':
     'Remove project {name} and its {n} workspace with its chats (worktrees and duckdock branches are deleted)?|Remove project {name} and its {n} workspaces with their chats (worktrees and duckdock branches are deleted)?',
   'confirm.removeWs': 'Remove workspace {name}?',
@@ -1548,6 +1549,7 @@ export const en = {
   'settings.views.serve': 'Server',
   'settings.views.serveHint': '$PORT is required. duckdock gives the port, it opens through the host.',
   'settings.views.serveBad': 'The server needs $PORT',
+  'settings.views.nameBad': 'Each view needs its own name',
   'settings.views.prompt': 'Prompt',
   'settings.views.promptHint':
     'Substitutions: {stage} gate/accept/manual, {ticket}, {range} base..sha (empty at the gate).',
@@ -2862,6 +2864,7 @@ export const en = {
   'tui.k.checks': 'PR checks',
   'tui.k.base': 'diff base',
   'tui.noBases': 'no other base: the workspace has no open PR',
+  'tui.slashRefused': '/{name} does nothing here now',
   'tui.notStacked': "this workspace's PR is not in a stack",
   'tui.stackEnd': 'no PR that way in the stack',
   'tui.prField': 'pr #',
@@ -4506,6 +4509,7 @@ export const en = {
   'tui.boardKeys':
     'tab views or posts  ↑↓ view or post  enter post  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  x untag  m mute chat  w next wait',
   'tui.boardPrompt': 'post: ',
+  'tui.boardUnmute': 'u unmute',
   'tui.boardNoTag': '(no tag)',
   'tui.boardAllKeys':
     'tab views or posts  ↑↓ view or post  enter post  ^P project to post in  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  w next wait',

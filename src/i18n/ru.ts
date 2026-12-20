@@ -223,6 +223,7 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.disableLocal': 'Отключить этот Mac? Чаты на этом Mac остановятся.',
   'confirm.removeProject': 'Удалить проект {name}?',
   'confirm.removeSecret': 'Удалить секрет {name}? Ссылки на него получат общее значение или останутся без значения.',
+  'confirm.disconnectShared': 'Отключить {name} на {host}? Ключ останется в хранилище для всех хостов.',
   'confirm.removeProjectWs':
     'Удалить проект {name} и его {n} воркспейс с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейса с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейсов с чатами (worktree и ветки duckdock будут удалены)?',
   'confirm.removeWs': 'Удалить воркспейс {name}?',
@@ -1558,6 +1559,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.views.serve': 'Сервер',
   'settings.views.serveHint': 'Обязательно $PORT. Порт выдаёт duckdock, открывается через хост.',
   'settings.views.serveBad': 'В команде сервера нужен $PORT',
+  'settings.views.nameBad': 'У каждого вида должно быть своё имя',
   'settings.views.prompt': 'Промпт',
   'settings.views.promptHint': 'Подстановки: {stage} gate/accept/manual, {ticket}, {range} base..sha (пусто на гейте).',
   'settings.views.build': 'Построить сейчас',
@@ -2872,6 +2874,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.k.checks': 'проверки PR',
   'tui.k.base': 'база диффа',
   'tui.noBases': 'другой базы нет: у воркспейса нет открытого PR',
+  'tui.slashRefused': '/{name} сейчас здесь ничего не делает',
   'tui.notStacked': 'PR этого воркспейса не в стеке',
   'tui.stackEnd': 'в стеке дальше нет PR',
   'tui.prField': 'pr #',
@@ -4524,6 +4527,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.boardKeys':
     'tab виды или посты  ↑↓ вид или пост  enter отправить  → читать  esc назад  · пустой ввод: 1-9 вариант  r ответить  h скрыть  x без тега  m заглушить чат  w следующее ожидание',
   'tui.boardPrompt': 'пост: ',
+  'tui.boardUnmute': 'u включить',
   'tui.boardNoTag': '(без тега)',
   'tui.boardAllKeys':
     'tab виды или посты  ↑↓ вид или пост  enter отправить  ^P проект поста  → читать  esc назад  · пустой ввод: 1-9 вариант  r ответить  h скрыть  w следующее ожидание',

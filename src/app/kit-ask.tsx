@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { askChoices, kitAsk } from '../client/kit-look.ts'
 import { t } from '../i18n/index.ts'
 import { Elapsed } from './ui/elapsed.tsx'
+import { unsent } from './unsent.ts'
 
 export function KitAsk({
   q,
@@ -13,12 +14,12 @@ export function KitAsk({
   term,
 }: {
   q: NonNullable<ReturnType<typeof kitAsk>>
-  send: (text: string) => Promise<unknown>
+  send: (text: string) => Promise<boolean>
   term?: () => void
 }) {
   const [v, setV] = useState('')
   const [busy, setBusy] = useState(false)
-  const go = (text: string) => (setBusy(true), void send(text).finally(() => (setBusy(false), setV(''))))
+  const go = (text: string) => (setBusy(true), void send(text).then((ok) => (setBusy(false), ok && setV(unsent(v)))))
   const [before, after = ''] = t('ke.q.waits', { t: '\0' }).split('\0')
   return (
     <div className="decision question ke-ask">

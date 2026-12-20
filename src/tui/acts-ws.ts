@@ -2,7 +2,7 @@ import { wsFeedOff } from '../client/board.ts'
 import { findBrowsers } from '../client/browser.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { defaultPlace, spots } from '../client/new-ws.ts'
-import { notify } from '../client/notices.ts'
+import { notify, run } from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
 import { labOn } from '../client/scope.ts'
 import { dockHub, loadTickets, wsLabel } from '../client/store.ts'
@@ -21,7 +21,7 @@ import { type Nav } from './hooks/use-nav.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type TicketOps } from './hooks/use-tickets.ts'
 import { type WsOps } from './hooks/use-ws-ops.ts'
-import { run, connectedHosts } from './nav.ts'
+import { connectedHosts } from './nav.ts'
 
 type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'later'>
   & Pick<ChatForm, 'openForm'>

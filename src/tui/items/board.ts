@@ -46,7 +46,8 @@ const optionsLine = (p: Post, picked: string | undefined, pad: string): Cell[] =
 ]
 // The board's views in its list's order (↑↓ walks them): the project stream, the channels, the chats, Hidden when a
 // post is hidden; each with its glyph, name, colour and count.
-// key: the list's own (viewKey of f, else ALL or a project's p:<key> in all projects); only: the project it filters to.
+// key: the list's own (viewKey of f, else ALL, a project's p:<key> in all projects or a muted label's m:…); only: the
+// project it filters to.
 type View = {
   f: BoardFilter
   glyph: string
@@ -56,10 +57,23 @@ type View = {
   key?: string
   only?: string
   quiet?: true
+  mute?: { at: string; label: string } // a muted label and its board's marks (pageKey): no view, u unmutes it
 }
 export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
 // The board's key of the view it shows.
-export const shownKey = (b: Pick<BoardPop, 'bf' | 'only'>) => (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
+export const shownKey = (b: Pick<BoardPop, 'bf' | 'only' | 'ml'>) =>
+  b.ml ?? (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
+// The muted labels' rows, last in the list.
+export const mutedRows = (at: string, labels: readonly string[], fg = C.dim): View[] =>
+  labels.map((label) => ({
+    key: `m:${at}:${label}`,
+    f: { k: 'all' },
+    glyph: '×',
+    name: `${label} · ${t('tui.boardUnmute')}`,
+    fg,
+    n: 0,
+    mute: { at, label },
+  }))
 // All projects' row, over a project's list: its posts for the human, summed.
 export const ALL = 'projects'
 export const allRow = (n = 0): View => ({

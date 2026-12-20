@@ -39,7 +39,7 @@ import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Term } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
-import { Dialog, IconButton } from './ui/ui.tsx'
+import { Dialog, DialogX } from './ui/ui.tsx'
 
 const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo' | 'prep.mark.tailscale'> = {
   pkg: 'prep.mark.pkg',
@@ -237,8 +237,8 @@ function usePrepRun(
     kitActs(call)
       .answer(alias, name, tool, at, text)
       .then(
-        () => setKitErr(''),
-        (e: unknown) => setKitErr(msg(e)),
+        () => (setKitErr(''), true),
+        (e: unknown) => (setKitErr(msg(e)), false),
       )
   const rerun = (name: string, script: boolean) =>
     void kitActs(call)
@@ -569,6 +569,7 @@ export function PrepHost({
     <Dialog
       className="wizard"
       aria-labelledby="prep-t"
+      aria-busy={running} // a close would cut the install: Stop does it
       onClose={close}
     >
       <header className="topbar">
@@ -578,11 +579,7 @@ export function PrepHost({
             {t('prep.src', { src: [who, check.platform?.detail].filter(Boolean).join(' · ') })}
           </span>
         </span>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
+        <DialogX />
       </header>
       <div className="steps">
         {(['prep.parts', 'prep.what', 'prep.stepRun'] as const).map((k, i) => (

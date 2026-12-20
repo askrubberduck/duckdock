@@ -1,6 +1,5 @@
 import { type TextareaRenderable, type KeyBinding as TextareaKeyBinding } from '@opentui/core'
 
-import { notify } from '../client/notices.ts'
 import { chatRows } from '../client/sidebar.ts'
 import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
@@ -72,7 +71,6 @@ export const SLASH_MAX = 8
 export const isShell = (d: string | undefined) => !!d?.startsWith('!')
 export const unbang = (d: string) => d.replace(/^!/, '')
 
-export const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`))
 export const findProject = (host: string, id: string) =>
   state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id)
 // The project the new-chat form's chat will be of, as its fields stand.

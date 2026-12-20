@@ -17,7 +17,6 @@ import {
   type SessionEvent,
   type SessionStatus,
   type SetupState,
-  type UsageWindow,
   type Workspace,
   sameTicket,
   type WorkspaceMode,
@@ -42,7 +41,7 @@ import {
 } from './events.ts'
 import { bindHosts } from './host-domain.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
-import { peekPrs, peekTickets, scope } from './scope.ts'
+import { peekPrs, peekTickets, report as lost, scope } from './scope.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
 export { key, msg, wsLabel, type Key }
@@ -284,16 +283,9 @@ export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`
 
 // Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
 export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100))
-// The warn and err thresholds (percent) of a context and of a plan window: their level, and their gauges' heat.
-export const CTX_AT = [80, 95] as const,
-  WINDOW_AT = [75, 90] as const
+// The warn and err thresholds (percent) of a context: its level, and its gauge's heat.
+export const CTX_AT = [80, 95] as const
 export const ctxLevel = (pct: number) => (pct >= CTX_AT[1] ? 'err' : pct >= CTX_AT[0] ? 'warn' : '')
-export const windowLevel = (w: UsageWindow) =>
-  w.status === 'rejected' || (w.usedPercent ?? 0) >= WINDOW_AT[1]
-    ? 'err'
-    : (w.usedPercent ?? 0) >= WINDOW_AT[0]
-      ? 'warn'
-      : ''
 // 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
 export const tokens = (n: number) =>
   n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
@@ -878,11 +870,9 @@ export function connect(client: Client, seen?: SeenStore) {
   client.on((u) => {
     if (current !== client) return // a later connect() (a test's next client) took the store
     if (u.type === 'hosts') return take(u)
-    if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(console.error)
+    if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(lost)
     if (u.type === 'usage')
-      return void scope
-        .emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() })
-        .catch(console.error)
+      return void scope.emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() }).catch(lost)
     // A workspace's lasts while it is listed; conn.ts's failure (no workspace) while its host is down.
     if (u.type === 'notice')
       return void (u.host

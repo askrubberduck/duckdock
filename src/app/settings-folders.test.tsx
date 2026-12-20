@@ -13,7 +13,7 @@ import { until } from '../test-hostd.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { FolderForm, GroupFolders } from './settings-folders.tsx'
 import { GroupsPage } from './settings-groups.tsx'
-import { Field } from './settings-kit.tsx'
+import { Field, Leave } from './settings-kit.tsx'
 import { List } from './ui/list.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -60,6 +60,7 @@ test('Groups: a folder is added with this computer, gets another path and an own
     const btn = (n: ReactNode, text: string) => all(n).find((e) => e.type === 'button' && label(e) === text)
     const field = (n: ReactNode, text: string) => all(n).find((e) => e.type === Field && e.props.label === text)
     const own = (host: string) => all(form).find((e) => e.props['aria-label'] === t('folders.ownOn', { host }))
+    const draft = (n: ReactNode) => all(n).find((e) => e.type === Leave)?.props.on
     const submit = (n: ReactNode) =>
       act(async () =>
         all(n)
@@ -77,8 +78,10 @@ test('Groups: a folder is added with this computer, gets another path and an own
 
     await act(async () => field(form, t('folders.path'))!.props.set('~/all'))
     await act(async () => own('server-2')!.props.onChange({ target: { value: '/data/notes' } }))
+    expect(draft(form)).toBe(true) // leaving the page now asks: it dropped the paths typed
     await submit(form)
     // the opening here follows the path, last
+    await shown(() => draft(form) === false, 'no draft once saved')
     await shown(async () => Bun.deepEquals(await openHere(), [['notes', '~/all']]), 'the saved paths')
     expect(await groupFolders()).toEqual({
       notes: { path: '~/all', own: { [me]: {}, [two]: { path: '/data/notes' } } },

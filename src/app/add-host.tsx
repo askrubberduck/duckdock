@@ -31,7 +31,7 @@ import { useLoad } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Dialog, Empty, IconButton, Switch } from './ui/ui.tsx'
+import { Dialog, DialogX, Empty, Switch } from './ui/ui.tsx'
 
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 export const sshReason = (e: string) =>
@@ -217,11 +217,7 @@ function AddHostForm({
             <b id="add-host-t">{t('host.title')}</b>{' '}
             <span className="meta">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
           </span>
-          <IconButton
-            icon="x"
-            label={`${t('settings.close')} (esc)`}
-            onClick={close}
-          />
+          <DialogX />
         </header>
         <div className="wiz-body">
           <div className="spread">
@@ -256,18 +252,15 @@ function AddHostForm({
       className="wizard"
       aria-labelledby="add-host-t"
       aria-busy={busy}
+      dirty={isNew && raw !== 'Host '}
+      onClose={close}
     >
       <header className="topbar">
         <span className="trunc">
           <b id="add-host-t">{t('host.title')}</b>{' '}
           <span className="meta">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
         </span>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          disabled={busy}
-          onClick={close}
-        />
+        <DialogX />
       </header>
       <div className="wiz-body">
         <Seg

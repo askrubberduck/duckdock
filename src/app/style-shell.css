@@ -597,9 +597,6 @@ input.rename {
 .proj-title {
   font: 700 var(--t-md)/20px var(--font-mono);
 }
-.project > [aria-expanded="true"] > .lead > .chev {
-  transform: rotate(90deg);
-}
 .proj-hosts {
   flex-shrink: 1000;
 }

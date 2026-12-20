@@ -7,23 +7,22 @@ import { useElapsed, useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME, clock, ctxHint, usd } from '../client/look.ts'
 import {
   creditsText,
+  limitLevel,
   primaryWindows,
   spentText,
   resetText,
   usageNote,
   windowLabel,
-  windowPace,
-  windowTicks,
 } from '../client/models.ts'
 import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
-import { ctxLevel, ctxPct, tokens, windowLevel as level } from '../client/store.ts'
+import { ctxLevel, ctxPct, tokens } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Link } from './markdown.tsx'
-import { ProviderUsage } from './provider-limits.tsx'
+import { LimitBar, ProviderUsage } from './provider-limits.tsx'
 import { Row } from './settings-kit.tsx'
-import { Gauge, Lcd } from './ui/gauge.tsx'
+import { Lcd } from './ui/gauge.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
@@ -48,20 +47,6 @@ export const updatedText = (u: AgentUsage) =>
   t('usage.updated', {
     time: clock(u.fetchedAt),
   }) + (u.live ? ` · ${t('usage.live')}` : '')
-
-// A window's gauge: 3 ticks an hour or 2 a day; its accent tick where the window's time is now.
-function WindowGauge({ w }: { w: UsageWindow }) {
-  const pace = windowPace(w)
-  return (
-    <Gauge
-      pct={w.usedPercent}
-      label={windowLabel(w.label)}
-      n={windowTicks(w.label)}
-      mark={pace}
-      markTip={pace === null ? undefined : t('usage.passedShare', { n: Math.round(pace * 100) })}
-    />
-  )
-}
 
 // The dock's context ring: how full the chat's context window is (hollow before the agent reported it, and in a new
 // chat). It opens (also ⌘U) a popover over it: Context (percent, tokens, a bar with the auto-compact tick, Compact),
@@ -358,7 +343,7 @@ export function Usage({
               title={w.resetsAt ? resetText(w.resetsAt) : undefined}
             >
               <span className="muted">{windowLabel(w.label)}</span>
-              <MiniUsage u={{ ...u, windows: [w] }} />
+              <MiniUsage w={w} />
             </span>
           ))}
         {u && !off && AGENT_TRAITS[a].usage !== null && (
@@ -403,19 +388,19 @@ export function UsageReader({
   return null
 }
 
-// The row's usage: its fullest plan window.
-function MiniUsage({ u }: { u: AgentUsage | null }) {
-  const w = u?.windows.reduce<UsageWindow | null>(
-    (x, y) => ((y.usedPercent ?? -1) > (x?.usedPercent ?? -1) ? y : x),
-    null,
-  )
-  if (!w) return null
+// A plan window's bar and percent, in its pace's colour.
+function MiniUsage({ w }: { w: UsageWindow }) {
+  const now = Date.now()
   return (
     <span
-      className={`hstack gap-2 level ${level(w)}`}
+      className={`hstack gap-2 level ${limitLevel(w, now)}`}
       title={`${windowLabel(w.label)} ${w.usedPercent ?? '?'}%`}
     >
-      <WindowGauge w={w} />
+      <LimitBar
+        w={w}
+        now={now}
+        label={windowLabel(w.label)}
+      />
       <Lcd pct={w.usedPercent} />
     </span>
   )

@@ -293,6 +293,7 @@ export function KitsPage({
                         >
                           <Toggles
                             label={t('settings.page.groups')}
+                            disabled={s.busy} // a second pick reads the first one's groups
                             on={k.groups}
                             onChange={(id) => void assign(k.name, toggleGroup(k.groups, id))}
                             options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}

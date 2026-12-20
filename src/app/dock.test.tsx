@@ -11,14 +11,13 @@ import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { HostError, type Workspace, type HostTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
-import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, useDock, useScripts } from './dock.tsx'
+import { Dock, type DockWs, type Docked, runRow, ScriptRow, useDock, useScripts } from './dock.tsx'
 import { areaOf } from './hooks/panes-area.ts'
 import { SplitView } from './layout/split.tsx'
 import { syncLoadout } from './models.tsx'
 import { Panel } from './panel-fixture.tsx'
 import { sidePane } from './panes/side.tsx'
 import { Activity } from './pr-activity.tsx'
-import { prefs, setPrefs } from './prefs.ts'
 import { asRemote } from './tauri.ts'
 import { LogView, Term } from './term.tsx'
 import { Tab } from './ui/ui.tsx'
@@ -460,6 +459,8 @@ test("a PR comment's Delete asks first; only the confirm deletes it", async () =
       confirm: (text, _label, act) => (did.push(text), (yes = act)),
       text: '',
       setText() {},
+      editing: null,
+      setEditing() {},
     }),
   )
   const del = tree.flatMap((e) =>
@@ -564,19 +565,6 @@ test('a collapsed run row shows its title and offers the last line as a hint; a 
     )
   expect(said({ state: 'blocked', kind: 'auth' })).toContain('<span class="warn">waits for you (login)</span>')
   expect(said({ state: 'idle' })).not.toContain('class="warn')
-})
-
-test('a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off', () => {
-  const u = { name: 'dev', code: 0, startedAt: 0, endedAt: 10_000 }
-  expect(prefs().notify.script).toBe(true) // on by default
-  expect(scriptDone(u, 'Dev server')).toBe('Dev server done')
-  expect(scriptDone({ ...u, code: 2 }, 'Dev server')).toBe('Dev server failed (exit 2)')
-  expect(scriptDone({ ...u, endedAt: 9_999 }, 'dev')).toBeNull()
-  expect(scriptDone({ ...u, code: null }, 'dev')).toBeNull()
-  expect(scriptDone({ ...u, name: 'setup' }, 'setup')).toBeNull()
-  setPrefs({ notify: { ...prefs().notify, script: false } })
-  expect(scriptDone(u, 'dev')).toBeNull()
-  setPrefs({ notify: { ...prefs().notify, script: true } })
 })
 
 test('a paired phone: no terminal until the Mac allows it; then a list, one over the pane, and the list again as it ends', async () => {

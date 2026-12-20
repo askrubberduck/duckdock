@@ -30,6 +30,7 @@ type Props = {
   host: string
   a: AgentKind
   env: Record<string, string> | undefined
+  secrets: Result<'secret.list'> | null
   save: Save
   login: (target: string) => void
   logout: (target: string) => void
@@ -214,7 +215,7 @@ function KeyForm({
   )
 }
 
-export function Providers({ client, host, a, env, save, login, logout }: Props) {
+export function Providers({ client, host, a, env, secrets, save, login, logout }: Props) {
   // Asked fresh each time the section opens: a key or a terminal sign-in may have changed it since.
   const [list, err, reload] = useLoad(
     () => client.call(host, 'agent.providers', { agent: a, refresh: true }),
@@ -222,6 +223,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
   )
   const [edit, setEdit] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [drop, setDrop] = useState<string | null>(null) // the key whose Disconnect asks first
   const ours = (p: AgentProvider) => p.env.find((v) => env?.[v] === secretRef(providerSecret(a, v)))
   const keep = (envVar: string) => (v: string | null | undefined, use: boolean, all?: boolean) =>
     save(envVar, providerSecret(a, envVar))(v, use, all).then((ok) => (ok && void reload(), ok))
@@ -247,7 +249,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
             const items = key
               ? [
                   { label: t('providers.replace'), act: () => setEdit(p.id) },
-                  { label: t('providers.disconnect'), danger: true, act: () => void keep(key)(null, false) },
+                  { label: t('providers.disconnect'), danger: true, act: () => setDrop(key) },
                 ]
               : p.saved
                 ? [
@@ -309,6 +311,19 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
         </button>
         <small className="muted">{t('providers.models')}</small>
       </div>
+      {drop && (
+        <ConfirmDialog
+          text={
+            // the vault's key is not this host's to remove: only the reference to it goes
+            secrets?.find((x) => x.name === providerSecret(a, drop))?.from === 'vault'
+              ? t('confirm.disconnectShared', { name: drop, host })
+              : t('confirm.removeSecret', { name: providerSecret(a, drop) })
+          }
+          label={t('providers.disconnect')}
+          act={() => keep(drop)(null, false)}
+          close={() => setDrop(null)}
+        />
+      )}
       {adding && list && (
         <AddProvider
           host={host}
@@ -420,7 +435,6 @@ function AddProvider({
     <Dialog
       className="picker prov-modal"
       onClose={close}
-      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close())}
     >
       <h3>{t('providers.title', { host })}</h3>
       <input

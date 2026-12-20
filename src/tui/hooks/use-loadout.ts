@@ -1,13 +1,14 @@
 import { useEffect } from 'react'
 
 import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
+import { run } from '../../client/notices.ts'
 import { STATUS_DEFAULT, type StatusField } from '../../client/prefs.ts'
 import { modelsOf, setPrefs, useDomainValue } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
-import { formProject, run } from '../nav.ts'
+import { formProject } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
 type LoadoutModel = Pick<Nav, 'cur' | 'pickChat' | 'popRef' | 'setPop'> & { call: Client['call'] }

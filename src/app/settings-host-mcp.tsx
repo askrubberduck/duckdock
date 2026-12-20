@@ -22,7 +22,7 @@ import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { originKey, plainSecrets, type HostSettings } from '../protocol.ts'
-import { Err, KV, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
+import { Err, KV, Leave, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select } from './ui/menu.tsx'
@@ -127,6 +127,8 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
   const hubs = Object.fromEntries(state.hosts.flatMap((h) => (h.hub?.length ? [[h.name, h.hub]] : [])))
   const rows = relayRows(groups, views, hubs)
   const [d, setD] = useState<Draft | null>(null)
+  const [opened, setOpened] = useState<Draft | null>(null) // d as its form opened
+  const edit = (r: RelayRow | null, x: Draft) => (setRow(r), setOpened(x), setD(x))
   const [row, setRow] = useState<RelayRow | null>(null) // the row an edit opened
   const [asking, setAsking] = useState<string | null>(null) // the server whose Remove server asks first
   const adding = !!d && !d.was
@@ -209,7 +211,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
           {!d && !!wheres.length && (
             <button
               className="btn sm"
-              onClick={() => (setRow(null), setD(draftOf(null, wheres[0]!)))}
+              onClick={() => edit(null, draftOf(null, wheres[0]!))}
             >
               {t('mcp.add')}
             </button>
@@ -292,7 +294,7 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
                   && !d && (
                     <button
                       className="btn sm"
-                      onClick={() => (setRow(r), setD(draftOf(r.name, at, r.def)))}
+                      onClick={() => edit(r, draftOf(r.name, at, r.def))}
                     >
                       {t('mcp.edit')}
                     </button>
@@ -305,6 +307,10 @@ export function McpPage({ client, copy }: { client: Client; copy: boolean }) {
       )}
       {d && (
         <div className="card">
+          <Leave
+            on={d !== opened}
+            discard={() => setD(null)}
+          />
           {adding && (
             <label className="vstack gap-1">
               <span>{t('mcp.fromAgent')}</span>

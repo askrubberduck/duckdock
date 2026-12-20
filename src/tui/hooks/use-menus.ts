@@ -6,7 +6,7 @@ import { journal } from '../../client/decisions.ts'
 import { OWN_CLEAR } from '../../client/factory-keys.ts'
 import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
 import { labOn, prefsRead } from '../../client/scope.ts'
 import { type MsgRow } from '../../client/search.ts'
@@ -48,7 +48,7 @@ import { trustItems } from '../items/trust.ts'
 import { usageItems } from '../items/usage.ts'
 import { envItems } from '../items/vault.ts'
 import { SEP, selAt, statusSegs } from '../keys.ts'
-import { connectedHosts, findProject, run, wsId } from '../nav.ts'
+import { connectedHosts, findProject, wsId } from '../nav.ts'
 import { saveLinks } from '../prefs-feed.ts'
 import { statusInput } from '../screen/chat.tsx'
 import { type viewsLab } from '../views-lab.ts'
@@ -652,9 +652,10 @@ export function useMenus(d: {
     if (pop?.k !== 'menu' || pop.kind !== 'search' || !allHits.found.more) return
     if (selAt(pop, menuItems(pop)) >= menuItems(pop).length - 1) void allHits.more()
   })
-  // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
+  // /factory and /queue, whose rows move by themselves: the row shown selected is held by its id from the first render
+  // it appears in (opened, filtered, loaded), so a key acts on it and not on the row that took its place.
   useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'factory' || pop.sel !== undefined) return
+    if (pop?.k !== 'menu' || (pop.kind !== 'factory' && pop.kind !== 'queue') || pop.sel !== undefined) return
     const id = menuItems(pop)[pop.idx]?.id
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
   })

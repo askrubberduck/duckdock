@@ -181,8 +181,8 @@ export function AutoField({
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const [v, setV] = useState(value)
   const [bad, setBad] = useState(false)
-  useEffect(() => setV(value), [value])
   const sent = useRef<string | null>(null) // in flight or saved, so blur and unmount do not send it twice
+  useEffect(() => (setV(value), void (sent.current = null)), [value]) // a reset value takes the same text again
   const commit = () => {
     const x = raw ? v : v.trim()
     if (x === value || x === sent.current) return
@@ -606,8 +606,34 @@ export function ChipFold({
   )
 }
 
-// Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
-// leaves the page meanwhile, it asks to discard first.
+// A draft on the page (on): leaving the page meanwhile asks in the footer to discard it first. Alone in a form with its
+// own Save and Cancel; Dirty has it too.
+export function Leave({ on, discard }: { on: boolean; discard: () => void }) {
+  const c = useContext(Ctx)
+  useEffect(() => (c.setDirty(on), () => c.setDirty(false)), [on])
+  if (!on || !c.foot || !c.leaving) return null
+  return createPortal(
+    <div className="hrow gap-2">
+      <span className="grow">{t('settings.leaveQ')}</span>
+      <button
+        className="btn danger"
+        onClick={() => (discard(), c.leave())}
+      >
+        {t('settings.discardLeave')}
+      </button>
+      <button
+        className="btn"
+        autoFocus
+        onClick={c.stay}
+      >
+        {t('settings.stay')}
+      </button>
+    </div>,
+    c.foot,
+  )
+}
+
+// Sticky footer while a page's draft differs from the saved settings; ⌘S saves it.
 // label: the save button's; blocked: why the draft can't be saved yet (save disabled); at: a link to where that is.
 export function Dirty({
   on,
@@ -629,59 +655,52 @@ export function Dirty({
   const c = useContext(Ctx)
   const ref = useRef(save)
   ref.current = s.busy || blocked ? () => {} : save
-  useEffect(() => (c.setDirty(on), () => c.setDirty(false)), [on])
   useEffect(() => {
     if (!on) return
     c.save.current = () => ref.current()
     return () => void (c.save.current = null)
   }, [on])
-  if (!on || !c.foot) return null
-  return createPortal(
+  const bar =
+    on
+    && c.foot
+    && createPortal(
+      <>
+        {s.err && <div className="banner err">{s.err}</div>}
+        {!c.leaving && (
+          <div className="hrow gap-2">
+            <span className="grow">
+              {t('settings.unsaved')}
+              {blocked && ` · ${blocked}`}
+              {blocked && at && <> · {at}</>}
+            </span>
+            <button
+              className="btn"
+              onClick={() => (s.reset(), discard())}
+              disabled={s.busy}
+            >
+              {t('settings.discard')}
+            </button>
+            <button
+              className="btn solid"
+              onClick={save}
+              disabled={s.busy || !!blocked}
+            >
+              {s.busy && <span className="spin" />}
+              {label} <kbd>{kbd('s')}</kbd>
+            </button>
+          </div>
+        )}
+      </>,
+      c.foot,
+    )
+  return (
     <>
-      {s.err && <div className="banner err">{s.err}</div>}
-      {c.leaving ? (
-        <div className="hrow gap-2">
-          <span className="grow">{t('settings.leaveQ')}</span>
-          <button
-            className="btn danger"
-            onClick={() => (discard(), c.leave())}
-          >
-            {t('settings.discardLeave')}
-          </button>
-          <button
-            className="btn"
-            autoFocus
-            onClick={c.stay}
-          >
-            {t('settings.stay')}
-          </button>
-        </div>
-      ) : (
-        <div className="hrow gap-2">
-          <span className="grow">
-            {t('settings.unsaved')}
-            {blocked && ` · ${blocked}`}
-            {blocked && at && <> · {at}</>}
-          </span>
-          <button
-            className="btn"
-            onClick={() => (s.reset(), discard())}
-            disabled={s.busy}
-          >
-            {t('settings.discard')}
-          </button>
-          <button
-            className="btn solid"
-            onClick={save}
-            disabled={s.busy || !!blocked}
-          >
-            {s.busy && <span className="spin" />}
-            {label} <kbd>{kbd('s')}</kbd>
-          </button>
-        </div>
-      )}
-    </>,
-    c.foot,
+      {bar}
+      <Leave
+        on={on}
+        discard={discard}
+      />
+    </>
   )
 }
 

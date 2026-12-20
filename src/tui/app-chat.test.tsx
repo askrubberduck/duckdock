@@ -372,6 +372,45 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   await h.until('queue strip gone', (s) => !s.includes('◷ Queued'))
 })
 
+// The queue moved on while /queue was open: its cursor kept its line, so d removed the message after the one picked.
+test('/queue: a message gone from the queue takes no other one with the next key', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const client = createMockClient(() => ({ steer: false }))
+  const h = await fresh({ speed: 0.2, client }) // the turn outlasts the test: its end would deliver a message
+  await h.until('composer while working', (s) => s.includes('message (enter to send)'))
+  await send(h, 'first fix')
+  await h.until('one queued', (s) => s.includes('◷ Queued (1)'))
+  await h.idle() // one send at a time
+  await send(h, 'second fix')
+  await h.until('both queued', (s) => s.includes('◷ Queued (2)'))
+  await h.idle() // the second counts from its send on
+  await send(h, '/queue')
+  await h.until('the popup', (s) => s.includes('d delete'))
+  const s = client
+    .hosts()
+    .flatMap((x) => x.sessions)
+    .find((x) => x.queue?.length === 2)!
+  await client.call('local', 'session.queue', { session: s.id, id: s.queue![0]!.id, action: 'delete' })
+  await h.until('the first gone', (s) => !s.includes('first fix'))
+  await h.keys('d')
+  expect(await h.settled()).not.toContain('Remove the message from the queue?')
+})
+
+// /pull's y did nothing: it checked the panel's focus, which a typed command does not have. A command that cannot act
+// cleared the draft without a word.
+test('/pull on a busy workspace pulls on y; a command refused here says so and stays typed', async () => {
+  const h = await fresh()
+  await h.until('the composer', (s) => s.includes('message (enter to send)'))
+  await send(h, '/pull')
+  await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('y')
+  await h.idle()
+  expect(h.calls.filter(([, m]) => m === 'workspace.git').at(-1)![2]).toMatchObject({ op: 'pull', force: true })
+  await send(h, '/parent') // a chat that is nobody's subchat
+  await h.until('the reason', (s) => s.includes('/parent does nothing here now') && /› \/parent/.test(s))
+})
+
 // /btw asks an aside (Session.aside): its card shows over the composer with the mock's reply, and the chat's
 // transcript gets no message; a bare /btw gives the card's keys, and d removes it after a y.
 test('/btw shows a side question as a card out of the chat; d dismisses it', async () => {
@@ -382,8 +421,11 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
   await h.until('the chat in the palette', (s) => s.includes('Long refactor, many turns'))
   await h.keys('Enter')
   await h.until('its composer', (s) => s.includes('message (enter to send)'))
-  await send(h, '/btw what builds this repo?')
+  await h.type('/btw what builds this repo? ')
+  await h.paste('a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl') // the side question got its tag, [Pasted text #1]
+  await h.keys('Enter')
   const s = await h.until('the card', (s) => s.includes('⑂ Side question') && s.includes('┃ what builds this repo?'))
+  expect(h.calls.find(([, m]) => m === 'session.fork')![2]).toMatchObject({ ask: expect.stringContaining('k\nl') })
   expect(s).not.toMatch(/› what builds this repo\?/) // not a message of the chat
   await send(h, '/btw')
   await h.until('its keys', (s) => s.includes('f follow up · r return · k keep · d dismiss'))

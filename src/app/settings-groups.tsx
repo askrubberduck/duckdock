@@ -3,7 +3,7 @@
 // opens to where the group is assembled: its name (saved by itself), its hosts (a click moves one here, as the host's
 // own page does; one off line moves once it connects, followMoves), its kits (kit.assign, as the Kits page does), its
 // folders (settings-folders.tsx), its variables (a count, edited on Environment) and its delete; main is never deleted.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import { useFolders } from '../client/folders.ts'
 import { groupName, groupRows, toggleGroup } from '../client/kit-look.ts'
@@ -14,7 +14,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type GroupId, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { GroupFolders } from './settings-folders.tsx'
-import { AutoField, Err, Row, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, Ctx, Err, Row, Sec, useSave } from './settings-kit.tsx'
 import { useVault } from './settings-vault.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Select, Toggles } from './ui/menu.tsx'
@@ -30,6 +30,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
   const moves = useHostMoves()
   const folders = useFolders()
   const s = useSave()
+  const c = useContext(Ctx)
   const [open, setOpen] = useState<GroupId | null>(null)
   const [drop, setDrop] = useState<GroupId | null>(null)
   const [blank, setBlank] = useState(0) // a name cleared: its field again, showing the group's name
@@ -86,7 +87,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
             t('groups.col.vars'),
           ]}
           open={open ?? undefined}
-          setOpen={(x) => setOpen((x as GroupId | undefined) ?? null)}
+          setOpen={(x) => c.guard(() => setOpen((x as GroupId | undefined) ?? null))}
         >
           {rows.map((r) => (
             <ListRow
@@ -141,6 +142,7 @@ export function GroupsPage({ client, toEnv }: { client: Pick<WsClient, 'call' | 
                   >
                     <Toggles
                       label={t('settings.page.kits')}
+                      disabled={s.busy} // a second pick reads the first one's groups
                       on={kits.filter((k) => onGroup(k.groups, r.id)).map((k) => k.name)}
                       onChange={(name) =>
                         void s.go(() => acts.assign(name, toggleGroup(kits.find((k) => k.name === name)!.groups, r.id)))

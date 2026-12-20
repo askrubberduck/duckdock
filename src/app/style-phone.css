@@ -396,9 +396,11 @@ html.phone .composer .send-btn {
 html:is(.phone, .tablet) :is(.split-btn, .combo) {
   height: auto;
 }
-:where(html.phone, html.tablet) :where(.chat, .composer, .nav-it .lead) :where(button, a[href], [role="button"]) {
+:where(html.phone, html.tablet)
+  :where(.chat, .composer, .nav-it .lead)
+  :where(button:not(.hit-main), a[href], [role="button"]) {
   position: relative;
-} /* zero specificity: a control's own position (.jump's absolute) wins */
+} /* zero specificity: a control's own position (.jump's absolute) wins; a .hit-main's target is its whole frame */
 html:is(.phone, .tablet) :is(.chat, .composer, .nav-it .lead) :is(button, a[href], [role="button"])::after,
 html:is(.phone, .tablet) input.switch::before,
 html:is(.phone, .tablet) input.cb:not(label *, :disabled, [readonly])::before {

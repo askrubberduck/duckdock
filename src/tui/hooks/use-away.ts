@@ -17,7 +17,7 @@ import {
 } from '../../client/install.ts'
 import { followOps, install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { type LoginKind, loginName } from '../../client/native.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { loadUpdates } from '../../client/scope.ts'
 import { flushSeen } from '../../client/store.ts'
@@ -28,7 +28,6 @@ import type { Installable } from '../../install-cmd.ts'
 import { type AgentKind, type LoginWays, type Session, type ToolStatus } from '../../protocol.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
-import { run } from '../nav.ts'
 import { watchdogAway } from '../watchdog.ts'
 import { type Links } from './use-links.ts'
 import { type Nav } from './use-nav.ts'
@@ -230,7 +229,7 @@ export function useAway(m: AwayModel) {
     const via =
       (how: 'h' | 'b' | 'c'): LoginAsk =>
       (u, viaHost) =>
-        void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.()
+        void linkWays(u, () => run(viaHost()))[how]?.()
     if (m !== 'ask') return go(via(m === 'host' && remote ? 'h' : 'b'))
     const pick = (how: 'h' | 'b' | 'c') => () => run(go(via(how)))
     l.open({
@@ -259,7 +258,7 @@ export function useAway(m: AwayModel) {
       let code = -1
       await suspended(async () => void (code = await client.interactive(host, argv, relay)))
       if (code !== 0) return notify(`✕ ${t('mcp.loginFailed', { server, host, code })}`)
-      await call(host, 'session.mcpRestart', { session: s.id, server }).catch((e: Error) => notify(`✕ ${e.message}`))
+      await run(call(host, 'session.mcpRestart', { session: s.id, server }))
     })
   }
 

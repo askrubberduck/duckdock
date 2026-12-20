@@ -32,7 +32,6 @@ import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { dockPanes, type DockKind, termPane } from './panes/registry.tsx'
 import { isPhone } from './phone.tsx'
-import { prefs } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -332,25 +331,6 @@ export function ScriptRow({
       )}
     </>
   )
-}
-
-// The notification for a run script that ended after 10 s or more, as enabled in app prefs; none for setup, teardown
-// or a stopped one (code null).
-export function scriptDone(
-  u: { name: string; code: number | null; startedAt?: number; endedAt?: number },
-  title: string,
-) {
-  if (
-    !prefs().notify.script
-    || u.code === null
-    || u.name === 'setup'
-    || u.name === 'teardown'
-    || u.startedAt === undefined
-    || u.endedAt === undefined
-    || u.endedAt - u.startedAt < 10_000
-  )
-    return null
-  return u.code === 0 ? t('script.done', { title }) : t('script.doneFailed', { title, code: u.code })
 }
 
 // A program's own word on its state (OSC 7501) in its role's colour, a script's or a terminal's; idle says nothing.

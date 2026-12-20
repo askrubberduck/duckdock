@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The kit editor's dialogs (kit-editor.tsx): a part's text, its parts added from a host (captured there, relayed:
 // kit.edit's merge), from another kit of the library (take) or written here (put), and the pick of names they share.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { KIT_AGENTS } from '../agents.ts'
 import {
@@ -19,7 +19,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { Err, useSave } from './settings-kit.tsx'
+import { Err, useLoad } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 import { Checkbox, Dialog } from './ui/ui.tsx'
 
@@ -88,6 +88,7 @@ export function TextDialog({
   return (
     <Dialog
       className="kit-edit wide"
+      dirty={v !== value}
       onClose={close}
     >
       <div className="frame">
@@ -127,9 +128,8 @@ export function TextDialog({
 
 // A host's agent's parts, a check each (kit.capturable).
 export function useCapturable(client: Call, host: string, agent: AgentKind) {
-  const [what, setWhat] = useState<Result<'kit.capturable'>>()
-  useEffect(
-    () => void (host && client.call(host, 'kit.capturable', { agent }).then(setWhat, () => setWhat(undefined))),
+  const [what] = useLoad<Result<'kit.capturable'> | null>(
+    async () => (host ? client.call(host, 'kit.capturable', { agent }) : null),
     [host, agent],
   )
   return what
@@ -219,12 +219,9 @@ export function FromKit({
   add: (x: { kit: string; paths: string[]; mcp: string[] }) => void
 }) {
   const [name, setName] = useState(kits[0]?.name ?? '')
-  const [show, setShow] = useState<KitShow>()
   const [picks, setPicks] = useState<Picks>(NO_PICKS)
-  const s = useSave()
-  useEffect(
-    () =>
-      void (name && s.go(() => client.call(src, 'kit.show', { name }).then((x) => (setShow(x), setPicks(NO_PICKS))))),
+  const [show, err] = useLoad<KitShow | null>(
+    async () => (name ? client.call(src, 'kit.show', { name }) : null),
     [name],
   )
   return (
@@ -242,7 +239,7 @@ export function FromKit({
             <Select
               value={name}
               label={t('kits.pickKit')}
-              onChange={setName}
+              onChange={(v) => (setName(v), setPicks(NO_PICKS))}
               options={kits.map((k) => ({ value: k.name, label: k.title ?? k.name }))}
             />
           </div>
@@ -255,7 +252,7 @@ export function FromKit({
           )}
         </>
       )}
-      <Err e={s.err} />
+      <Err e={err} />
       <div className="actions">
         <button
           className="btn"
@@ -293,6 +290,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
   return (
     <Dialog
       className="kit-edit wide"
+      dirty={!!(name || text)}
       onClose={close}
     >
       <h3>{t('kits.addWriteTitle')}</h3>

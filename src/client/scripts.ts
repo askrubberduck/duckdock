@@ -2,10 +2,11 @@
 // Each reader reads it again on its own cues; all of them show the last answer.
 import { useEffect, useRef, useState } from 'react'
 
-import type { WorkspaceId } from '../protocol.ts'
-import { readHost, readKey, useDomainValue } from './scope.ts'
+import { t } from '../i18n/index.ts'
+import type { Notifications, WorkspaceId } from '../protocol.ts'
+import { readHost, readKey, scope, useDomainValue } from './scope.ts'
 import { tail } from './store.ts'
-import type { Client } from './types.ts'
+import { type Client, wsLabel } from './types.ts'
 
 export const readScripts = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'scripts', { ws })
@@ -20,6 +21,27 @@ export function useStarts(k: string, running = 0) {
     r = at.current
   if (r.k !== k || r.running !== running) at.current = { k, running, n: r.n + +(r.k === k && running > r.running) }
   return at.current.n
+}
+
+// The notification for a run script that ended after 10 s or more: where it ran and what to say, with the script's
+// title where its list was read; none for setup, teardown or a stopped one (code null).
+export function scriptDone(u: { host: string } & Notifications['scriptExit']) {
+  if (
+    u.code === null
+    || u.name === 'setup'
+    || u.name === 'teardown'
+    || u.startedAt === undefined
+    || u.endedAt === undefined
+    || u.endedAt - u.startedAt < 10_000
+  )
+    return null
+  const h = scope.read('hosts').by[u.host],
+    w = h?.host?.workspaces.find((x) => x.id === u.workspace),
+    title = h?.reads[readKey('scripts', { ws: u.workspace })]?.v?.find((s) => s.name === u.name)?.title ?? u.name
+  return {
+    where: `${w ? wsLabel(w) : u.workspace} · ${u.host}`,
+    text: u.code === 0 ? t('script.done', { title }) : t('script.doneFailed', { title, code: u.code }),
+  }
 }
 
 const same = (s: string) => s

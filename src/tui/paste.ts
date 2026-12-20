@@ -1,7 +1,7 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
 import { clipAtts } from '../client/clip-files.ts'
-import { notify } from '../client/notices.ts'
+import { notify, run } from '../client/notices.ts'
 import { bigPaste, finderMatches } from '../client/quotes.ts'
 import { selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -11,7 +11,6 @@ import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
-import { run } from './nav.ts'
 
 type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef' | 'setPop'>
   & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>

@@ -134,6 +134,9 @@
 .level:is(.warn, .err) .lcd {
   color: var(--c);
 }
+.level .lim-bar {
+  width: 72px;
+}
 .exe {
   display: flex;
   gap: var(--sp-2);

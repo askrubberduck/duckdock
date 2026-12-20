@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { boardPost } from '../client/board-fixture.ts'
 import type { Client } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
-import { appHarness, onPr42 } from './app-harness.tsx'
+import { appHarness, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
@@ -29,6 +31,15 @@ test('the board: B opens it, enter posts, r replies, h hides, the list shows Hid
   await h.until('hidden', (s) => !s.includes('a reply') && s.includes('posting here'))
   await h.keys('Tab', ...Array(12).fill('Down')) // the list of views, down to Hidden, its last
   await h.until('the hidden view', (s) => s.includes('a reply') && !s.includes('posting here'))
+})
+
+// A label muted (in the app, or before the TUI's m went to chats) could not come back here: its posts stayed hidden.
+test('a muted label is the last row of the list; u unmutes it', async () => {
+  const h = await onPr42('B', { labs: ['board'], board: { 'local/p1': { read: {}, muted: ['ENG-7'] } } })
+  await h.until('its row', (s) => s.includes('ENG-7 · u unmute'))
+  await h.keys('Tab', ...Array(15).fill('Down'), 'u')
+  await h.until('no row', (s) => !s.includes('ENG-7'))
+  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).board['local/p1'].muted).toEqual([])
 })
 
 test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {

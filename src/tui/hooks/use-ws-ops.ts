@@ -4,7 +4,7 @@ import { runningSubs } from '../../client/children.ts'
 import { type GitOp } from '../../client/git-ops-domain.ts'
 import { gitRefusal, restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { layerRebase, switchPr } from '../../client/prs.ts'
 import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts'
 import { offLab } from '../../client/slash.ts'
@@ -15,7 +15,7 @@ import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
 import { forced } from '../items/pop.ts'
 import { SLASH } from '../keys.ts'
-import { run, wsId } from '../nav.ts'
+import { wsId } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
 import { type synced } from '../synced.ts'
 import { type Changes } from './use-changes.ts'
@@ -23,26 +23,28 @@ import { type Nav } from './use-nav.ts'
 
 // The workspace's verbs: remove, archive, restore, move, git, the PR stack, its checks; and / commands.
 type Shared = ReturnType<typeof synced>
-type WsOpsModel = Pick<Nav, 'at' | 'focusRef' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
+type WsOpsModel = Pick<Nav, 'at' | 'focusRef' | 'pickChat' | 'pickWs' | 'setPop' | 'setWsPick' | 'view'>
   & Pick<Changes, 'setDiffTick' | 'st' | 'stErr'> & {
     call: Client['call']
     shared: Shared
     late: { act: () => Record<string, (id?: string) => unknown> }
   }
 export function useWsOps(m: WsOpsModel) {
-  const { at, call, focusRef, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
+  const { at, call, focusRef, pickChat, pickWs, setDiffTick, setPop, setWsPick, shared, st, stErr, view } = m
   const { act } = m.late
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false)
+  // false: the command does nothing here, and the notice says so.
   function slashRun(name: string) {
-    if (offLab(name)) return
     viaSlash.current = true
     try {
-      act()[SLASH[name]!]!()
+      if (!offLab(name) && act()[SLASH[name]!]!() !== false) return true
     } finally {
       viaSlash.current = false
     }
+    notify(`✕ ${t('tui.slashRefused', { name })}`)
+    return false
   }
   const onWs = () => viaSlash.current || focusRef.current === 'ws' || (focusRef.current === 'main' && view === 'ws')
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
@@ -130,8 +132,8 @@ export function useWsOps(m: WsOpsModel) {
       )
     setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
   }
-  // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.
-  // On an archived chat's row: session.restore after a y.
+  // r on an archived worktree: workspace.restore after a y, then it opens, as the app's Restore; a refusal (branch gone) is the notice.
+  // On an archived chat's row: session.restore after a y, then it opens.
   function restoreWs() {
     const s = at?.s
     if (at && s?.archivedAt && onWs()) {
@@ -142,7 +144,10 @@ export function useWsOps(m: WsOpsModel) {
         text: t('tui.restoreChat', { title: s.title }),
         opts: {
           y: () =>
-            call(host, 'session.restore', { session: s.id }).then(() => notify(t('toast.restored', { name: s.title }))),
+            call(host, 'session.restore', { session: s.id }).then(() => {
+              notify(t('toast.restored', { name: s.title }))
+              pickChat(key(host, s.id))
+            }),
         },
       })
     }
@@ -155,7 +160,10 @@ export function useWsOps(m: WsOpsModel) {
       text: t('tui.restoreWs', { name: wsLabel(ws), branch: ws.branch ?? '?' }),
       opts: {
         y: () =>
-          call(host, 'workspace.restore', { id: ws.id }).then(() => notify(t('toast.restored', { name: wsLabel(ws) }))),
+          call(host, 'workspace.restore', { id: ws.id }).then(() => {
+            notify(t('toast.restored', { name: wsLabel(ws) }))
+            pickWs(wsId(host, ws.id))
+          }),
       },
     })
   }
@@ -202,32 +210,34 @@ export function useWsOps(m: WsOpsModel) {
   }
   // retarget: the PR (by number) that moves onto onto once a stack rebase ends clean (client/prs.ts layerRebase). Not
   // after Continue: it may end a rebase that duckdock did not start and so did not push; Rebase again retargets.
-  function gitOp(op: GitOp, force = false, o: { onto?: string; from?: string; retarget?: number } = {}) {
+  function gitOp(op: GitOp, o: { onto?: string; from?: string; retarget?: number } = {}) {
     if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
     const host = at.h.name,
       ws = w
     const no = gitRefusal(op, st, gitBusyOf(host, ws.id), !!stErr)
     if (no) return void notify(`✕ ${no}`)
-    void run(
-      runGit(call, host, ws.id, op, force, op === 'stackRebase' ? { onto: o.onto, from: o.from } : {}).then(
-        async (st) => {
-          keepWsStatus(host, ws.id, st)
-          setDiffTick((n) => n + 1)
-          if (op === 'stackRebase' && !st.op && o.onto && o.retarget)
-            await call(host, 'pr.edit', { project: ws.projectId, number: o.retarget, base: o.onto })
-        },
-        (e: Error) => {
-          // A busy workspace refuses a pull without force: y retries with it.
-          if (!isKind(e, 'busy') || force) throw e
-          setPop({
-            k: 'choose',
-            text: t('git.busyAsk', { why: e.message, op: op.startsWith('stack') ? 'rebase' : op }),
-            opts: { y: () => void gitOp(op, true, o) },
-            at: Date.now(),
-          })
-        },
-      ),
-    )
+    const go = (force: boolean) =>
+      run(
+        runGit(call, host, ws.id, op, force, op === 'stackRebase' ? { onto: o.onto, from: o.from } : {}).then(
+          async (st) => {
+            keepWsStatus(host, ws.id, st)
+            setDiffTick((n) => n + 1)
+            if (op === 'stackRebase' && !st.op && o.onto && o.retarget)
+              await call(host, 'pr.edit', { project: ws.projectId, number: o.retarget, base: o.onto })
+          },
+          (e: Error) => {
+            // A busy workspace refuses a pull without force: y retries with it, on this workspace.
+            if (!isKind(e, 'busy') || force) throw e
+            setPop({
+              k: 'choose',
+              text: t('git.busyAsk', { why: e.message, op: op.startsWith('stack') ? 'rebase' : op }),
+              opts: { y: () => go(true) },
+              at: Date.now(),
+            })
+          },
+        ),
+      )
+    void go(false)
   }
   // S: this workspace's own stack layer onto the layer below (client/prs.ts layerRebase); during a rebase, continue it.
   function stackRebase() {
@@ -238,7 +248,7 @@ export function useWsOps(m: WsOpsModel) {
     if (syncOn(syncKey(at.h.name, stack))) return void notify(t('pr.syncBusy')) // the sync moves this layer
     const { onto, from, due, retarget } = layerRebase(stack, pr)
     if (!due) return void notify(t('pr.stackUpToDate'))
-    return gitOp('stackRebase', false, { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
+    return gitOp('stackRebase', { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
   }
   // The palette's stack sync (client/stack-sync.ts): asked first, then the cascade; a toast tells how it ended.
   function stackSync() {

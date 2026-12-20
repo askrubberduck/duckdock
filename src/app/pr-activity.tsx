@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The PR tab's activity (pr-full.tsx): comments, reviews, review threads and pushed commits, with the comment box; Write,
 // the Markdown box of each PR edit.
-import { useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { REVIEW_ROLE } from '../client/look.ts'
@@ -19,6 +19,7 @@ import { prefs, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
+import { unsent } from './unsent.ts'
 
 // The PR edits: each a gh call on hostd, then the view and the list read again.
 type Op =
@@ -169,6 +170,7 @@ function events(v: PrDetail): Ev[] {
     return out
   }, [])
 }
+export type NoteEdit = { id: string; text: string }
 export function Activity({
   pr,
   v,
@@ -179,6 +181,8 @@ export function Activity({
   openCommit,
   text,
   setText,
+  editing,
+  setEditing,
 }: {
   pr: PullRequest
   v: PrDetail
@@ -188,11 +192,12 @@ export function Activity({
   forge?: PrActs['forge']
   openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
   text: string // the comment box's
-  setText: (s: string) => void
+  setText: Dispatch<SetStateAction<string>>
+  editing: NoteEdit | null
+  setEditing: (x: NoteEdit | null) => void
 }) {
   const [filter, setFilter] = useState<ActivityFilter>('all')
   const [oldest, setOldest] = useState(!!prefs().prOldest)
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const mine = (who: string) => who === v.viewer
   const shown = events(v).filter((e) =>
     filter === 'open'
@@ -231,7 +236,7 @@ export function Activity({
         set={setText}
         placeholder={t('pr.commentHint')}
         label={t('pr.comment')}
-        send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(''))}
+        send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(unsent(text)))}
         fold
       />
       {shown.length === 0 && <div className="muted">{t('pr.noActivity')}</div>}

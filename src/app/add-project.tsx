@@ -29,7 +29,7 @@ import { usePhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
-import { Dialog, IconButton } from './ui/ui.tsx'
+import { Dialog, DialogX } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
@@ -715,7 +715,7 @@ export function AddProject({
   return (
     <Dialog
       className={`add-project ${mode}`}
-      onClose={busy ? undefined : collapse}
+      onClose={collapse}
       onKeyDown={(e) => {
         if (batch || !isMod(e, MAC, false) || e.altKey || e.shiftKey) return
         const k = keyChar(e),
@@ -726,12 +726,7 @@ export function AddProject({
     >
       <div className="dialog-head">
         <h2 className="title">{t('modal.addProject')}</h2>
-        <IconButton
-          icon="x"
-          label={t('settings.close')}
-          disabled={busy}
-          onClick={collapse}
-        />
+        <DialogX />
       </div>
       {batch ? (
         batchView(batch)

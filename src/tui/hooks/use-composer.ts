@@ -8,7 +8,7 @@ import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { attOf } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
 import { AGENT_NAME } from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
+import { notify, run } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import { isSending, peekStatus, setPendingSend, setSending, useComposerSlot } from '../../client/scope.ts'
 import { blank, held, routeSend } from '../../client/send-route.ts'
@@ -32,7 +32,7 @@ import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
-import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
+import { isShell, unbang, COMPOSER_MAX, textRows } from '../nav.ts'
 import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -43,7 +43,7 @@ type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
   call: Client['call']
   savedDrafts: Shared['drafts']
   shared: Shared
-  late: { reslash: () => void; slashRun: (name: string) => void }
+  late: { reslash: () => void; slashRun: (name: string) => boolean }
 }
 export function useComposer(m: ComposerModel) {
   const { call, cur, focus, focusOn, pop, savedDrafts, shared } = m
@@ -203,7 +203,7 @@ export function useComposer(m: ComposerModel) {
       try {
         return [fileAtt(p)]
       } catch (e) {
-        return (notify(`✕ ${(e as Error).message}`), [])
+        return (notify(e), [])
       }
     })
     if (!read.length) return false
@@ -305,18 +305,22 @@ export function useComposer(m: ComposerModel) {
     }
     // A typed path to a file: attached (its placeholder replacing the path), not sent; one too big stays as typed.
     if (filePaths(value)) return void attachPath(value, () => (drafts.current.delete(k), inputRef.current?.setText('')))
-    // duckdock's own: a binding's action, the draft gone.
+    // duckdock's own: a binding's action, the draft gone (first: the action may open another chat).
     const name = value.trim().slice(1)
     if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name)) {
       drafts.current.delete(k)
       inputRef.current?.setText('')
-      return slashRun(name)
+      // refused: the text stays
+      if (!slashRun(name)) (drafts.current.set(k, value), inputRef.current?.setText(value))
+      return
     }
     // Past here each step goes to the host: refused as the route is.
     if (held(guard)) return refused()
+    const text = quotesOut(quoted, value)
     const clear = () => {
       if (drafts.current.get(k) !== value) return // typed on meanwhile
       drafts.current.delete(k)
+      if (quoted) setQuotes(k, { chips: [] })
       if (selectedRow()?.key === k) inputRef.current?.setText('')
     }
     // An aside's follow-up (asideTo), or /btw <question>: an aside of the chat at its newest live event, sent the
@@ -325,17 +329,17 @@ export function useComposer(m: ComposerModel) {
     // its aside kept or gone meanwhile (another client): nothing goes to the chat, the draft stays
     if (asideTo && !(aside && isAsideOf(aside, cur.session.id)))
       return void (setAsideTo(null), notify(`✕ ${t('btw.gone')}`))
-    if (aside && value.trim())
+    if (aside && text.trim())
       return void run(
         trackSend(
           k,
-          call(cur.host.name, 'session.send', { session: aside.id, text: value.trim() }).then(
+          call(cur.host.name, 'session.send', { session: aside.id, text: text.trim() }).then(
             () => (setAsideTo(null), clear()),
           ),
         ),
       )
     if (route === 'btw') {
-      const q = btwOf(value) ?? '',
+      const q = quotesOut(quoted, btwOf(value) ?? ''),
         host = cur.host.name,
         session = cur.session.id
       return void run(
@@ -348,19 +352,14 @@ export function useComposer(m: ComposerModel) {
       )
     }
     // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
-    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(quotesOut(quoted, value).trim())
+    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(text.trim())
     if (dm)
       return void run(
         call(cur.host.name, 'workspace.review_dismiss', {
           session: reviewedOf(cur.session),
           finding: dm[1]!,
           reason: dm[2]!.trim(),
-        }).then(() => {
-          if (drafts.current.get(k) !== value) return
-          drafts.current.delete(k)
-          if (quoted) setQuotes(k, { chips: [] })
-          if (selectedRow()?.key === k) inputRef.current?.setText('')
-        }),
+        }).then(clear),
       )
     // As in the app; refused: the text stays.
     if (route === 'compact')
@@ -386,16 +385,10 @@ export function useComposer(m: ComposerModel) {
             call,
             cur.host.name,
             a,
-            { do: 'answer', text: askAnswer(quotesOut(quoted, value), a.options) },
+            { do: 'answer', text: askAnswer(text, a.options) },
             askedAt.current.get(k),
           ).then(
-            () => {
-              askedAt.current.delete(k)
-              if (drafts.current.get(k) !== value) return // typed on meanwhile
-              drafts.current.delete(k)
-              if (quoted) setQuotes(k, { chips: [] })
-              if (selectedRow()?.key === k) inputRef.current?.setText('')
-            },
+            () => (askedAt.current.delete(k), clear()),
             (e) => {
               askedAt.current.delete(k) // the text stays: sent again, it answers the question shown now
               throw e
@@ -415,22 +408,16 @@ export function useComposer(m: ComposerModel) {
       return void run(
         trackSend(
           k,
-          answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', quotesOut(quoted, value).trim(), out).then(
-            () => {
-              if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
-              if (drafts.current.get(k) !== value) return // typed on meanwhile
-              drafts.current.delete(k)
-              setQuotes(k, { chips: [] })
-              if (selectedRow()?.key === k) inputRef.current?.setText('')
-            },
-          ),
+          answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', text.trim(), out).then(() => {
+            if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
+            clear()
+          }),
         ),
       )
     }
     if (route !== 'send') return
     const pics = attsRef.current.get(k) ?? []
-    const text = quotesOut(quoted, value),
-      hasFiles = imgs.length > 0,
+    const hasFiles = imgs.length > 0,
       rid = crypto.randomUUID(),
       queued = queueHolds({ status: cur.session.status, queued: cur.session.queue?.length ?? 0 }),
       seqNow = () => state.events.get(k)?.at(-1)?.seq ?? 0

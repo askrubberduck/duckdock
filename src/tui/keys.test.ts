@@ -29,6 +29,7 @@ import {
   selAt,
   shortVer,
   shownKeys,
+  statusSegs,
   caret,
   VER,
   type Ctx,
@@ -404,4 +405,14 @@ test('selAt follows the picked row as a live list shifts; a gone row selects not
   expect(selAt({ idx: 0 }, grouped)).toBe(1) // opened, or a filter typed
   expect(selAt({ idx: 2 }, grouped)).toBe(3)
   expect(selAt({ idx: 0, sel: 'x', home: true }, grouped)).toBe(3)
+})
+
+// The status line coloured a limit at 75% and 90% of use, whatever time had passed; the app's bar goes by pace.
+test("the status line's limit is warn ahead of its time, red when spent", () => {
+  const level = (usedPercent: number) =>
+    statusSegs(
+      { fields: ['limits'], createdAt: 0, now: 0, windows: [{ label: '5h', usedPercent, resetsAt: 150 * 60_000 }] },
+      80,
+    )[0]!.level // half of the window passed
+  expect([40, 60, 99, 100].map(level)).toEqual(['', 'warn', 'warn', 'err'])
 })

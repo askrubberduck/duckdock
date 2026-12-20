@@ -13,7 +13,7 @@ import { t, tn } from '../i18n/index.ts'
 import { forgeCan, type Params, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
 import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
-import { Activity, type Do, Write } from './pr-activity.tsx'
+import { Activity, type Do, type NoteEdit, Write } from './pr-activity.tsx'
 import { Checks, ChecksMeta } from './pr-checks.tsx'
 import { PrAction, PrBadge, prMain, prVerdict, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
@@ -45,6 +45,8 @@ export function PrFull({
   const [sub, setSub] = useState<Sub>('activity')
   const forge = forgeName(pr)
   const [draft, setDraft] = useState('') // the comment box's text: Close sends it first
+  const [body, setBody] = useState<string | null>(null) // the description's and a note's edits: kept over a tab switch
+  const [note, setNote] = useState<NoteEdit | null>(null)
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
   // this workspace's PR: a file or a commit opens in All changes; another's on its forge
   const held = !!prOf([pr], ws.branch, ws.createdAt)
@@ -152,6 +154,8 @@ export function PrFull({
               <Body
                 v={v}
                 act={act}
+                text={body}
+                setText={setBody}
               />
               <Activity
                 pr={pr}
@@ -163,6 +167,8 @@ export function PrFull({
                 openCommit={held ? openCommit : undefined}
                 text={draft}
                 setText={setDraft}
+                editing={note}
+                setEditing={setNote}
               />
             </div>
             <Side
@@ -380,8 +386,17 @@ function MergeBox({
 }
 
 // The description, ✎ edits it: Write and Preview.
-function Body({ v, act }: { v: PrDetail; act: Do }) {
-  const [text, setText] = useState<string | null>(null)
+function Body({
+  v,
+  act,
+  text,
+  setText,
+}: {
+  v: PrDetail
+  act: Do
+  text: string | null // being edited
+  setText: (s: string | null) => void
+}) {
   return (
     <div className="cm-card">
       <div className="cm-head">

@@ -53,7 +53,6 @@ export function PhoneChatSheet({
             className="sheet flush"
             aria-label={wsLabelText}
             onClose={() => setOpen(false)}
-            onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setOpen(false))}
           >
             <div className="sheet-head">
               <b className="trunc">{t('bar.chats', { ws: wsLabelText })}</b>

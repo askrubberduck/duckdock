@@ -1,11 +1,14 @@
 /** @jsxImportSource react */
-// Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Checkbox,
-// ScopeControl, Decision, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
+// Small components whose markup or behavior repeats: IconButton, Dialog, DialogX, ConfirmDialog, Confirm, Tabs, Switch,
+// Checkbox, ScopeControl, Decision, Empty, Stat, Boundary, Fold, TicketChip, InBody, SplitAction, ProjectIcon.
 // Everything else is a class of the design system in ui.css: .btn (solid, accent, danger, ghost, plan, sm), .input,
 // .textarea, .select, .combo, .chip, .meta, .dot, .badge-need, .pr-badge, .banner, .toast, .card, .section, .row, .table,
 // .drag-handle, .drop-zone, .spin.
 import {
   Component,
+  createContext,
+  useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -21,7 +24,7 @@ import { placeLook, placeWord } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Place } from '../../protocol.ts'
-import { letter } from '../keys.ts'
+import { imeKey, letter } from '../keys.ts'
 import { Chev, Icon, type IconName } from './icons.tsx'
 
 // Borderless square button; label is its tooltip and accessible name.
@@ -45,17 +48,36 @@ export const IconButton = ({
 const FOCUSABLE =
   "button:not(:disabled), input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])"
 
+const DialogCtx = createContext<{ leave: () => void; busy: boolean }>(null!)
+
 // Modal panel over a backdrop. Focus moves in on open (unless a child took it), Tab cycles inside, and
-// focus returns where it was on close. A backdrop click calls onClose when given; Esc is the caller's. ⌘Enter
-// presses the enabled primary action, unless the caller's onKeyDown took it.
+// focus returns where it was on close. Esc, the backdrop and DialogX close it: never while it is aria-busy, and a
+// changed draft (dirty) asks first. ⌘Enter presses the enabled primary action, unless the caller's onKeyDown took it.
 export function Dialog({
   className = '',
   onClose,
+  dirty = false,
   children,
   onKeyDown,
   ...rest
-}: { onClose?: () => void; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+}: { onClose: () => void; dirty?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null)
+  const [asking, setAsking] = useState(false)
+  const busy = !!rest['aria-busy']
+  const leave = () => busy || (dirty ? setAsking(true) : onClose())
+  // On the document: a control disabled while it had the focus leaves it on the body. The top dialog takes Esc, before
+  // the window's listeners (Settings' closes the whole screen).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || imeKey(e)) return
+      if ([...document.querySelectorAll('.modal')].at(-1) !== ref.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      leave()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
   useLayoutEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     const el = ref.current!
@@ -66,39 +88,62 @@ export function Dialog({
     }
   }, [])
   return (
-    <div
-      className="modal-bg"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
-    >
+    <DialogCtx.Provider value={{ leave, busy }}>
       <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        className={`dialog modal ${className}`.trim()}
-        {...rest}
-        onKeyDown={(e) => {
-          onKeyDown?.(e)
-          if (e.defaultPrevented) return
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            const b = ref.current!.querySelector<HTMLButtonElement>(
-              '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',
-            )
-            if (b) (e.preventDefault(), b.click())
-            return
-          }
-          if (e.key !== 'Tab') return
-          const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)]
-          const edge = e.shiftKey ? all[0] : all.at(-1)
-          if (!all.length || document.activeElement === edge || document.activeElement === ref.current) {
-            e.preventDefault()
-            ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
-          }
-        }}
+        className="modal-bg"
+        onMouseDown={(e) => e.target === e.currentTarget && leave()}
       >
-        {children}
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          className={`dialog modal ${className}`.trim()}
+          {...rest}
+          onKeyDown={(e) => {
+            onKeyDown?.(e)
+            if (e.defaultPrevented) return
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              const b = ref.current!.querySelector<HTMLButtonElement>(
+                '.dialog-foot .solid:not(:disabled), .actions .solid:not(:disabled)',
+              )
+              if (b) (e.preventDefault(), b.click())
+              return
+            }
+            if (e.key !== 'Tab') return
+            const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)]
+            const edge = e.shiftKey ? all[0] : all.at(-1)
+            if (!all.length || document.activeElement === edge || document.activeElement === ref.current) {
+              e.preventDefault()
+              ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
+            }
+          }}
+        >
+          {children}
+        </div>
       </div>
-    </div>
+      {asking && (
+        <ConfirmDialog
+          text={t('settings.leaveQ')}
+          label={t('settings.discardLeave')}
+          act={onClose}
+          close={() => setAsking(false)}
+        />
+      )}
+    </DialogCtx.Provider>
+  )
+}
+
+// A dialog's ×: closes it as Esc does.
+export function DialogX() {
+  const { leave, busy } = useContext(DialogCtx)
+  return (
+    <IconButton
+      icon="x"
+      label={`${t('settings.close')} (esc)`}
+      disabled={busy}
+      onClick={leave}
+    />
   )
 }
 
@@ -226,7 +271,6 @@ export function ConfirmDialog({
     <Dialog
       onClose={close}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), close())
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), ok())
         if (e.metaKey || e.ctrlKey || e.altKey) return
         if (letter(e) === 'y') (e.preventDefault(), ok())

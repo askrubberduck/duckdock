@@ -35,7 +35,7 @@ export function backend(log?: (s: string) => void) {
     ? createMockClient(dock)
     : createClient(
         hostNames(),
-        { read: () => readTrackers(undefined, false, console.error), known: trackersKnown },
+        { read: () => readTrackers(undefined, false, console.error), known: trackersKnown, warn: console.error },
         log,
         undefined,
         dock,

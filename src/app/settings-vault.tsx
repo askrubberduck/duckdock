@@ -704,7 +704,7 @@ export function VaultPage({
       title={title}
     >
       <div className="banner warn">{t('vault.plain', { host: src || '…' })}</div>
-      <Err e={s.err} />
+      <Err e={vault.err || s.err} />
       {v && !entries.length && <Empty>{t('vault.none')}</Empty>}
       {!!entries.length && (
         <List
@@ -755,6 +755,7 @@ export function VaultPage({
                         <b>{t('settings.page.groups')}</b>
                         <Toggles
                           label={t('settings.page.groups')}
+                          disabled={s.busy} // a second pick reads the first one's groups
                           on={e.groups}
                           onChange={(id) => void assign(e, toggleGroup(e.groups, id))}
                           options={groupList(groups).map((x) => ({ value: x.id, label: x.name }))}

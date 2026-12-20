@@ -231,7 +231,8 @@ export function createMockClient(
     },
     async call(host, method, params) {
       await Bun.sleep(30)
-      if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
+      if (!hosts.find((h) => h.name === host)?.connected)
+        throw new HostError('disconnected', `${host} is disconnected`, host)
       const r = structuredClone(await Promise.resolve(deps.wire(host, method, params))) as Result<typeof method> // a result as the wire carries it
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project

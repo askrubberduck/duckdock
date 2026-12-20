@@ -8,12 +8,13 @@ import { createMockClient } from '../client/mock.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
+import { Providers } from './agent-providers.tsx'
 import { TypeSafeRow } from './agents-typesafe.tsx'
 import { AgentBody, HostsTable } from './agents.tsx'
 import { all, html, settle } from './factory-harness.tsx'
 import { Over } from './settings-kit.tsx'
-import { Chip } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
+import { Chip, MenuButton } from './ui/menu.tsx'
+import { ConfirmDialog, Switch } from './ui/ui.tsx'
 
 // A host's row and its open body (TypeSafe), both rendered by hand: all() walks props, not components.
 function rowAndBody(client: never, h: never): ReactNode {
@@ -208,6 +209,43 @@ test('opencode sign-in: providers without the CLI card; a key save rechecks the 
   })
   expect(patches).toEqual([{ agents: { opencode: { env: { OPENAI_API_KEY: '${secret:OPENCODE_OPENAI_API_KEY}' } } } }])
   expect(rechecks).toBe(1)
+  r.renderer.destroy()
+})
+
+// Disconnect in a provider's menu dropped its key at once.
+test('a provider is disconnected only after the confirm', async () => {
+  const saved: unknown[] = []
+  const list = [{ id: 'openai', name: 'OpenAI', env: ['OPENAI_API_KEY'] }]
+  let el: ReactNode
+  function Host() {
+    el = Providers({
+      client: { call: async () => list } as never,
+      host: 'local',
+      a: 'opencode',
+      env: { OPENAI_API_KEY: '${secret:OPENCODE_OPENAI_API_KEY}' },
+      secrets: null,
+      save: (name) => async (v) => (saved.push([name, v]), true),
+      login() {},
+      logout() {},
+    })
+    return <text>providers</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const menu = all(el).find((e) => e.type === MenuButton)!
+  await act(async () =>
+    menu.props
+      .items()
+      .find((x: { label: string }) => x.label === t('providers.disconnect'))
+      .act(),
+  )
+  expect(saved).toEqual([])
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === ConfirmDialog)!
+      .props.act(),
+  )
+  expect(saved).toEqual([['OPENAI_API_KEY', null]])
   r.renderer.destroy()
 })
 

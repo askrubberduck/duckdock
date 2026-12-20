@@ -4,6 +4,7 @@ import { useRef, useEffect } from 'react'
 import { watchAttention } from '../../client/attention.ts'
 import { onTick, TICK_MS } from '../../client/clock.ts'
 import { prefsRead } from '../../client/scope.ts'
+import { scriptDone } from '../../client/scripts.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
 import { type Client, key } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -14,10 +15,10 @@ import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
 type TitleModel = Pick<Away, 'away'>
-  & Pick<Nav, 'cur' | 'pop' | 'view'> & { client: Client; covered: boolean; r: ReturnType<typeof useRenderer> }
+  & Pick<Nav, 'at' | 'cur' | 'pop' | 'view'> & { client: Client; covered: boolean; r: ReturnType<typeof useRenderer> }
 // The terminal tab's title, and the call to the human (a desktop notification or the bell).
 export function useTitle(m: TitleModel) {
-  const { away, client, covered, cur, pop, r, view } = m
+  const { at, away, client, covered, cur, pop, r, view } = m
   // The terminal tab: its title counts waiting and unread chats, and a notification or the bell (at most every 3 s,
   // prefs' notify) calls the human to a chat off screen: its title says which. The title is hostd's, redacted there. Nothing while away: the child owns the terminal. While a chat works its spinner steps
   // in the title alone, from the shared tick (no render per frame).
@@ -33,14 +34,29 @@ export function useTitle(m: TitleModel) {
     rang.current = Date.now()
     process.stdout.write(notifySeq(text, bell))
   }
-  // The chat on screen: a popup over it still shows it. A chat calls by client/attention.ts's rule.
-  const now = useRef({ away, shown: view === 'chats' && !covered ? cur?.key : undefined })
-  now.current = { away, shown: view === 'chats' && !covered ? cur?.key : undefined }
+  // The chat or the workspace's scripts on screen: a popup over them still shows them. A chat calls by
+  // client/attention.ts's rule, a script's end by client/scripts.ts's.
+  const onScreen = {
+    away,
+    shown: view === 'chats' && !covered ? cur?.key : undefined,
+    scripts: view === 'scripts' && !covered && at?.w ? key(at.h.name, at.w.id) : undefined,
+  }
+  const now = useRef(onScreen)
+  now.current = onScreen
   useEffect(
     () =>
       watchAttention(client, (host, s) => {
         const { away, shown } = now.current
         if (!away && key(host, s.id) !== shown) ring(t('tui.notify.waits', { chat: s.title.trim() || s.id }))
+      }),
+    [client],
+  )
+  useEffect(
+    () =>
+      client.on((u) => {
+        if (u.type !== 'scriptExit' || now.current.away || key(u.host, u.workspace) === now.current.scripts) return
+        const done = scriptDone(u)
+        if (done) ring(`${done.where}: ${done.text}`)
       }),
     [client],
   )
