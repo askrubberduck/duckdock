@@ -4508,6 +4508,7 @@ export const en = {
   'tui.boardKeys':
     'tab views or posts  ↑↓ view or post  enter post  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  x untag  m mute chat  w next wait',
   'tui.boardPrompt': 'post: ',
+  'tui.boardUnmute': 'u unmute',
   'tui.boardNoTag': '(no tag)',
   'tui.boardAllKeys':
     'tab views or posts  ↑↓ view or post  enter post  ^P project to post in  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  w next wait',

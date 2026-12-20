@@ -4526,6 +4526,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.boardKeys':
     'tab виды или посты  ↑↓ вид или пост  enter отправить  → читать  esc назад  · пустой ввод: 1-9 вариант  r ответить  h скрыть  x без тега  m заглушить чат  w следующее ожидание',
   'tui.boardPrompt': 'пост: ',
+  'tui.boardUnmute': 'u включить',
   'tui.boardNoTag': '(без тега)',
   'tui.boardAllKeys':
     'tab виды или посты  ↑↓ вид или пост  enter отправить  ^P проект поста  → читать  esc назад  · пустой ввод: 1-9 вариант  r ответить  h скрыть  w следующее ожидание',

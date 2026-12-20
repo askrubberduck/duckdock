@@ -156,6 +156,7 @@ export type Pop = { up?: Pop } & (
       metrics?: true // /factory's m: the numbers over the screen
       bf?: BoardFilter // the board's view (none: all); q is its post typed, reply the post it answers
       bl?: true // the board's list of views has the keys (tab), not its feed
+      ml?: string // the muted label's row it stands on (its key)
       untag?: true // the board's prompt without its view's tag (x took it off)
       reply?: PostId
       browsers?: { id: string; name: string }[] // /prefs: those installed here, looked for as it opens

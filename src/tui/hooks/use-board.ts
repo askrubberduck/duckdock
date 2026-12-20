@@ -19,6 +19,7 @@ import {
   type BoardFilter,
   type FeedScope,
   channelAct,
+  saveMarks,
   sayOnBoard,
   onTagged,
   useBoardMarks,
@@ -43,6 +44,7 @@ import {
   shownKey,
   stepView,
   threadDoc,
+  mutedRows,
   viewsOf,
   type BoardPop,
 } from '../items/board.ts'
@@ -139,8 +141,17 @@ export function useBoard(m: BoardModel) {
         && !mutedPost(p, mutedOf(every.where.get(p.id))),
     ).length
   const views = scopes
-    ? allViewsOf(scopes, youIn)
-    : [allRow(side.you), ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || '')]
+    ? [
+        ...allViewsOf(scopes, youIn),
+        ...scopes.flatMap((s) =>
+          !open?.only || open.only === s.key ? mutedRows(pageKey(s.host, s.project), mutedOf(s), projectFg(s)) : [],
+        ),
+      ]
+    : [
+        allRow(side.you),
+        ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || ''),
+        ...(host && project ? mutedRows(pageKey(host, project), side.muted) : []),
+      ]
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
@@ -155,9 +166,9 @@ export function useBoard(m: BoardModel) {
   const answering = useRef<string | null>(null) // the post an option's pick is on its way to
   const edit = (f: (b: BoardPop) => Partial<BoardPop>) =>
     setPop((m) => ((b) => (b && m === b ? { ...b, ...f(b) } : m))(boardOf(m)))
-  // The board's own keys; false: the menu's (↑↓, esc). tab: the list of views has the keys (↑↓ walks it, enter goes
-  // back to the feed; the feed's keys wait) or the feed. r, h, m and 1–9 (the post's option, once) act only while
-  // nothing is typed: else they type.
+  // The board's own keys; false: the menu's (↑↓, esc). tab: the list of views has the keys (↑↓ walks it, u on a muted
+  // label unmutes it, enter goes back to the feed; the feed's keys wait) or the feed. r, h, m and 1–9 (the post's
+  // option, once) act only while nothing is typed: else they type.
   function boardKey(b: BoardPop, id: string, k: KeyEvent, it: Item | undefined): boolean {
     const p = shown.find((x) => x.id === it?.id),
       home = homeOf(b, p),
@@ -168,37 +179,45 @@ export function useBoard(m: BoardModel) {
       edit(() => ({
         bf: to.k === 'all' ? undefined : to,
         only,
+        ml: undefined,
         sel: undefined,
         idx: 0,
         untag: undefined,
       }))
     // a row of the list: All projects' turns the board into theirs, a project's filters them to it
     const pick = (v: (typeof views)[number]) =>
-      v.key === ALL
-        ? edit(() => {
-            const ss = feedScopes(state.hosts, { host: b.host, project: b.project })
-            return {
-              all: true,
-              to: (scopeOf(ss, b.host, b.project) ?? ss[0])?.key,
-              bf: undefined,
-              only: undefined,
-              sel: undefined,
-              idx: 0,
-              untag: undefined,
-            }
-          })
-        : (view(v.f, v.only), v.only && edit(() => ({ to: v.only })))
+      v.mute
+        ? edit(() => ({ ml: v.key }))
+        : v.key === ALL
+          ? edit(() => {
+              const ss = feedScopes(state.hosts, { host: b.host, project: b.project })
+              return {
+                all: true,
+                to: (scopeOf(ss, b.host, b.project) ?? ss[0])?.key,
+                bf: undefined,
+                only: undefined,
+                ml: undefined,
+                sel: undefined,
+                idx: 0,
+                untag: undefined,
+              }
+            })
+          : (view(v.f, v.only), v.only && edit(() => ({ to: v.only })))
+    const mute = b.ml && views.find((v) => v.key === b.ml)?.mute // the muted label's row the list stands on
     const typed = c.length === 1 && c >= ' ' && !k.ctrl && !k.meta
     const ro = ((ch) => bf.k === 'channel' && (!ch || !!ch.closed || humanIn(ch) !== 'in'))(
       bf.k === 'channel' ? channels.find((x) => x.id === bf.id) : undefined,
     )
-    if (id === 'tab') edit((x) => ({ bl: x.bl ? undefined : true }))
+    if (id === 'tab') edit((x) => ({ bl: x.bl ? undefined : true, ml: undefined }))
     else if (b.all && k.ctrl && k.name === 'p' && !b.reply) {
       const ss = scopes ?? [],
         i = ss.indexOf(targetOf(b)!)
       if (ss.length) edit(() => ({ to: ss[(i + 1) % ss.length]!.key }))
     } else if (b.bl && (id === 'up' || id === 'down')) pick(stepView(views, shownKey(b), id === 'up' ? -1 : 1))
-    else if (b.bl && id === 'return') edit(() => ({ bl: undefined }))
+    else if (b.bl && c === 'u' && mute) {
+      saveMarks(fileMarks, mute.at, (m) => ({ ...m, muted: m.muted.filter((x) => x !== mute.label) }))
+      edit(() => ({ ml: undefined }))
+    } else if (b.bl && id === 'return') edit(() => ({ bl: undefined, ml: undefined }))
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
       else if (typed) edit((x) => ({ q: x.q + c }))
