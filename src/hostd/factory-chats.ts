@@ -23,7 +23,7 @@ import {
   watchNote,
   type Act,
 } from './factory-policy.ts'
-import { askingOf, askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
+import { askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
@@ -303,11 +303,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           if (!r) return false
           if (b.role === 'builder') return placeOf(r) === 'build'
           if (answers(b)) return owes(r, b)
-          const name = b.role.slice('role:'.length)
-          return (
-            (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null)
-            || mods().accepting(r) === name
-          )
+          return mods().roleOwes(r, b.role.slice('role:'.length))
         }
         const project = mods().byProduct(s.id)
         return !!project && store.decision(store.product(project)?.decision ?? 0)?.outcome === 'asked'

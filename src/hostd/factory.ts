@@ -308,6 +308,7 @@ export type Ctx = Deps & {
   ): Promise<void>
   deliver(r: ItemRow, outcome?: string): void
   accepting(r: ItemRow): string | null
+  roleOwes(r: ItemRow, name: string): boolean
   acceptorOf(r: ItemRow): FactoryAcceptor
   answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem
   stepBy(r: ItemRow, outcome: string, note: string | null, by: string): Promise<void>

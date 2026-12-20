@@ -151,8 +151,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       patch(r, paid(r, chargeOf(e)))
       return
     }
-    const open =
-      (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
+    const open = roleOwes(r, name)
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
     if (open) bindings.put(r, `role:${name}`, 0, { turns: (bindings.of(r, `role:${name}`)?.turns ?? 0) + 1 })
     const over = overOf(r, config(r.project))
@@ -245,6 +244,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const q = askedNow(r)
     return (q?.by === 'role' && q.who) || null
   }
+  // The role's matter at the item now: the builder's open question to it, or the step that asks it.
+  const roleOwes = (r: ItemRow, name: string) =>
+    (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
   const askedNow = (r: ItemRow) => asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role)
   // A step's question put: to the human (its wait shows it), to its role's chat or to the product's. A project's step first notes whom it
   // asks; the role's time for it (minutes) runs out as its turns do. A race's twin never asks the human: it drops.
@@ -821,6 +823,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     } satisfies Partial<Effects>,
     acceptorOf,
     accepting,
+    roleOwes,
     freshRole: fresh,
     deliver,
     onRoleTurn,

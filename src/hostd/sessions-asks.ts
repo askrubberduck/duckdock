@@ -425,12 +425,10 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
       const qs = ask.qs
       const bad = (m: string) => new Error(`answers ${m}`)
       if (p.answers !== null) {
-        if (!Array.isArray(p.answers) || p.answers.length !== qs.length)
-          throw bad(`must be null or one array per question (${qs.length})`)
+        if (p.answers.length !== qs.length) throw bad(`must be null or one array per question (${qs.length})`)
         qs.forEach((q, i) => {
-          // over the questions, not the answers: a sparse array's holes are checked too
-          const a = p.answers![i]
-          if (!Array.isArray(a) || !a.every((x) => typeof x === 'string' && x.length > 0 && x.length <= MAX_SEND))
+          const a = p.answers![i]!
+          if (!a.every((x) => x.length > 0 && x.length <= MAX_SEND))
             throw bad(`[${i}] must be an array of non-empty strings of at most ${MAX_SEND} characters`)
           if (!a.length || (!q.multi && a.length > 1))
             throw bad(`[${i}] must hold ${q.multi ? 'one answer at least' : 'one answer'}`)
