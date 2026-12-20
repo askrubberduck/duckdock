@@ -132,7 +132,7 @@ export function useWsOps(m: WsOpsModel) {
       )
     setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
   }
-  // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.
+  // r on an archived worktree: workspace.restore after a y, then it opens, as the app's Restore; a refusal (branch gone) is the notice.
   // On an archived chat's row: session.restore after a y.
   function restoreWs() {
     const s = at?.s
@@ -157,7 +157,10 @@ export function useWsOps(m: WsOpsModel) {
       text: t('tui.restoreWs', { name: wsLabel(ws), branch: ws.branch ?? '?' }),
       opts: {
         y: () =>
-          call(host, 'workspace.restore', { id: ws.id }).then(() => notify(t('toast.restored', { name: wsLabel(ws) }))),
+          call(host, 'workspace.restore', { id: ws.id }).then(() => {
+            notify(t('toast.restored', { name: wsLabel(ws) }))
+            pickWs(wsId(host, ws.id))
+          }),
       },
     })
   }
