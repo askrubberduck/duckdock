@@ -50,6 +50,14 @@ export function AsideCard({
       act: () => run(call(host, 'session.remove', { session })),
     })
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />
+  const drop = (
+    <IconButton
+      icon="x"
+      label={t('btw.dismiss')}
+      disabled={off}
+      onClick={dismiss}
+    />
+  )
   if (fold)
     return (
       <div className="decision settled hrow">
@@ -60,12 +68,7 @@ export function AsideCard({
           ⑂ <b>{q}</b>
         </button>
         {time}
-        <IconButton
-          icon="x"
-          label={t('btw.dismiss')}
-          disabled={off}
-          onClick={dismiss}
-        />
+        {drop}
       </div>
     )
   const keep = () => call(host, 'session.configure', { session, aside: false })
@@ -87,12 +90,7 @@ export function AsideCard({
           <span className="muted">{AGENT_NAME[s.agent]}</span>
         </span>
         {time}
-        <IconButton
-          icon="x"
-          label={t('btw.dismiss')}
-          disabled={off}
-          onClick={dismiss}
-        />
+        {drop}
       </div>
       <div className="muted">{q}</div>
       {s.reply && <Markdown text={s.reply.text} />}

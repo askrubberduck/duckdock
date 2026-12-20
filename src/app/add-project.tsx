@@ -29,7 +29,7 @@ import { usePhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
-import { Dialog, DialogX } from './ui/ui.tsx'
+import { Dialog, DialogX, dialogFoot } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
@@ -460,35 +460,28 @@ export function AddProject({
           />
         </div>
         {source && <p className="add-preview xs mono muted">{`${cmd} → ${host}:${dest}`}</p>}
-        <div className="dialog-foot">
-          <button
-            className="btn ghost"
-            type="button"
-            disabled={busy}
-            onClick={close}
-          >
-            {t('common.cancel')}
-          </button>
-          <span className="grow" />
-          {here && (
-            <button
-              className="btn"
-              type="button"
-              disabled={!ready}
-              onClick={clone}
-            >
-              {t('add.cloneAgain')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn solid"
-            disabled={here ? busy : !ready}
-            onClick={primary}
-          >
-            {busy ? t('add.cloning') : here ? t('add.open') : t('add.clone')}
-          </button>
-        </div>
+        {dialogFoot({
+          close,
+          busy,
+          label: busy ? t('add.cloning') : here ? t('add.open') : t('add.clone'),
+          off: here ? busy : !ready,
+          act: primary,
+          children: (
+            <>
+              <span className="grow" />
+              {here && (
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={!ready}
+                  onClick={clone}
+                >
+                  {t('add.cloneAgain')}
+                </button>
+              )}
+            </>
+          ),
+        })}
       </>
     )
   }
@@ -535,23 +528,12 @@ export function AddProject({
         />
         {rootField}
         {sel.length > 0 && <p className="add-preview xs mono muted">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
-        <div className="dialog-foot">
-          <button
-            className="btn ghost"
-            type="button"
-            onClick={close}
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn solid"
-            disabled={!sel.length}
-            onClick={go}
-          >
-            {t('add.cloneN', { n: sel.length })}
-          </button>
-        </div>
+        {dialogFoot({
+          close,
+          label: t('add.cloneN', { n: sel.length }),
+          off: !sel.length,
+          act: go,
+        })}
       </>
     )
   }
@@ -690,24 +672,13 @@ export function AddProject({
             <li>{t('add.step.ws')}</li>
           </ol>
         )}
-        <div className="dialog-foot">
-          <button
-            className="btn ghost"
-            type="button"
-            disabled={busy}
-            onClick={close}
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn solid"
-            disabled={!ready}
-            onClick={go}
-          >
-            {busy ? t('add.creating') : t('add.create')}
-          </button>
-        </div>
+        {dialogFoot({
+          close,
+          busy,
+          label: busy ? t('add.creating') : t('add.create'),
+          off: !ready,
+          act: go,
+        })}
       </>
     )
   }

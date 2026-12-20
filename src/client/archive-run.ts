@@ -92,8 +92,9 @@ export function archiveRunner(o: {
     }
   }
 
-  function tick() {
-    const s = settings()
+  let known = settings() // dock.json as the last tick read it: a chat's change reads no disk
+  function runDue() {
+    const s = known
     if (!s?.on) return
     const now = Date.now()
     for (const h of o.client.hosts()) {
@@ -118,9 +119,9 @@ export function archiveRunner(o: {
       if ([...(busy.get(h.name) ?? [])].some((id) => !now.has(id))) turnEnd.set(h.name, Date.now())
       busy.set(h.name, now)
     }
-    tick()
+    runDue()
   })
-  const untick = o.every(TICK_MS, tick)
+  const untick = o.every(TICK_MS, () => ((known = settings()), runDue()))
 
   return {
     stop: () => ((stopped = true), off(), untick()),

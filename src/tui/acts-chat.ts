@@ -297,7 +297,7 @@ export function chatActs(m: ChatActsModel) {
         call(host, 'session.queue', { session, id, action }).then(async (r) => {
           if (action !== 'edit' || r.text === undefined) return
           setPop((p) => (p?.k === 'menu' && p.kind === 'queue' ? null : p))
-          if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
+          if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments)) // before 0.10.0: a 0.9.x hostd's
           const b = takenBack({ ...r, text: r.text })
           const lost = m.putBack(k, b, (got) => readBack(call, host, session, b.refs, got))
           focusOn('composer')

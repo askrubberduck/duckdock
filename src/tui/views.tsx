@@ -129,6 +129,19 @@ export function MarkText({
   )
 }
 
+// One line of text: cut at its box's edge, never wrapped or squeezed out.
+export const TextLine = ({ fg, bg, children }: { fg?: string; bg?: string; children?: ReactNode }) => (
+  <text
+    fg={fg}
+    bg={bg}
+    height={1}
+    flexShrink={0}
+    wrapMode="none"
+  >
+    {children}
+  </text>
+)
+
 // A list row; only rows with an id can be selected. The selection shows as › so it reads without colour.
 export interface Row {
   id?: string

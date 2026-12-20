@@ -39,9 +39,9 @@
   padding: 0 6px 0 2px;
   gap: 6px;
   color: var(--fg);
+  min-width: 0;
 }
 /* Small select and input: the xs control height */
-.select.sm,
 .input.sm {
   height: var(--h-xs);
   font-size: var(--t-xs);
@@ -115,71 +115,6 @@
 }
 
 /* ---------- 10. Command dock composer and its popovers ---------- */
-.dock-textarea {
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 1px 0 0;
-  font: 400 var(--t-sm)/22px var(--font-sans);
-  color: var(--fg);
-  outline: none;
-  resize: none;
-  min-height: 44px;
-}
-.dock-textarea::placeholder {
-  color: var(--fg-faint);
-}
-.dock-comp.shell .dock-textarea {
-  font-family: var(--font-mono);
-  font-size: var(--t-code);
-}
-.dock-quotes {
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-}
-.dock-quote {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 5px 14px;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--t-xs);
-}
-.dock-quote:last-child {
-  border-bottom: none;
-}
-.dock-comp.touch .dock-main {
-  grid-template-columns: 28px 1fr;
-  gap: var(--sp-2);
-  padding: 10px var(--sp-3) 6px;
-}
-.dock-comp.touch .prompt-glyph {
-  width: 28px;
-  height: 28px;
-}
-.dock-comp.touch .dock-text {
-  font-size: var(--t-md);
-  line-height: 22px;
-  min-height: 30px;
-}
-.dock-comp.touch .dock-foot {
-  padding: 4px var(--sp-3) 10px;
-}
-.dock-comp.touch .ctx-ring-btn,
-.dock-comp.touch .btn.send-btn {
-  width: 28px;
-  height: 28px;
-}
-.ctx-pop.perm-pop {
-  left: 0;
-  right: auto;
-  width: 288px;
-  padding: var(--sp-1) 0;
-  gap: 0;
-}
 .ctx-row.start {
   justify-content: flex-start;
   gap: 6px;
@@ -258,6 +193,7 @@ html:is(.phone, .tablet) .topbar {
   min-height: 0;
   background: var(--surface-1);
   border-left: 1px solid var(--border);
+  container-type: inline-size;
 }
 /* BulkBar: inverted bar for a multi-selection */
 .bulk-bar {
@@ -296,10 +232,6 @@ html:is(.phone, .tablet) .topbar {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-}
-.insp-body.flush {
-  padding: var(--sp-2) 0;
-  gap: 0;
 }
 /* InfoStrip: a framed one-line note with its action */
 .info-strip {
@@ -352,6 +284,7 @@ html:is(.phone, .tablet) .topbar {
   gap: 4px;
   padding: var(--sp-3) var(--sp-4);
   border-right: 1px solid var(--border);
+  min-width: 0;
 }
 .kpi:first-child {
   padding-left: 0;
@@ -377,13 +310,13 @@ html:is(.phone, .tablet) .topbar {
   padding: var(--sp-2) var(--sp-3);
   background: var(--surface-2);
   border: 1px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .user-msg.sending {
   opacity: 0.65;
-}
-.user-msg.failed {
-  border-color: var(--err);
-  background: var(--bg);
+  position: relative;
+  overflow: hidden;
 }
 .empty-chat {
   display: flex;
@@ -530,25 +463,6 @@ html:is(.phone, .tablet) .topbar {
   padding: 2px calc(var(--composer-text-x) - var(--sp-2));
   font-size: var(--t-xs);
 }
-.step-it {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  font-size: var(--t-xs);
-}
-/* a plan's prose and its steps */
-.plan-prose {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.plan-steps {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 .plan-note {
   font-size: var(--t-xs);
   color: var(--fg-muted);
@@ -657,10 +571,6 @@ html:is(.phone, .tablet) .topbar {
   border-bottom: 1px solid var(--border);
   flex: none;
 }
-.toolbar.bottom {
-  border-bottom: none;
-  border-top: 1px solid var(--border);
-}
 
 /* ---------- Factory floor: stations and tokens, a criterion row, the work board's column head and card ---------- */
 .stn {
@@ -727,6 +637,7 @@ html:is(.phone, .tablet) .topbar {
   justify-content: space-between;
   gap: var(--sp-2);
   padding-top: var(--sp-1);
+  min-width: 0;
 }
 .crit {
   display: flex;
@@ -763,6 +674,9 @@ html:is(.phone, .tablet) .topbar {
   display: inline-flex;
   align-items: baseline;
   gap: var(--sp-2);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .post-acts {
   display: flex;
@@ -795,9 +709,6 @@ html:is(.phone, .tablet) .topbar {
   background: var(--bg);
   border: 1px solid var(--border);
 }
-.th-card.on {
-  border-color: var(--fg);
-}
 .th-reply {
   padding-top: 6px;
   border-top: 1px solid var(--border);
@@ -809,19 +720,6 @@ html:is(.phone, .tablet) .topbar {
   font-size: var(--t-xs);
   color: var(--fg-muted);
   overflow-wrap: anywhere;
-}
-.hl {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
-  border-bottom: 1px solid var(--warn);
-  cursor: pointer;
-}
-/* a ticket key in text */
-.ticket-ref {
-  font-family: var(--font-mono);
-  font-size: var(--t-code);
-  color: var(--fg-muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 /* a permission rule as words: a bar of word chips, cut and any states */
 .word-bar {
@@ -902,45 +800,6 @@ html:is(.phone, .tablet) .topbar {
   background: var(--bg);
   border-top: 1px solid var(--border-strong);
   box-shadow: var(--shadow-dialog);
-}
-/* a sheet over a scrim, its foot; the terminal's key bar and its caps */
-.sheet-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  background: var(--overlay);
-}
-.sheet-scrim {
-  flex-direction: column;
-  justify-content: flex-end;
-}
-.sheet-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--surface-1);
-}
-.keybar {
-  display: flex;
-  gap: 4px;
-  padding: 6px var(--sp-2);
-  border-top: 1px solid var(--border);
-  background: var(--surface-1);
-  overflow-x: auto;
-  flex: none;
-}
-.kcap {
-  height: 28px;
-  min-width: 34px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
-  color: var(--fg);
-  font: 400 var(--t-xs) / 1 var(--font-mono);
-  box-shadow: var(--shadow-cap);
-  cursor: pointer;
 }
 
 /* ---------- override utilities: last, so they adjust a component (.line-row.px-4, .hrow.gap-3) ---------- */

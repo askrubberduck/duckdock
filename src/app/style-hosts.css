@@ -156,6 +156,10 @@
   min-height: 36px;
   padding: 0 var(--sp-2);
   font-weight: 600;
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
 }
 .prep-main .grp-h .cnt {
   margin-left: auto;
@@ -316,12 +320,6 @@
 /* the kit editor (kit-editor.tsx in kit-new.tsx KitEdit): folding groups, row badges */
 .prep-main .grp + .grp {
   margin-top: var(--sp-2);
-}
-.prep-main .grp-h {
-  width: 100%;
-  justify-content: flex-start;
-  border: 0;
-  background: transparent;
 }
 .prep-main .grp-h .chev {
   display: inline-block;

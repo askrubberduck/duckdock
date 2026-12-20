@@ -29,14 +29,14 @@ import {
   stationWord,
   outcomeText,
 } from '../client/lane.ts'
-import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
-import { kindName, locale, t } from '../i18n/index.ts'
+import { kindName, t } from '../i18n/index.ts'
 import {
   actsOf,
   type AskOption,
@@ -128,10 +128,6 @@ export function fit(l: Line, w: number, pad = false): Line {
   return pad && n < w ? [...out, [' '.repeat(w - n)]] : out
 }
 const pips = (p: Pip[]): Line => p.map(PIP)
-const when = (ms?: number) =>
-  ms
-    ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : ''
 
 // A waiting item's answers (resolveActs): their keys and words, the same in the needs-you bar, the ticket page and ^a.
 export const RESOLVE_KEYS: Record<ResolveAct, string> = {

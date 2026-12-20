@@ -11,7 +11,7 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { asks, type Binding, fit, KEYS, keyText, width, cut, question } from '../keys.ts'
 import { shown as noticeShown, label } from '../notices.ts'
-import { C, Click } from '../views.tsx'
+import { C, Click, TextLine } from '../views.tsx'
 
 type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | 'next' | 'qRef' | 'questing' | 'waiting'>
   & Pick<Nav, 'also' | 'ctx' | 'cur' | 'filter' | 'focus' | 'pop' | 'setFilter' | 'view'>
@@ -129,24 +129,16 @@ export function statusView(m: StatusViewModel) {
       </box>
     ) : null
   const line = (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-    >
+    <TextLine>
       <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>{cut(left, cols)}</span>
       <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
-    </text>
+    </TextLine>
   )
   return {
     approval:
       apRow && apReq ? (
         <>
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-          >
+          <TextLine>
             <span
               fg={C.bg}
               bg={C.accent}
@@ -156,28 +148,16 @@ export function statusView(m: StatusViewModel) {
                 cols,
               )}
             </span>
-          </text>
-          {apMore && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.text}
-            >
-              {cut(`   ${apMore}`, cols)}
-            </text>
-          )}
+          </TextLine>
+          {apMore && <TextLine fg={C.text}>{cut(`   ${apMore}`, cols)}</TextLine>}
         </>
       ) : askLine ? (
-        <text
+        <TextLine
           fg={C.accentText}
           bg={C.selBg}
-          height={1}
-          flexShrink={0}
-          wrapMode="none"
         >
           {cut(askLine, cols)}
-        </text>
+        </TextLine>
       ) : null,
     status: filterLine ?? (nAct ? <Click click={nAct}>{line}</Click> : line),
   }

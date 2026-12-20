@@ -70,11 +70,6 @@
   flex-direction: column;
   gap: var(--sp-3);
 }
-/* a message's text keeps its line breaks and wraps a long word */
-.user-msg {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .user-wrap.msg-in {
   animation: msg-in 160ms var(--ease) both;
 }
@@ -89,10 +84,6 @@
   }
 }
 /* the upload's progress: a 2px bar along the sending message's bottom edge */
-.user-msg.sending {
-  position: relative;
-  overflow: hidden;
-}
 .send-prog {
   position: absolute;
   left: 0;

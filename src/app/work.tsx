@@ -31,7 +31,6 @@ import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
 import { startItems } from './items/work-start.ts'
-import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { TicketBadge } from './panel-ticket.tsx'
@@ -43,7 +42,6 @@ import { Icon } from './ui/icons.tsx'
 import { type Anchor, type MenuItems, MenuButton, Seg, Select } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Stat } from './ui/ui.tsx'
 import { cardUsd, Item } from './work-item.tsx'
-export { Pips }
 
 // archive: main.tsx's archiveWs (Undo in its toast; ask: its busy confirm, the board's own); menu: its right-click and ⋯ menus (menuOn, dots), at: one at a point.
 export function Work({

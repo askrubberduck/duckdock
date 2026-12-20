@@ -116,20 +116,12 @@ export function Stages({ s, fresh }: { s: ReturnType<typeof stagesOf>; fresh?: b
 }
 
 // The run's latest review, with its reviewer chat's agent and model.
-export const ItemVerdict = ({
-  v,
-  by,
-  open,
-}: {
-  v: NonNullable<FactoryItem['verdict']>
-  by?: Session
-  open?: boolean
-}) => (
+export const ItemVerdict = ({ v, by }: { v: NonNullable<FactoryItem['verdict']>; by?: Session }) => (
   <Verdict
     criteria={v.criteria}
     notes={v.notes}
     by={by && `${AGENT_NAME[by.agent]} ${by.model ?? t('common.default')}`}
-    open={open}
+    open
   />
 )
 

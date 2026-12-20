@@ -36,5 +36,9 @@ export type Overlay =
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: the agent's host row opens
 
+// The pages in place of the chat: a pick in the sidebar leaves them.
+const PAGES: Overlay['k'][] = ['work', 'report', 'accounts', 'factory', 'board', 'term']
+export const isPage = (o: Overlay | null) => !!o && PAGES.includes(o.k)
+
 // A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
 export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }

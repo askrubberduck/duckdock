@@ -67,7 +67,7 @@ export interface SessionMethods {
   // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text, images and files
   // to the composer (they stay on the host: session.image and session.file read them), steer sends it now (mid-turn
   // where steersMidTurn, or starts a new turn when idle).
-  // droppedAttachments: before 0.9.0, a 0.8.x hostd's count of the ones an edit dropped
+  // droppedAttachments: before 0.10.0, a 0.9.x hostd's count of the ones an edit dropped
   'session.queue': { text?: string; images?: ImageRef[]; files?: FileRef[]; droppedAttachments?: number }
   // A user event's or an edited queued message's image (ImageRef.id), read on the host.
   'session.image': { mime: ImageMime; data: string }

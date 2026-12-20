@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
-import { restartText } from '../client/look.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
@@ -945,64 +944,6 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
     }
   } finally {
     setLinks({ labs: [] })
-    state.hosts = was
-  }
-})
-
-// Regression: hostd is replaced only once quiet; under one before 0.9.0 the Git, Scripts and Chats tabs were silently empty.
-test('a project page over a hostd before 0.9.0 says so and restarts it, its asked confirm first', async () => {
-  const mock = createMockClient(),
-    was = state.hosts
-  state.hosts = mock.hosts()
-  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
-  const calls: unknown[] = []
-  const call = async (h: string, m: string, x: never) => {
-    if (m === 'host.shutdown') return (calls.push([h, m, x]), {})
-    const v = await mock.call(h, m as 'settings.get', x)
-    return m === 'settings.get' ? { ...v, under: undefined } : v
-  }
-  try {
-    for (const sub of ['git', 'scripts', 'chats'] as const) {
-      calls.length = 0
-      let el: ReactNode
-      function Host() {
-        el = ProjectPage({
-          sub,
-          client: { call } as never,
-          host: 'local',
-          p,
-          workspaces: 0,
-          removed() {},
-          toEnv() {},
-          toChats() {},
-          layer: {},
-        })
-        return <text>page</text>
-      }
-      const r = await testRender(
-        <Ctx.Provider value={{ guard: (go: () => void) => go(), dirty: false } as never}>
-          <Host />
-        </Ctx.Provider>,
-        { width: 20, height: 2 },
-      )
-      await settle(r, 40)
-      const find = (f: (e: ReactElement<any>) => boolean) => all(el).filter(f)
-      const shown = () => [
-        find((e) => e.props.children === t('settings.repo.oldHostd', { host: 'local' })).length,
-        find((e) => e.type === LocalForm).length,
-      ]
-      expect(shown()).toEqual([1, 0])
-      await act(async () =>
-        find((e) => e.type === 'button' && e.props.children === t('confirm.restartBtn'))[0]!.props.onClick(),
-      )
-      expect(calls).toEqual([])
-      const ask = find((e) => e.type === ConfirmDialog)[0]!
-      expect(ask.props.text).toBe(restartText(state.hosts.find((h) => h.name === 'local')!))
-      await act(async () => ask.props.act())
-      expect(calls).toEqual([['local', 'host.shutdown', { force: true }]])
-      r.renderer.destroy()
-    }
-  } finally {
     state.hosts = was
   }
 })

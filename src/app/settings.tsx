@@ -378,11 +378,10 @@ export function Settings({
     icon: IconName | null,
     label: ReactNode,
     meta: ReactNode,
-    cls = '',
   ) => (
     <button
       key={key}
-      className={`nav-it${cls}${on ? ' on' : ''}`}
+      className={`nav-it${on ? ' on' : ''}`}
       aria-current={on ? 'page' : undefined}
       onClick={() => (go(to, toHost), setListing(false))}
     >

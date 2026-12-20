@@ -81,8 +81,8 @@ function show(seen = false) {
     lost: sj.undismissed(at.lost),
   }
   // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no frame. The revs move
-  // all the same, onto the drafts map the composer renders. A drafts change bumps drafts, not app: App reads the open
-  // draft alone (drafts.ts).
+  // all the same, onto the drafts map the composer renders. A drafts change bumps drafts, not app: only the fields read
+  // them (drafts.ts).
   const sameDrafts =
       next.drafts.size === shown.drafts.size && [...next.drafts].every(([k, v]) => shown.drafts.get(k) === v),
     sameRest =

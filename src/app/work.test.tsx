@@ -13,9 +13,10 @@ import { waitIdOf } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
+import { Pips } from './lane.tsx'
 import { setLinks } from './models.tsx'
 import { Select } from './ui/menu.tsx'
-import { Pips, Work } from './work.tsx'
+import { Work } from './work.tsx'
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
 // DOM. document: MenuButton's popover listeners only.

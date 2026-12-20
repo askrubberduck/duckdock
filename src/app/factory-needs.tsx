@@ -294,7 +294,6 @@ export const inboxOf = (
             <ItemVerdict
               v={i.verdict}
               by={chatOf(p.host, i, reviewerOf(i)?.session ?? null)}
-              open
             />
           )}
           {builder && n?.kind === 'approval' && (

@@ -16,7 +16,7 @@ import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 
-export type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
+type Part = 'user' | 'sudo' | 'tailscale' | 'pkg' | 'group'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'pkg', 'group']
 // The system packages host-prep.sh installs (its pkg step: one name for each manager), by group; hostd is
 // a row of its own: its deploy brings it.
@@ -24,7 +24,7 @@ const PKG_GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, 
   .map(([g, ids]) => [g, ids.filter((i) => i === 'hostd' || isPrepPkg(i))] as const)
   .filter(([, ids]) => ids.length)
 
-const tog = <T,>(s: Set<T>, v: T) => {
+export const tog = <T,>(s: Set<T>, v: T) => {
   const n = new Set(s)
   if (n.has(v)) n.delete(v)
   else n.add(v)
@@ -157,7 +157,6 @@ export function usePrepParts({
 
   const bad = unameBad || noAdmin || noKey || keyFileBad || !parts.size || (P('group') && !group)
   return {
-    alias,
     login,
     identity,
     add,

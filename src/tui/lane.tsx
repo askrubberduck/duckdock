@@ -14,7 +14,7 @@ import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
 import { TicketText } from './transcript-text.tsx'
-import { C, Click } from './views.tsx'
+import { C, Click, TextLine } from './views.tsx'
 
 // The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.
 const needLine = (n: Shown | null | undefined) =>
@@ -83,10 +83,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
     need = needLine(p.need)
   const left = ` ${p.key} ${cut(p.title, Math.max(8, width - 40 - (need?.length ?? 0)))}  `
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
+    <TextLine
       bg={C.userBg}
       fg={C.bright}
     >
@@ -107,7 +104,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
         >{`  ${BLOCKED_GLYPH}${b}`}</span>
       ))}
       {need && <span fg={C.accentText}>{`   ${need}`}</span>}
-    </text>
+    </TextLine>
   )
 }
 
@@ -243,16 +240,11 @@ export function CardLine({ c, width, open }: { c: Card; width: number; open?: (u
         flexShrink={0}
         click={() => has && setUnfolded(!unfolded)}
       >
-        <text
-          height={1}
-          flexShrink={0}
-          wrapMode="none"
-          fg={C.text}
-        >
+        <TextLine fg={C.text}>
           {glyph} {cut(text, width - at.length - 6)}
           {at && <span fg={C.dim}>{` ${at}`}</span>}
           {has && <span fg={C.dim}>{unfolded ? ' ▾' : ' ▸'}</span>}
-        </text>
+        </TextLine>
       </Click>
       {unfolded && v && (
         <box
@@ -297,16 +289,11 @@ export function PlanLine({ items, width }: { items: TodoItem[]; width: number })
     now = currentTodo(items)
   const bar = '▰'.repeat(done) + '▱'.repeat(items.length - done)
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-      fg={C.dim}
-    >
+    <TextLine fg={C.dim}>
       {cut(
         `${t('lane.plan')} ${bar.length > 20 ? '' : `${bar} `}${done}/${items.length}${now ? ` ${TODO_GLYPH[now.status]} ${now.text}` : ''}`,
         width,
       )}
-    </text>
+    </TextLine>
   )
 }

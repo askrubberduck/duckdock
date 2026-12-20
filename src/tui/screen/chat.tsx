@@ -76,7 +76,7 @@ import {
   StepsLive,
   TurnFoot,
 } from '../transcript.tsx'
-import { C, Click } from '../views.tsx'
+import { C, Click, TextLine } from '../views.tsx'
 import { Working } from '../working.tsx'
 import { asideLines, asideRows } from './aside.tsx'
 
@@ -85,17 +85,13 @@ function RunSum({ sum, room }: { sum: ReturnType<typeof summary>; room: number }
   const age = useElapsed(sum.since),
     hint = `  ${t('run.openKey')}`
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-    >
+    <TextLine>
       <span fg={sum.scripts ? C.ok : C.accent}>{sum.scripts ? '▶ ' : `${spinFrame()} `}</span>
       <span fg={sum.scripts ? C.ok : C.dim}>
         {cut(age ? `${sum.text} · ${age}` : sum.text, room - 2 - hint.length)}
       </span>
       <span fg={C.dim}>{hint}</span>
-    </text>
+    </TextLine>
   )
 }
 
@@ -150,33 +146,23 @@ function QueuePendingLine({ p, aw }: { p: PendingSend; aw: number }) {
       .find((l) => l.trim())
       ?.trim() || (p.atts.length > 0 ? tn('queue.attCount', p.atts.length) : '')
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-      fg={C.dim}
-    >
+    <TextLine fg={C.dim}>
       {'  '}
       <span fg={C.accent}>{spinFrame()}</span>
       {`  ${cut(first, Math.max(8, aw - status.length - 8))}  ${status}`}
-    </text>
+    </TextLine>
   )
 }
 
 function QueueSpinRow({ text, room, suffix }: { text: string; room: number; suffix: string }) {
   useTick(true)
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-      fg={C.dim}
-    >
+    <TextLine fg={C.dim}>
       {'  '}
       <span fg={C.accent}>{spinFrame()}</span>
       {`  ${cut(text, Math.max(8, room))}`}
       {suffix && <span fg={C.dim}>{suffix}</span>}
-    </text>
+    </TextLine>
   )
 }
 
@@ -455,17 +441,12 @@ export function transcriptView(m: TranscriptViewModel) {
         </TicketsSeen>
         {cards(turns.length, 0)}
         {lane?.pin.need && lane.pin.need.kind !== 'approval' && (
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-            fg={C.accentText}
-          >
+          <TextLine fg={C.accentText}>
             {cut(`▌${needText(lane.pin.need)}`, mainW - 14)}
             <span fg={C.dim}>
               {lane.pin.need.kind === 'watch' || lane.pin.need.kind === 'push' ? '' : `  ^a ${t('lane.answer')}`}
             </span>
-          </text>
+          </TextLine>
         )}
         {!turns.length && liveRows}
         {showPending && pendingSend && <PendingSendRow p={pendingSend} />}
@@ -655,12 +636,7 @@ export function composerView(m: ComposerViewModel) {
     const steps =
       quest && quest.questions.length > 1 ? quest.questions.map((_, j) => (j < q.i ? '✓' : j === q.i ? '●' : '○')) : []
     const qHead = qq && (
-      <text
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-        fg={C.bright}
-      >
+      <TextLine fg={C.bright}>
         <QChip q={qq} />
         <b>{cut(qq.text, mainW - 6 - (qq.header ? qq.header.length + 3 : 0) - steps.length * 2 - 2)}</b>
         {qq.secret && q.other && <span fg={C.dim}>{`  ${t('q.secret')}`}</span>}
@@ -671,22 +647,13 @@ export function composerView(m: ComposerViewModel) {
             fg={x === '✓' ? C.ok : x === '●' ? C.accent : C.dim}
           >{` ${x}`}</span>
         ))}
-      </text>
+      </TextLine>
     )
     const run = asking || questing || !runLines.length ? undefined : summary(runLines),
       kids = asking || questing ? undefined : kidsOf(cur), // the children chip's text (/subs lists them)
       aw = mainW - 4
     // the children line: a click opens /subs where the chat has it
-    const kidsLine = kids && (
-      <text
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-        fg={C.dim}
-      >
-        {cut(`⑂ ${childChip(kids)}`, aw)}
-      </text>
-    )
+    const kidsLine = kids && <TextLine fg={C.dim}>{cut(`⑂ ${childChip(kids)}`, aw)}</TextLine>
     const todos = openTodos(cur.session) // the plan line above the prompt
     const queued = asking || questing ? [] : (cur.session.queue ?? [])
     const rawPending = asking || questing ? undefined : pendingSend
@@ -695,14 +662,13 @@ export function composerView(m: ComposerViewModel) {
       qMore = Math.max(0, queued.length - qShown.length),
       qRows = queued.length || qPending ? 1 + qShown.length + (qMore ? 1 : 0) + (qPending ? 1 : 0) : 0
     const card = asking || questing ? [] : asideLines(cur.host, cur.session.id, mainW - 6, asideTo)
-    const pics = atts.get(cur.key) ?? [],
-      quoted = quotes.get(cur.key),
+    const quoted = quotes.get(cur.key),
       first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s,
       picRows =
         (quoteSel ? 1 : 0)
         + (quoted?.reply ? 1 : 0)
         + (quoted?.chips.some((c) => c.kind === 'quote') ? 1 : 0)
-        + (pics.length ? 1 : 0)
+        + (atts.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
         + card.length
@@ -723,37 +689,23 @@ export function composerView(m: ComposerViewModel) {
     composer =
       asking && pending ? (
         <>
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-            fg={C.accentText}
-          >
+          <TextLine fg={C.accentText}>
             {cut(
               thePlan === undefined
                 ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input })
                 : t('ap.plan'),
               mainW - 4,
             )}
-          </text>
+          </TextLine>
           {(cur.session.autoStop || pending.review) && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={cur.session.autoStop ? C.warn : C.dim}
-            >
+            <TextLine fg={cur.session.autoStop ? C.warn : C.dim}>
               {cut(
                 cur.session.autoStop ? t(`perm.stopped.${cur.session.autoStop}`) : reviewText(pending.review!),
                 mainW - 4,
               )}
-            </text>
+            </TextLine>
           )}
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-          >
+          <TextLine>
             <span fg={C.accent}>› </span>
             {(thePlan === undefined
               ? answersOf(pending).map((a) =>
@@ -767,7 +719,7 @@ export function composerView(m: ComposerViewModel) {
                 bg={i === pick ? C.selBg : undefined}
               >{` ${i + 1} ${x} `}</span>
             ))}
-          </text>
+          </TextLine>
         </>
       ) : qq && q.other ? (
         <>
@@ -802,12 +754,7 @@ export function composerView(m: ComposerViewModel) {
                 mark = qq.multi && j < qq.options.length ? (q.sel.includes(j) ? '☑' : '☐') : `${j + 1}`,
                 room = mainW - 8 - o.label.length
               return (
-                <text
-                  key={j}
-                  height={1}
-                  flexShrink={0}
-                  wrapMode="none"
-                >
+                <TextLine key={j}>
                   <span fg={C.accent}>{on ? '› ' : '  '}</span>
                   <span fg={mark === '☑' ? C.accent : C.dim}>{mark} </span>
                   <span
@@ -817,7 +764,7 @@ export function composerView(m: ComposerViewModel) {
                     {on ? <b>{` ${o.label} `}</b> : o.label}
                   </span>
                   {o.description && room > 3 && <span fg={C.dim}>{cut(`  ${o.description}`, room)}</span>}
-                </text>
+                </TextLine>
               )
             },
           )}
@@ -834,63 +781,33 @@ export function composerView(m: ComposerViewModel) {
             </Click>
           )}
           {asideRows(card)}
-          {cur.session.parent && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.dim}
-            >
-              {cut(subLine(cur), aw)}
-            </text>
-          )}
+          {cur.session.parent && <TextLine fg={C.dim}>{cut(subLine(cur), aw)}</TextLine>}
           {lostHere.length > 0 && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.warn}
-            >
+            <TextLine fg={C.warn}>
               {cut(`⚠ ${t('lost.notice')}`, aw - 30)}
               <span fg={C.dim}>{`  M-c ${t('lost.copy')} · M-x ${t('lost.dismiss')}`}</span>
-            </text>
+            </TextLine>
           )}
-          {pics.length > 0
+          {atts.length > 0
             && chipRow(
-              pics.map((x) => [
+              atts.map((x) => [
                 tag(x),
                 x.mime
-                  ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
+                  ? t('attach.chip', { tag: tag(x), name: x.name || imgExt(x.mime), size: kb(x.bytes) })
                   : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
               ]),
               dropTag,
               t('attach.tuiHint'),
             )}
           {quoteSel && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.dim}
-            >
-              {cut(`^l ${t('chat.addToChat')} · ^r ${t('chat.reply')} · esc`, aw)}
-            </text>
+            <TextLine fg={C.dim}>{cut(`^l ${t('chat.addToChat')} · ^r ${t('chat.reply')} · esc`, aw)}</TextLine>
           )}
           {quoted?.chips.some((c) => c.kind === 'quote')
             && chipRow(
               quoted.chips.filter((c) => c.kind === 'quote').map((c) => [chipTag(c), `${chipTag(c)} ${first(c.text)}`]),
               dropTag,
             )}
-          {quoted?.reply && (
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              fg={C.dim}
-            >
-              {cut(`│ ${first(quoted.reply)}`, aw)}
-            </text>
-          )}
+          {quoted?.reply && <TextLine fg={C.dim}>{cut(`│ ${first(quoted.reply)}`, aw)}</TextLine>}
           {todos && (
             <PlanLine
               items={todos}
@@ -899,12 +816,7 @@ export function composerView(m: ComposerViewModel) {
           )}
           {(queued.length > 0 || qPending) && (
             <Click click={openQueue}>
-              <text
-                height={1}
-                flexShrink={0}
-                wrapMode="none"
-                fg={C.dim}
-              >
+              <TextLine fg={C.dim}>
                 {cut(
                   `◷ ${t('queue.title')} (${queued.length + (qPending ? 1 : 0)}) · ${t(
                     qPending || queued.some((x) => x.sending)
@@ -918,7 +830,7 @@ export function composerView(m: ComposerViewModel) {
                   Math.max(12, aw - t('queue.tuiHint').length - 2),
                 )}
                 <span fg={C.dim}>{`  ${t('queue.tuiHint')}`}</span>
-              </text>
+              </TextLine>
             </Click>
           )}
           {qShown.map((x, idx) => {
@@ -940,31 +852,21 @@ export function composerView(m: ComposerViewModel) {
                     suffix={suffix}
                   />
                 ) : (
-                  <text
-                    height={1}
-                    flexShrink={0}
-                    wrapMode="none"
-                    fg={C.text}
-                  >
+                  <TextLine fg={C.text}>
                     <span fg={C.dim}>{`  ${idx + 1}  `}</span>
                     {cut(label, Math.max(8, room))}
                     {suffix && <span fg={C.dim}>{suffix}</span>}
-                  </text>
+                  </TextLine>
                 )}
               </Click>
             )
           })}
           {qMore > 0 && (
             <Click click={openQueue}>
-              <text
-                height={1}
-                flexShrink={0}
-                wrapMode="none"
-                fg={C.dim}
-              >
+              <TextLine fg={C.dim}>
                 {'  '}
                 {t('run.more', { n: qMore })}
-              </text>
+              </TextLine>
             </Click>
           )}
           {qPending && (
@@ -1073,7 +975,7 @@ export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
   }
 }
 // A git workspace's branch, its PR and its diff ("main #12 +3 −1"), for the chats layout's head and the status line.
-export function wsInfo(at: NonNullable<Nav['at']>) {
+function wsInfo(at: NonNullable<Nav['at']>) {
   const w = at.w
   if (!at.p.git || !w) return ''
   const pr = prOf(peekPrs(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),

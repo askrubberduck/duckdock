@@ -50,11 +50,6 @@
 .badge.accent {
   --c: var(--accent-text);
 }
-.spent {
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
 
 .fac-kind {
   display: inline-block;
@@ -141,10 +136,6 @@
 .src.local {
   color: var(--ok);
   background: var(--ok-soft);
-}
-.src.struck {
-  text-decoration: line-through;
-  opacity: 0.6;
 }
 
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */

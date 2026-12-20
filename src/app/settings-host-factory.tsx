@@ -16,10 +16,10 @@ import { Err, Mark, Row, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
-export const chip = (f: From, struck = false) => (
+export const chip = (f: From) => (
   <span
-    key={`${f}${struck}`}
-    className={`src ${f}${struck ? ' struck' : ''}`}
+    key={f}
+    className={`src ${f}`}
     title={t(`factorySettings.fromTip.${f}`)}
   >
     {t(`factorySettings.from.${f}`)}

@@ -11,7 +11,7 @@ import { type Scripts } from '../hooks/use-scripts.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type footBorder, type Seg, shortVer, width, SEP, cut } from '../keys.ts'
 import { Panel, Tabs } from '../panel.tsx'
-import { C, Click } from '../views.tsx'
+import { C, Click, TextLine } from '../views.tsx'
 
 type FrameViewModel = Pick<
   Nav,
@@ -225,12 +225,7 @@ export function frameView(m: FrameViewModel) {
               </box>
             )}
             {composer && (
-              <text
-                fg={line}
-                height={1}
-                flexShrink={0}
-                wrapMode="none"
-              >
+              <TextLine fg={line}>
                 └
                 <span fg={typed ? glow : line}>
                   {'─'.repeat(Math.max(1, mainW - 5 - width(segs.map((x) => x.text).join(SEP))))}
@@ -266,7 +261,7 @@ export function frameView(m: FrameViewModel) {
                   </span>,
                 ])}{' '}
                 <span fg={typed ? glow : line}>─</span>┘
-              </text>
+              </TextLine>
             )}
             {slash}
           </box>

@@ -61,8 +61,9 @@ export function trustItems(
     )
   }
   const from = t(`factorySettings.from.${trustV?.from?.layout ?? 'default'}`)
-  const local = (patch: Params<'settings.setLocal'>['patch']) => () =>
-    run(call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)))
+  const write = (patch: Params<'settings.setLocal'>['patch']) =>
+    call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project))
+  const local = (patch: Params<'settings.setLocal'>['patch']) => () => run(write(patch))
   const copy = trustV?.local?.artifactCopy
   const wake = trustV?.local?.commentWake
   const wakeWord = (w: 'always' | 'idle' | undefined) =>
@@ -133,11 +134,7 @@ export function trustItems(
               trustV?.repoHeld ? undefined : trustV?.repo?.spawn,
             ]),
           },
-          {
-            write: (patch) => call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
-            run,
-            setPop,
-          },
+          { write, run, setPop },
         ),
         ...taskItems(
           {
@@ -152,11 +149,7 @@ export function trustItems(
               p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
             ]),
           },
-          {
-            write: (patch) => call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
-            run,
-            setPop,
-          },
+          { write, run, setPop },
         ),
       ],
     ],

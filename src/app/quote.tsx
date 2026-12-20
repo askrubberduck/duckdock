@@ -19,6 +19,7 @@ import {
 import { report, scope, useDomainValue } from '../client/scope.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
+import { useDraftValue } from './drafts.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 
 // The chips outlive a reload as their drafts do (shared.ts): this page's localStorage, by chat key. A draft whose tag
@@ -94,20 +95,20 @@ const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (liveChips(s, q.chips).l
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
 export function useQuotes(
   k: string | undefined,
-  text: string,
   input: RefObject<TextBox | null>,
   edit: (k: string, f: (was: string) => string) => void, // k's draft
-  readDraft: (key: string) => string = () => '',
+  readDraft: (key: string) => string,
 ) {
-  const all = useDomainValue('chips', (s) => s.by)
-  const live = liveChips(text, (k && all[k]?.chips) || [])
-  const now = useRef({ k, text })
-  now.current = { k, text }
+  useDomainValue('chips', (s) => s.by)
+  // k's chips its text still tags, as of now; a re-render when they change, none for the text alone
+  const live = () => (k ? liveChips(readDraft(k), chipMap()[k]?.chips ?? []) : [])
+  useDraftValue(() => live().map(chipTag).join())
+  const now = useRef(k)
+  now.current = k
   // body as a chip of to's draft (the composer's chat by default)
-  const put = (body: ChipBody, to = now.current.k) => {
+  const put = (body: ChipBody, to = now.current) => {
     if (!to) return
-    const was = to === now.current.k ? now.current.text : readDraft(to)
-    const c: Chip = { ...body, n: nextChip(body.kind, chipMap()[to]?.chips ?? [], was) }
+    const c: Chip = { ...body, n: nextChip(body.kind, chipMap()[to]?.chips ?? [], readDraft(to)) }
     setChips((x) => {
       const q = x[to] ?? { chips: [] }
       return { ...x, [to]: { ...q, chips: [...q.chips, c] } }
@@ -117,13 +118,13 @@ export function useQuotes(
   const insert = (to: string, c: Chip) =>
     input.current ? input.current.insert(`${chipTag(c)} `) : edit(to, (was) => `${was}${chipTag(c)} `)
   // body as a chip after what is typed in to's draft
-  const after = (body: ChipBody, to = now.current.k) => {
+  const after = (body: ChipBody, to = now.current) => {
     const c = put(body, to)
     if (to && c) edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
   }
   // c's entry in the composer's chat (its kind and number: an edit may hold an older copy) replaced by f's
   const swap = (c: Chip, f: (c: Chip) => Chip) => {
-    const to = now.current.k
+    const to = now.current
     if (!to) return
     setChips((m) => {
       const q = m[to]
@@ -132,7 +133,7 @@ export function useQuotes(
   }
   return {
     add(s: string) {
-      const to = now.current.k,
+      const to = now.current,
         c = put({ kind: 'quote', text: s })
       if (!to || !c) return
       input.current?.focus()
@@ -140,7 +141,7 @@ export function useQuotes(
     },
     // a long paste (bigPaste) as its tag at the cursor
     paste(s: string) {
-      const to = now.current.k,
+      const to = now.current,
         c = put({ kind: 'paste', text: s })
       if (to && c) insert(to, c)
     },
@@ -148,16 +149,22 @@ export function useQuotes(
     comment: (body: Omit<Commented, 'kind'>) => after({ kind: 'comment', ...body }),
     // a reply to the transcript, after what is typed; to: another chat's draft (an artifact's chat)
     reply: (body: Omit<Replied, 'kind'>, to?: string) => after({ kind: 'reply', ...body }, to),
-    replies: live.filter((c): c is Extract<Chip, { kind: 'reply' }> => c.kind === 'reply'),
+    get replies() {
+      return live().filter((c): c is Extract<Chip, { kind: 'reply' }> => c.kind === 'reply')
+    },
     // the live comment chips, each the same object while it stays
-    comments: live.filter((c): c is Extract<Chip, { kind: 'comment' }> => c.kind === 'comment'),
+    get comments() {
+      return live().filter((c): c is Extract<Chip, { kind: 'comment' }> => c.kind === 'comment')
+    },
     retext: (c: Chip, text: string) => swap(c, (x) => ({ ...x, text })),
     drop: (c: Chip) => k && edit(k, (was) => was.replace(`${chipTag(c)} `, '').replace(chipTag(c), '')),
-    tags: live.map(chipTag),
-    byTag: (s: string) => live.find((c) => chipTag(c) === s),
+    get tags() {
+      return live().map(chipTag)
+    },
+    byTag: (s: string) => live().find((c) => chipTag(c) === s),
     // the text that goes: each chip in place
-    out: (s: string) => quotesOut({ chips: live }, s),
-    save: (): Quotes => ({ chips: [...live] }),
+    out: (s: string) => quotesOut({ chips: live() }, s),
+    save: (): Quotes => ({ chips: live() }),
     // each chip of a snapshot still as it was (an edit replaces its object)
     kept: (q: Quotes, to = k) => !!to && q.chips.every((c) => chipMap()[to]?.chips.includes(c)),
     // to's chips gone (sent); only: those of a snapshot (save), the ones added since stay

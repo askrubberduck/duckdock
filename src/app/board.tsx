@@ -23,19 +23,19 @@ import {
   channelAct,
   sayOnBoard,
   pageKey,
+  muteLabel,
   useBoardMarks,
+  useNextWait,
+  viewOfPost,
   useBoardOpen,
   useBoardPage,
-  foldQuiet,
 } from '../client/board.ts'
-import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { titleOf } from '../client/lane.ts'
-import { AGENT_NAME, clock } from '../client/look.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
-  MAX_MESSAGE,
   liveIn,
   taggable,
   type Channel,
@@ -46,17 +46,17 @@ import {
   placeOf,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
+import { feedRows, threadPane, useFeedField } from './board-feed.tsx'
+import { type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
-import { isMod, kbd, keyChar, MAC } from './keys.ts'
+import { keyChar } from './keys.ts'
 import { LinkHost, TicketRefs } from './markdown.tsx'
 import { prefsMarks } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
-import { unsent } from './unsent.ts'
 
 const NO_POSTS: Post[] = [],
   NO_CHANNELS: Channel[] = []
@@ -91,16 +91,13 @@ export function Board({
     loaded = !!page?.loaded,
     channels = page?.channels ?? NO_CHANNELS
   const [f, setF] = useState<BoardFilter>(first ?? { k: 'all' })
-  const [text, setText] = useState('')
   const [tag, setTag] = useState<string | null>(null)
-  const [caret, setCaret] = useState(0)
   const [reply, setReply] = useState<Post | null>(null)
   const [open, setOpen] = useState<PostId | null>(null) // the thread beside the feed: its top post's id
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
   const [jump, setJump] = useState<PostId | null>(null) // a waiting post the header count asked for
-  const waitAt = useRef(0)
+  const nextWait = useNextWait()
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
@@ -110,7 +107,8 @@ export function Board({
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   // read: this open's read settled: the post at is placed in its answer, not in the last page shown meanwhile
   const { items, read } = useBoardOpen(client, host, project)
-  const { marks, save } = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
+  const marks = useBoardMarks(prefsMarks, pageKey(host, project), { posts, loaded, f })
+  const mute = (label: string, on: boolean) => muteLabel(prefsMarks, pageKey(host, project), label, on)
   useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
   const h = state.hosts.find((x) => x.name === host)
@@ -130,10 +128,6 @@ export function Board({
     void run(channelAct(client.call, host, m, { project, channel: c.id }))
   const joinCh = (c: Channel) => chMethod('channel.join', c)
   const [closing, setClosing] = useState(false) // Close channel asked once: the second click closes
-  const comp = complete(text, caret, {
-    chats: chats.filter((s) => taggable(s, project)), // the chats hostd tags
-    tickets: tickets.map((key) => ({ key })),
-  })
 
   useLayoutEffect(() => {
     const el = feed.current
@@ -160,12 +154,6 @@ export function Board({
     el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, read, viewKey(f), jump])
 
-  const pick = (c: Mention) => {
-    if (!comp) return
-    const { text: v, at: to } = pickMention(text, comp, c)
-    ;(setText(v), setCaret(to))
-    requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(to, to)))
-  }
   const post = (v: string, parent?: Post | null) =>
     sayOnBoard(client.call, host, {
       project,
@@ -173,20 +161,12 @@ export function Board({
       ...(parent && { parent: parent.id }),
       ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
     }).then(() => void (stick.current = true))
-  const say = () => {
-    const v = text.trim()
-    if (!v || busy) return
-    setBusy(true)
-    void run(
-      post(reply ? v : withTag(v, tag), reply).then(
-        () => (setText(unsent(text)), setReply(open ? (thread?.post ?? null) : null)),
-      ),
-    ).finally(() => setBusy(false))
-  }
   const openThread = (p: Post | null) => {
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
   }
+  // the reply cancelled: back to the open thread's post, else the thread goes
+  const unreply = () => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))
   const view = (x: BoardFilter) => (setF(x), openThread(null))
   const ticket = (key: string) => {
     const i = items.find((x) => x.key === key)
@@ -212,17 +192,16 @@ export function Board({
           ...(i && { onLine: true }),
         }))(items.find((x) => x.key === key)),
         {
-          mute: (k, on) => save((m) => ({ ...m, muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k) })),
+          mute,
           ...(openFactory && { openFactory }),
           copy,
         },
       ),
     })
   const jumpWait = () => {
-    if (!waiting.length) return
-    const p = waiting[waitAt.current % waiting.length]!
-    waitAt.current += 1
-    const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+    const p = nextWait(waiting)
+    if (!p) return
+    const next = viewOfPost(p)
     if (viewKey(f) !== viewKey(next)) view(next)
     setJump(p.id)
   }
@@ -248,41 +227,7 @@ export function Board({
     },
   }
 
-  // The feed: each thread's post, then its last replies (the rest: a link to the thread). A post goes on from the
-  // thread above only when that one has no replies.
-  const rows = foldQuiet(feedThreads).map((x, i, all) => {
-    if ('note' in x)
-      return (
-        <FoldRow
-          key={x.posts[0]!.id}
-          f={x}
-          d={d}
-        />
-      )
-    const { post: p, replies } = x,
-      above = all[i - 1]
-    const prev = above && !('note' in above) && !above.replies.length ? above.post : undefined,
-      more = replies.length - REPLIES_SHOWN
-    return postRow(
-      p,
-      prev,
-      true,
-      d,
-      replies.length > 0 && (
-        <div className="thread">
-          {more > 0 && (
-            <button
-              className="link"
-              onClick={() => openThread(p)}
-            >
-              {t('board.replies', { n: more })}
-            </button>
-          )}
-          {replies.slice(-REPLIES_SHOWN).map((r, k, a) => postRow(r, a[k - 1], false, d))}
-        </div>
-      ),
-    )
-  })
+  const rows = feedRows(feedThreads, () => d)
   // 1–9 with no field focused: an option of the newest open ask shown (the thread's, when one is open). A focused
   // option group picks its own post first (board-post.tsx); macOS's webview seldom puts the focus there.
   const ask = lastAsk(
@@ -339,6 +284,26 @@ export function Board({
     ) : (
       <h1 className="title">{f.k === 'hidden' ? t('board.hidden') : pname}</h1>
     )
+  const field = useFeedField({
+    box,
+    chats: chats.filter((s) => taggable(s, project)), // the chats hostd tags
+    tickets: tickets.map((key) => ({ key })),
+    reply: reply && { post: reply, chats, cancel: unreply },
+    tag: tag && (
+      <button
+        className="chip on hstack gap-1"
+        aria-label={t('board.untag', { tag })}
+        onClick={() => setTag(null)}
+      >
+        {tag}
+        <Icon
+          name="x"
+          size={10}
+        />
+      </button>
+    ),
+    send: (v) => post(reply ? v : withTag(v, tag), reply).then(() => setReply(open ? (thread?.post ?? null) : null)),
+  })
 
   return (
     <LinkHost.Provider value={host}>
@@ -351,7 +316,7 @@ export function Board({
           {
             pick: view,
             setArchOpen,
-            unmute: (key) => save((m) => ({ ...m, muted: m.muted.filter((x) => x !== key) })),
+            unmute: (key) => mute(key, false),
           },
         )}
         <div className="feed-col">
@@ -439,28 +404,7 @@ export function Board({
                 {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
                 {rows}
               </div>
-              {thread && (
-                <aside
-                  className="inspector feed-thread"
-                  aria-label={t('board.thread')}
-                >
-                  <div className="panel-head">
-                    <span className="hrow gap-2">
-                      <b>{t('board.thread')}</b>
-                      <span className="muted trunc">{who(thread.post.author, chats)}</span>
-                    </span>
-                    <IconButton
-                      icon="x"
-                      label={t('settings.close')}
-                      onClick={() => openThread(null)}
-                    />
-                  </div>
-                  <div className="feed-stream">
-                    {postRow(thread.post, undefined, false, d)}
-                    {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, d))}
-                  </div>
-                </aside>
-              )}
+              {thread && threadPane(thread, d, () => openThread(null))}
             </TicketRefs.Provider>
           </div>
           {f.k === 'channel' && chanIn !== 'in' ? (
@@ -496,82 +440,7 @@ export function Board({
                   </button>
                 </div>
               )}
-              {reply && (
-                <div className="hrow gap-2 muted">
-                  <Icon
-                    name="reply"
-                    size={12}
-                  />
-                  {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
-                  <button
-                    className="link"
-                    onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
-                  >
-                    {t('common.cancel')}
-                  </button>
-                </div>
-              )}
-              {comp && (
-                <div
-                  className="menu feed-complete"
-                  role="listbox"
-                >
-                  {comp.items.map((c, i) => (
-                    <button
-                      key={c.insert}
-                      role="option"
-                      aria-selected={i === 0}
-                      className={`mi${i === 0 ? ' is-hover' : ''}`}
-                      onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
-                      onClick={() => pick(c)}
-                    >
-                      <span className="trunc">{c.label}</span>
-                      {c.detail && <span className="meta">{c.detail}</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="hrow gap-2 items-start">
-                {tag && (
-                  <button
-                    className="chip on hstack gap-1"
-                    aria-label={t('board.untag', { tag })}
-                    onClick={() => setTag(null)}
-                  >
-                    {tag}
-                    <Icon
-                      name="x"
-                      size={10}
-                    />
-                  </button>
-                )}
-                <textarea
-                  className="textarea grow"
-                  ref={box}
-                  rows={3}
-                  value={text}
-                  maxLength={MAX_MESSAGE}
-                  aria-label={t('board.post')}
-                  placeholder={t('board.placeholder')}
-                  onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-                  onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-                    if (comp && (e.key === 'Tab' || e.key === 'Enter'))
-                      return (e.preventDefault(), pick(comp.items[0]!))
-                  }}
-                />
-              </div>
-              <div className="hrow gap-2 xs muted">
-                <span className="grow">{t('board.hint')}</span>
-                <button
-                  className="btn sm solid"
-                  disabled={busy || !text.trim()}
-                  onClick={say}
-                >
-                  {t('board.post')} <kbd>{kbd('↵')}</kbd>
-                </button>
-              </div>
+              {field}
             </div>
           )}
         </div>

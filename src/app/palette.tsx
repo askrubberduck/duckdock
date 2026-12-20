@@ -77,7 +77,7 @@ function Seen({ run }: { run: () => void }): ReactNode {
 
 export function AllMatches({ call, q, setQ, close, pickChat }: Common) {
   const { found, more } = useMessageSearch(call, 'recent', q)
-  const items = allItems(found, { open: opener(close, pickChat) }).map((x) =>
+  const items = allItems(found, opener(close, pickChat)).map((x) =>
     x.id === 'm-more' ? { ...x, extra: <Seen run={() => void more()} /> } : x,
   )
   return (

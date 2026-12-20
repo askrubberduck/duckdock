@@ -1,7 +1,4 @@
 /* The Work board and item page (work.tsx): in place of the main column and the right one, which stay mounted. */
-.wcard-foot {
-  min-width: 0;
-}
 .app.on-work > .main,
 .app.on-work > aside.right {
   display: none !important;

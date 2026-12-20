@@ -3,7 +3,7 @@
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
-import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role, spent } from '../client/look.ts'
+import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
@@ -47,7 +47,7 @@ export const FileDiffs = ({ ch }: { ch: Change }) =>
 // The one card of a fact that asks the human or tells of an agent's act, in the chat and on the Factory's screens alike
 // (DD-55): an approval, a question, a dispute, a document or decision to accept. Accent while it waits for the human,
 // muted (done) once closed or when it only reports. head: its title line, aside beside it; foot: its actions (each
-// screen's own), hint after them; label: its region's name (default head).
+// screen's own); label: its region's name (default head).
 export function AskCard({
   head,
   aside,
@@ -55,7 +55,6 @@ export function AskCard({
   className,
   label,
   foot,
-  hint,
   children,
 }: {
   head: ReactNode
@@ -64,7 +63,6 @@ export function AskCard({
   className?: string
   label?: string
   foot?: ReactNode
-  hint?: ReactNode
   children?: ReactNode
 }) {
   return (
@@ -78,12 +76,7 @@ export function AskCard({
         {aside}
       </div>
       {children}
-      {(foot || hint) && (
-        <div className="decision-actions">
-          {foot}
-          {hint && <span className="xs muted">{hint}</span>}
-        </div>
-      )}
+      {foot && <div className="decision-actions">{foot}</div>}
     </div>
   )
 }
@@ -120,9 +113,18 @@ export const StatePip = ({ state }: { state: Place }) => (
   </span>
 )
 
-// What an item spent (look.ts spent).
-export const Spent = ({ turns, cost }: { turns: number; cost: number }) => (
-  <span className="spent">{spent(turns, cost)}</span>
+// A question's option: its label, then its description.
+export const OptText = ({ o }: { o: { label: string; description?: string } }) => (
+  <span className="vstack gap-1">
+    <b>
+      <PathText s={o.label} />
+    </b>
+    {o.description && (
+      <span className="xs muted">
+        <PathText s={o.description} />
+      </span>
+    )}
+  </span>
 )
 
 // A review's verdict: its score, who reviewed, each criterion (its text when known) with its evidence, and the
@@ -318,16 +320,7 @@ export function LineQuestion({
               onClick={() => pick(k)}
             >
               <span className="q-key">{answer && k < 9 && k + 1}</span>
-              <span className="vstack gap-1">
-                <b>
-                  <PathText s={o.label} />
-                </b>
-                {o.description && (
-                  <span className="xs muted">
-                    <PathText s={o.description} />
-                  </span>
-                )}
-              </span>
+              <OptText o={o} />
             </button>
           ))}
           {answer && (

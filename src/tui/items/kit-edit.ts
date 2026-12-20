@@ -9,7 +9,7 @@ import {
   type KitDraft,
   kitPicks,
   NO_PICKS,
-  type PartGroup,
+  PART_GROUP,
   PART_NAME,
   pathFor,
   type Picks,
@@ -46,12 +46,6 @@ export type KitEditDeps = {
   run: Run
   setPop: SetPop
 }
-const GROUP = {
-  skills: 'kits.newSkills',
-  agents: 'kits.newAgents',
-  commands: 'kits.newCommands',
-  mcp: 'kits.partMcp',
-} as const satisfies Record<PartGroup, string>
 type Sec = 'tools' | 'plug' | 'parts'
 const SECS: Sec[] = ['tools', 'plug', 'parts']
 const SEC_NAME = { tools: 'ke.sec.tools', plug: 'ke.sec.plug', parts: 'kits.parts' } as const
@@ -232,16 +226,21 @@ export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop) {
 }
 
 type Acts = KitEditDeps & { set: (f: (d: KitDraft) => KitDraft) => void; sec: (s: Sec) => void }
-export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item[] {
-  const prompt = (text: string, q: string, save: (v: string) => void) =>
-    a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save: async (v) => save(v) }))
-  const text = (path: string) =>
+// What both lists do: ask for a line, and open a file of the draft in $EDITOR.
+const edits = (d: KitDraft, a: Omit<Acts, 'sec'>) => ({
+  prompt: (text: string, q: string, save: (v: string) => void) =>
+    a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save: async (v) => save(v) })),
+  text: (path: string) =>
     void a.run(
       (d.put[path] !== undefined ? Promise.resolve(d.put[path]!) : a.file(path))
         .then((was) => a.editor(was, path))
         .then((v) => v !== null && a.set((c) => ({ ...c, put: { ...c.put, [path]: v } }))),
-    )
-  const row = (left: string, run: () => unknown, fg = C.text): Item => ({ left, right: '', run, keep: true, fg })
+    ),
+})
+const row = (left: string, run: () => unknown, fg = C.text): Item => ({ left, right: '', run, keep: true, fg })
+
+export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item[] {
+  const { prompt, text } = edits(d, a)
   const v = draftParts(d, show)
   const n = {
     tools: setupPlan(d.items).items.length,
@@ -276,16 +275,8 @@ export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item
 // Contents: a row a part (space or d: removed, back; enter or t: its text in $EDITOR), its MCP servers, then add from a
 // host, from another kit or written.
 export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts, 'sec'>): Item[] {
-  const prompt = (text: string, q: string, save: (v: string) => void) =>
-    a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save: async (v) => save(v) }))
-  const text = (path: string) =>
-    void a.run(
-      (d.put[path] !== undefined ? Promise.resolve(d.put[path]!) : a.file(path))
-        .then((was) => a.editor(was, path))
-        .then((v) => v !== null && a.set((c) => ({ ...c, put: { ...c.put, [path]: v } }))),
-    )
+  const { prompt, text } = edits(d, a)
   const v = draftParts(d, show)
-  const row = (left: string, run: () => unknown, fg = C.text): Item => ({ left, right: '', run, keep: true, fg })
   const canText = (x: (typeof v.parts)[number]) =>
     !x.gone && (v.have.includes(x.p) || d.put[textPath(x.p)] !== undefined)
   const parts = v.parts
@@ -425,7 +416,7 @@ export function kitPickItems(
       const flip = () => a.again({ ...sel, [g]: on.length === all.length ? [] : all })
       return [
         {
-          left: `${box(on.length === all.length)} ${t(GROUP[g])} · ${on.length}/${all.length}`,
+          left: `${box(on.length === all.length)} ${t(PART_GROUP[g])} · ${on.length}/${all.length}`,
           right: '',
           keep: true,
           run: flip,

@@ -711,12 +711,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {n.kind === 'ruling' && lane.ruling && rulingBody(lane.ruling)}
           {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
-          {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && (
-            <ItemVerdict
-              v={i.verdict}
-              open
-            />
-          )}
+          {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && <ItemVerdict v={i.verdict} />}
           {compact && n.kind === 'question' && (
             <div>
               <span className="fac-untrusted">{t('factory.question')}</span>
@@ -744,6 +739,18 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   )
 }
 
+// An item's class, its reasons in the tooltip.
+export const classTag = (i?: FactoryItem) =>
+  i?.class && (
+    <span
+      className="fac-kind"
+      data-class={i.class}
+      title={classTip(i)}
+    >
+      {i.class}
+    </span>
+  )
+
 // The Ticket tab's compact lane: needs-you, blockers, the rail (each run of the key, this one marked), the page link.
 export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
   const i = lane.item,
@@ -762,15 +769,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       <div className="hrow gap-2">
         <b className="mono">{lane.pin.key}</b>
         {i && <span className="fac-kind">{i.kind}</span>}
-        {i?.class && (
-          <span
-            className="fac-kind"
-            data-class={i.class}
-            title={classTip(i)}
-          >
-            {i.class}
-          </span>
-        )}
+        {classTag(i)}
         {lane.pin.pips && (
           <Pips
             ps={lane.pin.pips}

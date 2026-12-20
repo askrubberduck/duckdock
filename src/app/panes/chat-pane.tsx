@@ -19,6 +19,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Row } from '../app-types.ts'
 import { openTool } from '../chat.tsx'
 import type { TextBox } from '../chip-text.tsx'
+import { draftOf } from '../drafts.ts'
 import type { Child } from '../hooks/panes-area.ts'
 import { useChat, type ChatState } from '../hooks/use-chat.ts'
 import type { useChildren } from '../hooks/use-children.ts'
@@ -57,6 +58,7 @@ export type ChatStateDeps = {
     | 'cur'
     | 'wsRow'
     | 'setSel'
+    | 'text'
     | 'thePlan'
     | 'hist'
     | 'input'
@@ -111,6 +113,10 @@ export function useChatPane(
     place: f.place,
     setPlace: f.setPlace,
     form: d.acts.form ?? s,
+    // as the act runs: a letter re-renders the field alone
+    get text() {
+      return draftOf(s.draftFor)
+    },
   })
   const keys: ChatKeys = {
     ...(child && { view: 'chat' }),
@@ -118,7 +124,9 @@ export function useChatPane(
     input,
     cur: row,
     composing: s.composing,
-    text: s.text,
+    get text() {
+      return draftOf(s.draftFor)
+    },
     pending: s.pending,
     held: s.held,
     hostDown: s.hostDown,
@@ -169,8 +177,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
         att: s.att,
         quotes: s.quotes,
         input,
-        text: s.text,
-        setText: s.setText,
+        draftFor: s.draftFor,
         send: acts.send,
         sendOff: s.noSend,
         sendTip: s.sendTip,

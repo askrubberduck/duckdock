@@ -11,10 +11,10 @@ import { state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { markCounts } from '../items/host.tsx'
 import { Link } from '../markdown.tsx'
-import { hostSt, MarkGlyph } from '../marks.tsx'
+import { hostSt } from '../marks.tsx'
 import { shown as shownNotices } from '../notices.ts'
+import { hostCounts } from '../side-hosts.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor } from '../ui/menu.tsx'
@@ -64,15 +64,7 @@ export const statusBar = (
             />
             <span className="mono">{h.name}</span>
             {h.connected ? (
-              markCounts(h).map(({ m, n }) => (
-                <span
-                  key={m}
-                  className="hstack gap-1"
-                >
-                  <MarkGlyph m={m} />
-                  {n}
-                </span>
-              ))
+              hostCounts(h)
             ) : (
               <span
                 className="muted"

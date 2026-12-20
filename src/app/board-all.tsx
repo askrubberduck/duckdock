@@ -6,38 +6,32 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 
 import {
   feedScopes,
-  mutedPost,
+  feedAllView,
+  muteLabel,
   pageKey,
   pickedOf,
-  REPLIES_SHOWN,
-  saveMarks,
   scopeOf,
   threadOf,
   threads,
-  who,
-  youOpen,
+  useNextWait,
   type FeedScope,
   sayOnBoard,
-  foldQuiet,
 } from '../client/board.ts'
-import { complete, pickMention, type Mention } from '../client/complete.ts'
-import { clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t, tn } from '../i18n/index.ts'
-import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
+import { liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
+import { feedRows, threadPane, useFeedField } from './board-feed.tsx'
+import { type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu, scopeMenu } from './items/board.ts'
-import { isMod, kbd, MAC } from './keys.ts'
-import { prefs, prefsMarks } from './prefs.ts'
+import { prefsMarks } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, MenuButton } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
-import { unsent } from './unsent.ts'
 
 type View = { only?: string } // only: a project's key
 
@@ -62,43 +56,30 @@ export function BoardAll({
   const { posts, where, home, loaded } = useFeedAll(client, scopes)
   const [v, setV] = useState<View>({})
   const [to, setTo] = useState(() => scopeOf(scopes, host, project)?.key ?? scopes[0]?.key ?? '')
-  const [text, setText] = useState('')
-  const [caret, setCaret] = useState(0)
   const [reply, setReply] = useState<Post | null>(null)
   const [open, setOpen] = useState<PostId | null>(null)
-  const [busy, setBusy] = useState(false)
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [jump, setJump] = useState<PostId | null>(null)
-  const waitAt = useRef(0)
+  const nextWait = useNextWait()
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null),
     stick = useRef(true)
 
   const sessionsOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)?.sessions ?? []
-  const mutedOf = (s: FeedScope | undefined) => (s && prefs().board?.[`${s.host}/${s.project}`]?.muted) || []
-  // A post's project; a mute of its labels (its project's board marks) keeps it out of All, as there.
-  const kept = posts.filter((p) => {
-    const s = where.get(p.id)
-    return (!v.only || s?.key === v.only) && !mutedPost(p, mutedOf(s))
-  })
-  const feedThreads = threads(kept, { k: 'all' })
+  const { shown, waiting, youIn, muted } = feedAllView(prefsMarks, scopes, { posts, where }, v.only)
+  const feedThreads = threads(shown, { k: 'all' })
   const thread = open ? threadOf(posts, open) : undefined
-  const waits = (p: Post, key?: string) => {
-    const s = where.get(p.id)
-    return (!key || s?.key === key) && youOpen(p, posts) && !mutedPost(p, mutedOf(s))
-  }
-  const youIn = (key?: string) => posts.filter((p) => waits(p, key)).length
-  const waiting = posts.filter((p) => waits(p, v.only))
   const openThread = (p: Post | null) => {
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
   }
+  // the reply cancelled: back to the open thread's post, else the thread goes
+  const unreply = () => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))
   // where a post goes: the reply's post's own copy, else the project picked; target names its project
   const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
     dest = reply ? home.get(reply.id) : target
   const chats = dest ? sessionsOf(dest).filter((s) => taggable(s, dest.project)) : []
-  const comp = complete(text, caret, { chats, tickets: [] })
 
   useLayoutEffect(() => {
     const el = feed.current
@@ -115,12 +96,6 @@ export function BoardAll({
     if (el && loaded && stick.current) el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, v.only, jump])
 
-  const pick = (c: Mention) => {
-    if (!comp) return
-    const { text: x, at } = pickMention(text, comp, c)
-    ;(setText(x), setCaret(at))
-    requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(at, at)))
-  }
   // To the post's project when it answers one (its channel kept), else to the project picked.
   const post = (x: string, parent?: Post | null) => {
     const s = parent ? home.get(parent.id) : target
@@ -131,14 +106,6 @@ export function BoardAll({
       ...(parent && { parent: parent.id }),
       ...(parent?.channel && { channel: parent.channel }),
     }).then(() => void (stick.current = true))
-  }
-  const say = () => {
-    const x = text.trim()
-    if (!x || busy || !dest) return // no copy to post to (its host gone): the text stays
-    setBusy(true)
-    void run(
-      post(x, reply).then(() => (setText(unsent(text)), setReply(open ? (thread?.post ?? null) : null))),
-    ).finally(() => setBusy(false))
   }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
@@ -154,19 +121,12 @@ export function BoardAll({
           menu={
             s
             && ((e: MouseEvent) => {
-              const muted = mutedOf(s).includes(key)
+              const at = pageKey(s.host, s.project)
               setCtx({
                 at: { x: e.clientX, y: e.clientY },
                 items: labelMenu(
-                  { key, muted },
-                  {
-                    mute: (k, on) =>
-                      saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({
-                        ...m,
-                        muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k),
-                      })),
-                    copy,
-                  },
+                  { key, muted: prefsMarks.load(at).muted.includes(key) },
+                  { mute: (k, on) => muteLabel(prefsMarks, at, k, on), copy },
                 ),
               })
             })
@@ -197,41 +157,7 @@ export function BoardAll({
   const dOf = (p: Post) =>
     ((c) => (c && deps.get(`${c.host}/${c.project}`)) || depsOf(undefined, undefined))(home.get(p.id))
   // A post goes on from the one above only in the same project.
-  const prevOf = (p: Post, above: Post | undefined) =>
-    above && where.get(above.id) === where.get(p.id) ? above : undefined
-  const rows = foldQuiet(feedThreads).map((x, i, all) => {
-    if ('note' in x)
-      return (
-        <FoldRow
-          key={x.posts[0]!.id}
-          f={x}
-          d={dOf(x.posts[0]!)}
-        />
-      )
-    const { post: p, replies } = x,
-      above = ((a) => (a && !('note' in a) ? a : undefined))(all[i - 1]),
-      more = replies.length - REPLIES_SHOWN,
-      d = dOf(p)
-    return postRow(
-      p,
-      above && !above.replies.length ? prevOf(p, above.post) : undefined,
-      true,
-      d,
-      replies.length > 0 && (
-        <div className="thread">
-          {more > 0 && (
-            <button
-              className="link"
-              onClick={() => openThread(p)}
-            >
-              {t('board.replies', { n: more })}
-            </button>
-          )}
-          {replies.slice(-REPLIES_SHOWN).map((r, k, a) => postRow(r, a[k - 1], false, d))}
-        </div>
-      ),
-    )
-  })
+  const rows = feedRows(feedThreads, dOf, (p, above) => where.get(above.id) === where.get(p.id))
 
   const item = (x: View, glyph: ReactNode, name: string, n?: number) => {
     const on = x.only === v.only
@@ -252,16 +178,35 @@ export function BoardAll({
     )
   }
   const viewed = v.only ? scopes.find((s) => s.key === v.only) : undefined
-  const td = thread && dOf(thread.post)
   const jumpWait = () => {
-    if (!waiting.length) return
-    const p = waiting[waitAt.current % waiting.length]!
-    waitAt.current += 1
-    setJump(p.id)
+    const p = nextWait(waiting)
+    if (p) setJump(p.id)
   }
-  const mutedRows = scopes.flatMap((s) => (!v.only || v.only === s.key ? mutedOf(s) : []).map((key) => ({ s, key })))
-  const unmute = (s: FeedScope, key: string) =>
-    saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({ ...m, muted: m.muted.filter((x) => x !== key) }))
+  const field = useFeedField({
+    box,
+    chats,
+    tickets: [],
+    reply: reply && { post: reply, chats: dOf(reply).chats, cancel: unreply },
+    to: (
+      <MenuButton
+        className="chip hstack gap-1"
+        label={t('board.pickProject')}
+        disabled={!!reply}
+        items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}
+      >
+        {target && dot(target.n)}
+        {target ? t('board.to', { project: target.name }) : ''}
+        {!reply && (
+          <Icon
+            name="chevronDown"
+            size={11}
+          />
+        )}
+      </MenuButton>
+    ),
+    off: !dest, // no copy to post to (its host gone): the text stays
+    send: (x) => post(x, reply).then(() => setReply(open ? (thread?.post ?? null) : null)),
+  })
 
   return (
     <section
@@ -283,19 +228,19 @@ export function BoardAll({
               {scopes.map((s) => item({ only: s.key }, dot(s.n), s.name, youIn(s.key)))}
             </div>
           )}
-          {mutedRows.length > 0 && (
+          {muted.length > 0 && (
             <div className="rail-group">
-              {mutedRows.map(({ s, key }) => (
+              {muted.map(({ s, label }) => (
                 <button
-                  key={`m:${s.key}:${key}`}
+                  key={`m:${s.key}:${label}`}
                   type="button"
                   title={t('board.unmuteLabel')}
                   className="nav-it mute"
-                  onClick={() => unmute(s, key)}
+                  onClick={() => muteLabel(prefsMarks, pageKey(s.host, s.project), label, false)}
                 >
                   <span className="lead">
                     {dot(s.n)}
-                    <span className="trunc">{key}</span>
+                    <span className="trunc">{label}</span>
                   </span>
                 </button>
               ))}
@@ -356,106 +301,9 @@ export function BoardAll({
             {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
             {rows}
           </div>
-          {thread && td && (
-            <aside
-              className="inspector feed-thread"
-              aria-label={t('board.thread')}
-            >
-              <div className="panel-head">
-                <span className="hrow gap-2">
-                  <b>{t('board.thread')}</b>
-                  <span className="muted trunc">{who(thread.post.author, td.chats)}</span>
-                </span>
-                <IconButton
-                  icon="x"
-                  label={t('settings.close')}
-                  onClick={() => openThread(null)}
-                />
-              </div>
-              <div className="feed-stream">
-                {postRow(thread.post, undefined, false, td)}
-                {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, td))}
-              </div>
-            </aside>
-          )}
+          {thread && threadPane(thread, dOf(thread.post), () => openThread(null))}
         </div>
-        <div className="feed-comp">
-          {reply && (
-            <div className="hrow gap-2 muted">
-              <Icon
-                name="reply"
-                size={12}
-              />
-              {t('board.replying', { who: who(reply.author, dOf(reply).chats), at: clock(reply.ts) })}
-              <button
-                className="link"
-                onClick={() => (thread && reply.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
-              >
-                {t('common.cancel')}
-              </button>
-            </div>
-          )}
-          {comp && (
-            <div
-              className="menu feed-complete"
-              role="listbox"
-            >
-              {comp.items.map((c, i) => (
-                <button
-                  key={c.insert}
-                  role="option"
-                  aria-selected={i === 0}
-                  className={`mi${i === 0 ? ' is-hover' : ''}`}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(c)}
-                >
-                  <span className="trunc">{c.label}</span>
-                  {c.detail && <span className="meta">{c.detail}</span>}
-                </button>
-              ))}
-            </div>
-          )}
-          <textarea
-            className="textarea w-full"
-            ref={box}
-            rows={3}
-            value={text}
-            maxLength={MAX_MESSAGE}
-            aria-label={t('board.post')}
-            placeholder={t('board.placeholder')}
-            onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-              if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
-            }}
-          />
-          <div className="hrow gap-2 xs muted">
-            <MenuButton
-              className="chip hstack gap-1"
-              label={t('board.pickProject')}
-              disabled={!!reply}
-              items={() => scopeMenu({ scopes, on: to, all: false }, { pick: (s) => s && setTo(s.key), dot })}
-            >
-              {target && dot(target.n)}
-              {target ? t('board.to', { project: target.name }) : ''}
-              {!reply && (
-                <Icon
-                  name="chevronDown"
-                  size={11}
-                />
-              )}
-            </MenuButton>
-            <span className="grow">{t('board.hint')}</span>
-            <button
-              className="btn sm solid"
-              disabled={busy || !text.trim() || !dest}
-              onClick={say}
-            >
-              {t('board.post')} <kbd>{kbd('↵')}</kbd>
-            </button>
-          </div>
-        </div>
+        <div className="feed-comp">{field}</div>
       </div>
       {ctx && (
         <Menu

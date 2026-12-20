@@ -48,6 +48,7 @@ import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from 
 import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'
+import { tog } from './prep-parts.tsx'
 import { Seg } from './ui/menu.tsx'
 
 type Call = Pick<WsClient, 'call'>
@@ -57,12 +58,6 @@ const GROUPS = (Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, read
   .map(([g, ids]) => [g, ids.filter((i): i is SetupId => i !== 'hostd')] as const)
 // the items with a row of their own: a dep among them shows there, not as a + badge
 const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
-const tog = <T,>(s: Set<T>, v: T) => {
-  const n = new Set(s)
-  if (n.has(v)) n.delete(v)
-  else n.add(v)
-  return n
-}
 const howBadge = (how: string) => <span className="badge how">{how}</span>
 const recBadge = () => <span className="badge">{t('ke.rec')}</span>
 
@@ -110,18 +105,18 @@ export function Group({
 }
 
 // A host's marketplaces for an agent (kit.marketplaces), each read when it opens (kit.marketplace), and those added by
-// their source. on: the section shows.
-function useMarkets(client: Call, host: string, agent: AgentKind, on: boolean) {
+// their source.
+function useMarkets(client: Call, host: string, agent: AgentKind) {
   const key = `${host}\0${agent}`
   const [by, setBy] = useState<Record<string, Marketplace[] | string>>({})
   const [added, setAdded] = useState(() => new Set<string>())
   useEffect(() => {
-    if (!on || !host || by[key]) return
+    if (!host || by[key]) return
     client.call(host, 'kit.marketplaces', { agent }).then(
       (r) => setBy((b) => ({ ...b, [key]: r.marketplaces })),
       (e: unknown) => setBy((b) => ({ ...b, [key]: msg(e) })),
     )
-  }, [key, on])
+  }, [key])
   const put = (m: Marketplace) =>
     setBy((b) => {
       const l = Array.isArray(b[key]) ? b[key] : []
@@ -487,7 +482,7 @@ function PlugSec({
 }: { p: KitEditorProps; a: AgentKind; setAg: (a: AgentKind) => void } & Fold) {
   const { d, set } = p
   const host = d.read
-  const mk = useMarkets(p.client, host, a, true)
+  const mk = useMarkets(p.client, host, a)
   const tr = AGENT_TRAITS[a]
   const what = useCapturable(p.client, tr.capture ? host : '', a)
   const [mp, setMp] = useState('')

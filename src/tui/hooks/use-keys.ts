@@ -180,7 +180,7 @@ export function useKeys(m: KeysModel) {
       m.r.clearSelection()
       return true
     }
-    const pics = !!cur && !!atts.get(cur.key)?.length
+    const pics = !!cur && atts.length > 0
     const r =
       id === 'ctrl+c' || id === 'ctrl+q' || (!popRef.current && !filter?.typing)
         ? route(mode.current, {

@@ -370,7 +370,7 @@ export interface Mode {
   escAt: number
   quitAt: number
 }
-export type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
+type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
 const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'ctrl+]', 'pageup', 'pagedown']
 export const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.

@@ -137,7 +137,6 @@ export function useAttachments(
   clip?: (selection: ClipboardFiles) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
   const mine = useComposerSlot(k).atts ?? NONE // client/composer-domain.ts: every composer of k sees them
-  const atts = kept(k ? readDraft(k) : '', mine)
   const [over, setOver] = useState(false)
   const now = useRef({ k })
   now.current = { k }
@@ -250,7 +249,10 @@ export function useAttachments(
     }
   }
   return {
-    atts,
+    // as of now: an act reads them, and the field, which re-renders with the text
+    get atts() {
+      return kept(k ? readDraft(k) : '', mine)
+    },
     add,
     onCopy,
     onPaste,

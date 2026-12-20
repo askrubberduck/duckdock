@@ -154,7 +154,7 @@ export function ticketCard({
     `${i.key} · ${p.name} · ${kindName(i.kind)}`,
     i.key,
     <>
-      <div>{ann(f, true)}</div>
+      <div>{ann(f)}</div>
       {form && <div className={`decision${f.cond === 'YOU' ? '' : ' settled'}`}>{form}</div>}
       {acts.length > 0 && (
         <div

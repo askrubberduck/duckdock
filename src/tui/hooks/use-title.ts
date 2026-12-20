@@ -85,4 +85,3 @@ export function useTitle(m: TitleModel) {
 
   return { leave }
 }
-export type Title = ReturnType<typeof useTitle>

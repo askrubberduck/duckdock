@@ -15,13 +15,13 @@ import { Icon } from './ui/icons.tsx'
 import { Fold, IconButton } from './ui/ui.tsx'
 
 // A chat's duck: its breed's 8×8 picture (client/ducks.ts) in its agent's frame; no handle, the agent's mark.
-export function DuckMark({ s, small }: { s: Pick<Session, 'agent' | 'handle'>; small?: boolean }) {
+export function DuckMark({ s }: { s: Pick<Session, 'agent' | 'handle'> }) {
   const b = duckOf(s.handle)
   if (!b) return <AgentMark agent={s.agent} />
   const [H, B, W, K] = DUCK_PALETTE[b],
     c: Record<string, string> = { H, B, W, K, E: '#111' }
   return (
-    <span className={`duck a-${s.agent}${small ? ' s' : ''}`}>
+    <span className={`duck a-${s.agent}`}>
       <svg
         viewBox="0 0 8 8"
         shapeRendering="crispEdges"
@@ -124,10 +124,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       </div>
     )
   const mark = s ? (
-    <DuckMark
-      s={s}
-      small
-    />
+    <DuckMark s={s} />
   ) : p.author.kind === 'factory' || (p.author.kind === 'remote' && p.author.who === 'factory') ? (
     <Icon
       name="zap"

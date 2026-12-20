@@ -19,7 +19,7 @@ export type FacSettingsModel = {
   slots: Slot[] | undefined
 }
 // put: a patch into the app layer, then the view again; setHosts: a group's on or slots to each of its hosts.
-export type FacSettingsActions = {
+type FacSettingsActions = {
   run: Run
   setPop: SetPop
   clock: () => number

@@ -508,8 +508,8 @@ export const btwOf = (text: string) => {
 // A chat's last message sent or turn ended (Session.activeAt), else its creation; a workspace's: its chats' latest
 // (0: none).
 export const lastActive = (_host: string, s: Session) => s.activeAt ?? s.createdAt
-export const wsActive = (h: HostState, w: Workspace) =>
-  Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)))
+export const wsActive = (h: HostState, w: Workspace, ss = h.sessions.filter((s) => s.workspace.id === w.id)) =>
+  Math.max(0, ...ss.map((s) => lastActive(h.name, s)))
 
 // The finder (TUI ctrl+k, app palette): every chat, and every workspace, matched against its title, workspace label,
 // name and branch, project and host. Best field first: exact, then prefix (of the field or a word in it), substring,

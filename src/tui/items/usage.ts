@@ -33,7 +33,7 @@ export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
 export const heatColor = (h: number) => [C.text, C.warn, C.err][Math.round(h)]!
 // A gauge as coloured cells (client gaugeTicks): ▮ lit, ▯ the one pct falls inside, · the rest, each by its heat;
 // the mark ┃ in the accent.
-export function gaugeSpans(pct: number | null, n: number, at: readonly [number, number], mark?: number | null): Cell[] {
+function gaugeSpans(pct: number | null, n: number, at: readonly [number, number], mark?: number | null): Cell[] {
   const out: [string, string][] = []
   for (const k of gaugeTicks(pct, n, at, mark)) {
     const [g, fg] = k.mark

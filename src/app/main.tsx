@@ -13,7 +13,6 @@ import { followMoves } from '../client/kit-reads.ts'
 import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
-import {} from '../client/notices.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
@@ -29,6 +28,7 @@ import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
+import { DraftCopy } from './drafts.ts'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { childPane, panelOf } from './hooks/panes-area.ts'
@@ -72,7 +72,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
-import type { Overlay, SignInAsk } from './overlay.ts'
+import { isPage, type Overlay, type SignInAsk } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -1037,13 +1037,7 @@ function App({ client }: { client: WsClient }) {
     { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
     () => (focused() || chat).keys,
   )
-  const page =
-    working
-    || overlay?.k === 'report'
-    || overlay?.k === 'accounts'
-    || overlay?.k === 'factory'
-    || overlay?.k === 'term'
-    || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
+  const page = isPage(overlay) && (overlay!.k !== 'board' || lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div
@@ -1107,6 +1101,7 @@ function App({ client }: { client: WsClient }) {
         {statusBar(footerModel, footerActs)}
         {dialogs(dialogsModel, dialogsActs)}
         <Toasts />
+        <DraftCopy k={draftFor} />
         <ComposerSweep />
         {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
       </div>

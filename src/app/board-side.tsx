@@ -19,7 +19,7 @@ type SideModel = {
   name: string
   archOpen: boolean
 }
-export type SideActions = {
+type SideActions = {
   pick: (f: BoardFilter) => void
   setArchOpen: (on: boolean) => void
   unmute: (key: string) => void
@@ -117,10 +117,7 @@ export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArc
             {side.chats.map((c) =>
               row(
                 { k: 'chat', id: c.id },
-                <DuckMark
-                  s={c}
-                  small
-                />,
+                <DuckMark s={c} />,
                 chatViewName(c),
                 c.unread,
                 memberLook(c.status).cls + (c.feedOff ? ' mute' : ''),

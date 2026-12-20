@@ -7,7 +7,6 @@ import { readFactory, useFactoryLists, useReviews } from '../client/factory-read
 import {
   blockersOf,
   checklistOf,
-  classTip,
   critsOf,
   itemOf,
   pagePips,
@@ -25,7 +24,7 @@ import {
   stationWord,
   outcomeText,
 } from '../client/lane.ts'
-import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
+import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd, when } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { forgeName } from '../client/prs.ts'
 import { peekLists } from '../client/scope.ts'
@@ -34,14 +33,14 @@ import { askOf, chatMark, state } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
-import { kindName, locale, t } from '../i18n/index.ts'
+import { kindName, t } from '../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf, waitOf } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
-import { Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
+import { classTag, Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
@@ -149,10 +148,6 @@ export function Item({
     review = c.prs.find((p) => p.review)?.review
   const reviewer = i && chatOf(reviewerOf(i)?.session)
   const firstChat = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ w, s })))[0]
-  const when = (ms?: number) =>
-    ms
-      ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      : ''
   const chip2 = (x: Ticket) => (
     <button
       key={x.key}
@@ -290,15 +285,7 @@ export function Item({
             <div className="wi-key">
               {head}
               {i && <span className="fac-kind">{kindName(i.kind)}</span>}
-              {i?.class && (
-                <span
-                  className="fac-kind"
-                  data-class={i.class}
-                  title={classTip(i)}
-                >
-                  {i.class}
-                </span>
-              )}
+              {classTag(i)}
               {chip}
               {v?.parent && (
                 <span>

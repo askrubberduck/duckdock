@@ -1,9 +1,4 @@
 /* The feed (feed.html): a project's board (board.tsx), the all-projects feed (board-all.tsx), a post (board-post.tsx) */
-.post-author {
-  overflow-wrap: anywhere;
-  flex-wrap: wrap;
-  min-width: 0;
-}
 
 /* the screen: the views' rail, then the column of the head, the stream (a thread beside it) and the composer */
 .feed {
@@ -222,20 +217,12 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 16px;
+  height: 16px;
   box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   background: var(--surface-2);
 }
 .duck svg {
-  width: 20px;
-  height: 20px;
-}
-.duck.s {
-  width: 16px;
-  height: 16px;
-}
-.duck.s svg {
   width: 12px;
   height: 12px;
 }

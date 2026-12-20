@@ -204,7 +204,6 @@ test('batched rollback restores original quote even when a deleted quote lingers
     }
     quotes = useQuotes(
       k,
-      text,
       { current: null },
       (to, f) => {
         const next = f(drafts.get(to) ?? '')

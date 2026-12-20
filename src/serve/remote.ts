@@ -120,29 +120,6 @@ export async function main() {
   const { client, tickets } = backend(trace)
   const life = lifetime() // its timers and subscriptions, stopped as it exits
   life.add(followHosts(client))
-  // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
-  // between the two reads may show once). Remove once the stale-state cause is found.
-  life.every(
-    5 * 60_000,
-    () => {
-      for (const h of client.hosts())
-        if (h.connected)
-          void client.call(h.name, 'session.list', {}).then(
-            (list) => {
-              const there = new Set(list.map((s) => s.id)),
-                here = new Set(h.sessions.map((s) => s.id))
-              const gone = [...here].filter((x) => !there.has(x)),
-                missing = [...there].filter((x) => !here.has(x))
-              if (gone.length || missing.length)
-                trace(
-                  `${h.name}: chats drifted from hostd: kept but removed ${gone.join(',') || '-'}; not kept ${missing.join(',') || '-'}`,
-                )
-            },
-            (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`),
-          )
-    },
-    { unref: true },
-  )
   try {
     writeFileSync(BUILT(), VERSION)
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)

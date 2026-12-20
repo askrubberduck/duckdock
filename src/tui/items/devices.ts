@@ -9,9 +9,9 @@ import { parse } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import { heading, type Item, type SetPop } from './pop.ts'
 
-export type Moving = { to: string; line?: string; missing?: string[] }
+type Moving = { to: string; line?: string; missing?: string[] }
 // access, devList: a string is its error.
-export type DevicesModel = {
+type DevicesModel = {
   devList: Device[] | string | null
   access: RemoteStatus | string | null
   moving: Moving | null

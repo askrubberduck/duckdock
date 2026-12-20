@@ -41,44 +41,26 @@ export function SideArchive({
         </span>
       </div>
       {open
-        && arch.map(({ h, p, w, at, s }) =>
-          s ? (
+        && arch.map(({ h, p, w, at, s }) => {
+          const k = key(h.name, (s ?? w).id),
+            pick = () => (s ? pickChat(h.name, s) : pickWs(h.name, w.id)),
+            menu = () => (s ? archivedChatMenu({ h, p, w, at, s }) : wsMenu(h, w))
+          return (
             <div
-              key={key(h.name, s.id)}
-              className={`nav-it indent ws${key(h.name, s.id) === chatKey ? ' on' : ''}`}
-              onClick={() => pickChat(h.name, s)}
-              {...pressKeys(() => pickChat(h.name, s))}
-              {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
-              title={`${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
-            >
-              <span className="trunc muted grow">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
-              <span className="ws-end">
-                <span className="meta">{p.name}</span>
-                <span className="ws-acts">
-                  <span className="meta">{ago(Date.now() - at)}</span>
-                  {h.connected && (
-                    <IconButton
-                      icon="undo"
-                      label={t('side.restore')}
-                      onClick={(e) => (e.stopPropagation(), restoreChat(h, s))}
-                    />
-                  )}
-                  {dots(() => archivedChatMenu({ h, p, w, at, s }))}
-                </span>
-              </span>
-            </div>
-          ) : (
-            <div
-              key={key(h.name, w.id)}
-              className={`nav-it indent ws${key(h.name, w.id) === wsKey ? ' on' : ''}`}
-              onClick={() => pickWs(h.name, w.id)}
-              {...pressKeys(() => pickWs(h.name, w.id))}
-              {...menuOn(() => wsMenu(h, w))}
-              title={`${h.name} · ${w.branch} · ${w.dir}`}
+              key={k}
+              className={`nav-it indent ws${k === (s ? chatKey : wsKey) ? ' on' : ''}`}
+              onClick={pick}
+              {...pressKeys(pick)}
+              {...menuOn(menu)}
+              title={
+                s
+                  ? `${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`
+                  : `${h.name} · ${w.branch} · ${w.dir}`
+              }
             >
               <span className="trunc muted grow">
-                {wsLabel(w)}
-                {w.movedTo && <span className="muted"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
+                {s ? s.title.replace(/\s+/g, ' ').trim() || s.id : wsLabel(w)}
+                {!s && w.movedTo && <span className="muted"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
               </span>
               <span className="ws-end">
                 <span className="meta">{p.name}</span>
@@ -88,15 +70,15 @@ export function SideArchive({
                     <IconButton
                       icon="undo"
                       label={t('side.restore')}
-                      onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
+                      onClick={(e) => (e.stopPropagation(), s ? restoreChat(h, s) : restoreWs(h, w))}
                     />
                   )}
-                  {dots(() => wsMenu(h, w))}
+                  {dots(menu)}
                 </span>
               </span>
             </div>
-          ),
-        )}
+          )
+        })}
     </div>
   )
 }

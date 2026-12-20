@@ -3,7 +3,7 @@ import { type SlashCommand } from '../../protocol.ts'
 import { type Composer } from '../hooks/use-composer.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { windowStart, width, cut } from '../keys.ts'
-import { C, Click } from '../views.tsx'
+import { C, Click, TextLine } from '../views.tsx'
 
 // The command menu (the composer's and the new-chat form's), w columns wide: a rule with the pick's place, then a
 // window of max rows around the pick; the names in a column, the typed part and the pick in accent, `›` marking it.
@@ -42,15 +42,10 @@ export function slashRows(
   const nameW = Math.min(Math.max(...shown.map((c) => width(head(c)))), Math.floor(w / 2))
   return (
     <>
-      <text
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-        fg={C.dim}
-      >
+      <TextLine fg={C.dim}>
         {'─'.repeat(Math.max(0, w - width(pos)))}
         {pos}
-      </text>
+      </TextLine>
       {shown.map((c, i) => {
         const on = from + i === pick,
           typed = c.name.toLowerCase().startsWith(q.toLowerCase()) ? q.length : 0
@@ -61,12 +56,7 @@ export function slashRows(
             key={c.name}
             click={() => (setSlashIdx(from + i), press('tab'))}
           >
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
-              bg={on ? C.selBg : undefined}
-            >
+            <TextLine bg={on ? C.selBg : undefined}>
               <span fg={C.accent}>{on ? '› ' : '  '}</span>
               <span fg={C.accent}>
                 {mark}
@@ -79,20 +69,15 @@ export function slashRows(
                 {'  '}
                 {cut(c.description, w - 2 - nameW - 2)}
               </span>
-            </text>
+            </TextLine>
           </Click>
         )
       })}
       {slashErr && !ment && (
-        <text
-          height={1}
-          flexShrink={0}
-          wrapMode="none"
-          fg={C.warn}
-        >
+        <TextLine fg={C.warn}>
           {'  '}
           {cut(t('chat.slashUnavailable', { error: slashErr }), w - 2)}
-        </text>
+        </TextLine>
       )}
     </>
   )

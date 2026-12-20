@@ -26,9 +26,6 @@
 .report-filters {
   justify-content: space-between;
 }
-.kpi {
-  min-width: 0;
-}
 @media (max-width: 600px) {
   .report-body {
     padding: var(--sp-3);

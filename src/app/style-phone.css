@@ -151,6 +151,12 @@ html.tablet .app > aside.right {
   bottom: 0;
   right: 0;
   padding-right: var(--safe-r);
+  z-index: calc(var(--z-screen) - 2);
+  width: min(480px, 60vw) !important;
+  max-width: none;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-dialog);
 }
 html.tablet .drawer-scrim {
   position: absolute;
@@ -229,6 +235,7 @@ html:is(.phone, .tablet).kb .toasts {
 }
 html.phone .dock-text {
   max-height: calc(var(--vvh, 100dvh) * 0.4);
+  min-height: var(--lh-md);
 }
 
 /* The phone (DD-50, phone.tsx), html.phone (phone.tsx QUERY: narrow, or a touch screen on its side): the chat is the
@@ -510,9 +517,6 @@ html.phone .app:not(.pane-side, .on-work):has(.dock-comp) {
 }
 html.phone .dock-main {
   padding-block: var(--sp-2) var(--sp-1);
-}
-html.phone .dock-text {
-  min-height: var(--lh-md);
 }
 html.phone .dock-foot {
   padding-block: 0 var(--sp-1);
@@ -868,14 +872,6 @@ html:is(.phone, .tablet.slim) .app.l-open > .side {
 html:is(.phone, .tablet) .drawer-scrim {
   z-index: calc(var(--z-screen) - 2);
   background: var(--overlay);
-}
-html.tablet .app > aside.right {
-  z-index: calc(var(--z-screen) - 2);
-  width: min(480px, 60vw) !important;
-  max-width: none;
-  background: var(--bg);
-  border-left: 1px solid var(--border);
-  box-shadow: var(--shadow-dialog);
 }
 html.tablet:not(.slim) .settings-nav {
   width: 300px;

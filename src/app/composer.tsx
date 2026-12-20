@@ -2,15 +2,17 @@
 import { t } from '../i18n/index.ts'
 import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
+import { useDraft } from './drafts.ts'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './perm-plan.tsx'
 import { ChipView, type useQuotes } from './quote.tsx'
-import type { useSlash } from './slash.tsx'
+import { type SlashOf, useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
 // A composer, a new chat's or a chat's (the design's Command Dock): its mode glyph and text with the command menu and
 // its attachments as chips in it, then the foot: the + menu, model and chips (what differs per kind) left; the context
-// ring and Send (stop: a chat's Stop in its place) right. onKey runs after the command menu; true takes the key.
+// ring and Send (stop: a chat's Stop in its place while there is nothing to send) right. onKey runs after the command
+// menu; true takes the key.
 export function Composer({
   warn,
   strip,
@@ -68,6 +70,7 @@ export function Composer({
   ctxLevel?: '' | 'warn' | 'err'
   ring?: React.ReactNode // the context ring, right in the foot
 }) {
+  const empty = !text.trim() && !att.atts.length
   const glyph = mode === 'plan' ? 'P' : mode === 'shell' ? '!' : '›'
   return (
     <div className="composer">
@@ -178,10 +181,10 @@ export function Composer({
                 />
               </button>
             ) : (
-              stop || (
+              (empty && stop) || (
                 <button
                   className="btn accent sm send-btn"
-                  disabled={(!text.trim() && !att.atts.length && !bare) || sendOff}
+                  disabled={(empty && !bare) || sendOff}
                   title={sendTip ?? t('chat.send')}
                   aria-label={t('chat.send')}
                   onClick={send}
@@ -206,5 +209,25 @@ export function Composer({
         </div>
       )}
     </div>
+  )
+}
+
+// The composer of draftFor's draft. It alone reads the text: a letter re-renders it, not its chat or App.
+export function DraftComposer({
+  draftFor,
+  slash: s,
+  ...p
+}: Omit<Parameters<typeof Composer>[0], 'text' | 'setText' | 'slash'> & {
+  draftFor: string | undefined
+  slash: SlashOf
+}) {
+  const [text, setText] = useDraft(draftFor)
+  return (
+    <Composer
+      {...p}
+      text={text}
+      setText={setText}
+      slash={useSlash(s.call, s.host, s.src, text, setText, s.dest)}
+    />
   )
 }

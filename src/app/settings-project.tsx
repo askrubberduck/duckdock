@@ -5,7 +5,7 @@
 // host only" picks its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
-import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
+import { projectInherit, TRUST_LOOK } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readHost } from '../client/scope.ts'
@@ -93,20 +93,7 @@ export const subOf = (sec?: string): Sub =>
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream', 'files'],
   scripts: ['scripts', 'env'],
-  chats: [
-    'prompt',
-    'plan',
-    'style',
-    'layout',
-    'subchats',
-    'feed',
-    'artifactCopy',
-    'artifactDir',
-    'commentWake',
-    'views',
-    'spawn',
-    'tasks',
-  ],
+  chats: [...SUBS.chats],
 }
 
 const TRUST_ORDER: TrustMode[] = ['ask', 'trusted', 'unsafe']
@@ -220,7 +207,7 @@ export function ProjectPage({
   const mode = useSave()
   const file = useSave()
   const local = useSave()
-  const [ask, setAsk] = useState<'trusted' | 'remove' | 'restart' | null>(null)
+  const [ask, setAsk] = useState<'trusted' | 'remove' | null>(null)
   const [gen, setGen] = useState(0) // bumped by Discard: the local form starts over
   // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
   // where that layer sets a key of the open tab, till the human picks (chose).
@@ -241,12 +228,14 @@ export function ProjectPage({
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
-  const save = (patch: unknown, done: () => void) =>
-    local.go(() =>
-      (onHost ? client.call(host, 'settings.setLocal', { project: p.id, patch }) : dock!({ repos: { [repo!]: patch } }))
-        .then(reload)
-        .then(done),
-    )
+  // The layer the form shows, and a write of it.
+  const ownNow = onHost ? v?.local : layer?.repos?.[repo!]
+  const write = (patch: unknown) =>
+    (onHost
+      ? client.call(host, 'settings.setLocal', { project: p.id, patch })
+      : dock!({ repos: { [repo!]: patch } })
+    ).then(reload)
+  const save = (patch: unknown, done: () => void) => local.go(() => write(patch).then(done))
   ctx.current = c
   // A tab opened before the human picks follows its own default. Not Overview (it edits no layer), and not over a draft,
   // which keeps its layer on every tab.
@@ -312,12 +301,10 @@ export function ProjectPage({
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
     buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notify)
-  // Git, Scripts and Chats: what this build's hostd sends and the layer's own values; a hostd before 0.9.0 sends no text fields.
+  // Git, Scripts and Chats: what hostd sends and the layer's own values.
   const formTab = sub === 'git' || sub === 'scripts' || sub === 'chats',
-    under = v?.under?.local.scripts && v.under,
-    old = !!v && !under,
+    under = v?.under,
     ready = !!under && (onHost || !!layer)
-  const restart = useSave()
   const trees = h?.workspaces.some((w) => w.projectId === p.id && w.mode === 'worktree')
   const remote = sub === 'git' && p.git && (
     <RemoteRow
@@ -335,30 +322,6 @@ export function ProjectPage({
         <Err
           e={err}
           retry={reload}
-        />
-      )}
-      {formTab && up && old && (
-        <div className="banner warn">
-          <span className="grow">{t('settings.repo.oldHostd', { host })}</span>
-          <Mark s={restart} />
-          <button
-            type="button"
-            className="btn sm"
-            disabled={restart.busy}
-            onClick={() => setAsk('restart')}
-          >
-            {t('confirm.restartBtn')}
-          </button>
-        </div>
-      )}
-      <Err e={restart.err} />
-      {ask === 'restart' && h && (
-        <ConfirmDialog
-          text={restartText(h)}
-          label={t('confirm.restartBtn')}
-          off={!up}
-          act={() => restart.go(() => client.call(host, 'host.shutdown', { force: true }))}
-          close={() => setAsk(null)}
         />
       )}
       {ask === 'trusted' && (
@@ -521,13 +484,13 @@ export function ProjectPage({
             )}
           </Sec>
         )}
-        <Loading on={formTab && up && !err && !old && !ready} />
+        <Loading on={formTab && up && !err && !ready} />
         {formTab && !up && !ready && <div className="muted">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
           <LocalForm
             key={`${gen}${onHost}`}
             sub={sub}
-            cur={(onHost ? v.local : layer?.repos?.[repo!]) ?? {}}
+            cur={ownNow ?? {}}
             from={v.from}
             note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
             off={up ? undefined : t('settings.repo.offline', { host })}
@@ -555,14 +518,9 @@ export function ProjectPage({
             host={host}
             project={p.id}
             inherit={projectInherit(onHost, !!repoKey(p.approvedOrigin))}
-            own={(onHost ? v.local : layer?.repos?.[repo!])?.spawn}
+            own={ownNow?.spawn}
             under={spawnUnder([v.app?.spawn, v.host.spawn, onHost && !v.repoHeld ? v.repo?.spawn : undefined])}
-            write={(patch) =>
-              (onHost
-                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
-                : dock!({ repos: { [repo!]: patch } })
-              ).then(reload)
-            }
+            write={write}
             off={!up}
           />
         )}
@@ -572,19 +530,14 @@ export function ProjectPage({
             call={client.call}
             host={host}
             project={p.id}
-            own={(onHost ? v.local : layer?.repos?.[repo!])?.tasks}
+            own={ownNow?.tasks}
             under={tasksUnder([
               v.app?.tasks,
               v.host.tasks,
               onHost && !v.repoHeld ? v.repo?.tasks : undefined,
               onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
             ])}
-            write={(patch) =>
-              (onHost
-                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
-                : dock!({ repos: { [repo!]: patch } })
-              ).then(reload)
-            }
+            write={write}
             off={!up}
           />
         )}

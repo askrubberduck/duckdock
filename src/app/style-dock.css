@@ -296,10 +296,6 @@
       inset 0 0 0 1px var(--fg);
   }
 }
-/* the comment under the lines (the kit's inline-cmt): its text wraps inside the diff's pre */
-.inline-cmt {
-  white-space: normal;
-}
 /* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
 .diff-body .art-thread,
 .code-file .art-thread {
@@ -326,6 +322,10 @@
   box-sizing: border-box;
   padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: baseline;
 }
 :is(.list-row, .art-row, .run-row) {
   width: 100%;
@@ -384,12 +384,6 @@
   display: block;
   max-width: 100%;
   margin: 0 auto;
-}
-.art-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: var(--sp-1) var(--sp-2);
-  align-items: baseline;
 }
 .art-row .icon {
   grid-row: span 2;
@@ -527,6 +521,8 @@ html:is(.phone, .tablet) .run-details {
 .scripts > .section-label {
   font: 700 var(--t-xs)/18px var(--font-mono);
   color: var(--fg);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-3) var(--sp-1);
 }
 .panel :is(.list-row, .ctx-row) .meta {
   font-variant-numeric: tabular-nums;
@@ -546,10 +542,6 @@ html:is(.phone, .tablet) .run-details {
   gap: var(--sp-1);
   padding: 0 var(--sp-3) var(--sp-2);
   border-bottom: 1px solid var(--border);
-}
-.scripts > .section-label {
-  margin: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-1);
 }
 /* a check's log under its row (pr-checks.tsx): the panel's list runs to the pane's edges */
 .panel-pane > .check-list {

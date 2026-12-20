@@ -13,7 +13,7 @@ import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 
-export type Src = 'new' | 'branch' | 'pr' | 'ticket'
+type Src = 'new' | 'branch' | 'pr' | 'ticket'
 // A pick: what the new workspace is made from; w: the workspace already on it, which a pick opens instead.
 export type SourcePick =
   | { k: 'branch'; b: string; w?: Workspace }
