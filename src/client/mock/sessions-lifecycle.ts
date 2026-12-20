@@ -39,7 +39,7 @@ export function createLifecycle(
   s: Send,
   later: Later,
 ) {
-  const { hosts, H, ws, proj, emit } = cx
+  const { hosts, H, ws, emit } = cx
   const { log, reviews, runAsks, find, row, retitle, subchatsOf, heldIn, handleOf } = c
   const { boardChat } = b
   const { clearQueue } = q
@@ -59,9 +59,10 @@ export function createLifecycle(
     if (s.status === 'released') push(host, s.id, { type: 'status', status: 'idle' })
     for (const c of subchatsOf(host, s.id)) endTui(host, c)
   }
-  // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
+  // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass. An import without a
+  // workspace goes to the demo's own, whose project the host can lack.
   const permOf = (host: string, agent: AgentKind, project: ProjectId) =>
-    proj(host, project).trustMode === 'unsafe'
+    H(host).projects.find((x) => x.id === project)?.trustMode === 'unsafe'
       ? 'ask'
       : (mods().hostOf(host)?.agents?.[agent]?.defaultPermission ?? 'bypass')
   const gone: Session[] = [] // removed chats: workspace.history offers them back
