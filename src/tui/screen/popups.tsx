@@ -45,6 +45,7 @@ import { Popup, MenuList, Form, segsText } from '../popup.tsx'
 import { C, Click, Elapsed, TextLine } from '../views.tsx'
 import { factoryScreen } from './factory.tsx'
 
+type Menu = Extract<Pop, { k: 'menu' }>
 type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Nav, 'ctx' | 'cur' | 'docRef' | 'pop' | 'setPop'>
   & Pick<WsOps, 'prView'>
@@ -58,12 +59,41 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     cols: number
     lines: number
     mainW: number // the composer's: /tasks is as wide
-    menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
-    facScreen: (p: Extract<Pop, { k: 'menu' }>) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
+    menuItems: (m: Menu) => Item[]
+    facScreen: (p: Menu) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
     facMetrics: () => Cell[][] // /factory's m (items/factory-metrics.ts)
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
+// A menu's title and its keys where the kind alone names them; popupView names the rest
+const MENU_TITLE: Partial<Record<Menu['kind'], MsgKey>> = {
+  palette: 'tui.paletteTitle',
+  findings: 'review.findingsTitle',
+  tickets: 'tui.ticketsTitle',
+  factory: 'factory.title',
+  labs: 'labs.title',
+  prefs: 'settings.title',
+  accounts: 'accounts.title',
+  devices: 'settings.page.devices',
+}
+const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
+  views: 'view.keysHint',
+  help: 'tui.helpKeys',
+  subs: 'tui.subsKeys',
+  tickets: 'tui.ticketKeys',
+  facSettings: 'factorySettings.tui.keys',
+  archive: 'tui.archive.keys',
+  permissions: 'tui.perm.keys',
+  statusline: 'statusline.keys',
+  prefs: 'prefs.keys',
+  kits: 'tui.kits.keys',
+  kitEdit: 'tui.kits.editKeys',
+  kitSec: 'tui.kits.secKeys',
+  kitPick: 'tui.kits.pickKeys',
+  env: 'tui.env.keys',
+  todos: 'tui.todosKeys',
+}
+
 // The open popup: a menu, the tasks, a rename, a choice (with its doc, card or question) or the form; and its keys.
 // Each answer's word on the approvals popup's line (always: the prompt's own words, a choice or a rule)
 const AP_WORD = {
@@ -120,6 +150,7 @@ export function popupView(m: PopupViewModel) {
     const x = installOf(key)
     return x && t(x.up ? 'update.logTitle' : 'install.logTitle', { tool: x.tool, host: x.host })
   }
+  const projectName = (p: Menu) => findProject(p.host!, p.project!)?.name ?? ''
   const popName = (p: Pop): string => {
     if (p.k === 'log') return logOf(p.key) ?? ''
     if (p.k !== 'menu')
@@ -133,66 +164,72 @@ export function popupView(m: PopupViewModel) {
               ? p.title
               : t('tui.confirm')
     if (p.title) return p.title
-    const tg = p.kind === 'models' ? modelTarget(p.back) : undefined
-    return p.kind === 'help'
-      ? t('tui.helpTitle', { panel: ctx === 'chats' ? t('tui.chatView') : t(`tui.p.${ctx}`) })
-      : p.kind === 'models'
-        ? `${t('models.model')} · ${tg ? `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
-        : p.kind === 'add'
-          ? `${t('modal.addProject')} · ${ADD_MODES.map((x) => (x === (p.mode ?? 'folder') ? `[${t(`tui.add.mode.${x}`)}]` : t(`tui.add.mode.${x}`))).join(' ')}`
-          : p.kind === 'palette'
-            ? t('tui.paletteTitle')
-            : p.kind === 'checks'
-              ? `${t('pr.checks')} · #${prView?.n}`
-              : p.kind === 'host'
-                ? t('tui.hostTitle', { host: p.host! })
-                : p.kind === 'usage' && cur
-                  ? t('tui.usageTitle', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name })
-                  : p.kind === 'findings'
-                    ? t('review.findingsTitle')
-                    : p.kind === 'todos'
-                      ? `${t('todos.title')}${cur?.session.todos?.length ? ` ${todoCount(cur.session.todos).done}/${cur.session.todos.length}` : ''}`
-                      : p.kind === 'queue'
-                        ? `${t('queue.title')}${cur?.session.queue?.length ? ` (${cur.session.queue.length})` : ''}`
-                        : p.kind === 'trust'
-                          ? `${t('factorySettings.project')} · ${findProject(p.host!, p.project!)?.name ?? ''}`
-                          : p.kind === 'tickets'
-                            ? t('tui.ticketsTitle')
-                            : p.kind === 'newWs'
-                              ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${NEW_WS_SRC.map(
-                                  (s) => (s === (p.src ?? 'branch') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`)),
-                                ).join(' ')}`
-                              : p.kind === 'board'
-                                ? t('tui.boardTitle', {
-                                    project: p.all
-                                      ? t('board.allProjects')
-                                      : (findProject(p.host!, p.project!)?.name ?? ''),
-                                  })
-                                : p.kind === 'factory'
-                                  ? t('factory.title')
-                                  : p.kind === 'facSettings'
-                                    ? `${t('factorySettings.open')} · ${p.host}`
-                                    : p.kind === 'labs'
-                                      ? t('labs.title')
-                                      : p.kind === 'prefs'
-                                        ? t('settings.title')
-                                        : p.kind === 'accounts'
-                                          ? t('accounts.title')
-                                          : p.kind === 'devices'
-                                            ? t('settings.page.devices')
-                                            : p.kind === 'turns'
-                                              ? t(
-                                                  p.how === 'review'
-                                                    ? 'review.turn'
-                                                    : p.how === 'reset'
-                                                      ? 'fork.reset'
-                                                      : p.how === 'sub'
-                                                        ? 'sub.here'
-                                                        : p.how === 'handoff'
-                                                          ? 'ap.handoffPlan'
-                                                          : placeOf(p.how ?? 'chat').cmd,
-                                                )
-                                              : t('tui.k.log')
+    switch (p.kind) {
+      case 'help':
+        return t('tui.helpTitle', { panel: ctx === 'chats' ? t('tui.chatView') : t(`tui.p.${ctx}`) })
+      case 'models': {
+        const tg = modelTarget(p.back)
+        return `${t('models.model')} · ${tg ? `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
+      }
+      case 'add':
+        return `${t('modal.addProject')} · ${ADD_MODES.map((x) => (x === (p.mode ?? 'folder') ? `[${t(`tui.add.mode.${x}`)}]` : t(`tui.add.mode.${x}`))).join(' ')}`
+      case 'checks':
+        return `${t('pr.checks')} · #${prView?.n}`
+      case 'host':
+        return t('tui.hostTitle', { host: p.host! })
+      case 'usage':
+        return cur ? t('tui.usageTitle', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name }) : t('tui.k.log')
+      case 'todos': {
+        const todos = cur?.session.todos
+        return `${t('todos.title')}${todos?.length ? ` ${todoCount(todos).done}/${todos.length}` : ''}`
+      }
+      case 'queue':
+        return `${t('queue.title')}${cur?.session.queue?.length ? ` (${cur.session.queue.length})` : ''}`
+      case 'trust':
+        return `${t('factorySettings.project')} · ${projectName(p)}`
+      case 'newWs':
+        return `${t('modal.newWs', { name: projectName(p) })} · ${NEW_WS_SRC.map((s) =>
+          s === (p.src ?? 'branch') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`),
+        ).join(' ')}`
+      case 'board':
+        return t('tui.boardTitle', { project: p.all ? t('board.allProjects') : projectName(p) })
+      case 'facSettings':
+        return `${t('factorySettings.open')} · ${p.host}`
+      case 'turns':
+        return t(
+          p.how === 'review'
+            ? 'review.turn'
+            : p.how === 'reset'
+              ? 'fork.reset'
+              : p.how === 'sub'
+                ? 'sub.here'
+                : p.how === 'handoff'
+                  ? 'ap.handoffPlan'
+                  : placeOf(p.how ?? 'chat').cmd,
+        )
+      default:
+        return t(MENU_TITLE[p.kind] ?? 'tui.k.log')
+    }
+  }
+  const menuKeys = (p: Menu, items: Item[]): string => {
+    switch (p.kind) {
+      case 'add':
+        return t(p.mode === 'clone' ? 'tui.add.cloneKeys' : p.mode === 'new' ? 'tui.add.newKeys' : 'tui.addKeys')
+      case 'newWs':
+        return t(p.src === 'ticket' ? 'tui.newWsTicketKeys' : 'tui.newWsPickKeys')
+      case 'board':
+        return t(p.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
+      case 'factory':
+        return t(p.legend ? 'factory.legend.keys' : p.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
+      case 'groups':
+        if (p.folder) return t('tui.folders.keys')
+        if (p.group) return t('tui.folders.groupKeys')
+        return `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
+      case 'queue':
+        return t(cur && !canSteerQueued(cur.session) ? 'queue.tuiKeysNoSteer' : 'queue.tuiKeys')
+      default:
+        return t(MENU_KEYS[p.kind] ?? 'tui.menuKeys')
+    }
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -216,56 +253,7 @@ export function popupView(m: PopupViewModel) {
             + more,
         )
     const title = popTitle(pop)
-    keysHint =
-      pop.kind === 'views'
-        ? t('view.keysHint')
-        : pop.kind === 'add'
-          ? t(pop.mode === 'clone' ? 'tui.add.cloneKeys' : pop.mode === 'new' ? 'tui.add.newKeys' : 'tui.addKeys')
-          : pop.kind === 'help'
-            ? t('tui.helpKeys')
-            : pop.kind === 'tickets' || pop.kind === 'subs'
-              ? t(pop.kind === 'subs' ? 'tui.subsKeys' : 'tui.ticketKeys')
-              : pop.kind === 'newWs'
-                ? t(pop.src === 'ticket' ? 'tui.newWsTicketKeys' : 'tui.newWsPickKeys')
-                : pop.kind === 'board'
-                  ? t(pop.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
-                  : fac
-                    ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
-                    : pop.kind === 'facSettings'
-                      ? t('factorySettings.tui.keys')
-                      : pop.kind === 'archive'
-                        ? t('tui.archive.keys')
-                        : pop.kind === 'permissions'
-                          ? t('tui.perm.keys')
-                          : pop.kind === 'statusline'
-                            ? t('statusline.keys')
-                            : pop.kind === 'prefs'
-                              ? t('prefs.keys')
-                              : pop.kind === 'groups'
-                                ? pop.folder
-                                  ? t('tui.folders.keys')
-                                  : pop.group
-                                    ? t('tui.folders.groupKeys')
-                                    : `${items.some((x) => x.run) ? t('tui.groups.open') : ''}${t('tui.groups.keys')}`
-                                : pop.kind === 'kits'
-                                  ? t('tui.kits.keys')
-                                  : pop.kind === 'kitEdit'
-                                    ? t('tui.kits.editKeys')
-                                    : pop.kind === 'kitSec'
-                                      ? t('tui.kits.secKeys')
-                                      : pop.kind === 'kitPick'
-                                        ? t('tui.kits.pickKeys')
-                                        : pop.kind === 'env'
-                                          ? t('tui.env.keys')
-                                          : pop.kind === 'todos'
-                                            ? t('tui.todosKeys')
-                                            : pop.kind === 'queue'
-                                              ? t(
-                                                  cur && !canSteerQueued(cur.session)
-                                                    ? 'queue.tuiKeysNoSteer'
-                                                    : 'queue.tuiKeys',
-                                                )
-                                              : t('tui.menuKeys')
+    keysHint = menuKeys(pop, items)
     const pick = (idx: number) =>
       items[idx]?.head || (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected; a heading: nothing
     // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
