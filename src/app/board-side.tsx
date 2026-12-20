@@ -1,18 +1,10 @@
 /** @jsxImportSource react */
-// The board's list beside its feed (sideOf): For you (only while something waits), All, the labels in work by
-// freshness (muted ones pale, last), Done folded, the project's chats. Each is a view of the one feed.
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+// The board's list beside its feed (sideOf): the project stream, the channels, the archive, the chats, Hidden when a
+// post is hidden. Each is a view of the one feed.
+import type { CSSProperties, ReactNode } from 'react'
 
-import {
-  chatViewName,
-  feedScopes,
-  scopeOf,
-  viewKey,
-  type BoardFilter,
-  type BoardLabel,
-  type sideOf,
-} from '../client/board.ts'
-import { memberLook, placeLook } from '../client/look.ts'
+import { chatViewName, feedScopes, scopeOf, viewKey, type BoardFilter, type sideOf } from '../client/board.ts'
+import { memberLook } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { ProjectId } from '../protocol.ts'
@@ -21,38 +13,32 @@ import { scopeMenu } from './items/board.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
-type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean; archOpen: boolean }
+type SideModel = {
+  side: ReturnType<typeof sideOf>
+  f: BoardFilter
+  name: string
+  archOpen: boolean
+}
 export type SideActions = {
   pick: (f: BoardFilter) => void
-  menu: (l: BoardLabel, e: MouseEvent) => void
-  setDoneOpen: (on: boolean) => void
   setArchOpen: (on: boolean) => void
 }
 
-export function boardSide(
-  { side, f, doneOpen, archOpen }: SideModel,
-  { pick, menu, setDoneOpen, setArchOpen }: SideActions,
-) {
+export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArchOpen }: SideActions) {
   const on = viewKey(f)
-  const current = (x: BoardFilter) => viewKey(x) === on || (x.k === 'all' && f.k === 'none')
-  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', err = true, title?: string) => (
+  const current = (x: BoardFilter) => viewKey(x) === on
+  const row = (x: BoardFilter, glyph: ReactNode, title: string, n?: number, cls = '', err = true, hint?: string) => (
     <button
       key={viewKey(x)}
       type="button"
-      title={title}
+      title={hint}
       className={`nav-it${current(x) ? ' on' : ''}${n ? ' strong' : ''}${cls}`}
       aria-current={current(x)}
       onClick={() => pick(x)}
-      onContextMenu={(e) => {
-        if (x.k !== 'ticket') return
-        e.preventDefault()
-        const l = [...side.labels, ...side.done].find((y) => y.key === x.key)
-        if (l) menu(l, e)
-      }}
     >
       <span className="lead">
         {glyph != null && <span className="ic-slot">{glyph}</span>}
-        <span className="trunc">{name}</span>
+        <span className="trunc">{title}</span>
         {cls.includes('reads') && (
           <span className="faint">
             <Icon
@@ -65,14 +51,6 @@ export function boardSide(
       {!!n && <span className={err ? 'badge-need' : 'meta'}>{n}</span>}
     </button>
   )
-  const label = (l: BoardLabel) =>
-    row(
-      { k: 'ticket', key: l.key },
-      l.at ? <span className={placeLook(l.at).role}>{placeLook(l.at).glyph}</span> : '#',
-      l.title ? `${l.key} ${l.title}` : l.key,
-      l.muted ? undefined : l.unread,
-      l.muted ? ' mute' : '',
-    )
   // a folded section's head: its count, its chevron
   const fold = (open: boolean, set: (on: boolean) => void, text: string) => (
     <button
@@ -99,10 +77,7 @@ export function boardSide(
         <span className="strong">{t('board.title')}</span>
       </div>
       <div className="rail-scroll">
-        <div className="rail-group">
-          {side.you > 0 && row({ k: 'you' }, null, t('board.you'), side.you, '', false)}
-          {row({ k: 'all' }, null, t('board.all'))}
-        </div>
+        <div className="rail-group">{row({ k: 'all' }, null, name)}</div>
         {(side.channels.length > 0 || side.archived.length > 0) && (
           <div className="rail-group">
             {side.channels.length > 0 && <div className="rail-lbl">{t('board.channels')}</div>}
@@ -135,14 +110,6 @@ export function boardSide(
               )}
           </div>
         )}
-        {(side.labels.length > 0 || side.done.length > 0) && (
-          <div className="rail-group">
-            {side.labels.length > 0 && <div className="rail-lbl">{t('board.labels')}</div>}
-            {side.labels.map(label)}
-            {side.done.length > 0 && fold(doneOpen, setDoneOpen, t('board.done', { n: side.done.length }))}
-            {doneOpen && side.done.map(label)}
-          </div>
-        )}
         {side.chats.length > 0 && (
           <div className="rail-group">
             <div className="rail-lbl">{t('board.chats')}</div>
@@ -161,6 +128,9 @@ export function boardSide(
               ),
             )}
           </div>
+        )}
+        {side.hidden > 0 && (
+          <div className="rail-group">{row({ k: 'hidden' }, null, t('board.hidden'), 0, ' mute', false)}</div>
         )}
       </div>
     </nav>

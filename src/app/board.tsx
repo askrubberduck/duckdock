@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
-// A project's board (board.list), live while open, as a messenger: its views in a list beside the feed (board-side.tsx),
-// the view's head (a label's ticket as the factory has it, a chat's state), the feed oldest first (a post with its last
-// replies under it, the rest in the thread beside the feed), and the human's composer with @ chat and # ticket
-// completion, the view's tag put in front.
+// A project's board (board.list), live while open, as a messenger: the conversation in a list beside the feed
+// (board-side.tsx), the view's head (a chat's state), the feed oldest first (a post with its last replies under it, the
+// rest in the thread beside the feed), and the human's composer with @ chat and # ticket completion, the view's tag
+// put in front.
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
   humanIn,
   lastAsk,
   pickedOf,
-  readAll,
   REPLIES_SHOWN,
   sideOf,
   threadOf,
@@ -17,10 +16,10 @@ import {
   ticketsOf,
   viewKey,
   viewTag,
+  waitingOf,
   who,
   withTag,
   type BoardFilter,
-  type BoardLabel,
   channelAct,
   sayOnBoard,
   pageKey,
@@ -31,12 +30,11 @@ import {
 } from '../client/board.ts'
 import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { titleOf } from '../client/lane.ts'
-import { AGENT_NAME, clock, itemWord } from '../client/look.ts'
+import { AGENT_NAME, clock } from '../client/look.ts'
 import { run } from '../client/notices.ts'
 import { state } from '../client/store.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
-  builderOf,
   MAX_MESSAGE,
   liveIn,
   taggable,
@@ -52,7 +50,7 @@ import { FoldRow, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
-import { Link, LinkHost, TicketRefs } from './markdown.tsx'
+import { LinkHost, TicketRefs } from './markdown.tsx'
 import { prefsMarks } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -78,7 +76,7 @@ export function Board({
   host: string
   project: ProjectId
   at?: PostId // scrolled to on open; absent: the newest
-  view?: BoardFilter // the view it opens in; absent: All
+  view?: BoardFilter // the view it opens in; absent: the project stream
   close: () => void
   nav?: ReactNode
   go: FeedGo // another project's feed, or all projects'
@@ -99,8 +97,9 @@ export function Board({
   const [open, setOpen] = useState<PostId | null>(null) // the thread beside the feed: its top post's id
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [doneOpen, setDoneOpen] = useState(false) // the list's Done, unfolded
   const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
+  const [jump, setJump] = useState<PostId | null>(null) // a waiting post the header count asked for
+  const waitAt = useRef(0)
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
@@ -115,12 +114,15 @@ export function Board({
 
   const h = state.hosts.find((x) => x.name === host)
   const chats = h?.sessions.filter((s) => liveIn(s, project)) ?? [] // the list's, out of the feed ones greyed
-  const feedOff = h?.projects.find((p) => p.id === project)?.feed === false
+  const proj = h?.projects.find((p) => p.id === project)
+  const pname = proj?.name ?? project
+  const feedOff = proj?.feed === false
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const feedThreads = threads(posts, f, marks.muted)
   const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
-  const side = sideOf(posts, items, chats, marks, channels)
+  const side = sideOf(posts, chats, marks, channels)
+  const waiting = waitingOf(posts, marks.muted)
   const chan = f.k === 'channel' ? channels.find((c) => c.id === f.id) : undefined
   const chanIn = chan && !chan.closed ? humanIn(chan) : undefined
   const chMethod = (m: 'channel.join' | 'channel.close', c: Channel) =>
@@ -142,9 +144,20 @@ export function Board({
       // a reply folded under its thread: the thread beside the feed shows it
       const p = at && posts.find((x) => x.id === at)
       if (p) openThread(p)
+    } else if (jump) {
+      const to = el.querySelector(`[data-post="${CSS.escape(jump)}"]`)
+      if (to) {
+        to.scrollIntoView({ block: 'center' })
+        setJump(null)
+        return
+      }
+      const p = posts.find((x) => x.id === jump)
+      if (p) openThread(p)
+      setJump(null)
+      return
     } else if (placed.current && !stick.current) return
     el.scrollTop = el.scrollHeight
-  }, [posts.length, loaded, read, viewKey(f)])
+  }, [posts.length, loaded, read, viewKey(f), jump])
 
   const pick = (c: Mention) => {
     if (!comp) return
@@ -183,25 +196,35 @@ export function Board({
         state={i && placeOf(i)}
         title={i && titleOf(i)}
         open={openTicket && (() => openTicket(key))}
+        menu={(e) => menuOf(key, e)}
       />
     )
   }
-  const menuOf = (l: Pick<BoardLabel, 'key' | 'unread' | 'muted'>, e: MouseEvent) =>
+  const menuOf = (key: string, e: MouseEvent) =>
     setCtx({
       at: { x: e.clientX, y: e.clientY },
       items: labelMenu(
-        ((i) => ({ ...l, ...(i?.url && { url: i.url }), ...(i && { onLine: true }) }))(
-          items.find((x) => x.key === l.key),
-        ),
+        ((i) => ({
+          key,
+          muted: marks.muted.includes(key),
+          ...(i?.url && { url: i.url }),
+          ...(i && { onLine: true }),
+        }))(items.find((x) => x.key === key)),
         {
-          read: (key) => save((m) => readAll(posts, { k: 'ticket', key }, m)),
-          mute: (key, on) => save((m) => ({ ...m, muted: on ? [...m.muted, key] : m.muted.filter((k) => k !== key) })),
-          ...(openTicket && { openTicket }),
+          mute: (k, on) => save((m) => ({ ...m, muted: on ? [...m.muted, k] : m.muted.filter((x) => x !== k) })),
           ...(openFactory && { openFactory }),
           copy,
         },
       ),
     })
+  const jumpWait = () => {
+    if (!waiting.length) return
+    const p = waiting[waitAt.current % waiting.length]!
+    waitAt.current += 1
+    const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+    if (viewKey(f) !== viewKey(next)) view(next)
+    setJump(p.id)
+  }
   const d: PostDeps = {
     chats,
     chat,
@@ -280,29 +303,10 @@ export function Board({
     return () => removeEventListener('keydown', onKey)
   })
 
-  // The view's head: a label's ticket as the factory has it, a chat's state, All's factory switch.
-  const item = f.k === 'ticket' ? items.find((x) => x.key === f.key) : undefined
-  const pr = item?.pr
-  const built = item && builderOf(item)?.session,
-    builder = built && chat(built)
+  // The view's head: the project stream, a chat's state, a channel, Hidden.
   const viewed = f.k === 'chat' ? chat(f.id) : undefined
-  const fact = (k: 'board.state' | 'board.builder' | 'board.review' | 'board.pr', v: ReactNode) =>
-    v && (
-      <span
-        key={k}
-        className="hrow gap-1"
-      >
-        <span className="muted">{t(k)}</span>
-        {v}
-      </span>
-    )
   const head =
-    f.k === 'ticket' ? (
-      <>
-        {ticket(f.key)}
-        <h1 className="title trunc">{item ? titleOf(item) : f.key}</h1>
-      </>
-    ) : f.k === 'channel' ? (
+    f.k === 'channel' ? (
       <>
         <Icon
           name="lock"
@@ -332,7 +336,7 @@ export function Board({
         )}
       </>
     ) : (
-      <h1 className="title">{t(f.k === 'you' ? 'board.you' : f.k === 'hidden' ? 'board.hidden' : 'board.all')}</h1>
+      <h1 className="title">{f.k === 'hidden' ? t('board.hidden') : pname}</h1>
     )
 
   return (
@@ -341,7 +345,7 @@ export function Board({
         className="feed"
         aria-label={t('board.title')}
       >
-        {boardSide({ side, f, doneOpen, archOpen }, { pick: view, menu: menuOf, setDoneOpen, setArchOpen })}
+        {boardSide({ side, f, name: pname, archOpen }, { pick: view, setArchOpen })}
         <div className="feed-col">
           <header
             className="topbar"
@@ -357,51 +361,14 @@ export function Board({
               />
             </div>
             <div className="hrow gap-2">
-              {(f.k === 'all' || f.k === 'none') && (
+              {waiting.length > 0 && (
                 <button
                   className="chip"
-                  aria-pressed={f.k === 'none'}
-                  onClick={() => setF(f.k === 'none' ? { k: 'all' } : { k: 'none' })}
+                  title={tn('side.boardYou', waiting.length)}
+                  onClick={jumpWait}
                 >
-                  {t('board.noTicket')}
+                  {waiting.length}
                 </button>
-              )}
-              {f.k === 'all' && (
-                <button
-                  className="chip"
-                  aria-pressed={f.bots === false}
-                  onClick={() => setF(f.bots === false ? { k: 'all' } : { k: 'all', bots: false })}
-                >
-                  {t('board.bots')}
-                </button>
-              )}
-              <button
-                className="chip"
-                aria-pressed={f.k === 'hidden'}
-                onClick={() => view(f.k === 'hidden' ? { k: 'all' } : { k: 'hidden' })}
-              >
-                {t('board.hidden')}
-              </button>
-              {f.k === 'ticket' && openTicket && (
-                <button
-                  className="btn ghost sm"
-                  onClick={() => openTicket(f.key)}
-                >
-                  {t('board.openTicket')}
-                </button>
-              )}
-              {f.k === 'ticket' && (
-                <IconButton
-                  icon="more"
-                  label={t('board.labelMenu')}
-                  onClick={(e) =>
-                    menuOf(
-                      side.labels.find((l) => l.key === f.key)
-                        ?? side.done.find((l) => l.key === f.key) ?? { key: f.key, unread: 0, muted: false },
-                      e,
-                    )
-                  }
-                />
               )}
               {chan && !chan.closed && (
                 <button
@@ -448,28 +415,6 @@ export function Board({
                           : 'board.chReads',
                   )}
                 </span>
-              </div>
-            </div>
-          )}
-          {item && (
-            <div className="toolbar xs">
-              <div className="hrow gap-4">
-                {fact('board.state', itemWord(item))}
-                {fact('board.builder', builder && (builder.title || builder.id))}
-                {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
-                {fact(
-                  'board.pr',
-                  pr && (
-                    <Link
-                      href={pr.url}
-                      kind="git"
-                      host={host}
-                      className="no-ext"
-                    >
-                      {pr.n ? `#${pr.n}` : 'PR'}
-                    </Link>
-                  ),
-                )}
               </div>
             </div>
           )}

@@ -45,7 +45,7 @@ test('a paste goes to the board prompt, its lines as one line, and posts with en
 test('all projects: the list row opens them, the prompt names its project, ctrl+p picks another, enter posts there', async () => {
   const h = await onPr42('B', { labs: ['board'] })
   await h.until('the board', (s) => s.includes('post: '))
-  await h.keys('Tab', 'Up', 'Up') // All, @you, All projects
+  await h.keys('Tab', 'Up') // the project stream, then All projects
   const to = (s: string) => /to (\S+)› /.exec(s)?.[1]
   const first = to(await h.until('all projects', (s) => s.includes('Feed · All projects') && !!to(s)))
   await h.keys('Tab', 'C-p')
