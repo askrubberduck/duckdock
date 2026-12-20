@@ -217,7 +217,7 @@ describe('the merge facts', () => {
         .run(seat)
     put(0, 'round')
     put(1, 'round + 1')
-    view()
+    view({ mergeable: 'UNKNOWN' }) // M9, the last fact: no poll after the pass merges
     await waits(`M1 (no reviewer pass on every criterion at ${at})`)
     put(1, 'round')
     view({ headRefOid: 'b'.repeat(40) })
@@ -227,16 +227,18 @@ describe('the merge facts', () => {
   test("each missing fact holds the merge with its reason, in order; all met: ready, then squash at the run's sha", async () => {
     const { view, waits, merges, sha, db, tk, reach } = await atPr({}, {}, false)
     const at = sha.slice(0, 12)
-    view()
+    // M9, the last fact, is missing till the end: no poll between two steps finds all facts met and merges
+    const open = (o: object = {}) => view({ mergeable: 'UNKNOWN', ...o })
+    open()
     await waits(`M1 (no reviewer pass on every criterion at ${at})`)
     db.query(
       "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
     ).run()
-    view({ headRefOid: 'b'.repeat(40) })
+    open({ headRefOid: 'b'.repeat(40) })
     await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)
-    view({ statusCheckRollup: [] })
+    open({ statusCheckRollup: [] })
     await waits(`M3 (CI: no checks on ${at} yet)`)
-    view({
+    open({
       statusCheckRollup: [
         ...GREEN,
         { name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' },
@@ -244,7 +246,7 @@ describe('the merge facts', () => {
       ],
     })
     await waits(`M3 (CI: 1 failing, 1 pending on ${at})`)
-    view()
+    open()
     apiIs({
       data: {
         repository: {
@@ -267,7 +269,6 @@ describe('the merge facts', () => {
     await waits("M7 (the ticket's kind or criteria changed since the run read them)")
     tk.put('ENG-1', 'x', { category: 'canceled' })
     await waits('M8 (the ticket is canceled)')
-    view({ mergeable: 'UNKNOWN' }) // before the ticket opens again: a poll between the two merges
     tk.put('ENG-1', 'x')
     await waits('M9 (GitHub: unknown)')
     expect(merges()).toEqual([])
@@ -279,14 +280,15 @@ describe('the merge facts', () => {
   }, 30_000)
 
   test("a merge wait journals a note once its code changes: not once a poll, nor once its text's details", async () => {
-    const { view, waits, sha, list, db } = await atPr({}, {}, false)
+    const { view, waits, sha, list, db, fresh } = await atPr({}, {}, false)
     const at = sha.slice(0, 12)
     view()
     await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+    view({ statusCheckRollup: [] }) // before the pass, and read: no poll finds all facts met
+    await fresh()
     db.query(
       "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
     ).run()
-    view({ statusCheckRollup: [] })
     await waits(`M3 (CI: no checks on ${at} yet)`)
     view({ statusCheckRollup: [...GREEN, { name: 'e2e', status: 'IN_PROGRESS' }] })
     await waits(`M3 (CI: 1 pending on ${at})`) // M3 still: its new text, no note
