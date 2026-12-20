@@ -65,7 +65,6 @@ export async function gitSigning(env: Record<string, string> = {}): Promise<GitS
   }
 }
 
-export const head = (dir: string) => tryGit(dir, ['rev-parse', '-q', '--verify', 'HEAD'])
 // dir's own git dir (HEAD, index, FETCH_HEAD, a merge's files) and the common one (config, info, worktrees), read from
 // its .git as git does: these paths are asked all the time, and a spawn costs ~10 ms. null: dir is no checkout's top.
 export function gitDirs(dir: string): { own: string; common: string } | null {
@@ -83,8 +82,45 @@ export function gitDirs(dir: string): { own: string; common: string } | null {
 }
 export const toplevel = (dir: string) => tryGit(dir, ['rev-parse', '--show-toplevel'])
 
-export const hasRef = async (dir: string, ref: string) =>
-  (await tryGit(dir, ['show-ref', '--verify', '-q', ref])) !== null
+// The refs below are read from git's files: hostd asks for them on each status, turn and factory step, and a spawn for
+// each was a third of its git calls. git itself answers for a reftable repo and for a dir that is no checkout's top.
+const text = (f: string) => {
+  try {
+    return readFileSync(f, 'utf8')
+  } catch {
+    return null // missing, or the dir of refs under it
+  }
+}
+const files = (dir: string) => {
+  const d = gitDirs(dir)
+  return d && !existsSync(join(d.common, 'reftable')) ? d : null
+}
+// HEAD is a checkout's own; refs/heads, refs/remotes and refs/tags are the repo's.
+const refText = (d: { own: string; common: string }, ref: string) =>
+  text(join(ref === 'HEAD' ? d.own : d.common, ref))?.trimEnd() ?? null
+
+// The full ref that ref (HEAD, refs/remotes/<o>/HEAD) points to; null: detached, or no such ref.
+export async function symRef(dir: string, ref: string): Promise<string | null> {
+  const d = files(dir)
+  if (!d) return tryGit(dir, ['symbolic-ref', '-q', ref])
+  return /^ref: (.+)$/.exec(refText(d, ref) ?? '')?.[1] ?? null
+}
+
+// What ref (HEAD or a full ref) points at; null: no such ref. A loose file wins over packed-refs, as in git: a pack
+// writes the packed copy before it deletes the file.
+export async function refSha(dir: string, ref: string): Promise<string | null> {
+  const d = files(dir)
+  if (!d || ref.includes('..')) return tryGit(dir, ['rev-parse', '-q', '--verify', ref])
+  const t = refText(d, ref)
+  const to = /^ref: (.+)$/.exec(t ?? '')?.[1]
+  if (to) return refSha(dir, to)
+  if (t && GIT_SHA.test(t)) return t
+  return (
+    new RegExp(`^([0-9a-f]+) ${RegExp.escape(ref)}$`, 'm').exec(text(join(d.common, 'packed-refs')) ?? '')?.[1] ?? null
+  )
+}
+export const head = (dir: string) => refSha(dir, 'HEAD')
+export const hasRef = async (dir: string, ref: string) => (await refSha(dir, ref)) !== null
 
 // Names from params or from GitHub are a trust boundary: no option-looking or non-branch names reach git.
 export async function checkBranch(repo: string, b: unknown) {

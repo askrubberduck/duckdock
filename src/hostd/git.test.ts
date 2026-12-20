@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { checkpoint, diffRefs, diffWorking, gitSigning, head } from './git.ts'
+import { checkpoint, diffRefs, diffWorking, gitSigning, head, hasRef, refSha, symRef } from './git.ts'
 import { limits } from './limits.ts'
 
 const temps: string[] = []
@@ -15,6 +15,38 @@ const gitIn =
   (cwd: string) =>
   (...a: string[]) =>
     Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd })
+
+// They read git's files, so each state that git writes must read as git reads it.
+test('refs: a branch, its worktree, a packed, missing, unborn and detached one read as git says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dd-git-')),
+    wt = join(dir, 'wt')
+  temps.push(dir)
+  const git = gitIn(dir)
+  const same = async (at: string) => {
+    const ask = (...a: string[]) =>
+      gitIn(at)(...a)
+        .stdout.toString()
+        .trim() || null
+    for (const r of ['HEAD', 'refs/heads/main', 'refs/heads/a/b', 'refs/heads/a', 'refs/remotes/o/HEAD', 'refs/tags/t'])
+      expect([r, await refSha(at, r)]).toEqual([r, ask('rev-parse', '-q', '--verify', r)])
+    for (const r of ['HEAD', 'refs/remotes/o/HEAD'])
+      expect([r, await symRef(at, r)]).toEqual([r, ask('symbolic-ref', '-q', r)])
+  }
+  git('init', '-q', '-b', 'main')
+  await same(dir)
+  git('commit', '-q', '--allow-empty', '-m', 'one')
+  git('tag', '-am', 't', 't')
+  git('update-ref', 'refs/remotes/o/main', 'HEAD')
+  git('symbolic-ref', 'refs/remotes/o/HEAD', 'refs/remotes/o/main')
+  git('worktree', 'add', '-q', '-b', 'a/b', wt)
+  for (const at of [dir, wt]) await same(at)
+  git('pack-refs', '--all')
+  for (const at of [dir, wt]) await same(at)
+  gitIn(wt)('commit', '-q', '--allow-empty', '-m', 'two') // loose again, over the packed one
+  gitIn(dir)('checkout', '-q', '--detach')
+  for (const at of [dir, wt]) await same(at)
+  expect([await hasRef(wt, 'refs/heads/a/b'), await hasRef(wt, 'refs/heads/a')]).toEqual([true, false])
+})
 
 test('diff stat: renames name the new path; spaces and untracked files survive', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))

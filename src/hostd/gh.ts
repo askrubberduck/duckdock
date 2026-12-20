@@ -16,7 +16,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { checkBranch, GIT_SHA, git, gitLimits, hasRef, netEnv, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, gitLimits, hasRef, netEnv, refSha, symRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -488,7 +488,7 @@ async function remoteBase(
   fetch: (src: string, dst: string) => Promise<unknown>,
 ) {
   if (!want && (await tryGit(repo, ['remote', 'get-url', o])) === null) return undefined
-  const def = (await tryGit(repo, ['symbolic-ref', '-q', `refs/remotes/${o}/HEAD`]))?.slice(`refs/remotes/${o}/`.length)
+  const def = (await symRef(repo, `refs/remotes/${o}/HEAD`))?.slice(`refs/remotes/${o}/`.length)
   const names = want ? [await checkBranch(repo, want)] : [...new Set([def, 'main', 'master'].filter((n) => !!n))]
   for (const n of names as string[]) {
     // git's own text: the remote has no such branch, so a ref left from an earlier fetch is a dead one. Any other
@@ -534,7 +534,7 @@ export async function resolveTarget(
         })
         // A forge with no PR refs fetches a fork's head by its branch name, which on o may be another branch: the head
         // by its sha then, else none.
-        if (sha && (await tryGit(repo, ['rev-parse', '-q', '--verify', ref])) !== sha)
+        if (sha && (await refSha(repo, ref)) !== sha)
           await git(repo, ['fetch', '-q', o, sha], netEnv(env()))
             .then(() => git(repo, ['update-ref', ref, sha]))
             .catch(async (e: Error) => {

@@ -25,7 +25,7 @@ import type { Params, Result, WorkspaceId } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
 import { restoreRef } from './checkpoints.ts'
 import type { openDb } from './db.ts'
-import { git, gitLimits, netEnv, tryGit } from './git.ts'
+import { git, gitLimits, netEnv, refSha, tryGit } from './git.ts'
 import { userHome } from './proc.ts'
 import type { TranscriptRoots } from './usage-scan.ts'
 
@@ -268,7 +268,7 @@ export async function restoreTrees(
         } else half(w.id, false)
         continue
       }
-      const on = await tryGit(p.path, ['rev-parse', '--verify', '-q', `refs/remotes/${o}/${w.branch}`])
+      const on = await refSha(p.path, `refs/remotes/${o}/${w.branch}`)
       if (on === null) {
         log(`restore: ${w.dir}: branch ${w.branch} is not on ${o}, nor a checkpoint; its tree is lost`)
         half(w.id, false)
