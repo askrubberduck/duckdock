@@ -9,10 +9,11 @@ import { CODEX_PLAN, MAX_QUEUED, HostError, queueHolds, sendStatusOf, steersOn, 
 import type { ImageMime, Params, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid } from './seed.ts'
-import { type Core, type Handed, type Later, notReleased } from './sessions-core.ts'
+import { type Core, type Handed, type Later, liveChat, notReleased } from './sessions-core.ts'
 import type { Limits } from './sessions-limits.ts'
 import type { MockQueued, Queue } from './sessions-queue.ts'
 import type { Turns } from './sessions-turns.ts'
+import { notArchived } from './workspaces-core.ts'
 
 export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limits, t: Turns, later: Later) {
   const { log, guesses, find, retitle } = c
@@ -26,8 +27,8 @@ export function createSend(cx: Deps, mods: () => Ctx, c: Core, q: Queue, l: Limi
   const send = (host: string, p: Params<'session.send'>, handed?: Handed) => {
     const { s } = find(host, p.session)
     notReleased(s)
-    if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
-    if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+    notArchived(s.workspace)
+    liveChat(s)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
     try {

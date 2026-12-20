@@ -66,3 +66,5 @@ hostd's factory and sessions are context modules that a root composes:
   `sessions-limits.ts`, `sessions-queue.ts`, `sessions-send.ts`, `sessions-lifecycle.ts`, `sessions-asks.ts` and
   `sessions-tools.ts`. `sessions-core.ts` holds the chats' shared events, timers and lookups (`Core`). The parts
   reach `push`, `play` and `start` through the `Later` port, only inside a function body.
+- The mock's `createWorkspaces` (`src/client/mock/workspaces.ts`) composes `projects.ts`, `folders.ts`, `files.ts`,
+  `prs.ts`, `scripts.ts` and `transfer.ts`. `workspaces-core.ts` holds a workspace's shared lookups and refusals.

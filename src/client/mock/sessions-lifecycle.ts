@@ -22,10 +22,11 @@ import type { Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { rid, session } from './seed.ts'
 import type { Board } from './sessions-board.ts'
-import { type Core, type Later, notReleased } from './sessions-core.ts'
+import { type Core, type Later, liveChat, notReleased } from './sessions-core.ts'
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
+import { notArchived } from './workspaces-core.ts'
 
 export function createLifecycle(
   cx: Deps,
@@ -64,7 +65,7 @@ export function createLifecycle(
       if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
-      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      notArchived(w)
       // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, a decided one's
       // (again) linked unchecked, one from another host (title) neither checked nor linked
       const { handed } = p
@@ -334,14 +335,14 @@ export function createLifecycle(
     },
     'session.release': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      liveChat(s)
+      notArchived(s.workspace)
       push(host, p.session, { type: 'status', status: 'released' })
       return { agentSessionId: s.agentSessionId, dir: s.workspace.dir }
     },
     'session.reclaim': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+      liveChat(s)
       cx.endNatives(host, [p.session]) // as hostd: its own TUI ends
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
@@ -368,7 +369,7 @@ export function createLifecycle(
     'session.restore': (host, p) => {
       const { s } = find(host, p.session)
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      notArchived(s.workspace)
       const was = s.archivedAt
       delete s.archivedAt
       emit(row(host, s))

@@ -1,0 +1,233 @@
+// A workspace's move or a chat's copy to another host, the blobs it goes in, and the archive, empty on a mock host.
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { AGENTS, agentOn, HostError, liveEvents, originKey, secretNames } from '../../protocol.ts'
+import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, Workspace } from '../../protocol.ts'
+import type { Ctx, Deps, Handlers } from './index.ts'
+import { rid, session, workspace } from './seed.ts'
+import { isWorktree, notArchived, type Rows } from './workspaces-core.ts'
+
+const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
+const blobOf = (token: string) => {
+  try {
+    return readFileSync(blob(token))
+  } catch {
+    throw new Error('no such blob')
+  }
+}
+const blobHold = (data: Buffer | string) => {
+  const token = rid()
+  writeFileSync(blob(token), data)
+  return token
+}
+// A message's attachments' blobs, as hostd's blobs.reader.
+const blobReader = (tokens: string[]) => {
+  const read = new Set<string>(tokens)
+  return {
+    take(token: string, at: number, size: number, max: number) {
+      const buf = blobOf(token)
+      read.add(token)
+      if (size > max) return null
+      if (at + size > buf.length) throw new Error('an attachment runs past its blob')
+      return buf.subarray(at, at + size)
+    },
+    done: () => read.forEach((t) => rmSync(blob(t), { force: true })),
+  }
+}
+
+export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, wsRow, termsWhy, busyWhy }: Rows) {
+  const { H, ws, proj } = cx
+  const api = {
+    // Mock blobs are a single chunk each: read returns all of it.
+    // A fake bundle; the chats blob is real.
+    // copy: that chat up to seq (hostd's), mid-turn too, a folder workspace in git too.
+    'workspace.export': (host, p) => {
+      const w = ws(host, p.id)
+      const cut = p.copy?.seq
+      const src = p.copy && mods().find(host, p.copy.session).s
+      if (src && src.workspace.id !== w.id) throw new Error(`chat ${src.title} is not in workspace ${w.name}`)
+      if (src && !proj(host, w.projectId).git)
+        throw new Error(`workspace ${w.name} is not in git; a copy to another host takes a git repository`)
+      if (!src) isWorktree(w)
+      notArchived(w)
+      const chats = src ? [src] : chatsIn(host, w.id)
+      const why = src ? null : busyWhy(host, w, termsWhy(host, w.id))
+      if (why) throw new HostError('busy', why)
+      const copied =
+        src
+        && mods()
+          .events(src.id)
+          .filter((e) => e.seq <= cut!)
+      if (copied && !copied.some((e) => e.seq === cut)) throw new Error(`seq must be an event of session ${src.id}`)
+      if (copied && !liveEvents(copied).some((e) => e.seq === cut))
+        throw new Error(`event ${cut} of session ${src.id} was rewound away`) // hostd's eventAt
+      const made = (text: string): BlobInfo => ({ token: blobHold(text), size: text.length, sha256: 'mock' })
+      const moved: MovedChat[] =
+        p.chats === false
+          ? []
+          : chats.map((s) => ({
+              id: s.id,
+              agent: s.agent,
+              permission: s.permission,
+              title: src ? (s.title.endsWith(' · fork') ? s.title : `${s.title} · fork`) : s.title,
+              createdAt: s.createdAt,
+              opts: {},
+              events: copied ?? mods().events(s.id),
+            }))
+      return {
+        bundle: made('bundle'),
+        chats: made(JSON.stringify(moved)),
+        meta: {
+          workspace: w.id,
+          name: w.name,
+          ...(w.ticket && { ticket: w.ticket }),
+          ...(w.label && { label: w.label }),
+          branch: w.branch!,
+          baseBranch: w.baseBranch,
+          headSha: 'abc1234',
+          checkpoint: 'def5678',
+          tree: '0123abc',
+          ownsBranch: true,
+          origin: proj(host, w.projectId).origin ?? null,
+          secretNames: secretNames(mods().hostOf(host) ?? {}),
+          envDropped: [],
+          lastSeqs: src ? {} : Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
+          ...(src
+            && copied && {
+              fork: {
+                session: src.id,
+                at: cut!,
+                agent: src.agent,
+                // hostd's modelOf: the chat's layer, else the model its last turn ran
+                model:
+                  src.model
+                  ?? copied.findLast(
+                    (e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model,
+                  )?.model,
+                title: src.title,
+              },
+            }),
+        },
+      }
+    },
+    // Diverged: the project here has a workspace on that branch (live: overwrite is refused as checked out). No revive.
+    'workspace.import': (host, p) => {
+      const h = H(host)
+      const x = proj(host, p.project)
+      let text = ''
+      try {
+        text = readFileSync(blob(p.chats.token), 'utf8')
+      } catch {}
+      const chats = JSON.parse(text || '[]') as MovedChat[]
+      rmSync(blob(p.bundle.token), { force: true })
+      rmSync(blob(p.chats.token), { force: true })
+      // hostd's rule: the project's approved origin, as project.match
+      if (p.meta.origin && x.approvedOrigin && originKey(p.meta.origin) !== originKey(x.approvedOrigin))
+        throw new Error(
+          `project ${x.name} here is ${x.approvedOrigin}, not ${p.meta.origin}; pick the project of that origin`,
+        )
+      const f = p.meta.fork
+      // A copy (hostd's copyIn): a new workspace (workspace.create's name and branch), its chat made as session.create
+      // (this host's default permission), then the events, unresolved messages closed, and a forked event naming the
+      // source; the source's agent where it is on here, else the first one on.
+      if (f) {
+        const c = chats[0]
+        if (chats.length !== 1 || c!.id !== f.session) throw new Error('a copy carries its one chat')
+        const on = (a: AgentKind) => agentOn(mods().hostOf(host), a)
+        const agent = on(c!.agent) ? c!.agent : AGENTS.find(on)
+        if (!agent) throw new HostError('refused', 'every agent is turned off on this host') // before a workspace is made
+        const w = cx.call(host, 'workspace.create', { project: x.id, mode: 'worktree' })
+        let s: Session
+        try {
+          s = cx.call(host, 'session.create', { workspace: w.id, agent })
+          delete s.keepWarm // hostd's copy: none
+        } catch (e) {
+          cx.call(host, 'workspace.remove', { id: w.id, undoImport: true, force: true }) // hostd's rollback
+          throw e
+        }
+        s.title = c!.title
+        mods().setEvents(
+          s.id,
+          c!.events.map((e) => ({ ...e, session: s.id })),
+        )
+        s.lastSeq = c!.events.at(-1)?.seq ?? 0
+        const closed = new Set(c!.events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
+        for (const e of c!.events)
+          if (e.type === 'message' && !closed.has(e.id))
+            mods().push(host, s.id, { type: 'message_resolved', id: e.id, delivered: false })
+        mods().push(host, s.id, {
+          type: 'forked',
+          from: f.session,
+          at: f.at,
+          agent: f.agent,
+          ...(f.model && { model: f.model }),
+          fromHost: p.fromHost,
+          title: f.title,
+        })
+        return w
+      }
+      let branch = p.meta.branch
+      const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch)
+      if (there && !p.onDiverged)
+        throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
+      if (there && p.onDiverged === 'overwrite' && !there.archivedAt)
+        throw new Error(`branch ${branch} is checked out in another worktree here`)
+      if (there && p.onDiverged === 'rename') branch = `${branch}-moved-1`
+      const w: Workspace = {
+        ...workspace(rid(), x, branch),
+        name: p.meta.name,
+        ticket: p.meta.ticket ?? null,
+        ...(p.meta.label && { label: p.meta.label }),
+        movedFrom: { host: p.fromHost, workspace: p.meta.workspace },
+      }
+      h.workspaces.push(w)
+      for (const c of chats) {
+        const s: Session = {
+          ...session(rid(), c.agent, 'idle', c.title, w),
+          agentSessionId: null,
+          movedFrom: { host: p.fromHost, session: c.id },
+        }
+        h.sessions.push(s)
+        // Not push: a live event for a chat no one subscribed to yet would make the app subscribe past its history.
+        s.lastSeq = (c.events.at(-1)?.seq ?? 0) + 1
+        mods().setEvents(s.id, [
+          ...c.events.map((e) => ({ ...e, session: s.id })),
+          { type: 'moved', fromHost: p.fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
+        ])
+      }
+      wsRow(host, w)
+      return w
+    },
+    'blob.read': (_, p) => {
+      const data = blobOf(p.token).toString('base64')
+      rmSync(blob(p.token), { force: true })
+      return { data, eof: true }
+    },
+    'blob.write': (_, p) => {
+      const token = p.token ?? rid()
+      appendFileSync(blob(token), Buffer.from(p.data, 'base64'))
+      return { token, path: blob(token) }
+    },
+    // The mock's hosts keep no files: an empty set, so nothing is in it to read.
+    'archive.list': () => ({ files: [], list: '1', roots: [] }),
+    'archive.read': (_, p) => {
+      throw new Error(`${p.path} is not in the archive set`)
+    },
+    // No mock host pulls its members: a hub's archive is empty.
+    'archive.status': () => ({ hosts: {}, root: '/home/mock/.duckdock/archive' }),
+    'archive.now': (_, p) => {
+      throw new Error(`${p.host} is no member of this hub`)
+    },
+    'archive.restoreTo': (_, p) => {
+      throw new Error(`${p.to} is no connected member`)
+    },
+    'archive.write': () => ({ skipped: true }), // the mock's hosts keep no files
+    'archive.clean': () => ({ files: 0, bytes: 0 }),
+    'archive.restore': (_, p) => {
+      throw new Error(`restore ${p.stamp}: its state.db is not written`)
+    },
+  } satisfies Partial<Handlers>
+  return { api, blobReader, blobHold }
+}

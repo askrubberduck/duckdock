@@ -265,6 +265,8 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
 }
 
 // demo's PRs: GitHub's stack main <- #41 <- #42 (workspace a3f9's branch) <- #43, a lone PR, a fork PR and a merged one.
+// A host other than local has no gh login.
+export const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
 export const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString()
 const pr = (number: number, head: string, base: string, title: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
