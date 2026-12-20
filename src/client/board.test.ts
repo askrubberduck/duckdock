@@ -98,9 +98,10 @@ test('sideOf: wait count, hidden posts, unread per chat since its read', () => {
     p('e', 5),
   ]
   const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const, agent: 'claude' as const }]
-  const side = sideOf(posts, chats, { read: {}, muted: [] })
+  const side = sideOf(posts, chats, { read: {}, muted: ['DD-1'] })
   expect(side.you).toBe(1)
   expect(side.hidden).toBe(1)
+  expect(side.muted).toEqual(['DD-1'])
   expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 2]])
   expect(readAll(posts, { k: 'all' }, { read: {}, muted: [] }).read).toEqual({ all: 5 })
 })

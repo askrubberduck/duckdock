@@ -5,12 +5,15 @@ import {
   feedScopes,
   humanIn,
   scopeOf,
+  mutedPost,
+  pageKey,
   youOpen,
   pickedOf,
   sideOf,
   termChannel,
   termPost,
   viewTag,
+  waitingOf,
   who,
   withTag,
   type BoardFilter,
@@ -76,6 +79,7 @@ export function useBoard(m: BoardModel) {
   const { items, read } = useBoardOpen(client, host, project)
   // the marks: the view read up to its newest post after the board's seen
   const { marks: mk } = useBoardMarks(fileMarks, at, { posts, loaded: !!page?.loaded, f })
+  const waitAt = useRef(0)
   const side = sideOf(
     posts,
     host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
@@ -120,12 +124,23 @@ export function useBoard(m: BoardModel) {
   }
   // every post loaded (a reply's post stays found when a project row filters it out), and those shown
   const held = open?.all ? every.posts : posts
-  const shown = open?.all ? every.posts.filter((p) => !open.only || every.where.get(p.id)?.key === open.only) : posts
+  const mutedOf = (s?: FeedScope) => (s ? fileMarks.load(pageKey(s.host, s.project)).muted : mk.muted)
+  const shown = open?.all
+    ? every.posts.filter((p) => {
+        const s = every.where.get(p.id)
+        return (!open.only || s?.key === open.only) && !mutedPost(p, mutedOf(s))
+      })
+    : posts
   const youIn = (key?: string) =>
-    every.posts.filter((p) => (!key || every.where.get(p.id)?.key === key) && youOpen(p, every.posts)).length
+    every.posts.filter(
+      (p) =>
+        (!key || every.where.get(p.id)?.key === key)
+        && youOpen(p, every.posts)
+        && !mutedPost(p, mutedOf(every.where.get(p.id))),
+    ).length
   const views = scopes
     ? allViewsOf(scopes, youIn)
-    : [allRow(), ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || '')]
+    : [allRow(side.you), ...viewsOf(side, (host && project && findProject(host, project)?.name) || project || '')]
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
     ? (p: Post) =>
@@ -239,7 +254,27 @@ export function useBoard(m: BoardModel) {
     else if (empty && c === 'x' && viewTag(bf) && !b.untag && !b.reply) edit(() => ({ untag: true })) // the view's tag off the prompt
     else if (empty && c === 'r' && p) edit(() => ({ reply: p.id }))
     else if (empty && c === 'h' && p && home) void run(call(home.host, 'board.hide', { id: p.id, hidden: !p.hidden }))
-    else if (empty && c === 'm' && p?.author.kind === 'chat' && home) {
+    else if (empty && c === 'w') {
+      const waits = b.all
+        ? every.posts.filter(
+            (p) =>
+              (!b.only || every.where.get(p.id)?.key === b.only)
+              && youOpen(p, every.posts)
+              && !mutedPost(p, mutedOf(every.where.get(p.id))),
+          )
+        : waitingOf(posts, mk.muted)
+      if (!waits.length) return true
+      const p = waits[waitAt.current % waits.length]!
+      waitAt.current += 1
+      const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+      edit(() => ({
+        bf: next.k === 'all' ? undefined : next,
+        sel: p.id,
+        home: true as const,
+        bl: undefined,
+        idx: 0,
+      }))
+    } else if (empty && c === 'm' && p?.author.kind === 'chat' && home) {
       const session = p.author.id
       void run(
         call(home.host, 'board.mute', { session, muted: !sessionsOf(home.host).find((s) => s.id === session)?.muted }),

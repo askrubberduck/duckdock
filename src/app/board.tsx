@@ -345,7 +345,14 @@ export function Board({
         className="feed"
         aria-label={t('board.title')}
       >
-        {boardSide({ side, f, name: pname, archOpen }, { pick: view, setArchOpen })}
+        {boardSide(
+          { side, f, name: pname, archOpen },
+          {
+            pick: view,
+            setArchOpen,
+            unmute: (key) => save((m) => ({ ...m, muted: m.muted.filter((x) => x !== key) })),
+          },
+        )}
         <div className="feed-col">
           <header
             className="topbar"

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The board's list beside its feed (sideOf): the project stream, the channels, the archive, the chats, Hidden when a
-// post is hidden. Each is a view of the one feed.
+// post is hidden. Each is a view of the one feed. Muted labels sit last; a click unmutes one.
 import type { CSSProperties, ReactNode } from 'react'
 
 import { chatViewName, feedScopes, scopeOf, viewKey, type BoardFilter, type sideOf } from '../client/board.ts'
@@ -22,9 +22,10 @@ type SideModel = {
 export type SideActions = {
   pick: (f: BoardFilter) => void
   setArchOpen: (on: boolean) => void
+  unmute: (key: string) => void
 }
 
-export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArchOpen }: SideActions) {
+export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArchOpen, unmute }: SideActions) {
   const on = viewKey(f)
   const current = (x: BoardFilter) => viewKey(x) === on
   const row = (x: BoardFilter, glyph: ReactNode, title: string, n?: number, cls = '', err = true, hint?: string) => (
@@ -131,6 +132,23 @@ export function boardSide({ side, f, name, archOpen }: SideModel, { pick, setArc
         )}
         {side.hidden > 0 && (
           <div className="rail-group">{row({ k: 'hidden' }, null, t('board.hidden'), 0, ' mute', false)}</div>
+        )}
+        {side.muted.length > 0 && (
+          <div className="rail-group">
+            {side.muted.map((key) => (
+              <button
+                key={`m:${key}`}
+                type="button"
+                title={t('board.unmuteLabel')}
+                className="nav-it mute"
+                onClick={() => unmute(key)}
+              >
+                <span className="lead">
+                  <span className="trunc">{key}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
     </nav>

@@ -50,7 +50,7 @@ const rows = (k: 'all' | 'hidden', viewed: Post[][] = []) =>
 test("board views: the list walks the stream, chats, Hidden; tabs from the one shown; a post's options", () => {
   const side = sideOf(posts, [router, clean], { read: {}, muted: [] })
   expect(viewsOf(side, 'duckdock').map((v) => [v.name, v.n])).toEqual([
-    ['duckdock', 0],
+    ['duckdock', 1],
     ['clean build dir', 3],
     ['router split', 3],
     ['Hidden', 0],
@@ -62,8 +62,8 @@ test("board views: the list walks the stream, chats, Hidden; tabs from the one s
   expect([duck.glyph, duck.name]).toEqual(['●', `▟ clean build dir  ${t('board.outOf', { why: t('board.off.chat') })}`])
   expect(stepView(vs, 'all', 1).f).toEqual({ k: 'chat', id: s2 })
   expect(stepView(vs, 'all', -1).f).toEqual({ k: 'all' })
-  expect(text(boardList(vs, 'all', true, 20)[0]!)).toBe(' duckdock           ')
-  expect(text(boardTabs(vs, 'all', false, 40))).toBe(' duckdock  clean build dir 3 ')
+  expect(text(boardList(vs, 'all', true, 20)[0]!)).toBe(' duckdock          1')
+  expect(text(boardTabs(vs, 'all', false, 40))).toBe(' duckdock 1  clean build dir 3 ')
   expect(rows('hidden').map((x) => x.id)).toEqual(['h'])
   const ask = boardPost('o', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
   expect(
@@ -118,7 +118,7 @@ test('all projects: the combined stream, then each project with a quiet wait cou
   expect(
     allViewsOf(scopes, (k) => scopes.find((s) => s.key === k)?.you ?? 3).map((v) => [v.name, v.n, !!v.quiet]),
   ).toEqual([
-    ['All projects', 0, false],
+    ['All projects', 3, true],
     ['duckdock', 2, true],
     ['eddy', 1, true],
   ])

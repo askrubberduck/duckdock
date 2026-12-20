@@ -62,19 +62,20 @@ export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
 export const shownKey = (b: Pick<BoardPop, 'bf' | 'only'>) => (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
 // All projects' row, over a project's list: its posts for the human, summed.
 export const ALL = 'projects'
-export const allRow = (): View => ({
+export const allRow = (n = 0): View => ({
   key: ALL,
   f: { k: 'all' },
   glyph: '◇',
   name: t('board.allProjects'),
   fg: C.text,
-  n: 0,
+  n,
+  quiet: true,
 })
 // All projects' list (DD-239): the combined stream, then each project, a filter of it; you: the posts waiting for the
 // human in that project, a quiet count.
 export function allViewsOf(scopes: readonly FeedScope[], you: (key?: string) => number): View[] {
   return [
-    { f: { k: 'all' }, glyph: '', name: t('board.allProjects'), fg: C.text, n: 0 },
+    { f: { k: 'all' }, glyph: '', name: t('board.allProjects'), fg: C.text, n: you(), quiet: true },
     ...scopes.map((s) => ({
       key: `p:${s.key}`,
       only: s.key,
@@ -90,7 +91,7 @@ export function allViewsOf(scopes: readonly FeedScope[], you: (key?: string) => 
 export const projectFg = (s: Pick<FeedScope, 'n'>) => SERIES[s.n % SERIES.length]!
 export function viewsOf(side: Side, name: string): View[] {
   return [
-    { f: { k: 'all' }, glyph: '', name, fg: C.text, n: 0 },
+    { f: { k: 'all' }, glyph: '', name, fg: C.text, n: side.you, quiet: true },
     ...side.channels.map((c) => ({
       f: { k: 'channel' as const, id: c.id },
       glyph: '◈',

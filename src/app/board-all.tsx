@@ -89,6 +89,10 @@ export function BoardAll({
   }
   const youIn = (key?: string) => posts.filter((p) => waits(p, key)).length
   const waiting = posts.filter((p) => waits(p, v.only))
+  const openThread = (p: Post | null) => {
+    const th = p && threadOf(posts, p.id)
+    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
+  }
   // where a post goes: the reply's post's own copy, else the project picked; target names its project
   const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
     dest = reply ? home.get(reply.id) : target
@@ -100,6 +104,10 @@ export function BoardAll({
     if (el && jump) {
       const to = el.querySelector(`[data-post="${CSS.escape(jump)}"]`)
       if (to) to.scrollIntoView({ block: 'center' })
+      else {
+        const p = posts.find((x) => x.id === jump)
+        if (p) openThread(p)
+      }
       setJump(null)
       return
     }
@@ -130,10 +138,6 @@ export function BoardAll({
     void run(post(x, reply).then(() => (setText(''), setReply(open ? (thread?.post ?? null) : null)))).finally(() =>
       setBusy(false),
     )
-  }
-  const openThread = (p: Post | null) => {
-    const th = p && threadOf(posts, p.id)
-    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
   }
   // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
   const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
@@ -254,6 +258,9 @@ export function BoardAll({
     waitAt.current += 1
     setJump(p.id)
   }
+  const mutedRows = scopes.flatMap((s) => (!v.only || v.only === s.key ? mutedOf(s) : []).map((key) => ({ s, key })))
+  const unmute = (s: FeedScope, key: string) =>
+    saveMarks(prefsMarks, pageKey(s.host, s.project), (m) => ({ ...m, muted: m.muted.filter((x) => x !== key) }))
 
   return (
     <section
@@ -273,6 +280,24 @@ export function BoardAll({
             <div className="rail-group">
               <div className="rail-lbl">{t('board.projects')}</div>
               {scopes.map((s) => item({ only: s.key }, dot(s.n), s.name, youIn(s.key)))}
+            </div>
+          )}
+          {mutedRows.length > 0 && (
+            <div className="rail-group">
+              {mutedRows.map(({ s, key }) => (
+                <button
+                  key={`m:${s.key}:${key}`}
+                  type="button"
+                  title={t('board.unmuteLabel')}
+                  className="nav-it mute"
+                  onClick={() => unmute(s, key)}
+                >
+                  <span className="lead">
+                    {dot(s.n)}
+                    <span className="trunc">{key}</span>
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>

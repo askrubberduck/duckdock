@@ -406,8 +406,8 @@ export const chatViewName = (c: { id: string; title: string; handle?: string }) 
 // The posts that wait for the human, muted labels left out: the header count and the jump share this.
 export const waitingOf = (posts: readonly Post[], muted: readonly string[] = []) =>
   posts.filter((p) => youOpen(p, posts) && !mutedPost(p, muted))
-// The board's list beside its feed: the wait count, hidden posts, and the project's chats (unread first, then the
-// latest post, silent last).
+// The board's list beside its feed: the wait count, hidden posts, muted labels, and the project's chats (unread first,
+// then the latest post, silent last).
 export function sideOf(
   posts: readonly Post[],
   chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent' | 'feedOff'>[],
@@ -432,6 +432,7 @@ export function sideOf(
       .filter((c) => !c.closed)
       .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'channel', id: c.id }, m), human: humanIn(c) })),
     archived: channels.filter((c) => c.closed),
+    muted: m.muted,
   }
 }
 export { humanIn }

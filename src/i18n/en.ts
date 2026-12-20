@@ -4503,11 +4503,11 @@ export const en = {
   'tui.d.board': 'Open the project feed',
   'tui.boardTitle': 'Feed · {project}',
   'tui.boardKeys':
-    'tab views or posts  ↑↓ view or post  enter post  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  x untag  m mute chat',
+    'tab views or posts  ↑↓ view or post  enter post  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  x untag  m mute chat  w next wait',
   'tui.boardPrompt': 'post: ',
   'tui.boardNoTag': '(no tag)',
   'tui.boardAllKeys':
-    'tab views or posts  ↑↓ view or post  enter post  ^P project to post in  → read  esc back  · empty prompt: 1-9 option  r reply  h hide',
+    'tab views or posts  ↑↓ view or post  enter post  ^P project to post in  → read  esc back  · empty prompt: 1-9 option  r reply  h hide  w next wait',
   'tui.chCalled': 'A chat called you in: e join · c close channel',
   'tui.chReads': 'Read only: you post once a chat calls you in · c close channel',
   'vault.plain': 'The vault is not encrypted: a 0600 file on {host}. Whoever gets into {host} gets the whole vault.',
