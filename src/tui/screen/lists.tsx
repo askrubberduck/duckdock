@@ -18,7 +18,7 @@ import { type Place } from '../nav.ts'
 import { WsInfo, FileLine } from '../panel.tsx'
 import { Trust } from '../popup.tsx'
 import { Md } from '../transcript-text.tsx'
-import { C, Click, type Row, textRow } from '../views.tsx'
+import { C, Click, type Row, textRow, TextLine } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
   & Pick<Changes, 'st' | 'stErr'>
@@ -231,15 +231,12 @@ export function changesView(m: ChangesViewModel) {
       >
         {list.slice(from, from + rows).map((r) =>
           'dir' in r ? (
-            <text
+            <TextLine
               key={`d${r.dir}`}
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
               fg={C.dim}
             >
               {cut(`${'  '.repeat(r.depth)}${r.name}/`, lw - 2)}
-            </text>
+            </TextLine>
           ) : (
             <Click
               key={r.i}
@@ -444,14 +441,7 @@ export function scriptsView(m: ScriptsViewModel) {
           </Click>
         ),
       )}
-      <text
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-        fg={C.dim}
-      >
-        {'─'.repeat(Math.max(0, mainW - 4))}
-      </text>
+      <TextLine fg={C.dim}>{'─'.repeat(Math.max(0, mainW - 4))}</TextLine>
       <scrollbox
         ref={mainRef}
         key={`${scriptsKey}-${scriptIdx}`}

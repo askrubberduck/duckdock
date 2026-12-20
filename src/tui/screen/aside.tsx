@@ -7,7 +7,7 @@ import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session, type SessionId } from '../../protocol.ts'
 import { cut } from '../keys.ts'
-import { C, Elapsed } from '../views.tsx'
+import { C, Elapsed, TextLine } from '../views.tsx'
 
 const REPLY_ROWS = 3 // ponytail: the reply's last lines only; o opens it whole
 const OLDER_ROWS = 2
@@ -36,11 +36,8 @@ export function asideLines(host: HostState, parent: SessionId, w: number, to: Ke
 
 export const asideRows = (ls: Line[]) =>
   ls.map((l) => (
-    <text
+    <TextLine
       key={l.k}
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
       fg={l.fg}
     >
       {l.text}
@@ -50,5 +47,5 @@ export const asideRows = (ls: Line[]) =>
           <Elapsed from={l.from} />
         </span>
       )}
-    </text>
+    </TextLine>
   ))

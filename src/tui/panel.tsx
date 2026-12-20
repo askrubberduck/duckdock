@@ -48,7 +48,7 @@ import {
 } from '../protocol.ts'
 import { cut, cutStart, shortVer, tabBorder, width as cols, windowStart } from './keys.ts'
 import { chatId, chatsIn } from './nav.ts'
-import { MarkText, C, type Row, bg, mark, prChip, Click, MARK } from './views.tsx'
+import { MarkText, C, type Row, bg, mark, prChip, Click, MARK, TextLine } from './views.tsx'
 
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
 const marksTail = (h: HostState, ss: HostState['sessions'], sel = false) => {
@@ -331,15 +331,12 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
 // A chats-layout project with none: a note under it (n starts one).
 const noChats = (p: Project): Row => ({
   node: () => (
-    <text
+    <TextLine
       key={`${p.id}/none`}
       fg={C.dim}
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
     >
       {`    ${t('side.noChats')} · n ${t('side.newChatBtn')}`}
-    </text>
+    </TextLine>
   ),
 })
 
@@ -664,11 +661,7 @@ export function FileLine({
     left = room - cols(name) - 1
   const d = dir && f.dir && left > 2 ? cutStart(f.dir, left) : ''
   return (
-    <text
-      height={1}
-      flexShrink={0}
-      wrapMode="none"
-    >
+    <TextLine>
       {indent}
       <span fg={C[FILE_ROLE[f.status]]}>{f.status}</span>{' '}
       <span fg={sel ? C.bright : C.text}>
@@ -677,7 +670,7 @@ export function FileLine({
       {d && <span fg={C.dim}> {d}</span>}
       {' '.repeat(Math.max(0, room - cols(name) - (d ? cols(d) + 1 : 0)))} <span fg={C.ok}>+{f.added}</span>{' '}
       <span fg={C.err}>−{f.removed}</span>
-    </text>
+    </TextLine>
   )
 }
 
@@ -741,12 +734,7 @@ export function Panel({
           ),
         )}
       </box>
-      <text
-        fg={line}
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-      >
+      <TextLine fg={line}>
         └
         {v && (
           <>
@@ -755,7 +743,7 @@ export function Panel({
         )}
         {'─'.repeat(Math.max(0, width - 3 - cols(n) - (v ? cols(v) + 1 : 0)))}
         <span fg={C.dim}>{n}</span>─┘
-      </text>
+      </TextLine>
     </box>
   )
 }

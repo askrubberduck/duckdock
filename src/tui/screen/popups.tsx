@@ -42,7 +42,7 @@ import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX } from '../nav.ts'
 import { Popup, MenuList, Form, segsText } from '../popup.tsx'
-import { C, Click, Elapsed } from '../views.tsx'
+import { C, Click, Elapsed, TextLine } from '../views.tsx'
 import { factoryScreen } from './factory.tsx'
 
 type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
@@ -397,15 +397,12 @@ export function popupView(m: PopupViewModel) {
             key="fold"
             click={() => setPop({ ...pop, at: 'fold', ended: !pop.ended })}
           >
-            <text
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
+            <TextLine
               fg={C.dim}
               bg={on ? C.selBg : undefined}
             >
               {`${pop.ended ? '▾' : '▸'} ${t('tasks.ended', { n: ended.length })}`}
-            </text>
+            </TextLine>
           </Click>,
         )
         return
@@ -414,15 +411,12 @@ export function popupView(m: PopupViewModel) {
         prev = taskRows[idx - 1]
       if (status === 'running' && (!prev || prev === 'fold' || prev.kind !== x.kind))
         body.push(
-          <text
+          <TextLine
             key={`g ${x.kind}`}
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
             fg={C.dim}
           >
             {t(GROUP[x.kind])}
-          </text>,
+          </TextLine>,
         )
       const label = cut(x.text, room),
         from = x.task?.startedAt ?? x.line?.startedAt
@@ -431,12 +425,7 @@ export function popupView(m: PopupViewModel) {
           key={x.id}
           click={() => setPop({ ...pop, at: x.id, open: x.task && pop.open !== x.id ? x.id : undefined })}
         >
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-            bg={on ? C.selBg : undefined}
-          >
+          <TextLine bg={on ? C.selBg : undefined}>
             <span fg={x.kind === 'script' && status === 'running' ? C.ok : fg[status]}>
               {status === 'running' ? GLYPH[x.kind] : status === 'completed' ? '✓' : '✕'}{' '}
             </span>
@@ -453,7 +442,7 @@ export function popupView(m: PopupViewModel) {
                 />
               )}
             </span>
-          </text>
+          </TextLine>
         </Click>,
       )
       const cmd = x.task?.command
@@ -463,16 +452,13 @@ export function popupView(m: PopupViewModel) {
           ...(out || t('panel.noOutput')).split('\n'),
         ].entries())
           body.push(
-            <text
+            <TextLine
               key={`o ${i}`}
-              height={1}
-              flexShrink={0}
-              wrapMode="none"
               fg={i === 0 && cmd ? C.dim : out ? C.text : C.dim}
             >
               <span fg={C.dim}>{'  │ '}</span>
               {cut(l, w - 6)}
-            </text>,
+            </TextLine>,
           )
     })
     const h = Math.min(lines - 2, Math.max(1, body.length) + 3),

@@ -61,7 +61,7 @@ import {
   type LiveBlock,
 } from './transcript-parts.tsx'
 import { Md, TicketText } from './transcript-text.tsx'
-import { C, Click } from './views.tsx'
+import { C, Click, TextLine } from './views.tsx'
 
 // What the chat screen knows of each call by its id, for a fold's steps (its own entry's props): its output so far,
 // whether a background task carries it on, its sub-agent's blocks; and the dump of an event not shown in full.
@@ -859,17 +859,14 @@ export function Duck({ line }: { line: string }) {
         flexShrink={0}
       >
         {[...DUCK, '', line].map((l, i) => (
-          <text
+          <TextLine
             key={i}
-            height={1}
             fg={C.dim}
-            flexShrink={0}
-            wrapMode="none"
           >
             {i < DUCK.length ? pad : ''}
             {l}
             {i === 1 && <span fg={C.accent}>{'>'}</span>}
-          </text>
+          </TextLine>
         ))}
       </box>
     </box>

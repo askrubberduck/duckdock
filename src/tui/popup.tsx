@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import { type Project, type SettingsView, TRUST_MODES } from '../protocol.ts'
 import { type Cell, type Item, FILL_MS, LOG_CPS } from './items/pop.ts'
 import { choiceLine, cut, cutStart, spinFrame, width, windowStart } from './keys.ts'
-import { bg, Click, C, Elapsed, mark, textRow } from './views.tsx'
+import { bg, Click, C, Elapsed, mark, textRow, TextLine } from './views.tsx'
 
 export interface Field {
   key: string
@@ -302,15 +302,10 @@ const spans = (l: Cell[]) =>
   )
 // A row of coloured segments (spans).
 export const segsText = (l: Cell[], pre = '', key?: number) => (
-  <text
-    key={key}
-    height={1}
-    flexShrink={0}
-    wrapMode="none"
-  >
+  <TextLine key={key}>
     {pre}
     {spans(l)}
-  </text>
+  </TextLine>
 )
 
 // The rows of items shown in height with the selection in view. An item with lines takes as many rows: the window
