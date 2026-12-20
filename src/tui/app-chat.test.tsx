@@ -421,8 +421,11 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
   await h.until('the chat in the palette', (s) => s.includes('Long refactor, many turns'))
   await h.keys('Enter')
   await h.until('its composer', (s) => s.includes('message (enter to send)'))
-  await send(h, '/btw what builds this repo?')
+  await h.type('/btw what builds this repo? ')
+  await h.paste('a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl') // the side question got its tag, [Pasted text #1]
+  await h.keys('Enter')
   const s = await h.until('the card', (s) => s.includes('⑂ Side question') && s.includes('┃ what builds this repo?'))
+  expect(h.calls.find(([, m]) => m === 'session.fork')![2]).toMatchObject({ ask: expect.stringContaining('k\nl') })
   expect(s).not.toMatch(/› what builds this repo\?/) // not a message of the chat
   await send(h, '/btw')
   await h.until('its keys', (s) => s.includes('f follow up · r return · k keep · d dismiss'))

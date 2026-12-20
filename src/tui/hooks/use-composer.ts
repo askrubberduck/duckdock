@@ -316,9 +316,11 @@ export function useComposer(m: ComposerModel) {
     }
     // Past here each step goes to the host: refused as the route is.
     if (held(guard)) return refused()
+    const text = quotesOut(quoted, value)
     const clear = () => {
       if (drafts.current.get(k) !== value) return // typed on meanwhile
       drafts.current.delete(k)
+      if (quoted) setQuotes(k, { chips: [] })
       if (selectedRow()?.key === k) inputRef.current?.setText('')
     }
     // An aside's follow-up (asideTo), or /btw <question>: an aside of the chat at its newest live event, sent the
@@ -327,17 +329,17 @@ export function useComposer(m: ComposerModel) {
     // its aside kept or gone meanwhile (another client): nothing goes to the chat, the draft stays
     if (asideTo && !(aside && isAsideOf(aside, cur.session.id)))
       return void (setAsideTo(null), notify(`✕ ${t('btw.gone')}`))
-    if (aside && value.trim())
+    if (aside && text.trim())
       return void run(
         trackSend(
           k,
-          call(cur.host.name, 'session.send', { session: aside.id, text: value.trim() }).then(
+          call(cur.host.name, 'session.send', { session: aside.id, text: text.trim() }).then(
             () => (setAsideTo(null), clear()),
           ),
         ),
       )
     if (route === 'btw') {
-      const q = btwOf(value) ?? '',
+      const q = quotesOut(quoted, btwOf(value) ?? ''),
         host = cur.host.name,
         session = cur.session.id
       return void run(
@@ -350,19 +352,14 @@ export function useComposer(m: ComposerModel) {
       )
     }
     // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
-    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(quotesOut(quoted, value).trim())
+    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(text.trim())
     if (dm)
       return void run(
         call(cur.host.name, 'workspace.review_dismiss', {
           session: reviewedOf(cur.session),
           finding: dm[1]!,
           reason: dm[2]!.trim(),
-        }).then(() => {
-          if (drafts.current.get(k) !== value) return
-          drafts.current.delete(k)
-          if (quoted) setQuotes(k, { chips: [] })
-          if (selectedRow()?.key === k) inputRef.current?.setText('')
-        }),
+        }).then(clear),
       )
     // As in the app; refused: the text stays.
     if (route === 'compact')
@@ -388,16 +385,10 @@ export function useComposer(m: ComposerModel) {
             call,
             cur.host.name,
             a,
-            { do: 'answer', text: askAnswer(quotesOut(quoted, value), a.options) },
+            { do: 'answer', text: askAnswer(text, a.options) },
             askedAt.current.get(k),
           ).then(
-            () => {
-              askedAt.current.delete(k)
-              if (drafts.current.get(k) !== value) return // typed on meanwhile
-              drafts.current.delete(k)
-              if (quoted) setQuotes(k, { chips: [] })
-              if (selectedRow()?.key === k) inputRef.current?.setText('')
-            },
+            () => (askedAt.current.delete(k), clear()),
             (e) => {
               askedAt.current.delete(k) // the text stays: sent again, it answers the question shown now
               throw e
@@ -417,22 +408,16 @@ export function useComposer(m: ComposerModel) {
       return void run(
         trackSend(
           k,
-          answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', quotesOut(quoted, value).trim(), out).then(
-            () => {
-              if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
-              if (drafts.current.get(k) !== value) return // typed on meanwhile
-              drafts.current.delete(k)
-              setQuotes(k, { chips: [] })
-              if (selectedRow()?.key === k) inputRef.current?.setText('')
-            },
-          ),
+          answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', text.trim(), out).then(() => {
+            if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
+            clear()
+          }),
         ),
       )
     }
     if (route !== 'send') return
     const pics = attsRef.current.get(k) ?? []
-    const text = quotesOut(quoted, value),
-      hasFiles = imgs.length > 0,
+    const hasFiles = imgs.length > 0,
       rid = crypto.randomUUID(),
       queued = queueHolds({ status: cur.session.status, queued: cur.session.queue?.length ?? 0 }),
       seqNow = () => state.events.get(k)?.at(-1)?.seq ?? 0
