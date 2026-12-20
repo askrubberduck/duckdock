@@ -281,101 +281,115 @@ function holdPlace(path: string) {
 }
 type Hostd = NonNullable<Awaited<ReturnType<typeof startServer>>>
 
-test('a new folder reaches each machine, the Mac once its human opens it; one that is off waits with its pair kept', async () => {
-  const t = await three()
-  await t.put({})
-  await t.run('~/hub ~/box')
-  expect(t.pairs()[0]!.ignore).toEqual(['--ignore="a,""b"""', '--ignore="c"'])
-  await until(async () => (await t.state('mac')) === 'waiting', 10_000, 'the Mac to wait')
-  expect((await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders).toEqual([]) // the hub opens none there
-  await t.allow('~/mac')
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  await until(async () => Object.values(await t.status()).every((r) => r.state === 'synced'), 10_000, 'all synced')
-  const rows = await t.status()
-  expect(rows).toMatchObject({
-    hub: { center: true, machine: t.hub.id },
-    box: { host: 'box' },
-    mac: { machine: t.mac.id },
-  })
-  expect(rows.mac!.name).toBeTruthy()
-  expect(JSON.stringify(await t.hub.c.call('settings.get'))).not.toContain('~/mac')
+// Its Mac syncs: a Linux computer that joins a hub syncs none yet (folder-host.ts).
+const onMac = test.skipIf(process.platform !== 'darwin')
+onMac(
+  'a new folder reaches each machine, the Mac once its human opens it; one that is off waits with its pair kept',
+  async () => {
+    const t = await three()
+    await t.put({})
+    await t.run('~/hub ~/box')
+    expect(t.pairs()[0]!.ignore).toEqual(['--ignore="a,""b"""', '--ignore="c"'])
+    await until(async () => (await t.state('mac')) === 'waiting', 10_000, 'the Mac to wait')
+    expect((await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders).toEqual([]) // the hub opens none there
+    await t.allow('~/mac')
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    await until(async () => Object.values(await t.status()).every((r) => r.state === 'synced'), 10_000, 'all synced')
+    const rows = await t.status()
+    expect(rows).toMatchObject({
+      hub: { center: true, machine: t.hub.id },
+      box: { host: 'box' },
+      mac: { machine: t.mac.id },
+    })
+    expect(rows.mac!.name).toBeTruthy()
+    expect(JSON.stringify(await t.hub.c.call('settings.get'))).not.toContain('~/mac')
 
-  const kept = t.pairs().map((p) => p.id)
-  await t.hub.c.call('folders.hosts', { hosts: [{ host: 'box', off: true }] })
-  await until(() => t.pairs().some((p) => p.paused && !p.there), 10_000, 'the pause')
-  expect(await t.state('box')).toBe('paused')
-  const off = t.pairs().find((p) => p.paused)!
-  expect(await t.stream(off.id)).toContain('syncs no such folder now')
-  await t.hub.c.call('folders.hosts', { hosts: [] })
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  expect(t.pairs().map((p) => p.id)).toEqual(kept)
-}, 60_000)
+    const kept = t.pairs().map((p) => p.id)
+    await t.hub.c.call('folders.hosts', { hosts: [{ host: 'box', off: true }] })
+    await until(() => t.pairs().some((p) => p.paused && !p.there), 10_000, 'the pause')
+    expect(await t.state('box')).toBe('paused')
+    const off = t.pairs().find((p) => p.paused)!
+    expect(await t.stream(off.id)).toContain('syncs no such folder now')
+    await t.hub.c.call('folders.hosts', { hosts: [] })
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    expect(t.pairs().map((p) => p.id)).toEqual(kept)
+  },
+  60_000,
+)
 
-test('a folder opened anew, at another path or over a moved link is another pair, and the old one gets no stream', async () => {
-  const t = await three()
-  await t.put({})
-  mkdirSync(join(user, 'one'))
-  mkdirSync(join(user, 'two'))
-  symlinkSync('one', join(user, 'link'))
-  await t.allow('~/link')
-  await t.run('~/hub ~/box', '~/hub ~/one')
-  const idOf = (there: string) => t.pairs().find((p) => p.there === there)!.id
-  const first = idOf('~/one')
-  await t.allow(null)
-  await t.run('~/hub ~/box')
-  await t.allow('~/link')
-  await t.run('~/hub ~/box', '~/hub ~/one')
-  const second = idOf('~/one')
-  expect(second).not.toBe(first)
-  expect(await t.stream(first)).toContain('syncs no such folder now')
+onMac(
+  'a folder opened anew, at another path or over a moved link is another pair, and the old one gets no stream',
+  async () => {
+    const t = await three()
+    await t.put({})
+    mkdirSync(join(user, 'one'))
+    mkdirSync(join(user, 'two'))
+    symlinkSync('one', join(user, 'link'))
+    await t.allow('~/link')
+    await t.run('~/hub ~/box', '~/hub ~/one')
+    const idOf = (there: string) => t.pairs().find((p) => p.there === there)!.id
+    const first = idOf('~/one')
+    await t.allow(null)
+    await t.run('~/hub ~/box')
+    await t.allow('~/link')
+    await t.run('~/hub ~/box', '~/hub ~/one')
+    const second = idOf('~/one')
+    expect(second).not.toBe(first)
+    expect(await t.stream(first)).toContain('syncs no such folder now')
 
-  // the link moves: its pair has no stream from the next start on, and waits for the human
-  rmSync(join(user, 'link'))
-  symlinkSync('two', join(user, 'link'))
-  await t.allow('~/link').catch(() => {})
-  await t.run('~/hub ~/box', '~/hub ~/two')
-  const third = idOf('~/two')
-  expect(new Set([first, second, third]).size).toBe(3)
-  expect(await t.stream(second)).toContain('syncs no such folder now')
+    // the link moves: its pair has no stream from the next start on, and waits for the human
+    rmSync(join(user, 'link'))
+    symlinkSync('two', join(user, 'link'))
+    await t.allow('~/link').catch(() => {})
+    await t.run('~/hub ~/box', '~/hub ~/two')
+    const third = idOf('~/two')
+    expect(new Set([first, second, third]).size).toBe(3)
+    expect(await t.stream(second)).toContain('syncs no such folder now')
 
-  const box = idOf('~/box')
-  await t.put({ box: '~/other' })
-  await t.run('~/hub ~/other', '~/hub ~/two')
-  expect(await t.stream(box)).toContain('syncs no such folder now')
-  // the hub's own folder too: closed by hand there, the hub opens it anew
-  const all = t.pairs().map((p) => p.id)
-  await t.hub.c.call('folders.allow', { group: t.group, folder: 'src', path: null })
-  await until(
-    () => t.pairs().length === 2 && t.pairs().every((p) => p.there && !all.includes(p.id)),
-    20_000,
-    'new pairs',
-  )
-}, 60_000)
+    const box = idOf('~/box')
+    await t.put({ box: '~/other' })
+    await t.run('~/hub ~/other', '~/hub ~/two')
+    expect(await t.stream(box)).toContain('syncs no such folder now')
+    // the hub's own folder too: closed by hand there, the hub opens it anew
+    const all = t.pairs().map((p) => p.id)
+    await t.hub.c.call('folders.allow', { group: t.group, folder: 'src', path: null })
+    await until(
+      () => t.pairs().length === 2 && t.pairs().every((p) => p.there && !all.includes(p.id)),
+      20_000,
+      'new pairs',
+    )
+  },
+  60_000,
+)
 
-test('a machine off line or not read ends no pair, over a restart of the hub too', async () => {
-  const t = await three()
-  await t.put({})
-  await t.allow('~/mac')
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  const ids = t.pairs().map((p) => p.id)
-  await down('box', t.box)
-  await down('mac', t.mac)
-  await down('hub', t.hub)
-  t.hub = await up('hub', t.homes.hub)
-  await t.passes()
-  expect(
-    t
-      .pairs()
-      .map((p) => p.id)
-      .sort(),
-  ).toEqual([...ids].sort())
-  expect(await t.status()).toMatchObject({ hub: {}, box: { state: 'offline' }, mac: { state: 'offline' } })
-  await up('box', t.homes.box)
-  await up('mac', t.homes.mac)
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  expect(t.pairs().map((p) => p.id)).toEqual(ids)
-  expect(t.calls().filter((x) => x.startsWith('sync terminate'))).toEqual([])
-}, 60_000)
+onMac(
+  'a machine off line or not read ends no pair, over a restart of the hub too',
+  async () => {
+    const t = await three()
+    await t.put({})
+    await t.allow('~/mac')
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    const ids = t.pairs().map((p) => p.id)
+    await down('box', t.box)
+    await down('mac', t.mac)
+    await down('hub', t.hub)
+    t.hub = await up('hub', t.homes.hub)
+    await t.passes()
+    expect(
+      t
+        .pairs()
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([...ids].sort())
+    expect(await t.status()).toMatchObject({ hub: {}, box: { state: 'offline' }, mac: { state: 'offline' } })
+    await up('box', t.homes.box)
+    await up('mac', t.homes.mac)
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    expect(t.pairs().map((p) => p.id)).toEqual(ids)
+    expect(t.calls().filter((x) => x.startsWith('sync terminate'))).toEqual([])
+  },
+  60_000,
+)
 
 test('what the engine does not do, and a library that moves, change nothing', async () => {
   const t = await three()
@@ -487,203 +501,219 @@ test('the hub keeps a copy of its own while it is out of the group, and drops it
 
 // Real Mutagen 0.18.1 sees late or never that a disk went, and each new APFS disk gives its first folder one inode. A
 // disk that comes back may lack its last writes: with the old history those files would be deleted elsewhere.
-test('a folder that was away comes back as a new pair by itself, and another disk in its place does not', async () => {
-  const ms = limits.folderPassMs
-  limits.folderPassMs = 60_000 // no pass is in time to stop it
-  const t = await three()
-  limits.folderPassMs = ms
-  await t.put({})
-  await t.allow('~/mac')
-  const live = () => t.pairs().find((p) => p.there === '~/mac' && p.here === '~/hub'),
-    open = async (side: 'mac' | 'hub') =>
-      (await t[side].c.call<Result<'folders.allowed'>>('folders.allowed')).folders[0]!,
-    ids = new Set<string>(),
-    // each time a pair that was never there before
-    anew = async (what: string) => {
-      const { id } = await until(() => [live()].find((p) => p && !ids.has(p.id)), 20_000, what)
-      expect(t.pairs().filter((p) => ids.has(p.id))).toEqual([])
-      ids.add(id)
-    },
-    wrong = (side: string) => `another folder is in the place of ~/${side} now: allow it again`
-  await anew("the Mac's pair")
-  for (const side of ['mac', 'hub'] as const) {
-    const at = join(user, side),
-      was = (await open(side)).id
+onMac(
+  'a folder that was away comes back as a new pair by itself, and another disk in its place does not',
+  async () => {
+    const ms = limits.folderPassMs
+    limits.folderPassMs = 60_000 // no pass is in time to stop it
+    const t = await three()
+    limits.folderPassMs = ms
+    await t.put({})
+    await t.allow('~/mac')
+    const live = () => t.pairs().find((p) => p.there === '~/mac' && p.here === '~/hub'),
+      open = async (side: 'mac' | 'hub') =>
+        (await t[side].c.call<Result<'folders.allowed'>>('folders.allowed')).folders[0]!,
+      ids = new Set<string>(),
+      // each time a pair that was never there before
+      anew = async (what: string) => {
+        const { id } = await until(() => [live()].find((p) => p && !ids.has(p.id)), 20_000, what)
+        expect(t.pairs().filter((p) => ids.has(p.id))).toEqual([])
+        ids.add(id)
+      },
+      wrong = (side: string) => `another folder is in the place of ~/${side} now: allow it again`
+    await anew("the Mac's pair")
+    for (const side of ['mac', 'hub'] as const) {
+      const at = join(user, side),
+        was = (await open(side)).id
+      renameSync(at, `${at}.away`)
+      await until(() => !live(), 10_000, `the stream to end without ${side}`)
+      const { id, error } = await open(side)
+      expect(id).not.toBe(was) // before it is back
+      expect(error).toBe(`the folder ~/${side} is not on this machine`)
+      mkdirSync(at)
+      expect((await open(side)).error).toBe(wrong(side))
+      await Bun.sleep(limits.folderCheckMs * 5) // the engine tries again each 100 ms
+      expect(live()).toBeUndefined()
+      rmSync(at, { recursive: true })
+      renameSync(`${at}.away`, at)
+      await anew(`a new pair with ${side}`)
+      expect((await open(side)).id).toBe(id)
+    }
+    // hostd starts again without the disk, with another one, and then with it
+    const at = join(user, 'hub')
+    await down('hub', t.hub)
     renameSync(at, `${at}.away`)
-    await until(() => !live(), 10_000, `the stream to end without ${side}`)
-    const { id, error } = await open(side)
-    expect(id).not.toBe(was) // before it is back
-    expect(error).toBe(`the folder ~/${side} is not on this machine`)
     mkdirSync(at)
-    expect((await open(side)).error).toBe(wrong(side))
-    await Bun.sleep(limits.folderCheckMs * 5) // the engine tries again each 100 ms
+    t.hub = await up('hub', t.homes.hub)
+    await until(async () => (await t.status()).hub?.error === `the center: ${wrong('hub')}`, 20_000, 'the error')
+    await t.passes()
     expect(live()).toBeUndefined()
     rmSync(at, { recursive: true })
     renameSync(`${at}.away`, at)
-    await anew(`a new pair with ${side}`)
-    expect((await open(side)).id).toBe(id)
-  }
-  // hostd starts again without the disk, with another one, and then with it
-  const at = join(user, 'hub')
-  await down('hub', t.hub)
-  renameSync(at, `${at}.away`)
-  mkdirSync(at)
-  t.hub = await up('hub', t.homes.hub)
-  await until(async () => (await t.status()).hub?.error === `the center: ${wrong('hub')}`, 20_000, 'the error')
-  await t.passes()
-  expect(live()).toBeUndefined()
-  rmSync(at, { recursive: true })
-  renameSync(`${at}.away`, at)
-  await anew('a new pair after the restart')
-  // away unseen: the device has another number
-  for (const f of ['stat', 'statSync'] as const) {
-    const real = placeFs[f] as (p: string, o: object) => unknown
-    const on = (p: string, st: object) => (p === join(user, 'mac') ? Object.assign(st, { dev: 99n }) : st)
-    placeFs[f] = ((p: string, o: object) => {
-      const st = real(p, o)
-      return st instanceof Promise ? st.then((x: object) => on(p, x)) : on(p, st as object)
-    }) as never
-  }
-  await anew('a new pair on another device number')
-  const { id } = await open('mac')
-  await t.passes()
-  expect((await open('mac')).id).toBe(id)
-  Object.assign(placeFs, realFs)
-  // a human takes another folder for it
-  await anew('a new pair on the first device')
-  renameSync(join(user, 'mac'), join(user, 'mac.away'))
-  mkdirSync(join(user, 'mac'))
-  await t.allow('~/mac')
-  await anew('a pair with the other folder')
-}, 120_000)
+    await anew('a new pair after the restart')
+    // away unseen: the device has another number
+    for (const f of ['stat', 'statSync'] as const) {
+      const real = placeFs[f] as (p: string, o: object) => unknown
+      const on = (p: string, st: object) => (p === join(user, 'mac') ? Object.assign(st, { dev: 99n }) : st)
+      placeFs[f] = ((p: string, o: object) => {
+        const st = real(p, o)
+        return st instanceof Promise ? st.then((x: object) => on(p, x)) : on(p, st as object)
+      }) as never
+    }
+    await anew('a new pair on another device number')
+    const { id } = await open('mac')
+    await t.passes()
+    expect((await open('mac')).id).toBe(id)
+    Object.assign(placeFs, realFs)
+    // a human takes another folder for it
+    await anew('a new pair on the first device')
+    renameSync(join(user, 'mac'), join(user, 'mac.away'))
+    mkdirSync(join(user, 'mac'))
+    await t.allow('~/mac')
+    await anew('a pair with the other folder')
+  },
+  120_000,
+)
 
 // Real Mutagen 0.18.1: one file in an emptied folder, then a reconnect, and it deletes all the others elsewhere.
-test('a pair that halted as a folder lost its files stays stopped until the folder is opened anew', async () => {
-  const ms = limits.folderPassMs
-  limits.folderPassMs = 60_000 // no pass is in time
-  const t = await three()
-  limits.folderPassMs = ms
-  await t.put({})
-  await t.allow('~/mac')
-  const { id } = await until(() => t.pairs().find((p) => p.there === '~/mac'), 20_000, "the Mac's pair")
-  writeFileSync(join(t.data, 'sessions', `dd-${id}.halted`), '')
-  await until(() => t.pairs().some((p) => p.id === id && p.paused), 10_000, 'the pause')
-  await down('hub', t.hub)
-  t.hub = await up('hub', t.homes.hub)
-  await t.run('~/hub ~/box', '~/hub ')
-  await until(async () => (await t.state('mac')) === 'error', 10_000, 'the Mac to be back')
-  await t.passes()
-  expect((await t.status()).mac!.error).toContain('are gone on one side')
-  expect(t.pairs().find((p) => p.id === id)!.paused).toBe(true)
-  expect(await t.stream(id)).toContain('syncs no such folder now')
-  await t.allow(null)
-  await t.allow('~/mac')
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  expect(t.pairs().some((p) => p.id === id)).toBe(false)
-}, 60_000)
+onMac(
+  'a pair that halted as a folder lost its files stays stopped until the folder is opened anew',
+  async () => {
+    const ms = limits.folderPassMs
+    limits.folderPassMs = 60_000 // no pass is in time
+    const t = await three()
+    limits.folderPassMs = ms
+    await t.put({})
+    await t.allow('~/mac')
+    const { id } = await until(() => t.pairs().find((p) => p.there === '~/mac'), 20_000, "the Mac's pair")
+    writeFileSync(join(t.data, 'sessions', `dd-${id}.halted`), '')
+    await until(() => t.pairs().some((p) => p.id === id && p.paused), 10_000, 'the pause')
+    await down('hub', t.hub)
+    t.hub = await up('hub', t.homes.hub)
+    await t.run('~/hub ~/box', '~/hub ')
+    await until(async () => (await t.state('mac')) === 'error', 10_000, 'the Mac to be back')
+    await t.passes()
+    expect((await t.status()).mac!.error).toContain('are gone on one side')
+    expect(t.pairs().find((p) => p.id === id)!.paused).toBe(true)
+    expect(await t.stream(id)).toContain('syncs no such folder now')
+    await t.allow(null)
+    await t.allow('~/mac')
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    expect(t.pairs().some((p) => p.id === id)).toBe(false)
+  },
+  60_000,
+)
 
 // A view that an await made old: each step is held at that await.
-test('what changes while a pass waits: no gate opens again, no copy of a pair that runs goes, no halted pair goes on', async () => {
-  const t = await three(),
-    hold = (what: string) => writeFileSync(join(t.data, `hold.${what}`), ''),
-    release = (what: string) => rmSync(join(t.data, `hold.${what}`)),
-    called = (what: string, from = 0) =>
-      until(
-        () =>
-          t
-            .calls()
-            .slice(from)
-            .some((x) => x.startsWith(what)),
-        20_000,
-        `a call of ${what}`,
-      )
-  await t.put({})
-  await t.allow('~/mac')
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  const mac = t.pairs().find((p) => p.there === '~/mac')!
+onMac(
+  'what changes while a pass waits: no gate opens again, no copy of a pair that runs goes, no halted pair goes on',
+  async () => {
+    const t = await three(),
+      hold = (what: string) => writeFileSync(join(t.data, `hold.${what}`), ''),
+      release = (what: string) => rmSync(join(t.data, `hold.${what}`)),
+      called = (what: string, from = 0) =>
+        until(
+          () =>
+            t
+              .calls()
+              .slice(from)
+              .some((x) => x.startsWith(what)),
+          20_000,
+          `a call of ${what}`,
+        )
+    await t.put({})
+    await t.allow('~/mac')
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    const mac = t.pairs().find((p) => p.there === '~/mac')!
 
-  // the folder goes while box has not answered yet, and then the list does not
-  const ms = limits.folderProbeMs
-  limits.folderProbeMs = 15_000
-  const box = holdPlace(join(user, 'box'))
-  await box.asked
-  await Bun.sleep(limits.folderPassMs * 3) // a pass asks it too, by its timer
-  await t.put(null)
-  hold('list')
-  const at = t.calls().length
-  box.release()
-  limits.folderProbeMs = ms
-  await called('sync list', at)
-  expect(await t.stream(mac.id)).toContain('syncs no such folder now')
-  release('list')
-  await t.run()
+    // the folder goes while box has not answered yet, and then the list does not
+    const ms = limits.folderProbeMs
+    limits.folderProbeMs = 15_000
+    const box = holdPlace(join(user, 'box'))
+    await box.asked
+    await Bun.sleep(limits.folderPassMs * 3) // a pass asks it too, by its timer
+    await t.put(null)
+    hold('list')
+    const at = t.calls().length
+    box.release()
+    limits.folderProbeMs = ms
+    await called('sync list', at)
+    expect(await t.stream(mac.id)).toContain('syncs no such folder now')
+    release('list')
+    await t.run()
 
-  // the center's copies: b goes while the pair of a ends, and comes back while its own does
-  const { id } = await t.hub.c.call<{ id: string }>('group.put', { name: 'Out' }),
-    folder = (n: string) => ({ path: `~/${n}` }),
-    out = (folders: object) => t.hub.c.call('group.put', { id, folders }),
-    copyOf = (n: string) => t.pairs().find((p) => p.there === `~/${n}`)!
-  await t.box.c.call('settings.setHost', { patch: { group: id } })
-  await out({ a: folder('a'), b: folder('b') })
-  await until(() => copyOf('a') && copyOf('b'), 20_000, 'both pairs')
-  await t.passes() // the create has ended: one that loses its stream takes its pair back
-  const a = copyOf('a'),
-    b = copyOf('b')
-  writeFileSync(join(b.here, 'only'), 'here')
-  for (const x of [a, b]) hold(`terminate.dd-${x.id}`)
-  await out({ a: null })
-  await called(`sync terminate dd-${a.id}`)
-  await out({ b: null })
-  release(`terminate.dd-${a.id}`)
-  await until(() => !existsSync(a.here), 10_000, 'the copy of a to go')
-  await called(`sync terminate dd-${b.id}`)
-  expect(existsSync(join(b.here, 'only'))).toBe(true)
-  await out({ b: folder('b') })
-  release(`terminate.dd-${b.id}`)
-  // box closed its folder, so this is a new pair
-  await until(() => t.pairs().every((p) => p.id !== b.id) && copyOf('b'), 20_000, 'b again')
-  await t.passes()
-  expect(readFileSync(join(copyOf('b').here, 'only'), 'utf8')).toBe('here')
+    // the center's copies: b goes while the pair of a ends, and comes back while its own does
+    const { id } = await t.hub.c.call<{ id: string }>('group.put', { name: 'Out' }),
+      folder = (n: string) => ({ path: `~/${n}` }),
+      out = (folders: object) => t.hub.c.call('group.put', { id, folders }),
+      copyOf = (n: string) => t.pairs().find((p) => p.there === `~/${n}`)!
+    await t.box.c.call('settings.setHost', { patch: { group: id } })
+    await out({ a: folder('a'), b: folder('b') })
+    await until(() => copyOf('a') && copyOf('b'), 20_000, 'both pairs')
+    await t.passes() // the create has ended: one that loses its stream takes its pair back
+    const a = copyOf('a'),
+      b = copyOf('b')
+    writeFileSync(join(b.here, 'only'), 'here')
+    for (const x of [a, b]) hold(`terminate.dd-${x.id}`)
+    await out({ a: null })
+    await called(`sync terminate dd-${a.id}`)
+    await out({ b: null })
+    release(`terminate.dd-${a.id}`)
+    await until(() => !existsSync(a.here), 10_000, 'the copy of a to go')
+    await called(`sync terminate dd-${b.id}`)
+    expect(existsSync(join(b.here, 'only'))).toBe(true)
+    await out({ b: folder('b') })
+    release(`terminate.dd-${b.id}`)
+    // box closed its folder, so this is a new pair
+    await until(() => t.pairs().every((p) => p.id !== b.id) && copyOf('b'), 20_000, 'b again')
+    await t.passes()
+    expect(readFileSync(join(copyOf('b').here, 'only'), 'utf8')).toBe('here')
 
-  // a halted pair that does not end, and is wanted again
-  const ignore = (...ignore: string[]) => out({ b: { ...folder('b'), ignore } }),
-    halted = copyOf('b').id
-  writeFileSync(join(t.data, 'sessions', `dd-${halted}.halted`), '')
-  await until(() => t.pairs()[0]!.paused, 10_000, 'the pause')
-  rmSync(join(t.data, 'sessions', `dd-${halted}.halted`)) // as after a new start of the engine
-  writeFileSync(join(t.data, 'fail.terminate'), '')
-  const then = t.calls().length
-  await ignore('x')
-  await called(`sync terminate dd-${halted}`, then)
-  await t.passes()
-  await ignore()
-  await t.passes()
-  expect(t.pairs()).toMatchObject([{ id: halted, paused: true, there: '' }])
-  expect((await t.status()).box!.error).toContain('are gone on one side')
-}, 120_000)
+    // a halted pair that does not end, and is wanted again
+    const ignore = (...ignore: string[]) => out({ b: { ...folder('b'), ignore } }),
+      halted = copyOf('b').id
+    writeFileSync(join(t.data, 'sessions', `dd-${halted}.halted`), '')
+    await until(() => t.pairs()[0]!.paused, 10_000, 'the pause')
+    rmSync(join(t.data, 'sessions', `dd-${halted}.halted`)) // as after a new start of the engine
+    writeFileSync(join(t.data, 'fail.terminate'), '')
+    const then = t.calls().length
+    await ignore('x')
+    await called(`sync terminate dd-${halted}`, then)
+    await t.passes()
+    await ignore()
+    await t.passes()
+    expect(t.pairs()).toMatchObject([{ id: halted, paused: true, there: '' }])
+    expect((await t.status()).box!.error).toContain('are gone on one side')
+  },
+  120_000,
+)
 
-test('a disk that does not answer ends its own stream alone, and hostd goes on', async () => {
-  const t = await three()
-  await t.put({})
-  await t.allow('~/mac')
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  const ids = t.pairs().map((p) => p.id)
-  const mac = holdPlace(join(user, 'mac'))
-  await t.run('~/hub ~/box', '~/hub ')
-  expect((await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders[0]!.error).toBe(
-    'the folder ~/mac does not answer on this machine',
-  )
-  await expect(t.allow('~/mac')).rejects.toThrow('does not answer')
-  expect(mac.count()).toBe(1) // one question, however often it is asked
-  const hub = holdPlace(join(user, 'hub'))
-  await t.run('~/hub ', '~/hub ')
-  expect((await t.status()).hub!.error).toBe('the center: the folder ~/hub does not answer on this machine')
-  expect(hub.count()).toBe(1)
-  mac.release()
-  hub.release()
-  await t.run('~/hub ~/box', '~/hub ~/mac')
-  expect(t.pairs().map((p) => p.id)).toEqual(ids)
-}, 60_000)
+onMac(
+  'a disk that does not answer ends its own stream alone, and hostd goes on',
+  async () => {
+    const t = await three()
+    await t.put({})
+    await t.allow('~/mac')
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    const ids = t.pairs().map((p) => p.id)
+    const mac = holdPlace(join(user, 'mac'))
+    await t.run('~/hub ~/box', '~/hub ')
+    expect((await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders[0]!.error).toBe(
+      'the folder ~/mac does not answer on this machine',
+    )
+    await expect(t.allow('~/mac')).rejects.toThrow('does not answer')
+    expect(mac.count()).toBe(1) // one question, however often it is asked
+    const hub = holdPlace(join(user, 'hub'))
+    await t.run('~/hub ', '~/hub ')
+    expect((await t.status()).hub!.error).toBe('the center: the folder ~/hub does not answer on this machine')
+    expect(hub.count()).toBe(1)
+    mac.release()
+    hub.release()
+    await t.run('~/hub ~/box', '~/hub ~/mac')
+    expect(t.pairs().map((p) => p.id)).toEqual(ids)
+  },
+  60_000,
+)
 
 test('a disk that dies while another one is slow holds no start and no opening', async () => {
   const t = await three(),
@@ -822,63 +852,79 @@ async function moving() {
   return { t, there, marks, move, macs, copy: t.pairs()[0]!.here }
 }
 
-test('a move of the center ends all pairs of the old one with its copy, and the new one syncs the same openings', async () => {
-  const { t, there, move, macs, copy } = await moving(),
-    opened = async () => (await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders.map((f) => f.id),
-    was = await opened()
-  await move(false, async () => {
-    await until(() => there() === ',', 10_000, 'the streams to end')
-    expect(await macs()).toEqual([])
-  })
-  await until(() => !existsSync(t.data) && !existsSync(copy), 10_000, "the hub's pairs and copy to go")
-  await until(
-    async () => {
-      const rows = await macs()
-      return rows.length === 2 && rows.every((r) => r.state === 'synced')
-    },
-    20_000,
-    "the Mac's pair",
-  )
-  expect(await opened()).toEqual(was)
-}, 60_000)
-
-test('a move of the center that is undone ends no pair: the same ones go on', async () => {
-  const { t, there, move, marks, copy } = await moving(),
-    made = () => t.calls().filter((x) => /^sync (create|terminate)/.test(x)), // a pair made again has the same id
-    was = made()
-  const [, mac] = await marks()
-  // the client goes just then, and the human stops the move
-  await expect(
-    move(false, async () => {
+onMac(
+  'a move of the center ends all pairs of the old one with its copy, and the new one syncs the same openings',
+  async () => {
+    const { t, there, move, macs, copy } = await moving(),
+      opened = async () => (await t.mac.c.call<Result<'folders.allowed'>>('folders.allowed')).folders.map((f) => f.id),
+      was = await opened()
+    await move(false, async () => {
       await until(() => there() === ',', 10_000, 'the streams to end')
-      await Bun.sleep(limits.folderPassMs * 4) // a pass that does nothing leaves no trace
-      throw new Error('gone')
-    }),
-  ).rejects.toThrow('gone')
-  const [hub] = await marks()
-  expect(hub).toMatchObject({ frozen: true })
-  await t.hub.c.call('kit.pending', { from: hub!.pending, move: hub!.move, op: 'unfreeze' })
-  await until(() => there() === '~/box,~/mac', 20_000, 'the streams to be back')
-  expect(t.pairs()).toHaveLength(2)
-  expect(made()).toEqual(was)
-  expect(existsSync(copy)).toBe(true)
-  expect((await marks())[1]!.id).toBe(mac!.id)
-}, 60_000)
+      expect(await macs()).toEqual([])
+    })
+    await until(() => !existsSync(t.data) && !existsSync(copy), 10_000, "the hub's pairs and copy to go")
+    await until(
+      async () => {
+        const rows = await macs()
+        return rows.length === 2 && rows.every((r) => r.state === 'synced')
+      },
+      20_000,
+      "the Mac's pair",
+    )
+    expect(await opened()).toEqual(was)
+  },
+  60_000,
+)
 
-test('a move of the center asks while a machine is behind, changes nothing then, and goes on once confirmed', async () => {
-  const { t, marks, move, macs } = await moving()
-  await down('box', t.box)
-  await until(async () => (await t.state('box')) === 'offline', 10_000, 'box to be off line')
-  const was = await marks()
-  await expect(move()).rejects.toMatchObject({
-    kind: 'behind',
-    message: expect.stringContaining('src (box)'),
-  })
-  expect(await marks()).toEqual(was)
-  await move(true)
-  await up('box', t.homes.box)
-  await until(async () => (await macs()).find((r) => r.host === 'box')?.state === 'synced', 20_000, 'box with the Mac')
-}, 60_000)
+onMac(
+  'a move of the center that is undone ends no pair: the same ones go on',
+  async () => {
+    const { t, there, move, marks, copy } = await moving(),
+      made = () => t.calls().filter((x) => /^sync (create|terminate)/.test(x)), // a pair made again has the same id
+      was = made()
+    const [, mac] = await marks()
+    // the client goes just then, and the human stops the move
+    await expect(
+      move(false, async () => {
+        await until(() => there() === ',', 10_000, 'the streams to end')
+        await Bun.sleep(limits.folderPassMs * 4) // a pass that does nothing leaves no trace
+        throw new Error('gone')
+      }),
+    ).rejects.toThrow('gone')
+    const [hub] = await marks()
+    expect(hub).toMatchObject({ frozen: true })
+    await t.hub.c.call('kit.pending', { from: hub!.pending, move: hub!.move, op: 'unfreeze' })
+    await until(() => there() === '~/box,~/mac', 20_000, 'the streams to be back')
+    expect(t.pairs()).toHaveLength(2)
+    expect(made()).toEqual(was)
+    expect(existsSync(copy)).toBe(true)
+    expect((await marks())[1]!.id).toBe(mac!.id)
+  },
+  60_000,
+)
+
+onMac(
+  'a move of the center asks while a machine is behind, changes nothing then, and goes on once confirmed',
+  async () => {
+    const { t, marks, move, macs } = await moving()
+    await down('box', t.box)
+    await until(async () => (await t.state('box')) === 'offline', 10_000, 'box to be off line')
+    const was = await marks()
+    await expect(move()).rejects.toMatchObject({
+      kind: 'behind',
+      message: expect.stringContaining('src (box)'),
+    })
+    expect(await marks()).toEqual(was)
+    await move(true)
+    await up('box', t.homes.box)
+    await until(
+      async () => (await macs()).find((r) => r.host === 'box')?.state === 'synced',
+      20_000,
+      'box with the Mac',
+    )
+  },
+  60_000,
+)
 
 test('a row shows the first state that holds', () => {
   const pair: PairState = { id: 'a', paused: false, connected: true, status: 'ok', problems: 0, conflicts: 0 }

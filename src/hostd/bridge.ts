@@ -80,8 +80,12 @@ export async function shutdownHeld(): Promise<boolean> {
 export async function bridge() {
   const s = await connectHostd()
   process.stdin.pipe(s)
-  s.pipe(process.stdout)
-  process.stdout.on('error', () => process.exit(0)) // nobody reads any more
-  s.on('close', () => process.stdout.write('', () => process.exit(0))) // what stdout still holds goes first
   process.stdin.on('end', () => s.end())
+  process.stdout.on('error', () => process.exit(0)) // nobody reads any more
+  // Read to its end, not to its close: that comes while a slow reader still owes the last bytes, and they are lost then.
+  try {
+    for await (const b of s)
+      if (!process.stdout.write(b)) await new Promise<void>((r) => process.stdout.once('drain', r))
+  } catch {} // cut: what came before it still goes
+  process.stdout.write('', () => process.exit(0))
 }
