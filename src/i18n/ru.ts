@@ -1558,6 +1558,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.views.serve': 'Сервер',
   'settings.views.serveHint': 'Обязательно $PORT. Порт выдаёт duckdock, открывается через хост.',
   'settings.views.serveBad': 'В команде сервера нужен $PORT',
+  'settings.views.nameBad': 'У каждого вида должно быть своё имя',
   'settings.views.prompt': 'Промпт',
   'settings.views.promptHint': 'Подстановки: {stage} gate/accept/manual, {ticket}, {range} base..sha (пусто на гейте).',
   'settings.views.build': 'Построить сейчас',

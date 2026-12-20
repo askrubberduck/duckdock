@@ -65,24 +65,26 @@ export const VIEW_PRESETS = {
 export const viewsNext = (vs: ViewDraft[]): Record<string, ViewSettings> | undefined =>
   vs.length
     ? Object.fromEntries(
-        vs
-          .filter((v) => v.name.trim())
-          .map((v) => [
-            v.name.trim(),
-            {
-              ...((v.at.length || v.atEmpty) && { at: v.at }),
-              ...(v.agent && { agent: v.agent as AgentKind }),
-              model: v.model,
-              keep: v.keep,
-              serve: v.serve,
-              prompt: v.prompt,
-            },
-          ]),
+        vs.map((v) => [
+          v.name,
+          {
+            ...((v.at.length || v.atEmpty) && { at: v.at }),
+            ...(v.agent && { agent: v.agent as AgentKind }),
+            model: v.model,
+            keep: v.keep,
+            serve: v.serve,
+            prompt: v.prompt,
+          },
+        ]),
       )
     : undefined
 
 export const viewsBad = (vs: ViewDraft[]) =>
-  vs.some((v) => !v.serve.includes('$PORT')) ? t('settings.views.serveBad') : undefined
+  vs.some((v) => !v.serve.includes('$PORT'))
+    ? t('settings.views.serveBad')
+    : vs.some((v, i) => !v.name || vs.findIndex((x) => x.name === v.name) < i)
+      ? t('settings.views.nameBad')
+      : undefined
 
 export function ViewsSec({
   views,

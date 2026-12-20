@@ -1548,6 +1548,7 @@ export const en = {
   'settings.views.serve': 'Server',
   'settings.views.serveHint': '$PORT is required. duckdock gives the port, it opens through the host.',
   'settings.views.serveBad': 'The server needs $PORT',
+  'settings.views.nameBad': 'Each view needs its own name',
   'settings.views.prompt': 'Prompt',
   'settings.views.promptHint':
     'Substitutions: {stage} gate/accept/manual, {ticket}, {range} base..sha (empty at the gate).',
