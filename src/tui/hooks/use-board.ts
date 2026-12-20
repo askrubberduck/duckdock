@@ -202,6 +202,26 @@ export function useBoard(m: BoardModel) {
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
       else if (typed) edit((x) => ({ q: x.q + c }))
+    } else if (empty && c === 'w') {
+      const waits = b.all
+        ? every.posts.filter(
+            (p) =>
+              (!b.only || every.where.get(p.id)?.key === b.only)
+              && youOpen(p, every.posts)
+              && !mutedPost(p, mutedOf(every.where.get(p.id))),
+          )
+        : waitingOf(posts, mk.muted)
+      if (!waits.length) return true
+      const p = waits[waitAt.current % waits.length]!
+      waitAt.current += 1
+      const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
+      edit(() => ({
+        bf: next.k === 'all' ? undefined : next,
+        sel: p.id,
+        home: true as const,
+        bl: undefined,
+        idx: 0,
+      }))
     } else if (ro && (typed || id === 'return' || id === 'backspace')) {
       // read only: e joins a call, c closes; the prompt is gone, so nothing types
       const ch = channels.find((x) => x.id === (bf as { id: string }).id)
@@ -254,27 +274,7 @@ export function useBoard(m: BoardModel) {
     else if (empty && c === 'x' && viewTag(bf) && !b.untag && !b.reply) edit(() => ({ untag: true })) // the view's tag off the prompt
     else if (empty && c === 'r' && p) edit(() => ({ reply: p.id }))
     else if (empty && c === 'h' && p && home) void run(call(home.host, 'board.hide', { id: p.id, hidden: !p.hidden }))
-    else if (empty && c === 'w') {
-      const waits = b.all
-        ? every.posts.filter(
-            (p) =>
-              (!b.only || every.where.get(p.id)?.key === b.only)
-              && youOpen(p, every.posts)
-              && !mutedPost(p, mutedOf(every.where.get(p.id))),
-          )
-        : waitingOf(posts, mk.muted)
-      if (!waits.length) return true
-      const p = waits[waitAt.current % waits.length]!
-      waitAt.current += 1
-      const next: BoardFilter = p.channel ? { k: 'channel', id: p.channel } : { k: 'all' }
-      edit(() => ({
-        bf: next.k === 'all' ? undefined : next,
-        sel: p.id,
-        home: true as const,
-        bl: undefined,
-        idx: 0,
-      }))
-    } else if (empty && c === 'm' && p?.author.kind === 'chat' && home) {
+    else if (empty && c === 'm' && p?.author.kind === 'chat' && home) {
       const session = p.author.id
       void run(
         call(home.host, 'board.mute', { session, muted: !sessionsOf(home.host).find((s) => s.id === session)?.muted }),
@@ -299,7 +299,7 @@ export function useBoard(m: BoardModel) {
     channels,
     muted: mk.muted,
     openBoard,
-    read,
+    read: open?.all ? every.loaded : read,
     view,
     boardKey,
     boardPaste,
