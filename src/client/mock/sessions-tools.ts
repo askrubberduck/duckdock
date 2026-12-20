@@ -1,7 +1,7 @@
 // What a chat does besides its turns: shell, compact, tasks, interrupt, and the reads of its events.
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
+import { midTurn, runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { BgTask, MessageHit, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { type Core, type Later, notReleased } from './sessions-core.ts'
@@ -140,8 +140,11 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
         stop(s, running)
         emit(row(host, s))
       }
-      if (s.status === 'working') {
+      if (midTurn(s.status)) {
         timers.get(p.session)?.forEach(clearTimeout)
+        // what it asks is the human's decline, as hostd's
+        if (s.approval) push(host, p.session, { type: 'approval_resolved', id: s.approval.id, decision: 'deny' })
+        if (s.question) push(host, p.session, { type: 'answered', id: s.question.id, answers: null })
         push(host, p.session, { type: 'error', message: 'interrupted by user' })
         push(host, p.session, { type: 'turn_end', turn: turns.get(p.session) ?? 0 })
         push(host, p.session, { type: 'status', status: 'idle' })

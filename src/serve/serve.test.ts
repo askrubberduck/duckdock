@@ -932,6 +932,10 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
     name: 'mv',
     branch: 'feat/mv',
   })
+  // its setup over: a running one holds the tree
+  const ready = (id: string) =>
+    until(() => c.hosts().some((h) => h.workspaces.some((x) => x.id === id && x.setup?.state === 'ok')))
+  await ready(w.id)
   const log: string[] = []
   const r = await c.moveWorkspace('local', 'server-1', { workspace: w.id, project: asProjectId('p5') }, (l) =>
     log.push(l),
@@ -954,6 +958,7 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
     mode: 'worktree',
     branch: 'feat/mv',
   })
+  await ready(again.id)
   expect(await c.moveWorkspace('local', 'server-1', { workspace: again.id, project: asProjectId('p5') })).toEqual({
     diverged: 'feat/mv',
   })

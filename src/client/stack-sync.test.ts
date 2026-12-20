@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import type { ProjectId, PullRequest, Workspace } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { createMockClient } from './mock.ts'
 import { DEMO_PRS } from './mock/seed.ts'
 import { scope } from './scope.ts'
@@ -74,7 +75,10 @@ test('syncStack on the mock: refused before it starts, then each layer in its wo
   try {
     const stack = () => DEMO_PRS.filter((p) => p.stack?.number === 47).sort((p, q) => p.number - q.number)
     expect(syncSteps(stack(), project, c.hosts()[0]!.workspaces).missing?.number).toBe(43)
-    await c.call(h.name, 'workspace.create', { project, mode: 'worktree', pr: 43 })
+    const { id } = await c.call(h.name, 'workspace.create', { project, mode: 'worktree', pr: 43 })
+    const setup = async () =>
+      (await c.call(h.name, 'workspace.list', { project })).find((w) => w.id === id)?.setup?.state
+    await until(async () => (await setup()) === 'ok') // a running one holds its tree
     const { steps } = syncSteps(stack(), project, c.hosts()[0]!.workspaces)
     expect(steps.map((s) => [s.pr.number, s.onto])).toEqual([
       [42, 'feat/logger'],

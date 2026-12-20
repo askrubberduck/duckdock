@@ -10,12 +10,14 @@ import {
   type Params,
   type ProjectId,
   type Result,
+  type Session,
   waitOf,
   whyText,
   type Workspace,
   type Place,
   placeOf,
 } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 
 export interface Side {
   call<M extends Method>(m: M, p: Params<M>): Promise<Result<M>>
@@ -39,6 +41,15 @@ const refusal = (p: Promise<unknown>) =>
     () => 'no refusal',
     (e: Error) => e.message,
   )
+
+// A worktree workspace whose setup is over (the mock's runs for a second): till then it is busy.
+async function worktree(s: Side, project: ProjectId) {
+  const w = await s.call('workspace.create', { project, mode: 'worktree' })
+  await until(async () =>
+    (await s.call('workspace.list', { project })).some((x) => x.id === w.id && x.setup?.state !== 'running'),
+  )
+  return w
+}
 
 export function parityCases(name: string, make: () => Promise<Side>) {
   const on = (what: string, f: (s: Side) => Promise<void>) =>
@@ -74,7 +85,7 @@ export function parityCases(name: string, make: () => Promise<Side>) {
 
   on('a busy workspace is refused with kind busy, a switch over uncommitted changes with kind dirty', async (s) => {
     const project = (await s.call('project.add', { path: await s.repo() })).id
-    const w = await s.call('workspace.create', { project, mode: 'worktree' })
+    const w = await worktree(s, project)
     await s.dirty(w)
     const sw = await s.call('workspace.switch', { id: w.id, branch: 'dd-other' }).catch((e: unknown) => e)
     expect([isKind(sw, 'dirty'), (sw as Error).message]).toEqual([true, 'uncommitted changes; commit or archive first'])
@@ -83,6 +94,50 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     await s.working(chat.id)
     const rm = await s.call('workspace.remove', { id: w.id }).catch((e: unknown) => e)
     expect([isKind(rm, 'busy'), isKind(rm, 'dirty')]).toEqual([true, false])
+  })
+
+  on('a shell run holds the workspace: a pull, a switch and an archive are refused as busy', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await worktree(s, project)
+    const chat = await s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
+    await s.call('session.shell', { session: chat.id, command: 'sleep 5' })
+    const why = 'workspace busy: 1 shell run(s) going'
+    expect([
+      await refusal(s.call('workspace.git', { id: w.id, op: 'pull' })),
+      await refusal(s.call('workspace.switch', { id: w.id, branch: 'dd-other' })),
+      await refusal(s.call('workspace.archive', { id: w.id })),
+    ]).toEqual([why, why, `${why}; pass force to archive anyway`])
+    await s.call('session.interrupt', { session: chat.id })
+  })
+
+  on('an interrupt of a chat that waits on an approval declines it and ends the turn', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await worktree(s, project)
+    const { id } = await s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'ask' })
+    const is = (status: Session['status']) =>
+      until(async () => (await s.call('session.list', {})).some((x) => x.id === id && x.status === status))
+    await s.call('session.send', { session: id, text: 'run ls' }) // asks first on both sides
+    await is('needs-approval')
+    await s.call('session.interrupt', { session: id })
+    await is('idle')
+    const closed = (await s.call('session.events', { session: id, since: 0 })).filter(
+      (e) => e.type === 'approval_resolved',
+    )
+    expect(closed).toEqual([expect.objectContaining({ decision: 'deny' })])
+    expect(closed[0]).not.toHaveProperty('by') // the human's, not the agent's
+  })
+
+  on('an archived workspace takes no git, revert or review', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await worktree(s, project)
+    await s.call('workspace.archive', { id: w.id })
+    const at = { base: 'a', head: 'a', branch: null }
+    const archived = `workspace ${w.name} is archived; restore it first`
+    expect([
+      await refusal(s.call('workspace.git', { id: w.id, op: 'fetch' })),
+      await refusal(s.call('workspace.revert', { id: w.id, path: 'a.txt', at })),
+      await refusal(s.call('workspace.review', { id: w.id })),
+    ]).toEqual([archived, archived, `no workspace ${w.id}`])
   })
 
   on('a chat archives and restores: its turn stopped, the same refusals', async (s) => {
