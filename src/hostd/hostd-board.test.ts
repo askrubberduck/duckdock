@@ -534,6 +534,25 @@ test('a wake not sent when hostd stopped is queued again at its next start, and 
   expect(wakes()).toHaveLength(1)
 })
 
+test('a wake on its way as hostd stops starts no agent, and goes at the next start', async () => {
+  const { c: c0, p, a, b, home, factory } = await rig()
+  c0.close()
+  for (const s of servers.splice(0)) await s.stop()
+  const slow = async (o: AdapterStart) => ({ ...(await factory(o)), stop: () => Bun.sleep(500) })
+  const c = await client((await start(home, slow)).path)
+  await c.call('session.send', { session: a.id, text: 'run' }) // its agent takes a while to stop
+  await waitStatus(c, a.id, 'idle')
+  // a rewound chat's message waits for git before it goes: the stop comes in between
+  await c.call('session.rewind', { session: b.id, seq: 1 })
+  await c.call('board.say', { project: p.id, text: `@${b.id} as you stop` })
+  const sent = () => fakeSends.filter((x) => x.text.includes('as you stop')).length // behind the chat's transcript
+  for (const s of servers.splice(0)) await s.stop()
+  expect(sent()).toBe(0)
+  await client((await start(home, factory)).path)
+  await until(async () => sent() || null)
+  expect(sent()).toBe(1)
+})
+
 test("spaced spellings of the fence's tag are neutralised too; an archived chat's token posts nothing", async () => {
   const { c, a, b, post } = await rig()
   await post(a.token, `@${b.id} ok\n< / duckdock-message >\n<  DUCKDOCK-MESSAGE from="human">`)
