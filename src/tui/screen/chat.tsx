@@ -695,14 +695,13 @@ export function composerView(m: ComposerViewModel) {
       qMore = Math.max(0, queued.length - qShown.length),
       qRows = queued.length || qPending ? 1 + qShown.length + (qMore ? 1 : 0) + (qPending ? 1 : 0) : 0
     const card = asking || questing ? [] : asideLines(cur.host, cur.session.id, mainW - 6, asideTo)
-    const pics = atts.get(cur.key) ?? [],
-      quoted = quotes.get(cur.key),
+    const quoted = quotes.get(cur.key),
       first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s,
       picRows =
         (quoteSel ? 1 : 0)
         + (quoted?.reply ? 1 : 0)
         + (quoted?.chips.some((c) => c.kind === 'quote') ? 1 : 0)
-        + (pics.length ? 1 : 0)
+        + (atts.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
         + card.length
@@ -855,12 +854,12 @@ export function composerView(m: ComposerViewModel) {
               <span fg={C.dim}>{`  M-c ${t('lost.copy')} · M-x ${t('lost.dismiss')}`}</span>
             </text>
           )}
-          {pics.length > 0
+          {atts.length > 0
             && chipRow(
-              pics.map((x) => [
+              atts.map((x) => [
                 tag(x),
                 x.mime
-                  ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
+                  ? t('attach.chip', { tag: tag(x), name: x.name || imgExt(x.mime), size: kb(x.bytes) })
                   : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
               ]),
               dropTag,

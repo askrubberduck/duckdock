@@ -4,7 +4,6 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 
-import type { LocalAtt } from '../client/clip-files.ts'
 import { runFile } from '../hostd/proc.ts'
 import { urlArgv } from '../serve/main.ts'
 import { words } from '../shell-words.ts'
@@ -73,6 +72,3 @@ function filePath(word: string): string | null {
     return null
   }
 }
-
-// An attachment in the composer, its tag's number with it (client/tags.ts).
-export type Pic = LocalAtt & { n: number }

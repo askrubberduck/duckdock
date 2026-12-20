@@ -1,5 +1,6 @@
 import { type useRenderer } from '@opentui/react'
 
+import { scope } from '../client/scope.ts'
 import { flushSeen } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type ArtView } from './hooks/use-art-view.ts'
@@ -36,14 +37,13 @@ type NavActsModel = Pick<
   & Pick<Scroll, 'scrolled' | 'toBottom'>
   & Pick<Changes, 'filePathRef' | 'files' | 'order' | 'setFilePath'>
   & Pick<Scripts, 'list' | 'setScriptIdx'>
-  & Pick<Composer, 'atts' | 'drafts'>
+  & Pick<Composer, 'drafts'>
   & Pick<ArtView, 'closeArt'> & { activity: string[]; lines: number; r: ReturnType<typeof useRenderer> }
 // The bindings that move: focus, tabs, the lists' cursor, scrolling, the filter, the palette, back and quit.
 export function navActs(m: NavActsModel) {
   const {
     activity,
     at,
-    atts,
     closeArt,
     cur,
     cycle,
@@ -132,7 +132,7 @@ export function navActs(m: NavActsModel) {
     quit: () => {
       const n = new Set([
         ...[...drafts.current].filter(([, v]) => unbang(v).trim()).map(([k]) => k),
-        ...[...atts].filter(([, v]) => v.length).map(([k]) => k),
+        ...Object.entries(scope.read('composers').by).flatMap(([k, s]) => (s.atts ? [k] : [])),
       ]).size
       if (!n) return exit()
       setPop({ k: 'choose', at: Date.now(), text: tn('tui.quitDrafts', n), opts: { y: () => exit() } })

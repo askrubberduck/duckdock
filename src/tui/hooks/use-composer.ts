@@ -5,18 +5,28 @@ import { uploaded } from '../../client/attach.ts'
 import type { takenBack } from '../../client/attach.ts'
 import { isAsideOf, reviewedOf } from '../../client/children.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
-import { attOf } from '../../client/composer-domain.ts'
+import { attOf, type Att } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
 import { type ChipBody, chipTag, liveChips, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
-import { isSending, peekStatus, setPendingSend, setSending, useComposerSlot } from '../../client/scope.ts'
+import {
+  composerOf,
+  isSending,
+  peekStatus,
+  putComposer,
+  setPendingSend,
+  setSending,
+  sweepComposers,
+  useComposerSlot,
+} from '../../client/scope.ts'
 import { blank, held, routeSend } from '../../client/send-route.ts'
 import { slashAt } from '../../client/slash.ts'
 import {
   type Key,
   btwOf,
   lastLive,
+  rows,
   sessionOf,
   selectedRow,
   state,
@@ -30,7 +40,7 @@ import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { type Pic, filePaths } from '../clip.ts'
+import { filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
 import { isShell, unbang, COMPOSER_MAX, textRows } from '../nav.ts'
 import { type synced } from '../synced.ts'
@@ -45,6 +55,9 @@ type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
   shared: Shared
   late: { reslash: () => void; slashRun: (name: string) => boolean }
 }
+const NO_ATTS: Att[] = []
+// An image with no name keeps none: its chip shows its type, and hostd names it.
+const attIn = (a: LocalAtt, n: number) => attOf(a.mime ? { ...a, name: a.name ?? '' } : a, n)
 export function useComposer(m: ComposerModel) {
   const { call, cur, focus, focusOn, pop, savedDrafts, shared } = m
   const { reslash, slashRun } = m.late
@@ -55,22 +68,20 @@ export function useComposer(m: ComposerModel) {
   const formRef = useRef<TextareaRenderable>(null) // the new-chat form's first message
   const [formRows, setFormRows] = useState(1)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
-  // Images and files waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
-  // numbered per chat for the session.
-  const [atts, setAttsState] = useState(new Map<Key, Pic[]>())
-  const attsRef = useRef(atts)
-  const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)))
+  // Images and files waiting to go with each chat's next message (client/composer-domain.ts), each named by its placeholder
+  // in the draft (client/tags.ts); numbered per chat for the session.
+  const attsOf = (k: Key) => composerOf(k).atts ?? []
+  const setAtts = (k: Key, xs: Att[]) => putComposer(k, (s) => ({ ...s, atts: xs.length ? xs : undefined }))
   const picN = useRef(new Map<Key, number>())
   // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
   const attach = (k: Key, img: LocalAtt) => {
-    const xs = attsRef.current.get(k) ?? []
     if (isShell(drafts.current.get(k))) return notify(t('attach.shell'))
     const ta = selectedRow()?.key === k ? inputRef.current : null
     const text = ta?.plainText ?? drafts.current.get(k) ?? ''
     const n = freeN((picN.current.get(k) ?? 0) + 1, text)
     picN.current.set(k, n)
-    const p = { ...img, n }
-    setAtts(k, [...xs, p])
+    const p = attIn(img, n)
+    setAtts(k, [...attsOf(k), p])
     if (ta) ta.insertText(tag(p))
     else drafts.current.set(k, text + tag(p))
   }
@@ -97,10 +108,7 @@ export function useComposer(m: ComposerModel) {
     else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${chipTag(c)} `)
   }
   // The tags of k's attachments and chips: ⌫ and Delete take one whole, ✕ removes one.
-  const liveTags = (k: Key) => [
-    ...(attsRef.current.get(k) ?? []).map(tag),
-    ...(quotesRef.current.get(k)?.chips ?? []).map(chipTag),
-  ]
+  const liveTags = (k: Key) => [...attsOf(k).map(tag), ...(quotesRef.current.get(k)?.chips ?? []).map(chipTag)]
   // The composer's tag s gone (its ✕), the cursor kept where it stood in the text.
   function dropTag(s: string) {
     const ta = inputRef.current,
@@ -140,6 +148,14 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(text)) // only a "!" changed: setText of the same text fires no change
     setSlash(isShell(text) ? null : slashAt(text, text.length))
   }
+  // A chat that is gone takes its attachments, chips and question along; the drafts are the shared store's.
+  useEffect(() => {
+    const live = new Set(rows().map((r) => r.key))
+    sweepComposers((k) => (live.has(k) ? (drafts.current.get(k) ?? '') : ''))
+    for (const k of askedAt.current.keys()) if (!live.has(k)) askedAt.current.delete(k)
+    if ([...quotesRef.current.keys()].some((k) => !live.has(k)))
+      setQuotesState((quotesRef.current = new Map([...quotesRef.current].filter(([k]) => live.has(k)))))
+  }, [state.hosts])
   // Another chat: the composer takes that chat's draft and its height.
   useEffect(() => {
     const d = (cur && drafts.current.get(cur.key)) ?? ''
@@ -192,7 +208,7 @@ export function useComposer(m: ComposerModel) {
     picN.current.set(k, n)
     const s = b.text(ns)
     setDraft(k, was.trim() ? `${was.trimEnd()}\n\n${s}` : s)
-    return read((i, a) => setAtts(k, [...(attsRef.current.get(k) ?? []), { ...a, n: ns[i]! }]))
+    return read((i, a) => setAtts(k, [...attsOf(k), attIn(a, ns[i]!)]))
   }
   // Text the composer would take whole that is only file paths (dragged files) attaches them instead. true: it did.
   // None readable (too big): said, and the text stays text. first: runs before the first attach (submit's clear).
@@ -238,7 +254,7 @@ export function useComposer(m: ComposerModel) {
     if (!recalling && !shell && isShell(ta.plainText))
       return void (drafts.current.set(cur.key, ta.plainText), ta.setText(unbang(ta.plainText)), ta.gotoBufferEnd())
     const d = recalling ? h.draft : (shell ? '!' : '') + ta.plainText,
-      xs = attsRef.current.get(cur.key) ?? []
+      xs = attsOf(cur.key)
     drafts.current.set(cur.key, d)
     if (!d.trim()) askedAt.current.delete(cur.key)
     else if (asksHuman(cur.session) && !askedAt.current.has(cur.key))
@@ -265,7 +281,7 @@ export function useComposer(m: ComposerModel) {
     else onText() // OpenTUI reports an edit on a microtask: keys typed in this enter's burst are not in the draft yet
     const value = drafts.current.get(cur.key) ?? ''
     const k = cur.key,
-      imgs = kept(value, attsRef.current.get(k) ?? [])
+      imgs = kept(value, attsOf(k))
     const quoted = quotesRef.current.get(k),
       more = imgs.length > 0 || !!quoted?.reply
     if (blank(value, more)) return
@@ -404,19 +420,19 @@ export function useComposer(m: ComposerModel) {
       files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
     }
     if (ask && route === 'deny') {
-      const had = attsRef.current.get(k)
+      const had = attsOf(k)
       return void run(
         trackSend(
           k,
           answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', text.trim(), out).then(() => {
-            if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
+            if (had.length && composerOf(k).atts === had) setAtts(k, []) // none added meanwhile
             clear()
           }),
         ),
       )
     }
     if (route !== 'send') return
-    const pics = attsRef.current.get(k) ?? []
+    const pics = attsOf(k)
     const hasFiles = imgs.length > 0,
       rid = crypto.randomUUID(),
       queued = queueHolds({ status: cur.session.status, queued: cur.session.queue?.length ?? 0 }),
@@ -427,7 +443,7 @@ export function useComposer(m: ComposerModel) {
     if (quoted) setQuotes(k, { chips: [] })
     setPendingSend(k, {
       text,
-      atts: imgs.map((x) => attOf(x, x.n)),
+      atts: imgs,
       baseSeq: seqNow(),
       progress: hasFiles ? { done: 0, total: 1 } : null,
       ...(queued && { queued: true as const, rid }),
@@ -447,7 +463,7 @@ export function useComposer(m: ComposerModel) {
             return call(cur.host.name, 'session.send', { rid, session: cur.session.id, text, ...up })
           })
           .catch((e) => {
-            if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
+            if (!drafts.current.get(k) && !attsOf(k).length) {
               if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
               drafts.current.set(k, value)
               setAtts(k, pics)
@@ -467,8 +483,7 @@ export function useComposer(m: ComposerModel) {
     formRef,
     formRows,
     setFormRows,
-    atts,
-    attsRef,
+    atts: slot.atts ?? NO_ATTS,
     setAtts,
     attach,
     quotes,

@@ -429,7 +429,6 @@ export function App({ deps }: { deps: AppDeps }) {
     setFilePath: changes.setFilePath,
     list: scripts.list,
     setScriptIdx: scripts.setScriptIdx,
-    atts: comp.atts,
     drafts: comp.drafts,
   })
   const actsChat = chatActs({
