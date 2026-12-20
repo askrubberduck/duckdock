@@ -21,7 +21,7 @@ Run the tests of the zone that you edited, not the full set:
 - Commit only integration, scenario and structural tests. Never commit TDD steps (`.agents/rules/tests.md`).
 - A PR runs the tests of its zones. Run one `bun run test:all` only before a release.
 - CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. On a PR that can break hostd or the TUI it also runs their
-  tests (`slow`). A failed test in `slow` is a warning, not a red check. Read the job's summary before you merge.
+  tests (`slow`). A failed test in `slow` is a red check too. The job's summary lists it. Do not merge on it.
 - `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
   machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
 - `check` and `test:ui` go through `scripts/light.sh`. It has its own machine lock: one light run goes beside one heavy

@@ -63,8 +63,7 @@ jobs:
           if hit "$shared|^src/(tui|i18n)/"; then list="${list:+$list,}\"tui 1/2\",\"tui 2/2\""; fi
           echo "list=[$list]" >>"$GITHUB_OUTPUT"
 
-  # They inform and do not hold a merge yet: some tests still count on a Mac. A failure is a warning and the job's
-  # summary, not a red check.
+  # A failed test is a red check, as in the zones above. The job's summary lists them.
   slow:
     needs: zones
     if: needs.zones.outputs.list != '[]'
@@ -90,7 +89,6 @@ jobs:
         shell: bash # with pipefail: the pipe's code is the tests'
         run: |
           bun run "test:${PART% *}" --shard="${PART#* }" 2>&1 | tee run.log || {
-            grep -qa '^(fail)' run.log || exit 1 # no test failed: the run itself broke
-            { echo "### $PART"; grep -aE '^\(fail\)' run.log | sort -u; } >>"$GITHUB_STEP_SUMMARY"
-            echo "::warning title=$PART::Tests failed. Read the summary of this job."
+            { echo "### $PART"; grep -aE '^[^ (]*\(fail\)' run.log | sort -u; } >>"$GITHUB_STEP_SUMMARY"
+            exit 1
           }
