@@ -372,6 +372,30 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   await h.until('queue strip gone', (s) => !s.includes('◷ Queued'))
 })
 
+// The queue moved on while /queue was open: its cursor kept its line, so d removed the message after the one picked.
+test('/queue: a message gone from the queue takes no other one with the next key', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const client = createMockClient(() => ({ steer: false }))
+  const h = await fresh({ speed: 0.2, client }) // the turn outlasts the test: its end would deliver a message
+  await h.until('composer while working', (s) => s.includes('message (enter to send)'))
+  await send(h, 'first fix')
+  await h.until('one queued', (s) => s.includes('◷ Queued (1)'))
+  await h.idle() // one send at a time
+  await send(h, 'second fix')
+  await h.until('both queued', (s) => s.includes('◷ Queued (2)'))
+  await h.idle() // the second counts from its send on
+  await send(h, '/queue')
+  await h.until('the popup', (s) => s.includes('d delete'))
+  const s = client
+    .hosts()
+    .flatMap((x) => x.sessions)
+    .find((x) => x.queue?.length === 2)!
+  await client.call('local', 'session.queue', { session: s.id, id: s.queue![0]!.id, action: 'delete' })
+  await h.until('the first gone', (s) => !s.includes('first fix'))
+  await h.keys('d')
+  expect(await h.settled()).not.toContain('Remove the message from the queue?')
+})
+
 // /btw asks an aside (Session.aside): its card shows over the composer with the mock's reply, and the chat's
 // transcript gets no message; a bare /btw gives the card's keys, and d removes it after a y.
 test('/btw shows a side question as a card out of the chat; d dismisses it', async () => {

@@ -652,9 +652,10 @@ export function useMenus(d: {
     if (pop?.k !== 'menu' || pop.kind !== 'search' || !allHits.found.more) return
     if (selAt(pop, menuItems(pop)) >= menuItems(pop).length - 1) void allHits.more()
   })
-  // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
+  // /factory and /queue, whose rows move by themselves: the row shown selected is held by its id from the first render
+  // it appears in (opened, filtered, loaded), so a key acts on it and not on the row that took its place.
   useEffect(() => {
-    if (pop?.k !== 'menu' || pop.kind !== 'factory' || pop.sel !== undefined) return
+    if (pop?.k !== 'menu' || (pop.kind !== 'factory' && pop.kind !== 'queue') || pop.sel !== undefined) return
     const id = menuItems(pop)[pop.idx]?.id
     if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
   })
