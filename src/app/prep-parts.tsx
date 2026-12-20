@@ -157,7 +157,6 @@ export function usePrepParts({
 
   const bad = unameBad || noAdmin || noKey || keyFileBad || !parts.size || (P('group') && !group)
   return {
-    alias,
     login,
     identity,
     add,

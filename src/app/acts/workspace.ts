@@ -258,7 +258,6 @@ export function workspaceActs(deps: WorkspaceDeps) {
     restoreWs,
     addProjectAt,
     openProject,
-    pickProject,
     newWsIn,
     newChatIn,
     removeProject,
