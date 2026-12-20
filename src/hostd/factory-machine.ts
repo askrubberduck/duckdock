@@ -12,6 +12,7 @@ import {
   type StepId,
   whyText,
   type Place,
+  type FactoryLogWhy,
   type FactoryWhy,
   type ProjectId,
   placeOf,
@@ -50,7 +51,7 @@ type Listeners = {
 // status) are listeners, not calls of the machine.
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
-  log(r: Run, from: Place | null, to: Place, reason: string | null, w?: By): void
+  log(r: Run, from: Place | null, to: Place, why: FactoryLogWhy, w?: By): void
   // A step's outcome to the listeners: advance tells a built-in step's itself; who takes an outcome another way calls it.
   outcomeOf(r: ItemRow, step: StepId, outcome: string): void
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
@@ -73,8 +74,8 @@ export function createMachine(
     { must } = store
   const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], outcome: [], patch: [], ending: [], move: [] }
   const on = <K extends keyof Listeners>(k: K, f: Listeners[K]) => void ls[k].push(f)
-  const log = (r: Run, from: Place | null, to: Place, reason: string | null, w?: By) => {
-    store.log(r, from, to, reason, w)
+  const log = (r: Run, from: Place | null, to: Place, why: FactoryLogWhy, w?: By) => {
+    store.log(r, from, to, why, w)
     if (from !== to)
       setTimeout(() => {
         if (mods().down) return // stopped since: its database is closed
@@ -109,10 +110,10 @@ export function createMachine(
     // The log and the move as one: the line reads its log as what happened (movedSince, goesSince).
     raw.transaction(() => {
       // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
-      if (now.ask) log(r, placeOf(r), placeOf(r), `question dropped (${to})`)
-      if (now.asking) log(r, placeOf(r), placeOf(r), `ask closed (${to})`) // its answer, if one comes, moves nothing
+      if (now.ask) log(r, placeOf(r), placeOf(r), { code: 'questionDropped', text: `question dropped (${to})` })
+      if (now.asking) log(r, placeOf(r), placeOf(r), { code: 'askClosed', text: `ask closed (${to})` }) // its answer, if one comes, moves nothing
       if (now.dispute) log(r, placeOf(r), placeOf(r), `dispute closed (${to})`) // a drop already made stands
-      log(r, placeOf(r), to, reason, w)
+      log(r, placeOf(r), to, why, w)
       if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
       // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
       // that commits works once for each build: its word holds till the builder works again.

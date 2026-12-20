@@ -63,6 +63,7 @@ import {
   hasPr,
   type Said,
   type Went,
+  type FactoryLogCode,
 } from '../protocol.ts'
 import {
   blockerCleared,
@@ -261,8 +262,8 @@ export const overOf = (
         : null
 }
 
-// A park reason overOf gave, as the log's text says it.
-export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns without a file change$/.test(reason)
+// The limits that overOf parks for.
+export const OVER: ReadonlySet<string | null> = new Set<FactoryLogCode>(['turns', 'usd', 'stall'])
 
 // A defect, a failed check, review or acceptance goes back to the builder while the item has a retry left; past
 // them, to the human.

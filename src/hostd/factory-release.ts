@@ -246,7 +246,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .find(isVersion)
     if (!tag || cx.down) return
     const n = store.setRelease(r, tag)
-    if (n) (log(r, placeOf(r), placeOf(r), `released in ${tag}`), status(r.project, r.key))
+    if (n) (log(r, placeOf(r), placeOf(r), because('released', { tag })), status(r.project, r.key))
   }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
   // to that head, and the line judges it from its first judging step (settle: a pass back to pr on the same PR, a fail to the builder); the same
@@ -313,7 +313,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         ...(now.signed === r.sha && { signed: head }),
         merge_why: null,
       })
-      log(now, placeOf(now), placeOf(now), whyText(because('carried', { sha: head.slice(0, 12) })))
+      log(now, placeOf(now), placeOf(now), because('carried', { sha: head.slice(0, 12) }))
       return true
     }
     patch(now, diff)
@@ -463,7 +463,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (
       raw.transaction(() => {
         if (!store.setRunEnd(r, to)) return false
-        log(r, placeOf(r), to, reason, w)
+        log(r, placeOf(r), to, why, w)
         mods().indexEnd(r, to, reason)
         mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
         return true

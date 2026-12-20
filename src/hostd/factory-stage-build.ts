@@ -1,6 +1,5 @@
 import {
   because,
-  whyText,
   settled,
   type AgentConfig,
   type AgentKind,
@@ -283,7 +282,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const direct = !isJudging(leads(r, outcome))
       const claim = () =>
         direct
-          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why && whyText(why)), true)
+          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why), true)
           : advance(r, outcome, why, f)
       if (!(judged ? claim() : judge(r, seq, claim))) return
       if (!direct) return mods().step(r)
@@ -301,9 +300,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Its retry judged, the message never went (hostd stopped between): it goes once the line runs and the provider is
     // in, the retry not counted again.
     if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
-    const retry = said(because('retry', { text: defect! }))
-    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...retry }), true))) return
-    log(r, placeOf(r), placeOf(r), retry.reason)
+    const retry = because('retry', { text: defect! })
+    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...said(retry) }), true))) return
+    log(r, placeOf(r), placeOf(r), retry)
     await send(r, s.id, rework, 'rework')
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send

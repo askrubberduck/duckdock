@@ -422,7 +422,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // The question now the human's (Needs you), its wait from now.
   const toHuman = (r: ItemRow, why: string) => {
     const q = askingOf(r.asking)!
-    log(r, placeOf(r), placeOf(r), `to human: ${why}`)
+    log(r, placeOf(r), placeOf(r), { code: 'toHuman', text: `to human: ${why}` })
     patch(r, {
       asking: JSON.stringify({
         to: 'human',
@@ -440,14 +440,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     if (!s) return gone(r)
     if (!settled(s.status)) return // its turn's end comes back here
-    const text = settings.redactStored(r.answer as string)
-    log(
-      r,
-      placeOf(r),
-      placeOf(r),
-      `answered by ${q.by?.startsWith('product:') ? q.by : q.to} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
-      { by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`) },
-    )
+    const text = settings.redactStored(r.answer as string),
+      who = q.by?.startsWith('product:') ? q.by : q.to,
+      what = `answered by ${who} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`
+    log(r, placeOf(r), placeOf(r), who === 'human' ? { code: 'humanAnswered', text: what } : what, {
+      by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`),
+    })
     patch(r, { asking: null, answer: null })
     fresh(r, q.to)
     if (q.by)
@@ -662,7 +660,14 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             r,
             placeOf(r),
             placeOf(r),
-            `${role ? `asked ${role}` : product ? 'asked product (for the human)' : to === 'human' ? 'asked human' : `asked human (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
+            role
+              ? `asked ${role}: ${gist(question)}`
+              : product
+                ? `asked product (for the human): ${gist(question)}`
+                : {
+                    code: 'toHuman',
+                    text: `asked human${to === 'human' ? '' : ` (no role ${to.slice(0, 40)})`}: ${gist(question)}`,
+                  },
           )
           patch(r, {
             asking: JSON.stringify({

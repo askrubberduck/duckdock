@@ -158,7 +158,13 @@ export function createCut(cx: Deps, mods: () => Ctx) {
     if (!made) return say(result)
     for (const x of shown) {
       if (store.setReleased(project, x.key, x.run, made))
-        (log(x, placeOf(x), placeOf(x), `released in ${made} by rule`, { by: 'rule release' }),
+        (log(
+          x,
+          placeOf(x),
+          placeOf(x),
+          { code: 'released', text: `released in ${made} by rule` },
+          { by: 'rule release' },
+        ),
           mods().status(project, x.key))
     }
   }
@@ -179,7 +185,7 @@ export function createCut(cx: Deps, mods: () => Ctx) {
       settle(it) {
         const r = placeOf(it) === 'escaped' ? it : store.escapedRun(it.project, it.key)
         if (!r) throw new Error(`${it.key} has no escaped run to settle`)
-        log(r, 'escaped', 'escaped', 'settled by the human', { by: 'the human' })
+        log(r, 'escaped', 'escaped', { code: 'settled', text: 'settled by the human' }, { by: 'the human' })
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
         setTimeout(mods().prPoll)
       },

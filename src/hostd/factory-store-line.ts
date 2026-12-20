@@ -16,12 +16,15 @@ import {
   placeOf,
   type Standing,
   type FactoryVerdict,
+  type FactoryLogCode,
+  type FactoryLogWhy,
   type FactoryWhy,
   type FactoryWrite,
   type ViewState,
   type ProjectId,
   type SessionId,
   whyText,
+  loggedAs,
 } from '../protocol.ts'
 import { DEAD_BLOCKER, unready } from './factory-policy.ts'
 import {
@@ -58,6 +61,9 @@ const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, token
 const PLACE = placeSql()
 // A journal's move that landed its work: into the window, or into the first step after the merge.
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
+// What the week cap counts: a go that is not the human's, and an item that the product or a race put on.
+const GONE = sqlIn(['goByRule', 'goBy', 'goByNote'] satisfies FactoryLogCode[])
+const PUT_ON = sqlIn(['productResearch', 'race'] satisfies FactoryLogCode[])
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
 
 // The states of 0.10 (before 0.11.0) as places: each open and finished row, and the journal, converted one time, then
@@ -113,6 +119,39 @@ export function standingFromState(raw: StoreCtx['raw']) {
       raw.run(`ALTER TABLE ${t} DROP COLUMN state`)
     }
     raw.run(`UPDATE factory_log SET from_state = ${placeWas('from_state')}, to_state = ${placeWas('to_state')}`)
+  })()
+}
+
+// The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
+// reader matched. A row that no reader asked about keeps none.
+const CODE_WAS: [FactoryLogCode, string][] = [
+  ['goByRule', "reason GLOB 'go by rule *'"],
+  ['goBy', "reason GLOB 'go by product:*' OR reason GLOB 'go by decide:*'"],
+  ['productResearch', "reason GLOB 'research for * by product:*'"],
+  ['race', "from_state IS NULL AND reason GLOB 'race of *'"],
+  ['pr', "to_state = 'pr' AND reason GLOB 'https://*'"],
+  ['released', "reason GLOB 'released in *'"],
+  ['settled', "reason = 'settled by the human'"],
+  ['turns', "reason GLOB '[0-9]* turns'"],
+  ['usd', "reason GLOB 'over $*'"],
+  ['stall', "reason GLOB '* turns without a file change'"],
+  ['retry', "reason GLOB 'retry:*'"],
+  ['toHuman', "reason GLOB 'to human: *' OR reason GLOB 'asked human[: ]*'"],
+  ['humanAnswered', "reason GLOB 'answered by human *'"],
+  ['askClosed', "reason GLOB 'ask closed *'"],
+  ['questionAsked', "reason = 'question asked'"],
+  ['questionOver', "reason GLOB 'question * after [0-9]*'"],
+  ['questionDropped', "reason GLOB 'question dropped*'"],
+  ['after', "reason GLOB 'after FP-[0-9]*' AND reason NOT GLOB 'after * *'"],
+  ['clarify', "reason GLOB 'clarify*' AND from_state = to_state"],
+  ['split', "reason GLOB 'split into its tickets: *'"],
+]
+export function codesFromReasons(raw: StoreCtx['raw']) {
+  const cols = raw.query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_log')").all()
+  if (!cols.length || cols.some((c) => c.name === 'code')) return
+  raw.transaction(() => {
+    raw.run('ALTER TABLE factory_log ADD COLUMN code TEXT')
+    raw.run(`UPDATE factory_log SET code = CASE ${CODE_WAS.map(([c, w]) => `WHEN ${w} THEN '${c}'`).join(' ')} END`)
   })()
 }
 
@@ -592,13 +631,15 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         ),
 
     // factory_log: each move and note of an item's run.
-    log: (r: Run, from: string | null, to: string, reason: string | null, w: By = {}) =>
+    log: (r: Run, from: string | null, to: string, why: FactoryLogWhy, w: By = {}) => {
+      const { code, reason } = loggedAs(why)
       raw
         .query(`
-          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run, by, p)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run, by, p, code)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        .run(r.project, r.key, Date.now(), from, to, reason, r.run, w.by ?? null, w.p ?? null),
+        .run(r.project, r.key, Date.now(), from, to, reason, r.run, w.by ?? null, w.p ?? null, code)
+    },
     logOf: (project: string) =>
       raw.query<LogRow, Bind>('SELECT * FROM factory_log WHERE project = ? ORDER BY rowid').all(project),
     movesIn: (project: string) =>
@@ -636,7 +677,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       raw
         .query<Pick<LogRow, 'reason'>, Bind>(`
           SELECT reason FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%'
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND code = 'pr'
           ORDER BY rowid DESC
           LIMIT 1
         `)
@@ -682,11 +723,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             AND ts >= ?
             AND to_state = 'queued'
             AND (
-              (
-                from_state IN (${inPlaces((p) => atGate(p) || p === 'dropped')})
-                AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')
-              )
-              OR (from_state IS NULL AND (reason LIKE 'research for % by product:%' OR reason LIKE 'race of %'))
+              (from_state IN (${inPlaces((p) => atGate(p) || p === 'dropped')}) AND code IN (${GONE}))
+              OR (from_state IS NULL AND code IN (${PUT_ON}))
             )
         `)
         .all(project, since),
@@ -707,7 +745,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             AND key = ?
             AND (
               (run > ? AND ${LANDED})
-              OR (run = ? AND reason = 'settled by the human')
+              OR (run = ? AND code = 'settled')
             )
         `)
         .get(project, key, run, run),

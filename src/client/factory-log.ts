@@ -59,8 +59,8 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
             ],
             ...tail(m[3]!),
           ]
-    if ((m = /^released in (\S+)/.exec(r)))
-      return [[`● ${t('factory.journal.released', { tag: m[1]! })}`, 'gh-done'], ...tail('')]
+    if (l.code === 'released')
+      return [[`● ${t('factory.journal.released', { tag: r.split(' ')[2]! })}`, 'gh-done'], ...tail('')]
     const sha =
       /^merged by rule at ([0-9a-f]{7,40})$/.exec(r)?.[1]
       ?? (baseOf(l.to) === 'window' && !(l.from && baseOf(l.from) === 'window') ? r : null)
@@ -88,8 +88,8 @@ function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
         // a rule's go: the rule's (») ; else the gate's verdict, ✓ or ✕
         [rule ? `» ${t('factory.ways.auto')} · ` : `${glyph} `, role],
         [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }, () => t('factory.term.st.gate')), role],
-        // pathText says who; a rule's reason (go by rule N) says it again
-        ...(r && !r.startsWith('go by rule ') ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
+        // pathText says who; a rule's reason (goByRule) says it again
+        ...(r && l.code !== 'goByRule' ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
     }
     if (l.to === 'pr' && !(l.from && baseOf(l.from) === 'pr') && /^https?:\/\//.test(r))

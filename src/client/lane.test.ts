@@ -10,6 +10,7 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
+  type FactoryLogCode,
   type Place,
   type FactoryWhy,
 } from '../protocol.ts'
@@ -487,7 +488,7 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
     // a queue row's path: clarify, deferred and back at the gate, then go by a rule; queued now
     const l = [
       step(0, null, 'proposed'),
-      step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', by: 'the human' }),
+      step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', code: 'clarify', by: 'the human' }),
       step(2, 'proposed', 'deferred', { by: 'decide:typesafe', p: 0.9 }),
       step(3, 'deferred', 'proposed', { by: 'the human' }),
       step(4, 'proposed', 'queued', { reason: 'by rule 2', by: 'rule 2' }),
@@ -538,18 +539,18 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
   }
   {
     // a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them
-    const rw = (from: Place, to: Place, reason: string | null = null) => reworkOf({ from, to, reason })
+    const rw = (from: Place, to: Place, code: FactoryLogCode | null = null) => reworkOf({ from, to, code })
     expect([
       rw('review', 'build'),
       rw('check', 'build'),
       rw('accept', 'build'),
-      rw('build', 'build', 'retry: no commit'),
+      rw('build', 'build', 'retry'),
       rw('pr', 'review'),
       rw('hold', 'queued'),
       rw('build', 'build', 'blockers'),
       rw('build', 'check'),
       rw('dropped', 'queued'),
-      reworkOf({ from: null, to: 'queued', reason: null }),
+      reworkOf({ from: null, to: 'queued', code: null }),
     ]).toEqual(['fail', 'fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
     const built = [
       step(0, null, 'proposed'),
@@ -635,23 +636,23 @@ test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who work
     expect(
       path(item('Q1', 'deferred'), [
         step(0, null, 'proposed'),
-        step(1, 'proposed', 'deferred', { reason: 'after FP-1', by: 'the human' }),
-        step(2, 'deferred', 'deferred', { reason: 'after FP-2', by: 'the human' }),
+        step(1, 'proposed', 'deferred', { reason: 'after FP-1', code: 'after', by: 'the human' }),
+        step(2, 'deferred', 'deferred', { reason: 'after FP-2', code: 'after', by: 'the human' }),
       ]),
     ).toEqual(['in:d', 'gate:d research you', 'gate:d research you', 'gate:c'])
     // an epic's go: split into its tickets
     expect(
       path(item('Q1', 'dropped'), [
         step(0, null, 'proposed'),
-        step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
+        step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', code: 'split', by: 'the human' }),
       ]),
     ).toEqual(['in:d', 'gate:d go you'])
     // the human's own notes read as a kill and a defer, whatever they say
     expect(
       path(item('Q1', 'dropped'), [
         step(0, null, 'proposed'),
-        step(1, 'proposed', 'deferred', { reason: 'after the release', by: 'the human' }),
-        step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', by: 'the human' }),
+        step(1, 'proposed', 'deferred', { reason: 'after the release', code: 'other', by: 'the human' }),
+        step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', code: 'other', by: 'the human' }),
       ]),
     ).toEqual(['in:d', 'gate:d defer you', 'gate:x kill you'])
     // requeued by the human: its wait passed, the queue current

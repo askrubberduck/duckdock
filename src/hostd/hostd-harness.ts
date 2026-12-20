@@ -50,6 +50,8 @@ import {
   FACTORY_WATCH,
   rpcError,
   whyText,
+  loggedAs,
+  type FactoryLogWhy,
 } from '../protocol.ts'
 import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
@@ -833,6 +835,24 @@ export async function act(
     i = items.find((x) => x.key === key.toUpperCase()),
     wait = i && waitIdOf(i, a.do)
   return worded(await c.call<FactoryItem>('factory.act', { project, key, ...(wait !== undefined && { wait }), act: a }))
+}
+
+// A journal row of a test's own run, at ts, as the store writes one.
+export const putLog = (
+  raw: Database,
+  project: ProjectId,
+  key: string,
+  ts: number,
+  from: string | null,
+  to: string,
+  why: FactoryLogWhy = null,
+) => {
+  const { code, reason } = loggedAs(why)
+  raw
+    .query(
+      'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, code, run) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+    )
+    .run(project, key, ts, from, to, reason, code)
 }
 
 // A place as the columns phase, step, end of a test's own row.

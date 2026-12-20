@@ -243,7 +243,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
     bindings.shown(now)
     // a note of the journal's once its code changes: an error's text differs every poll
-    if (wait && waitCode(wait) !== waitCode(was)) log(r, placeOf(r), placeOf(r), whyText(wait))
+    if (wait && waitCode(wait) !== waitCode(was)) log(r, placeOf(r), placeOf(r), wait)
     mods().status(r.project, r.key)
   }
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).

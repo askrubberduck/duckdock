@@ -964,7 +964,7 @@ describe('the factory notification', () => {
       [p.id, Date.now()],
     )
     db.raw.run(
-      "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', ?)",
+      "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, code, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', 'goByRule', ?)",
       [p.id, Date.now()],
     )
     await until(async () => ((await list()).projects[p.id]?.week === 1 ? true : null), 5_000, 'the spend listed')

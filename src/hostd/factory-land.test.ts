@@ -5,6 +5,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 
 import {
+  because,
+  type FactoryLogWhy,
   placeOf,
   type Place,
   AGENT_METHODS,
@@ -20,6 +22,7 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
   putAt,
+  putLog,
   stood,
   act,
   agent,
@@ -719,17 +722,14 @@ describe('the held window', () => {
           state === 'window' ? now + DAY : null,
           ask,
         )
-    const log = (key: string, moves: [string | null, string, string | null, number][]) => {
-      for (const [from, to, reason, ago] of moves)
-        db.query(
-          'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)',
-        ).run(p.id, key, now - ago, from, to, reason)
+    const log = (key: string, moves: [string | null, string, FactoryLogWhy, number][]) => {
+      for (const [from, to, why, ago] of moves) putLog(db, p.id, key, now - ago, from, to, why)
     }
     const path = (
       end: string,
       at: number,
-      extra: [string | null, string, string | null, number][] = [],
-    ): [string | null, string, string | null, number][] => [
+      extra: [string | null, string, FactoryLogWhy, number][] = [],
+    ): [string | null, string, FactoryLogWhy, number][] => [
       [null, 'queued', null, at + 9 * m],
       ['queued', 'build', null, at + 8 * m],
       ...extra,
@@ -742,8 +742,8 @@ describe('the held window', () => {
     ;(item('A-1', 'kept', 2),
       log('A-1', [
         ...path('kept', m),
-        ['build', 'build', 'question asked', 12 * m],
-        ['build', 'build', 'question answered after 5m', 7 * m],
+        ['build', 'build', { code: 'questionAsked', text: 'question asked' }, 12 * m],
+        ['build', 'build', { code: 'questionOver', text: 'question answered after 5m' }, 7 * m],
       ]))
     ;(item('B-1', 'kept', 3),
       log(
@@ -759,7 +759,7 @@ describe('the held window', () => {
       log('D-1', [
         [null, 'queued', null, 60 * m],
         ['queued', 'build', null, 50 * m],
-        ['build', 'hold', '30 turns', 40 * m],
+        ['build', 'hold', because('turns', { n: 30 }), 40 * m],
         ['hold', 'dropped', 'by the human', 30 * m],
       ]))
     ;(item('E-1', 'window', 1), log('E-1', path('window', m).slice(0, -1)))
@@ -768,9 +768,9 @@ describe('the held window', () => {
       log('G-1', [
         [null, 'queued', null, 30 * m],
         ['queued', 'build', null, 25 * m],
-        ['build', 'hold', 'over $10', 20 * m],
+        ['build', 'hold', because('usd', { usd: 10 }), 20 * m],
       ])) // parked now
-    log('A-1', [['kept', 'kept', 'released in v1.2.0', m / 2]])
+    log('A-1', [['kept', 'kept', because('released', { tag: 'v1.2.0' }), m / 2]])
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     const [lo, hi] = wilson(2, 3)
     // fpy: of A, B, C, E merged then, A kept clean (B sent back by its review, C escaped, E still held); limited: D and G of the six that moved
@@ -826,23 +826,20 @@ describe('the held window', () => {
     const db = openDb(home).raw,
       now = Date.now(),
       m = 60_000
-    const log = (key: string, moves: [string, number][]) => {
-      for (const [reason, ago] of moves)
-        db.query(
-          "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'build', 'build', ?, 1)",
-        ).run(p.id, key, now - ago, reason)
+    const log = (key: string, moves: [FactoryLogWhy, number][]) => {
+      for (const [why, ago] of moves) putLog(db, p.id, key, now - ago, 'build', 'build', why)
     }
     db.query(
       "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, 'A-1', 'ended', 'kept', 'a', 0, 0)",
     ).run(p.id)
     log('A-1', [
-      ['question asked', 10 * DAY],
-      ['question answered after 14400m', 0],
+      [{ code: 'questionAsked', text: 'question asked' }, 10 * DAY],
+      [{ code: 'questionOver', text: 'question answered after 14400m' }, 0],
     ]) // 3 of its 10 days before the period
     db.query(
       "INSERT INTO factory_items (project, key, phase, step, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'running', 'build', 'b', '{}', 0, 0)",
     ).run(p.id)
-    log('B-1', [['question asked', 30 * m]])
+    log('B-1', [[{ code: 'questionAsked', text: 'question asked' }, 30 * m]])
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(x!.humanMin).toBe(7 * 24 * 60 + 30)
   })
@@ -875,14 +872,11 @@ describe('the held window', () => {
     const db = openDb(home).raw,
       now = Date.now(),
       m = 60_000
-    const run = (key: string, moves: [string | null, string, string | null, number][]) => {
+    const run = (key: string, moves: [string | null, string, FactoryLogWhy, number][]) => {
       db.query(
         "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, ?, 'ended', 'kept', ?, 0, 0)",
       ).run(p.id, key, key)
-      for (const [from, to, reason, ago] of moves)
-        db.query(
-          'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)',
-        ).run(p.id, key, now - ago, from, to, reason)
+      for (const [from, to, why, ago] of moves) putLog(db, p.id, key, now - ago, from, to, why)
     }
     run('A-1', [
       [null, 'queued', null, 9 * m],

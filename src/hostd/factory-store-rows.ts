@@ -34,6 +34,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   whyText,
+  type FactoryLogCode,
 } from '../protocol.ts'
 import { prOfWhy, isDoc } from './factory-policy.ts'
 import { sqlIn } from './schema.ts'
@@ -233,6 +234,7 @@ export type LogRow = {
   run: number
   by: string | null
   p: number | null
+  code: FactoryLogCode | null
 }
 // Who decided a move, and the decide model's confidence (protocol.ts FactoryLog).
 export type By = { by?: string | null; p?: number | null }

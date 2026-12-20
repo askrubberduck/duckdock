@@ -52,7 +52,10 @@ export function createRace(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       store.putTwin(r, key, rival.agent, rival.model ?? null, Date.now())
       const t = must(r.project, key)
-      log(t, null, 'queued', `race of ${r.key}: ${configText(rival)} against ${configText(b)}`)
+      log(t, null, 'queued', {
+        code: 'race',
+        text: `race of ${r.key}: ${configText(rival)} against ${configText(b)}`,
+      })
       transition(t, 'build', null)
       log(r, placeOf(r), placeOf(r), `race: ${configText(b)} against ${configText(rival)} in ${key}`)
     })()

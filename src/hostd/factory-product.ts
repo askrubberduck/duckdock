@@ -171,7 +171,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       const drops = d.subject === 'step' && !!r.race // a race's twin never asks the human: it drops
       setD(d, { outcome, pending: drops ? 0 : 1 })
-      log(r, placeOf(r), placeOf(r), `to human: product ${why}`)
+      log(r, placeOf(r), placeOf(r), { code: 'toHuman', text: `to human: product ${why}` })
       if (drops) return hold(r, because('other', { text: why }))
       if (d.subject === 'step') return patch(r, { asked: 'human' })
       if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))

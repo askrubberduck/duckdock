@@ -569,7 +569,7 @@ export function createFactory({
     const id = askOf(r.ask)?.id
     const s = bindings.of(r, 'builder')?.session
     if (s && sessions.asks(s).some(([k]) => k === id)) continue
-    log(r, placeOf(r), placeOf(r), 'question dropped (restart)')
+    log(r, placeOf(r), placeOf(r), { code: 'questionDropped', text: 'question dropped (restart)' })
     store.dropAsk(r)
   }
   // The item's builder chat, only while it is the one the line started.

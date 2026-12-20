@@ -19,7 +19,7 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
+import { byKind, nextTag, OVER, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -141,6 +141,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           from: r.from_state,
           to: r.to_state,
           reason: r.reason && settings.redactStored(r.reason),
+          code: r.code,
           run: r.run,
           by: r.by,
           p: r.p,
@@ -214,7 +215,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           // Its commits taken to its review, one a round; a run that no one reviews has none.
           const inspections = (x: (typeof all)[number]) => x.real.filter((l) => l.to_state === 'review')
           const clean = (x: (typeof all)[number]) =>
-            !x.ls.some((l) => l.reason?.startsWith('retry:')) // a defect sent back: a note
+            !x.ls.some((l) => l.code === 'retry') // a defect sent back: a note
             && !x.real.some(
               (l) =>
                 l.to_state === 'hold'
@@ -233,14 +234,12 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 current = rows.get(k)
               let human: number | null = null // a factory.ask's wait for the human, as a question's
               for (const l of ls) {
-                if (/^asked human\b|^to human: /.test(l.reason ?? '')) human = l.ts
-                else if (/^answered by human |^ask closed /.test(l.reason ?? '') && human !== null)
+                if (l.code === 'toHuman') human = l.ts
+                else if ((l.code === 'humanAnswered' || l.code === 'askClosed') && human !== null)
                   ((humanMin += within(human, l.ts)), (human = null))
-                else if (l.reason === 'question asked') asked.push(l.ts)
-                else if (/^question (?:answered|declined|withdrawn) after/.test(l.reason ?? '') && asked.length)
-                  humanMin += within(asked.shift()!, l.ts)
-                else if (l.reason?.startsWith('question dropped'))
-                  for (const t of asked.splice(0)) humanMin += within(t, l.ts)
+                else if (l.code === 'questionAsked') asked.push(l.ts)
+                else if (l.code === 'questionOver' && asked.length) humanMin += within(asked.shift()!, l.ts)
+                else if (l.code === 'questionDropped') for (const t of asked.splice(0)) humanMin += within(t, l.ts)
               }
               real.forEach(
                 (l, i) =>
@@ -315,7 +314,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             usdPerKept: kept.length ? ended.reduce((t, x) => t + spent(x), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
             limited: {
-              k: moved.filter((x) => x.real.some((l) => l.to_state === 'hold' && overReason(l.reason ?? ''))).length,
+              k: moved.filter((x) => x.real.some((l) => l.to_state === 'hold' && OVER.has(l.code))).length,
               n: moved.length,
             },
             humanMin: Math.round(humanMin),
@@ -323,7 +322,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             daily,
             ...(kinds.length && { kinds }),
             ...(watchUsd > 0 && { watchUsd }),
-            released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.reason?.startsWith('released in '))).length,
+            released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.code === 'released')).length,
             reinspects: all.reduce((t, x) => t + inspections(x).filter((l, i) => i > 0 && l.ts >= since).length, 0),
             rounds: { prs: prs.length, n: prs.reduce((t, x) => t + inspections(x).length, 0) },
             decisions: store.journalSince(project, since),

@@ -3,10 +3,33 @@
 import type { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
-import { type FactoryItem, type Place, type Result, placeOf } from '../protocol.ts'
+import { verdictOf } from '../client/lane.ts'
+import {
+  type FactoryItem,
+  type FactoryLogCode,
+  type FactoryLogWhy,
+  type Place,
+  type Result,
+  because,
+  placeOf,
+} from '../protocol.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { act, agent, aTick, cleanup, client, fakeGh, line, seats, start, temp, tune, until } from './hostd-harness.ts'
+import {
+  act,
+  agent,
+  aTick,
+  cleanup,
+  client,
+  fakeGh,
+  line,
+  putLog,
+  seats,
+  start,
+  temp,
+  tune,
+  until,
+} from './hostd-harness.ts'
 
 fakeGh()
 afterEach(cleanup)
@@ -281,3 +304,94 @@ test('an upgrade start judges a claimed item as its project has it now, and the 
     c.close()
   }
 }, 60_000)
+
+// The journal's codes (codesFromReasons, before 0.11.0): the metrics and the week cap read them, never the text. The
+// same rows as this build writes them, then as an older one left them.
+test('the metrics and the week cap count the same over a journal from before its codes', async () => {
+  const one = await line('hang')
+  const raw = openDb(one.home).raw,
+    now = Date.now(),
+    m = 60_000
+  const note = (code: FactoryLogCode, text: string): [Place, Place, FactoryLogWhy] => ['build', 'build', { code, text }]
+  const go = (why: FactoryLogWhy): [Place | null, Place, FactoryLogWhy] => ['proposed', 'queued', why]
+  const DECIDE = 'decide:typesafe:small'
+  const runs: Record<string, [Place | null, Place, FactoryLogWhy][]> = {
+    RULE: [[null, 'proposed', 'from A-1 run 1'], go(because('goByRule', { rule: 2 }))],
+    PRODUCT: [go(because('goBy', { by: 'product:pm' }))],
+    DECIDE: [go(because('goByNote', { by: DECIDE, note: 'small' }))],
+    HUMAN: [go(because('byNote', { by: 'the human', note: 'go by rule 2' }))],
+    RESEARCH: [[null, 'queued', { code: 'productResearch', text: 'research for A-1 by product:pm' }]],
+    MINE: [[null, 'queued', 'research for A-1']],
+    RACE: [[null, 'queued', { code: 'race', text: 'race of A-1: codex against claude' }]],
+    LIMITS: [['build', 'hold', because('turns', { n: 30 })]],
+    DOLLARS: [['build', 'hold', because('usd', { usd: 4 })]],
+    STALLED: [['build', 'hold', because('stall', { n: 3 })]],
+    PARKED: [['build', 'hold', because('defect', { text: 'it took 30 turns or over $4' })]],
+    RETRIED: [
+      ['build', 'build', because('retry', { text: 'no commit' })],
+      ['merge', 'window', because('landed', { sha: 'a'.repeat(40) })],
+      ['window', 'kept', null],
+    ],
+    CLEAN: [
+      ['review', 'pr', because('pr', { url: 'https://github.com/me/x/pull/7', n: 7 })],
+      ['pr', 'window', because('landed', { sha: 'b'.repeat(40) })],
+      ['window', 'window', because('released', { tag: 'v1.2.0' })],
+      ['window', 'kept', null],
+    ],
+    ASKED: [
+      note('questionAsked', 'question asked'),
+      note('questionOver', 'question withdrawn after 1m'),
+      note('questionAsked', 'question asked'),
+      note('questionDropped', 'question dropped (hold)'),
+      note('toHuman', 'to human: role gave no answer'),
+      note('humanAnswered', 'answered by human after 1m: yes'),
+      note('toHuman', 'asked human (no role qa): which one?'),
+      note('askClosed', 'ask closed (hold)'),
+      ['build', 'build', 'asked qa: which one?'],
+      ['build', 'build', 'answered by qa after 1m: that one'],
+    ],
+    SETTLED: [
+      ['window', 'escaped', because('reverted', { by: 'the human' })],
+      ['escaped', 'escaped', { code: 'settled', text: 'settled by the human' }],
+    ],
+    GATE: [
+      ['proposed', 'proposed', because('clarifyBy', { by: DECIDE, note: 'which?' })],
+      ['proposed', 'deferred', because('after', { key: 'FP-12' })],
+      ['deferred', 'deferred', because('other', { text: 'after FP-12 lands' })],
+      ['deferred', 'dropped', because('splitSkipped', { keys: 'A-2', skipped: 'A-3 (done)' })],
+    ],
+  }
+  for (const [n, [key, rows]] of Object.entries(runs).entries()) {
+    raw
+      .query(
+        "INSERT INTO factory_items (project, key, phase, end, prompt, spent, created_at, updated_at) VALUES (?, ?, 'ended', 'dropped', ?, ?, 0, 0)",
+      )
+      .run(one.p.id, key, key, 2 ** n)
+    rows.forEach(([from, to, why], i) => putLog(raw, one.p.id, key, now - 60 * m + i * m, from, to, why))
+  }
+  const counts = async (c: typeof one.c) => {
+    const { projects, log } = await c.call<Result<'factory.list'>>('factory.list', { project: one.p.id }),
+      [x] = await c.call<Result<'factory.metrics'>>('factory.metrics', { project: one.p.id }),
+      of = (key: string) => ({ project: one.p.id, key, run: 1 })
+    return {
+      week: projects[one.p.id]!.week,
+      metrics: x!,
+      gate: log.filter((l) => l.key === 'GATE').map(verdictOf),
+      pr: createFactoryStore(raw).prOf(of('CLEAN')),
+      settled: createFactoryStore(raw).settledRun(one.p.id, 'SETTLED', 1),
+    }
+  }
+  const coded = await counts(one.c)
+  expect(coded).toMatchObject({
+    week: 1 + 2 + 4 + 16 + 64, // the rule's, the product's, decide's, the product's research, the race's
+    metrics: { limited: { k: 3 }, released: 1, humanMin: 4, fpy: { k: 1, n: 2 } },
+    gate: ['clarify', 'research', undefined, 'go'],
+    pr: 'https://github.com/me/x/pull/7',
+    settled: true,
+  })
+  one.c.close()
+  await one.s.stop()
+  raw.run('ALTER TABLE factory_log DROP COLUMN code')
+  const { path } = await start(one.home, agent('hang').factory)
+  expect(await counts(await client(path))).toEqual(coded)
+}, 30_000)

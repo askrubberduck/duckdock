@@ -223,10 +223,16 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
       return (
-        log(r, placeOf(r), placeOf(r), `to human: ${by} finds instructions to the agent in the ticket (injected)`, {
-          by,
-          p: f!.p,
-        }),
+        log(
+          r,
+          placeOf(r),
+          placeOf(r),
+          { code: 'toHuman', text: `to human: ${by} finds instructions to the agent in the ticket (injected)` },
+          {
+            by,
+            p: f!.p,
+          },
+        ),
         patch(r, said(because('injected', { by })))
       )
     const no = ['one_task', 'clear', 'fits'].find((q) => took[q] === 'no')
@@ -315,10 +321,16 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       )
         return
       if (took.keep === 'drop')
-        return void log(r, placeOf(r), placeOf(r), `to human: ${by} would drop ${criterion}: a drop is yours alone`, {
-          by,
-          p: f!.p,
-        })
+        return void log(
+          r,
+          placeOf(r),
+          placeOf(r),
+          { code: 'toHuman', text: `to human: ${by} would drop ${criterion}: a drop is yours alone` },
+          {
+            by,
+            p: f!.p,
+          },
+        )
     }
     onward(r, 'dispute', at, matter, criterion)
   }

@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { standingFromState } from './factory-store-line.ts'
+import { codesFromReasons, standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -178,6 +178,7 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
+  codesFromReasons(raw)
   table(
     raw,
     `
@@ -190,7 +191,8 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       run INTEGER NOT NULL DEFAULT 1,
       by TEXT,
-      p REAL
+      p REAL,
+      code TEXT
     )
   `,
   )
