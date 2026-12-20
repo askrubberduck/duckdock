@@ -971,7 +971,6 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.repo.offline': 'Хост {host} не на связи.',
   'settings.repo.noData': 'Настройки появятся, когда {host} вернётся на связь.',
   'settings.repo.quiet': 'Хост {host} не на связи с {at}.',
-  'settings.repo.oldHostd': 'hostd на {host} старее приложения. Настройки появятся после перезапуска.',
   'settings.repo.toSsh': 'Настройки SSH',
   'settings.repo.connect': 'Подключить',
   'settings.repo.useHint': 'Без доверия к файлу проекта.',

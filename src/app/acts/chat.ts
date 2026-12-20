@@ -598,7 +598,7 @@ export function chatActs(deps: ChatDeps) {
         const added = res.text
         const b = takenBack({ ...res, text: added })
         deps.input.current?.focus()
-        if (res.droppedAttachments) notify(tn('queue.droppedAtts', res.droppedAttachments)) // before 0.9.0: a 0.8.x hostd's
+        if (res.droppedAttachments) notify(tn('queue.droppedAtts', res.droppedAttachments)) // before 0.10.0: a 0.9.x hostd's
         // at the draft's end, after a blank line
         const write = (s: string) => deps.setDraft(k, (was) => (was.trim() ? `${was.trimEnd()}\n\n${s}` : s))
         if (!b.refs.length) return write(added)

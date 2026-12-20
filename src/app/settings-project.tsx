@@ -5,7 +5,7 @@
 // host only" picks its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
-import { projectInherit, restartText, TRUST_LOOK } from '../client/look.ts'
+import { projectInherit, TRUST_LOOK } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readHost } from '../client/scope.ts'
@@ -220,7 +220,7 @@ export function ProjectPage({
   const mode = useSave()
   const file = useSave()
   const local = useSave()
-  const [ask, setAsk] = useState<'trusted' | 'remove' | 'restart' | null>(null)
+  const [ask, setAsk] = useState<'trusted' | 'remove' | null>(null)
   const [gen, setGen] = useState(0) // bumped by Discard: the local form starts over
   // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
   // where that layer sets a key of the open tab, till the human picks (chose).
@@ -312,12 +312,10 @@ export function ProjectPage({
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
     buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notify)
-  // Git, Scripts and Chats: what this build's hostd sends and the layer's own values; a hostd before 0.9.0 sends no text fields.
+  // Git, Scripts and Chats: what hostd sends and the layer's own values.
   const formTab = sub === 'git' || sub === 'scripts' || sub === 'chats',
-    under = v?.under?.local.scripts && v.under,
-    old = !!v && !under,
+    under = v?.under,
     ready = !!under && (onHost || !!layer)
-  const restart = useSave()
   const trees = h?.workspaces.some((w) => w.projectId === p.id && w.mode === 'worktree')
   const remote = sub === 'git' && p.git && (
     <RemoteRow
@@ -335,30 +333,6 @@ export function ProjectPage({
         <Err
           e={err}
           retry={reload}
-        />
-      )}
-      {formTab && up && old && (
-        <div className="banner warn">
-          <span className="grow">{t('settings.repo.oldHostd', { host })}</span>
-          <Mark s={restart} />
-          <button
-            type="button"
-            className="btn sm"
-            disabled={restart.busy}
-            onClick={() => setAsk('restart')}
-          >
-            {t('confirm.restartBtn')}
-          </button>
-        </div>
-      )}
-      <Err e={restart.err} />
-      {ask === 'restart' && h && (
-        <ConfirmDialog
-          text={restartText(h)}
-          label={t('confirm.restartBtn')}
-          off={!up}
-          act={() => restart.go(() => client.call(host, 'host.shutdown', { force: true }))}
-          close={() => setAsk(null)}
         />
       )}
       {ask === 'trusted' && (
@@ -521,7 +495,7 @@ export function ProjectPage({
             )}
           </Sec>
         )}
-        <Loading on={formTab && up && !err && !old && !ready} />
+        <Loading on={formTab && up && !err && !ready} />
         {formTab && !up && !ready && <div className="muted">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
           <LocalForm

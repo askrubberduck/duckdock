@@ -965,7 +965,6 @@ export const en = {
   'settings.repo.offline': 'Host {host} is not connected.',
   'settings.repo.noData': 'The settings show when {host} is back online.',
   'settings.repo.quiet': 'Host {host} is not connected since {at}.',
-  'settings.repo.oldHostd': 'hostd on {host} is older than the app. The settings show after a restart.',
   'settings.repo.toSsh': 'SSH settings',
   'settings.repo.connect': 'Connect',
   'settings.repo.useHint': 'Without trust in the project file.',
