@@ -10,7 +10,8 @@ import {
   NO_PICKS,
   PART_NAME,
   pathFor,
-  type PartGroup,
+  PART_GROUP,
+  PICK_GROUPS,
   type Picks,
   picksPaths,
 } from '../client/kit-edit.ts'
@@ -24,16 +25,10 @@ import { Seg, Select } from './ui/menu.tsx'
 import { Checkbox, Dialog } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call'>
-const GROUP_LABEL = {
-  skills: 'kits.newSkills',
-  agents: 'kits.newAgents',
-  commands: 'kits.newCommands',
-  mcp: 'kits.partMcp',
-} as const satisfies Record<PartGroup, string>
 
 // A check per name, under a check per group (all or none): a capture's (kit.capturable) or another kit's parts.
 function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; set: (p: Picks) => void }) {
-  const groups = (Object.keys(GROUP_LABEL) as PartGroup[]).filter((g) => names[g]?.length)
+  const groups = PICK_GROUPS.filter((g) => names[g]?.length)
   if (!groups.length) return <p className="muted">{t('kits.nothingThere')}</p>
   return (
     <ul className="kit-tree">
@@ -48,7 +43,7 @@ function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; se
                 mixed={!!on.length && on.length < all.length}
                 onChange={(e) => set({ ...sel, [g]: e.target.checked ? all : [] })}
               />{' '}
-              {`${t(GROUP_LABEL[g])} · ${on.length}/${all.length}`}
+              {`${t(PART_GROUP[g])} · ${on.length}/${all.length}`}
             </label>
             <ul className="kit-tree sub">
               {all.map((n) => (

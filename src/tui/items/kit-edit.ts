@@ -9,7 +9,7 @@ import {
   type KitDraft,
   kitPicks,
   NO_PICKS,
-  type PartGroup,
+  PART_GROUP,
   PART_NAME,
   pathFor,
   type Picks,
@@ -46,12 +46,6 @@ export type KitEditDeps = {
   run: Run
   setPop: SetPop
 }
-const GROUP = {
-  skills: 'kits.newSkills',
-  agents: 'kits.newAgents',
-  commands: 'kits.newCommands',
-  mcp: 'kits.partMcp',
-} as const satisfies Record<PartGroup, string>
 type Sec = 'tools' | 'plug' | 'parts'
 const SECS: Sec[] = ['tools', 'plug', 'parts']
 const SEC_NAME = { tools: 'ke.sec.tools', plug: 'ke.sec.plug', parts: 'kits.parts' } as const
@@ -422,7 +416,7 @@ export function kitPickItems(
       const flip = () => a.again({ ...sel, [g]: on.length === all.length ? [] : all })
       return [
         {
-          left: `${box(on.length === all.length)} ${t(GROUP[g])} · ${on.length}/${all.length}`,
+          left: `${box(on.length === all.length)} ${t(PART_GROUP[g])} · ${on.length}/${all.length}`,
           right: '',
           keep: true,
           run: flip,

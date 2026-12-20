@@ -515,6 +515,11 @@ export const scriptState = (s: ScriptState) =>
 
 const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts)
 const DAY = 86_400_000
+// A day and time, as "Dec 20, 05:24 PM"; none: empty.
+export const when = (ms?: number) =>
+  ms
+    ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : ''
 // A time of day and a date in the interface language (en 2:32 PM, ru 09:32): the app, the TUI and the factory's. A 24 h
 // clock keeps two hour digits. clockWidth: its widest, for a column (the TUI board's).
 export const clock = (ts: number) => {

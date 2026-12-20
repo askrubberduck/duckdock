@@ -26,6 +26,12 @@ import type { HostState } from './types.ts'
 export const captureHosts = (hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'member'>[]) =>
   hosts.filter((h) => h.connected && !hubPlaced(h)).map((h) => h.name)
 export type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
+export const PART_GROUP = {
+  skills: 'kits.newSkills',
+  agents: 'kits.newAgents',
+  commands: 'kits.newCommands',
+  mcp: 'kits.partMcp',
+} as const satisfies Record<PartGroup, string>
 export type Picks = Record<PartGroup, string[]>
 export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }
 export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'mcp']
