@@ -34,7 +34,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     gitEnv,
     halted,
     leads,
-    log,
+    logHere,
     must,
     settings,
     store,
@@ -140,7 +140,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
-        log(r, placeOf(r), placeOf(r), `merged by rule at ${r.sha}`, { by: 'rule merge' })
+        logHere(r, `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
         wait = because('ghFailed', { text: err(e) })
       }
@@ -173,12 +173,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
       if (!o) return undefined
       for (const f of o.flaky ?? []) store.putFlake(r, f.file)
       const flaky = o.flaky ? ` on a rerun of ${o.flaky.map((f) => f.file).join(', ')}: a flake` : ''
-      log(
-        r,
-        placeOf(r),
-        placeOf(r),
-        o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`,
-      )
+      logHere(r, o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}${flaky}`)
       return o.failed ? { how: `${o.failed.name}: ${o.failed.how}`, tail: o.tail } : null
     })
     if (w === undefined) tested.delete(k)
@@ -236,7 +231,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
     bindings.shown(now)
     // a note of the journal's once its code changes: an error's text differs every poll
-    if (wait && waitCode(wait) !== waitCode(was)) log(r, placeOf(r), placeOf(r), wait)
+    if (wait && waitCode(wait) !== waitCode(was)) logHere(r, wait)
     mods().status(r.project, r.key)
   }
   // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).

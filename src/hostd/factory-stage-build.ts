@@ -41,6 +41,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     gone,
     halted,
     log,
+    logHere,
     advance,
     leads,
     transition,
@@ -122,7 +123,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           mods().startRules(Object.assign(r, now))
           if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
         }
-        if (p && 'why' in p) log(r, placeOf(r), placeOf(r), `no plan: ${p.why}`)
+        if (p && 'why' in p) logHere(r, `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
         if (
           !transition(
@@ -181,7 +182,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           builder_asked: asked,
           builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
         })
-        if (b.why) log(r, placeOf(r), placeOf(r), b.why)
+        if (b.why) logHere(r, b.why)
         if (!on()) return
       }
       await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
@@ -298,7 +299,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
     const retry = because('retry', { text: defect! })
     if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...said(retry) }), true))) return
-    log(r, placeOf(r), placeOf(r), retry)
+    logHere(r, retry)
     await send(r, s.id, rework, 'rework')
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send

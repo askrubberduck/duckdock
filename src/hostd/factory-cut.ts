@@ -19,7 +19,7 @@ import { runNamed } from './scripts.ts'
 
 // [factory.release]: the release cut by its rule, the human's sign-off on its candidate, an escaped run settled.
 export function createCut(cx: Deps, mods: () => Ctx) {
-  const { config, db, flip, get, gitEnv, halted, log, settings, store, switches } = cx
+  const { config, db, flip, get, gitEnv, halted, log, logHere, settings, store, switches } = cx
   // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
   // order: R1 a line run landed since the last version tag; R2 none of them escaped, nor any since the tag, unless
   // settled (the act settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
@@ -158,13 +158,7 @@ export function createCut(cx: Deps, mods: () => Ctx) {
     if (!made) return say(result)
     for (const x of shown) {
       if (store.setReleased(project, x.key, x.run, made))
-        (log(
-          x,
-          placeOf(x),
-          placeOf(x),
-          { code: 'released', text: `released in ${made} by rule` },
-          { by: 'rule release' },
-        ),
+        (logHere(x, { code: 'released', text: `released in ${made} by rule` }, { by: 'rule release' }),
           mods().status(project, x.key))
     }
   }

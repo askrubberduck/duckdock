@@ -52,6 +52,7 @@ type Listeners = {
 export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
   log(r: Run, from: Place | null, to: Place, why: FactoryLogWhy, w?: By): void
+  logHere(r: Run & Parameters<typeof placeOf>[0], why: FactoryLogWhy, w?: By): void // no move: a note where r stands
   // A step's outcome to the listeners: advance tells a built-in step's itself; who takes an outcome another way calls it.
   outcomeOf(r: ItemRow, step: StepId, outcome: string): void
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
@@ -82,6 +83,7 @@ export function createMachine(
         for (const f of ls.log) f(r, from, to)
       })
   }
+  const logHere: Machine['logHere'] = (r, why, w) => log(r, placeOf(r), placeOf(r), why, w)
   const outcomeOf = (r: ItemRow, step: StepId, outcome: string) => {
     const at = { ...r }
     setTimeout(() => {
@@ -110,9 +112,9 @@ export function createMachine(
     // The log and the move as one: the line reads its log as what happened (movedSince, goesSince).
     raw.transaction(() => {
       // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
-      if (now.ask) log(r, placeOf(r), placeOf(r), { code: 'questionDropped', text: `question dropped (${to})` })
-      if (now.asking) log(r, placeOf(r), placeOf(r), { code: 'askClosed', text: `ask closed (${to})` }) // its answer, if one comes, moves nothing
-      if (now.dispute) log(r, placeOf(r), placeOf(r), `dispute closed (${to})`) // a drop already made stands
+      if (now.ask) logHere(r, { code: 'questionDropped', text: `question dropped (${to})` })
+      if (now.asking) logHere(r, { code: 'askClosed', text: `ask closed (${to})` }) // its answer, if one comes, moves nothing
+      if (now.dispute) logHere(r, `dispute closed (${to})`) // a drop already made stands
       log(r, placeOf(r), to, why, w)
       if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
       // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
@@ -207,5 +209,5 @@ export function createMachine(
       store.putChat(r, 'builder', 0, { judged: seq })
       return true
     })()
-  return { on, log, outcomeOf, patch, transition, leads, walks, advance, hold, apply, judge }
+  return { on, log, logHere, outcomeOf, patch, transition, leads, walks, advance, hold, apply, judge }
 }

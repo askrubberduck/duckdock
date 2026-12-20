@@ -64,6 +64,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
+    logHere,
     outcomeOf,
     advance,
     leads,
@@ -97,7 +98,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!c || c.tracker === false) return // factory settings gone: the line no longer acts on the tracker
     const at = { ...r }
     void track(r.project, r.key, state).catch(
-      (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
+      (e) => void (!cx.down && logHere(at, `tracker: ${(e as Error)?.message ?? e}`)),
     )
   }
   // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
@@ -204,8 +205,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           keep({ version: r.release })
         failing.delete(k)
       } catch (e) {
-        if (!cx.down && !failing.has(k))
-          (failing.add(k), log(r, placeOf(r), placeOf(r), `tracker: ${(e as Error)?.message ?? e}`))
+        if (!cx.down && !failing.has(k)) (failing.add(k), logHere(r, `tracker: ${(e as Error)?.message ?? e}`))
       }
     })
     statuses.set(k, p)
@@ -235,7 +235,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .find(isVersion)
     if (!tag || cx.down) return
     const n = store.setRelease(r, tag)
-    if (n) (log(r, placeOf(r), placeOf(r), because('released', { tag })), status(r.project, r.key))
+    if (n) (logHere(r, because('released', { tag })), status(r.project, r.key))
   }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
   // to that head, and the line judges it from its first judging step (settle: a pass back to pr on the same PR, a fail to the builder); the same
@@ -260,12 +260,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
-          log(
-            r,
-            placeOf(r),
-            placeOf(r),
-            `PR head ${head.slice(0, 12)} not reviewed: ${settings.redact(why, h.secrets).slice(0, 300)}`,
-          )
+          logHere(r, `PR head ${head.slice(0, 12)} not reviewed: ${settings.redact(why, h.secrets).slice(0, 300)}`)
         noted.add(k)
         return false
       }
@@ -302,7 +297,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         ...(now.signed === r.sha && { signed: head }),
         merge_why: null,
       })
-      log(now, placeOf(now), placeOf(now), because('carried', { sha: head.slice(0, 12) }))
+      logHere(now, because('carried', { sha: head.slice(0, 12) }))
       return true
     }
     patch(now, diff)
@@ -397,9 +392,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env)
     await f
       .comment(cx, r.reason!, body)
-      .catch((e) =>
-        log(r, placeOf(r), placeOf(r), `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`),
-      )
+      .catch((e) => logHere(r, `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
   }
   // An item with its PR follows it, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
   // gh failing (missing, logged out, offline) leaves it there till a later poll. A merged one is held: a revert of its
@@ -439,7 +432,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       )
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
-      if (now.report) log(now, placeOf(now), placeOf(now), 'report closed (escaped)') // nothing left to see
+      if (now.report) logHere(now, 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
           transition(now, to, why, now.report ? { report: 0 } : {}, w),
@@ -492,10 +485,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
       const failed = (what: string, o: { code: number | null; stderr: string }) => {
         if (!noted.has(runKey(r)))
-          log(
+          logHere(
             r,
-            placeOf(r),
-            placeOf(r),
             `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`,
           )
         noted.add(runKey(r))

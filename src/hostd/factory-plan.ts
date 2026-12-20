@@ -19,7 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
 // to its build, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
-  const { advance, bindings, log, must, hold, sessions, patch, settings, apply } = cx
+  const { advance, bindings, logHere, must, hold, sessions, patch, settings, apply } = cx
   const { planBrief } = createPrompt(cx, mods)
   // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
   const plannerOf = (r: ItemRow) => bindings.chatOf(r, 'planner')
@@ -42,7 +42,7 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
     })
   // Its plan in, or none to come: to its build, its builder starts in its worktree (tick's start).
   const toBuild = (r: ItemRow, note: string | null) => {
-    if (note) log(r, placeOf(r), placeOf(r), note)
+    if (note) logHere(r, note)
     if (advance(r, 'pass', null)) setTimeout(mods().tick)
   }
   // Its plan in: split by its subtasks (dropped, its settled planner archived), else (none, or refused) to its build.

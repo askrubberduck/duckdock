@@ -465,7 +465,7 @@ export function createFactory({
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const machine = createMachine({ store, settings, raw, moveItem, stepsIn: (r) => stepsIn(r) }, mods),
-    { log, hold } = machine
+    { logHere, hold } = machine
   // A build hostd's stop cut short: failed, its button builds again.
   for (const r of store.building()) {
     const vs = viewStates(r.views).map((v) =>
@@ -569,7 +569,7 @@ export function createFactory({
     const id = askOf(r.ask)?.id
     const s = bindings.of(r, 'builder')?.session
     if (s && sessions.asks(s).some(([k]) => k === id)) continue
-    log(r, placeOf(r), placeOf(r), { code: 'questionDropped', text: 'question dropped (restart)' })
+    logHere(r, { code: 'questionDropped', text: 'question dropped (restart)' })
     store.dropAsk(r)
   }
   // The item's builder chat, only while it is the one the line started.

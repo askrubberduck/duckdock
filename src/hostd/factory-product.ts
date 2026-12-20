@@ -74,7 +74,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     flip,
     get,
     halted,
-    log,
+    logHere,
     ownedChat,
     hold,
     paused,
@@ -161,7 +161,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       const drops = d.subject === 'step' && !!r.race // a race's twin never asks the human: it drops
       setD(d, { outcome, pending: drops ? 0 : 1 })
-      log(r, placeOf(r), placeOf(r), { code: 'toHuman', text: `to human: product ${why}` })
+      logHere(r, { code: 'toHuman', text: `to human: product ${why}` })
       if (drops) return hold(r, because('other', { text: why }))
       if (d.subject === 'step') return patch(r, { asked: 'human' })
       if (d.subject === 'gate') return patch(r, said(because('product', { text: why })))
@@ -465,7 +465,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         'blocked',
         `${now.verdict} blocked by the watch (${last.point})${last.reason ? `: ${gist(last.reason)}` : ''}`,
       )
-      if (n >= FACTORY_WATCH.blocks) log(r, placeOf(r), placeOf(r), `autopass paused: ${n} decisions blocked in a row`)
+      if (n >= FACTORY_WATCH.blocks) logHere(r, `autopass paused: ${n} decisions blocked in a row`)
     } catch (e) {
       if (cx.down) return // stopped mid-call (decide's stopped): the db is closing
       const d = store.decision(id)
@@ -623,7 +623,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
             journal: journalOf(project, d.id),
           })
           if (!r) return
-          log(r, placeOf(r), placeOf(r), `product ${p.verdict}: ${gist(reason)}`)
+          logHere(r, `product ${p.verdict}: ${gist(reason)}`)
           if (p.verdict === 'escalate') handBack(d, 'escalated', `escalated: ${gist(reason)}`)
         })()
         setTimeout(() => void productStep(project)) // its next matter
@@ -645,7 +645,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         const why = settings.redact(p.why.trim(), sessions.secrets(id)),
           now = Date.now()
         const d = store.decision(store.putRevision(d0, p.verdict, why, `product:${pd.role}`, journalOf(project), now))!
-        log(r, placeOf(r), placeOf(r), `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
+        logHere(r, `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
         take(d, project)
         return {}
       },
@@ -661,7 +661,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (!d || !r || d.project !== p.project || !toConfirm({ pending: !!d.pending, outcome: d.outcome }))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
-        else log(r, placeOf(r), placeOf(r), `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
+        else logHere(r, `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
         setD(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: 0 })
         return decisionOf(d)
       },

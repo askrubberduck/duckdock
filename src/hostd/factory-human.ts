@@ -19,7 +19,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     flip,
     halted,
     leads,
-    log,
+    logHere,
     outcomeOf,
     transition,
     must,
@@ -77,7 +77,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       )
       .then(
         () => !cx.down && mods().ticket(at, 'done'),
-        (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
+        (e) => void (!cx.down && logHere(at, `tracker: ${(e as Error)?.message ?? e}`)),
       )
   }
   return {
@@ -130,7 +130,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           still(cx, r)
           const same = head === r.sha
           patch(r, { ...diff, sha: head, signed: same ? head : null, ...(!same && { check_out: null }) })
-          log(r, placeOf(r), placeOf(r), 'to PR by the human', BY)
+          logHere(r, 'to PR by the human', BY)
           const verdict = verdictOf(r)
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
         })

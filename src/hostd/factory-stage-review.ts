@@ -17,7 +17,6 @@ import {
   builderModels,
   taskPick,
   type SessionId,
-  placeOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { checkCriteria, divergeOf, settleOf, criteriaOf } from './factory-policy-verdict.ts'
@@ -43,6 +42,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     halted,
     kindsOf,
     log,
+    logHere,
     must,
     hold,
     raw,
@@ -139,7 +139,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       patch(r, { wait_until: null })
       bindings.put(r, 'reviewer', r.seat, { session: null, agent: null, fallback: null, sent: b?.turns ?? 0 })
       sessions.clearLimit(s!.id)
-      log(r, placeOf(r), placeOf(r), `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
+      logHere(r, `reviewer ${r.seat + 1}: ${s!.agent} out, to ${e.agent}`)
       return mods().again(r)
     }
     if (act === 'chat') {
@@ -176,7 +176,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // passed with a seat left: the next reviewer, the same round, in a binding of its own
     const k = r.seat + 1
     patch(r, { seat: k })
-    log(r, placeOf(r), placeOf(r), `reviewer ${k} passed, reviewer ${k + 1} next`)
+    logHere(r, `reviewer ${k} passed, reviewer ${k + 1} next`)
     return mods().again(r)
   }
   // A new review round's fields, on the worktree as st has it.

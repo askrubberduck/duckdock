@@ -77,6 +77,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     halted,
     heldDaysOf,
     log,
+    logHere,
     advance,
     leads,
     must,
@@ -406,7 +407,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // The question now the human's (Needs you), its wait from now.
   const toHuman = (r: ItemRow, why: string) => {
     const q = askingOf(r.asking)!
-    log(r, placeOf(r), placeOf(r), { code: 'toHuman', text: `to human: ${why}` })
+    logHere(r, { code: 'toHuman', text: `to human: ${why}` })
     patch(r, {
       asking: JSON.stringify({
         to: 'human',
@@ -427,7 +428,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const text = settings.redactStored(r.answer as string),
       who = q.by?.startsWith('product:') ? q.by : q.to,
       what = `answered by ${who} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`
-    log(r, placeOf(r), placeOf(r), who === 'human' ? { code: 'humanAnswered', text: what } : what, {
+    logHere(r, who === 'human' ? { code: 'humanAnswered', text: what } : what, {
       by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`),
     })
     patch(r, { asking: null, answer: null })
@@ -511,7 +512,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const body = full.length > COMMENT_MAX ? full.slice(0, COMMENT_MAX - cut.length) + cut : full
         void tell(r.project, r.key, body).then(
           () => !cx.down && mods().ticket(at, 'done'),
-          (e) => void (!cx.down && log(at, placeOf(at), placeOf(at), `tracker: ${(e as Error)?.message ?? e}`)),
+          (e) => void (!cx.down && logHere(at, `tracker: ${(e as Error)?.message ?? e}`)),
         )
       }
       return
@@ -584,15 +585,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const note = p.note?.trim() || undefined,
       agent = by !== 'the human'
     raw.transaction(() => {
-      log(
+      logHere(
         r,
-        placeOf(r),
-        placeOf(r),
         `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${agent ? gist(note) : note}` : ''}`,
         byOf(by, conf),
       )
-      if (p.verdict === 'drop') log(r, placeOf(r), placeOf(r), `criterion dropped: ${d.text}`)
-      else if (revise) log(r, placeOf(r), placeOf(r), `criterion back: ${d.text}`)
+      if (p.verdict === 'drop') logHere(r, `criterion dropped: ${d.text}`)
+      else if (revise) logHere(r, `criterion back: ${d.text}`)
       const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
       patch(r, {
         dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(agent && { by }) }),
@@ -640,10 +639,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           product = !role && mods().wants(r.project, 'question') && !mods().decideOf(r.project) // the human's: the product's first (decide's first, then onward)
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          log(
+          logHere(
             r,
-            placeOf(r),
-            placeOf(r),
             role
               ? `asked ${role}: ${gist(question)}`
               : product
@@ -710,7 +707,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          log(r, placeOf(r), placeOf(r), `dispute ${c.id}: ${gist(why)}`)
+          logHere(r, `dispute ${c.id}: ${gist(why)}`)
           patch(r, {
             dispute: JSON.stringify({
               criterion: c.id,
@@ -792,14 +789,14 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       },
       seen(r, a) {
         const note = a.note?.trim()
-        log(r, placeOf(r), placeOf(r), note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
+        logHere(r, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
         patch(r, { report: 0 })
       },
       // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M5, M6).
       sign(r, a) {
         const note = a.note?.trim()
         patch(r, { signed: r.sha })
-        log(r, placeOf(r), placeOf(r), `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
+        logHere(r, `accepted by the human at ${r.sha!.slice(0, 12)}${note ? `: ${note}` : ''}`, {
           by: 'the human',
         })
       },

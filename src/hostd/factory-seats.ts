@@ -6,7 +6,6 @@ import {
   FACTORY_PROTECTED,
   type FactoryWhy,
   type Result,
-  placeOf,
   type ProjectId,
   readsDiff,
 } from '../protocol.ts'
@@ -19,7 +18,7 @@ import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 // The review seats: the protected paths a diff touches, the risk seats a round adds (riskOf), and the review entry each
 // seat takes, the builder's family last.
 export function createSeats(cx: Deps, mods: () => Ctx) {
-  const { db, judgesOf, log, must, settings, store } = cx
+  const { db, judgesOf, logHere, must, settings, store } = cx
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
     r: ItemRow,
@@ -115,7 +114,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
       base = seatsOf({ ...now, risk: 0 }, c)
     if (risks.length <= now.risk) return {}
     const why = `${kept.length ? ` + ${kept.join(' + ')}` : ''}${capped.length ? `; capped: ${capped.join(', ')}` : ''}`
-    log(r, placeOf(r), placeOf(r), `seats: ${base + risk} (class ${base}${why})`)
+    logHere(r, `seats: ${base + risk} (class ${base}${why})`)
     return risk > now.risk ? { risk } : {}
   }
   // Which of the review entries are off or out, in their order.

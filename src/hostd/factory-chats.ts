@@ -31,7 +31,7 @@ import { limits } from './limits.ts'
 // (factory-bindings.ts bindingOf: its acts, questions, a turn's charge and where its end goes), a provider's outage, a
 // chat's status and its removal, the watchdog's notes, and a limit's resume.
 export function createChats(cx: Deps, mods: () => Ctx) {
-  const { bindings, chat, config, db, gone, halted, log, must, hold, sessions, patch, store, verdictOf } = cx
+  const { bindings, chat, config, db, gone, halted, logHere, must, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
   const bgWait = new Set<SessionId>() // chats whose judgment waits for their background tasks (judgeNow, a step's agentStep)
   const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
@@ -57,7 +57,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       wait_until: limit?.resetAt ?? backoff(0, Date.now()), // till markOut sets the provider's
       ...(!standsFast(placeOf(r)) && said(why)), // past its PR its why stays the PR's, or the merge's
     })
-    log(r, placeOf(r), placeOf(r), why)
+    logHere(r, why)
     void mods()
       .markOut(id, r.project, err, limit?.resetAt)
       .catch(() => {})
@@ -131,12 +131,12 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (e.type === 'question') {
       a.asked.set(e.id, now)
       const r = builtBy(bindings.bindingOf(e.session))
-      if (r && placeOf(r) === 'build') log(r, placeOf(r), placeOf(r), { code: 'questionAsked', text: 'question asked' }) // the wait's start, for metrics
+      if (r && placeOf(r) === 'build') logHere(r, { code: 'questionAsked', text: 'question asked' }) // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
       // a wait a move or the turn's end dropped already logged its end
       const r = builtBy(bindings.bindingOf(e.session))
       if (r?.ask)
-        log(r, placeOf(r), placeOf(r), {
+        logHere(r, {
           code: 'questionOver',
           text: `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
         })
@@ -152,8 +152,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       else store.setRunModel(at.b, e.model)
     }
     if (mine?.ask)
-      (log(mine, placeOf(mine), placeOf(mine), { code: 'questionDropped', text: 'question dropped (turn ended)' }),
-        patch(mine, { ask: null })) // its waits end with it
+      (logHere(mine, { code: 'questionDropped', text: 'question dropped (turn ended)' }), patch(mine, { ask: null })) // its waits end with it
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e, at)
@@ -212,7 +211,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (w && was !== first?.[0]) {
       // gone with no answer event (its agent stopped): the wait's end, for metrics
       if (was && acts.get(s.id)?.asked.delete(was))
-        log(w, placeOf(w), placeOf(w), { code: 'questionDropped', text: 'question dropped (agent stopped)' })
+        logHere(w, { code: 'questionDropped', text: 'question dropped (agent stopped)' })
       patch(w, {
         ask: first
           ? JSON.stringify({ id: first[0], questions: first[1], ts: acts.get(s.id)?.asked.get(first[0]) ?? Date.now() })
@@ -286,7 +285,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const note = watchOf(r),
       w = watchLog(note, r.watch)
     if (w.set) {
-      if (w.log) log(r, placeOf(r), placeOf(r), w.log)
+      if (w.log) logHere(r, w.log)
       store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
     }
   }

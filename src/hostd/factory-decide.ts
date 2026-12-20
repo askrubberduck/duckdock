@@ -26,7 +26,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // The decide model's fast answers on what waits for the human, its recorded set and its evals.
 export function createDecide(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, log, paused, raw, rolesOf, patch, settings, store } = cx
+  const { config, db, get, logHere, paused, raw, rolesOf, patch, settings, store } = cx
   // Fast decisions (protocol.ts FactorySettings.decide): typed questions on one state, answered by the decide model in
   // one ask, before the product or the human. An answer counts (applied) only sure (p ≥ its pass) and admitted (its
   // question's latest eval on this very model, as the watch's); sure but not admitted: shadow, journaled only; else
@@ -138,10 +138,8 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
         now,
       })
     }
-    log(
+    logHere(
       r,
-      placeOf(r),
-      placeOf(r),
       `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass ? ' (shadow)' : ''}`).join(', ')}`,
     )
     setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
@@ -224,10 +222,8 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
       return (
-        log(
+        logHere(
           r,
-          placeOf(r),
-          placeOf(r),
           { code: 'toHuman', text: `to human: ${by} finds instructions to the agent in the ticket (injected)` },
           {
             by,
@@ -285,7 +281,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     let r = r0
     for (const step of ['decide', 'opinion'] as const) {
       const o = step === 'opinion' && opinionModels(r).length ? await opinionOf(r) : null
-      if (o && 'why' in o) log(r, placeOf(r), placeOf(r), `dispute: no opinion model: ${o.why}`)
+      if (o && 'why' in o) logHere(r, `dispute: no opinion model: ${o.why}`)
       const dc = step === 'decide' ? decideOf(r.project) : o && !('why' in o) ? o : null
       if (!dc) continue
       const f = await fast(
@@ -322,10 +318,8 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       )
         return
       if (took.keep === 'drop')
-        return void log(
+        return void logHere(
           r,
-          placeOf(r),
-          placeOf(r),
           { code: 'toHuman', text: `to human: ${by} would drop ${criterion}: a drop is yours alone` },
           {
             by,
@@ -354,12 +348,12 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (!took || !r || !dc) return
     const w = { by: `decide:${dc.spec}`, p: f!.p }
     if (to && roles.includes(to)) {
-      log(r, placeOf(r), placeOf(r), `question routed to ${to} by decide`, w)
+      logHere(r, `question routed to ${to} by decide`, w)
       patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       mods().freshRole(r, to)
       return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
-    if (to === 'human') return void log(r, placeOf(r), placeOf(r), 'question routed to the human by decide', w)
+    if (to === 'human') return void logHere(r, 'question routed to the human by decide', w)
     onward(r, 'question', at, question)
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
