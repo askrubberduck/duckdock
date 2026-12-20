@@ -7,7 +7,7 @@ import { keepWsStatus, report, runGit, scope, useDomainValue } from './scope.ts'
 import type { StackSync } from './stack-sync-domain.ts'
 import { wsLabel, type Client } from './types.ts'
 
-export type SyncStep = { pr: PullRequest; ws: Workspace; onto: string; from?: string; retarget?: true }
+type SyncStep = { pr: PullRequest; ws: Workspace; onto: string; from?: string; retarget?: true }
 type SyncResult = { done: PullRequest[]; conflict?: SyncStep; stopped?: true; failed?: { step: SyncStep; why: string } }
 
 // Some open layer needs a rebase: the sync is offered (the app's ⋯, the TUI's palette).

@@ -35,7 +35,7 @@ const LINUX_PKG = {
 } as const satisfies Record<Exclude<Manager, 'brew'>, string>
 // $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
 // apt waits up to 5 min for another apt's dpkg lock (an unattended upgrade) instead of failing at once.
-export const PKG = (hidden?: boolean) =>
+const PKG = (hidden?: boolean) =>
   [
     'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
     'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',

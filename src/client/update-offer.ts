@@ -25,7 +25,7 @@ export function due(hosts: HostState[] = state.hosts) {
 
 // What the offer shows for a newer duckdock: none (no update, or this version hidden); 'hand' (not by brew, or a paired
 // device: what to do, by hand); else 'wait' (waiting for quiet), 'busy' (chats at work: offer the wait) or 'now'.
-export type Offer = { latest: string; chats: ReturnType<typeof busyChats> } & (
+type Offer = { latest: string; chats: ReturnType<typeof busyChats> } & (
   | { k: 'hand' }
   | { k: 'now' | 'busy' | 'wait'; brew: 'cask' | 'formula' }
 )

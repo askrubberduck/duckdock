@@ -38,7 +38,7 @@ import type { Issued } from './wire.ts'
 
 export const PANEL = '~/.duckdock/bin/duckdock-panel'
 // One command on a host (sh -c there), stdin given; out: stdout, else why it failed.
-export type Run = (
+type Run = (
   alias: string,
   cmd: string,
   stdin?: string | Blob,
@@ -393,7 +393,6 @@ export function panel(
     },
   }
 }
-export type Panel = ReturnType<typeof panel>
 
 // The host build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
 // panelThere: put in place by check's trial already.

@@ -280,7 +280,7 @@ export const YOU_N = 3,
 // The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
 // for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
 // (a lesson, an admission, a release to sign off) counted in.
-export interface Cell {
+interface Cell {
   id: 'line' | 'work' | 'you' | 'wait' | 'fail' | 'out'
   text: string
   lit: boolean

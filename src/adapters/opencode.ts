@@ -444,7 +444,7 @@ export const opencodeProviders = (xs: OcIntegration[]): AgentProvider[] =>
       ...(x.connections?.some((c) => c.type !== 'env') && { saved: true }),
     }
   })
-export const listProviders: ListProviders = (o) =>
+const listProviders: ListProviders = (o) =>
   retryLocked(() =>
     withServe(o, async (s) =>
       opencodeProviders(
@@ -912,7 +912,7 @@ async function opencodeSession(
 
 // opencode's fork copies the messages before its `before`: the first user message after at (none: all of them).
 // o.signal (in o) kills its serve.
-export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
+const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
   withServe({ ...o, untrusted: true }, async (s) => {
     const path = `/api/session/${encodeURIComponent(src.resume)}`
     let before: string | null = null,
@@ -941,7 +941,7 @@ export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
   })
 
 // opencode's stored sessions (import.ts): none to list; a rename is a session update through a short-lived server.
-export const importer: AgentImport = {
+const importer: AgentImport = {
   session: opencodeSession,
   rename: (id, title, o) =>
     withServe({ ...o, cwd: os.homedir(), untrusted: true }, (s) =>

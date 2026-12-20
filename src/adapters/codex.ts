@@ -239,7 +239,7 @@ async function allModels(call: (method: string, params: unknown) => Promise<unkn
 
 // codex's own ChatGPT sign-in through an app-server kept till it ends: it writes the login to CODEX_HOME, as
 // `codex login` does. A browser login's callback listens on this host's localhost.
-export const login: AgentLogin = async (o, how) => {
+const login: AgentLogin = async (o, how) => {
   let id = ''
   const ended = Promise.withResolvers<{ ok: boolean; error?: string }>()
   const { p, call } = await appServer(o, {
@@ -300,8 +300,7 @@ export function codexPolicy(answer: unknown): LoginPolicy | null {
     ...(ws.length && { workspaces: ws }),
   }
 }
-export const loginPolicy: ReadLoginPolicy = (o) =>
-  withAppServer(o, async (call) => codexPolicy(await call('config/read', {})))
+const loginPolicy: ReadLoginPolicy = (o) => withAppServer(o, async (call) => codexPolicy(await call('config/read', {})))
 
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
 // A chat on the human's key has no plan limits: its account is the key.
@@ -1070,7 +1069,7 @@ export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
 
 // codex's stored threads (import.ts): its interactive and app-server threads whose cwd is dir (not sub-agents'),
 // through a short-lived app-server, not in dir: its project config stays unread.
-export const importer: AgentImport = {
+const importer: AgentImport = {
   session: codexSession,
   list: (dir, o, limit) =>
     withAppServer({ ...o, cwd: os.homedir() }, async (call) => {

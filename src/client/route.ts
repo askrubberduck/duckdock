@@ -12,7 +12,7 @@ import { ssh } from './deploy.ts'
 import { blocks, readOwn } from './hosts.ts'
 import { aliasOf, DEFAULT_BIN, extra, kv } from './sshconfig.ts'
 
-export type Route = {
+type Route = {
   // argv: a hostd bridge on its stdin and stdout
   bridge(alias: string, bin: string): string[]
   // A shell command run on another machine, its stdin the ssh_config to use there (config) or nothing: exit 0, the

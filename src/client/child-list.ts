@@ -138,7 +138,7 @@ function agentsOf(s: Session, es: SessionEvent[], native?: { host: string }) {
 const rank = (a: ChildRow, b: ChildRow) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.at - a.at
 // A child that "Archive finished" takes: done or failed, and not a subchat the human wrote to (Child.own) nor the
 // factory's reviewer (its item's next round may use it).
-export const finished = (r: ChildRow) =>
+const finished = (r: ChildRow) =>
   (r.state === 'done' || r.state === 'failed') && !(r.kind !== 'agent' && (r.s.child?.own || r.s.itemReviewOf))
 type Archived = { done: Session[]; hid: string[]; n: number; error?: unknown }
 const archiving = flights<Archived>() // by chat key: a repeat while one runs does nothing

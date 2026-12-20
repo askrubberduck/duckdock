@@ -68,7 +68,7 @@ export type Notify = 'off' | 'bell' | 'notify'
 const NOTIFY: Notify[] = ['off', 'bell', 'notify']
 export const readNotify = (file = PREFS): Notify =>
   NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
-export const readLang = (file = PREFS): PrefLang => (PREF_LANGS.includes(prefs(file).lang) ? prefs(file).lang : 'auto')
+const readLang = (file = PREFS): PrefLang => (PREF_LANGS.includes(prefs(file).lang) ? prefs(file).lang : 'auto')
 // The TUI's: DUCKDOCK_LANG, then the file's unless auto, then the locale in POSIX order (LC_ALL, LC_MESSAGES, LANG).
 export const tuiLang = (file = PREFS, env = process.env) =>
   langOf(
@@ -326,10 +326,6 @@ export async function dockIntoGroup(call: Client['call'], src: string, file = DO
   await call(src, 'group.put', { id: g.main, env: lacks(d.env, m.env), mcp: lacks(d.mcp, m.mcp) })
   patchDock({ env: null, mcp: null }, file)
 }
-// Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
-export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
-// The human's send mid-turn goes into the running turn (turn.ts steersOn): for the composer's hint.
-export const readSteer = (file = DOCK) => steersOn(readDock(file))
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
 export const dockRead = (file = DOCK): DockRead => {
@@ -390,8 +386,8 @@ export function prefsNow(log?: (s: string) => void) {
     browserProfile,
     labs: readLabs(),
     off: readOff(),
-    groupSteps: readGroupSteps(),
-    steer: readSteer(),
+    groupSteps: readDock()?.groupSteps !== false, // chats fold back-to-back steps into one line (transcript.ts collapse)
+    steer: steersOn(readDock()), // a send mid-turn goes into the running turn: for the composer's hint
     dockCopy: dockCopied(),
   }
 }

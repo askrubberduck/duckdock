@@ -58,7 +58,7 @@ import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts
 import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
 
-export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
+type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
 // text: the foreground (bold where a screen marks it).
 export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'muted' | 'text' | GhRole
 
@@ -553,13 +553,12 @@ export function usageLimitText(limit: UsageLimit) {
   return t(limit.scheduled ? 'usageLimit.scheduled' : 'usageLimit.manual', { at })
 }
 // An out provider on the factory page (ProviderOut): who and its next probe; in warn. probes: those failed since it went
-// out (its waits less the outage), a mark (PROBE) each.
+// out (its waits less the outage).
 export const providerOut = (p: ProviderOut) => ({
   text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
   role: 'warn' as Role,
   probes: Math.max(0, p.waits - 1),
 })
-export const PROBE = '┆'
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
 // Settings › General's choices in prefs.json (prefs.ts reads them), and their words in the app and the TUI.

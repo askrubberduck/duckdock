@@ -25,7 +25,7 @@ import type { HostState } from './types.ts'
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
 export const captureHosts = (hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'member'>[]) =>
   hosts.filter((h) => h.connected && !hubPlaced(h)).map((h) => h.name)
-export type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
+type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
 export const PART_GROUP = {
   skills: 'kits.newSkills',
   agents: 'kits.newAgents',
@@ -37,7 +37,7 @@ export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }
 export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'mcp']
 
 // A kit path's part: a skill is its dir, the rest their files.
-export const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
+const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
 const partGroup = (p: string) =>
   p.startsWith('skills/')
     ? 'skills'
@@ -50,7 +50,7 @@ const partGroup = (p: string) =>
           : p === 'install.sh'
             ? 'install'
             : 'toml'
-export const partName = (p: string) => (p.includes('/') ? p.split('/')[1]!.replace(/\.md$/, '') : p)
+const partName = (p: string) => (p.includes('/') ? p.split('/')[1]!.replace(/\.md$/, '') : p)
 // The file a part's text is: a skill's SKILL.md.
 export const textPath = (p: string) => (p.startsWith('skills/') ? `${p}/SKILL.md` : p)
 // A new part's file, by its kind and name.
@@ -69,7 +69,7 @@ export function kitPicks(show: KitShow): Picks {
   const of = (g: string) => parts.filter((p) => partGroup(p) === g).map(partName)
   return { skills: of('skills'), agents: of('agents'), commands: of('commands'), mcp: show.mcp }
 }
-export const enc = (s: string) => new TextEncoder().encode(s).toBase64()
+const enc = (s: string) => new TextEncoder().encode(s).toBase64()
 export const dec = (b: string) => new TextDecoder().decode(Uint8Array.fromBase64(b))
 
 type KitTake = { kit: string; paths: string[]; mcp: string[] }

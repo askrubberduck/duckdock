@@ -108,7 +108,7 @@ export function changedSince(was: TicketView, now: TicketView): Changed[] {
 // The form's result: status a status id to move to; links the relations wanted, each key by how (blocks: this one
 // blocks it); none: links untouched.
 export type Rel = 'blockedBy' | 'related' | 'blocks'
-export interface TicketEdit {
+interface TicketEdit {
   title: string
   body: string
   status?: string

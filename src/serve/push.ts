@@ -56,7 +56,7 @@ export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } 
 }
 
 // tag: a later push of the same tag replaces this one on the device; open: what a tap opens (use-watch.ts).
-export type Push = { title: string; body: string; tag: string; open: string }
+type Push = { title: string; body: string; tag: string; open: string }
 const cut = (s: string, n: number) => [...s].slice(0, n).join('') // a record holds 4096 bytes
 export function chatPush(host: string, s: Session, kind: Attention, lang: string): Push {
   const { title, body, key } = noteOf(host, s.said ? { ...s, said: cut(s.said, 200) } : s, kind, langOf(lang))

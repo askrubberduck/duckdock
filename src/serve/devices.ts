@@ -216,7 +216,6 @@ export function openDevices(dir = dirname(PREFS)) {
     close: () => db.close(),
   }
 }
-export type Devices = ReturnType<typeof openDevices>
 
 // The panel's own node's CLI (tsnode.ts): its status, serve config and sign-in.
 export const tailscale = (...args: string[]) => cli(...args)

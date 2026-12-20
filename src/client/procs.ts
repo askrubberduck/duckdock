@@ -7,7 +7,7 @@ import type { HostState } from './types.ts'
 // row shows its subtree's sums, an open one its own.
 export type ProcView = 'tree' | 'chats'
 export type ProcSort = 'cpu' | 'mem'
-export type ProcRow = {
+type ProcRow = {
   key: string
   depth: number
   label: string

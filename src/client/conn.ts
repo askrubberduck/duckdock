@@ -59,7 +59,7 @@ interface Transport {
 // and their binaries, and nothing is deployed or replaced over them.
 // mcp: the MCP servers it runs (hostd/mcp-run.ts), offered to each host and run for their chats' mcp.ask. ask: the
 // hub's answer to a member's hub.ask (hostd/hub-line.ts), sent back as hub.answer. post: a member's hub.post.
-export type Via = {
+type Via = {
   config: string
   ask?: (host: string, p: Notifications['hub.ask']) => Params<'hub.answer'>
   out?: (host: string) => boolean // let go: nothing is answered, offered or taken there

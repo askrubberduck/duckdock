@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, useEffect, useState, useSyncExternalStore } from 'react'
+import { act, useEffect, useState } from 'react'
 
 import { useLastOpen } from '../client/last.ts'
-import { changed, getVersion, key, select, selectedRow, state, subscribe } from '../client/store.ts'
+import { changed, key, select, selectedRow, state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 
 // The app's storage in a localStorage of the test's own.
 const stored = new Map<string, string>()
@@ -33,7 +34,7 @@ const host = {
 // App's selection (main.tsx): the picked workspace, else the selected chat's; its chat if the selected one is in it. Once
 // settled, what is open is its host's last (prefs.lastWs).
 function App() {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const [wsSel, setWsSel] = useState<string | null>(null)
   const picked = selectedRow()
   const wsKey = wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null)

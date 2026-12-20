@@ -31,7 +31,7 @@ export type Raw = { host: string; m: MessageHit }
 export type MsgRow = { x: Hit & { session: NonNullable<Hit['session']> }; m: MessageHit; archived: boolean; id: string }
 // Newest first; equal ts by host, session and seq, so the order is total.
 const desc = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0)
-export const order = (a: Raw, b: Raw) =>
+const order = (a: Raw, b: Raw) =>
   b.m.ts - a.m.ts || desc(a.host, b.host) || desc(a.m.session, b.m.session) || b.m.seq - a.m.seq
 
 function chatOf(h: HostState, id: string): MsgRow['x'] | undefined {
@@ -51,7 +51,7 @@ function chatOf(h: HostState, id: string): MsgRow['x'] | undefined {
     at: s.activeAt ?? s.createdAt,
   }
 }
-export function resolve(r: Raw, hosts = state.hosts): MsgRow | undefined {
+function resolve(r: Raw, hosts = state.hosts): MsgRow | undefined {
   const h = hosts.find((x) => x.name === r.host),
     x = h && chatOf(h, r.m.session)
   if (!x) return undefined

@@ -19,7 +19,7 @@ type Route = Extract<SessionEvent, { type: 'subagent_route' }>
 // By its call: the model a subagent runs, as its own events say (SessionEvent model) (ran), and duckdock's route of its
 // start (spawn.native duckdock) (routes). Only a swap changes its row: a deny (another agent, or the bounds) ends its
 // start at once, and the denied card shows it. note: one event in; the latest wins.
-export type Runs = { ran: Map<string, string>; routes: Map<string, Route> }
+type Runs = { ran: Map<string, string>; routes: Map<string, Route> }
 export const runs = (): Runs => ({ ran: new Map(), routes: new Map() })
 export function note(r: Runs, e: SessionEvent) {
   if ('parent' in e && e.parent && 'model' in e && e.model) r.ran.set(e.parent, e.model)

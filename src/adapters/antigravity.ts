@@ -253,7 +253,7 @@ export const antigravity: AdapterFactory = (opts) =>
   })
 
 // agy's ACP lists and loads sessions, but duckdock imports none from it yet (import.ts): none to read, list or name.
-export const importer: AgentImport = { session: null, rename: null }
+const importer: AgentImport = { session: null, rename: null }
 
 // This agent for hostd (adapters/index.ts modules).
 export const module: AgentModule = {

@@ -323,7 +323,7 @@ export const DEMO_PRS: PullRequest[] = [
 
 export const rid = () => Math.random().toString(16).slice(2, 6)
 // The mock's forges, picked and described as hostd's (forgeKind, forgeInfo).
-export const forgeOfOrigin = (origin: string | null): ForgeInfo | undefined => {
+const forgeOfOrigin = (origin: string | null): ForgeInfo | undefined => {
   const k = repoKey(origin)
   if (!k) return undefined
   return forgeInfo(forgeKind(k))

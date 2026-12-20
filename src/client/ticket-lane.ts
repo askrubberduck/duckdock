@@ -26,7 +26,7 @@ const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
 
 // The chat's item: the one it builds or reviews, else the newest run of its linked ticket.
-export function itemOf(
+function itemOf(
   items: FactoryItem[],
   s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
 ): FactoryItem | undefined {

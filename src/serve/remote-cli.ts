@@ -20,8 +20,8 @@ import { dropVapid, keepVapid, vapidSecret } from './push.ts'
 import { exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
-export const LABEL = 'dev.askrubberduck.duckdock.remote'
-export const UNIT = 'duckdock-remote.service'
+const LABEL = 'dev.askrubberduck.duckdock.remote'
+const UNIT = 'duckdock-remote.service'
 const LINUX = process.platform === 'linux'
 const LOG = () => join(dirname(PREFS), 'remote.log')
 // The build the running panel started as (remote.ts writes it): another than this one's, setRemote(true) restarts it.
@@ -34,7 +34,7 @@ export const unitPath = () =>
 const servicePath = () => (LINUX ? unitPath() : plistPath())
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 // Started by launchd as the user, kept alive; its log beside the prefs.
-export function plist(argv = [...self(), 'serve', '--remote'], log = LOG()) {
+function plist(argv = [...self(), 'serve', '--remote'], log = LOG()) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -55,7 +55,7 @@ ${argv.map((a) => `    <string>${xml(a)}</string>`).join('\n')}
 }
 // The same under systemd --user: started with the user's manager (lingering keeps it past logout), restarted if it dies.
 const sd = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(/%/g, '%%')}"`
-export function unit(argv = [...self(), 'serve', '--remote'], log = LOG()) {
+function unit(argv = [...self(), 'serve', '--remote'], log = LOG()) {
   return `[Unit]
 Description=duckdock remote panel (serve --remote)
 

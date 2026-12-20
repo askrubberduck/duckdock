@@ -84,8 +84,7 @@ export const fixesOf = (r: FactoryReadyRow) => {
 }
 export const fixLine = (r: FactoryReadyRow) =>
   stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) })
-export const judgment = (r: FactoryReady) =>
-  t('factory.ready.gateDecides', { who: r.line.gate ?? t('factory.ready.you') })
+const judgment = (r: FactoryReady) => t('factory.ready.gateDecides', { who: r.line.gate ?? t('factory.ready.you') })
 // A judgment's label, and its model's advice (shadow: not admitted) or who decides it.
 export const judgmentText = (r: FactoryReady, j: FactoryJudgment) => ({
   label: t(`factory.ready.j.${j.id}`),

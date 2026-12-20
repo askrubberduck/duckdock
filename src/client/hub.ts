@@ -284,7 +284,7 @@ export const unlistHost = async (name: string) => {
 // members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. Throws when the hub
 // itself could not be set; resolves to the members that cannot be one, or whose key could not be added, with why: the
 // others are set up, and the hub joins each at its connection.
-export async function setHub(call: Call, hub: string, members: string[], epoch: number) {
+async function setHub(call: Call, hub: string, members: string[], epoch: number) {
   const got = await Promise.allSettled(members.map(memberOf))
   const failed = got.flatMap((g, i) =>
     g.status === 'rejected' ? [{ name: members[i]!, why: String((g.reason as Error)?.message ?? g.reason) }] : [],
