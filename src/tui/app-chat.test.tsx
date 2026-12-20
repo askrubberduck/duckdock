@@ -402,7 +402,7 @@ test('/pull on a busy workspace pulls on y; a command refused here says so and s
   const h = await fresh()
   await h.until('the composer', (s) => s.includes('message (enter to send)'))
   await send(h, '/pull')
-  await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
+  await h.until('the busy confirm', (s) => s.includes('pull anyway?'))
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')
   await h.idle()
