@@ -818,6 +818,14 @@ describe('trackers.json', () => {
     expect(c.jira).toEqual({ site: 'https://acme.atlassian.net', email: 'new@acme.com', token: JT })
     expect(() => patchTrackers({}, { jira: { site: 'https://x.atlassian.net', email: 'a@b.c' } })).toThrow(/token/)
     expect(() => patchTrackers({}, { agents: 'on' as never })).toThrow()
+    // the saved token never goes to another site: a new one needs its own
+    expect(() => patchTrackers(c, { jira: { site: 'evil.example' } })).toThrow('a new Jira site needs its API token')
+    expect(patchTrackers(c, { jira: { site: 'acme.atlassian.net' } }).jira).toEqual(c.jira)
+    expect(patchTrackers(c, { jira: { site: 'b.atlassian.net', token: 'b-token' } }).jira).toEqual({
+      site: 'https://b.atlassian.net',
+      email: 'new@acme.com',
+      token: 'b-token',
+    })
     const v = trackersView(c)
     expect(v).toEqual({
       linear: { set: true },
