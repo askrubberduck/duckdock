@@ -2,6 +2,7 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
+import { type SHARED_LABS, toggled } from '../client/labs.ts'
 import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { msg } from '../client/store.ts'
@@ -312,8 +313,8 @@ function PushSec({ api }: { api: WsClient['push'] }) {
   )
 }
 
-// The switch of a lab with a settings page, moved here from Labs: still prefs.json's, which the TUI's /labs shares.
-export function LabRow({ lab }: { lab: 'board' | 'artifacts' }) {
+// The feed's or the artifacts' switch, on its page: prefs.json's, which the TUI's /prefs shares.
+export function LabRow({ lab }: { lab: (typeof SHARED_LABS)[number] }) {
   const on = hostBrowsing().labs
   return (
     <Row
@@ -326,7 +327,7 @@ export function LabRow({ lab }: { lab: 'board' | 'artifacts' }) {
         aria-label={t(`labs.${lab}`)}
         checked={on.includes(lab)}
         disabled={hostBrowsing().dockCopy}
-        onChange={(e) => setLinks({ labs: e.target.checked ? [...on, lab] : on.filter((x) => x !== lab) })}
+        onChange={() => setLinks({ labs: toggled(on, lab) })}
       />
     </Row>
   )

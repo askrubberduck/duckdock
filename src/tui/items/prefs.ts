@@ -1,3 +1,4 @@
+import { SHARED_LABS, toggled, type Lab } from '../../client/labs.ts'
 import {
   BROWSER_PROFILES,
   type BrowserProfile,
@@ -27,7 +28,8 @@ type PrefsModel = {
   browsers: { id: string; name: string }[] // installed on this machine
   dock?: HostInfo['dock'] // every host's (dock.json): chats, artifacts
   groupSteps?: boolean // this client's chats fold steps
-  arts?: boolean // the Labs' artifacts on; a project's own are in its popup
+  labs?: Lab[] // the feed's and the artifacts' switches; a project's own are in its popup
+  copy?: boolean // dock.json is another computer's copy: those switches are read there
 }
 type Dock = NonNullable<HostInfo['dock']>
 type SaveDock = { run: Run; saveDock: FactorySettingsHook['saveDock'] }
@@ -143,7 +145,16 @@ export function prefsItems(
           },
         ]
       : []),
-    ...(m.arts && m.dock ? artItems(m.dock, { run, saveDock }) : []),
+    ...(m.labs && m.copy ? [{ left: t('settings.dockCopy'), right: '', fg: C.warn, keep: true }] : []),
+    ...(m.labs
+      ? SHARED_LABS.map((id): Item => ({
+          left: `${t(`labs.${id}`)} · ${t('settings.beta')}: ${t(m.labs!.includes(id) ? 'tui.on' : 'tui.off')}`,
+          right: m.copy ? '' : '↻',
+          keep: true,
+          run: m.copy ? undefined : () => set({ labs: toggled(m.labs!, id) }),
+        }))
+      : []),
+    ...(m.labs?.includes('artifacts') && m.dock ? artItems(m.dock, { run, saveDock }) : []),
     // they nest under this one (use-nav.ts setPop)
     {
       left: `${t('statusline.title')} ›`,

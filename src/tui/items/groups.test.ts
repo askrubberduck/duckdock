@@ -78,8 +78,9 @@ test('/groups: enter goes from a group to its folders, then to their machines; e
 
   void items({})[0]!.run!()
   expect(pop).toMatchObject({ k: 'menu', kind: 'groups', ...at })
-  expect(keysOf(items(at)).slice(0, 2)).toEqual([
+  expect(keysOf(items(at)).slice(0, 3)).toEqual([
     ['notes', 'aed', true],
+    ['Folder sync · beta', 'a', false],
     ['Hosts', 'a', false],
   ])
   void items(at)[0]!.run!()

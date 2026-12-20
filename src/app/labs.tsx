@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The Labs dialog: features in testing.
-import { LABS } from '../client/labs.ts'
+import { LABS_LISTED, toggled } from '../client/labs.ts'
 import { t } from '../i18n/index.ts'
 import { hostBrowsing, setLinks } from './models.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
@@ -16,7 +16,7 @@ export function Labs({ close }: { close: () => void }) {
       <h3>{t('labs.title')}</h3>
       <p className="muted">{t('labs.note')}</p>
       <div className="labs-list">
-        {LABS.filter((id) => id !== 'board' && id !== 'artifacts').map((id) => (
+        {LABS_LISTED.map((id) => (
           <div
             key={id}
             className="line-row lab-row"
@@ -29,17 +29,10 @@ export function Labs({ close }: { close: () => void }) {
               name={`lab-${id}`}
               aria-label={t(`labs.${id}`)}
               checked={on.includes(id)}
-              onChange={(e) => setLinks({ labs: e.target.checked ? [...on, id] : on.filter((x) => x !== id) })}
+              onChange={() => setLinks({ labs: toggled(on, id) })}
             />
           </div>
         ))}
-        {/* a beta with no switch: it is on */}
-        <div className="line-row lab-row">
-          <div className="grow">
-            <b>{t('labs.folders')}</b> <span className="lab-tag beta">{t('settings.beta')}</span>
-            <small className="muted">{t('labs.folders.note')}</small>
-          </div>
-        </div>
       </div>
       <div className="actions">
         <button

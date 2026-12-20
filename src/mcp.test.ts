@@ -803,7 +803,7 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
   expect((await offShim.tools()).map((t) => t.name)).not.toContain('artifact_publish')
   await offShim.close()
   await expect(c.call('artifact.publish', { token: me.mcp.env.DUCKDOCK_MCP_TOKEN, path: 'x.md' })).rejects.toThrow(
-    'artifacts are off: turn them on in Labs',
+    'artifacts are off: turn them on in Settings, Artifacts',
   )
   await c.call('settings.labs', { board: true, artifacts: true })
 })
@@ -897,7 +897,7 @@ test("a thread: the human's note reaches the chat, the agent answers and resolve
     await c.call('settings.labs', { board: true, artifacts: false })
     await expect(
       c.call('artifact.comment', { id: me.ws.id, path: 'docs/prices.md', session: me.id, text: 'x' }),
-    ).rejects.toThrow('artifacts are off: turn them on in Labs')
+    ).rejects.toThrow('artifacts are off: turn them on in Settings, Artifacts')
   } finally {
     await c.call('settings.labs', { board: true, artifacts: true })
     Bun.spawnSync(['rm', '-r', 'docs'], { cwd: dir })

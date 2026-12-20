@@ -8,7 +8,7 @@ import { putHosts, setOnHosts } from '../../client/factory-reads.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import { notify, run } from '../../client/notices.ts'
 import { readDock, tuiLang, writeStatusLine } from '../../client/prefs.ts'
-import { labOn, prefsRead } from '../../client/scope.ts'
+import { prefsRead } from '../../client/scope.ts'
 import { type MsgRow } from '../../client/search.ts'
 import { dockHub, fuzzy, state, type ChatPlace, wsLabel } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -365,7 +365,7 @@ export function useMenus(d: {
         },
       ),
     modelPick: (m) => modelPickItems({ host: m.host!, project: m.project, q: m.q, pop: m }, { call, run, setPop }),
-    labs: () => labsItems({ on: prefsRead().labs, copy: !!prefsRead().dockCopy }, { setPop }),
+    labs: () => labsItems({ on: prefsRead().labs }, { setPop }),
     statusline: () =>
       statusLineItems(
         {
@@ -406,7 +406,8 @@ export function useMenus(d: {
           envLang: process.env.DUCKDOCK_LANG,
           dock: host.dock,
           groupSteps: chat.groupSteps,
-          arts: labOn('artifacts'),
+          labs: prefsRead().labs,
+          copy: prefsRead().dockCopy,
         },
         {
           setPop,
