@@ -1410,6 +1410,19 @@ describe('a PR head moved', () => {
     await until(() => (merges().length ? true : null), 10_000, 'the merge')
   }, 40_000)
 
+  test('an origin off the approved one at a PR no rule merges: its wait ends when the human confirms it', async () => {
+    const l = await line('commit')
+    await l.enqueue('ENG-1')
+    const { sha } = await l.reach('ENG-1', 'pr')
+    prIs({ state: 'OPEN', headRefOid: sha, isDraft: false, mergeable: 'MERGEABLE', statusCheckRollup: GREEN })
+    const other = await elsewhere(l.src)
+    const waits = async () => waitOf(await l.item('ENG-1'), 'merge')?.why?.code ?? null
+    await until(async () => ((await waits()) === 'originChanged' ? true : null), 10_000, 'the wait')
+    await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+    await until(async () => ((await waits()) === null ? true : null), 10_000, 'no wait')
+    prIs(null)
+  }, 40_000)
+
   test('an origin off the approved one before the PR: parked for the human, nothing pushed there, no PR', async () => {
     ghReset()
     const l = await line('commit', { ...seats(1), merge: {} })

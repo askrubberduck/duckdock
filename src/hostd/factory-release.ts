@@ -800,8 +800,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const prBase = v.base ?? undefined
         if (moved && (await rereview(r, String(v.headSha), fetched, prBase))) return // moved: a sha
         if (v.state !== 'open') return
-        if (mergeBy(r) && m && placeOf(r) === 'merge')
-          await mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
+        if (!mergeBy(r)) return
+        if (m && placeOf(r) === 'merge') return mods().mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
+        // No rule merges it here: what a merge waited for (an origin confirmed since) holds it no more.
+        if (r.merge_why) (patch(r, { merge_why: null, merge_step: null }), status(r.project, r.key))
       })
     }
     for (const x of db.projects()) {
