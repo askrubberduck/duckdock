@@ -71,7 +71,7 @@ test('sync: a branch behind its upstream shows ↓N, P pulls it level after a bu
   const h = await onPr42('w')
   await h.until('the sync line', (s) => /sync: ↑0 ↓2 2 to pull · last fetch 5m/.test(s) && s.includes('→ origin/'))
   await h.keys('P')
-  await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
+  await h.until('the busy confirm', (s) => s.includes('pull anyway?')) // the question wraps
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')
   await h.until('the branch level with its upstream', (s) => /sync: ↑0 ↓0 up to date/.test(s))
