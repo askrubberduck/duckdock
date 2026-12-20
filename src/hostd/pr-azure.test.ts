@@ -60,6 +60,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
       value: [
         pull(7, { isDraft: true, reviewers: [{ uniqueName: 'bob@x.io', vote: -10 }], mergeStatus: 'conflicts' }),
         pull(8, { forkSource: { repository: {} }, reviewers: [{ uniqueName: 'bob@x.io', vote: 10 }] }),
+        pull(9, { mergeStatus: 'succeeded' }), // no conflict, but a policy still runs
       ],
     },
     [`GET ${P}?searchCriteria.status=completed&$top=20`]: {
@@ -137,6 +138,8 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
           configuration: { type: { displayName: 'Build' }, settings: { displayName: 'test' } },
           context: { buildId: 42 },
         },
+        // optional: it never holds the merge
+        { status: 'rejected', configuration: { isBlocking: false, type: { displayName: 'Comments' } } },
       ],
     },
     'GET /org/_apis/connectionData': { authenticatedUser: { properties: { Account: { $value: 'me@x.io' } } } },
@@ -160,11 +163,13 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
   expect(l.prs.map((x) => [x.number, x.state, x.draft, x.crossRepo, x.review, x.mergeable, x.url])).toEqual([
     [7, 'open', true, false, 'changes', 'conflict', `${WEB}/7`],
     [8, 'open', false, true, 'approved', 'unknown', `${WEB}/8`],
+    [9, 'open', false, false, null, 'blocked', `${WEB}/9`],
     [5, 'merged', false, false, null, 'unknown', `${WEB}/5`],
   ])
   const basic = `Basic ${Buffer.from(':secret-pat').toString('base64')}`
   expect(calls.every((c) => c.auth === basic)).toBe(true)
 
+  calls.length = 0
   const v = await call<PrDetail>('pr.view', { project: p.id, number: 7 })
   expect(v.error).toBeUndefined()
   expect([v.body, v.viewer, v.reviewers, v.notes.map((x) => x.id)]).toEqual([
@@ -181,6 +186,7 @@ test('an Azure DevOps project: its PRs listed and viewed over REST with the PAT,
     ['ci/lint', 'pass', undefined],
     ['ci/build', 'pending', undefined],
     ['test', 'pending', 'https://dev.azure.com/org/my%20proj/_build/results?buildId=42'],
+    ['Comments', 'skipped', undefined],
   ])
   expect(calls.filter((c) => /policy|connectionData/.test(c.path)).map((c) => c.v)).toEqual([
     '7.1-preview.1',
