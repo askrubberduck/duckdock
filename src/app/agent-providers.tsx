@@ -420,7 +420,6 @@ function AddProvider({
     <Dialog
       className="picker prov-modal"
       onClose={close}
-      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close())}
     >
       <h3>{t('providers.title', { host })}</h3>
       <input

@@ -88,6 +88,7 @@ export function TextDialog({
   return (
     <Dialog
       className="kit-edit wide"
+      dirty={v !== value}
       onClose={close}
     >
       <div className="frame">
@@ -289,6 +290,7 @@ export function WritePart({ close, add }: { close: () => void; add: (path: strin
   const [kind, setKind] = useState<'skills' | 'agents' | 'commands' | 'instructions'>('skills')
   const [name, setName] = useState('')
   const [text, setText] = useState('')
+      dirty={!!(name || text)}
   const okName = kind === 'instructions' || PART_NAME.test(name)
   return (
     <Dialog

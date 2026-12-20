@@ -8,7 +8,7 @@ import type { Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import type { Overlay } from './overlay.ts'
 import { useLoad } from './settings-kit.tsx'
-import { Dialog, IconButton } from './ui/ui.tsx'
+import { Dialog, DialogX } from './ui/ui.tsx'
 
 export function WorkspaceTicketDialog({
   client,
@@ -59,17 +59,13 @@ export function WorkspaceTicketDialog({
   }
   return (
     <Dialog
-      onClose={busy ? undefined : close}
+      aria-busy={busy}
+      onClose={close}
       style={{ width: 'min(480px,92vw)' }}
     >
       <div className="dialog-head">
         <h2 className="title">{title}</h2>
-        <IconButton
-          icon="x"
-          label={t('settings.close')}
-          disabled={busy}
-          onClick={close}
-        />
+        <DialogX />
       </div>
       <div className="pad">
         <p className="meta">{wsLabel(ws)}</p>

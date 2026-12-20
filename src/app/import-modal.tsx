@@ -10,7 +10,7 @@ import type { WsClient } from './app-types.ts'
 import type { Overlay } from './overlay.ts'
 import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
-import { Dialog, IconButton } from './ui/ui.tsx'
+import { Dialog, DialogX } from './ui/ui.tsx'
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.
@@ -28,8 +28,14 @@ function FormModal({
   children: React.ReactNode
 }) {
   const [busy, setBusy] = useState(false)
+  const [typed, setTyped] = useState(false)
   return (
-    <Dialog aria-busy={busy}>
+    <Dialog
+      aria-busy={busy}
+      dirty={typed}
+      onInput={() => setTyped(true)}
+      onClose={close}
+    >
       <form
         className="vstack gap-3"
         onSubmit={(e) => {
@@ -44,12 +50,7 @@ function FormModal({
       >
         <div className="dialog-head">
           <h2 className="title">{title}</h2>
-          <IconButton
-            icon="x"
-            label={t('settings.close')}
-            disabled={busy}
-            onClick={() => close()}
-          />
+          <DialogX />
         </div>
         {children}
         <div className="dialog-foot">

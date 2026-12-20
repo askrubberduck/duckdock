@@ -36,7 +36,6 @@ export function OpenAsk({
       onKeyDown={(e) => {
         const o = !e.metaKey && !e.ctrlKey && !e.altKey && opts.find((x) => x[1] === letter(e))
         if (o) (e.preventDefault(), pick(o[0]))
-        else if (e.key === 'Escape') (e.preventDefault(), close()) // only the ask: what is under it stays
       }}
     >
       <div className="dialog-head">

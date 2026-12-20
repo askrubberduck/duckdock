@@ -387,7 +387,7 @@ async function render() {
     }),
   )
   const modal = html(
-    <Dialog>
+    <Dialog onClose={() => {}}>
       <h3>Rename</h3>
       <input defaultValue="w1" />
       <div className="actions">

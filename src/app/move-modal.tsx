@@ -11,7 +11,7 @@ import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
 import { Seg, Select } from './ui/menu.tsx'
-import { Confirm, Dialog, IconButton } from './ui/ui.tsx'
+import { Confirm, Dialog, DialogX } from './ui/ui.tsx'
 
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
 // origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
@@ -43,6 +43,7 @@ export function MoveModal({
   const [chats, setChats] = useState(true)
   const [browse, setBrowse] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [typed, setTyped] = useState(false)
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
   const [diverged, setDiverged] = useState<string | null>(null)
@@ -125,16 +126,14 @@ export function MoveModal({
   return (
     <Dialog
       aria-busy={busy}
+      dirty={typed}
+      onInput={() => setTyped(true)}
+      onClose={close}
       style={{ width: 'min(560px, 92vw)' }}
     >
       <div className="dialog-head">
         <h2 className="title">{t('move.title', { name: wsLabel(w) })}</h2>
-        <IconButton
-          icon="x"
-          label={t('settings.close')}
-          disabled={busy}
-          onClick={close}
-        />
+        <DialogX />
       </div>
       <span className="xs muted">{t('move.note')}</span>
       <div className="setting-row compact">

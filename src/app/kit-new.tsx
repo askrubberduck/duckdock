@@ -24,7 +24,7 @@ import type { KitShow, LibraryKit, Result } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
 import { KitEditor, KitSide, usePreview } from './kit-editor.tsx'
 import { Err, useSave } from './settings-kit.tsx'
-import { Dialog, IconButton } from './ui/ui.tsx'
+import { Dialog, DialogX } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 type Call = Pick<WsClient, 'call'>
@@ -166,7 +166,8 @@ export function KitEdit({
   const hosts = captureHosts(state.hosts)
   const read = hosts.includes('local') ? 'local' : (hosts[0] ?? '')
   const [show, setShow] = useState<KitShow>()
-  const [d, setD] = useState<KitDraft | null>(() => (kit ? null : newDraft(read)))
+  const [opened, setOpened] = useState<KitDraft | null>(() => (kit ? null : newDraft(read)))
+  const [d, setD] = useState(opened)
   const s = useSave()
   useEffect(() => {
     if (kit)
@@ -176,7 +177,9 @@ export function KitEdit({
           ? dec((await client.call(src, 'kit.file', { name: kit.name, path: 'install.sh' })).data)
           : null
         setShow(sh)
-        setD(draftOf(kit, sh, read, install))
+        const was = draftOf(kit, sh, read, install)
+        setOpened(was)
+        setD(was)
       })
   }, [])
   const call = client.call.bind(client)
@@ -237,6 +240,7 @@ export function KitEdit({
       className="wizard"
       style={{ width: 'min(1112px, 96vw)' }}
       aria-labelledby="ke-t"
+      dirty={d !== opened}
       onClose={close}
     >
       <header className="topbar">
@@ -244,11 +248,7 @@ export function KitEdit({
           <b id="ke-t">{kit ? t('kits.editTitle', { name: kit.title ?? kit.name }) : t('kits.newTitle')}</b>{' '}
           <span className="meta">{kit ? t('kits.editFile', { file: `${kit.name}.ddkit` }) : t('ke.newSrc')}</span>
         </span>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
+        <DialogX />
       </header>
       <div className="prep-grid ke-grid">
         <div className="prep-main">

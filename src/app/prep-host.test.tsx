@@ -16,6 +16,7 @@ import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { Term } from './term.tsx'
 import { Seg } from './ui/menu.tsx'
+import { Dialog } from './ui/ui.tsx'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000'),
   R = asGroupId('00000000-0000-4000-8000-000000000001')
@@ -91,8 +92,11 @@ test('Prepare server, packages and a group: the packages, add, the host into the
     { alias: 'staging' },
     { steps: [], kit: { items: ['tmux'], sudo: false } },
   ])
+  const locked = () => !!find((e) => e.type === Dialog)!.props['aria-busy'] // Esc and the backdrop would cut the install
+  expect(locked()).toBe(true)
   await act(async () => find((e) => e.type === Term)!.props.onExit(0))
   await settle(r, 50)
+  expect(locked()).toBe(false)
   expect(added).toEqual([undefined])
   expect(sent.some((x) => typeof x[1] === 'string' && ['kit.put', 'kit.approve'].includes(x[1]))).toBe(false)
   expect(sent.filter((x) => x[1] === 'settings.setHost' || x[1] === 'kit.assign')).toEqual([

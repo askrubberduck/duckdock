@@ -14,7 +14,6 @@ import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
-import { boardDialogEsc } from './overlay.ts'
 import { Select } from './ui/menu.tsx'
 import { Pips, Work } from './work.tsx'
 
@@ -686,16 +685,4 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
   expect(h).toContain('Cache the lookup per request.')
   expect(h).toContain('>Accept</button>')
   s.renderer.destroy()
-})
-
-// Esc on the board: a dialog of its own (in .modal) takes it, the board stays; elsewhere or on another view it is the board's.
-test("Esc in the board's own dialog is the dialog's: the board stays", () => {
-  const inModal = { closest: (q: string) => (q === '.modal' ? {} : null) } as never,
-    outside = { closest: () => null } as never
-  expect([
-    boardDialogEsc({ k: 'work' }, inModal),
-    boardDialogEsc({ k: 'work' }, outside),
-    boardDialogEsc({ k: 'keys' }, inModal),
-    boardDialogEsc(null, inModal),
-  ]).toEqual([true, false, false, false])
 })

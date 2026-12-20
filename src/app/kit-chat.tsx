@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Settings › Kits › Create with an agent: what kit the human wants, the project its chat starts in, the agent.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notify } from '../client/notices.ts'
@@ -66,23 +66,11 @@ export function KitChat({
       (e) => (notify(e), setBusy(false)),
     )
   }
-  const leave = () => busy || close() // a start under way keeps the dialog, as the other forms do
-  // On the window, before Settings' own Esc, which closes the whole screen: a control disabled while it had the focus
-  // leaves it on the body. An open menu takes its Esc first.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || document.querySelector('.pop, .menu')) return
-      e.preventDefault()
-      e.stopPropagation()
-      leave()
-    }
-    addEventListener('keydown', onKey, true)
-    return () => removeEventListener('keydown', onKey, true)
-  })
   return (
     <Dialog
       aria-busy={busy}
-      onClose={leave}
+      dirty={!!text.trim()}
+      onClose={close}
     >
       <div className="dialog-head">
         <b>{t('kits.agentTitle')}</b>
