@@ -35,14 +35,16 @@ export function useWsOps(m: WsOpsModel) {
   const w = at?.w
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false)
+  // false: the command does nothing here, and the notice says so.
   function slashRun(name: string) {
-    if (offLab(name)) return
     viaSlash.current = true
     try {
-      act()[SLASH[name]!]!()
+      if (!offLab(name) && act()[SLASH[name]!]!() !== false) return true
     } finally {
       viaSlash.current = false
     }
+    notify(`✕ ${t('tui.slashRefused', { name })}`)
+    return false
   }
   const onWs = () => viaSlash.current || focusRef.current === 'ws' || (focusRef.current === 'main' && view === 'ws')
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
@@ -202,32 +204,34 @@ export function useWsOps(m: WsOpsModel) {
   }
   // retarget: the PR (by number) that moves onto onto once a stack rebase ends clean (client/prs.ts layerRebase). Not
   // after Continue: it may end a rebase that duckdock did not start and so did not push; Rebase again retargets.
-  function gitOp(op: GitOp, force = false, o: { onto?: string; from?: string; retarget?: number } = {}) {
+  function gitOp(op: GitOp, o: { onto?: string; from?: string; retarget?: number } = {}) {
     if (!at || !w || !onWs() || w.archivedAt || !st?.branch || !st.origin) return false
     const host = at.h.name,
       ws = w
     const no = gitRefusal(op, st, gitBusyOf(host, ws.id), !!stErr)
     if (no) return void notify(`✕ ${no}`)
-    void run(
-      runGit(call, host, ws.id, op, force, op === 'stackRebase' ? { onto: o.onto, from: o.from } : {}).then(
-        async (st) => {
-          keepWsStatus(host, ws.id, st)
-          setDiffTick((n) => n + 1)
-          if (op === 'stackRebase' && !st.op && o.onto && o.retarget)
-            await call(host, 'pr.edit', { project: ws.projectId, number: o.retarget, base: o.onto })
-        },
-        (e: Error) => {
-          // A busy workspace refuses a pull without force: y retries with it.
-          if (!isKind(e, 'busy') || force) throw e
-          setPop({
-            k: 'choose',
-            text: t('git.busyAsk', { why: e.message, op: op.startsWith('stack') ? 'rebase' : op }),
-            opts: { y: () => void gitOp(op, true, o) },
-            at: Date.now(),
-          })
-        },
-      ),
-    )
+    const go = (force: boolean) =>
+      run(
+        runGit(call, host, ws.id, op, force, op === 'stackRebase' ? { onto: o.onto, from: o.from } : {}).then(
+          async (st) => {
+            keepWsStatus(host, ws.id, st)
+            setDiffTick((n) => n + 1)
+            if (op === 'stackRebase' && !st.op && o.onto && o.retarget)
+              await call(host, 'pr.edit', { project: ws.projectId, number: o.retarget, base: o.onto })
+          },
+          (e: Error) => {
+            // A busy workspace refuses a pull without force: y retries with it, on this workspace.
+            if (!isKind(e, 'busy') || force) throw e
+            setPop({
+              k: 'choose',
+              text: t('git.busyAsk', { why: e.message, op: op.startsWith('stack') ? 'rebase' : op }),
+              opts: { y: () => go(true) },
+              at: Date.now(),
+            })
+          },
+        ),
+      )
+    void go(false)
   }
   // S: this workspace's own stack layer onto the layer below (client/prs.ts layerRebase); during a rebase, continue it.
   function stackRebase() {
@@ -238,7 +242,7 @@ export function useWsOps(m: WsOpsModel) {
     if (syncOn(syncKey(at.h.name, stack))) return void notify(t('pr.syncBusy')) // the sync moves this layer
     const { onto, from, due, retarget } = layerRebase(stack, pr)
     if (!due) return void notify(t('pr.stackUpToDate'))
-    return gitOp('stackRebase', false, { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
+    return gitOp('stackRebase', { onto, ...(from && { from }), ...(retarget && { retarget: pr.number }) })
   }
   // The palette's stack sync (client/stack-sync.ts): asked first, then the cascade; a toast tells how it ended.
   function stackSync() {

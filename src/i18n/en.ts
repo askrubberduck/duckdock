@@ -2863,6 +2863,7 @@ export const en = {
   'tui.k.checks': 'PR checks',
   'tui.k.base': 'diff base',
   'tui.noBases': 'no other base: the workspace has no open PR',
+  'tui.slashRefused': '/{name} does nothing here now',
   'tui.notStacked': "this workspace's PR is not in a stack",
   'tui.stackEnd': 'no PR that way in the stack',
   'tui.prField': 'pr #',

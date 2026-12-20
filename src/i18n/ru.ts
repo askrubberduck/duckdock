@@ -2873,6 +2873,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.k.checks': 'проверки PR',
   'tui.k.base': 'база диффа',
   'tui.noBases': 'другой базы нет: у воркспейса нет открытого PR',
+  'tui.slashRefused': '/{name} сейчас здесь ничего не делает',
   'tui.notStacked': 'PR этого воркспейса не в стеке',
   'tui.stackEnd': 'в стеке дальше нет PR',
   'tui.prField': 'pr #',

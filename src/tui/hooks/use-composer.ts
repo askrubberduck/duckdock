@@ -43,7 +43,7 @@ type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
   call: Client['call']
   savedDrafts: Shared['drafts']
   shared: Shared
-  late: { reslash: () => void; slashRun: (name: string) => void }
+  late: { reslash: () => void; slashRun: (name: string) => boolean }
 }
 export function useComposer(m: ComposerModel) {
   const { call, cur, focus, focusOn, pop, savedDrafts, shared } = m
@@ -305,12 +305,14 @@ export function useComposer(m: ComposerModel) {
     }
     // A typed path to a file: attached (its placeholder replacing the path), not sent; one too big stays as typed.
     if (filePaths(value)) return void attachPath(value, () => (drafts.current.delete(k), inputRef.current?.setText('')))
-    // duckdock's own: a binding's action, the draft gone.
+    // duckdock's own: a binding's action, the draft gone (first: the action may open another chat).
     const name = value.trim().slice(1)
     if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name)) {
       drafts.current.delete(k)
       inputRef.current?.setText('')
-      return slashRun(name)
+      // refused: the text stays
+      if (!slashRun(name)) (drafts.current.set(k, value), inputRef.current?.setText(value))
+      return
     }
     // Past here each step goes to the host: refused as the route is.
     if (held(guard)) return refused()

@@ -396,6 +396,21 @@ test('/queue: a message gone from the queue takes no other one with the next key
   expect(await h.settled()).not.toContain('Remove the message from the queue?')
 })
 
+// /pull's y did nothing: it checked the panel's focus, which a typed command does not have. A command that cannot act
+// cleared the draft without a word.
+test('/pull on a busy workspace pulls on y; a command refused here says so and stays typed', async () => {
+  const h = await fresh()
+  await h.until('the composer', (s) => s.includes('message (enter to send)'))
+  await send(h, '/pull')
+  await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('y')
+  await h.idle()
+  expect(h.calls.filter(([, m]) => m === 'workspace.git').at(-1)![2]).toMatchObject({ op: 'pull', force: true })
+  await send(h, '/parent') // a chat that is nobody's subchat
+  await h.until('the reason', (s) => s.includes('/parent does nothing here now') && /› \/parent/.test(s))
+})
+
 // /btw asks an aside (Session.aside): its card shows over the composer with the mock's reply, and the chat's
 // transcript gets no message; a bare /btw gives the card's keys, and d removes it after a y.
 test('/btw shows a side question as a card out of the chat; d dismisses it', async () => {
