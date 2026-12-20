@@ -16,6 +16,9 @@ const markOf = (s: Session) => ({
   plan: s.approval?.tool === CODEX_PLAN, // waits after its turn's end: its answer ends no turn
 })
 
+// A turn's end calls the human for their own chats alone: a subchat's goes to its parent, a factory chat's to the line.
+const own = (s: Session) => s.kind === 'chat' && !s.parent
+
 // fn: each thing that began in a chat's row. A snapshot (the first, a reconnect's) and a new chat are where it starts.
 export function watchAttention(
   client: Pick<Client, 'hosts' | 'on'>,
@@ -40,15 +43,11 @@ export function watchAttention(
     if (!was) return
     if (now.approval > was.approval) fn(u.host, s, 'approval')
     if (now.question > was.question) fn(u.host, s, 'question')
-    if (midTurn(was.status) && !was.plan && now.status === 'idle') fn(u.host, s, 'turn')
+    if (own(s) && midTurn(was.status) && !was.plan && now.status === 'idle') fn(u.host, s, 'turn')
     if (was.status !== 'error' && now.status === 'error') fn(u.host, s, 'error')
     if (now.pending > was.pending) fn(u.host, s, 'message')
   })
 }
-
-// What goes to a paired device: no waiting message, and a turn's end of the human's own chats alone.
-export const pushes = (s: Pick<Session, 'kind' | 'parent'>, kind: Attention) =>
-  kind === 'turn' ? s.kind === 'chat' && !s.parent : kind !== 'message'
 
 // lang: other than the UI's (a push, per device). key: the chat that a click opens.
 export function noteOf(host: string, s: Session, kind: Attention, lang?: Lang) {

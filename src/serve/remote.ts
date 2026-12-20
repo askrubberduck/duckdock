@@ -21,7 +21,7 @@ import type { ServerWebSocket } from 'bun'
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
-import { pushes, watchAttention } from '../client/attention.ts'
+import { watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, PREFS, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
@@ -263,7 +263,7 @@ export async function main() {
   const tick = pusher(devices.subs, (sub, n) => sendPush(sub, needsPush(n, sub.lang), vapid()), devices.unsubscribe)
   life.add(
     watchAttention(client, (host, s, kind) => {
-      if (!pushes(s, kind)) return
+      if (kind === 'message') return // another chat's, that waits for Deliver: no push
       for (const sub of devices.subs())
         void deliver(sub, () => sendPush(sub, chatPush(host, s, kind, sub.lang), vapid()), devices.unsubscribe)
     }),
