@@ -984,6 +984,7 @@ type SessionOpts = {
   aside?: boolean // session.fork ask
   history?: boolean // session.start's (Child)
   as?: string
+  alone?: boolean // session.start's: it sees no other chat
 }
 // A chat that only reads: a factory role's, a reviewer's, a read-only subchat, the agent of a project's step.
 export const readsOnly = (o: SessionOpts) => !!((o.role && !o.write) || o.reviewOf || o.readOnly)

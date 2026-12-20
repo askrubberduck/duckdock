@@ -94,6 +94,12 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if (db.sessionOpts(id).factory) throw new Error("a factory line's chat has no chat tools")
     return id
   }
+  // The caller of what shows another chat's work (session.peers, session.read, session.review): never a subchat started alone, whose judgment is its own.
+  const peerCaller = (token: unknown) => {
+    const id = chatCaller(token)
+    if (db.sessionOpts(id).alone) throw new HostError('refused', 'this chat works on its own: it sees no other chat')
+    return id
+  }
   // message id -> its chat, while a deliver sends it: a second deliver, and that chat's rewind and fork, are refused meanwhile
   const delivering = new Map<string, string>()
   const notDelivering = (s: Session) => {
@@ -699,6 +705,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           title: titleOf(redact(p.prompt, mods().liveSecrets(from.id))),
           ...(p.history && { history: true }),
           ...(p.as !== undefined && { as: p.as }),
+          ...(p.alone && { alone: true }),
         },
       )
       if (!db.has(from.id) || shelved(must(from.id))) throw new Error('the chat that started it is gone')
@@ -730,8 +737,9 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   const api = {
     caller, // factory.verdict's
     chatCaller, // factory.submit's
+    peerCaller, // session.review's
     peers(p: Params<'session.peers'>): Peer[] {
-      const me = chatCaller(p.token)
+      const me = peerCaller(p.token)
       return db
         .list()
         .filter((s) => s.id !== me && !shelved(s))
@@ -878,7 +886,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       }
     },
     async read(p: Params<'session.read'>): Promise<Result<'session.read'>> {
-      const me = must(chatCaller(p.token)),
+      const me = must(peerCaller(p.token)),
         s = peer(p.session)
       if (s.workspace.projectId !== me.workspace.projectId)
         throw new Error(`no session ${p.session} in this chat's project`)

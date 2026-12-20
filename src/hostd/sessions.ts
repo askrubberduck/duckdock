@@ -123,6 +123,7 @@ export type Ctx = Deps & {
         aside?: boolean
         history?: boolean
         as?: string
+        alone?: boolean
       },
     ): Promise<Session>
     send(p: Params<'session.send'>, via?: Via): Promise<{}>

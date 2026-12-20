@@ -135,7 +135,7 @@ export function sessionHandlers({
     'session.wait': sessions.wait,
     'session.subagent': sessions.subagent,
     'session.review': async (p) => {
-      const id = sessions.chatCaller(p.token),
+      const id = sessions.peerCaller(p.token),
         s = db.get(id)!
       const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_start')
       const r = await review.start(
@@ -148,7 +148,7 @@ export function sessionHandlers({
       )
       return { reviewer: r.id, round: review.get(id)!.rounds.at(-1)!.round }
     },
-    'session.review_read': (p) => review.get(sessions.chatCaller(p.token)),
+    'session.review_read': (p) => review.get(sessions.peerCaller(p.token)),
   } satisfies Partial<Handlers>
   return handlers
 }

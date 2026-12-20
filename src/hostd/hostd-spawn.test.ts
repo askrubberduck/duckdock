@@ -96,6 +96,34 @@ async function rig(files: Record<string, string> = {}, git = true) {
   }
 }
 
+// duck-review's seats, 2026-12-20: a codex reviewer read and wrote the feed against its brief, as duckdock's rules told it to.
+test('a subchat started alone has no feed and sees no other chat; one started without it has both', async () => {
+  const r = await rig()
+  await r.c.call('settings.labs', { board: true, artifacts: false })
+  const me = await r.chat()
+  const seat = await r.go(me.token, { alone: true }),
+    a = await r.taken(1)
+  const other = await r.go(me.token),
+    b = await r.taken(2)
+  const feed = (x: Agent) => [!!x.o.mcp!.env.DUCKDOCK_MCP_BOARD, !!x.o.instructions?.includes('duckdock feed')]
+  expect([feed(a), feed(b)]).toEqual([
+    [false, false],
+    [true, true],
+  ])
+  expect((await r.row(seat.id)).feedOff).toBe('chat')
+  const token = a.o.mcp!.env.DUCKDOCK_MCP_TOKEN!,
+    no = 'this chat works on its own: it sees no other chat'
+  await expect(r.c.call('session.peers', { token })).rejects.toThrow(no)
+  await expect(r.c.call('session.read', { token, session: other.id })).rejects.toThrow(no)
+  await expect(r.c.call('session.review', { token })).rejects.toThrow(no)
+  await expect(r.c.call('session.review_read', { token })).rejects.toThrow(no)
+  await expect(r.c.call('board.read', { token })).rejects.toThrow()
+  expect(await r.c.call<unknown[]>('session.peers', { token: b.o.mcp!.env.DUCKDOCK_MCP_TOKEN! })).not.toEqual([])
+  r.end(a, 'VERDICT: APPROVE') // its answer still reaches the chat that started it
+  r.end(me.ag)
+  await until(() => me.ag.sends.some((t) => t.includes('VERDICT: APPROVE')) || null, 10_000, 'its news')
+})
+
 test('in the bounds a chat starts a read-only subchat of another agent, which gets its task at once; its answer wakes the chat once', async () => {
   const r = await rig()
   const me = await r.chat()
