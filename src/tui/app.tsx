@@ -10,7 +10,7 @@ import { notify, run } from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
 import { useDomainValue, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, state, dockHub, key } from '../client/store.ts'
+import { subscribeTo, versionOf, state, dockHub, key, type Slice } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
@@ -92,12 +92,17 @@ export type AppDeps = {
   archive: Pick<ArchiveRunner, 'now' | 'status' | 'restore'>
 }
 
+// The store's slices that App shows: a chat's own ones (its transcript, row and stream) for the selected chat alone.
+const shows = (s: Slice) => !/^(chat|row|live):/.test(s) || s.slice(s.indexOf(':') + 1) === state.selected
+const onShown = (fn: () => void) => subscribeTo(shows, fn)
+const shownVersion = () => `${state.selected} ${versionOf(shows)}` // the sum alone may repeat across two chats
+
 // The TUI: App composes the hooks (src/tui/hooks/), each one concern's state, effects and actions, in the order their
 // effects run; the menus' rows come from the builders (src/tui/items/), the screen from src/tui/screen/.
 export function App({ deps }: { deps: AppDeps }) {
   const { client, tickets, shared, lastStore, activity, remotePanel, copyOut, archive } = deps,
     savedDrafts = shared.drafts
-  useSyncExternalStore(subscribe, getVersion)
+  useSyncExternalStore(onShown, shownVersion)
   useDomainValue('notices', (s) => s.list) // the status line's notice
   useHostReads() // the menus' builders peek the hosts' answers
   useListReads() // and the PR and ticket listings
