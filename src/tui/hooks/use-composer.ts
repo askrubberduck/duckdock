@@ -487,7 +487,6 @@ export function useComposer(m: ComposerModel) {
     setAtts,
     attach,
     quotes,
-    setQuotes,
     quoteIn,
     pasteIn,
     liveTags,

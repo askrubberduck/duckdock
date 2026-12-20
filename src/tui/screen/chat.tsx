@@ -1072,7 +1072,7 @@ export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
   }
 }
 // A git workspace's branch, its PR and its diff ("main #12 +3 −1"), for the chats layout's head and the status line.
-export function wsInfo(at: NonNullable<Nav['at']>) {
+function wsInfo(at: NonNullable<Nav['at']>) {
   const w = at.w
   if (!at.p.git || !w) return ''
   const pr = prOf(peekPrs(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),

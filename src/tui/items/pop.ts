@@ -45,7 +45,7 @@ export const forced = (setPop: SetPop, go: (force: boolean) => Promise<unknown>,
 // The factory settings' agent pick (modelPick, as the chat's model menu): head, choices that are no agent's model (a
 // gate's Off, TypeSafe), one checked hiding effort and fast; then the loadout's slots and each agent's listing. set
 // writes a config at once (an effort or fast change too); null: a head choice's off.
-export type ConfigPick = {
+type ConfigPick = {
   agents: readonly AgentKind[]
   cur: AgentConfig | null
   slots?: Slot[]

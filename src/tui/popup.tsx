@@ -270,7 +270,7 @@ const lit = (c: Cell, now = Date.now()) => isTimed(c) && c[2] === 'lit' && now <
 export const live = (l: Cell[], now = Date.now()) =>
   l.some((c) => c !== 'spin' && (isTimed(c) && c[2] === 'till' ? now < c[3] : typed(c, now) !== c[0] || lit(c, now)))
 // Coloured segments as spans; 'spin' draws the shared ticker's frame (its drawer calls useTick).
-export const spans = (l: Cell[]) =>
+const spans = (l: Cell[]) =>
   l.map((s, n) =>
     s === 'spin' ? (
       <span
