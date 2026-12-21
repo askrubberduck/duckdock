@@ -16,7 +16,7 @@ import { isKind, type Result, type Session, type Workspace } from '../../protoco
 import { forced } from '../items/pop.ts'
 import { SLASH } from '../keys.ts'
 import { wsId } from '../nav.ts'
-import { wsStack } from '../panel.tsx'
+import { wsStack } from '../panel-info.tsx'
 import { type synced } from '../synced.ts'
 import { type Changes } from './use-changes.ts'
 import { type Nav } from './use-nav.ts'

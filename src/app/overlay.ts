@@ -1,9 +1,12 @@
+import type { MouseEvent } from 'react'
+
 import type { BoardFilter } from '../client/board.ts'
 // What the app's dialogs share with main.tsx: the overlay union and its helpers.
-import type { AgentKind, Workspace, ProjectId, PostId } from '../protocol.ts'
+import type { AgentKind, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
+import type { MenuItems } from './ui/menu.tsx'
 
 export type Overlay =
   | { k: 'palette'; q: string }
@@ -42,3 +45,18 @@ export const isPage = (o: Overlay | null) => !!o && PAGES.includes(o.k)
 
 // A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
 export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
+
+// App's own helpers, typed once for the modules it hands them to.
+export type OpenSettings = (
+  tab?: SettingsTab,
+  extra?: { host?: string; project?: string; agent?: AgentKind; sec?: string },
+) => void
+export type AddProject = (host?: string, q?: string) => void
+// pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
+export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void
+export type MenuOn = (items: () => MenuItems) => {
+  onMouseDown: (e: MouseEvent) => false | void
+  onContextMenu: (e: MouseEvent) => void
+}
+// item: the card to open, an item's host/project/key
+export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void

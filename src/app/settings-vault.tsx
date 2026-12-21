@@ -43,7 +43,7 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { EnvTab } from './settings-host.tsx'
+import { EnvTab } from './settings-env.tsx'
 import { Err, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'

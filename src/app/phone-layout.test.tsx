@@ -84,7 +84,7 @@ async function render() {
   const a = new Proxy(
     {
       wsAt: () => [],
-      factory: { on: false, fv: 'floor', n: { needs: 0, gate: 0 }, open() {} },
+      factory: { on: false, n: { needs: 0, gate: 0 }, open() {} },
       work: { n: 3, on: false, open() {} },
       report: { on: false, open() {} },
       accounts: { on: false, open() {} },

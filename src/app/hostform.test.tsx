@@ -7,17 +7,8 @@ import type { CheckStep } from '../client/deploy.ts'
 import { kv } from '../client/sshconfig.ts'
 import { t } from '../i18n/index.ts'
 import { settle } from './factory-harness.tsx'
-import {
-  CheckList,
-  checkState,
-  formErrors,
-  formOf,
-  HostForm,
-  keyFileError,
-  put,
-  useCheck,
-  withKey,
-} from './hostform.tsx'
+import { CheckList, checkState, useCheck } from './hostform-check.tsx'
+import { formErrors, formOf, HostForm, keyFileError, put, withKey } from './hostform.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))

@@ -25,7 +25,7 @@ import { helpItems } from './items/palette.ts'
 import { subsOn } from './items/subs.ts'
 import { type Binding } from './keys.ts'
 import { connectedHosts } from './nav.ts'
-import { wsStack } from './panel.tsx'
+import { wsStack } from './panel-info.tsx'
 
 type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Changes, 'st'>

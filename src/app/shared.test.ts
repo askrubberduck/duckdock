@@ -719,7 +719,6 @@ test('the open Factory is one sidebar row: no view rows, the row opens it', asyn
   const opened: unknown[] = []
   const factory = {
     on: true,
-    fv: 'floor',
     n: { needs: 3, gate: 1, first: { host: 'local', id: 'p1' } },
     open: (v?: string) => opened.push(v),
   }

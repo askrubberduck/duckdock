@@ -7,7 +7,7 @@ import { key, type Key, selectedRow, chatMark, select } from '../../client/store
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
-import { reveal, wsRows } from '../panel.tsx'
+import { reveal, wsRows } from '../panel-ws.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
 export function useNav() {

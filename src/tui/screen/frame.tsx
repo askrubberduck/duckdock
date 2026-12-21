@@ -10,7 +10,8 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Scripts } from '../hooks/use-scripts.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type footBorder, type Seg, shortVer, width, SEP, cut } from '../keys.ts'
-import { Panel, Tabs } from '../panel.tsx'
+import { Tabs } from '../panel-tabs.tsx'
+import { Panel } from '../panel.tsx'
 import { C, Click, TextLine } from '../views.tsx'
 
 type FrameViewModel = Pick<

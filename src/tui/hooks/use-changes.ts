@@ -8,7 +8,7 @@ import { type Client } from '../../client/types.ts'
 import { useDiff, useGitPoll, useWsStatus } from '../../client/use-ws-git.ts'
 import { t } from '../../i18n/index.ts'
 import { LOAD_DELAY } from '../nav.ts'
-import { wsStack } from '../panel.tsx'
+import { wsStack } from '../panel-info.tsx'
 import { type Nav } from './use-nav.ts'
 
 type ChangesModel = Pick<Nav, 'at' | 'cur' | 'mainRef' | 'mode' | 'view'> & { call: Client['call']; client: Client }

@@ -8,23 +8,8 @@ import { aliasOf } from '../client/sshconfig.ts'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
-import {
-  checkState,
-  CheckList,
-  cmdOf,
-  formErrors,
-  formOf,
-  checkLabel,
-  HostForm,
-  KeyFileField,
-  keyFileError,
-  KeyLogin,
-  put,
-  rootLogin,
-  withKey,
-  useCheck,
-  type RootPick,
-} from './hostform.tsx'
+import { checkState, CheckList, checkLabel, rootLogin, useCheck, type RootPick } from './hostform-check.tsx'
+import { cmdOf, formErrors, formOf, HostForm, KeyFileField, keyFileError, KeyLogin, put, withKey } from './hostform.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'

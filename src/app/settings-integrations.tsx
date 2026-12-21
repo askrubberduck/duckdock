@@ -19,7 +19,8 @@ import {
   type TrackersPatch,
 } from '../tickets-shared.ts'
 import { KeyField } from './agent-providers.tsx'
-import { HostsTable, type AgentsPage } from './agents.tsx'
+import { HostsTable } from './agents-hosts.tsx'
+import { type AgentsPage } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
 import { useHostSettings } from './settings-host.tsx'

@@ -24,7 +24,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
-import { reveal, toggleRow, wsRows } from './panel.tsx'
+import { reveal, toggleRow, wsRows } from './panel-ws.tsx'
 import { subLine } from './screen/chat.tsx'
 import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript.tsx'
 import { C } from './views.tsx'

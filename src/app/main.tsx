@@ -19,7 +19,7 @@ import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScript
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type AgentKind, type PermissionMode, type Project, type WorkspaceId, type ProjectLayout } from '../protocol.ts'
+import { type PermissionMode, type Project, type ProjectLayout } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
@@ -29,7 +29,7 @@ import { workspaceActs } from './acts/workspace.ts'
 import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
 import { DraftCopy } from './drafts.ts'
-import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
+import type { FactoryCounts } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { childPane, panelOf } from './hooks/panes-area.ts'
 import { composingOf } from './hooks/use-chat.ts'
@@ -72,7 +72,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
-import { isPage, type Overlay, type SignInAsk } from './overlay.ts'
+import { isPage, type MenuOn, type Overlay, type ShowChanges, type SignInAsk } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -91,7 +91,6 @@ import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
 import { hiddenPref, lastPref, movesPref } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
-import type { SettingsTab } from './settings.tsx'
 import { shelf } from './shared.ts'
 import { type SideActions, Sidebar } from './side.tsx'
 import { invoke, isRemote, tauri } from './tauri.ts'
@@ -109,20 +108,6 @@ if (tauri && /Mac/.test(navigator.userAgent)) {
 
 let clicked: Key | null = null // the chat of a clicked notification, until App opens it
 ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => void (clicked = k) // until App's own
-// App's own helpers, typed once for the modules it hands them to.
-export type OpenSettings = (
-  tab?: SettingsTab,
-  extra?: { host?: string; project?: string; agent?: AgentKind; sec?: string },
-) => void
-export type AddProject = (host?: string, q?: string) => void
-// pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
-export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void
-export type MenuOn = (items: () => MenuItems) => {
-  onMouseDown: (e: React.MouseEvent) => false | void
-  onContextMenu: (e: React.MouseEvent) => void
-}
-// item: the card to open, an item's host/project/key
-export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
 
 function App({ client }: { client: WsClient }) {
   // the tree's renders read the store and peek the hosts' answers and the lists: they re-render with App
@@ -648,7 +633,6 @@ function App({ client }: { client: WsClient }) {
     },
     factory: {
       on: overlay?.k === 'factory',
-      fv: overlay?.k === 'factory' ? (overlay.fv ?? 'floor') : 'floor',
       n: facN,
       open: openFactory,
     },

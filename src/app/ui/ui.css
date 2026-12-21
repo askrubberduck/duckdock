@@ -1497,9 +1497,6 @@ input[type="radio"] {
 .card.need {
   border-color: var(--accent);
 }
-.card.ok {
-  box-shadow: inset 2px 0 var(--ok);
-}
 .card.bad {
   box-shadow: inset 2px 0 var(--err);
 }

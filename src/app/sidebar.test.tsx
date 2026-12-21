@@ -76,7 +76,7 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
       accounts: { on: false, open() {} },
-      factory: { on: false, fv: 'floor', n: { needs: 0 }, open() {} },
+      factory: { on: false, n: { needs: 0 }, open() {} },
       ...more,
     } as Record<string, unknown>,
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },
@@ -290,7 +290,7 @@ test("New chat: a git project opens its New workspace screen; outside git the fo
 test('DD-165: the Factory row shows its Needs you count, the Factory screen open or closed', () => {
   setLinks({ labs: ['factory'] })
   const row = (on: boolean, needs: number) =>
-    render(h, { factory: { on, fv: 'floor', n: { needs, gate: 3 }, open() {} } })
+    render(h, { factory: { on, n: { needs, gate: 3 }, open() {} } })
       .split('class="nav-it')
       .find((b) => b.includes(`>${t('factory.title')}</span>`))!
   expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge-need">2</span>'))).toEqual([

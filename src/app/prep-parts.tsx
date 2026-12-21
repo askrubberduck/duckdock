@@ -12,7 +12,7 @@ import { isPrepPkg, prepPkgs, SETUP_GROUPS, type SetupId } from '../client/setup
 import { t } from '../i18n/index.ts'
 import { type GroupId, groupOf, type HostGroups, onGroup } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
+import { ADMIN_TEXT, type Checks, rootLogin } from './hostform-check.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Seg, Select } from './ui/menu.tsx'
 
