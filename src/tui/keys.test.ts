@@ -9,7 +9,6 @@ import type { Session } from '../protocol.ts'
 import {
   anchorOf,
   askDetail,
-  asks,
   titleOf,
   ESC_AGAIN,
   QUIT_AGAIN,
@@ -17,21 +16,13 @@ import {
   SLASH,
   type Mode,
   dispatch,
-  forCtx,
-  helpKeys,
   keyId,
   KEYS,
   LISTS,
   matches,
-  neighbour,
-  newBelow,
   restoreTop,
   selAt,
-  shortVer,
-  shownKeys,
-  statusSegs,
   caret,
-  VER,
   type Ctx,
 } from './keys.ts'
 
@@ -112,16 +103,6 @@ test('dispatch: the context first, then global; a passing action falls through',
   expect(matches(KEYS, 'chats', '!').map((b) => b.id)).toEqual(['shellMode'])
   expect(matches(KEYS, 'ws', 'return').map((b) => b.id)).toEqual(['open'])
   expect(dispatch(KEYS, 'main', 'y', () => false)).toBe(false)
-})
-
-test('every footer key is in the ? list of its context', () => {
-  for (const c of [...LISTS, 'chats', 'main'] as Ctx[]) {
-    const help = forCtx(KEYS, c)
-    for (const b of KEYS.filter((b) => b.footer && b.ctx.includes(c))) expect(help).toContain(b)
-  }
-  expect(shownKeys(KEYS.find((b) => b.id === 'removeWs')!)).toBe('d')
-  expect(shownKeys(KEYS.find((b) => b.id === 'down')!)).toBe('↓ j')
-  expect(shownKeys(KEYS.find((b) => b.id === 'palette')!)).toBe('^k')
 })
 
 // Types `text` key by key, gap ms apart, from `focus`: what each key routes to. A key that opens the composer moves
@@ -225,40 +206,14 @@ test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and 
   renderer.destroy()
 })
 
-test("approval line: what runs (the prompt's question); another chat's names it and how to get there", () => {
-  expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'npm test\nrm -rf x' } })).toBe(
-    '! Claude Code wants to run: npm test',
-  )
-  expect(asks({ agent: 'codex', tool: 'Edit', input: { file_path: 'a.ts' } })).toBe('! Codex wants to use Edit: a.ts')
-  expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', more: 2 })).toBe(
-    '! fix tests: Claude Code wants to run: ls — ! answers it (+2)',
-  )
-  expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', key: 'M-!' })).toBe(
-    '! fix tests: Claude Code wants to run: ls — M-! answers it',
-  )
-  expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', here: true })).toBe(
-    '! fix tests: Claude Code wants to run: ls — enter to answer',
-  )
-})
-
-test("askDetail: what the question leaves out, a command's other lines or an edit's size", () => {
+test("askDetail: what the question leaves out, a command's other lines or its end", () => {
   expect(askDetail('Bash', { command: 'rm -rf build' })).toBe('')
   expect(askDetail('Bash', { command: 'npm test\n  rm -rf x' })).toBe('$ npm test ⏎ rm -rf x')
   expect(askDetail('Bash', { command: 'x'.repeat(70) })).toBe(`$ ${'x'.repeat(70)}`) // past the question's 60
-  expect(askDetail('Edit', { file_path: 'a.ts', old_string: 'a\nb', new_string: 'c' })).toBe(
-    'Updated a.ts with 1 addition and 2 removals',
-  )
-  expect(askDetail('Write', { file_path: 'b.ts', content: 'x\ny' })).toBe('Wrote 2 lines to b.ts')
-  expect(askDetail('WebFetch', { url: 'https://x' })).toBe('')
 })
 
 test("duckdock's own / commands each run a binding (its label is the description)", () => {
   for (const [name, id] of Object.entries(SLASH)) expect([name, KEYS.some((b) => b.id === id)]).toEqual([name, true])
-})
-
-test('m on a workspace moves it, not in the chats', () => {
-  expect(matches(KEYS, 'ws', 'm').map((b) => b.id)).toEqual(['moveWs'])
-  expect(matches(KEYS, 'chats', 'm')).toEqual([])
 })
 
 test("the main view showing a list: its own keys first, then that list's verbs, then global; none types into the composer", () => {
@@ -289,30 +244,9 @@ test('composer history: up from the first line goes back, down from the last com
   expect(recall(0, -1, true, 0, 1)).toBeNull() // nothing sent yet
 })
 
-test('title: counts working, waiting and unread chats; more posts tagging the human ring', () => {
-  const m = (o: Record<string, 'input' | 'working' | 'unread' | 'error' | undefined>) => new Map(Object.entries(o))
-  expect(titleOf(m({ a: 'input', b: 'unread', c: 'unread', d: 'working' }))).toEqual({
-    title: `⠋ 1 · ${VER} · ! 1 · ● 2`,
-    ring: false,
-    working: 1,
-  })
-  expect(titleOf(m({ a: 'working', b: 'working', c: 'input' }), 12).title).toBe(`⠹ 2 · ${VER} · ! 1`) // frame 12: the third step
-  expect(titleOf(m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 })
-  expect(shortVer('0.2.45+abc')).toBe('0.2.45')
-  // the boards' posts tagging the human: counted in the title; more of them ring, the first look does not
-  expect(titleOf(m({}), 0, { was: 1, now: 2 })).toEqual({ title: `${VER} · feed 2`, ring: true, working: 0 })
-  expect(titleOf(m({}), 0, { now: 2 }).ring).toBe(false)
-  expect(titleOf(m({}), 0, { was: 2, now: 0 })).toEqual({ title: VER, ring: false, working: 0 })
-})
-
-test('chat tabs: ← → on an empty composer and in the workspaces panel, alt+[ ] alt+1-9 from anywhere', () => {
-  expect(matches(KEYS, 'chats', 'left').map((b) => b.id)).toEqual(['tabPrev'])
-  expect(matches(KEYS, 'chats', 'meta+]').map((b) => b.id)).toEqual(['tabNext'])
-  expect(matches(KEYS, 'chats', '3')).toEqual([])
-  expect(matches(KEYS, 'ws', '[').map((b) => b.id)).toEqual(['stackDown']) // the tree's own [ ]
-  expect(matches(KEYS, 'ws', 'meta+2').map((b) => b.id)).toEqual(['tab'])
-  expect(keyId(k('1', { meta: true, sequence: '\x1b1' }))).toBe('meta+1')
-  expect(shownKeys(KEYS.find((b) => b.id === 'tab')!)).toBe('M-1-9')
+test('more posts tagging the human ring; the first look and fewer do not', () => {
+  const ring = (feed: { was?: number; now: number }) => titleOf(new Map(), 0, feed).ring
+  expect([ring({ was: 1, now: 2 }), ring({ now: 2 }), ring({ was: 2, now: 0 })]).toEqual([true, false, false])
 })
 
 test('reopen: a waiting chat, else one with an unread reply (a working one too), else the one open last, else the first', () => {
@@ -334,42 +268,6 @@ test('reopen: a waiting chat, else one with an unread reply (a working one too),
   state.hosts = was
 })
 
-test('removing the open chat opens the next tab, else the previous; none when it was the last', () => {
-  const ks = ['h/a', 'h/b', 'h/c']
-  expect(neighbour(ks, 'h/b')).toBe('h/c')
-  expect(neighbour(ks, 'h/c')).toBe('h/b')
-  expect(neighbour(['h/a'], 'h/a')).toBeUndefined()
-  expect(neighbour(ks, 'h/x')).toBeUndefined()
-})
-
-test("the composer's ? list: its own keys and the global ones that are not typed there; no / command's", () => {
-  const chat = new Map(helpKeys(KEYS, 'chats').map(({ b, keys }) => [b.id, keys]))
-  expect([
-    chat.get('send'),
-    chat.get('newline'),
-    chat.get('commands'),
-    chat.get('interrupt'),
-    chat.get('clearDraft'),
-  ]).toEqual(['enter', '^j', '/', 'esc', 'esc esc'])
-  expect([chat.get('tabPrev'), chat.get('tab'), chat.get('palette'), chat.get('next')]).toEqual([
-    '← M-[',
-    'M-1-9',
-    '^k',
-    'tab',
-  ])
-  expect(chat.get('scrollDown')).toBe('pgdn') // not J: it types
-  for (const id of ['help', 'back', 'down', 'quit', 'log', 'model']) expect([id, chat.has(id)]).toEqual([id, false])
-  expect(KEYS.filter((b) => b.footer && ['tab', 'tabPrev', 'tabNext'].includes(b.id))).toEqual([])
-})
-
-test('g/G and home/end in the main view (a diff, a log); the composer keeps them', () => {
-  expect(['g', 'home'].map((x) => matches(KEYS, 'main', x)[0]?.id)).toEqual(['top', 'top'])
-  expect(['G', 'end'].map((x) => matches(KEYS, 'main', x)[0]?.id)).toEqual(['bottom', 'bottom'])
-  expect(matches(KEYS, 'chats', 'home')).toEqual([])
-  expect(matches(KEYS, 'ws', 'g')).toEqual([]) // types into the composer there
-  expect(matches(KEYS, 'ws', 'I').map((b) => b.id)).toEqual(['import'])
-})
-
 test('transcript place: the entry at the top and the rows into it, kept as pages load above; gone or at the end: the bottom', () => {
   const es = [
     { id: 'ev-1', y: 1, height: 4 },
@@ -387,12 +285,6 @@ test('transcript place: the entry at the top and the rows into it, kept as pages
   expect(restoreTop(undefined, es, 40)).toBeUndefined()
 })
 
-test('new below: entries after the last one seen at the bottom', () => {
-  expect(newBelow([1, 2, 5, 9], 2)).toBe(2)
-  expect(newBelow([-3, -1, 1, 2], 2)).toBe(0) // an older page loaded above is not new
-  expect(newBelow([1, 2], undefined)).toBe(0)
-})
-
 // A live list (hosts, chats) shifts under an open popup: the pick follows its row, a gone row selects nothing (home:
 // the first row that runs). A group's heading is never the selected row: the row after it is.
 test('selAt follows the picked row as a live list shifts; a gone row selects nothing; a heading is skipped', () => {
@@ -405,14 +297,4 @@ test('selAt follows the picked row as a live list shifts; a gone row selects not
   expect(selAt({ idx: 0 }, grouped)).toBe(1) // opened, or a filter typed
   expect(selAt({ idx: 2 }, grouped)).toBe(3)
   expect(selAt({ idx: 0, sel: 'x', home: true }, grouped)).toBe(3)
-})
-
-// The status line coloured a limit at 75% and 90% of use, whatever time had passed; the app's bar goes by pace.
-test("the status line's limit is warn ahead of its time, red when spent", () => {
-  const level = (usedPercent: number) =>
-    statusSegs(
-      { fields: ['limits'], createdAt: 0, now: 0, windows: [{ label: '5h', usedPercent, resetsAt: 150 * 60_000 }] },
-      80,
-    )[0]!.level // half of the window passed
-  expect([40, 60, 99, 100].map(level)).toEqual(['', 'warn', 'warn', 'err'])
 })

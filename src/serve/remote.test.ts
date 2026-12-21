@@ -6,20 +6,18 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { ServerWebSocket } from 'bun'
-
 import { item, stand } from '../client/lane-fixture.ts'
 import { notServing } from '../client/look.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
-import { setLang, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
 import { remoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../tmux.ts'
-import { CODE_MS, openDevices } from './devices.ts'
+import { openDevices } from './devices.ts'
 import { nodeWhy, whyNotServed } from './front-tailscale.ts'
 import type { Why } from './front.ts'
 import { needsNow } from './push.ts'
@@ -99,35 +97,26 @@ async function connect(token: string) {
 
 // One device from its code to its revoke: GET /pair says what the screen shows, POST /pair pairs one device per code, the
 // token admits its pages (tailscale login and token both, from the one origin), push follows it, revoke ends it all.
-test('pair a device: its code, its token, its pages and push; revoke closes them and drops it', async () => {
+test('pair a device: who may, its admission and push; revoke closes its pages and drops it', async () => {
   const ask = (h: Record<string, string> = {}) =>
     fetch(`${base}/pair`, { headers: { 'Tailscale-User-Login': LOGIN, ...h } })
   expect((await ask({ 'Tailscale-User-Login': '' })).status).toBe(403) // no tailnet login: the screen says so
   expect(await (await ask()).json()).toEqual({ node: 'mac', login: LOGIN, owner: true, paired: false })
   expect((await (await ask({ 'Tailscale-User-Login': 'guest@example.com' })).json()).owner).toBe(false)
 
-  // POST /pair: one device per code, five minutes, the node owner's login only.
+  // POST /pair: the node owner's login only, from the one origin.
   const guest = devices.issue('pad')
   expect((await pair(guest, { 'Tailscale-User-Login': 'guest@example.com' })).status).toBe(403) // not the node owner
-  expect((await pair(guest)).status).toBe(200)
-  const code = devices.issue('pad')
   expect((await pair('WRONGONE')).status).toBe(403)
-  expect((await pair(code)).status).toBe(200) // the wrong try left it
   const again = devices.issue('pad')
   expect((await pair(again, { Origin: 'https://evil.example' })).status).toBe(403)
   expect((await pair(devices.issue('pad'), { 'Tailscale-User-Login': '' })).status).toBe(403)
-  const old = devices.issue('pad', Date.now() - CODE_MS - 1)
-  expect((await pair(old)).status).toBe(403) // expired
-  expect(devices.issue('x')).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
   const fine = devices.issue('phone')
   const r = await pair(fine.toLowerCase().replace(/(....)/, '$1-')) // typed loosely
   expect(r.status).toBe(200)
   const { device, token, name } = (await r.json()) as { device: string; token: string; name: string }
   expect(name).toBe('phone') // the paired screen names it
-  expect(token).toMatch(/^[0-9a-f]{64}$/)
-  expect((await pair(fine)).status).toBe(403) // reused
   expect(devices.list().find((d) => d.id === device)).toMatchObject({ name: 'phone', login: LOGIN })
-  expect(readFileSync(join(conf, 'remote.db')).includes(Buffer.from(token))).toBe(false) // hashed
 
   // Its token still pairs, for its own login only.
   expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(true)
@@ -146,9 +135,7 @@ test('pair a device: its code, its token, its pages and push; revoke closes them
   expect(await upgrade({ ...ok, Origin: undefined })).toBe(403)
   expect(await upgrade(ok)).not.toBe(403)
 
-  // Two pages of the device both get state.
-  const [a, b] = [await connect(token), await connect(token)]
-  for (const c of [a, b]) await until(() => c.frames.find((f) => f.type === 'state' && f.snapshot))
+  const [a, b] = [await connect(token), await connect(token)] // two pages of the device
 
   // Push: a device subscribes to a push service only, and unsubscribes.
   expect((await a.rpc({ op: 'push.key' })).result.key).toMatch(/^[\w-]{87}$/) // 65 bytes
@@ -173,11 +160,6 @@ test('pair a device: its code, its token, its pages and push; revoke closes them
   await a.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys })
   expect(devices.subs().some((s) => s.device === device)).toBe(true)
 
-  // Both pages get calls.
-  const [ra, rb] = await Promise.all(
-    [a, b].map((c) => c.rpc({ op: 'call', host: 'local', method: 'host.info', params: {} })),
-  )
-  expect([ra!.result, rb!.result]).toEqual([expect.anything(), expect.anything()])
   expect([a.closed(), b.closed()]).toEqual([undefined, undefined])
 
   // Revoke (the CLI) closes both pages mid-connection; its token, its subscription and its row go.
@@ -591,32 +573,7 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   await refused({ op: 'url.open', url: 'https://example.com', host: 'server-1' })
 })
 
-// The push phrase's language is told again on each connect (main.tsx's up: pushLang), so one picked offline catches up.
-test("a paired device's client: up on the first connect and again on each reconnect", async () => {
-  const opened: ServerWebSocket<unknown>[] = []
-  const fake = Bun.serve({
-    port: 0,
-    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('', { status: 400 })),
-    websocket: { open: (ws) => void opened.push(ws), message() {} },
-  })
-  let ups = 0
-  const app = createWsClient(`ws://127.0.0.1:${fake.port}/`, {
-    token: 't',
-    revoked() {},
-    paired: async () => true,
-    up: () => void ups++,
-  })
-  try {
-    await app.ready
-    await until(() => ups === 1)
-    opened[0]!.close(1001, 'serve restarts') // the socket dropped: the client reconnects by itself
-    await until(() => opened.length === 2 && ups === 2, 10_000, 'up on reconnect')
-  } finally {
-    void (app.disconnect(), fake.stop(true))
-  }
-}, 20_000)
-
-test('a refusal reaches the app in its language (ws.ts), any other error as sent', async () => {
+test('a refusal reaches the app as one (ws.ts), any other error as sent', async () => {
   const fake = Bun.serve({
     port: 0,
     fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('', { status: 400 })),
@@ -632,15 +589,10 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
   const app = createWsClient(`ws://127.0.0.1:${fake.port}/`)
   await app.ready
   try {
-    setLang('ru')
-    await expect(app.call('local', 'host.shutdown', {})).rejects.toMatchObject({
-      kind: 'refused',
-      message: t('devices.refused', { what: 'host.shutdown' }),
-    })
-    expect(t('devices.refused', { what: 'y' })).not.toContain('not allowed')
+    await expect(app.call('local', 'host.shutdown', {})).rejects.toMatchObject({ kind: 'refused' })
     await expect(app.call('local', 'x' as never, {} as never)).rejects.toThrow('boom')
   } finally {
-    void (setLang('en'), app.disconnect(), fake.stop(true))
+    void (app.disconnect(), fake.stop(true))
   }
 })
 

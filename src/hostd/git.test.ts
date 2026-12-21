@@ -48,43 +48,31 @@ test('refs: a branch, its worktree, a packed, missing, unborn and detached one r
   expect([await hasRef(wt, 'refs/heads/a/b'), await hasRef(wt, 'refs/heads/a')]).toEqual([true, false])
 })
 
-test('diff stat: renames name the new path; spaces and untracked files survive', async () => {
+test('diff stat: renames name the new path; spaces, tabs and untracked files survive', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
   temps.push(dir)
   const git = gitIn(dir)
   git('init', '-q')
   writeFileSync(join(dir, 'old.txt'), 'a\nb\nc\n')
   writeFileSync(join(dir, 'sp ace.txt'), 'x\n')
+  writeFileSync(join(dir, 'tab\tname'), 'x\n')
   git('add', '.')
   git('commit', '-qm', 'init')
   git('mv', 'old.txt', 'new.txt')
   writeFileSync(join(dir, 'new.txt'), 'a\nb\nc\nd\n')
   writeFileSync(join(dir, 'sp ace.txt'), 'x\ny\n')
+  writeFileSync(join(dir, 'tab\tname'), 'x\ny\n')
+  writeFileSync(join(dir, 'new\tone'), 'one\n')
   writeFileSync(join(dir, 'untracked.txt'), 'n\n')
   const d = await diffWorking(dir, await head(dir), tmpdir())
   expect(d.stat).toEqual([
+    { path: 'new\tone', added: 1, removed: 0 },
     { path: 'new.txt', from: 'old.txt', added: 1, removed: 0 },
     { path: 'sp ace.txt', added: 1, removed: 0 },
+    { path: 'tab\tname', added: 1, removed: 0 },
     { path: 'untracked.txt', added: 1, removed: 0 },
   ])
   expect(d.patch).toContain('rename from old.txt')
-})
-
-test('diff stat: a tab in a name is kept whole', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
-  temps.push(dir)
-  const git = gitIn(dir)
-  git('init', '-q')
-  writeFileSync(join(dir, 'tab\tname'), 'x\n')
-  git('add', '.')
-  git('commit', '-qm', 'init')
-  writeFileSync(join(dir, 'tab\tname'), 'x\ny\n')
-  writeFileSync(join(dir, 'new\tone'), 'n\n')
-  const d = await diffWorking(dir, await head(dir), tmpdir())
-  expect(d.stat).toEqual([
-    { path: 'new\tone', added: 1, removed: 0 },
-    { path: 'tab\tname', added: 1, removed: 0 },
-  ])
 })
 
 // A lockfile or generated file: its header alone (no hunks) and stat cut, so the reply stays small; once the total

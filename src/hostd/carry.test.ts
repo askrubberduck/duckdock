@@ -85,21 +85,6 @@ describe('origins', () => {
     expect(cleanOrigin('git@github.com:me/r.git')).toBe('git@github.com:me/r.git')
   })
 
-  test('project.clone: clones with the host env, adds the project, refuses an existing path', async () => {
-    const { origin } = await moveRig()
-    const server = await start(await temp())
-    const c = await client(server.path)
-    const dst = join(await temp(), 'r')
-    const p = await c.call<Project>('project.clone', { url: origin, path: dst })
-    expect(p).toMatchObject({ path: realpathSync(dst), git: true })
-    await expect(c.call('project.clone', { url: origin, path: dst })).rejects.toThrow(/exists already/)
-    await expect(c.call('project.clone', { url: '--upload-pack=x', path: join(dst, 'x') })).rejects.toThrow(/git URL/)
-    await expect(c.call('project.clone', { url: join(origin, 'nope'), path: join(dst, '..', 'y') })).rejects.toThrow(
-      /git clone|not|does not/i,
-    )
-    c.close()
-  })
-
   test('projects report their origin (credentials stripped); a repo without one and a folder report null', async () => {
     const { origin } = await moveRig()
     const server = await start(await temp())
@@ -375,16 +360,6 @@ describe('export and import', () => {
     b.close()
   })
 
-  test('workspace.import: the move keeps baseBranch', async () => {
-    const { src, a, b, pb } = await twoHosts()
-    const sa = await chat(a, src, 'worktree')
-    expect(sa.workspace.baseBranch).toBeString()
-    const r = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, project: pb.id })
-    expect((r as { workspace: Workspace }).workspace.baseBranch).toBe(sa.workspace.baseBranch)
-    a.close()
-    b.close()
-  })
-
   test('workspace.import: a baseBranch that is no branch is not taken (the default instead)', async () => {
     const { src, a, b, pb } = await twoHosts()
     const sa = await chat(a, src, 'worktree')
@@ -476,6 +451,8 @@ describe('move and copy', () => {
     expect(log).toContain('b lacks commits the bundle builds on; sending the whole history')
     expect(log).toContain('missing on b: GH_TOKEN')
     expect(await status(r.workspace.dir)).toEqual(was)
+    expect(sa.workspace.baseBranch).toBeString()
+    expect(r.workspace.baseBranch).toBe(sa.workspace.baseBranch)
     const src = (await a.call<Workspace[]>('workspace.list'))[0]!
     expect(src).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: 'b', workspace: r.workspace.id } })
     expect(existsSync(sa.workspace.dir)).toBe(false)

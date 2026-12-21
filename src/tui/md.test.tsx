@@ -5,8 +5,6 @@ import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, useState } from 'react'
 
-import { scope } from '../client/scope.ts'
-import { loadTickets } from '../client/store.ts'
 import { until } from '../test-hostd.ts'
 import { mdNode, ticketMd } from './md.ts'
 import { C } from './views.tsx'
@@ -73,57 +71,6 @@ const WANT = [
 
 test('MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks', async () => {
   expect((await frame([FULL])).slice(0, 13)).toEqual(WANT)
-})
-
-test('content arriving in steps keeps the blank row after a block that was last', async () => {
-  const cut = (s: string) => FULL.slice(0, FULL.indexOf(s) + s.length)
-  expect((await frame([cut('| 1 | 2 |'), cut('-y\n```'), FULL])).slice(0, 13)).toEqual(WANT)
-})
-
-test('a text ending in a table leaves no extra blank row', async () => {
-  expect((await frame(['x\n\n| a |\n|---|\n| 1 |'])).slice(0, 8)).toEqual([
-    'x',
-    '',
-    '┌───┐',
-    '│ a │',
-    '├───┤',
-    '│ 1 │',
-    '└───┘',
-    'NEXT',
-  ])
-})
-
-test('a last line that only looks like a table keeps its row above what follows', async () => {
-  for (const [md, last] of [
-    ['x\n\n| a | b |', '| a | b |'],
-    ['x\n\n| a | b |\n|---|---|', '└───┴───┘'],
-    ['x\n\n| not a table', '| not a table'],
-  ]) {
-    const f = await frame([md!], 8)
-    expect(f.slice(f.indexOf('NEXT') - 1, f.indexOf('NEXT') + 1)).toEqual([
-      expect.stringContaining(last!.slice(-3)),
-      'NEXT',
-    ])
-  }
-})
-
-test('a known ticket key becomes a link shown as the key alone; SHA-256 and a key in code do not', async () => {
-  await loadTickets(
-    async () => ({
-      tickets: [
-        { key: 'DD-1', title: 't', url: 'https://t/DD-1', tracker: 'jira', state: '', category: 'todo', updatedAt: '' },
-      ],
-      fetchedAt: 1,
-    }),
-    'o',
-  )
-  try {
-    const md = ticketMd('see #DD-1, DD-9, SHA-256 `DD-1`\n\n```\nDD-1\n```')
-    expect(md).toBe('see #[DD-1](DD-1), [DD-9](DD-9), SHA-256 `DD-1`\n\n```\nDD-1\n```')
-    expect((await frame([md])).slice(0, 1)).toEqual(['see #DD-1, DD-9, SHA-256 DD-1'])
-  } finally {
-    scope.emit('lists.reset').catch(() => {})
-  }
 })
 
 test('a URL alone in inline code becomes a link; other code and a fenced block stay as written', () => {

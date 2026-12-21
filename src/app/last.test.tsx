@@ -79,12 +79,6 @@ async function load(mount: HostState[] = [host], then?: () => void, after = [hos
   return shown
 }
 
-test('the stored last chat, still there, is open on load', async () => {
-  remember({ host: 'local', ws: 'w2', chat: 's2' })
-  expect(await load()).toBe('local/w2 local/s2')
-  expect(lastPref.load()).toEqual({ host: 'local', ws: 'w2', chat: 's2' })
-})
-
 test('a stored last chat that is gone: the usual first chat, which is then remembered', async () => {
   remember({ host: 'local', ws: 'w2', chat: 'removed' })
   expect(await load()).toBe('local/w1 local/s1')

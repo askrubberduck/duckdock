@@ -288,7 +288,7 @@ export function parseOpencode(
 // {1: created {1: s, 2: ns}, …}; a generation {1: {4: usage {2: in, 3: out, 4: cache write, 5: cache read}, 19: model,
 // 20: [{1: key, 2: value}] (last_step_index: the step it followed)}}; the trajectory {1: {1: workspace file URI}}.
 type Pb = Map<number, (number | Uint8Array)[]>
-export function pb(b: Uint8Array): Pb {
+function pb(b: Uint8Array): Pb {
   const m: Pb = new Map()
   let i = 0
   const varint = () => {

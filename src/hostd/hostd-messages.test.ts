@@ -162,19 +162,6 @@ test('discard: the agent gets nothing; a second resolve is refused', async () =>
   )
 })
 
-test('no id: the oldest message waiting; none left: refused', async () => {
-  const x = await rig()
-  const [a, b] = await x.pend('a', 'b')
-  const { c, to, msgs } = x
-  await c.call('session.deliver', { session: to.id, deliver: false })
-  expect((await msgs(to.id)).at(-1)).toEqual({ type: 'message_resolved', id: a, delivered: false })
-  await c.call('session.deliver', { session: to.id, deliver: false })
-  expect((await msgs(to.id)).at(-1)).toEqual({ type: 'message_resolved', id: b, delivered: false })
-  await expect(c.call('session.deliver', { session: to.id, deliver: false })).rejects.toThrow(
-    `no message waiting in session ${to.id}`,
-  )
-})
-
 test('a bad token, or one whose agent is gone: refused, no post', async () => {
   const { c, from, token } = await rig()
   await expect(c.call('session.peers', { token: 'forged' })).rejects.toThrow('invalid token')
@@ -339,17 +326,24 @@ process.exit(0);
 const pendingOf = async (c: Awaited<ReturnType<typeof client>>, id: string) =>
   (await c.call<Session[]>('session.list', {})).find((s) => s.id === id)!.pending
 
-test('Session.pending counts the messages waiting, until each is delivered or discarded', async () => {
+test('Session.pending counts the messages waiting, until each is delivered or discarded; no id takes the oldest, none left is refused', async () => {
   const x = await rig()
   expect(await pendingOf(x.c, x.to.id)).toBeUndefined()
-  const [a] = await x.pend('a', 'b')
-  const { c, to } = x
-  expect(await pendingOf(c, to.id)).toBe(2)
+  const [a, b, d] = await x.pend('a', 'b', 'd')
+  const { c, to, msgs } = x
+  expect(await pendingOf(c, to.id)).toBe(3)
   await c.call('session.deliver', { session: to.id, id: a, deliver: false })
+  expect(await pendingOf(c, to.id)).toBe(2)
+  await c.call('session.deliver', { session: to.id, deliver: false })
+  expect((await msgs(to.id)).at(-1)).toEqual({ type: 'message_resolved', id: b, delivered: false })
   expect(await pendingOf(c, to.id)).toBe(1)
   await c.call('session.deliver', { session: to.id, deliver: true })
   await waitStatus(c, to.id, 'idle')
+  expect((await msgs(to.id)).at(-1)).toEqual({ type: 'message_resolved', id: d, delivered: true })
   expect(await pendingOf(c, to.id)).toBeUndefined()
+  await expect(c.call('session.deliver', { session: to.id, deliver: false })).rejects.toThrow(
+    `no message waiting in session ${to.id}`,
+  )
 })
 
 test('a stop between send and resolve settles the message as sent, never pending', async () => {
@@ -398,25 +392,9 @@ test('a stop while the agent has not taken the text yet: the mark stays, and the
   await until(async () => (await pendingOf(c, x.to.id)) === undefined)
   const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
   expect(evs.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
-  expect(framedSends()).toHaveLength(2) // the first never reached the agent
-})
-
-test('a kill between send and resolve: the next start delivers the message, which ends sent', async () => {
-  const x = await rig()
-  const [id] = await x.pend('killed')
-  x.c.close()
-  for (const s of servers.splice(0)) await s.stop()
-  // what a kill leaves once send stored the relay: its user event, no resolution
-  const db = openDb(x.home)
-  db.appendEvent(x.to.id, { type: 'user', text: 'relayed', relay: id })
-  db.close()
-  const c = await client((await start(x.home)).path)
-  await until(async () => (await pendingOf(c, x.to.id)) === undefined)
-  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
-  expect(evs.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
-  expect(framedSends()).toEqual([expect.stringContaining('\nkilled\n</duckdock-message>')])
   const from = await c.call<SessionEvent[]>('session.events', { session: x.from.id, since: 0 })
   expect(from.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
+  expect(framedSends()).toHaveLength(2) // the first never reached the agent
 })
 
 test("a redrive of a relay stored with a fork's context sends that context again, then the message", async () => {

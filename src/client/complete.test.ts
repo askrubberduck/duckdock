@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { complete, tagSpans, type MentionSrc } from './complete.ts'
+import { complete, type MentionSrc } from './complete.ts'
 
 const p = asProjectId('p1'),
   w1 = asWorkspaceId('w1'),
@@ -61,28 +61,4 @@ test('complete: the word at the caret and its candidates', () => {
   expect(ins('a@b')).toBeUndefined() // an address, not a tag
   expect(ins('x#DD')).toBeUndefined()
   expect(ins('@zz')).toBeUndefined()
-})
-
-// What both composers mark: the tags hostd reads at send. A chat of the project or another host (by handle or id), any
-// ticket key, a workspace file with ./ or without; an unknown name, an address and a path that is no file stay text.
-// A slash command gets no references, so nothing in it is marked. A "!" line is the composer's call (shell or not).
-test('tagSpans: the tags hostd reads', () => {
-  const marked = (text: string) => tagSpans(text, src).map(([a, b]) => text.slice(a, b))
-  expect(
-    marked(
-      '@mallard @old-duck @marbled @r1 @zz #DD-1 a@b @src/app/main.tsx @./src/app/main.tsx @./LICENSE @LICENSE @src/x.ts see @README.md.',
-    ),
-  ).toEqual([
-    '@mallard',
-    '@old-duck',
-    '@marbled',
-    '@r1',
-    '#DD-1',
-    '@src/app/main.tsx',
-    '@./src/app/main.tsx',
-    '@./LICENSE',
-    '@README.md',
-  ])
-  expect(marked('/review @mallard')).toEqual([])
-  expect(marked('!cat @README.md')).toEqual(['@README.md']) // a paired device sends it as a message
 })

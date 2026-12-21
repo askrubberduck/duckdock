@@ -19,7 +19,7 @@ import {
 
 afterEach(cleanup)
 
-test('todos: logged, kept as Session.todos and broadcast; a clear drops them', async () => {
+test('todos: logged, kept as Session.todos and broadcast; a clear drops them; fork and rewind take them from the events they keep', async () => {
   const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   const items: TodoItem[] = [
@@ -41,23 +41,14 @@ test('todos: logged, kept as Session.todos and broadcast; a clear drops them', a
   await waitStatus(c, s.id, 'idle')
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.todos).toBeUndefined()
   await until(() => !sent(s.id).at(-1)!.todos)
-  c.close()
-})
 
-test('fork and rewind take Session.todos from the events they keep', async () => {
-  const c = await client((await start(await temp())).path)
-  const s = await chat(c, await temp(), 'folder')
-  const items: TodoItem[] = [{ text: 'a', status: 'active' }]
-  await c.call('session.send', { session: s.id, text: 'before' })
-  await waitStatus(c, s.id, 'idle')
   await c.call('session.send', { session: s.id, text: `!todos ${JSON.stringify(items)}` })
   await waitStatus(c, s.id, 'idle')
   const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-  const at = evs.find((e) => e.type === 'todos')!.seq,
-    first = evs.find((e) => e.type === 'turn_end')!.seq
-  expect((await c.call<Session>('session.fork', { session: s.id, seq: at })).todos).toEqual(items) // after the list
-  expect((await c.call<Session>('session.fork', { session: s.id, seq: first })).todos).toBeUndefined() // before it
-  expect((await c.call<Session>('session.rewind', { session: s.id, seq: first })).todos).toBeUndefined()
+  const listed = evs.findLast((e) => e.type === 'todos')!.seq,
+    before = evs.findLast((e) => e.type === 'turn_end' && e.seq < listed)!.seq
+  expect((await c.call<Session>('session.fork', { session: s.id, seq: listed })).todos).toEqual(items)
+  expect((await c.call<Session>('session.rewind', { session: s.id, seq: before })).todos).toBeUndefined()
   c.close()
 })
 

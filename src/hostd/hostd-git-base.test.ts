@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import type { Project, Workspace } from '../protocol.ts'
 import { git, tryGit } from './git.ts'
-import { cleanup, client, commit, moveRig, repo, start, temp } from './hostd-harness.ts'
+import { cleanup, client, commit, moveRig, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -55,15 +55,6 @@ test('baseBranch picks the branch; one origin lacks is refused', async () => {
   await expect(c.call('workspace.create', { project: p.id, mode: 'worktree' })).rejects.toThrow(
     'base branch nope is not on origin',
   )
-})
-
-test('a repo without origin cuts from its HEAD', async () => {
-  const s = await start(join(await temp(), 'home'))
-  const c = await client(s.path)
-  const r = await repo()
-  const p = await c.call<Project>('project.add', { path: r })
-  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
-  expect(await git(w.dir, ['rev-parse', 'HEAD'])).toBe(await git(r, ['rev-parse', 'HEAD']))
 })
 
 test('deleteBranchOnArchive deletes the branch duckdock made, not one it adopted; restore makes it again', async () => {

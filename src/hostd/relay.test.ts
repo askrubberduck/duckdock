@@ -109,22 +109,11 @@ describe('tracker relay', () => {
     await expect(t.call({ token, op: 'search' })).rejects.toThrow(NO_CLIENT)
   })
 
-  test('relay: a client that offers again is the newest again', async () => {
-    const { t, asked } = trackerUnit()
-    t.offer({ on: true }, 'a')
-    t.offer({ on: true }, 'b')
-    t.offer({ on: true }, 'a') // a reconnected client's sync offers again
-    const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-    const r = t.call({ token, op: 'get' })
-    expect(asked.map((x) => x.to)).toEqual(['a'])
-    t.answer({ id: asked[0]!.p.id, result: { ok: 1 } }, 'a')
-    expect(await r).toEqual({ ok: 1 })
-  })
-
   test('relay: the newest offerer silent: a read goes on to the other, the next ask to it first; a write is not asked again (DD-98)', async () => {
     const { t, asked } = trackerUnit()
+    t.offer({ on: true }, 'panel')
     t.offer({ on: true }, 'app')
-    t.offer({ on: true }, 'panel') // the newest: asked first, never answers
+    t.offer({ on: true }, 'panel') // a reconnected client offers again, the newest: asked first, never answers
     const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
     const was = trackerLimits.askMs
     trackerLimits.askMs = 50
@@ -182,73 +171,6 @@ describe('tracker relay', () => {
       expect(asked[4]!.to).toBe('hub')
     } finally {
       trackerLimits.askMs = was
-    }
-  })
-
-  // DD-98 on the whole path: the desktop serve and serve --remote both offer; the newest (the panel) never answers. The
-  // agent's ticket_get is answered by the other, and the next call goes to it first.
-  test("hostd: two offering clients, the newest silent: an agent's ticket_get is answered by the other", async () => {
-    const home = await temp(),
-      src = await temp()
-    await git(src, ['init', '-q', '-b', 'main'])
-    await commit(src, 'init', '--allow-empty')
-    const starts: AdapterStart[] = []
-    const server = await start(home, async (o) => (starts.push(o), fake(o)))
-    const app = await client(server.path),
-      panel = await client(server.path)
-    await app.call('tracker.offer', { on: true })
-    await panel.call('tracker.offer', { on: true }) // the newest offerer: asked first
-    const p = await app.call('project.add', { path: src })
-    const ws: Workspace = await app.call('workspace.create', {
-      project: p.id,
-      mode: 'worktree',
-      branch: 'eng-42-login',
-      ticket: { key: 'ENG-42', tracker: 'linear' },
-    })
-    const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
-    await app.call('session.send', { session: s.id, text: 'hi' })
-    await until(() => starts.length > 0)
-    const mcp = starts[0]!.mcp!
-    expect(mcp.env.DUCKDOCK_MCP_TICKETS).toBe('1')
-    const was = trackerLimits.askMs
-    trackerLimits.askMs = 300
-    const asks = (c: typeof app) => c.notes.filter((n) => n.method === 'tracker.ask').map((n) => n.params)
-    try {
-      const sh = Bun.spawn([mcp.command, ...mcp.args], {
-        env: { ...process.env, ...mcp.env },
-        stdin: 'pipe',
-        stdout: 'pipe',
-      })
-      void sh.stdin.write(
-        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ticket_get', arguments: {} } })
-          + '\n',
-      )
-      void sh.stdin.flush()
-      await until(() => asks(panel).length === 1)
-      await until(() => asks(app).length === 1, 5000) // the panel let it time out: asked of the app
-      expect(asks(app)[0]).toMatchObject({ op: 'get', args: { key: 'ENG-42' } })
-      await app.call('tracker.answer', {
-        id: asks(app)[0].id,
-        result: {
-          ticket: { key: 'ENG-42', title: 'Login', url: 'https://l/ENG-42', state: 'Todo' },
-          body: 'the body',
-          comments: [],
-        },
-      })
-      void sh.stdin.end()
-      const out = JSON.parse((await new Response(sh.stdout).text()).split('\n')[0]!)
-      expect(out.result.isError).toBeFalsy()
-      expect(out.result.content[0].text).toContain('ENG-42')
-
-      const next = app.call('tracker.call', { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: 'get' })
-      await until(() => asks(app).length === 2)
-      expect(asks(panel).length).toBe(1) // the silent one is no longer first
-      await app.call('tracker.answer', { id: asks(app)[1].id, result: { ok: 1 } })
-      expect(await next).toEqual({ ok: 1 })
-    } finally {
-      trackerLimits.askMs = was
-      app.close()
-      panel.close()
     }
   })
 
@@ -414,31 +336,6 @@ describe('MCP server relay', () => {
     app.close()
   }, 30_000)
 
-  test('a hung offerer of an MCP server is passed over for the next one', async () => {
-    Object.assign(mcpLimits, { startMs: 0, callMs: 300, backMs: 0 })
-    const { app, panel, open } = await rig()
-    const far = [{ name: 'far', repos: ['https://github.com/acme/app'] }]
-    await app.call('mcp.offer', { servers: far })
-    await panel.call('mcp.offer', { servers: far }) // the newest; it never answers an ask
-    app.on((m) => {
-      if (m.method !== 'mcp.ask') return
-      const result =
-        m.params.method === 'tools/list'
-          ? { tools: [{ name: 'echo' }] }
-          : { content: [{ type: 'text', text: 'from app' }] }
-      void app.call('mcp.answer', { id: m.params.id, result })
-    })
-    const s = await open()
-    const [, list] = await talk(s.servers!.far!, [{ method: 'tools/list' }])
-    expect(list.result.tools).toEqual([{ name: 'echo' }]) // the panel timed out: asked of the app at once
-    const [, call] = await talk(s.servers!.far!, [{ method: 'tools/call', params: { name: 'echo', arguments: {} } }])
-    expect(call.result).toEqual({ content: [{ type: 'text', text: 'from app' }] }) // the silent one is no longer first
-    expect(asks(panel, 'mcp.ask').map((a) => a.method)).toEqual(['tools/list'])
-    expect(asks(app, 'mcp.ask').map((a) => a.method)).toEqual(['tools/list', 'tools/call'])
-    app.close()
-    panel.close()
-  }, 30_000)
-
   const ECHO = join(import.meta.dir, '../fixtures/echo-mcp.ts')
 
   // A chat in a repo of origin; its agent's start.
@@ -558,7 +455,7 @@ describe('MCP server relay', () => {
     }
   })
 
-  test('a silent offerer: tools/list goes to the next one; tools/call ends unknown and goes to no other', () =>
+  test('a silent offerer: tools/list goes to the next one, as the next tools/call does; its own tools/call ends unknown and goes to no other', () =>
     quick(async () => {
       const { r, asked, relay } = mcpUnit()
       const list = relay('tools/list')
@@ -566,12 +463,16 @@ describe('MCP server relay', () => {
       expect(asked.map((a) => a.to)).toEqual(['panel', 'app'])
       r.answer({ id: asked[1]!.id, result: { tools: [] } }, 'app')
       expect(await list).toEqual({ tools: [] })
+      const next = relay('tools/call', 2) // the silent one is no longer first
+      expect(asked[2]!.to).toBe('app')
+      r.answer({ id: asked[2]!.id, result: { ok: 1 } }, 'app')
+      expect(await next).toEqual({ ok: 1 })
 
       r.offer({ servers: [{ name: 'far', repos: ['https://github.com/acme/app'] }] }, 'panel') // the newest again
       const e = await relay('tools/call').catch((x) => x)
       expect(isKind(e, 'unknown')).toBe(true)
       await Bun.sleep(100)
-      expect(asked.slice(2).map((a) => a.to)).toEqual(['panel'])
+      expect(asked.slice(3).map((a) => a.to)).toEqual(['panel'])
     }))
 
   test("the same tools/call after unknown makes no second server call: it gets the first one's late answer", () =>

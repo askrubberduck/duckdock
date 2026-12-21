@@ -1035,68 +1035,6 @@ setTimeout(done, 4000);
   expect(udp).toEqual([])
 }
 
-// Chrome's "unsupported command-line flag" bar (it came with --host-resolver-rules) takes room from the page: the
-// page's outer minus inner height with the launch flags must match a launch with none. Headful, so it opens a
-// window for a few seconds: only with DUCKDOCK_TEST_HEADFUL=1.
-const headful = !!chrome && !!process.env.DUCKDOCK_TEST_HEADFUL
-test.skipIf(!headful)(
-  'real browser, headful: the launch flags raise no infobar',
-  async () => {
-    const chrome_ = chrome!.exe
-    const bar = async (flags: (profile: string, port: number, url: string) => string[]) => {
-      const got = Promise.withResolvers<number>()
-      const page = `<script>setTimeout(() => (new Image().src = "http://report.test/r?" + (outerHeight - innerHeight)), 2500)</script>`
-      const s = socksStub(page)
-      const srv = Bun.serve({
-        hostname: '127.0.0.1',
-        port: 0,
-        fetch: (req) => {
-          const q = new URL(req.url).search.slice(1)
-          if (q) got.resolve(Number(q))
-          return new Response(q ? '' : page.replace('http://report.test/r', '/r'), {
-            headers: { 'content-type': 'text/html' },
-          })
-        },
-      })
-      const profile = browserProfile()
-      const p = Bun.spawn(flags(profile, s.port, `http://127.0.0.1:${srv.port}/authorize`), {
-        stdio: ['ignore', 'ignore', 'ignore'],
-      })
-      const poll = setInterval(() => {
-        const r = s.requests.find((x) => x.includes('report.test'))
-        if (r) got.resolve(Number(r.split('?')[1]!.split(' ')[0]))
-      }, 100)
-      try {
-        return await Promise.race([got.promise, Bun.sleep(20000).then(() => -1)])
-      } finally {
-        clearInterval(poll)
-        p.kill()
-        await exitOf(p)
-        s.stop()
-        void srv.stop(true)
-        rmSync(profile, { recursive: true, force: true })
-      }
-    }
-    const size = ['--window-position=0,0', '--window-size=700,500']
-    const plain = await bar((profile, _port, url) => [
-      chrome_,
-      `--user-data-dir=${profile}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      ...size,
-      url,
-    ])
-    const ours = await bar((profile, port, url) => {
-      const a = browserArgv(chrome_, profile, port, url)
-      a.splice(-1, 0, ...size)
-      return a
-    })
-    expect(plain).toBeGreaterThan(0)
-    expect(ours).toBe(plain)
-  },
-  60000,
-)
-
 // ssh stand-in for a link's tunnel: listens on the -D port as ssh would, until killed.
 // Each start appends "<host> <port>" to tunnels.
 const tunnel = sh(

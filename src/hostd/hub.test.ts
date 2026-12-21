@@ -884,7 +884,7 @@ test('a key on two members at activation is one conflict row; every claim of it 
 const OPEN = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
 
 // One move, held at each step: the release on its way, then the target's enqueue.
-test("a move: before the source confirms release the target's claim and enqueue are refused claimed; after it only the target's claim is granted", async () => {
+test("a move: before the source confirms release the target's claim and enqueue are refused claimed; after it only the target's claim is granted; a started item is refused", async () => {
   const { ms, origin } = await members(3)
   for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [OPEN] }) // queued, never started
   let held: ReturnType<typeof hold> | null = null
@@ -911,8 +911,24 @@ test("a move: before the source confirms release the target's claim and enqueue 
   expect(hub.ask('m2', ask(origin, 'ENG-1', 'c2'))).toEqual({ id: 'c2', epoch: 1 })
   put.go()
   expect(await moved).toMatchObject({ state: 'held', host: 'm2' })
-  expect((await ms.m1!.item('ENG-1')) as object).toMatchObject({ state: 'dropped', why: { code: 'moved' } })
+  expect((await ms.m1!.item('ENG-1')) as object).toMatchObject({
+    state: 'dropped',
+    why: { code: 'moved', args: { to: 'm2' } },
+  })
   expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', waits: [{ kind: 'blockers' }] })
+
+  held = null
+  for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Runs.')
+  await hub.enqueue({ origin, key: 'ENG-2', host: 'm1' })
+  await ms.m1!.reach('ENG-2', 'build')
+  const no = await hub.move({ origin, key: 'ENG-2', to: 'm2' }).catch((x: unknown) => x)
+  expect([isKind(no, 'started'), (no as Error).message]).toEqual([
+    true,
+    expect.stringContaining('only one not started'),
+  ])
+  expect(hub.lines().claims.find((c) => c.key === 'ENG-2')).toMatchObject({ state: 'held', host: 'm1' }) // back
+  expect((await ms.m1!.item('ENG-2')).state).toBe('build')
+  expect(await ms.m2!.item('ENG-2')).toBeUndefined()
 }, 60_000)
 
 test('a hub killed in releasing or in moving finishes the move after its restart with the same rids', async () => {
@@ -1047,28 +1063,6 @@ test('a target that refuses the enqueue frees the claim; the ticket is placed ag
   const e = await enq(ms.m1!, 'ENG-2')
   expect([isKind(e, 'claimed'), (e as HostError).host]).toEqual([true, 'm2'])
   expect(await ms.m1!.item('ENG-2')).toBeUndefined()
-}, 60_000)
-
-test('hub.move of a queued item: dropped as moved on the source, queued on the target; a started one is refused', async () => {
-  const { ms, origin } = await members(2)
-  const hub = await hubOf(ms, 'hub', new Database(':memory:'))
-  await hub.tick()
-  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [OPEN] })
-  expect(await hub.enqueue({ origin, key: 'ENG-1', host: 'm1' })).toMatchObject({ host: 'm1', state: 'held' })
-  expect(await hub.move({ origin, key: 'ENG-1', to: 'm2' })).toMatchObject({ host: 'm2', state: 'held' })
-  expect((await ms.m1!.item('ENG-1')) as object).toMatchObject({
-    state: 'dropped',
-    why: { code: 'moved', args: { to: 'm2' } },
-  })
-  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', waits: [{ kind: 'blockers' }] })
-  for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Runs.')
-  await hub.enqueue({ origin, key: 'ENG-2', host: 'm1' })
-  await ms.m1!.reach('ENG-2', 'build')
-  const e = await hub.move({ origin, key: 'ENG-2', to: 'm2' }).catch((x: unknown) => x)
-  expect([isKind(e, 'started'), (e as Error).message]).toEqual([true, expect.stringContaining('only one not started')])
-  expect(hub.lines().claims.find((c) => c.key === 'ENG-2')).toMatchObject({ state: 'held', host: 'm1' }) // back
-  expect((await ms.m1!.item('ENG-2')).state).toBe('build')
-  expect(await ms.m2!.item('ENG-2')).toBeUndefined()
 }, 60_000)
 
 test('two hub.move calls at once of one item: one after the other, the item on one line only', async () => {

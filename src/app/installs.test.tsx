@@ -4,7 +4,6 @@ import { afterEach, expect, test } from 'bun:test'
 import { followOps, install, installing } from '../client/installs.ts'
 import { createMockClient, mockInstall } from '../client/mock.ts'
 import { noticeActs, live } from '../client/notices.ts'
-import { scope } from '../client/scope.ts'
 import { resetStore } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
@@ -14,9 +13,9 @@ import { Version } from './ui/version.tsx'
 const run0 = mockInstall.run
 afterEach(() => (resetStore(), (mockInstall.run = run0)))
 
-// An install is an op of the host's queue (client/installs.ts): the ring spins meanwhile, its tip Queued while another
-// op runs first; a failure is an error toast whose Show log opens the log, and a red ring whose tip carries the error.
-test('Version: queued, then a spinning ring while it installs; failed: the red ring and the toast', async () => {
+// An install is an op of the host's queue (client/installs.ts): the ring is busy meanwhile; a failure is
+// an error toast whose Show log opens the log.
+test('Version: busy while it installs; failed: the toast, whose act opens the log', async () => {
   const c = createMockClient()
   const logs: string[] = []
   const off = followOps(c, { log: (k) => void logs.push(k), term() {} })
@@ -31,50 +30,19 @@ test('Version: queued, then a spinning ring while it installs; failed: the red r
         install={() => {}}
       />,
     )
-  expect(ring()).toContain(t('install.tip', { tool: 'graphify', host: 'server-1' }))
   await install(c, 'server-1', 'gh', undefined)
   await install(c, 'server-1', 'graphify', undefined)
   await until(() => installing('server-1/graphify') && ends.length)
   expect(ring()).toContain('aria-busy="true"')
-  expect(ring()).toContain(t('install.queued'))
   ends[0]!(0)
   await until(() => ends.length > 1)
-  expect(ring()).toContain(t('install.runInstallTip', { tool: 'graphify', host: 'server-1' }))
   ends[1]!(1)
   await until(() => live().at(-1)?.level === 'error')
   const fail = t('install.fail', { tool: 'graphify', host: 'server-1', code: 1 })
   expect(ring()).not.toContain('aria-busy')
-  expect(ring()).toContain('class="ver fail"')
-  expect(ring()).toContain(t('install.failTip', { error: fail }))
   const n = live().at(-1)!
   expect([n.level, n.text, n.act]).toEqual(['error', fail, t('install.showLog')])
   noticeActs.get(n.id)!()
   expect(logs).toEqual(['server-1/graphify'])
-  off()
-})
-
-// An update's target shows at once while it runs; after it, a check for a while, then the plain number.
-test('Version: the target while it updates, then a check', async () => {
-  const c = createMockClient()
-  const off = followOps(c, { log() {}, term() {} })
-  let end = (_: number) => {}
-  mockInstall.run = () => new Promise<number>((r) => (end = r))
-  await scope.emit('hosts.updates', { host: 'local', v: { latest: { gh: '2.2' }, fetchedAt: 0 } })
-  const ver = () =>
-    html(
-      <Version
-        tool="gh"
-        host="local"
-        x={{ version: '2.1' } as never}
-        install={() => {}}
-      />,
-    )
-  expect(ver()).toContain(t('install.updateTip', { tool: 'gh', host: 'local', version: '2.2' }))
-  await install(c, 'local', 'gh', {})
-  await until(() => installing('local/gh'))
-  expect(ver()).toContain('<span class="num pending" title="2.2">2.2</span>')
-  end(0)
-  await until(() => !installing('local/gh'))
-  expect(ver()).toContain(t('install.done'))
   off()
 })

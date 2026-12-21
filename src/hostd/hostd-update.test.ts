@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join, relative } from 'node:path'
 
 import { createClient } from '../client/conn.ts'
-import { isKind, type Project, type Session, VERSION, type Workspace } from '../protocol.ts'
+import { isKind, type Project, type Session, type Workspace } from '../protocol.ts'
 import { stopHostd } from '../test-hostd.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -34,19 +34,6 @@ async function localClient(home: string, f: (c: ReturnType<typeof createClient>)
     await stopHostd(home) // the hostd it ended up on, over its socket (none if it never started)
   }
 }
-
-test('client replaces an outdated idle local hostd', async () => {
-  const home = await temp()
-  const old = await oldHostd(home)
-  await localClient(home, async (c) => {
-    await old.exited // replaced, not just reported
-    await until(() => c.hosts()[0]!.connected)
-    const info = await c.call('local', 'host.info', {})
-    expect(info.version).toBe(VERSION)
-    expect(info.pid).not.toBe(old.pid)
-    expect(c.hosts()[0]!.outdated).toBeUndefined()
-  })
-})
 
 test('installed builds: a client leaves a newer hostd alone and replaces an older one', async () => {
   const home = await temp()

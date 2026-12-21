@@ -68,9 +68,7 @@ test('the acts by place and wait: hostd takes each with the id of the wait shown
         for (const wait of ['another', undefined])
           expect([name, id, refusalOf(i, act(id), wait)?.kind]).toEqual([name, id, 'stale'])
   }
-})
-
-test('an outcome is one that the step names', () => {
+  // an outcome that the step does not name
   const i = on('accept')
   expect(refusalOf(i, { do: 'choose', outcome: 'maybe' }, waitIdOf(i, 'choose'))).toEqual({
     kind: 'refused',

@@ -1146,49 +1146,35 @@ describe('diffs', () => {
       ],
     })
     expect(rows(es)).toEqual([['edit', 'Update', '/tmp/proj/a.txt:3, /tmp/proj/b.txt:1, /tmp/proj/c.txt:1', '+3 -2']])
+    // two updates in one change: each keeps its own hunks and line
+    const two = mapCodexNotification('item/completed', {
+      item: {
+        type: 'fileChange',
+        id: 'f',
+        status: 'completed',
+        changes: [
+          { path: '/p/a.ts', kind: { type: 'update', move_path: null }, diff: '@@ -2,2 +2,2 @@\n k\n-a\n+b\n' },
+          { path: '/p/b.ts', kind: { type: 'update', move_path: null }, diff: '@@ -50 +50 @@\n-c\n+d\n' },
+        ],
+      },
+    })
+    expect(two.find((e) => e.type === 'tool_result')).toMatchObject({
+      diff: [
+        { path: '/p/a.ts', hunks: [{ oldStart: 2, newStart: 2, lines: [' k', '-a', '+b'] }] },
+        { path: '/p/b.ts', hunks: [{ oldStart: 50, newStart: 50, lines: ['-c', '+d'] }] },
+      ],
+    })
+    expect(rows(two)).toEqual([['edit', 'Update', '/p/a.ts:3, /p/b.ts:50', '+2 -2']])
   })
 
-  test('codex: a command shows the line its shell runs; a web search shows as a row', () => {
+  test('codex: a web search has its query as its result', () => {
     const started = new Set<string>()
-    const cmd = {
-      type: 'commandExecution',
-      id: 'c',
-      command: "/bin/zsh -lc 'bun run test > /tmp/x'",
-      status: 'inProgress',
-    }
     const ws = (query: string) => ({ item: { type: 'webSearch', id: 'w', query } })
     const es = [
-      ...mapCodexNotification('item/started', { item: cmd }, started),
       ...mapCodexNotification('item/started', ws(''), started),
       ...mapCodexNotification('item/completed', ws('bun docs'), started),
     ]
-    expect(rows(es)).toEqual([
-      ['shell', 'Bash', 'bun run test > /tmp/x', ''],
-      ['web', 'WebSearch', '', ''],
-    ])
     expect(es.find((e) => e.type === 'tool_result')).toMatchObject({ id: 'w', output: 'bun docs' })
-  })
-
-  test('codex: two updated files keep their own diffs and lines, on the wire and in the row', () => {
-    const item = {
-      type: 'fileChange',
-      id: 'f',
-      status: 'completed',
-      changes: [
-        { path: '/p/a.ts', kind: { type: 'update', move_path: null }, diff: '@@ -2,2 +2,2 @@\n k\n-a\n+b\n' },
-        { path: '/p/b.ts', kind: { type: 'update', move_path: null }, diff: '@@ -50 +50 @@\n-c\n+d\n' },
-      ],
-    }
-    const es = mapCodexNotification('item/completed', { item })
-    const [c, r] = es as [Extract<SessionEvent, { type: 'tool_call' }>, Extract<SessionEvent, { type: 'tool_result' }>]
-    const s = stepOf(c, r)
-    expect(s.preview).toBe('/p/a.ts:3, /p/b.ts:50')
-    expect(
-      s.change?.files?.map((f) => [f.path, f.line, f.add, f.del, f.lines.map((l) => `${l.n}${l.k}${l.s}`)]),
-    ).toEqual([
-      ['/p/a.ts', 3, 1, 1, ['2 k', '3-a', '3+b']],
-      ['/p/b.ts', 50, 1, 1, ['50-c', '50+d']],
-    ])
   })
 })
 

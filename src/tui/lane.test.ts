@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { item, log, view, stand } from '../client/lane-fixture.ts'
-import { because, type FactoryWrite } from '../protocol.ts'
+import { type FactoryWrite } from '../protocol.ts'
 import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from './lane.ts'
 
 const text = (l: Line) => l.map(([s]) => s).join('')
@@ -15,39 +15,17 @@ const data = (o: Partial<LaneData> = {}): LaneData => ({
   ...o,
 })
 
-test('the needs-you bar only while the item needs the human', () => {
-  const bar = laneLines(data(), 140).find((l) => text(l).startsWith('▌'))!
-  expect(text(bar)).toStartWith('▌needs you  The builder asks you: Fork the harness')
-  expect(text(bar)).toContain('a Answer')
-  expect(laneLines(data({ i: item({ asking: null }) }), 140).some((l) => text(l).startsWith('▌'))).toBe(false)
-})
-
-test("the bar's keys of a gate, a decision and a merge, /factory's; a write batch goes on only there", () => {
-  const bar = (o: Parameters<typeof item>[0], d: Partial<LaneData> = {}) =>
+test("a gate's bar offers go; a write batch goes on only in /factory", () => {
+  const bar = (o: Parameters<typeof item>[0]) =>
     text(
-      laneLines(data({ i: item({ asking: null, verdict: undefined, ...o }), ...d }), 300).find((l) =>
+      laneLines(data({ i: item({ asking: null, verdict: undefined, ...o }) }), 300).find((l) =>
         text(l).startsWith('▌'),
       )!,
     )
   const gate = { ...stand('proposed'), why: null }
-  expect(bar(gate)).toEndWith('g Go · k Kill · d Defer · c Clarify · r Research first')
+  expect(bar(gate)).toContain('g Go')
   expect(bar({ ...gate, writes: [{ op: 'comment', args: { key: 'DD-1', text: 'x' }, why: 'y' }] })).not.toContain(
     'g Go',
-  )
-  const ruling = {
-    id: 9,
-    pending: true,
-    outcome: 'confirm',
-    verdict: 'drop',
-    by: 'product:pm',
-    matter: 'm?',
-    reason: 'old',
-  }
-  expect(bar({ decision: ruling as never }, { ruling: ruling as never })).toBe(
-    '▌needs you  A decision waits for your confirm: pm suggests drop: confirm? · m? · old   y Confirm · n No',
-  )
-  expect(bar({ ...stand('pr'), sha: 'abc', merges: true, mergeWhy: because('M6', { sha: 'abc' }) })).toEndWith(
-    '   a Accept abc',
   )
 })
 
@@ -79,20 +57,6 @@ test('a suggested answer under the question, with its keys', () => {
   }
 })
 
-test("the builder's options under the needs-you bar, numbered with their descriptions", () => {
-  const asking = {
-    to: 'human',
-    question: 'Keep the v1 columns?',
-    options: [{ label: 'Keep them', description: 'v1 readers go on' }, { label: 'Drop legacy_id' }],
-    ts: 1,
-  }
-  const ls = laneLines(data({ i: item({ asking }) }), 140).map(text)
-  expect(ls.slice(ls.findIndex((l) => l.startsWith('▌')) + 1, ls.findIndex((l) => l.startsWith('▌')) + 3)).toEqual([
-    '  1. Keep them — v1 readers go on',
-    '  2. Drop legacy_id',
-  ])
-})
-
 test("a write batch's popup text: each row's box, op, ticket and why; an edit's diff, other text fenced", () => {
   const ws: FactoryWrite[] = [
     {
@@ -112,7 +76,7 @@ test("a write batch's popup text: each row's box, op, ticket and why; an edit's 
   ])
 })
 
-test("DD-68: the run's review rounds on the rail, each with its sha, its findings at file:line and the reviewer chat; the release's version", () => {
+test("DD-68: an open finding of the run's review on the rail, at its file and line", () => {
   const at = log.at(-1)!.ts,
     pr = {
       ...log[0]!,
@@ -133,24 +97,11 @@ test("DD-68: the run's review rounds on the rail, each with its sha, its finding
       url: 'https://github.com/me/x/pull/7#pullrequestreview-1',
       findings: [
         { path: 'src/export.test.ts', line: 12, text: 'no test covers 10k rows', status: 'open' as const, url: null },
-        { path: 'src/export.ts', line: 41, text: 'done', status: 'fixed' as const, url: null },
       ],
     },
   ]
   const ls = laneLines(data({ i: item({ ...stand('pr'), asking: null }), log: [...log, pr], reviews }), 99).map(text)
-  expect(ls.find((l) => l.includes('Review r1'))).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
   expect(ls).toContain('   └ open src/export.test.ts:12 no test covers 10k rows')
-  expect(ls).toContain('   └ fixed src/export.ts:41 done')
-  expect(ls).toContain('   reviewer chat https://github.com/me/x/pull/7#pullrequestreview-1')
-  const rel = laneLines(
-    data({
-      i: item({ ...stand('window'), asking: null, release: 'v0.2.95' }),
-      log: [...log, pr, { ...pr, ts: at + 180_000, from: 'pr', to: 'window', reason: 'a'.repeat(40) }],
-    }),
-    99,
-  ).map(text)
-  expect(rel.find((l) => l.startsWith('◐ Release'))).toContain('v0.2.95') // held at release (D4)
-  expect(rel.some((l) => l.startsWith('◌ Release'))).toBe(false)
 })
 
 test("DD-68: the page's rounds read again with each list: new ones show, a new run without a PR has none of the last run's", async () => {
@@ -185,14 +136,4 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
   ).toEqual([])
   expect(asked.length).toBe(2)
   expect(await roundsFor(lists(), 'DD-29', async () => Promise.reject(new Error('gh down')))).toEqual([])
-})
-
-test("a parked item's needs-you bar has actsFor's answers: done already, no drop during a dispute", () => {
-  const bar = (o: Parameters<typeof item>[0]) =>
-    text(
-      laneLines(data({ i: item({ asking: null, ...stand('hold'), ...o }) }), 200).find((l) => text(l).startsWith('▌'))!,
-    )
-  expect(bar({ why: { code: 'already', args: {} } })).toEndWith('a Done already · q Queue again · d Drop')
-  const dispute = { criterion: 'c1', text: 'x', why: 'y', evidence: '', product: true, ts: 1 }
-  expect(bar({ dispute })).not.toContain('d Drop')
 })

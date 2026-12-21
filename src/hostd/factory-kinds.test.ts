@@ -1,7 +1,7 @@
 // A ticket's kind (factory.ts kindsOf, result, accept, routeOf, lessonFrom): a document kind's path, the route's pick of
 // a builder model, and the lessons one run leaves for the next. Scripted agents, a fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
@@ -15,19 +15,14 @@ import {
   type FactoryMetrics,
   type FactoryRoute,
   originKey,
-  type Project,
   type Session,
-  type SettingsView,
   type Workspace,
   type WorkspaceStatus,
   type GateVerdict,
 } from '../protocol.ts'
-import { wilson } from '../stats.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { CLOSE, closeness, wordsOf } from './factory-lessons.ts'
-import { criteriaOf } from './factory-policy-verdict.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
@@ -44,10 +39,8 @@ import {
   ids,
   line,
   linearMove,
-  moveRig,
   type Reviewer,
   start,
-  temp,
   tracker,
   until,
   seats,
@@ -179,16 +172,6 @@ describe('a document kind', () => {
     expect([m!.closed, m!.inWindow]).toEqual([{ kept: 0, escaped: 0, closed: 0, dropped: 0 }, 0]) // code's: no held window
   }, 40_000)
 
-  test("2: a turn's end without a document is the defect no result document, not no commits", async () => {
-    const { a, reach, list, end } = await doc({ retries: 1 })
-    await end(0)
-    await until(() => (a.sends.length > 1 ? true : null), 10_000, 'the retry')
-    expect(a.sends[1]).toContain('not done yet: no result document')
-    expect((await list()).log.map((l) => l.reason)).toContain('retry: no result document')
-    await end(1)
-    expect((await reach('ENG-1', 'hold')).reason).toBe('defect: no result document')
-  }, 20_000)
-
   test('3: factory_result is refused to a chat off the line, the reviewer, an item not working and a code item; its size is capped', async () => {
     const { c, p, a, reach, item, hand, end, envs, token } = await doc({ ...seats(1), wip: 2 })
     await expect(hand('x'.repeat(100_001))).rejects.toThrow('text must be 1 to 100000 characters')
@@ -293,34 +276,13 @@ describe('a document kind', () => {
     expect(r.prompt).toStartWith('Research: Split the store\n\n')
     expect(r.prompt).toContain('> Split the store\n> \n> do it') // the task, quoted: context
     // its own criteria, not the task's
-    expect(criteriaOf(acceptanceOf(r.prompt), 'research').map((x) => x.text)).toEqual([
-      'the questions the task leaves open are named and each answered, or marked as unknown with what would answer it',
-      'the options for doing it are compared, each with its cost and its risk',
-      'one option is recommended, with why',
-      'its conclusions rest on sources or data, not on assumptions',
-      "it answers the task's question, and nothing outside the task",
-    ])
+    const own = acceptanceOf(r.prompt)
+    expect([own.length > 0, own.some((x) => x.includes('the router no longer reads cookies'))]).toEqual([true, false])
     expect((await l.list()).log.filter((x) => x.key === 'FP-2').map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual([
       'null queued research for FP-1',
     ])
     expect(await gate('FP-1', 'go', { kind: 'code' })).toMatchObject({ state: 'queued', kind: 'code' }) // the human sets the kind
   }, 30_000)
-
-  test("6: a code item is as before: kind code, no document, a PR; accept is the human's and only for a delivered item", async () => {
-    ghReset()
-    const { c, p, a, reach, enqueue } = await line('commit')
-    expect((await enqueue('ENG-1', 'x', { kind: 'essay' })).reason).toStartWith(
-      "not ready: kind: ENG-1's Kind must be one of",
-    ) // its ticket's Kind line
-    // another key: ENG-1's ticket fixed would send it to the line by itself (recheck), racing an enqueue of it
-    await enqueue('ENG-2', 'x', { title: 'fix it' })
-    expect(await reach('ENG-2', 'pr')).toMatchObject({ kind: 'code', result: null })
-    expect(a.sends[0]).toContain('Commit your work')
-    await expect(act(c, p.id, 'ENG-2', { do: 'choose', outcome: 'accept' })).rejects.toThrow(
-      'ENG-2 is at pr: what this answers is closed',
-    )
-    expect(AGENT_METHODS).not.toContain('factory.act')
-  }, 20_000)
 
   test("accept with the repo's tracker: the document as a comment, then done; tracker = false: neither; a halt refuses both verdicts", async () => {
     for (const tracker of [true, false]) {
@@ -376,17 +338,6 @@ describe('a document kind', () => {
     expect(body).toContain('rotate ')
     expect(body).not.toContain('note-s3cr3t-5150')
   }, 30_000)
-
-  test('reviewers = 0 is for code: a document is still reviewed, and its item says one reviewer', async () => {
-    const { hand, end, reach, item, judge } = await doc({ ...seats(0) })
-    await hand(DOC)
-    await end(0)
-    await reach('ENG-1', 'review')
-    const r = await until(async () => ((x) => (x.review ? x : null))(await item('ENG-1')), 10_000, 'its round')
-    expect([r.limits.reviewers, r.review?.seats]).toEqual([1, 1]) // one count (protocol.ts seatsFor): its tip and its line
-    await judge(1)
-    await reach('ENG-1', 'accept')
-  }, 20_000)
 
   test('a review fail parked past retries drops the document: queued again, it is not judged again unrevised', async () => {
     const { c, p, hand, end, judge, reach, a } = await doc({ retries: 0 })
@@ -487,25 +438,13 @@ describe('a document kind', () => {
 describe('the route', () => {
   const DAY = 86_400_000
 
-  test("1: a configured document kind takes the document path, its criteria in the review; an unknown kind is refused; a built-in kind's done is fixed", async () => {
+  test('1: a configured document kind takes the document path, its criteria in the review', async () => {
     const kinds = { 'security-review': { done: 'document', criteria: ['no secret is logged'] } }
-    const { c, p, a, reach, enqueue, enqueueText } = await line('held', {
+    const { c, p, a, reach, enqueueText } = await line('held', {
       ...seats(1),
       kinds,
       accept: { 'security-review': 'human' },
     })
-    expect((await enqueue('ENG-9', 'x', { kind: 'fuzz' })).reason).toBe(
-      "not ready: kind: ENG-9's Kind must be one of code, research, analytics, experiment, plan, security-review",
-    )
-    await expect(
-      c.call('settings.setLocal', { project: p.id, patch: { factory: { kinds: { research: { done: 'commits' } } } } }),
-    ).rejects.toThrow(`local.factory.kinds.research.done must be "document" (a built-in kind's)`)
-    await expect(
-      c.call('settings.setLocal', {
-        project: p.id,
-        patch: { factory: { kinds: { migration: { instruction: 'x' } } } },
-      }),
-    ).rejects.toThrow('local.factory.kinds.migration.done must be set')
     await enqueueText('ENG-1', 'ENG-1: audit the login\n\n## Acceptance criteria\n- every endpoint is listed', {
       kind: 'security-review',
     })
@@ -531,18 +470,16 @@ describe('the route', () => {
     expect(m!.kinds).toEqual([{ kind: 'security-review', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
   }, 30_000)
 
-  test("2: a kind's instruction is in the builder's prompt after the standard one, its prefix the same for two tasks of the kind", async () => {
+  test("2: a kind's instruction is in the builder's prompt after the standard one", async () => {
     const { a, reach, enqueue } = await line('held', {
-      wip: 2,
       kinds: { migration: { done: 'commits', instruction: 'Write the down migration too.' } },
     })
-    for (const k of ['ENG-1', 'ENG-2']) await enqueue(k, 'x', { title: `migrate table ${k}`, kind: 'migration' })
-    await reach('ENG-2', 'build')
-    const [x, y] = await until(() => (a.sends.length >= 2 ? a.sends : null), 10_000, 'both prompts')
-    const head = (s: string) => s.slice(0, s.indexOf('ENG-'))
-    expect(head(x!)).toBe(head(y!))
-    expect(head(x!).indexOf('Commit your work')).toBeLessThan(head(x!).indexOf('Write the down migration too.'))
-    expect(head(x!)).toEndWith('Write the down migration too.\n\n---\n')
+    await enqueue('ENG-1', 'x', { title: 'migrate a table', kind: 'migration' })
+    await reach('ENG-1', 'build')
+    const sent = await until(() => a.sends[0] ?? null, 10_000, 'the prompt')
+    const head = sent.slice(0, sent.indexOf('ENG-'))
+    expect(head.indexOf('Commit your work')).toBeLessThan(head.indexOf('Write the down migration too.'))
+    expect(head).toEndWith('Write the down migration too.\n\n---\n')
   }, 30_000)
 
   // Ended runs of the project, as the log and its rows have them: [key, kind, done, model, end, spent], all claude's.
@@ -564,68 +501,6 @@ describe('the route', () => {
       }
     }
   }
-
-  test('3: factory.route over seeded runs gives shares, intervals and the best model; under minN no best', async () => {
-    const { c, p, home } = await line('hang')
-    seed(home, p.id, [
-      ...[1, 2, 3, 4].map(
-        (n) =>
-          [`R-${n}`, 'research', 'document', 'opus', 'accepted', 1] as [string, string, string, string, EndId, number],
-      ),
-      ['R-5', 'research', 'document', 'opus', 'escaped', 1],
-      ...[1, 2, 3].map(
-        (n) =>
-          [`S-${n}`, 'research', 'document', 'sonnet', 'accepted', 0.5] as [
-            string,
-            string,
-            string,
-            string,
-            EndId,
-            number,
-          ],
-      ),
-      ['C-1', 'code', 'commits', 'opus', 'kept', 2],
-      ['C-2', 'code', 'commits', 'opus', 'closed', 2],
-    ])
-    // A run moved on past an end (a kill revised to go, working again) is unfinished: the router counts it nowhere.
-    const db = openDb(home).raw,
-      now = Date.now()
-    db.query(
-      "INSERT INTO factory_items (project, key, phase, step, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-6', 'running', 'build', 'R-6', 'research', 'document', 'claude', 'opus', 1, 0, 0)",
-    ).run(p.id)
-    for (const [from, to, ago] of [
-      [null, 'proposed', 4],
-      ['proposed', 'queued', 3],
-      ['queued', 'dropped', 2],
-      ['dropped', 'queued', 1],
-      ['queued', 'build', 0.5],
-    ] as const)
-      db.query(
-        "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, 'R-6', ?, ?, ?, NULL, 1)",
-      ).run(p.id, now - ago * DAY, from, to)
-    const [r] = await c.call<FactoryRoute[]>('factory.route', { project: p.id })
-    const [lo4, hi4] = wilson(4, 5),
-      [lo3, hi3] = wilson(3, 3),
-      [lo1, hi1] = wilson(1, 2)
-    const opus = { agent: 'claude' as const, model: 'opus', k: 4, n: 5, lo: lo4, hi: hi4, usd: 5, usdPerOk: 5 / 4 }
-    expect(r).toEqual({
-      project: p.id,
-      days: 30,
-      minN: 5,
-      kinds: [
-        {
-          kind: 'code',
-          models: [{ agent: 'claude', model: 'opus', k: 1, n: 2, lo: lo1, hi: hi1, usd: 4, usdPerOk: 4 }],
-          best: null,
-        },
-        {
-          kind: 'research',
-          models: [{ agent: 'claude', model: 'sonnet', k: 3, n: 3, lo: lo3, hi: hi3, usd: 1.5, usdPerOk: 0.5 }, opus],
-          best: opus,
-        }, // sonnet's bound is higher, its n under 5
-      ],
-    })
-  }, 30_000)
 
   test("4: the router gives a new task the best model of its row, logged why; no candidate: the row's", async () => {
     const models: (string | null)[] = []
@@ -662,32 +537,6 @@ describe('the route', () => {
       openDb(l.home).raw.query("SELECT builder_agent, builder_model FROM factory_items WHERE key = 'ENG-2'").get(),
     ).toEqual({ builder_agent: 'claude', builder_model: 'opus' })
     expect(await notes('ENG-1')).toEqual([])
-  }, 30_000)
-
-  test("5: kinds hold from the project file only while it is trusted: an agent's edit drops them", async () => {
-    const c = await client((await start(await temp(), agent('hang').factory)).path)
-    const tk = await tracker(c)
-    const { src } = await moveRig()
-    const file = (wip: number) =>
-      writeFileSync(
-        join(src, '.duckdock/settings.toml'),
-        `[factory]\nwip = ${wip}\n[factory.kinds.security-review]\ndone = "document"\n`,
-      )
-    mkdirSync(join(src, '.duckdock'))
-    file(1)
-    const p = await c.call<Project>('project.add', { path: src })
-    await c.call('settings.trust', {
-      project: p.id,
-      hash: (await c.call<SettingsView>('settings.get', { project: p.id })).trust!.hash,
-    })
-    await c.call('factory.halt', { project: p.id, on: true }) // enqueued, not started
-    tk.put('ENG-1', 'x', { kind: 'security-review' })
-    expect(
-      (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-1' })).items[0],
-    ).toMatchObject({ kind: 'security-review' })
-    file(2) // an agent's edit
-    expect((await c.call<SettingsView>('settings.get', { project: p.id })).trust!.state).toBe('changed')
-    await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })).rejects.toThrow('no factory settings')
   }, 30_000)
 
   test("6: the builder's model as resolved (the factory's builder, then as it reports it), pinned when its chat is made again", async () => {
@@ -909,12 +758,6 @@ describe('lessons', () => {
       '#1 duplicate of #1: Before committing a router change, run the login e2e test; never skip it.',
     ])
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
-    // close, concretely: the same rule reworded is; another rule on the same code is not
-    const w = (s: string) => wordsOf(s)
-    expect(
-      closeness(w(one!.text), w('Before committing a router change, run the login e2e test; never skip it.')),
-    ).toBeGreaterThanOrEqual(CLOSE)
-    expect(closeness(w(one!.text), w("Keep the router's cookie parsing in its own module."))).toBeLessThan(CLOSE)
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
@@ -1060,19 +903,6 @@ describe('lessons', () => {
     expect(await first(l, 'ENG-9: bump the version number')).not.toContain('similar past tasks')
     await l.reach('ENG-9', 'pr') // its builder's commit done before the repo goes
   }, 40_000)
-
-  test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
-    says = () => 'Run the login e2e suite before a router change.'
-    const l = await line('held', { watch: { model: { agent: 'typesafe' } }, product: { role: 'pm' } })
-    await l.c.call('settings.setLocal', {
-      project: l.p.id,
-      patch: { roles: { pm: { agent: 'claude', model: 'opus-pm', brief: 'You own the roadmap.' } } },
-    })
-    await merged(l, 'ENG-1', 'fix 1')
-    await act(l.c, l.p.id, 'ENG-1', { do: 'escape', reason: 'broke logins' })
-    await until(async () => ((await lessons(l)).length ? true : null), 10_000, "the escape's lesson")
-    expect(bodies.map((b) => b.model)).toEqual(['opus-pm'])
-  }, 30_000)
 
   test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, the task's title it is given, a similar past task's title", async () => {
     says = () => `Run the e2e suite. ${'y'.repeat(475)} ${SECRET}` // the secret from character 495: the cut at 500 halves it

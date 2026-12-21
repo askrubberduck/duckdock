@@ -44,17 +44,16 @@ const STOP = new Set([
   'also',
   'only',
 ])
-export const wordsOf = (s: string) =>
-  new Set((s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOP.has(w)))
+const wordsOf = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOP.has(w)))
 // Two lessons are close at a Dice coefficient of their words (twice the shared ones over both counts) of CLOSE or more:
 // the same rule worded again, not a lesson on the same file. FTS5 finds the candidates, this decides.
-export const CLOSE = 0.6
+const CLOSE = 0.6
 const normText = (s: string) =>
   s
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-export const closeness = (a: Set<string>, b: Set<string>) =>
+const closeness = (a: Set<string>, b: Set<string>) =>
   a.size + b.size ? (2 * [...a].filter((w) => b.has(w)).length) / (a.size + b.size) : 0
 // The open (active or proposed) lesson a new text repeats: the same text as normalized (case, whitespace,
 // punctuation) always is, whatever its words; else the closest of matching's (by its words; asked only then) at CLOSE.

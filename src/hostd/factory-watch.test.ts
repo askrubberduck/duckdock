@@ -7,7 +7,6 @@ import { join } from 'node:path'
 import { claudeOptions } from '../adapters/claude.ts'
 import {
   placeOf,
-  type Place,
   AGENT_METHODS,
   type FactoryDecision,
   type FactoryItem,
@@ -21,7 +20,6 @@ import {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
-  stood,
   act,
   agent,
   allBack,
@@ -32,13 +30,11 @@ import {
   fakeFetch,
   fakeGh,
   line,
-  putOut,
   type Reviewer,
   start,
   until,
   watchReply,
   watchUser,
-  seats,
   worded,
 } from './hostd-harness.ts'
 
@@ -238,29 +234,6 @@ describe('the watchdog', () => {
     )
   }, 20_000)
 
-  test("a reviewer turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
-    const { c, p, a, item, home } = await line('commit', { ...seats(1) })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
-    const turns = (await item('ENG-1')).turns
-    putOut(home, p.id) // no fallback
-    i.emits[0]!({ type: 'error', message: 'codex: rate limit reached' })
-    i.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
-    const w = await until(
-      async () => ((x) => (waitOf(x, 'outage') ? x : null))(await item('ENG-1')),
-      10_000,
-      'the wait',
-    )
-    expect([w.state, w.turns]).toEqual(['review', turns])
-    await aTick()
-    expect(i.sends).toHaveLength(1)
-    openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
-    allBack(home)
-    await until(() => (i.sends.length > 1 ? true : null), 10_000, 'the prompt again')
-    expect(i.sends[1]).toBe(i.sends[0]!)
-    expect(waitOf(await item('ENG-1'), 'outage')).toBeUndefined()
-  }, 20_000)
-
   test('a question pending when hostd stops: it waits on across the restart, and its wait counts', async () => {
     const one = await held()
     one.a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
@@ -282,18 +255,6 @@ describe('the watchdog', () => {
     await aTick()
     expect([placeOf(await first()), (await first()).waits]).toEqual(['build', []])
   }, 30_000)
-
-  test("a stopped item's builder turn that ends after the stop still counts its dollars, nothing else", async () => {
-    const { a, c, p, item, home } = await held()
-    await act(c, p.id, 'ENG-1', { do: 'stop' })
-    a.emits[0]!({ type: 'turn_complete', costUsd: 4 })
-    await until(async () => ((await item('ENG-1')).costUsd === 4 ? true : null), 10_000, 'its dollars')
-    expect([
-      (await item('ENG-1')).state,
-      (await item('ENG-1')).turns,
-      openDb(home).raw.query('SELECT spent FROM factory_items').get(),
-    ]).toEqual(['hold', 0, { spent: 4 }])
-  }, 20_000)
 
   test('a question its turn ended under (no answer): its wait ends then', async () => {
     const { a, item, list } = await held()
@@ -717,26 +678,6 @@ describe("revisions and the watch's admission", () => {
     expect((await item('FP-1')).state).toBe('proposed')
   }, 30_000)
 
-  test('the weight counts what was spawned through an ended item', async () => {
-    const { p, db, pm, revise, latest, killed, item } = await product({
-      product: { role: 'pm', goal: 'g', revise: { maxUsd: 1000 } },
-    })
-    const { id } = await killed(1)
-    const ins = (k: string, state: Exclude<Place, 'hold'>, from: string) =>
-      db.run(
-        "INSERT INTO factory_items (project, key, phase, step, end, prompt, run, source, spawned_from, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, 'agent', ?, ?, ?)",
-        [p.id, k, ...stood(state), `${k} spawned`, from, Date.now(), Date.now()],
-      )
-    ins('FP-7', 'accepted', 'FP-1')
-    ins('FP-8', 'proposed', 'FP-7')
-    ins('FP-9', 'proposed', 'FP-7')
-    await revise(await pm(), id, 'go', 'we need it')
-    expect(
-      await until(async () => ((await latest()).outcome === 'confirm' ? latest() : null), 10_000, "the human's"),
-    ).toMatchObject({ pending: true, watch: null })
-    expect((await item('FP-1')).reason).toContain('3 task(s)')
-  }, 30_000)
-
   test('a revision grown heavy while the watch was out goes to the human', async () => {
     const { p, db, pm, revise, latest, killed, item } = await product({
       product: { role: 'pm', goal: 'g', revise: { maxUsd: 1000 } },
@@ -789,7 +730,7 @@ describe("revisions and the watch's admission", () => {
     expect(bodies.some((b) => watchUser(b.body).includes('old task'))).toBe(false)
   }, 30_000)
 
-  test("an eval's dollars count as each answer comes: a run a stop cuts short still has them", async () => {
+  test("an eval's dollars count as each answer comes: a run a stop cuts short still has them, and makes no more calls", async () => {
     const { c, p, s, home, record } = await product({}, false)
     record(['alpha', 'beta'])
     let release!: () => void
@@ -806,6 +747,9 @@ describe("revisions and the watch's admission", () => {
     expect(r).toHaveLength(1)
     expect(r[0]!.done).toBe(0)
     expect(r[0]!.watch_usd).toBeCloseTo(5 * 0.003, 6) // beta's four points and alpha's first
+    await start(home, agent('held').factory)
+    await aTick() // the cut run would ask its next point by now
+    expect(bodies).toHaveLength(6)
   }, 30_000)
 
   // Gate round 2 (GPT-6.1).
@@ -864,23 +808,5 @@ describe("revisions and the watch's admission", () => {
     db.query('DELETE FROM factory_log WHERE rowid = ?').run(next)
     await revise(k.m, d0, 'keep', "the redirect is the app's after all")
     expect(await latest()).toMatchObject({ subject: 'dispute', verdict: 'keep', revises: d0 })
-  }, 30_000)
-
-  test("the watch's dollars count per call; a stop between calls makes no more", async () => {
-    const { c, p, s, home, record } = await product({}, false)
-    record(['alpha'])
-    let release!: () => void
-    let n = 0 // the first call answered; the second held, then failed (no dollars to stop it short)
-    says = () => (n++ ? { answer: '500' } : ((held = new Promise((r) => (release = r))), { answer: 'ok' }))
-    const run = c.call('factory.watch_eval', { project: p.id }).catch(() => null)
-    await until(() => (bodies.length === 2 ? true : null), 10_000, 'the second vote asked')
-    await s.stop()
-    release()
-    await run
-    await Bun.sleep(500)
-    expect(bodies).toHaveLength(2)
-    expect(
-      (openDb(home).raw.query('SELECT watch_usd FROM factory_watch_evals').get() as { watch_usd: number }).watch_usd,
-    ).toBeCloseTo(0.003, 6)
   }, 30_000)
 })

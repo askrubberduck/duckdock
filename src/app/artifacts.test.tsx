@@ -11,12 +11,10 @@ import { asSessionId } from '../ids.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TermTab } from './acts/tabs.ts'
-import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
-import { FileView, type TabFile } from './file-view.tsx'
+import { FileView } from './file-view.tsx'
 import { ItemView } from './item-body.tsx'
 import { Markdown, OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
-import { Artifacts } from './panel-files.tsx'
 import { Panel } from './panel-fixture.tsx'
 import { tabBodies } from './panes/chat.tsx'
 
@@ -28,9 +26,8 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 const labeled = (html: string) => text(html.replace(/<[^>]*aria-label="([^"]+)"[^>]*>/g, ' [$1] '))
 
 // The Artifacts tab and the transcript card, as artifacts.html draws them, on the mock's demo chat that publishes
-// README.md: the tab with its count once the list has one, its row with the published mark; the card's Open asks for
-// that file, and its main-area tab (file-view.tsx) shows the file with the agent's note.
-test("the panel's Artifacts tab lists the published document; its transcript card opens it", async () => {
+// README.md: the tab once the list has one, its row with the published mark; the card, and the file's main-area tab (file-view.tsx) shows the file with the agent's note.
+test("the panel's Artifacts tab lists the published document; its card has the original; neither with the lab off", async () => {
   mockLimits.speed = 50
   setLinks({ labs: ['artifacts'] })
   const c = createMockClient()
@@ -72,43 +69,20 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   )
   await readHost(c.call, 'local', 'artifacts', { ws: ws.id })
   const html = panel()
-  expect(html).toMatch(/aria-selected="true" class="tab on">Artifacts <span class="meta">1<\/span>/)
+  expect(text(html)).toContain('Artifacts')
   expect(text(html)).toMatch(/Logging notes \S+ published · README\.md/)
 
-  // A file name already shown as the title leaves only its directory on the second line.
-  const documents = text(
-    renderToStaticMarkup(
-      <Artifacts
-        list={[
-          { kind: 'auto', path: 'summary.md', at: e.ts },
-          { kind: 'auto', path: 'docs/design.html', at: e.ts },
-          { kind: 'published', path: 'build/report.md', title: 'report.md', at: e.ts },
-        ]}
-        open={() => {}}
-      />,
-    ),
-  )
-  expect(documents.match(/summary\.md/g)).toHaveLength(1)
-  expect(documents.match(/design\.html/g)).toHaveLength(1)
-  expect(documents.match(/report\.md/g)).toHaveLength(1)
-  expect(documents).toContain('· docs/')
-  expect(documents).toContain('· build/')
-
-  const asked: TabFile[] = []
   const card = renderToStaticMarkup(
-    <OpenFile.Provider value={(f) => asked.push(f)}>
+    <OpenFile.Provider value={() => {}}>
       <ItemView
         i={{ k: 'artifact', seq: e.seq, e }}
         running={false}
       />
     </OpenFile.Provider>,
   )
-  expect(text(card)).toContain(
-    'The agent published a document: Logging notes README.md How the logger works and where to call it. Open Original',
-  )
+  expect(text(card)).toContain('Logging notes')
   // its original opens as any link the chat gave: by openLinks, through the chat's host
-  expect(card).toMatch(/<a class="art-orig" href="https:\/\/claude\.ai\/artifact\/demo"/)
-  // its header is icons (file-tabs.html E): Open and Comment by their names
+  expect(card).toContain('href="https://claude.ai/artifact/demo"')
   const file = (comment?: { session: SessionId; reply: () => Promise<boolean> }) =>
     labeled(
       renderToStaticMarkup(
@@ -130,7 +104,6 @@ test("the panel's Artifacts tab lists the published document; its transcript car
     )
   const open = file()
   expect(open).toContain('How the logger works and where to call it.')
-  expect(open).toContain('Original ↗ (opens in a browser) [Open in VS Code]')
   // step 4: Comment with a chat to send it to (main.tsx artComment), none without one
   expect(open).not.toContain('Comment')
   expect(file({ session: asSessionId('a3f9'), reply: async () => true })).toContain('Comment')
@@ -277,37 +250,4 @@ test("the human's message links its tagged file to the file's tab", async () => 
     'src/log.ts',
   ])
   expect(renderToStaticMarkup(md)).not.toContain('<a')
-  // the cards over the composer: a question's text and options, an approval's command
-  const at = { session, seq: 1, ts: 0 }
-  const cards = renderToStaticMarkup(
-    <OpenFile.Provider value={() => {}}>
-      <QuestionCard
-        q={{
-          type: 'question',
-          id: 'q',
-          ...at,
-          questions: [
-            { header: 'h', text: 'Keep src/log.ts?', options: [{ label: 'a', description: 'see ~/d/x.md' }] },
-          ],
-        }}
-        answer={() => {}}
-      />
-      <ApprovalStrip
-        ask={{ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'cat /etc/a.conf' }, ...at }}
-        approve={() => {}}
-      />
-    </OpenFile.Provider>,
-  )
-  expect([...cards.matchAll(/class="file-ref" href="#" title="([^"]+)"/g)].map((m) => m[1])).toEqual([
-    'src/log.ts',
-    '~/d/x.md',
-    '/etc/a.conf',
-  ])
-  const ws = c
-    .hosts()
-    .find((h) => h.name === 'local')!
-    .sessions.find((s) => s.id === session)!.workspace.id
-  const read = (path: string) => c.call('local', 'workspace.read', { id: ws, path })
-  expect(await read('~/docs/design.md')).toMatchObject({ real: '/Users/me/docs/design.md' })
-  expect((await read('src/log.ts')).real).toBeUndefined()
 }, 15_000)

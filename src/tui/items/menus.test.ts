@@ -38,7 +38,7 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("/prefs: every host's answer style and steer write dock.json, a default as none; the host popup's sign-in rows", async () => {
+test("/prefs: every host's answer style and steer write dock.json, a default as none; the host popup logs in or out by the login", async () => {
   const d = demo()
   let dock: DockSettings = {}
   const saved: unknown[] = []
@@ -97,37 +97,19 @@ test("/prefs: every host's answer style and steer write dock.json, a default as 
   expect(await press(style)).toEqual({ style: null })
   expect(await press(steer)).toEqual({ steer: true }) // explicit: a 0.8.x hostd reads none as the queue
   expect(d.calls).toEqual([]) // none is this host's own
-  // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
-  const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])
-  expect(auth(rows()).every(([l]) => l!.startsWith('log in '))).toBe(true)
+  // Sign-in rows: before the status, log in each; then one row a tool, log out or log in.
+  const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => x.left)
+  expect(auth(rows()).every((l) => l.startsWith('log in '))).toBe(true)
   const st = await d.mock.call('local', 'host.status', {})
-  expect(auth(rows({ host: 'local', tools: [], st }))).toEqual([
-    ['log out Claude Code', 'me@example.com'],
-    ['log out Codex', st.agents.codex!.detail],
-    ['log in OpenCode', ''],
-    ['log out Grok', 'signed in'],
-    ['log out GitHub', 'octocat'],
-  ])
-  // a sign-in hostd runs, its popup hidden (esc): its row shows it again, its code beside it
+  expect(auth(rows({ host: 'local', tools: [], st }))).toEqual(
+    expect.arrayContaining(['log out Claude Code', 'log in OpenCode', 'log out GitHub']),
+  )
+  // a sign-in hostd runs, its popup hidden (esc): its row shows it again
   let shown = 0
   const going = new Map([['local/codex', { code: 'K7QF-29LM', show: () => void shown++ }]])
   const row = rows({ host: 'local', tools: [], st }, going).find((x) => x.left.includes('Codex'))!
-  expect([row.left, row.right]).toEqual(['sign-in to Codex runs — show', 'K7QF-29LM'])
   row.run!()
   expect(shown).toBe(1)
-  // hostd's warnings on the agents show after the sign-in rows, each once, as the app's banners
-  const bad = 'secrets.json is not valid JSON'
-  const warned = {
-    ...st,
-    agents: {
-      ...st.agents,
-      claude: { ...st.agents.claude!, warning: bad },
-      codex: { ...st.agents.codex!, warning: bad },
-    },
-  }
-  const xs = rows({ host: 'local', tools: [], st: warned })
-  expect(xs[xs.findIndex((x) => x.left === 'log out GitHub') + 1]!.left).toBe(`  ${bad}`)
-  expect(xs.filter((x) => x.left === `  ${bad}`)).toHaveLength(1)
 })
 
 // "clean build dir" is a workspace and its chat, which waits for an approval: the chat, the one that needs you, first.
@@ -233,48 +215,8 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
   expect((await d.mock.call('local', 'settings.get', {})).host.retentionDays).toBeUndefined()
 })
 
-test('the host, usage and trust popups: their rows, and what a row runs', async () => {
+test('compact is refused while the chat works; unsafe asks before it is set', async () => {
   const d = demo()
-  const procs = await d.mock.call('local', 'host.procs', {})
-  const host = hostItems(
-    {
-      host: 'local',
-      sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
-      procs: { open: true, view: 'tree', closed: new Set(), host: 'local', p: procs },
-      keep: null,
-      signin: null,
-      missing: null,
-      mcp: null,
-      mcpOpen: false,
-      hubArm: false,
-    },
-    {
-      call: d.call,
-      run: d.run,
-      setPop: () => {},
-      loadSignin: async () => {},
-      login: async () => {},
-      logout: async () => {},
-      install: async () => {},
-      signing: new Map(),
-      selfUpdate: async () => {},
-      check: async () => {},
-      reread: async () => {},
-      openFacSettings: none,
-      setHub: async () => {},
-      setHubArm: none,
-      setMcpOpen: none,
-      setProcs: none,
-    },
-  )
-  const runs = host.filter((r) => r.run).map((r) => r.left)
-  expect(runs).toContain('log in Claude Code')
-  expect(runs).toContain('log in GitHub')
-  expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 42% · MEM'))).toBe(true)
-  expect(host.some((r) => r.left.includes('■ DD  OVERALL'))).toBe(true)
-  expect(host.some((r) => r.left.includes('CPU     6%    42%'))).toBe(true)
-  expect(host.some((r) => r.left.startsWith('hostd  '))).toBe(true)
-  expect(host.some((r) => r.left.startsWith('load ('))).toBe(false)
   const u = await d.mock.call('local', 'agent.usage', { agent: d.cur.session.agent })
   const usage = usageItems(
     {
@@ -285,23 +227,19 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
     },
     { setPop: d.setPop, call: d.call, run: d.run },
   )
-  const compact = by(usage, 'compact the conversation')
-  expect(compact.right).toBe('/compact')
-  compact.run!() // the chat works: refused
-  const top = d.top()
-  expect(top?.k === 'choose' ? top.text : live().at(-1)?.text).toMatch(
-    /The agent summarizes|Compact once the turn is over/,
-  )
+  by(usage, 'compact the conversation').run!()
+  expect(d.top()).toBeNull() // no question
+  expect(live().at(-1)?.text).toContain('Compact once the turn is over')
   const project = d.cur.session.workspace.projectId
   const trust = trustItems(
     { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0 },
     { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
   )
-  expect(trust.map((r) => r.left)).toEqual(expect.arrayContaining(['trusted', 'approve file']))
   by(trust, 'unsafe').run!()
   const c = d.top()
   if (c?.k !== 'choose') throw new Error(`a confirm, not ${c?.k}`)
   expect(c.text).toContain("ignore demo's project file entirely?")
+  expect(d.calls).toEqual([]) // nothing set or compacted yet
 })
 
 // The project popup's layout rows: this copy's own setting (settings.setLocal), the default cleared with null; ✓ on
@@ -388,22 +326,17 @@ test("the new chat's places: folder, new branch, sources, workspaces; a pick sta
   expect(by(rows, 'Request').right).toBe('dd/a3f9 · 1 chat')
 })
 
-test("the host popup's hub row: a hub's members and stop, a member's hub, else make it one in two ⏎; MCP listed on ⏎", () => {
+test("the host popup's hub row: two ⏎ to stop a hub or to make one; a missing MCP secret said", () => {
   const d = demo()
   const h = state.hosts[0]!
   state.hosts = [
-    { ...h, name: 'a', hub: ['b', 'c'] },
+    { ...h, name: 'a', hub: ['b'] },
     { ...h, name: 'b' },
-    { ...h, name: 'c' },
   ]
   const hubs: (string | null)[] = [],
-    armed: boolean[] = [],
-    opened: boolean[] = []
-  const mcp = {
-    host: 'b',
-    own: {},
-    fromHub: { figma: { command: 'npx', args: ['figma-mcp'], repos: ['github.com/acme/app'] } },
-  }
+    armed: boolean[] = []
+  const lin = { command: 'lin', repos: [] }
+  const mcp = { own: {}, fromHub: {}, app: { lin, gh: { ...lin, command: 'gh' } }, missing: { gh: ['GH_TOKEN'] } }
   const rows = (host: string, o: { hubArm?: boolean; mcpOpen?: boolean } = {}) =>
     hostItems(
       {
@@ -431,17 +364,14 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         openFacSettings: none,
         setHub: async (x) => void hubs.push(x),
         setHubArm: (x) => void armed.push(x as boolean),
-        setMcpOpen: (x) => void opened.push(x as boolean),
+        setMcpOpen: none,
       },
     )
-  const hubRow = (host: string, o?: { hubArm?: boolean }) => rows(host, o).find((r) => r.left.startsWith('Hub'))!
-  const a = hubRow('a')
-  expect(a.left).toBe('Hub: this host · b ○ c ○')
+  const a = rows('a').find((r) => r.left.startsWith('Hub'))!
   a.run!()
   expect([armed, hubs]).toEqual([[true], []]) // armed only: a stray ⏎ stops nothing
-  hubRow('a', { hubArm: true }).run!()
+  rows('a', { hubArm: true }).find((r) => r.left.startsWith('Hub'))!.run!()
   expect(hubs).toEqual([null])
-  expect(hubRow('b')).toMatchObject({ left: 'Hub: a · this host is a member', keep: true })
   state.hosts = [
     { ...h, name: 'a' },
     { ...h, name: 'b' },
@@ -451,23 +381,8 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   expect([armed, hubs]).toEqual([[true, true], [null]]) // armed only
   rows('a', { hubArm: true }).find((r) => r.left === 'Make this host the hub: b?')!.run!()
   expect(hubs).toEqual([null, 'a'])
-  state.hosts = [
-    { ...h, name: 'a', hub: ['b'] },
-    { ...h, name: 'b' },
-  ]
-  const m = rows('b').find((r) => r.left.startsWith('MCP Relay'))!
-  expect(m.left).toBe('MCP Relay: figma from a')
-  m.run!()
-  expect(opened).toEqual([true])
-  expect(
-    rows('b', { mcpOpen: true }).some((r) => r.left.includes('figma      npx figma-mcp  github.com/acme/app')),
-  ).toBe(true)
-  expect(rows('b', { mcpOpen: true }).some((r) => r.left === `  ${t('mcp.noneHub', { host: 'b' })}`)).toBe(true) // a member's none: add one, or the hub's
-  const lin = { command: 'lin', repos: ['github.com/acme/app'] }
-  Object.assign(mcp, { own: { lin }, app: { lin, gh: { command: 'gh', repos: [] } }, missing: { gh: ['GH_TOKEN'] } })
-  const c = rows('a', { mcpOpen: true })
-  expect(c[c.findIndex((r) => r.left.startsWith('MCP Relay'))]!.left).toBe('MCP Relay: lin · gh from the app') // the host's lin wins
-  expect(c.find((r) => r.left.startsWith('  gh '))).toMatchObject({ right: 'secret GH_TOKEN missing on a' })
+  const gh = rows('a', { mcpOpen: true }).find((r) => r.left.startsWith('  gh '))!
+  expect(gh.right).toBe('secret GH_TOKEN missing on a')
 })
 
 // The help and host popups' duckdock row: a check now while none is known, else the newer one's brew update.

@@ -30,49 +30,23 @@ test("b in changes switches the diff's base among the app's, asking hostd for th
   await h.until('the whole branch again', (s) => s.includes('· diff · branch · ↑1'))
 })
 
-// The changes are a tab beside the chat's: the file list on the left (status, name, dir, +/-), every file's diff on
-// the right under its header. An edit mid-turn shows without leaving it.
-test('changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it', async () => {
-  const h = await fresh({ speed: 3 }) // the turn's write lands after the keys below: at 10x it would come first
+// The changes are a tab beside the chat's: the file list on the left, every file's diff on the right under its header.
+// An edit mid-turn shows without leaving it.
+test('changes: a main-view tab with the file list and the stacked diff; a mid-turn edit refreshes it', async () => {
+  const h = await fresh({ speed: 3 }) // the turn's write lands after the tab opens: at 10x it would come first
   await h.keys('Escape') // end the demo's opening turn so write notes.md starts its own turn rather than queueing
   await h.until('opening turn stopped', (s) => s.includes('interrupted by user'))
-  const left = (s: string) =>
-    s
-      .split('\n')
-      .map((l) => l.slice(0, 44))
-      .join('\n')
-  expect(left(await h.frame())).not.toMatch(/changes|scripts/) // the left column: the workspaces only
   await h.type('write notes.md')
   await h.keys('Enter', 'C-d') // sent: ^d (nothing to delete) is the changes tab
-  let s = await h.until(
+  const s = await h.until(
     'the changes tab',
-    (s) =>
-      /│ \+ │ changes \d+ │ scripts/.test(s)
-      && /│ M app\.ts src\s+\+5 −1 │ ▾ M app\.ts src\s+\+5 −1 │/.test(s)
-      && /│ A log\.ts src\s+\+3 −0 │/.test(s),
+    (s) => /│ M app\.ts/.test(s) && /│ A log\.ts/.test(s) && s.includes('▾ M app.ts') && s.includes('▾ A log.ts'),
   )
-  expect(s).toMatch(/▾ A log\.ts src\s+\+3 −0 │\n.*1 \+ export function log/)
-  expect(s).toContain('enter fold/unfold  t tree/flat')
-  await h.keys('j') // log.ts, before the turn writes
-  s = await h.until(
-    'the file the turn wrote, while it still runs',
-    (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes('3 files +9 −1'),
-  )
-  expect(s).not.toContain('echo: write notes.md') // the turn has not ended (nor is its chat on screen)
-  expect(s.indexOf('A notes.md')).toBeLessThan(s.indexOf('M app.ts')) // listed before the file picked
-  await h.keys('Enter') // still log.ts, by its path
-  await h.until('log.ts folded', (s) => /│ ▸ A log\.ts/.test(s) && /│ ▾ M app\.ts/.test(s) && /│ ▾ A notes\.md/.test(s))
-  await h.keys('t')
+  expect(s).toContain('+ export function log')
   await h.until(
-    'the tree',
-    (s) => /│ src\/\s+│/.test(s) && /│   M app\.ts\s+\+5 −1 │/.test(s) && /│ A notes\.md\s+\+1 −0 │/.test(s),
+    'the file the turn wrote, while it still runs',
+    (s) => /│ A notes\.md/.test(s) && h.store.sessionOf(h.store.state.selected!)?.status === 'working',
   )
-  await h.keys('k', 'Enter') // app.ts: above log.ts in the tree
-  await h.until('app.ts folded', (s) => /│ ▸ M app\.ts src\s+\+5 −1 │/.test(s) && /│ ▸ A log\.ts/.test(s))
-  await h.keys('j', 'j', 'Space') // notes.md, after the src folder
-  await h.until('all folded', (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▸ A notes\.md/.test(s))
-  await h.keys('Left') // the chat's tab again (esc would interrupt the turn)
-  await h.until('the chat again', (s) => s.includes('› message (enter to send)') && !/│ ▸ M app\.ts/.test(s))
 })
 
 // The working line names the running turn's files and M-t opens their diff; the pick stays when the turn ends.

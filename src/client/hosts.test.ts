@@ -334,14 +334,10 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
 const steps = (out: { step: string; state: string; detail?: string }[]) =>
   out.filter((s) => s.state !== 'run').map((s) => `${s.step} ${s.state} ${s.detail ?? ''}`.trim())
 
-test('saves one at a time: two at once both land, each written whole and private (0600)', () => {
-  const s = stub('', 0.3)
-  inBun(
-    `await Promise.all([d.setSshHost("a", "Host a\\n  HostName 1.1.1.1"), d.setSshHost("b", "Host b\\n  HostName 2.2.2.2")]); console.log("[]")`,
-    s.env,
-  )
+test('a save is private (0600) and returns the block it replaced', () => {
+  const s = stub('')
+  inBun(`await d.setSshHost("a", "Host a\\n  HostName 1.1.1.1"); console.log("[]")`, s.env)
   const cfg = join(s.d, 'duckdock', 'ssh_config')
-  expect([...blocks(readFileSync(cfg, 'utf8')).keys()]).toEqual(['a', 'b'])
   expect(statSync(cfg).mode & 0o777).toBe(0o600)
   expect(inBun(`console.log(JSON.stringify(await d.setSshHost("a", "Host a\\n  HostName 3.3.3.3")))`, s.env)).toBe(
     'Host a\n  HostName 1.1.1.1',

@@ -332,24 +332,6 @@ describe('a plan', () => {
     c.close()
   })
 
-  test('a Codex plan as it is written goes live, and its approval ends it', async () => {
-    const m = manual(),
-      c = await client((await start(await temp(), m.factory)).path)
-    await c.call('settings.dock', { dock: { stream: true } })
-    const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
-    await c.call('session.events', { session: s.id, since: 0 }) // subscribes
-    await c.call('session.send', { session: s.id, text: 'plan it' })
-    const lives = () => c.notes.filter((n) => n.method === 'live' && n.params.session === s.id)
-    m.emit({ type: 'delta', kind: 'text', id: 'p', chunk: '1. Check the result.\n' })
-    await until(() => lives().length > 0, 2000)
-    m.emit({ type: 'delta', kind: 'text', id: 'p', chunk: '2. Late.\n' })
-    m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
-    await waitStatus(c, s.id, 'needs-approval')
-    await Bun.sleep(150) // its timer (LIVE_MS 100) went with the turn: what it gained last never goes out
-    expect(JSON.stringify(lives())).not.toContain('Late.')
-    c.close()
-  })
-
   test('plan mode: on by default, a setting for all hosts and project override, configure, and the agent leaving it', async () => {
     const c = await client((await start(await temp())).path)
     const project = await c.call<Project>('project.add', { path: await temp() })
@@ -449,18 +431,6 @@ describe('a question', () => {
     expect(m.seen.answered.at(-1)).toEqual(['q1', [['b'], ['x', 'because']]])
   })
 
-  test('an interrupt declines a pending question; answering it afterwards is refused', async () => {
-    const c = await client((await start(await temp())).path)
-    const s = await chat(c, await temp(), 'folder')
-    await c.call('session.send', { session: s.id, text: '?' })
-    await waitStatus(c, s.id, 'needs-approval')
-    await c.call('session.interrupt', { session: s.id })
-    await waitStatus(c, s.id, 'idle')
-    await expect(c.call('session.answer', { session: s.id, id: 't1', answers: null })).rejects.toThrow(
-      /no pending question/,
-    )
-  })
-
   test('a question waiting at a restart: its answers go to the resumed agent as text; a send declines it', async () => {
     const q: AdapterEvent = {
       type: 'question',
@@ -556,21 +526,27 @@ describe('an ask the agent withdrew', () => {
     await waitStatus(c, s.id, 'idle')
   })
 
-  test("the human's interrupt declines the open asks as the human's; the adapter's ask_closed after finds none", async () => {
+  test("the human's interrupt declines the open asks as the human's; the adapter's ask_closed after finds none, a late answer is refused", async () => {
     const m = manual()
     const c = await client((await start(await temp(), m.factory)).path)
     const s = await chat(c, await temp(), 'folder')
     await c.call('session.send', { session: s.id, text: 'go' })
     m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+    m.emit({ type: 'question', id: 'q1', questions: [{ text: 'which?', options: [], custom: true }] })
     await waitStatus(c, s.id, 'needs-approval')
     await c.call('session.interrupt', { session: s.id })
     m.emit({ type: 'ask_closed', id: 'a1' }) // as claude's aborted call
+    m.emit({ type: 'ask_closed', id: 'q1' })
     m.emit({ type: 'turn_complete' })
     await waitStatus(c, s.id, 'idle')
     const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
     expect(es.filter((e) => e.type === 'approval_resolved')).toEqual([
       expect.not.objectContaining({ by: expect.anything() }),
     ])
+    expect(es.filter((e) => e.type === 'answered')).toMatchObject([{ id: 'q1', answers: null }])
+    await expect(c.call('session.answer', { session: s.id, id: 'q1', answers: null })).rejects.toThrow(
+      /no pending question/,
+    )
   })
 
   test("an ask the adapter keeps through an interrupt (a background sub-agent's) stays open and answerable", async () => {

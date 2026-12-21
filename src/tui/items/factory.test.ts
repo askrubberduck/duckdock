@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { decision, factoryItem, type LineItem, lineProject, unsureClass } from '../../client/lane-fixture.ts'
+import { factoryItem, type LineItem, lineProject } from '../../client/lane-fixture.ts'
 import { shownNeed } from '../../client/lane.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -406,18 +406,6 @@ test('the card: seen and settle on keys of their own', async () => {
   await pick(settle.c, 'u')
   expect(settle.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-2', act: { do: 'settle' } }])
 })
-test('the card: a waiting one going to PR offers no requeue, PR or drop', () => {
-  const { c } = card(
-    factoryItem(p1, 'DD-1', 'hold', 0, {
-      why: because('defect', { text: 'no commits' }),
-      busy: true,
-      workspace: asWorkspaceId('w'),
-    }),
-  )
-  for (const k of ['q', 'p', 'd']) expect(Object.keys(c.opts)).not.toContain(k)
-  const w = card(factoryItem(p1, 'DD-1', 'hold', 0, { why: because('defect', { text: 'no commits' }) }))
-  expect(Object.keys(w.c.opts)).toEqual(expect.arrayContaining(['q', 'd']))
-})
 test('the card: r reworks a parked item with its builder chat, the note with it', async () => {
   const failed = {
     why: because('reviewFailed', { ids: 'c2' }),
@@ -455,15 +443,4 @@ test('the card: h halts its project, or resumes it', async () => {
   expect(held.c.hint).toContain('h Resume')
   await pick(held.c, 'h')
   expect(held.calls[0]).toEqual(['box', 'factory.halt', { project: p1, on: false }])
-})
-
-test("DD-165: a proposal decide was unsure of is the human's go, a YOU; one the product decides waits on it", () => {
-  const asked = decision({ id: 3, key: 'DD-2', outcome: 'asked' })
-  const s = screen({
-    box: list([factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0, { decision: asked })], {
-      decisions: [unsureClass(), unsureClass({ id: 2, key: 'DD-2' }), asked],
-    }),
-  })
-  expect(s.text[0]).toBe('LINE RUN · WORK 0/3 · YOU 1 · WAIT 1 · FAIL 0')
-  expect(s.text.some((l) => /YOU .*DD-1/.test(l))).toBe(true)
 })

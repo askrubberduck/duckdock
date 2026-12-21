@@ -3,7 +3,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement } from 'react'
 
-import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { asSessionId } from '../ids.ts'
 import { mergeArtifacts } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { useArtifacts, watchFile } from './artifacts.ts'
@@ -44,24 +44,6 @@ test("a workspace's artifacts are read as shown, and again on a chat's artifact 
   } finally {
     s.renderer.destroy()
   }
-}, 15_000)
-
-// A fork copies its source's events with their ts: the mock lists a publish as hostd does (mergeArtifacts), under the
-// chat that made it, not under its fork.
-test("a fork's copy of a publish keeps its source chat", async () => {
-  mockLimits.speed = 50
-  const c = createMockClient()
-  const id = asSessionId('a3f9')
-  const e = await until(
-    async () => (await c.call('local', 'session.events', { session: id, since: 0 })).find((x) => x.type === 'artifact'),
-    10_000,
-    "the demo chat's publish",
-  )
-  const fork = await c.call('local', 'session.fork', { session: id, seq: e.seq })
-  const ws = asWorkspaceId('a3f9')
-  expect(fork.workspace.id).toBe(ws)
-  const list = await c.call('local', 'workspace.artifacts', { id: ws })
-  expect(list.find((a) => a.path === 'README.md')).toMatchObject({ kind: 'published', session: id })
 }, 15_000)
 
 // An open file read again as the agent works (step 3): the demo chat's tool results in its workspace stale a text file
@@ -107,7 +89,7 @@ test("an open text file goes stale with the agent's edits; a file read whole onl
 
 // workspace.artifacts' merge (protocol.ts, hostd's and the mock's) over a Claude Doc (artifacts.html 2b): the doc stays
 // as its link while no published file names it as its original; a copy published with that url takes its place.
-test('a Claude Doc is a link artifact till a published copy names it', () => {
+test("a Claude Doc is a link artifact till a published copy names it; a fork's copy of a publish keeps its source chat", () => {
   const at = (ts: number) => ({ session: asSessionId('s'), seq: ts, ts })
   const doc = {
     e: {
@@ -126,4 +108,7 @@ test('a Claude Doc is a link artifact till a published copy names it', () => {
   }
   expect(mergeArtifacts([], [doc]).map((a) => [a.kind, a.path])).toEqual([['doc', 'https://claude.ai/artifact/x']])
   expect(mergeArtifacts([], [doc, copy]).map((a) => [a.kind, a.path])).toEqual([['published', 'docs/plan.md']])
+  // a fork copies its source's events with their ts
+  const forked = { ...copy, session: asSessionId('fork') }
+  expect(mergeArtifacts([], [copy, forked]).map((a) => a.session)).toEqual([asSessionId('s')])
 })

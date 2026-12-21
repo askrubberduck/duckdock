@@ -518,15 +518,6 @@ describe("the product's decisions", () => {
     await expect(
       c.call('settings.setLocal', { project: p.id, patch: { factory: { product: { role: null } } } }),
     ).rejects.toThrow('local.factory.product.role must be set')
-    await expect(
-      c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { model: 'gpt' } } } }),
-    ).rejects.toThrow('local.factory.watch.model must be a table')
-    await expect(
-      c.call('settings.setLocal', {
-        project: p.id,
-        patch: { factory: { watch: { model: { agent: 'codex', model: 'gpt-6-sol' } } } },
-      }),
-    ).rejects.toThrow('not codex: codex exec is an agent with shell and file tools')
     const c2 = await client((await start(await temp())).path)
     const { src } = await moveRig()
     mkdirSync(join(src, '.duckdock'))

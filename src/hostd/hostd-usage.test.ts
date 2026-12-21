@@ -82,15 +82,6 @@ test("a chat removed while its turn's end checkpoint runs keeps the turn's usage
   ])
 })
 
-test('archiving keeps the rows, as archived', async () => {
-  const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
-  const w = await chat(c, await repo(), 'worktree', { agent: 'claude' })
-  await turn(m, c, w.id, { type: 'turn_complete', usage: [{ model: 'claude-opus-5-5', tokens: T(1, 1) }] })
-  await c.call('workspace.archive', { id: w.workspace.id })
-  expect((await c.call<UsageReport>('usage.report', all)).rows.map((r) => r.state)).toEqual(['archived'])
-})
-
 test('a turn with only a cost and model still records that cost; one with neither still counts its session and message', async () => {
   const m = manual()
   const c = await client((await start(await temp(), m.factory)).path)

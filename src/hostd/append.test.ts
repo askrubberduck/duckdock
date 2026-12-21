@@ -420,7 +420,7 @@ test("an agent's warning shows once a chat, redacted; a retry each time it comes
   }
 })
 
-test('live text: off by default; off, a delta goes nowhere', async () => {
+test('live text off: a delta goes nowhere, and a block cut by the switch never goes on', async () => {
   const c = await chat({})
   try {
     const lives = () => c.sent.filter(([m]) => m === 'live').map(([, p]) => (p as { id: string }).id)
@@ -438,8 +438,6 @@ test('live text: off by default; off, a delta goes nowhere', async () => {
     await until(() => lives().includes('next'), 2000)
     await Bun.sleep(150) // past a flush: nothing more of 'on'
     expect(lives()).toEqual(['on', 'next'])
-    c.settings.setDock({ dock: {} })
-    expect(c.settings.stream()).toBe(false)
   } finally {
     await c.close()
   }

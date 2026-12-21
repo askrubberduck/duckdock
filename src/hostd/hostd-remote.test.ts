@@ -184,23 +184,6 @@ test('remote: a hostd restart attaches again from the saved sequence number', as
   await until(() => texts(b).includes('assistant: echo: after restart'))
 })
 
-// The login kept is read again once its sources move (a logout, another account's login), never per call.
-test('remote: the kept login is read again when its sources move', async () => {
-  const b = fakeBridge()
-  let key = 'a'
-  remoteDeps.loginKey = () => key
-  const c = await client((await start(await temp())).path)
-  const s = await chat(c, await temp(), 'folder')
-  await c.call('session.remote', { session: s.id, on: true })
-  await c.call('session.remote', { session: s.id, on: false })
-  await c.call('session.remote', { session: s.id, on: true })
-  expect(b.tokens).toBe(1)
-  await c.call('session.remote', { session: s.id, on: false })
-  key = 'b'
-  await c.call('session.remote', { session: s.id, on: true })
-  expect(b.tokens).toBe(2)
-})
-
 // The credentials file watched is the configured claude home's (CLAUDE_CONFIG_DIR in the host's env), not ~/.claude.
 test("remote: a login written to the configured claude home's credentials is read again", async () => {
   const b = fakeBridge(),

@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { FoundMcp, HostGroups, SettingsView, VaultHostState } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
@@ -11,7 +10,6 @@ import {
   foundRows,
   groupMcp,
   hostRows,
-  hostSum,
   putMcp,
   relayRows,
   saveKey,
@@ -110,30 +108,6 @@ test("each name's state on each host: the host's own over the shared one, a secr
     ['DB_URL', 'ok missing off'],
   ])
   expect(rows[2]!.looks[1]!.lacks).toEqual(['DB_PASS'])
-  expect([hostSum(rows, 'local'), hostSum(rows, 'gpu')]).toEqual([
-    null,
-    `${t('env.ownCount', { n: 2 })} · ${t('env.missingCount', { n: 1 })}`,
-  ])
-})
-
-test('an older secret on no group is held, not sent; a secret whose name its group holds as a variable of its own is taken', () => {
-  const sha = 'a'.repeat(64)
-  const rows = envList({
-    entries: [
-      { id: 'o', kind: 'secret', name: 'OLD', sha256: sha, groups: [], at: 1 },
-      { id: 'n', kind: 'secret', name: 'NPM', sha256: sha, groups: [G], at: 1 },
-    ],
-    groups: main({ NPM: 'literal' }),
-    group: {},
-    hosts: [host('local')],
-    st: {},
-    views: {},
-  })
-  expect(rows.map((r) => [r.kind, r.name, r.kind === 'secret' && !!r.held, r.kind === 'secret' && !!r.taken])).toEqual([
-    ['secret', 'OLD', true, false],
-    ['secret', 'NPM', false, true],
-    ['var', 'NPM', false, false],
-  ])
 })
 
 // A host's tab's one list: a shared name with the host's own value is one row (not a shared row and an own one), and

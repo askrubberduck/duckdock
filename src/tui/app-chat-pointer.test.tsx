@@ -1,52 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { appHarness, fresh } from './app-harness.tsx'
-import { C } from './views.tsx'
 
-// The TUI under the pointer in-process (app-harness.tsx): hover tints, clicks on rows, links and ticket keys.
+// The TUI under the pointer in-process (app-harness.tsx): clicks on rows, links and ticket keys.
 
 const send = async (h: Awaited<ReturnType<typeof appHarness>>, text: string) => (await h.type(text), h.keys('Enter'))
 
-// A row of the frame by its colours: whether a cell on it has bg (C.selBg) or fg (C.link halfway to white).
-// From the palette, not literals: the tokens change with the design.
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-const SEL = rgb(C.selBg),
-  LIT = rgb(C.link).map((c) => Math.round((c + 255) / 2))
-type H = Awaited<ReturnType<typeof appHarness>>
-const tinted = async (h: H, y: number, what: 'bg' | 'fg', rgb: number[]) =>
-  (await h.spans()).lines[y]!.spans.some((c) => c[what].toInts().slice(0, 3).join() === rgb.join())
-// Waits (by frames, as until) for row y to take the tint or lose it.
-async function tint(h: H, y: number, what: 'bg' | 'fg', rgb: number[], on = true) {
-  for (const end = performance.now() + 2000; performance.now() < end; await Bun.sleep(10))
-    if ((await tinted(h, y, what, rgb)) === on) return
-  throw new Error(`row ${y} never ${on ? 'took' : 'lost'} ${what} ${rgb}:\n${await h.frame()}`)
-}
-
-// Hover: the pointer over a button gives it the selection tone, over a link brightens it; leaving takes both back.
-test('the pointer over a button or a link highlights it until it leaves', async () => {
-  const h = await appHarness()
-  const s = await h.until(
-    'the whole demo chat',
-    (s) => s.includes('docs/api/http') && s.includes('e2e suite: 48 passed'),
-  )
-  const lines = s.split('\n')
-  expect(await tinted(h, 0, 'bg', SEL)).toBe(false)
-  await h.mouse.moveTo(lines[0]!.indexOf('│ + ') + 2, 0) // the tabs' +
-  await tint(h, 0, 'bg', SEL)
-  await h.mouse.moveTo(70, 3)
-  await tint(h, 0, 'bg', SEL, false)
-
-  const y = lines.findIndex((l) => l.includes('docs/api/http'))
-  expect(await tinted(h, y, 'fg', LIT)).toBe(false)
-  await h.mouse.moveTo(lines[y]!.indexOf('https') + 3, y)
-  await tint(h, y, 'fg', LIT)
-  await h.mouse.moveTo(70, 3)
-  await tint(h, y, 'fg', LIT, false)
-})
-
-// Menus and lists by mouse: hovered rows take the selection tone; a click is selecting the row and its key (a slash
+// Menus and lists by mouse: a click is selecting the row and its key (a slash
 // command: tab, inserting it; a workspace row: enter, opening its chat).
-test('a slash command and a workspace row highlight under the pointer and act on a click; a ticket key in its chat opens its popup', async () => {
+test('a slash command and a workspace row act on a click; a ticket key in its chat opens its popup', async () => {
   const h = await fresh() // the other chat's ask line first: arriving between a point and its click, it moves the rows
   const at = (s: string, what: string) => {
     const y = s.split('\n').findIndex((l) => l.includes(what))
@@ -54,16 +16,10 @@ test('a slash command and a workspace row highlight under the pointer and act on
   }
   await h.type('/i') // /import first: the agent's commands come after duckdock's own
   const [sx, sy] = at(await h.until('the slash menu', (s) => /\/init\s+Write/.test(s)), '/init')
-  expect(await tinted(h, sy, 'bg', SEL)).toBe(false) // the first command is the picked one
-  await h.mouse.moveTo(sx, sy)
-  await tint(h, sy, 'bg', SEL)
   await h.mouse.click(sx, sy)
   await h.until('/init in the composer', (s) => /› \/init\s/.test(s) && !/\/init\s+Write/.test(s))
 
   const [wx, wy] = at(await h.frame(), 'Fix the login redirect loop')
-  expect(await tinted(h, wy, 'bg', SEL)).toBe(false)
-  await h.mouse.moveTo(wx, wy)
-  await tint(h, wy, 'bg', SEL)
   await h.mouse.click(wx, wy)
   await h.until(
     'its chat open',

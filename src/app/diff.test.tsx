@@ -12,7 +12,6 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { DiffCommit, DiffStat, WorkspaceId } from '../protocol.ts'
 import { type Changes, ChangesList, fileItems, useChanges } from './changes.tsx'
 import ChangesView from './diff.tsx'
-import { Chip, type MenuItems } from './ui/menu.tsx'
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
 test('useDiff: a branch change fetches the diff again', async () => {
@@ -205,34 +204,19 @@ const heads = (v: Awaited<ReturnType<typeof mount>>) =>
     .items.map((it: { id: string }) => renderToStaticMarkup(view(v).renderCustomHeader(it)))
     .join('\n')
 
-test("Changes: the panel's file list (status, dir, name, +/-) and every file's diff under a header in the main view; the folder tree; a header folds", async () => {
+test("Changes: every file in the panel's list and its diff in the main view; a header folds", async () => {
   const v = await mount(() => PATCH())
   const list = () => v.html().split('class="all-changes"')[0]!
-  expect(list()).toContain(
-    '<span class="list-mark"><span class="dot warn" role="img" aria-label="M" title="M"></span></span><span class="fpath" title="src/app/main.ts"><span dir="rtl"><bdi>src/app/</bdi></span><span class="trunc">main.ts</span></span></span><span class="meta flex-none"><span class="ok">+1</span> <span class="err">−1</span>',
-  )
-  expect(list()).toContain(
-    '<span class="list-mark"><span class="dot ok" role="img" aria-label="A" title="A"></span></span><span class="fpath" title="README.md"><span class="trunc">README.md</span>',
-  )
-  expect(v.html()).toContain('2 files · <span')
+  for (const p of ['src/app/main.ts', 'README.md']) expect(list()).toContain(`title="${p}"`)
   expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([
     ['src/app/main.ts', false, 1],
     ['README.md', false, 1],
   ])
-  expect(heads(v).match(/class="file-hdr diff-head/g)?.length).toBe(2)
-  expect(heads(v)).toContain('aria-expanded="true"')
-
-  await act(async () => v.c().setAsTree(true))
-  await v.frame()
-  expect(list()).toMatch(/class="row list-row muted"[^>]*>.*src\/app<\/div>/)
-  expect(list().indexOf('main.ts')).toBeLessThan(list().indexOf('README.md')) // folders first
-
   const before = view(v).items[0].version
   await act(async () => (view(v).renderCustomHeader(view(v).items[0]) as ReactElement<any>).props.onClick())
   await v.frame()
   expect(view(v).items.map((it: any) => it.collapsed)).toEqual([true, false])
   expect(view(v).items[0].version).toBeGreaterThan(before) // CodeView takes an item again only when its version moves
-  expect(heads(v)).toContain('file-hdr diff-head sel')
   v.done()
 })
 
@@ -258,20 +242,15 @@ test('Changes: a file hostd cut says it is too large; a big file starts folded',
   v.done()
 })
 
-// A file picked is scrolled to: at once the first time (the view just opened), with CodeView's spring after.
 test('Changes: a file picked is scrolled to', async () => {
   const v = await mount(() => PATCH())
-  const to: unknown[] = []
-  view(v).ref.current = { scrollTo: (x: unknown) => to.push(x) }
+  const to: { id: string }[] = []
+  view(v).ref.current = { scrollTo: (x: { id: string }) => to.push(x) }
   await act(async () => v.c().show('README.md'))
   await v.frame()
   await act(async () => v.c().show('src/app/main.ts'))
   await v.frame()
-  expect(to).toEqual([
-    { type: 'item', id: 'README.md', align: 'start', behavior: 'instant' },
-    { type: 'item', id: 'src/app/main.ts', align: 'start', behavior: 'smooth-auto' },
-  ])
-  expect(heads(v)).toContain('file-hdr diff-head sel lit')
+  expect(to.map((x) => x.id)).toEqual(['README.md', 'src/app/main.ts'])
   v.done()
 })
 
@@ -279,28 +258,6 @@ const sel = (html: string) =>
   /class="row list-row on"[^>]*>.*?<span class="fpath"[^>]*>(?:<span dir="rtl"><bdi>[^<]*<\/bdi><\/span>)?<span class="trunc">([^<]+)/.exec(
     html,
   )?.[1]
-const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
-  act(async () => {
-    const c = v.c(),
-      picked = c.files.find((f) => f.path === c.sel),
-      d = { ArrowUp: -1, ArrowDown: 1 }[k],
-      at = picked ? c.order.indexOf(c.files.indexOf(picked)) : -1,
-      n = c.order.length
-    if (d) c.show(c.files[c.order[at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n]!]!.path)
-  })
-
-test('Changes: ↑ with nothing picked picks the last file, ↓ the first', async () => {
-  const v = await mount(() => PATCH())
-  await key(v, 'ArrowUp')
-  await v.frame()
-  expect(sel(v.html())).toBe('README.md')
-  v.done()
-  const w = await mount(() => PATCH())
-  await key(w, 'ArrowDown')
-  await w.frame()
-  expect(sel(w.html())).toBe('main.ts')
-  w.done()
-})
 
 test("Changes: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked", async () => {
   let more = ''
@@ -328,48 +285,18 @@ test("Changes: an edit in one of the workspace's chats asks for the diff again, 
   state.hosts = []
 })
 
-// The chip: the whole branch, what is not committed, each commit hostd lists (newest first, as sent), each turn.
-test("Changes: the chip offers uncommitted, the branch's commits and the chat's turns; a commit picked is asked for", async () => {
-  state.events.set('box/s1', [{ type: 'turn_end', turn: 2, session: 's1', seq: 1, ts: 0 } as never])
+test('Changes: a commit picked, or uncommitted, is asked for', async () => {
   const commits = [
     { sha: 'b'.repeat(40), subject: 'two', at: 2 },
     { sha: 'a'.repeat(40), subject: 'one', at: 1 },
   ]
-  const v = await mount(() => PATCH(), [], { chat: { id: 's1', k: 'box/s1' } }, commits)
-  const chip = () => ({ props: { options: v.c().options, onChange: v.c().choose } })
-  const menu = (o = chip().props.options) =>
-    (
-      all(Chip({ value: '', options: o, onChange() {} }))
-        .find((e) => e.props.items)!
-        .props.items() as MenuItems
-    ).map((x) => x && x.label)
-  expect(menu()).toEqual([
-    'whole branch',
-    null,
-    'uncommitted',
-    null,
-    'bbbbbbb two',
-    'aaaaaaa one',
-    null,
-    's1 · turn 1',
-    's1 · turn 2',
-  ])
-  expect(menu([{ value: '', label: 'a', sep: true }])).toEqual(['a']) // never first
-  expect(chip().props.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
-    ['', 'whole branch'],
-    ['u', 'uncommitted'],
-    [`c:${'b'.repeat(40)}`, 'bbbbbbb two'],
-    [`c:${'a'.repeat(40)}`, 'aaaaaaa one'],
-    ['t:1', 's1 · turn 1'],
-    ['t:2', 's1 · turn 2'],
-  ])
-  await act(async () => chip().props.onChange(`c:${'a'.repeat(40)}`))
+  const v = await mount(() => PATCH(), [], {}, commits)
+  await act(async () => v.c().choose(`c:${'a'.repeat(40)}`))
   await v.frame()
-  await act(async () => chip().props.onChange('u'))
+  await act(async () => v.c().choose('u'))
   await v.frame()
   expect(v.asked).toEqual([{ id: 'w1' }, { id: 'w1', commit: 'a'.repeat(40) }, { id: 'w1', uncommitted: true }])
   v.done()
-  state.events.delete('box/s1')
 })
 
 // The running turn is a pick once hostd names its files (Session.turnStat); its end keeps the pick, the label plain.

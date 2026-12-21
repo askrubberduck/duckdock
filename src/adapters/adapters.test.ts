@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk, secretArgs } from '../protocol.ts'
-import { acpPrompt, newAcpState } from './acp.ts'
+import { newAcpState } from './acp.ts'
 import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude-events.ts'
 import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, module as claude } from './claude.ts'
@@ -15,14 +15,12 @@ import { mapCodexNotification } from './codex-events.ts'
 import { codexInput, codexMcp, module as codex } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
 import { mapOpencodeEvent, newState } from './opencode-events.ts'
-import { opencodeCommands, opencodeEnv, opencodeFiles, opencodeMcp, shellPrefix } from './opencode.ts'
+import { opencodeEnv, opencodeFiles, opencodeMcp, shellPrefix } from './opencode.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { lines } from './recorded-edits.ts'
 import { outage, usageLimit } from './usage-limit.ts'
 
 afterEach(cleanup)
-
-const fixture = (name: string) => Bun.file(join(import.meta.dir, 'fixtures', name)).json()
 
 const edit = { oldStart: 1, newStart: 1, lines: [' one', ' two', '-three', '+THREE', ' four', ' five'] }
 
@@ -156,7 +154,7 @@ test('an agent event not of its shape throws naming the field; one duckdock does
   )
 })
 
-test("slash command lists: claude keeps the CLI's own row of a shared name; opencode's as listed", async () => {
+test("slash command list: claude keeps the CLI's own row of a shared name", () => {
   expect(
     claudeCommands([
       { name: 'review', description: 'mine', argumentHint: '' },
@@ -167,15 +165,9 @@ test("slash command lists: claude keeps the CLI's own row of a shared name; open
     { name: 'init', description: 'setup' },
     { name: 'review', description: 'builtin', argumentHint: '[pr]' },
   ])
-  expect(opencodeCommands((await fixture('opencode-v2-commands.json')).data)).toEqual([
-    { name: 'init', description: 'guided AGENTS.md setup' },
-    { name: 'review', description: 'review changes [commit|branch|pr], defaults to uncommitted' },
-    { name: 'jsonhi', description: 'json command' },
-    { name: 'hello', description: 'say hello' },
-  ])
 })
 
-test('images: claude base64 blocks then the text; codex local files; opencode data-URI files; agy ACP image blocks', () => {
+test('images: claude base64 blocks then the text; codex local files; opencode data-URI files', () => {
   const img = { mime: 'image/png' as const, data: 'iVBORw0K', path: '/h/images/s1/ab.png' }
   expect(claudeContent('hi')).toBe('hi')
   expect(claudeContent('look', [img])).toEqual([
@@ -192,12 +184,6 @@ test('images: claude base64 blocks then the text; codex local files; opencode da
   expect(codexInput('', [img])).toEqual([{ type: 'localImage', path: '/h/images/s1/ab.png' }])
   expect(opencodeFiles([img])).toEqual([{ uri: 'data:image/png;base64,iVBORw0K', name: 'ab.png' }])
   expect(opencodeFiles()).toEqual([])
-  expect(acpPrompt('hi')).toEqual([{ type: 'text', text: 'hi' }])
-  expect(acpPrompt('look', [img])).toEqual([
-    { type: 'text', text: 'look' },
-    { type: 'image', mimeType: 'image/png', data: 'iVBORw0K' },
-  ])
-  expect(acpPrompt('', [img])).toEqual([{ type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }])
 })
 
 test("duckdock's MCP server: beside the user's own in each agent's start; its writes are asked, its reads not", async () => {

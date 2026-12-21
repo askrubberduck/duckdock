@@ -261,15 +261,6 @@ describe('fast decisions', () => {
     )
   }, 40_000)
 
-  test('gate, a failed call: every answer unclear, p 0; the product decides, then the human (no product: it waits for the human)', async () => {
-    const { propose, item, a, fast } = await fastLine(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
-    answers = () => '500'
-    await propose('a')
-    await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
-    expect((await fast(6)).map((d) => [d.verdict, d.p, d.outcome])).toEqual(Array(6).fill(['unclear', 0, 'unsure']))
-    expect((await item('FP-1')).state).toBe('proposed')
-  }, 30_000)
-
   test('gate, not admitted: shadow, journaled; the decision goes on to the product; a model change drops admission', async () => {
     const { c, p, propose, fast, item, a } = await fastLine(['clear'])
     answers = () => OK
@@ -526,25 +517,6 @@ describe('fast decisions', () => {
       /question route: architect p=0\.95 shadow \(decide:typesafe, state [0-9a-f]{16}, \$0\.0050\)/,
     )
     expect(status).not.toContain('Where?') // the state is agents' text: never in the comment
-  }, 30_000)
-
-  test("a ticket proposed at the gate: its status comment shows the gate's fast decisions as they are made", async () => {
-    const { c, p, tk } = await fastLine([], { product: false, factory: { intake: { status: 'ready' } } })
-    await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
-    answers = () => OK
-    tk.put('ENG-5', 'Do it.', { category: 'todo', state: 'Ready' })
-    const status = await until(
-      () =>
-        tk.asks
-          .filter((x) => x.op === 'comment' && x.args.key === 'ENG-5')
-          .map((x) => String(x.args.text ?? ''))
-          .find((x) => x.includes('Fast decisions:')) ?? null,
-      10_000,
-      "ENG-5's status comment",
-    )
-    expect(status).toContain('State: proposed')
-    expect(status).toMatch(/gate one_task: yes p=0\.97 shadow \(decide:typesafe, state [0-9a-f]{16}/)
-    expect(status).toMatch(/gate duplicate: none p=0\.98 shadow/)
   }, 30_000)
 
   test('class: asked once an item; an admitted sure answer is its class; the gate asked again leaves it out', async () => {

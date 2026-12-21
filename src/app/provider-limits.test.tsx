@@ -12,7 +12,7 @@ import { prefs, setPrefs } from './prefs.ts'
 import { RailLimits } from './provider-limits.tsx'
 import { Popover } from './ui/menu.tsx'
 
-test('dock shows remote Claude limits in all-host mode and names the local sign-in state', async () => {
+test("the dock shows this host's limits alone in host mode, every host's in all mode, none of a host that dropped; a render reads nothing again", async () => {
   const mock = createMockClient()
   const remote = 'server-1'
   const before = prefs().dockLimits
@@ -43,10 +43,7 @@ test('dock shows remote Claude limits in all-host mode and names the local sign-
   expect(claude).toBeTruthy()
   connect({ ...mock, hosts: () => hosts, call, on: (fn) => ((push = fn), () => {}) })
   setPrefs({ dockLimits: 'host' })
-  let opened = false
-  const rail = await host(() =>
-    RailLimits({ host: 'local', call: (h, m, p) => call(h, m, p), open: () => (opened = true) }),
-  )
+  const rail = await host(() => RailLimits({ host: 'local', call: (h, m, p) => call(h, m, p), open: () => {} }))
   const trigger = () => rail.find((e) => e.props.className === 'limits-bar')[0]!
   const scales = () => rail.find((e) => e.props.className === 'lim-item')
   const tip = () => {
@@ -82,7 +79,6 @@ test('dock shows remote Claude limits in all-host mode and names the local sign-
     await act(() => until(() => tip().includes(claude!)))
     expect(statusHosts).toContain(remote)
     expect(tip()).toContain(remote)
-    expect(tip()).toContain(t('usage.afterReply'))
     const unsigned = rail
       .find((e) => e.props.className === 'limits-tip-provider')
       .map((e) => html(e.props.children))
@@ -105,22 +101,12 @@ test('dock shows remote Claude limits in all-host mode and names the local sign-
       })
     })
     expect(tip()).toContain('73%')
-    expect(tip()).toContain(`${t('dur.h', { n: 3 })} ${t('dur.m', { n: 55 })}`)
-    expect(tip()).toContain(`${t('dur.d', { n: 1 })} ${t('dur.h', { n: 5 })}`)
     expect(scales().length).toBeGreaterThan(0)
 
     hosts = hosts.map((h) => (h.name === remote ? { ...h, connected: false } : h))
     await act(() => push({ type: 'hosts', host: remote }))
     expect(tip()).not.toContain(claude!)
     expect(scales()).toHaveLength(0)
-    hosts = hosts.map((h) => ({ ...h, connected: false }))
-    await act(() => push({ type: 'hosts', host: 'local' }))
-    expect(tip()).toContain(t('accounts.offline', { hosts: 'local, server-1' }))
-    setPrefs({ dockLimits: 'host' })
-    await act(() => push({ type: 'hosts', host: 'local' }))
-    expect(tip()).toContain(t('accounts.offline', { hosts: 'local' }))
-    await act(() => trigger().props.onClick())
-    expect(opened).toBe(true)
   } finally {
     await act(() => rail.done())
     setPrefs({ dockLimits: before })

@@ -142,11 +142,24 @@ test('files: checked first; written into the workspace, git-ignored; the agent g
     (e) => e.type === 'user',
   )
   expect(sent).toMatchObject({ files: many.map((_, i) => ({ name: `f${i}.txt`, bytes: 2, n: i + 1 })) })
+  // a file of more than one chunk (768 KiB): each byte once, in its place
+  const large = Buffer.from(Uint8Array.from({ length: (1 << 20) + 5 }, (_, i) => (i * 31 + (i >> 8)) & 255))
+  const parts = await uploaded((_, m, p) => c.call(m, p), 'h', {
+    files: [{ name: 'large.bin', data: large.toString('base64') }],
+  })
+  await send(parts.files)
+  await waitStatus(c, s.id, 'idle')
+  const kept = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'user',
+  ) as { files: { id: string }[] }
+  expect(sha256(readFileSync(join(dir, `.duckdock/attachments/${s.id}/${kept.files[0]!.id}`)))).toBe(sha256(large))
   fakeSends.length = 0
   await send([{ name: 'Волгоград.odt', data: doc }])
   await waitStatus(c, s.id, 'idle')
   const id = `${sha256(Buffer.from('doc')).slice(0, 8)}-Волгоград.odt`
-  const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]!
+  const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'user',
+  )
   expect(user).toMatchObject({ type: 'user', text: 'read it', files: [{ id, name: 'Волгоград.odt', bytes: 3 }] })
   const rel = `.duckdock/attachments/${s.id}/${id}`
   expect(statSync(join(dir, rel)).mode & 0o777).toBe(0o600)

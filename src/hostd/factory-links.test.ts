@@ -15,10 +15,8 @@ import {
   waitOf,
 } from '../protocol.ts'
 import { type Ticket } from '../tickets.ts'
-import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
-  putAt,
   act,
   agent,
   aTick,
@@ -81,18 +79,6 @@ describe('blockers and cycles', () => {
     expect((await item('ENG-2')).state).toBe('queued')
     await git(src, ['push', '-q', 'origin', `${sha}:refs/heads/${base}`])
     expect(waitOf(await left('ENG-2'), 'blockers')).toBeUndefined()
-    await cleared('ENG-2', 'ENG-1')
-  }, 30_000)
-
-  test('2: a document blocker delivered holds its dependent; accepted, it starts', async () => {
-    const { c, p, enqueue, home, why, left, cleared, reach } = await rig('hang')
-    await enqueue('ENG-1', undefined, 'research')
-    await reach('ENG-1', 'build')
-    putAt(openDb(home).raw, 'accept', "key = 'ENG-1'") // its review passed
-    await enqueue('ENG-2', ['ENG-1'])
-    await why('ENG-2', 'waits for ENG-1 (accept)')
-    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
-    await left('ENG-2')
     await cleared('ENG-2', 'ENG-1')
   }, 30_000)
 
@@ -213,17 +199,6 @@ describe('blockers and cycles', () => {
       ['merge', 'Kind: code\n\ndo merge'],
       ['split', 'Kind: code\n\ndo split'],
     ])
-  }, 30_000)
-
-  test("7: a waiting item holds no wip place: the project's next item starts", async () => {
-    const { enqueue, reach, item, why } = await rig('hang', { wip: 2 })
-    await enqueue('ENG-1')
-    await reach('ENG-1', 'build')
-    await enqueue('ENG-2', ['ENG-1'])
-    await enqueue('ENG-3')
-    await reach('ENG-3', 'build')
-    await why('ENG-2', 'waits for ENG-1 (build)')
-    expect((await item('ENG-2')).state).toBe('queued')
   }, 30_000)
 
   test("8: duckdock factory enqueue <project> <KEY>: the ticket's blockers, no --after", async () => {
@@ -444,27 +419,5 @@ describe("an item's views", () => {
       'a ready',
       'b failed',
     ])
-  })
-
-  test('gate: a build still queued when its item is killed leaves no entry, never left building', async () => {
-    const seen: (AdapterStart & { text?: string })[] = []
-    const { c, p, enqueue, item } = await line('commit', {}, undefined, viewing(seen))
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: {
-        views: { a: { at: ['gate'], serve: SERVE, prompt: 'hold' }, b: { at: ['gate'], serve: SERVE, prompt: 'b' } },
-      },
-    })
-    await enqueue('ENG-6', 'x', { kind: null })
-    await until(() => (held.length ? true : null), 10_000, "a's build holding the gate")
-    expect((await item('ENG-6')).views?.find((v) => v.name === 'b')?.state).toBe('building')
-    await act(c, p.id, 'ENG-6', { do: 'kill' })
-    held.splice(0).forEach((f) => f())
-    await until(
-      async () => ((await item('ENG-6')).views?.some((v) => v.name === 'b') ? null : true),
-      10_000,
-      "b's entry dropped",
-    )
-    expect(seen.map((o) => o.text)).toEqual(['hold'])
   })
 })

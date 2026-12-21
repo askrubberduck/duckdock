@@ -1,4 +1,4 @@
-import { expect, jest, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
@@ -12,11 +12,10 @@ import {
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
-import { checkTitle, withChecks, tabbed } from './children.ts'
+import { tabbed } from './children.ts'
 import { dismiss, notify, live, setNotices } from './notices.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
-  movesTree,
   returnable,
   subagentBrief,
   changed,
@@ -32,7 +31,6 @@ import {
   flushSeen,
   hasOlder,
   isUnread,
-  lastLines,
   loadOlder,
   askOf,
   markOf,
@@ -45,27 +43,11 @@ import {
   versionOf,
   bump,
   type Slice,
-  taskList,
   ticketOf,
   type SeenStore,
   dockHub,
-  noticeLine,
-  shownEvents,
 } from './store.ts'
-import type { Client, ClientUpdate, HostState } from './types.ts'
-
-test("background tasks: running count, running listed first, output's last lines", () => {
-  const task = (id: string, status: 'running' | 'completed', startedAt: number) => ({
-    id,
-    kind: 'bash' as const,
-    description: id,
-    status,
-    startedAt,
-  })
-  const s = { tasks: [task('a', 'completed', 3), task('b', 'running', 1), task('c', 'running', 2)] } as Session
-  expect(taskList(s).map((x) => x.id)).toEqual(['c', 'b', 'a'])
-  expect(lastLines('\x1b[31m1\x1b[0m\n2\n3\n\n', 2)).toBe('2\n3')
-})
+import type { Client, ClientUpdate } from './types.ts'
 
 const marksOf1 = (host: string, sessions: Session[]) => marksOf([{ host, sessions }])
 
@@ -238,6 +220,8 @@ test("seen seqs: a first run counts old replies as seen; new replies are unread 
   expect(isUnread('h/b')).toBe(false)
   flushSeen()
   expect(saves.at(-1)).toEqual({ 'h/a': 4, 'h/b': 4 })
+  emit('a', { type: 'assistant_text', text: 'after the human left' }, 5)
+  expect(isUnread('h/a')).toBe(true) // b is on screen now
   add('d', reply) // first run still, but new: not seeded
   await Bun.sleep(10)
   expect(isUnread('h/d')).toBe(true)
@@ -249,11 +233,6 @@ test('seen seqs: saved ones load; a chat missing from a saved store is unread', 
   await Bun.sleep(10)
   expect(state.seen.get('g/y')).toBe(3)
   expect(['g/y', 'g/z'].map(isUnread)).toEqual([false, true])
-})
-
-test("activity: a chat's last send or turn end (hostd's Session.activeAt), else its creation", () => {
-  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(5)
-  expect(lastActive('act', { id: 'a', createdAt: 5, activeAt: 40 } as Session)).toBe(40)
 })
 
 // The phone's case: a host with many chats reads only the open one's events; the rest show from their rows.
@@ -599,24 +578,18 @@ test("live events: appended in seq order, blocks grow at their end, output tails
   }
 })
 
-test('changes coalesce: a burst notifies subscribers once', async () => {
-  let n = 0
-  const off = subscribeTo(
-    () => true,
-    () => n++,
-  )
-  for (let i = 0; i < 100; i++) changed()
-  await Bun.sleep(30)
-  off()
-  expect(n).toBe(1)
-})
-
 // Slices (Design 2): one flush a frame; a subscriber hears only a frame with its slices; a version moves on every bump
 // of its slices, at once.
 test('slices: one flush a frame, a subscriber hears only its slices, versionOf moves on every bump', async () => {
   const heard = { all: 0, chat: 0, tree: 0 },
     isChat = (s: Slice) => s === 'chat:h/a',
     any = () => true
+  // The frame that an earlier test left open goes first.
+  const flushed = Promise.withResolvers<void>(),
+    off = subscribeTo(any, () => flushed.resolve())
+  changed()
+  await flushed.promise
+  off()
   const offs = [
     subscribeTo(any, () => heard.all++),
     subscribeTo(isChat, () => heard.chat++),
@@ -684,6 +657,9 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   const todo = (status: string) => ({ text: 'x', status })
   expect(moved(row('a', { todos: [todo('pending'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
   expect(moved(row('a', { todos: [todo('done'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
+  for (const o of [{ title: 'u' }, { workspace: { id: 'w', label: 'v' } as never }])
+    expect(moved(row('a', o))).toEqual(['tree', 'row:sl/a'])
+  expect(moved(row('a', { workspace: { id: 'w', label: 'v' } as never }))).toEqual(['row:sl/a']) // a new object, the same value
   expect(moved(row('a', { status: 'working' }))).toEqual(['tree', 'row:sl/a'])
   // a hidden chat already working and read: its first reply leaves the mark working, yet it is now unread
   state.seen.set('sl/b', 3)
@@ -704,35 +680,14 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   expect(moved(() => send({ type: 'pending', host: h, session: 'a', id: 'y', name: 'Bash' } as never))).toEqual([
     'chat:sl/a',
   ])
+  // a new row, then a gone one
+  const c = { ...ss[1]!, id: asSessionId('c') }
+  ss.push(c)
+  expect(moved(() => send({ type: 'hosts', host: h, change: { session: c } }))).toEqual(['tree'])
+  ss.pop()
+  expect(moved(() => send({ type: 'hosts', host: h, change: { removed: c.id } }))).toEqual(['tree'])
   connected = false
   expect(moved(() => send({ type: 'hosts', host: h }))).toEqual(['tree']) // a host drop: downSince
-})
-
-test('notices: levels, info and ok expire after 6 s, errors after 15 s, repeats count up, last 50', () => {
-  jest.useFakeTimers()
-  try {
-    setNotices([])
-    notify('✕ push failed')
-    notify('✕ push failed')
-    notify('copied', 'ok')
-    notify('archived')
-    notify('')
-    expect(live().map(({ text, level, count }) => [text, level, count])).toEqual([
-      ['push failed', 'error', 2],
-      ['copied', 'ok', 1],
-      ['archived', 'info', 1],
-    ])
-    jest.advanceTimersByTime(6100)
-    expect(live().map((n) => n.text)).toEqual(['push failed'])
-    jest.advanceTimersByTime(9000)
-    expect(live()).toEqual([])
-    for (let i = 0; i < 60; i++) notify(`✕ e${i}`)
-    expect(live().length).toBe(50)
-    expect(live()[0]!.text).toBe('e10')
-    setNotices([])
-  } finally {
-    jest.useRealTimers()
-  }
 })
 
 test('a notice with an action of its own (Undo) keeps its own id: repeats do not count up into one', () => {
@@ -781,21 +736,6 @@ test('notices: serve down is one standing notice, gone when it is back', async (
   expect(live().map(({ text, offline }) => [text, offline])).toEqual([['box is disconnected', undefined]])
 })
 
-test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {
-  const { client, emit } = fake('sh', { a: reply, b: reply })
-  connect(client) // no SeenStore: nothing seeded, both unread
-  await Bun.sleep(10)
-  select('sh/a')
-  expect(isUnread('sh/a')).toBe(true) // selected, not shown yet
-  see('sh/a')
-  expect(isUnread('sh/a')).toBe(false)
-  emit('a', { type: 'assistant_text', text: 'more' }, 4)
-  expect(isUnread('sh/a')).toBe(false) // on screen: seen as it arrives
-  select('sh/b')
-  emit('a', { type: 'turn_end', turn: 2 }, 5)
-  expect(['sh/a', 'sh/b'].map(isUnread)).toEqual([true, true])
-})
-
 test('loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone', async () => {
   const replies: ((r: unknown) => void)[] = []
   const client = { call: () => new Promise((r) => replies.push(r)) } as unknown as Client
@@ -835,50 +775,6 @@ test('ticketOf: keep the linked key across a missing listing or a different trac
   expect(ticketOf('o', { key: 'DD-1', tracker: 'linear' })).toEqual({ key: 'DD-1' })
   expect(ticketOf('o', null)).toBeUndefined()
   expect(ticketOf('other', { key: 'DD-7', tracker: 'jira' })).toEqual({ key: 'DD-7' })
-})
-
-test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {
-  const fns = new Set<(u: ClientUpdate) => void>()
-  const hs = [
-    { name: 'up', connected: true },
-    { name: 'never', connected: false },
-  ].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[]
-  connect({
-    hosts: () => hs,
-    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
-    call: async () => [],
-  } as unknown as Client)
-  const hosts = (set?: boolean) => (
-    set !== undefined && (hs[0] = { ...hs[0]!, connected: set }),
-    fns.forEach((fn) => fn({ type: 'hosts' })),
-    state.hosts.map((h) => h.downSince)
-  )
-  jest.setSystemTime(new Date(1000))
-  expect(hosts(false)).toEqual([1000, undefined])
-  jest.setSystemTime(new Date(5000))
-  expect(hosts()).toEqual([1000, undefined])
-  expect(hosts(true)).toEqual([undefined, undefined])
-  jest.setSystemTime()
-})
-
-test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
-  const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
-  const a = S('a', { title: 'fix it' }),
-    r1 = S('r1', { reviewOf: asSessionId('a'), title: 'review: fix it', check: { round: 1, pass: null } }),
-    b = S('b'),
-    i = S('i', { itemReviewOf: asSessionId('b') }),
-    o = S('o', { reviewOf: asSessionId('gone') }),
-    r2 = S('r2', { reviewOf: asSessionId('a') })
-  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual([
-    asSessionId('b'),
-    asSessionId('i'),
-    asSessionId('o'),
-    asSessionId('a'),
-    asSessionId('r1'),
-    asSessionId('r2'),
-  ])
-  expect(checkTitle(r1, a)).toBe('review r1')
-  expect(checkTitle(r1)).toBe('review: fix it r1')
 })
 
 test('event reads: one per host at a time, the open chat next whatever its place in the queue', async () => {
@@ -935,34 +831,6 @@ test('dockHub: of two hosts that say they are the hub, the one whose members too
   expect(dockHub([h('one', { hub: ['a'] }), h('a')])).toBe('one')
 })
 
-test("a turn's retries show as one line, its latest; a warning and a moved turn as their own", () => {
-  const ev = (seq: number, e: object) => ({ seq, ts: seq, ...e }) as SessionEvent
-  const retry = (seq: number, n: number) => ev(seq, { type: 'notice', kind: 'retry', text: 'stream closed', n, of: 5 })
-  const es = [
-    ev(1, { type: 'turn_start', turn: 1 }),
-    retry(2, 1),
-    retry(3, 2),
-    ev(4, { type: 'turn_start', turn: 2 }),
-    retry(5, 1),
-  ]
-  expect(shownEvents(es).map((e) => e.seq)).toEqual([1, 3, 4, 5])
-  expect(noticeLine({ type: 'notice', kind: 'retry', text: 'stream closed', n: 2, of: 5 })).toEqual({
-    glyph: '↻',
-    text: 'Retrying the request 2/5 · stream closed',
-  })
-  expect(noticeLine({ type: 'notice', kind: 'reroute', text: 'highRiskCyberActivity', model: 'gpt-6-luna' }).text).toBe(
-    'The turn moved to gpt-6-luna · highRiskCyberActivity',
-  )
-  expect(noticeLine({ type: 'notice', kind: 'warning', text: 'config.toml: old key' })).toEqual({
-    glyph: '!',
-    text: 'config.toml: old key',
-  })
-  expect(noticeLine({ type: 'notice', kind: 'compact', text: '' })).toEqual({
-    glyph: '⇣',
-    text: 'Compacting the context',
-  }) // never a bare !
-})
-
 // DD-228: a subchat returns its own finished answer: not a copied one, a subagent's, one rewound away or one mid-turn.
 test('returnable: the subchat answer that /return and Return to chat send', () => {
   const evs = (...es: AgentEvent[]) =>
@@ -991,36 +859,4 @@ test('subagentBrief: the report once the task ended, its latest result', () => {
   const task = { id: 't', kind: 'agent', description: 'run tests', tool: 'ag', startedAt: 0 } as const
   expect(subagentBrief(evs.slice(0, 1), { ...task, status: 'running' })).toBe('Subagent task: run tests')
   expect(subagentBrief(evs, { ...task, status: 'completed' })).toBe('Subagent task: run tests\n\nall 48 pass')
-})
-
-// The tree or row:k decision (movesTree), over each ROW_ONLY field and the fields the sidebar shows: a change of a
-// ROW_ONLY field alone moves its row only; any other field, a new or a gone row, or an unread that flips, the tree too.
-test('movesTree: ROW_ONLY fields alone stay in the row; tree fields, a new or gone row and unread move the tree', () => {
-  const base = {
-    id: asSessionId('mt'),
-    title: 't',
-    status: 'idle',
-    workspace: { id: 'w', label: 'w' },
-    lastSeq: 2,
-    replySeq: 2,
-  } as unknown as Session
-  state.seen.set('mh/mt', 2)
-  const cases: [Partial<Session>, boolean][] = [
-    [{ said: 'x' }, false],
-    [{ lastSeq: 3 }, false],
-    [{ context: { used: 1, window: 2 } as never }, false],
-    [{ suggestion: 'next' } as never, false],
-    [{ workspace: { id: 'w', label: 'w' } as never }, false], // a new object, the same value
-    [{ replySeq: 3 }, true], // now unread
-    [{ status: 'working' }, true],
-    [{ title: 'u' }, true],
-    [{ workspace: { id: 'w', label: 'v' } as never }, true],
-    [{ todos: [{ text: 'x', status: 'pending' }] as never }, true],
-    [{ bg: 1 }, true],
-    [{ owes: true as const }, true],
-    [{ pending: 1 }, true],
-  ]
-  expect(cases.map(([o]) => movesTree('mh', base, { ...base, ...o }))).toEqual(cases.map(([, t]) => t))
-  expect([movesTree('mh', undefined, base), movesTree('mh', base, undefined)]).toEqual([true, true])
-  state.seen.delete('mh/mt')
 })

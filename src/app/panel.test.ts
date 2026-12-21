@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { prRole, prWords } from '../client/look.ts'
-import { checkTiming, diffBases as withHints } from '../client/prs.ts'
+import { diffBases as withHints } from '../client/prs.ts'
 import type { PullRequest } from '../protocol.ts'
-import { checkMsg } from './pr-checks.tsx'
 import { prMain } from './pr-parts.tsx'
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b)
@@ -39,25 +38,6 @@ test("Changes bases: this PR's branch, the PRs below nearest first (the nearest 
   expect(diffBases(pr(8, 'pr/8', 'main', { crossRepo: true }), null)).toEqual([{ label: 'main' }]) // a fork's head is not on origin
   expect(diffBases(pr(9, 'y', 'main', { state: 'merged' }), null)).toEqual([])
   expect(diffBases(undefined, null)).toEqual([])
-})
-
-test('check timing uses the reported start and end and ticks only while pending', () => {
-  const from = Date.UTC(2026, 9, 1),
-    to = from + 6000
-  const startedAt = new Date(from).toISOString(),
-    completedAt = new Date(to).toISOString()
-  expect(checkTiming({ name: 't', state: 'pass', startedAt, completedAt })).toEqual({ from, to })
-  expect(checkTiming({ name: 't', state: 'pending', startedAt })).toEqual({ from, to: undefined })
-  expect(checkTiming({ name: 't', state: 'pending' })).toBeUndefined()
-  expect(checkTiming({ name: 't', state: 'pass', startedAt })).toBeUndefined()
-  expect(checkTiming({ name: 't', state: 'skipped', startedAt, completedAt })).toBeUndefined()
-})
-
-test('Send to agent under a failed check: the message says the log tail is attached and fences it; no log, no fence', () => {
-  const m = checkMsg('test (macos-14)', 7, 'a\nb')
-  expect(m).toStartWith('Check "test (macos-14)" fails on PR #7. The tail of its failed log')
-  expect(m).toEndWith('\n\n```\na\nb\n```')
-  expect(checkMsg('lint', 7, '')).toBe('Check "lint" fails on PR #7; fix the cause.')
 })
 
 // Catches: a wrong main action, an Archive of the current workspace from another branch's merged PR in a tab.

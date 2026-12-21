@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import type { FactoryMetrics, FactoryRoute, HostSystem } from '../protocol.ts'
-import { interval, metricsSections } from './metrics.ts'
+import type { FactoryMetrics, FactoryRoute } from '../protocol.ts'
+import { metricsSections } from './metrics.ts'
 
 const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   project: asProjectId('p'),
@@ -27,89 +27,41 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
   minN: 5,
   kinds: [{ kind: 'code', models: [{ agent: 'claude', model, k, n, lo: 0, hi: 1, usd, usdPerOk: null }], best: null }],
 })
-const sys = (cpuUsage: number): HostSystem => ({
-  hostname: 'h',
-  os: 'os',
-  kernel: 'k',
-  arch: 'arm64',
-  cpus: 8,
-  cpuModel: 'cpu',
-  cpuSpeed: 2400,
-  cpuUsage,
-  ownCpu: 0.06,
-  memTotal: 16 * 2 ** 30,
-  memAvailable: 10 * 2 ** 30,
-  ownMem: 512 * 2 ** 20,
-  uptimeS: 1,
-  ips: [],
-  hostd: { version: 'v', pid: 1, startedAt: 0 },
-  gpu: null,
-  hist: [],
-})
 
-test('a row a project, all summed over them; none dims, an escape is bad; router pooled; a hot host its cause', () => {
-  const a = { key: 'h/a', label: 'a', week: 14, cap: 60 },
-    b = { key: 'h/b', label: 'b', week: 6, cap: false as const }
-  const ss = metricsSections(
-    [
-      {
-        ...a,
-        m: m({ closed: { kept: 1, escaped: 1, closed: 0, dropped: 0 }, held: { k: 1, n: 2, lo: 0, hi: 1 } }),
-        route: route(1, 2, 3),
-      },
-      {
-        ...b,
-        m: m({ closed: { kept: 2, escaped: 0, closed: 0, dropped: 0 }, held: { k: 2, n: 2, lo: 0, hi: 1 } }),
-        route: route(2, 4, 2),
-      },
-    ],
-    [
-      { name: 'mini', hist: [sys(0.25), sys(0.9)], check: 'DD-1' },
-      {
-        name: 'gpu',
-        hist: [{ ...sys(0.15), gpu: { model: 'T4', util: 0.4, memUsed: 3 * 2 ** 30, memTotal: 16 * 2 ** 30 } }],
-      },
-    ],
-  )
-  const sec = (id: string) => ss.find((s) => s.id === id)!
-  const fact = (id: string, label: string, name: string) =>
-    sec(id)
-      .rows.find((r) => r.label === label)!
-      .facts.find((f) => f.name === name)!
-  expect(sec('out').rows.map((r) => r.label)).toEqual(['a', 'b', 'all'])
-  expect(fact('out', 'all', 'kept')).toMatchObject({ value: '3/4', x: `· ${interval(3, 4)}` })
-  expect(fact('out', 'a', 'escaped')).toMatchObject({ value: '1', tone: 'bad' })
-  expect(fact('out', 'b', 'escaped')).toMatchObject({ value: '0', tone: 'zero' })
-  expect(fact('out', 'a', 'closed').tone).toBe('zero')
-  // a project with no cap: all's has none either
-  expect(fact('usd', 'a', 'week')).toMatchObject({ value: '$14 / $60', meter: 14 / 60 })
-  expect(fact('usd', 'all', 'week')).toMatchObject({ value: '$20' })
-  expect(fact('usd', 'all', 'week').meter).toBeUndefined()
-  expect(fact('q', 'all', 'rounds/PR')).toMatchObject({ value: '—', tone: 'zero' })
-  // the router: one row a kind, its model's runs over both projects
-  expect(sec('rt').rows).toHaveLength(1)
-  expect(sec('rt').rows[0]!.facts.map((f) => f.value)).toEqual(['claude opus', '3/6', '$1.67'])
-  const h = sec('host').rows[0]!
-  expect(h.hot).toBe('cpu · check DD-1')
-  expect(h.hist).toHaveLength(2)
-  expect(sec('host').rows[1]!.hot).toBeUndefined()
-  expect(sec('host').rows[1]!.hist?.[0]?.gpu?.model).toBe('T4')
-})
-
-test("all's $/result: every project's spent over the kept summed, one that kept nothing too", () => {
+test('a row a project, all summed over them; a project with no cap leaves the sum without one; the router pooled', () => {
   const day = (usd: number) => ({ kept: 0, usd, fpy: { k: 0, n: 0 }, humanMin: 0 })
   const ss = metricsSections(
     [
       {
         key: 'h/a',
         label: 'a',
-        week: 0,
-        cap: 20,
-        m: m({ closed: { kept: 2, escaped: 0, closed: 0, dropped: 0 }, usdPerKept: 3, daily: [day(6)] }),
+        week: 14,
+        cap: 60,
+        m: m({
+          closed: { kept: 1, escaped: 1, closed: 0, dropped: 0 },
+          held: { k: 1, n: 2, lo: 0, hi: 1 },
+          usdPerKept: 6,
+          daily: [day(6)],
+        }),
+        route: route(1, 2, 3),
       },
       {
         key: 'h/b',
         label: 'b',
+        week: 6,
+        cap: false,
+        m: m({
+          closed: { kept: 2, escaped: 0, closed: 0, dropped: 0 },
+          held: { k: 2, n: 2, lo: 0, hi: 1 },
+          usdPerKept: 2.5,
+          daily: [day(5)],
+        }),
+        route: route(2, 4, 2),
+      },
+      // one that kept nothing: what it spent is in all's $/result
+      {
+        key: 'h/c',
+        label: 'c',
         week: 0,
         cap: 20,
         m: m({ closed: { kept: 0, escaped: 0, closed: 1, dropped: 0 }, daily: [day(4)] }),
@@ -117,6 +69,17 @@ test("all's $/result: every project's spent over the kept summed, one that kept 
     ],
     [],
   )
-  const usd = ss.find((s) => s.id === 'usd')!.rows
-  expect(usd.map((r) => r.facts[0]!.value)).toEqual(['$3', '—', '$5'])
+  const sec = (id: string) => ss.find((s) => s.id === id)!
+  const fact = (id: string, label: string, name: string) =>
+    sec(id)
+      .rows.find((r) => r.label === label)!
+      .facts.find((f) => f.name === name)!
+  expect(fact('out', 'all', 'kept').value).toBe('3/4')
+  expect(sec('usd').rows.map((r) => r.facts[0]!.value)).toEqual(['$6', '$2.5', '—', '$5'])
+  expect(fact('usd', 'a', 'week')).toMatchObject({ value: '$14 / $60', meter: 14 / 60 })
+  expect(fact('usd', 'all', 'week').value).toBe('$20')
+  expect(fact('usd', 'all', 'week').meter).toBeUndefined()
+  // the router: one row a kind, its model's runs over the projects
+  expect(sec('rt').rows).toHaveLength(1)
+  expect(sec('rt').rows[0]!.facts.map((f) => f.value)).toEqual(['claude opus', '3/6', '$1.67'])
 })

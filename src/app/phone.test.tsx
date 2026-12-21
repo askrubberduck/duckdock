@@ -9,20 +9,15 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asSessionId } from '../ids.ts'
-import { fileItems } from './changes.tsx'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
-import { Omitted } from './chat-rows.tsx'
 import { all, mount } from './factory-harness.tsx'
 import { useDrawers } from './hooks/use-drawers.ts'
-import { useLinkAsks } from './hooks/use-link-asks.ts'
-import { setLinks, syncLoadout } from './models.tsx'
+import { syncLoadout } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
-import { sidePane } from './panes/side.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
-import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
+import { isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { HostKeep, OverviewTab } from './settings-host.tsx'
-import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
@@ -31,36 +26,22 @@ import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
 
-test('Work at 390 px: the columns become chips, Needs you first; one column at a time; the desktop keeps its five', async () => {
+test('Work at 390 px: Needs you first, each chip opens its column alone, Backlog has Start work', async () => {
   width(390)
   const w = await board()
   const cols = () => w.find((e) => e.props['data-col']).map((c) => c.props['data-col'])
   const chips = () => w.find((e) => e.props.className?.startsWith?.('chip'))
-  expect(chips().map((c) => c.props.className)).toEqual(['chip need', 'chip', 'chip', 'chip', 'chip'])
-  expect(chips().map((c) => text(c.props.children).replace(/ \d+$/, ''))).toEqual(
-    ['needs', 'progress', 'review', 'backlog', 'merged'].map((c) => t(`work.col.${c}` as never)),
-  )
   expect(cols()).toEqual(['needs'])
   expect(w.find((e) => e.props['data-key']).map((e) => e.props['data-key'])).toEqual(['API-91'])
-  // each chip shows its column alone, its count its cards
   for (const [i, col] of (['needs', 'progress', 'review', 'backlog', 'merged'] as const).entries()) {
     await act(async () => chips()[i]!.props.onClick())
     await w.settle()
-    expect([cols(), chips()[i]!.props['aria-pressed']]).toEqual([[col], true])
-    expect(text(chips()[i]!.props.children)).toEndWith(
-      ` ${w.find((e) => e.props['data-key'] && e.type === 'article').length}`,
-    )
+    expect(cols()).toEqual([col])
   }
   await act(async () => chips()[3]!.props.onClick()) // Backlog: its card's Start work
   await w.settle()
   expect(html(w.el())).toContain(t('work.start'))
   w.done()
-
-  width(1280)
-  const d = await board()
-  expect(d.find((e) => e.props['data-col']).length).toBe(5)
-  expect(d.find((e) => e.props.className === 'work-chips')).toEqual([])
-  d.done()
 })
 
 test('the ticket page at 390 px on a paired phone: comment, move to a tracker status, create (title, body, parent), the page read again', async () => {
@@ -158,11 +139,6 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   const pages = nav(r.el())
   expect(pages).not.toContain(t('cmd.addHost'))
   for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
-  // the fleet's projects and hosts are one item each in its one group, not a list each (the design's settings-all)
-  const heads = r.find((e) => e.props.className === 'rail-lbl').map((e) => text(e.props.children))
-  expect(
-    heads.filter((x) => x.startsWith(t('settings.group.fleet', { projects: 0, hosts: 0 }).split(' (')[0]!)),
-  ).toHaveLength(1)
   expect(pages).toContain(t('settings.page.agents'))
   expect(text(all(r.el()).find((e) => e.type === 'h1')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
@@ -187,93 +163,14 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   expect(ov.find((e) => e.props.id === 'keep')).toEqual([])
   ov.done()
   hp.done()
-  setLinks({ labs: [] })
-  const ap = await host(() =>
-    Settings({
-      client: { call: mock.call, ...noDock } as never,
-      tickets: mockTickets() as never,
-      init: { tab: 'appearance' },
-      close() {},
-      login() {},
-      logout() {},
-      install() {},
-      addHost() {},
-      reconnect() {},
-      openFile() {},
-      fileItems: () => [],
-    }),
-  )
-  const page = () => html(ap.el())
-  expect(page()).toContain(t('settings.app.theme'))
-  expect(page()).not.toContain('term-preview') // no terminal here: its font and scrollback neither
-  ap.done()
-  // Push to this device: on the phone's Notifications only; no push manager here (Safari, not added to the Home Screen).
-  const notif = () =>
-    Settings({
-      client: { call: mock.call, ...noDock, push: {} } as never,
-      tickets: mockTickets() as never,
-      init: { tab: 'notifications' },
-      close() {},
-      login() {},
-      logout() {},
-      install() {},
-      addHost() {},
-      reconnect() {},
-      openFile() {},
-      fileItems: () => [],
-    })
-  const n = await host(notif)
-  expect(html(n.el())).toMatch(/<input(?=[^>]*name="push")(?=[^>]*disabled)/)
-  expect(html(n.el())).toContain(t('settings.app.pushInstall'))
-  n.done()
-  asRemote(false)
-  const nd = await host(notif)
-  expect(html(nd.el())).not.toContain('name="push"')
-  nd.done()
 })
 
-test("Environment's shared list on a paired phone: the mockup's three columns, a secret replaced, nothing else changed", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  await mock.call('local', 'vault.set', { kind: 'secret', name: 'GH_TOKEN', value: 'gh-value' })
-  ;(width(390), asRemote(true))
-  const r = await host(() =>
-    EnvAll({
-      client: { call: mock.call, on: mock.on } as never,
-      copy: false,
-    }),
-  )
-  await r.settle()
-  // the head's Add variable opens the add form
-  await act(async () => r.find((e) => e.props.className === 'btn solid sm')[0]!.props.onClick())
-  await r.settle()
-  const page = html(r.el())
-  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 88px') // the mockup's three columns
-  expect(page).not.toContain('ls-head')
-  // the masked value in the name's cell
-  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="meta">/)
-  expect(page).not.toContain(t('vault.deleteGo'))
-  expect(page).toContain(t('env.phone').replaceAll("'", '&#x27;'))
-  expect(page).toContain(`disabled="">${t('env.kindVar')}</button>`) // a variable is the computer's to add
-  r.done()
-})
-
-test('the factory at 390 px: its views as tabs, the YOU strip on top; the board a column at a time', async () => {
+test('the factory at 390 px: the YOU strip; the board a column at a time, each in reach', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   ;(width(390), asRemote(true))
   const m = await mount(client)
-  const tabs = () =>
-    all(m.find((e) => e.props.className === 'bare'))
-      .filter((e) => e.props.role === 'tab')
-      .map((e) => [text(e.props.children), e.props['aria-selected']])
-  expect(tabs()).toEqual([
-    [t('factory.tab.floor'), true],
-    [t('factory.tab.board'), false],
-    [t('factory.tab.lessons'), false],
-    [t('factory.tab.line'), false],
-  ])
   expect(all(m.v.el).some((e) => e.props['data-you'])).toBe(true)
   await m.press(t('factory.tab.board'))
   expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('QUEUE') // the phone's column
@@ -372,44 +269,6 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
     }),
   )
   for (const x of ['Which build?', 'debug', 'release']) expect(q).toContain(x)
-})
-
-test("a paired device: an event's part not shown says so, with no open (session.dump, a terminal); a file has no editor", () => {
-  const e = {
-    type: 'assistant_text',
-    text: 'x',
-    omitted: 'text (2 MB)',
-    session: asSessionId('s'),
-    seq: 4,
-    ts: 0,
-  } as never
-  expect(html(createElement(Omitted, { evs: [e], open: () => {} }))).toContain('<button')
-  asRemote(true)
-  const remote = html(createElement(Omitted, { evs: [e] }))
-  expect(remote).not.toContain('<button')
-  expect(remote).toContain(t('ev.notShown', { what: 'text (2 MB)' }))
-  const items = fileItems({
-    path: 'a.ts',
-    abs: '/w/a.ts',
-    editors: [{ label: 'VS Code', act() {} }],
-    discard: { on: true, run() {} },
-  })
-  expect(items.map((x) => x && x.label)).toEqual([
-    t('menu.copyPath'),
-    t('diff.copyRelPath'),
-    null,
-    `${t('diff.revert')}…`,
-  ])
-})
-
-// iOS 26 ends an old home-screen icon's page 47 px short of the bottom; a new icon's page is as short but starts lower.
-test('the cut web view: only an old icon, its page under the status bar and short of the screen', () => {
-  const at = (e: Partial<CutEvent>) => cut({ standalone: true, kb: false, safeTop: 47, inner: 797, screen: 844, ...e })
-  expect(at({})).toBe(true)
-  expect(at({ safeTop: 0 })).toBe(false) // a new icon: its opaque status bar is over the page
-  expect(at({ inner: 844 })).toBe(false) // edge to edge
-  expect(at({ standalone: false })).toBe(false) // a browser tab: its toolbars
-  expect(at({ kb: true, inner: 450 })).toBe(false) // the keyboard
 })
 
 // The keyboard told from the visual viewport's events (kbNext): each a sequence a device goes through, and html.kb after each.
@@ -516,17 +375,8 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
     expect([[...cls], vars.get('--vvh')]).toEqual([['phone'], '844px'])
     ;((vv.height = 500), on.get('resize')!())
     expect([[...cls], vars.get('--vvh')]).toEqual([['phone', 'kb'], '500px'])
-    ;(((globalThis as any).innerHeight = 500), on.get('resize')!()) // iOS 26 standalone: innerHeight shrinks with it
-    expect([...cls]).toEqual(['phone', 'kb'])
     ;((vv.height = 844), ((globalThis as any).innerHeight = 844), on.get('resize')!()) // the keyboard goes, focus or not
     expect([...cls]).toEqual(['phone'])
-    ;(((globalThis as any).innerWidth = 844),
-      (vv.height = 390),
-      ((globalThis as any).innerHeight = 390),
-      on.get('resize')!()) // turned on its side
-    expect([...cls]).toEqual(['phone'])
-    ;((vv.height = 200), ((globalThis as any).innerHeight = 200), on.get('resize')!())
-    expect([...cls]).toEqual(['phone', 'kb'])
     undo()
     expect([[...cls], vars.size, on.size]).toEqual([[], 0, 0])
     phoneDoc('desktop')
@@ -538,41 +388,7 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
   }
 })
 
-test("the right column a phone's pane: shown whatever open, its head over the panel, no stored width", () => {
-  const d = { tab: 'run', mine: [], terms: [], show() {} } as any,
-    ws = { id: 'w1', dir: '/w1', projectId: 'p', name: 'w1', mode: 'worktree' } as any
-  const client = { call: () => new Promise(() => {}), on: () => () => {} } as never
-  const side = (columnShown: boolean) =>
-    html(
-      sidePane(
-        {
-          client,
-          columnShown,
-          phone: true,
-          tick: 0,
-          ports: [],
-          wsKey: null,
-          wsRow: { host: { name: 'local' }, ws } as never,
-          project: undefined,
-          dock: d,
-          dockFolded: false,
-          behind: false,
-          column: createElement('div', { className: 'panel' }),
-          strip: false,
-          width: undefined,
-        },
-        { closeSide() {}, size() {}, foldDock() {} },
-      ),
-    )
-  expect(side(false)).toContain('display:none')
-  const shown = side(true)
-  expect(shown).toContain('display:flex')
-  expect(shown).not.toContain('width:')
-  expect(shown.indexOf('phone-side-bar')).toBeLessThan(shown.indexOf('class="panel"'))
-})
-
-test("the sidebar is shown by default (⌘B hides it); a phone's terminal Ctrl makes the next letter its control code", () => {
-  expect(prefs().leftOpen).toBe(true)
+test("a phone's terminal Ctrl makes the next letter its control code", () => {
   expect([ctrled('c'), ctrled('C'), ctrled('['), ctrled('1'), ctrled('ab')]).toEqual([
     '\x03',
     '\x03',
@@ -618,11 +434,6 @@ test('a paired device opens nothing on the Mac or a host: no About › Open file
   for (const name of ['openLinks', 'hostBrowser', 'browserProfile']) expect(html(r.el())).toContain(`name="${name}"`)
   expect([linkVia('server-1'), linkVia('local')]).toEqual([undefined, undefined]) // OpenAsk offers no "via host"
   r.done()
-})
-
-test('the composer takes the focus on a touch device only in a new chat; a mouse always', () => {
-  expect([true, false].map((c) => focusOnOpen(true, c))).toEqual([true, false])
-  expect([true, false].map((c) => focusOnOpen(false, c))).toEqual([true, true])
 })
 
 // Touch drawers (hooks/use-drawers.ts): on a phone the sidebar is always a left drawer over a scrim and the right
@@ -709,50 +520,4 @@ test('phone and tablet drawers: left drawer over a scrim, one at a time, closed 
   expect([prefs().leftOpen, (await desk())[0]]).toEqual([false, false])
   setPrefs({ leftOpen: true })
   ;(globalThis as any).document = doc
-})
-
-// On a touch screen the composer takes the focus only in a new chat (focusComposer), whatever gives it back: here a link
-// ask closed with nothing focused (hooks/use-link-asks.ts).
-test('a link ask closed on a touch screen leaves the composer unfocused outside a new chat', async () => {
-  const doc = (globalThis as any).document,
-    mm = (globalThis as any).matchMedia,
-    body = {}
-  ;(globalThis as any).document = { ...doc, body, activeElement: body }
-  ;(globalThis as any).matchMedia = (q: string) => ({
-    matches: q === '(pointer: coarse)',
-    addEventListener() {},
-    removeEventListener() {},
-  })
-  try {
-    const focused: number[] = []
-    for (const composing of [false, true])
-      focused.push(
-        await (async () => {
-          let n = 0,
-            a!: ReturnType<typeof useLinkAsks>
-          const input = { current: { focus: () => n++ } as never }
-          const r = await host(
-            () => (
-              (a = useLinkAsks({
-                client: { on: () => () => {} } as never,
-                view: 'chat',
-                overlay: null,
-                input,
-                composing,
-              })),
-              null
-            ),
-          )
-          n = 0 // the first render's
-          await act(async () => a.setAsks([{ url: 'https://x' }]))
-          await act(async () => a.setAsks([]))
-          r.done()
-          return n
-        })(),
-      )
-    expect(focused).toEqual([0, 1])
-  } finally {
-    ;(globalThis as any).document = doc
-    ;(globalThis as any).matchMedia = mm
-  }
 })

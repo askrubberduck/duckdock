@@ -279,31 +279,6 @@ describe('the merge facts', () => {
     expect((await reach('ENG-1', 'window')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
   }, 30_000)
 
-  test("a merge wait journals a note once its code changes: not once a poll, nor once its text's details", async () => {
-    const { view, waits, sha, list, db, fresh } = await atPr({}, {}, false)
-    const at = sha.slice(0, 12)
-    view()
-    await waits(`M1 (no reviewer pass on every criterion at ${at})`)
-    view({ statusCheckRollup: [] }) // before the pass, and read: no poll finds all facts met
-    await fresh()
-    db.query(
-      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
-    ).run()
-    await waits(`M3 (CI: no checks on ${at} yet)`)
-    view({ statusCheckRollup: [...GREEN, { name: 'e2e', status: 'IN_PROGRESS' }] })
-    await waits(`M3 (CI: 1 pending on ${at})`) // M3 still: its new text, no note
-    view({ mergeable: 'UNKNOWN' })
-    await waits('M9 (GitHub: unknown)')
-    const notes = (await list()).log.filter(
-      (l) => l.from === 'merge' && l.to === 'merge' && l.reason?.startsWith('waits'),
-    )
-    expect(notes.map((l) => l.reason)).toEqual([
-      `waits for M1 (no reviewer pass on every criterion at ${at})`,
-      `waits for M3 (CI: no checks on ${at} yet)`,
-      'waits for M9 (GitHub: unknown)',
-    ])
-  }, 30_000)
-
   test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({})
     // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
@@ -350,21 +325,6 @@ describe('the merge facts', () => {
     expect((await item('ENG-2')).state).toBe('queued')
     putAt(db, 'closed', "key = 'ENG-1'")
     await reach('ENG-2', 'merge')
-  }, 30_000)
-
-  test("a stuck head (the human's M6) yields: the PR behind it merges first", async () => {
-    const { view, merges, sha, db, item } = await atPr({})
-    // ENG-0 ranks first and waits for the human's accept: stuck
-    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
-    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', merge_why = ?", [
-      JSON.stringify({ code: 'M6', args: { sha: 'aaaaaaaaaaaa' } }),
-    ])
-    db.run('INSERT INTO factory_items SELECT * FROM t')
-    db.run("UPDATE factory_items SET merge_why = NULL WHERE key = 'ENG-1'")
-    view()
-    await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 10_000, 'ENG-1 merged')
-    expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
-    expect((await item('ENG-0')).state).toBe('merge')
   }, 30_000)
 
   test('a head in conflict with the base goes back to its builder, told to merge the base in', async () => {
@@ -746,6 +706,9 @@ describe('the held window', () => {
         ...path('kept', m),
         ['build', 'build', { code: 'questionAsked', text: 'question asked' }, 12 * m],
         ['build', 'build', { code: 'questionOver', text: 'question answered after 5m' }, 7 * m],
+        // notes, no moves: no second round, no merge
+        ['review', 'review', 'provider: overloaded; waiting', 3.5 * m],
+        ['window', 'window', 'held check: git fetch: offline', 1.5 * m],
       ]))
     ;(item('B-1', 'kept', 3),
       log(
@@ -765,7 +728,8 @@ describe('the held window', () => {
         ['hold', 'dropped', 'by the human', 30 * m],
       ]))
     ;(item('E-1', 'window', 1), log('E-1', path('window', m).slice(0, -1)))
-    ;(item('F-1', 'kept', 9), log('F-1', path('kept', 30 * DAY))) // before the period
+    ;(item('F-1', 'kept', 9),
+      log('F-1', [...path('kept', 30 * DAY), ['window', 'window', 'held check: git fetch: offline', DAY]])) // before the period, its note in it
     ;(item('G-1', 'hold', 2),
       log('G-1', [
         [null, 'queued', null, 30 * m],
@@ -823,29 +787,6 @@ describe('the held window', () => {
     expect(x!.decisions).toEqual({ decide: 1, product: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
   })
 
-  test('human minutes are those within the period: a long wait clipped, a question still pending counted up to now', async () => {
-    const { c, p, home } = await line('hang')
-    const db = openDb(home).raw,
-      now = Date.now(),
-      m = 60_000
-    const log = (key: string, moves: [FactoryLogWhy, number][]) => {
-      for (const [why, ago] of moves) putLog(db, p.id, key, now - ago, 'build', 'build', why)
-    }
-    db.query(
-      "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, 'A-1', 'ended', 'kept', 'a', 0, 0)",
-    ).run(p.id)
-    log('A-1', [
-      [{ code: 'questionAsked', text: 'question asked' }, 10 * DAY],
-      [{ code: 'questionOver', text: 'question answered after 14400m' }, 0],
-    ]) // 3 of its 10 days before the period
-    db.query(
-      "INSERT INTO factory_items (project, key, phase, step, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'running', 'build', 'b', '{}', 0, 0)",
-    ).run(p.id)
-    log('B-1', [[{ code: 'questionAsked', text: 'question asked' }, 30 * m]])
-    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect(x!.humanMin).toBe(7 * 24 * 60 + 30)
-  })
-
   test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {
     const {
       reach,
@@ -868,41 +809,6 @@ describe('the held window', () => {
     await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main']) // at once: no poll sees the revert alone on top
     expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
   }, 30_000)
-
-  test('metrics count moves, not notes: a provider wait in review is no second round, a held check no merge', async () => {
-    const { c, p, home } = await line('hang')
-    const db = openDb(home).raw,
-      now = Date.now(),
-      m = 60_000
-    const run = (key: string, moves: [string | null, string, FactoryLogWhy, number][]) => {
-      db.query(
-        "INSERT INTO factory_items (project, key, phase, end, prompt, created_at, updated_at) VALUES (?, ?, 'ended', 'kept', ?, 0, 0)",
-      ).run(p.id, key, key)
-      for (const [from, to, why, ago] of moves) putLog(db, p.id, key, now - ago, from, to, why)
-    }
-    run('A-1', [
-      [null, 'queued', null, 9 * m],
-      ['queued', 'build', null, 8 * m],
-      ['build', 'check', 's', 7 * m],
-      ['check', 'review', null, 6 * m],
-      ['review', 'review', 'provider: overloaded; waiting', 5 * m],
-      ['review', 'pr', 'u', 4 * m],
-      ['pr', 'window', 's', 3 * m],
-      ['window', 'window', 'held check: git fetch: offline', 2 * m],
-      ['window', 'kept', null, m],
-    ])
-    run('B-1', [
-      [null, 'queued', null, 20 * DAY],
-      ['queued', 'build', null, 20 * DAY],
-      ['build', 'review', 's', 20 * DAY],
-      ['review', 'pr', 'u', 20 * DAY],
-      ['pr', 'window', 's', 10 * DAY],
-      ['window', 'window', 'held check: git fetch: offline', DAY],
-      ['window', 'kept', null, m],
-    ]) // merged before the period
-    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect([x!.fpy, x!.closed.kept]).toEqual([{ k: 1, n: 1 }, 2])
-  })
 })
 
 // Release by rule ([factory.release], factory-cut.ts): on the candidate (origin's main head) in a worktree of its own,

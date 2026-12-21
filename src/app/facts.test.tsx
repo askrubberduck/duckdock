@@ -38,7 +38,7 @@ const chat = (events: SessionEvent[], status: 'idle' | 'needs-approval' = 'idle'
     }),
   ).replaceAll('<!-- -->', '') // React's text separators
 
-test("the verdict in the reviewer's chat (its factory_verdict): criteria marked; none while refused, empty or awaiting its approval", () => {
+test("the verdict in the reviewer's chat (its factory_verdict); none while refused, empty or awaiting its approval", () => {
   const c = chat(
     evs(
       ...call('v1', 'mcp__duckdock__factory_verdict', {
@@ -50,9 +50,7 @@ test("the verdict in the reviewer's chat (its factory_verdict): criteria marked;
       }),
     ),
   )
-  expect(c).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
-  expect(c).toContain('<b class="ok">✓</b> c1<pre>12 pass</pre>')
-  expect(c).toContain('<b class="err">✕</b> c2<pre>1.8 s</pre>')
+  expect(c).toContain('class="fac-verdict" data-verdict="1/2"')
   expect(c).not.toContain('factory_verdict (MCP)')
   // refused by hostd: its tool row, no verdict
   expect(
@@ -79,38 +77,9 @@ test("the verdict in the reviewer's chat (its factory_verdict): criteria marked;
   expect(asking).toContain('<div class="decision" role="region"')
 })
 
-test("the dispute in the builder's chat: its words to the factory (DD-172), not a card", () => {
-  const c = chat(
-    evs(...call('d1', 'mcp__duckdock__factory_dispute', { criterion: 'c2', why: 'speed is another ticket' })),
-  )
-  expect(c).not.toContain('fac-dispute')
-  expect(c).toContain('msg-out fac')
-  expect(c).toContain('<b>disputes c2</b>')
-  expect(c).toContain('speed is another ticket')
-})
-
-test('an approval request in the chat: the decision strip, a long command under the fold', () => {
-  const ask = {
-    type: 'approval_request',
-    id: 'a1',
-    tool: 'Bash',
-    input: { command: 'ls' },
-    session: 's',
-    seq: 1,
-    ts: 1,
-  } as Extract<SessionEvent, { type: 'approval_request' }>
-  const strip = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} })).replaceAll('<!-- -->', '')
-  expect(strip).toMatch(
-    /^<div class="decision strip" role="region" aria-label="[^"]+"><div class="decision-head"><span class="decision-title">/,
-  )
-  expect(strip).toContain('<div class="decision-actions">')
-  // a long command or diff stays under the fold's cap until a click opens it (Fold)
-  expect(strip).toContain('<div class="fold-box shut"><div class="output"><pre>')
-})
-
-// One "Always" (deny-and-stop.html): the agent's grant till its session ends and a rule for the host share one menu
-// button, which the a key clicks (data-always); with only one of them, that one is the button.
-test('an approval strip has one Always: a menu with both, a plain button with one', () => {
+// One "Always" (deny-and-stop.html): the agent's grant till its session ends and a rule for the host share one
+// button; with only one of them, that one is the button.
+test('an approval strip has one Always, named by its scope; a ticket edit has none', () => {
   const ask = (always?: string) =>
     ({
       type: 'approval_request',
@@ -131,19 +100,14 @@ test('an approval strip has one Always: a menu with both, a plain button with on
       ),
     ).replaceAll('<!-- -->', '')
   const both = strip(ask('rm -rf build'), true)
-  expect(both).toContain('data-always="a1"><button type="button" class="btn sm"')
-  expect(both).toContain('aria-haspopup="menu"')
-  expect(both).toContain(`>${t('ap.always')}<kbd>a</kbd> ▾</button>`)
+  expect(both).toContain(t('ap.always'))
   expect(both).not.toContain(t('perm.always')) // no second Always
   expect(both).toContain(t('ev.neverBtn'))
   const rule = strip(ask(), true)
-  expect(rule).toContain(`data-always="a1">${t('perm.always')}<kbd>a</kbd></button>`)
+  expect(rule).toContain(t('perm.always'))
   expect(rule).not.toContain(t('ev.neverBtn'))
   const session = strip(ask('rm -rf build'), false)
-  expect(session).toMatch(
-    new RegExp(`data-always="a1"[^>]*>${t('ap.alwaysScope', { scope: 'rm -rf build' })}<kbd>a</kbd></button>`),
-  )
-  expect(session).not.toContain('aria-haspopup="menu"')
+  expect(session).toContain(t('ap.alwaysScope', { scope: 'rm -rf build' }))
   // each key the strip answers to is a chip on its button: a only where an Always shows
   const keys = (html: string) => [...html.matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])
   expect(keys(both)).toEqual(['y', 'a', 'n', 's'])

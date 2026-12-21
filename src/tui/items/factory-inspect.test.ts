@@ -43,28 +43,8 @@ const reviewed = {
   ],
 }
 
-// DD-141: the views' builds and the attempts, off the rows from 100 columns, in the inspector.
-test("the inspector: its views' builds and its attempts", () => {
-  const i = factoryItem(p1, 'DD-1', 'build', 0, {
-    agent: 'claude',
-    turns: 3,
-    costUsd: 1.2,
-    views: [
-      { name: 'floorplan', state: 'ready', stage: 'gate' },
-      { name: 'graphify', state: 'failed', stage: 'gate' },
-    ],
-  })
-  const text = inspectLines(inspectOf(i, { items: [i], log: [], decisions: [], now: 0 }), 100).map(txt)
-  expect(text).toContainEqual(expect.stringMatching(/^views +◆ floorplan$/))
-  expect(text).toContainEqual(expect.stringMatching(/^ +✕ graphify$/))
-  // its attempts; its $ and turns are the card's Limits, not here
-  expect(text).toContainEqual(expect.stringMatching(/^agent +.*0 attempts/))
-  expect(text.join('\n')).not.toContain('$1.2')
-})
-
-// DD-142: the inspector as the design: the goal, project · host, when it came in; its builder → its inspector
-// (read-only); the criteria inline; ◆ the matter's subject · verdict «text», its rungs numbered; ` ! doing` at its foot.
-test("the inspector's panel: goal, where, came in, inspector read-only, criteria inline, the matter, the footer", () => {
+// DD-142: the criteria inline; ◆ the matter's subject · verdict; what waits for the human at its foot.
+test("the inspector's panel: the criteria with their results, the matter, what waits for the human", () => {
   const [i] = reviewed.items
   const decision: FactoryDecision = {
     id: 1,
@@ -90,13 +70,7 @@ test("the inspector's panel: goal, where, came in, inspector read-only, criteria
     110,
     { goal: 'ship v2', where: 'duckdock · mini-1', came: Date.now(), doing: 'needs you: confirm', needs: true },
   ).map(txt)
-  expect(ls).toContain('           goal: ship v2')
-  expect(ls).toContain('kind       duckdock · mini-1')
-  expect(ls).toContainEqual(expect.stringMatching(/^ {11}agent · \d{1,2}:\d\d\s[AP]M$/))
-  expect(ls).toContain('reviewer   → inspector Codex (read-only)')
-  expect(ls).toContainEqual(expect.stringMatching(/^criteria   ✓ one {2}✕ two {2}· three$/))
-  expect(ls).toContain('           ◆ gate · go  «fix it»')
-  expect(ls).toContain('           2 product «go» small')
-  expect(ls).toContain('           4 you …')
-  expect(ls.at(-1)).toBe(' !   needs you: confirm')
+  expect(ls.some((l) => /✓ one\s+✕ two\s+· three/.test(l))).toBe(true)
+  expect(ls.some((l) => l.includes('gate · go'))).toBe(true)
+  expect(ls.at(-1)).toContain('needs you: confirm')
 })

@@ -587,26 +587,7 @@ for (const prompt of ['build-model', 'no-model'])
     }
   })
 
-test('usage comes from _x.ai/billing, or apiKey when XAI_API_KEY is set', async () => {
-  const spy = fake()
-  const was = process.env.XAI_API_KEY
-  delete process.env.XAI_API_KEY
-  try {
-    expect(await listUsage({ cwd: tmpdir() })).toEqual({
-      account: { kind: 'subscription', plan: 'SuperGrok' },
-      windows: [{ label: 'week', usedPercent: 4, resetsAt: Date.parse('2026-12-09T07:18:40.288+00:00') }],
-    })
-    expect(await listUsage({ cwd: tmpdir(), env: { XAI_API_KEY: 'xai-test' } })).toEqual({
-      account: { kind: 'apiKey' },
-      windows: [],
-    })
-  } finally {
-    if (was !== undefined) process.env.XAI_API_KEY = was
-    spy.mockRestore()
-  }
-})
-
-test('Grok plan limits distinguish zero usage, a missing percentage and failed reads', async () => {
+test('Grok plan limits distinguish zero usage, a missing percentage and failed reads; an API key has no plan', async () => {
   const spy = fake()
   const read = (mode: string, signal?: AbortSignal) =>
     listUsage({ cwd: tmpdir(), env: { XAI_API_KEY: '', FAKE_GROK_USAGE: mode }, signal })
@@ -625,6 +606,10 @@ test('Grok plan limits distinguish zero usage, a missing percentage and failed r
       )
       expect(message).toContain(mode === 'empty' ? 'no data' : mode)
     }
+    expect(await listUsage({ cwd: tmpdir(), env: { XAI_API_KEY: 'xai-test' } })).toEqual({
+      account: { kind: 'apiKey' },
+      windows: [],
+    })
     const ac = new AbortController()
     const pending = read('hang', ac.signal)
     ac.abort()

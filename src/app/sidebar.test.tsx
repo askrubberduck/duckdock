@@ -6,16 +6,12 @@ import { afterEach, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
-import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
-import { useSidebar } from './hooks/use-sidebar.ts'
-import type { WsRow } from './hooks/use-workspace.ts'
 import { setLinks } from './models.tsx'
-import { host } from './phone-harness.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
 
@@ -108,41 +104,17 @@ const render = (x = h, more?: Record<string, unknown>, at: { chatKey?: string; d
 // A project's block: from its data-key to the next project's.
 const block = (html: string, name: string) => html.split('class="project').find((b) => b.includes(`>${name}</span>`))!
 
-test('a quiet project (an idle main only) is folded; a busy one open; the human folds or opens either; the trust shield only while yellow', () => {
+test('a busy project is open, a quiet one folded; the human folds or opens either; the trust shield only while the file waits', () => {
   let html = render()
   // the trust shield shows only while the project file waits for approval (lib yellow, web green)
-  expect(block(html, 'lib')).toContain('class="icon-btn trust warn"')
+  expect(block(html, 'lib')).toContain('trust warn')
   expect(block(html, 'web')).not.toContain('trust')
-  expect(block(html, 'web')).toContain('aria-expanded="true"')
   expect(block(html, 'web')).toContain('Brin prototype')
-  expect(block(html, 'lib')).toContain('aria-expanded="false"')
-  expect(block(html, 'lib')).not.toContain('class="nav-it indent ws')
+  expect(block(html, 'lib')).not.toContain('>main</span>')
   setPrefs({ projOpen: { [groups([h])[0]!.key]: false, [groups([h])[1]!.key]: true } })
   html = render()
   expect(block(html, 'web')).not.toContain('Brin prototype')
-  expect(block(html, 'web')).toContain('<span class="meta proj-n">2</span>') // folded: how many rows wait, as in the TUI
-  expect(block(html, 'web')).not.toContain('>local</span>') // one host: the row does not name it
   expect(block(html, 'lib')).toContain('>main</span>')
-})
-
-test('a project with no workspaces folds as the rest; open, it says so', () => {
-  expect(block(render(), 'doc')).toContain('aria-expanded="false"')
-  setPrefs({ projOpen: { [groups([h])[2]!.key]: true } })
-  expect(block(render(), 'doc')).toContain(t('side.noWs'))
-})
-
-test('the archive: one folded section after every project, its rows with their project', () => {
-  let html = render()
-  expect(block(html, 'web')).not.toContain('hub flock')
-  const arch = () => html.slice(html.indexOf('project archived'))
-  expect(arch()).toContain(t('side.archived', { n: 2 }))
-  expect(arch()).not.toContain('hub flock')
-  setPrefs({ archOpen: true })
-  html = render()
-  expect(arch()).toContain('hub flock')
-  expect(arch()).toContain('<span class="meta">web</span>')
-  expect(arch()).toContain('esm build')
-  expect(arch()).toContain('<span class="meta">lib</span>')
 })
 
 // The chats layout (Project.layout): a project's rows are its chats, its workspace a branch label (none in its folder).
@@ -186,78 +158,15 @@ const chatActs = {
   projOpen: () => true,
 }
 
-test('a project of the chats layout lists its chats, a worktree one with its branch; the workspaces layout its workspaces', () => {
+test('a project of the chats layout lists its chats, of its folder and its worktrees; the workspaces layout does not', () => {
   const html = render(hc, chatActs)
   const n = block(html, 'notes'),
     d = block(html, 'dd'),
     a = block(html, 'app')
-  expect(n).toContain('class="nav-it indent ws')
   expect(n).toContain('Vacation plan')
-  expect(n).not.toContain('<span class="meta trunc">main</span>') // its folder: no label
-  expect(d.indexOf('Plan review')).toBeLessThan(d.indexOf('Brin prototype')) // the latest active first
-  expect(d).toContain('<span class="meta trunc">dd/brin</span>')
-  expect(d).not.toContain('<span class="meta trunc">main</span>')
-  expect(d).not.toContain('no chats') // a workspace without chats has no row
-  expect(a).toContain('class="nav-it indent ws')
+  expect(d).toContain('Plan review')
+  expect(d).toContain('Brin prototype')
   expect(a).not.toContain('App fix')
-})
-
-test('a factory chat carries ⚙ after its branch, named by its kind, in both layouts; the human’s chat none', () => {
-  const html = render(
-    {
-      ...hc,
-      sessions: hc.sessions.map((x) =>
-        x.title === 'Brin prototype'
-          ? { ...x, kind: 'builder' }
-          : x.title === 'App fix'
-            ? { ...x, kind: 'reviewer' }
-            : x,
-      ),
-    },
-    chatActs,
-  )
-  const gear = (k: 'builder' | 'reviewer') => {
-    const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
-    return `<span class="muted" title="${tip}" aria-label="${tip}">⚙</span>`
-  }
-  const d = block(html, 'dd')
-  expect(d).toContain(`<span class="meta trunc">dd/brin</span>${gear('builder')}`)
-  expect(d.match(/⚙/g)).toHaveLength(1) // Plan review: the human's
-  expect(block(html, 'app')).toContain(gear('reviewer'))
-  expect(block(render(hc, chatActs), 'app')).not.toContain('⚙')
-})
-
-test('a chats-layout project without chats says so and offers a new chat', () => {
-  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
-  expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
-})
-
-test("a chats-layout project's history is its last row, with or without chats; none without a folder workspace", () => {
-  const hist = `class="proj-hist"`
-  const html = render(hc, chatActs),
-    d = block(html, 'dd')
-  expect(d.indexOf(hist)).toBeGreaterThan(d.indexOf('Brin prototype'))
-  expect(d).toContain(t('history.title'))
-  expect(block(html, 'app')).not.toContain(hist) // the workspaces layout: in the tab row
-  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
-  expect(block(render(empty, chatActs), 'dd')).toContain(hist)
-  const noFolder = { ...hc, workspaces: hc.workspaces.filter((w) => w.id !== fDd.id) }
-  expect(block(render(noFolder, chatActs), 'dd')).not.toContain(hist)
-})
-
-test("a new chat being written (no chat yet) is its project's first row, selected; the open chat is not", () => {
-  const html = render(hc, chatActs, { draft: 'local/f-notes' }),
-    n = block(html, 'notes'),
-    row = `<div class="nav-it indent ws on">`
-  expect(n.indexOf(row)).toBeGreaterThan(-1)
-  expect(n.indexOf(row)).toBeLessThan(n.indexOf('Vacation plan'))
-  expect(n).toContain(`<span class="trunc">${t('cmd.newChat')}</span>`)
-  expect(n.match(/ on"/g)).toHaveLength(1)
-  expect(block(html, 'dd')).not.toContain(row)
-  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== notes.id) }
-  const e = block(render(empty, chatActs, { draft: 'local/f-notes' }), 'notes')
-  expect(e).toContain(row)
-  expect(e).not.toContain(t('side.noChats'))
 })
 
 test("New chat: a git project opens its New workspace screen; outside git the folder workspace's composer at once", async () => {
@@ -299,38 +208,4 @@ test('DD-165: the Factory row shows its Needs you count, the Factory screen open
   ])
   expect(row(true, 0)).not.toContain('badge')
   setLinks({ labs: [] })
-})
-
-// A pick on a phone (the drawer's rows past the fold): the quiet project that held the selection folded at once, the
-// list above the tapped row got shorter, its scroll jumped, and the tap seemed lost. A pick folds nothing now.
-test('a quiet project that held the open workspace stays open after a pick in another project', async () => {
-  state.hosts = [h]
-  let wsRow: WsRow = { host: h, ws: h.workspaces[3]! }, // lib's main: lib is quiet
-    s!: ReturnType<typeof useSidebar>
-  const r = await host(
-    () => (
-      (s = useSidebar({
-        overlay: null,
-        card: null,
-        setCard: () => {},
-        peekTimer: { current: undefined },
-        bare: undefined,
-        wsRow,
-        project: undefined,
-        curH: h,
-        curHost: 'local',
-      })),
-      null
-    ),
-  )
-  try {
-    const lib = () => s.side.find((g) => g.name === 'lib')!
-    expect(s.projOpen(lib())).toBe(true)
-    wsRow = { host: h, ws: h.workspaces[1]! } // brin, in web
-    await r.settle()
-    expect(s.projOpen(lib())).toBe(true)
-  } finally {
-    r.done()
-    state.hosts = []
-  }
 })

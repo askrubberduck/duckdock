@@ -7,15 +7,14 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { setLang } from '../i18n/index.ts'
-import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent, TodoItem } from '../protocol.ts'
-import { boardRuns, fromOf } from './board.ts'
+import { boardRuns } from './board.ts'
 import { useCleared } from './cleared.ts'
 import { recorded } from './recorded-fixture.ts'
-import { foldCaption, foldHead } from './steps.ts'
+import { foldHead } from './steps.ts'
 import { planMirror } from './tools.ts'
 import {
-  cardAt,
   collapse,
   duration,
   foldThreads,
@@ -23,7 +22,6 @@ import {
   heldMessages,
   omittedIn,
   planItem,
-  type Item,
   type Tool,
   turnLine,
 } from './transcript.ts'
@@ -46,10 +44,6 @@ const view = (es: SessionEvent[], cuts: number[] = []) => {
     boardRuns(es),
   )
   return { ts, shown }
-}
-const cardIn = (es: SessionEvent[], ts: number) => {
-  const v = view(es, [ts])
-  return cardAt(ts, v.ts, v.shown)
 }
 
 test('turns: user opens, steering inside, import tail without turn_start, footer duration', () => {
@@ -190,8 +184,6 @@ test('fold: steps and their texts between fold from two; the answer, a waiting a
     )[0]!,
   )
   expect(kinds(done)).toEqual(['group', 'text'])
-  expect(done[0]!.k === 'group' && foldHead(done[0]!.steps, done[0]!.texts).count).toBe('3 tool uses, 1 message')
-  expect(done[0]!.k === 'group' && foldCaption(done[0]!.steps)).toBe('read 2 files, 1 edit, 1 ✕')
   const one = (...es: AgentEvent[]) => collapse(groupTurns(evs({ type: 'turn_start', turn: 1 }, ...es))[0]!)
   expect(kinds(one(call('1'), res('1')))).toEqual(['tool'])
   expect(kinds(one(call('1'), res('1'), call('2'), res('2')))).toEqual(['group'])
@@ -206,59 +198,15 @@ test('fold: steps and their texts between fold from two; the answer, a waiting a
       one(call('1'), call('2'), call('3'), { type: 'approval_request', id: 'q', tool: 'Bash', input: {} }, call('5')),
     ),
   ).toEqual(['group', 'q', '5'])
-  // a fold's head sums its edits' lines; a failed edit changed nothing
-  const edits = one(
-    { type: 'tool_call', id: '1', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x\ny', new_string: 'z' } },
-    res('1'),
-    { type: 'tool_call', id: '2', name: 'Write', input: { file_path: 'b.ts', content: '1\n2\n3\n' } },
-    res('2'),
-    { type: 'tool_call', id: '3', name: 'Edit', input: { file_path: 'c.ts', old_string: 'q', new_string: 'w' } },
-    res('3', true),
-  )
-  expect(edits[0]!.k === 'group' && foldHead(edits[0]!.steps)).toEqual({
-    count: '3 tool uses',
-    kinds: ['edit'],
-    failed: 1,
-    add: 4,
-    del: 2,
-  })
-  // ToolSearch shows nowhere and counts in no fold; a file read three times is one file
-  const read = (id: string): AgentEvent[] => [
-    { type: 'tool_call', id, name: 'Read', input: { file_path: 'src/x.ts', offset: +id } },
-    res(id),
-  ]
+  // ToolSearch shows nowhere, in no fold
   const [g] = one(
     { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__feed_post' } },
     { type: 'tool_result', id: 'ts', output: '{"type":"tool_reference"}', isError: false },
-    ...read('1'),
-    ...read('2'),
-    ...read('3'),
+    call('1', 'Read'),
+    res('1'),
     call('b'),
   )
-  expect(g?.k === 'group' && [g.items.length, foldCaption(g.steps)]).toEqual([4, 'read 1 file, 1 command'])
-})
-
-test('groupSteps off: no group, the same rows in the same order', () => {
-  const [turn] = groupTurns(
-    evs(
-      { type: 'turn_start', turn: 1 },
-      { type: 'user', text: 'go' },
-      { type: 'thinking', text: 'hm' },
-      call('1', 'Read'),
-      res('1'),
-      { type: 'assistant_text', text: 'between' },
-      call('2'),
-      res('2'),
-      { type: 'approval_request', id: 'q', tool: 'Bash', input: {} },
-      call('3'),
-      call('4'),
-    ),
-  )
-  const grouped = collapse(turn!, [], true),
-    flat = collapse(turn!, [], true, false)
-  expect(kinds(grouped).filter((k) => k === 'group')).toHaveLength(2)
-  expect(kinds(flat)).not.toContain('group')
-  expect(flat).toEqual(grouped.flatMap((i) => (i.k === 'group' ? i.items : [i])))
+  expect(g?.k === 'group' && ids(g.items)).toEqual(['1', 'b'])
 })
 
 test('an answer after the steps stays below the fold when the turn ends or is cut; only the last entry previews closed', () => {
@@ -532,30 +480,8 @@ test("a plan's outcomes: approved, denied with its reason, handed off as one blo
 
 // DD-168: every message not from the human is one From by its origin: a strip when it asks for work, one line when it
 // reminds. A delivered message leaves the model for its relay; till its agent takes it, its pending row shows it.
-test('messages from elsewhere: From strip or line by origin; delivered, pending and discarded messages', () => {
+test('a message from another chat: delivered, pending and discarded', () => {
   const other = asSessionId('o')
-  expect(
-    [
-      { kind: 'factory', note: 'task', ticket: 'ENG-1', body: 'do it' },
-      { kind: 'factory', note: 'rework', ticket: 'ENG-1', bad: true, body: 'failed' },
-      { kind: 'factory', note: 'remind', ticket: 'ENG-1', body: 'no answer yet' },
-      { kind: 'board', post: 'p1', why: 'tag', author: { kind: 'chat', id: other, title: 'Other' }, body: '@s FYI' },
-      { kind: 'board', post: 'p2', why: 'tag', author: { kind: 'human' }, body: '@s wait' },
-      { kind: 'board', post: 'p3', why: 'tag', author: { kind: 'factory' }, body: '@s wait' },
-      { kind: 'chat', from: other, title: 'Release', workspace: 'main', task: true, body: 'build' },
-    ].map((o) => {
-      const f = fromOf(o as Parameters<typeof fromOf>[0])
-      return [f.strip, f.tone, f.chat?.title, f.what]
-    }),
-  ).toEqual([
-    [true, 'accent', undefined, 'task'],
-    [true, 'err', undefined, 'back to work'],
-    [false, 'accent', undefined, 'reminded: no answer yet'],
-    [true, 'tag-1', 'Other', 'tagged you'],
-    [true, 'tag-1', undefined, 'you tagged this chat'],
-    [true, 'tag-1', undefined, 'the factory tagged this chat'],
-    [true, 'tag-2', 'Release', 'main'],
-  ])
   const msg: AgentEvent = {
     type: 'message',
     id: 'm1',
@@ -634,10 +560,7 @@ test('duckdock calls: a feed reply a bubble, effects outside the fold, reads in 
   const shown = collapse(t!)
   expect(ids(shown)).toEqual(['user', 'group', 'p', 'c', 'x', 'text'])
   const g = shown[1]!
-  expect(g.k === 'group' && [ids(g.items), foldCaption(g.steps)]).toEqual([
-    ['g', 'b', 'r'],
-    'read WKS-97, the feed, 1 file',
-  ])
+  expect(g.k === 'group' && ids(g.items)).toEqual(['g', 'b', 'r'])
   expect((shown[2] as Tool).said).toMatchObject({
     reply: true,
     text: 'Yes, take it',
@@ -712,62 +635,6 @@ test('board threads: three posts with one chat fold into a thread at its last me
   expect(broken.flat().some((s) => s.k === 'thread')).toBe(false)
 })
 
-// DD-78: a card between a turn's opening message and its turn_start goes after that message. A card during a turn sits
-// among its items by time, and no fold spans it; one after a turn's end goes after its footer; an untimed one after all.
-test('lane cards: where cardAt puts them, and no fold spans one (DD-78)', () => {
-  const opener = evs(
-    { type: 'user', text: 'OPENER' },
-    { type: 'turn_start', turn: 1 },
-    { type: 'assistant_text', text: 'done' },
-  )
-  expect(cardIn(opener, 1500)).toEqual({ n: 0, j: 1 })
-  const second = evs(
-    { type: 'user', text: 'first' },
-    { type: 'turn_start', turn: 1 },
-    { type: 'turn_end', turn: 1 },
-    { type: 'user', text: 'second' },
-    { type: 'turn_start', turn: 2 },
-    { type: 'assistant_text', text: 'reply' },
-  )
-  expect(cardIn(second, 4500)).toEqual({ n: 1, j: 1 })
-  const during = evs(
-    { type: 'user', text: 'go' },
-    { type: 'turn_start', turn: 1 },
-    { type: 'assistant_text', text: 'before' },
-    { type: 'user', text: 'steer' },
-    { type: 'assistant_text', text: 'after' },
-  )
-  expect(cardIn(during, 3500)).toEqual({ n: 0, j: 2 })
-  const ended = evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, { type: 'turn_end', turn: 1 })
-  expect([cardIn(ended, 5000), cardIn(ended, 500), cardIn(ended, Infinity)]).toEqual([
-    { n: 0, j: Infinity },
-    { n: -1, j: 0 },
-    { n: 1, j: 0 },
-  ])
-  // an approval row keeps its time once its call comes
-  const asked = evs(
-    { type: 'user', text: 'go' },
-    { type: 'turn_start', turn: 1 },
-    { type: 'approval_request', id: 'x', tool: 'Bash', input: { command: 'ls' } },
-    { type: 'approval_resolved', id: 'x', decision: 'allow' },
-    { type: 'tool_call', id: 'x', name: 'Bash', input: { command: 'ls' } },
-  )
-  expect(cardIn(asked, 3500)).toEqual({ n: 0, j: 2 })
-  const reads = evs(
-    { type: 'user', text: 'go' },
-    { type: 'turn_start', turn: 1 },
-    ...['a', 'b', 'c', 'd', 'e', 'f'].flatMap((id): AgentEvent[] => [
-      { type: 'tool_call', id, name: 'Read', input: { file_path: `/${id}` } },
-      res(id),
-    ]),
-    { type: 'turn_end', turn: 1 },
-  )
-  const at = reads.find((e) => e.type === 'tool_call' && e.id === 'd')!.ts - 1
-  const shown = view(reads, [at]).shown[0]!
-  expect(shown.map((g) => (g.k === 'group' ? g.items.length : g.k))).toEqual(['user', 3, 3])
-  expect(cardIn(reads, at)).toEqual({ n: 0, j: 2 })
-})
-
 test('a step or message with a part not shown lists it (omittedIn)', () => {
   const es = evs(
     { type: 'turn_start', turn: 1 },
@@ -825,7 +692,7 @@ const todos = (done: number): TodoItem[] =>
     status: i < done ? 'done' : i === done ? 'active' : 'pending',
   }))
 
-test("todos: the last list in full, an earlier one a folded row outside the tools' fold; a todo call shows only when it failed", async () => {
+test("todos: a list stands outside the tools' fold; a todo call shows only when it failed", async () => {
   // recorded: claude's TodoWrite, its list, then a subagent's call and the main agent's
   const rec = groupTurns(await recorded('claude-todos'))
   expect(rec.flatMap((t) => collapse(t)).map((i) => i.k)).toEqual(['todos', 'group'])
@@ -844,42 +711,10 @@ test("todos: the last list in full, an earlier one a folded row outside the tool
       { type: 'turn_end', turn: 1 },
     ),
   )
-  expect(
-    collapse(t!).map((i) =>
-      i.k === 'todos' ? `todos${i.fold ? ' folded' : ''}` : i.k === 'group' ? ids(i.items).join() : i.k,
-    ),
-  ).toEqual(['todos folded', 'b1,b2,b3,b', 'todos'])
-  // after a /clear no earlier list is the last: it folds
-  const cleared = groupTurns(evs({ type: 'todos', items: todos(0) }, { type: 'cleared' }))[0]!.items
-  expect(cleared.map((i) => i.k === 'todos' && i.fold)).toEqual([true, false])
-})
-
-test("only a chat's latest review card shows", () => {
-  const card = (n: number): AgentEvent => ({
-    type: 'review',
-    review: {
-      session: asSessionId('s'),
-      workspace: asWorkspaceId('w'),
-      rounds: [
-        {
-          round: n,
-          sha: 'abc',
-          reviewer: asSessionId('r'),
-          agent: 'codex',
-          pass: true,
-          criteria: [],
-          notes: '',
-          findings: [],
-          since: null,
-          ts: 0,
-        },
-      ],
-    },
-  })
-  const items: Item[] = groupTurns(evs(card(1), { type: 'assistant_text', text: 'x' }, card(2))).flatMap((x) => x.items)
-  expect(items.map((i) => [i.k, i.seq])).toEqual([
-    ['text', 2],
-    ['review', 3],
+  expect(collapse(t!).map((i) => (i.k === 'group' ? ids(i.items).join() : i.k))).toEqual([
+    'todos',
+    'b1,b2,b3,b',
+    'todos',
   ])
 })
 

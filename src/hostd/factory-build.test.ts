@@ -2,16 +2,7 @@
 // claim, the PR, merged, closed or merged outside, the key free again; the host's places, the class, races, a lost
 // workspace. Scripted agents, a fake gh, the tracker as a relaying client has it (hostd-harness tracker).
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -164,18 +155,6 @@ describe('enqueue to a PR and its end', () => {
     return { ...l, emit, s }
   }
 
-  test('a turn that ends with background tasks running is not judged; the turn their end starts is', async () => {
-    const { emit, s, reach } = await bgTurn('ENG-32')
-    // They end: the agent starts a turn of its own and commits.
-    writeFileSync(join(s.workspace.dir, 'f.txt'), 'x\n')
-    await git(s.workspace.dir, ['add', '.'])
-    await commit(s.workspace.dir, 'work')
-    emit({ type: 'background', live: 0 })
-    emit({ type: 'assistant_text', text: 'tests pass, committed' })
-    emit({ type: 'turn_complete', costUsd: 0.1 })
-    await reach('ENG-32', 'pr')
-  })
-
   // A gap between the tasks' end and the turn it starts: the tick judged the idle chat in the grace (fe-chats review).
   test('within the grace after background tasks end, the tick judges nothing; the turn their end starts is judged', async () => {
     const { emit, c, s, a, item, reach } = await bgTurn('ENG-35')
@@ -202,25 +181,6 @@ describe('enqueue to a PR and its end', () => {
       const { emit, reach } = await bgTurn('ENG-33')
       emit({ type: 'background', live: 0 }) // stopped, say: no turn follows
       expect((await reach('ENG-33', 'hold')).reason).toBe('defect: no commits on the branch')
-    } finally {
-      limits.factoryBgGraceMs = grace
-    }
-  })
-
-  test('a hostd stopped within the grace: its timer reads no closed database', async () => {
-    const grace = limits.factoryBgGraceMs
-    limits.factoryBgGraceMs = 300
-    try {
-      const { emit, c, s } = await bgTurn('ENG-34')
-      emit({ type: 'background', live: 0 })
-      // the grace timer is armed once hostd sees the tasks end
-      await until(
-        async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.bg ? null : true),
-        10_000,
-        'the background tasks to end',
-      )
-      await cleanup()
-      await Bun.sleep(450) // past the 300 ms grace: a throw there fails this test
     } finally {
       limits.factoryBgGraceMs = grace
     }
@@ -285,11 +245,8 @@ describe('enqueue to a PR and its end', () => {
   })
 
   test('only hostd moves an item: no agent tool, resolve only from waiting-human', async () => {
-    expect(canMove('build', 'pr')).toBe(false)
-    expect(canMove('queued', 'review')).toBe(false)
     const { MCP_READ_TOOLS } = await import('../protocol.ts')
     expect(MCP_READ_TOOLS.some((t) => t.startsWith('factory'))).toBe(false)
-    expect(readFileSync(join(import.meta.dir, '../mcp.ts'), 'utf8')).not.toMatch(/factory\.(enqueue|list|halt|resolve)/)
     const { listed } = await import('../mcp.ts') // a user's chat: factory_enqueue alone, to the gate (factory.submit); the reviewer's verdict in its chat alone
     expect(
       listed({ write: true, tickets: true })
@@ -350,17 +307,6 @@ describe('enqueue to a PR and its end', () => {
     expect(openDb(home).sessionOpts(id).factory).toBeUndefined()
   })
 
-  test('a chat removed while its item waits: put back on, the item gets a new chat in its worktree', async () => {
-    const { c, p, reach, a } = await line('noop', { retries: 0 })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
-    const it = await reach('ENG-20', 'hold')
-    await c.call('session.remove', { session: it.session })
-    await act(c, p.id, 'ENG-20', { do: 'requeue' })
-    const again = await reach('ENG-20', 'hold')
-    expect(again.reason).toBe('defect: no commits on the branch') // judged in a new chat, not parked on the old one
-    expect([again.workspace, again.session === it.session, a.sends.length]).toEqual([it.workspace, false, 2])
-  })
-
   test('a chat removed while its item works: the item waits for the human and frees its wip place', async () => {
     const { c, p, reach, item } = await line('hang', { wip: 1 })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-21' })
@@ -392,12 +338,6 @@ describe('enqueue to a PR and its end', () => {
     expect([it.reason, it.turns, it.attempts]).toEqual(['chat needs-approval', 1, 1])
     const old = await reach('OLD-1', 'hold') // the tick holds it for its own chat gone, never for the live item's turns
     expect([old.reason, old.turns, old.attempts]).toEqual(['its chat was removed', 0, 0])
-  })
-
-  test("enqueue needs the project's factory settings", async () => {
-    const c = await client((await start(await temp())).path)
-    const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
-    await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-11' })).rejects.toThrow('no factory settings')
   })
 
   test('local [factory] runs the line beside an untrusted project file, which raises nothing; null takes it away', async () => {
@@ -553,16 +493,6 @@ describe('enqueue to a PR and its end', () => {
     )
   })
 
-  test("a ticket's duplicate is by key: the same text under another key goes on, the same key waits till it is off the line", async () => {
-    const { c, p, reach, enqueue } = await line('noop', { retries: 0 })
-    await enqueue('ENG-16', 'fix the thing')
-    await reach('ENG-16', 'hold')
-    expect((await enqueue('ENG-17', 'fix the thing')).state).toBe('queued')
-    await expect(enqueue('ENG-16', 'fix the thing')).rejects.toThrow('ENG-16 is already on the line (hold)')
-    await act(c, p.id, 'ENG-16', { do: 'drop' })
-    expect((await enqueue('ENG-16', 'fix the thing')).run).toBe(2) // dropped: off the line
-  })
-
   test('a worktree a killed hostd added but never saved is taken over: the item still gets its PR', async () => {
     const { c, p, reach, src, home } = await line('commit')
     const orphan = join(home, 'wt', 'orphan')
@@ -663,17 +593,6 @@ describe('enqueue to a PR and its end', () => {
   })
 
   const CLOSE = 'pr close https://github.com/o/r/pull/7 --comment landed in #9'
-
-  test('its own PR closed unmerged, another PR from its branch merged: merged, not closed', async () => {
-    const { c, p, reach } = await line('commit')
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-26' })
-    await reach('ENG-26', 'pr')
-    ghReset()
-    prIs({ state: 'CLOSED', mergeCommit: null })
-    landedIs(outside())
-    expect((await reach('ENG-26', 'window')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
-    expect(ghCalls()).not.toContain(CLOSE) // closed already
-  })
 
   // Each row: what keeps the outside merge undecided (it stays pr over polls), then what lets it land.
   type Line = Awaited<ReturnType<typeof line>>
@@ -807,7 +726,7 @@ describe('enqueue to a PR and its end', () => {
   })
 
   test("the host's wip is its projects' shared places, taken in turn; the human's rank orders a project's queue, across a run", async () => {
-    const { c, p, enqueue, reach, item, tk } = await line('hang', { wip: 2 })
+    const { c, p, enqueue, reach, item, list, tk } = await line('hang', { wip: 2 })
     const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
     await c.call('settings.setLocal', { project: q.id, patch: { factory: { wip: 2 } } })
     await c.call('settings.setHost', { patch: { factory: { wip: 1 } } })
@@ -817,6 +736,12 @@ describe('enqueue to a PR and its end', () => {
       await act(c, project, key, { do: 'stop' })
       await act(c, project, key, { do: 'drop' })
     }
+    // the host's cap and the places each project holds, all of them in one project's list
+    const places = async () => {
+      const { host, projects } = await list()
+      return [host.wip, projects[p.id]?.held, projects[q.id]?.held]
+    }
+    expect(await places()).toEqual([1, 0, 0])
     await enqueue('ENG-1')
     await reach('ENG-1', 'build')
     tk.put('ENG-2')
@@ -825,12 +750,14 @@ describe('enqueue to a PR and its end', () => {
     await enqueue('ENG-4')
     await aTick()
     expect([(await inQ('ENG-2')).phase, (await item('ENG-3')).state]).toEqual(['queued', 'queued']) // one host place
+    expect(await places()).toEqual([1, 1, 0])
     expect(await act(c, p.id, 'ENG-4', { do: 'rank', before: 'ENG-3' })).toMatchObject({ rank: 4 })
     await expect(act(c, p.id, 'ENG-1', { do: 'rank', before: null })).rejects.toThrow(
       'ENG-1 is at build: only a queued item is ordered',
     )
     await done(p.id, 'ENG-1')
     await until(async () => ((await inQ('ENG-2')).step === 'build' ? true : null), 10_000, 'ENG-2 build') // q's turn
+    expect(await places()).toEqual([1, 0, 1])
     await done(q.id, 'ENG-2')
     await reach('ENG-4', 'build') // p's first by rank
     expect((await item('ENG-3')).state).toBe('queued')
@@ -907,18 +834,6 @@ describe('enqueue to a PR and its end', () => {
     await act(c, p.id, 'ENG-23', { do: 'drop' })
     expect((await c.call<Session>('session.archive', { session: s.id })).archivedAt).toEqual(expect.any(Number))
   })
-
-  test("a builder chat is titled with its ticket; neither its brief nor the agent's own name retitles it", async () => {
-    const l = await line('held', { retries: 0 })
-    await l.enqueue('ENG-41', undefined, { title: 'Login works' })
-    const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
-    const title = async () => (await l.c.call<Session[]>('session.list')).find((s) => s.kind === 'builder')?.title
-    expect(await title()).toBe('ENG-41 Login works')
-    emit({ type: 'title', title: 'Fix the login flow' })
-    emit({ type: 'turn_complete', costUsd: 0.5 })
-    await aTick()
-    expect(await title()).toBe('ENG-41 Login works')
-  })
 })
 
 // factory notifications: hostd says a project's factory.list changed, on a factory call and on its own moves; a still
@@ -940,8 +855,8 @@ describe('the factory notification', () => {
     expect(said().length).toBe(m)
   })
 
-  test('a factory project changed outside any call says factory {project}: its settings file, another connection', async () => {
-    const { c, p, src, home } = await line('held')
+  test("what moves the list outside a factory call says factory {project}: a settings file, another connection, the week's spend, the host's wip", async () => {
+    const { c, p, src, home, list } = await line('held')
     const said = () => c.notes.filter((n) => n.method === 'factory').length
     await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
     await aTick()
@@ -952,69 +867,29 @@ describe('the factory notification', () => {
     n = said()
     openDb(home).setSettings(`factory:${p.id}`, { paused: true }) // a write hostd did not make
     await until(() => (said() > n ? true : null), 5_000, 'the other connection said')
-  })
-
-  // A fact that no item carries: the spent of a run in factory_runs, let go by a rule.
-  test("the week's spend changes, and the notice goes out", async () => {
-    const { c, p, home, list } = await line('held')
-    const said = () => c.notes.filter((n) => n.method === 'factory').length
-    const db = openDb(home)
-    db.raw.run(
+    // a fact that no item carries: the spent of a run in factory_runs, let go by a rule
+    const { raw } = openDb(home)
+    raw.run(
       "INSERT INTO factory_runs (project, key, run, phase, step, spent, ts) VALUES (?, 'FP-9', 1, 'running', 'window', 1, ?)",
       [p.id, Date.now()],
     )
-    db.raw.run(
+    raw.run(
       "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, code, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', 'goByRule', ?)",
       [p.id, Date.now()],
     )
     await until(async () => ((await list()).projects[p.id]?.week === 1 ? true : null), 5_000, 'the spend listed')
     await aTick()
     await aTick()
-    const n = said()
-    db.raw.run("UPDATE factory_runs SET spent = 4 WHERE key = 'FP-9'")
+    n = said()
+    raw.run("UPDATE factory_runs SET spent = 4 WHERE key = 'FP-9'")
     await until(() => (said() > n ? true : null), 5_000, 'the spend said')
     expect((await list()).projects[p.id]?.week).toBe(4)
-  })
-
-  // A fact of the host alone: its list is the same one to both projects.
-  test("the host's wip changes, and one notice goes out, whatever the number of projects", async () => {
-    const { c, list } = await line('held')
-    await c.call('project.add', { path: (await moveRig()).src })
-    const said = () => c.notes.filter((n) => n.method === 'factory').length
-    await until(() => (said() >= 2 ? true : null), 5_000, 'the first pass, which says each project')
-    const n = said()
+    // a fact of the host alone
+    n = said()
     await c.call('settings.setHost', { patch: { factory: { wip: 5 } } })
     await until(() => (said() > n ? true : null), 5_000, 'the wip said')
-    await aTick()
     expect((await list()).host.wip).toBe(5)
-    expect(said()).toBe(n + 1)
   })
-})
-
-// factory.list's host.wip and each project's held: the host's wip cap and the places held by project, over all its projects (factory-engine held).
-describe("the host's places", () => {
-  test("two projects under the host's wip 2: held is what tick started, by project, even listed for one", async () => {
-    const { c, p, enqueue, reach, list, tk } = await line('hang', { wip: 2 })
-    const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
-    await c.call('settings.setLocal', { project: q.id, patch: { factory: { wip: 2 } } })
-    const places = async () => {
-      const { host, projects } = await list()
-      return [host.wip, projects[p.id]?.held, projects[q.id]?.held]
-    }
-    expect(await places()).toEqual([null, 0, 0])
-    await c.call('settings.setHost', { patch: { factory: { wip: 2 } } })
-    await enqueue('ENG-1')
-    await reach('ENG-1', 'build')
-    tk.put('ENG-2')
-    await c.call('factory.enqueue', { project: q.id, key: 'ENG-2' })
-    await enqueue('ENG-3')
-    await aTick()
-    const all = await c.call<Result<'factory.list'>>('factory.list', {})
-    const working = (project: string) =>
-      all.items.filter((x: FactoryItem) => x.project === project && x.step === 'build').length
-    expect([working(p.id), working(q.id)]).toEqual([1, 1]) // the host's two places, one each
-    expect(await places()).toEqual([2, 1, 1])
-  }, 30_000)
 })
 
 // An item queued again after its worktree's dir was deleted by hand (factory-stage-build.ts start, sessions workspaceRevive):

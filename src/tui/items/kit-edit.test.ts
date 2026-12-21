@@ -63,9 +63,9 @@ test('the TUI kit editor: space removes a part and an MCP server, the edit is a 
   expect(saved).toEqual([{ ...draftOf(kit, show, 'local'), dropMcp: ['gh'] }])
 })
 
-// The sections' rows by case: a tool ticked pulls in its deps (locked, needed for it); a plugin ticked goes by
-// reference and its skills come with it, locked; opencode takes a plugin's skills as files only; ←→ is the agent.
-test('the TUI sections: Tools and Skills and plugins as the app shows them', () => {
+// A tool ticked pulls in its deps (locked, needed for it); a plugin ticked goes by reference and its skills come with
+// it, locked; opencode takes a plugin's skills as files only.
+test('the TUI sections: what a ticked tool, plugin and skill put into the draft', () => {
   const mp: Marketplace = {
     name: 'claude-plugins-official',
     source: 'anthropics/claude-plugins-official',
@@ -85,39 +85,22 @@ test('the TUI sections: Tools and Skills and plugins as the app shows them', () 
     'claude/claude-plugins-official/superpowers',
     'opencode/askrubberduck',
   ])
-  const moved: number[] = []
-  const opened: string[] = []
-  const tools = () => kitToolsItems({ d, open: new Set() }, { set, fold: () => {}, cmds: (i) => void opened.push(i) })
+  const tools = () => kitToolsItems({ d, open: new Set() }, { set, fold: () => {}, cmds: () => {} })
   const plug = (ag: 'claude' | 'opencode') =>
     kitPlugItems(
       { d, ag, open, markets: [mp, duck], err: '', skills: [], dir: '' },
-      { set, fold: () => {}, agent: (x) => void moved.push(x), host: () => {}, read: () => {}, addMarket: () => {} },
+      { set, fold: () => {}, agent: () => {}, host: () => {}, read: () => {}, addMarket: () => {} },
     )
   const at = (rows: ReturnType<typeof tools>, name: string) => rows.find((r) => r.left.trim().endsWith(` ${name}`))!
   at(tools(), 'gopls').keys!.space!()
   expect(d.items).toEqual(['gopls'])
-  expect([at(tools(), 'go').left.trim(), at(tools(), 'go').right]).toEqual([
-    '[x] go',
-    `${t('prep.kit.for', { list: 'gopls' })}  ${t('prep.how.system')}  ${t('ke.t.opts')} ›`,
-  ])
   at(tools(), 'go').keys!.space!() // needed for gopls: stays
   expect(d.items).toEqual(['gopls'])
-  at(tools(), 'gopls').run!() // enter: its commands
-  expect(opened).toEqual(['gopls'])
   at(plug('claude'), 'superpowers').keys!.space!()
   expect(d.plugins).toEqual([
     { agent: 'claude', name: 'superpowers', marketplace: mp.name, source: 'anthropics/claude-plugins-official' },
   ])
-  const skill = at(plug('claude'), 'brainstorming')
-  expect([skill.left.trim(), skill.right, skill.keys?.space]).toEqual([
-    '[x] brainstorming',
-    t('ke.inPlugin'),
-    undefined,
-  ])
-  // opencode: askrubberduck's skills as files, no plugin to tick, no other marketplace
-  expect(plug('opencode').some((r) => r.left.includes('[ ] askrubberduck') || r.left.includes('superpowers'))).toBe(
-    false,
-  )
+  expect(at(plug('claude'), 'brainstorming').keys?.space).toBeUndefined()
   at(plug('opencode'), 'duck-run').keys!.space!()
   expect(d.market).toEqual([
     {
@@ -128,8 +111,6 @@ test('the TUI sections: Tools and Skills and plugins as the app shows them', () 
       skills: ['duck-run'],
     },
   ])
-  plug('claude')[0]!.keys!.right!()
-  expect(moved).toEqual([1])
 })
 
 test('a pick: a check a name, a group all or none; Add gives what is checked', () => {

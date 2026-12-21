@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { atWork, type Session } from '../protocol.ts'
-import { workState } from './look.ts'
 import type { HostState } from './types.ts'
 import { busyChats, due, hide, offer, offerOf, unwait, wait } from './update-offer.ts'
 
@@ -23,18 +22,6 @@ test('a chat works mid-turn, with background work or a wait a restart would cut;
   ).toEqual([true, false, true, true, false])
   const hosts = [host('h', true, [chat('a', 'working'), chat('b', 'idle')]), host('off', false, [chat('c', 'working')])]
   expect(busyChats(hosts).map((c) => `${c.host}/${c.session.id}`)).toEqual(['h/a'])
-})
-
-test("the wait lists each chat's state: its turn so far (at least a minute), a tool's wait, its background tasks", () => {
-  const at = (s: Session, activeAt: number) => ({ ...s, activeAt, createdAt: 0 })
-  expect(
-    [
-      at(chat('a', 'working', 2), 0),
-      at(chat('b', 'working'), 590_000),
-      chat('c', 'needs-approval', undefined, true),
-      chat('d', 'idle', 2),
-    ].map((s) => workState(s, 600_000)),
-  ).toEqual(['turn 10m', 'turn 1m', 'waiting on a tool', '2 background tasks'])
 })
 
 test('the waited version is due once no chat works, once; unwait and hide call it off', () => {

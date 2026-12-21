@@ -24,13 +24,13 @@ test('shift+tab cycles folder, clone and new; "+ new folder" makes the folder an
   expect(called(h, 'fs.mkdir').map(([, , p]) => p)).toEqual([{ path: '~/playground' }])
 })
 
-test('the clone tab clones a typed owner/repo into the root by its name', async () => {
+test('the clone tab clones a pasted owner/repo into the root by its name', async () => {
   const h = await onPr42('a')
   await h.until('the folder tab', (s) => s.includes('[folder] clone new'))
   await h.keys('BTab')
   await h.until('the gh repos', (s) => s.includes('me/demo'))
-  await h.type('acme/tools')
-  await h.until('the typed source', (s) => s.includes('clone acme/tools'))
+  await h.paste('acme/tools')
+  await h.until('the pasted source', (s) => s.includes('clone acme/tools'))
   await h.keys('Enter')
   await h.until('the folder input', (s) => s.includes('Clone acme/tools into'))
   await h.keys('Enter')
@@ -64,12 +64,4 @@ test('a late project.match after esc opens nothing', async () => {
   const s = await h.settled()
   expect(s).not.toContain('Clone acme/tools into')
   expect(called(h, 'project.clone')).toEqual([])
-})
-
-test('a paste goes into the clone source', async () => {
-  const h = await onPr42('a')
-  await h.until('the folder tab', (s) => s.includes('[folder] clone new'))
-  await h.keys('BTab')
-  await h.paste('git@gitlab.com:x/y.git')
-  await h.until('the pasted source', (s) => s.includes('clone git@gitlab.com:x/y.git'))
 })

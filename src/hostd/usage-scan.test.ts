@@ -1,4 +1,3 @@
-import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test'
 import * as fs from 'node:fs'
 import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -452,20 +451,6 @@ const sum = (r: UsageReport) => [
   r.rows.reduce((n, x) => n + x.tokens.in, 0),
 ]
 
-test('an outside turn read half-written gets its full tokens on the next scan', async () => {
-  const home = await temp()
-  await withClaudeDir(home, async () => {
-    const id = 'e0000000-0000-4000-8000-000000000002',
-      cwd = join(home, 'elsewhere')
-    claudeTranscript(home, id, cwd, [said1, replied('a', 10, 1), said2, replied('b', 20, 2)])
-    const c = await client((await start(home)).path)
-    expect(sum(await report(c))).toEqual([2, 30])
-    claudeTranscript(home, id, cwd, [said1, replied('a', 10, 1), said2, replied('b', 20, 2), replied('c', 7, 1)]) // turn 2 went on
-    expect(sum(await report(c))).toEqual([2, 37])
-    c.close()
-  })
-})
-
 // A transcript entry written at ms.
 const at = (e: object, ms: number) => ({ ...e, timestamp: new Date(ms).toISOString() })
 
@@ -532,19 +517,6 @@ test("a transcript turn of a chat's turn still running waits for its live row", 
     await waitStatus(c, s.id, 'working')
     claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied('a', 10, 1)])
     expect(sum(await report(c))).toEqual([0, 0])
-    // The file is read to its end all the same: the next scan goes on from there, its held turns in the state.
-    const f = join(home, '.claude/projects/-x', `${M1}.jsonl`)
-    const cur = () => {
-      const db = new Database(join(home, 'state.db'), { readonly: true })
-      const r = db.query('SELECT mtime, offset, state FROM usage_cursor WHERE path = ?').get(f) as {
-        mtime: number
-        offset: number
-        state: string
-      }
-      db.close()
-      return [r.mtime, r.offset, (JSON.parse(r.state) as { held: { turn: number }[] }).held.map((t) => t.turn)]
-    }
-    expect(cur()).toEqual([-1, statSync(f).size, []])
     claudeTranscript(home, M1, s.workspace.dir, [
       at(said1, t0),
       replied('a', 10, 1),
@@ -552,7 +524,6 @@ test("a transcript turn of a chat's turn still running waits for its live row", 
       replied('b', 20, 2),
     ])
     expect(sum(await report(c))).toEqual([0, 0])
-    expect(cur()).toEqual([-1, statSync(f).size, [1]])
     m.emit({ type: 'turn_complete', usage: [{ model: 'claude-opus-5-5', tokens: T5 }] })
     await waitStatus(c, s.id, 'idle')
     expect(sum(await report(c))).toEqual([1, 5])

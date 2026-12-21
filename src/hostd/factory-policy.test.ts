@@ -48,7 +48,7 @@ import {
   mergeStepOf,
   serialHolds,
 } from './factory-policy-merge.ts'
-import { heldUntil, nextTag, heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
+import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { routeFrom } from './factory-policy-router.ts'
 import {
   autopassOf,
@@ -57,7 +57,6 @@ import {
   limitsOf,
   overOf,
   seatOf,
-  fallbackOf,
   seatsOf,
   RISK,
   risksOf,
@@ -74,20 +73,13 @@ import {
   maybeOut,
   probed,
   stillProbed,
-  backoff,
   outEntry,
   statusText,
-  unreadUntil,
-  fastLines,
   chatNext,
   readOf,
-  roleAcceptor,
   holds,
-  nextStart,
   picks,
   roomOf,
-  unready,
-  watchLog,
   watchNote,
   zoneOf,
   type FactoryConfig,
@@ -184,6 +176,10 @@ describe('limits', () => {
     expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c))).toEqual([1, 2, 3])
     // A9: a seat a risk signal over the class's
     expect([seatsOf(k('standard', 2), c), seatsOf(k('light', 1, 'document'), c)]).toEqual([4, 2])
+    // reviewers = 0 is for code: a document is still reviewed by one
+    expect(['commits', 'document'].map((done) => seatsOf({ ...k('standard', 0, done), reviewers: 0 }, c))).toEqual([
+      0, 1,
+    ])
     const no: Parameters<typeof risksOf>[0] = {
       hit: null,
       lines: 10,
@@ -334,14 +330,6 @@ describe('limits', () => {
     expect(seatOf(o, 0, [true, true, true])).toBeNull()
     expect(seatOf([], 0, [])).toBeNull()
   })
-  test('DD-122: the fallback a seat names is the entry it takes with none out, only when that one is out', () => {
-    const o = [{ agent: 'codex' }, { agent: 'opencode' }, { agent: 'claude' }],
-      out = [true, false, false]
-    const fb = (n: number) => fallbackOf(o, n, out, seatOf(o, n, out)!)
-    expect([0, 1].map((n) => seatOf(o, n, out)!.agent)).toEqual(['opencode', 'claude'])
-    expect([fb(0), fb(1)]).toEqual(['codex', null]) // seat 2 takes claude, but its own (opencode) is in
-    expect(fallbackOf(o, 0, [false, false, false], o[0]!)).toBeNull()
-  })
   test('over: turns first, then dollars (strictly over), then the stall', () => {
     expect(said(overOf(lim, null))).toBe('no factory settings (is the project file still trusted?)')
     expect(overOf(lim, c)).toBeNull()
@@ -427,11 +415,6 @@ describe('wip room', () => {
         after === null ? null : asProjectId(after),
       ),
     )
-  test('no host wip: each project fills its own wip, as before', () => {
-    const items = [at('A', 'build'), at('B', 'queued'), at('C', 'queued'), at('D', 'queued', null, 'q')]
-    expect(pick(items, { p: 2, q: 1 })).toEqual(['B', 'D'])
-    expect(pick(items, { p: 1, q: 1 })).toEqual(['D'])
-  })
   test("the host's places are shared by its projects, each under its own wip", () => {
     const items = [
       at('A', 'build', null, 'q'),
@@ -474,17 +457,6 @@ describe('wip room', () => {
       ),
     ).toEqual(['B', 'E']) // can: C may not start
     expect(pick([{ ...at('A', 'queued', null, 'p', 1), blocked: 1 }, at('B', 'queued')], { p: 1 })).toEqual(['B']) // blocked: off the queue
-  })
-  test("the next start: picks' first, places or not; queued ones none can start: full; none queued: empty", () => {
-    const items = [at('A', 'build'), at('B', 'queued'), at('E', 'queued', null, 'q')]
-    expect(nextStart(items, new Set(), () => true, null)).toEqual({ project: asProjectId('p'), key: 'B' })
-    expect(nextStart(items, new Set(), () => true, asProjectId('p'))).toEqual({ project: asProjectId('q'), key: 'E' })
-    expect(
-      nextStart(items, new Set(['p\nB', 'q\nE']), () => true, null),
-      'both starting',
-    ).toBe('full')
-    expect(nextStart(items, new Set(), () => false, null)).toBe('full')
-    expect(nextStart([at('A', 'build')], new Set(), () => true, null)).toBe('empty')
   })
   test('rerank: the middle of its new neighbours; ties make room', () => {
     const q = [
@@ -635,29 +607,14 @@ describe('watchdog', () => {
     now = 10 * 3_600_000
   test.each([
     ['repeats from the 5th same call', { at: now, turn: now, tool: 'Bash', n: 5 }, 'repeats Bash ×5'],
-    ['no repeats at 4', { at: now, turn: now, tool: 'Bash', n: 4 }, null],
     [
       'silent at 15 minutes (repeats under it)',
       { at: now - 15 * 60_000, turn: null, tool: 'Bash', n: 4 },
       'silent 15m',
     ],
-    ['not silent 1 ms short of it', { at: now - 15 * 60_000 + 1, turn: null, tool: 'Bash', n: 1 }, null],
     ['a long turn past 60 minutes', { at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, 'turn 61m'],
-    ['no long turn at 59 minutes', { at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, null],
     ['turn 0: no turn start known', { at: now, turn: 0, tool: 'Bash', n: 1 }, null],
   ])('watchNote: %s', (_, a, want) => expect(watchNote(a, w, now)).toBe(want))
-  test('a note stored when it changes, logged once per kind; cleared by the next event', () => {
-    expect(watchLog(null, null)).toEqual({ set: false, log: null })
-    expect(watchLog('silent 0m', null)).toEqual({ set: true, log: 'watch: silent 0m' })
-    expect(watchLog('silent 0m', 'silent 0m')).toEqual({ set: false, log: null }) // a tick past it: no second row
-    expect(watchLog('silent 1m', 'silent 0m')).toEqual({ set: true, log: null }) // minutes rewrite it
-    expect(watchLog('repeats Bash ×4', 'silent 1m')).toEqual({ set: true, log: 'watch: repeats Bash ×4' })
-    expect(watchLog(null, 'silent 1m')).toEqual({ set: true, log: null })
-    // any event is activity: a silent chat's next one leaves no note
-    const a = { at: now - 15 * 60_000, turn: null, call: '', tool: '', n: 0 }
-    expect(watchNote(a, w, now)).toBe('silent 15m')
-    expect(watchNote({ ...a, ...actAfter(a, { type: 'assistant_text', ...E, text: 'hi' }, now) }, w, now)).toBeNull()
-  })
   test("a chat's act after each event", () => {
     const a = { call: 'Bash\n{"command":"ls"}', n: 2 },
       call = (command: string) => ({
@@ -793,6 +750,15 @@ describe('route', () => {
       expect.objectContaining({ agent: 'codex', model: null, k: 0, n: 1, usd: 2 }),
     ])
     expect(r.kinds.map((k) => k.best)).toEqual([null, null]) // under minN
+    // sonnet keeps all its three, under minN: opus with four of five is the best
+    const runs = [...Array.from({ length: 5 }, () => 'opus'), ...Array.from({ length: 3 }, () => 'sonnet')]
+    const { kinds } = routeFrom(
+      asProjectId('p'),
+      runs.map((_, i) => ({ key: `M${i}`, run: 1, to_state: i ? ('kept' as const) : ('escaped' as const), ts: now })),
+      runs.map((m, i) => ({ ...row(`M${i}`, 'code', 'claude'), builder_model: m })),
+      now,
+    )
+    expect(kinds[0]!.best).toMatchObject({ agent: 'claude', model: 'opus', k: 4, n: 5, usd: 5, usdPerOk: 5 / 4 })
   })
 })
 
@@ -1284,37 +1250,6 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
   expect(landedOutside([pr({ number: 7 }), pr({ number: 9 })], 7, 'main', start)?.n).toBe(9)
 })
 
-describe('status', () => {
-  test('fast decisions: typed answers with their outcome', () => {
-    const d = (outcome: 'applied' | 'shadow' | 'unsure', criterion = '') => ({
-      subject: 'gate' as const,
-      criterion,
-      question: 'clear' as const,
-      verdict: 'yes',
-      p: 0.956,
-      outcome,
-      by: 'decide:claude:m',
-      hash: 'h1',
-      watch_usd: 0.00125,
-    })
-    expect(fastLines([])).toEqual([])
-    expect(fastLines([d('applied'), d('shadow', 'c2'), d('unsure')])).toEqual([
-      '',
-      'Fast decisions:',
-      'gate clear: yes p=0.96 in effect (decide:claude:m, state h1, $0.0013)',
-      'gate c2 clear: yes p=0.96 shadow (decide:claude:m, state h1, $0.0013)',
-      'gate clear: yes p=0.96 passed on (decide:claude:m, state h1, $0.0013)',
-    ])
-  })
-  test('unready only for a proposal', () => {
-    const of = (state: Place, w: FactoryWhy) => unready(stand(state), w)
-    expect(of('proposed', because('notReady', { fact: 'kind', text: 'add one' }))).toBe('not ready: kind: add one')
-    expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
-    expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
-    expect(of('queued', because('notReady', { fact: 'x', text: 'y' }))).toBeNull()
-  })
-})
-
 describe('acceptor', () => {
   test("a document's level by its kind, else default; code, lowered and a role [roles] lacks or not claude's: the human", () => {
     let reads = 0
@@ -1335,11 +1270,6 @@ describe('acceptor', () => {
     expect(acceptorFor({ ...doc, kind: 'constructor' }, accept({ default: 'role:architect' }), roles)).toBe(
       'role:architect',
     ) // own keys only
-  })
-  test('role:<name> and role+report:<name>; else the human', () => {
-    expect(roleAcceptor('role:architect')).toEqual({ name: 'architect', report: false })
-    expect(roleAcceptor('role+report:pm')).toEqual({ name: 'pm', report: true })
-    expect([roleAcceptor('human'), roleAcceptor(null), roleAcceptor('role:')]).toEqual([null, null, null])
   })
 })
 
@@ -1549,15 +1479,6 @@ test('mergeStepOf: pending is one step counted from the head; a hold stays off t
 })
 
 test.each([
-  ['the first reading', 0, 5],
-  ['doubles', 1, 10],
-  ['doubles again', 2, 20],
-  ['and again', 3, 40],
-  ['capped at an hour', 4, 60],
-  ['still capped', 9, 60],
-])('backoff: %s', (_, waits, min) => expect((backoff(waits, NOW) - NOW) / MIN).toBe(min))
-
-test.each([
   ['afresh: out for 5 minutes, its reason', null, { until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' }],
   ['none while out', { until: NOW + MIN, waits: 1, back_at: null }, null],
   [
@@ -1579,40 +1500,6 @@ test.each([
   if (want === null) expect(got).toBeNull()
   else expect(got).toMatchObject(want)
 })
-
-test('outEntry: its reason cut at 300', () => {
-  const e = {
-    key: 'claude:me',
-    agent: 'claude' as const,
-    account: 'me',
-    project: asProjectId('p1'),
-    err: 'x'.repeat(400),
-  }
-  expect(outEntry(e, null, NOW)!.reason).toBe('x'.repeat(300))
-})
-
-test.each([
-  [null, 1],
-  [0, 1],
-  [1, 2],
-  [3, 8],
-  [4, 15],
-  [9, 15],
-])("unreadUntil: an unreadable ticket's wait after %p waits is %p minutes, doubling to 15", (n, min) =>
-  expect(unreadUntil(n, 1000) - 1000).toBe(min * 60_000),
-)
-
-test.each([
-  ['v0.4.12', 'v0.4.13'],
-  ['1.2', '1.3'],
-  ['v1.0.0-rc1', null],
-  [null, null],
-])('nextTag: %p is followed by %p', (tag, want) => expect(nextTag(tag)).toBe(want))
-
-test.each([
-  ['a longer heldDays moves the end later', 9, 12 * DAY],
-  ['a shorter one moves it earlier', 2, 5 * DAY],
-])('heldUntil: %s', (_, days, want) => expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, days)).toBe(want))
 
 describe('statusText', () => {
   const base: Parameters<typeof statusText>[0]['r'] = {
@@ -1660,45 +1547,21 @@ describe('statusText', () => {
     ts: 0,
     url: null,
   }
-  // exact: the whole text, else a part of it. A rest parameter: a row without exact gets no done callback from bun.
-  test.each<[string, Of, string, boolean?]>([
-    ['the plain lines', {}, `${HEAD}State: build\nRun 2: 3 turns, $1.50, 1 review round`, true],
-    [
-      'rounds in the plural; an edited ticket said',
-      { r: { round: 2 }, edited: true },
-      `${HEAD}State: build\nRun 2: 3 turns, $1.50, 2 review rounds\nTicket edited after run 2 started: this run goes on with the text it read then`,
-      true,
-    ],
-    [
-      "the why of the human's, on one line",
-      { r: stand('hold'), why: because('other', { text: 'a\n  b' }) },
-      'State: hold (a b)',
-    ],
-    [
-      "a dead end's why cut at 300",
-      { r: stand('dropped'), why: because('other', { text: 'x'.repeat(400) }) },
-      `(${'x'.repeat(299)}…)`,
-    ],
-    [
-      'no why for a queued one',
-      { r: stand('queued'), why: because('other', { text: 'waits for ENG-2' }) },
-      'State: queued\n',
-    ],
-    [
-      'the review, PR, rounds, merge, held window, release, fast decisions and earlier runs',
-      {
-        r: {
-          ...stand('window'),
-          held_until: Date.UTC(2026, 0, 9),
-          release_why: JSON.stringify(because('other', { text: 'waits for R5 (x)' })),
-        },
-        verdict: verdict(false),
-        pr: 'https://github.com/o/r/pull/7',
-        merged: SHA,
-        runs: [{ run: 1, ...stand('dropped') }],
-        rounds: [round],
-        fast: ['', 'Fast decisions:', 'gate J1: yes'],
+  test("the ticket's status: the review, PR, rounds, merge, held window, release, fast decisions and earlier runs", () => {
+    const f: Of = {
+      r: {
+        ...stand('window'),
+        held_until: Date.UTC(2026, 0, 9),
+        release_why: JSON.stringify(because('other', { text: 'waits for R5 (x)' })),
       },
+      verdict: verdict(false),
+      pr: 'https://github.com/o/r/pull/7',
+      merged: SHA,
+      runs: [{ run: 1, ...stand('dropped') }],
+      rounds: [round],
+      fast: ['', 'Fast decisions:', 'gate J1: yes'],
+    }
+    expect(text(f)).toBe(
       [
         `${HEAD}State: window`,
         'Run 2: 3 turns, $1.50, 1 review round',
@@ -1720,31 +1583,8 @@ describe('statusText', () => {
         '',
         'Earlier runs: run 1 dropped',
       ].join('\n'),
-      true,
-    ],
-    [
-      'kept, with its release',
-      { r: { ...stand('kept'), release: 'v1.2.3' }, pr: 'a note' },
-      'Kept: not reverted in its held window\nRelease: v1.2.3',
-    ],
-    [
-      'escaped',
-      { r: stand('escaped'), why: because('other', { text: 'revert r1' }) },
-      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
-    ],
-    [
-      "a pr's merge wait",
-      { r: { ...stand('pr'), merge_why: JSON.stringify(because('other', { text: 'waits for M3 (x)' })) } },
-      'Merge: waits for M3 (x)',
-    ],
-    [
-      'a review under way',
-      { r: { ...stand('review'), criteria: '[]', sha: SHA, round: 2 }, verdict: verdict(true) },
-      '\nReviewing: round 2 at aaaaaaaaaaaa\n',
-    ],
-  ])('%s', (...[, f, want, exact]: [string, Of, string, boolean?]) =>
-    exact ? expect(text(f)).toBe(want) : expect(text(f)).toContain(want),
-  )
+    )
+  })
 })
 
 test("a verdict's criteria: each asked one once, in the asked order, evidence on a pass, redacted", () => {

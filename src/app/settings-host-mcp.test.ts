@@ -3,13 +3,7 @@ import { expect, test } from 'bun:test'
 import { mcpEditable } from '../client/env-list.ts'
 import type { Client } from '../client/types.ts'
 import { asGroupId } from '../ids.ts'
-import { argsOf, mcpPatch, saveMcp, type Draft } from './settings-host-mcp.tsx'
-
-test('MCP arguments: split on spaces, a quoted one kept whole', () => {
-  expect(argsOf('-y figma-mcp')).toEqual(['-y', 'figma-mcp'])
-  expect(argsOf(' --dir "/a b/c"  -v ')).toEqual(['--dir', '/a b/c', '-v'])
-  expect(argsOf('')).toEqual([])
-})
+import { mcpPatch, saveMcp, type Draft } from './settings-host-mcp.tsx'
 
 const d = (x: Partial<Draft>): Draft => ({
   was: 'figma',
@@ -23,13 +17,13 @@ const d = (x: Partial<Draft>): Draft => ({
 })
 const mcp = { figma: { command: 'npx', args: ['-y', 'f'], env: { T: 'x', U: 'y' }, repos: ['github.com/acme/app'] } }
 
-test('the MCP save patch: a cleared field is null (hostd merges), a removed env key null, a rename drops the old name', () => {
+test('the MCP save patch: a cleared field is null (hostd merges), a removed env key null, a rename drops the old name, a quoted argument stays whole', () => {
   expect(mcpPatch(mcp, d({ env: [['T', 'z']] }))).toEqual({
     figma: { command: 'npx', args: null, env: { T: 'z', U: null }, repos: ['github.com/acme/app'] },
   })
-  expect(mcpPatch(mcp, d({ name: 'fig', args: '-y f' }))).toEqual({
+  expect(mcpPatch(mcp, d({ name: 'fig', args: ' -y f  --dir "/a b/c" ' }))).toEqual({
     figma: null,
-    fig: { command: 'npx', args: ['-y', 'f'], env: null, repos: ['github.com/acme/app'] },
+    fig: { command: 'npx', args: ['-y', 'f', '--dir', '/a b/c'], env: null, repos: ['github.com/acme/app'] },
   })
   expect(mcpPatch(mcp, d({ was: null }))).toBe('Another server is named figma')
 })

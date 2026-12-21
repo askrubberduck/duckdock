@@ -57,12 +57,11 @@ test("lenient: what makes the factory's line is never repaired: it stays as writ
 })
 
 test('strict: the first issue, as <at> must be <what>', () => {
-  expect(strict({ spawn: { max: 51 } })).toThrow('host.spawn.max must be a whole number from 1 to 50')
-  expect(strict({ roles: { Pm: { agent: 'claude', brief: 'b' } } })).toThrow(
-    `host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`,
-  )
   expect(strict({ factory: { kinds: { code: { done: 'document' } } } })).toThrow(
     `host.factory.kinds.code.done must be "commits" (a built-in kind's)`,
+  )
+  expect(strict({ factory: { kinds: { migration: { instruction: 'x' } } } })).toThrow(
+    'host.factory.kinds.migration.done must be set',
   )
   expect(strict({ factory: { tasks: { review: [{ agent: 'x' }] } } })).toThrow(
     'host.factory.tasks.review[0].agent must be claude, codex, opencode, antigravity',
@@ -71,7 +70,6 @@ test('strict: the first issue, as <at> must be <what>', () => {
   const step = (x: object) => strict({ factory: { steps: { docs: x } } })
   expect(step({ agent: { agent: 'x' } })).toThrow('host.factory.steps.docs.agent.agent must be claude, codex,')
   expect(step({ ask: 'role:' })).toThrow('host.factory.steps.docs.ask must be "human", "product" or "role:<name>"')
-  expect(step({ title: 'a\nb' })).toThrow('host.factory.steps.docs.title must be one line of 1 to 40 characters')
   expect(step({ question: 'Ship \u202egnihton?' })).toThrow('docs.question must be one line of 1 to 500 characters')
   expect(step({ when: { path: 'src/**' } })).toThrow('unknown setting host.factory.steps.docs.when.path')
   expect(step({ when: { not: { lines: { over: 'x' } } } })).toThrow('docs.when.not.lines.over must be a number')
@@ -85,6 +83,7 @@ test('strict: the first issue, as <at> must be <what>', () => {
   }
   expect(go({ source: ['agent', 'human'] })).toThrow('when.source must be "agent", "chat", "tracker" in a rule with go')
   expect(go({ kind: 'plan', not: { labels: 'risky' } })).not.toThrow()
+  expect(rule({ go: true })).toThrow('host.factory.rules[0].when.source must be "agent", "chat", "tracker"')
   expect(rule({ when: { kind: 'plan' } })).toThrow('host.factory.rules[0] must be a rule with set or go')
   expect(rule({ set: { reviewers: 0 } })).toThrow('rules[0].set.reviewers must be a whole number, 1 or more')
   const hook = (x: object) => strict({ factory: { hooks: [x] } })

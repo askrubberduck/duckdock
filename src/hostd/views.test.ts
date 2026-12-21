@@ -74,18 +74,23 @@ test("a workspace's view: keep copied, built once, served on its last port, reus
   await expect(c.call('view.open', { workspace: w.id, name: 'nope' })).rejects.toThrow('no view nope')
 })
 
-test("each view its own port: a second view, or another listener on the workspace's last port, gets one the OS gives", async () => {
+test("each view its own port: a second view, or another listener on the workspace's last port, gets one the OS gives; one view opened twice is one child", async () => {
   const home = await temp(),
-    src = await repo({ '.gitignore': 'a/\nb/\nkept/\n' })
+    src = await repo({ '.gitignore': 'a/\nb/\nspawns-*\n' })
   const s = await start(home)
   const c = await client(s.path)
   const p = await c.call<Project>('project.add', { path: src })
+  const serve = (d: string) => `echo x >> spawns-${d}; exec ${SERVE} -d ${d}`
   await c.call('settings.setLocal', {
     project: p.id,
-    patch: { views: { a: { serve: `${SERVE} -d a`, prompt: 'a' }, b: { serve: `${SERVE} -d b`, prompt: 'b' } } },
+    patch: { views: { a: { serve: serve('a'), prompt: 'a' }, b: { serve: serve('b'), prompt: 'b' } } },
   })
-  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
-  for (const d of ['a', 'b']) (mkdirSync(join(w.dir, d)), writeFileSync(join(w.dir, d, 'id.txt'), d))
+  const built = async () => {
+    const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+    for (const d of ['a', 'b']) (mkdirSync(join(w.dir, d)), writeFileSync(join(w.dir, d, 'id.txt'), d))
+    return w
+  }
+  const w = await built()
   const other = Bun.listen({ hostname: '127.0.0.1', port: w.port! + 9, socket: { data() {} } }) // a user's dev server
   try {
     const [pa, pb] = await Promise.all(
@@ -97,6 +102,14 @@ test("each view its own port: a second view, or another listener on the workspac
   } finally {
     other.stop(true)
   }
+  // The last port free: views started together never both take it.
+  const w2 = await built()
+  const open = (name: string) => c.call<{ port: number }>('view.open', { workspace: w2.id, name }).then((r) => r.port)
+  const [a1, b1, a2] = await Promise.all([open('a'), open('b'), open('a')])
+  expect(a1).toBe(a2)
+  expect(a1).not.toBe(b1)
+  expect([a1, b1]).toContain(w2.port! + 9)
+  expect(readFileSync(join(w2.dir, 'spawns-a'), 'utf8')).toBe('x\n')
 })
 
 test("a workspace's build told to every client: its workspace building, then with the end, the end once", async () => {
@@ -143,25 +156,4 @@ test("keep is never copied through a link in the view's directory", async () => 
     state: 'failed',
     log: "keep: kept is a link in the view's directory",
   })
-})
-
-test('serves started together: two views never share a port, one view twice spawns one child', async () => {
-  const home = await temp(),
-    src = await repo({ '.gitignore': 'spawns-*\n' })
-  const s = await start(home)
-  const c = await client(s.path)
-  const p = await c.call<Project>('project.add', { path: src })
-  const counted = (n: string) => `echo x >> spawns-${n}; exec ${SERVE}`
-  await c.call('settings.setLocal', {
-    project: p.id,
-    patch: { views: { a: { serve: counted('a'), prompt: 'a' }, b: { serve: counted('b'), prompt: 'b' } } },
-  })
-  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
-  await Promise.all(['a', 'b'].map((name) => c.call('view.run', { workspace: w.id, name })))
-  const open = (name: string) => c.call<{ port: number }>('view.open', { workspace: w.id, name }).then((r) => r.port)
-  const [a1, b1, a2] = await Promise.all([open('a'), open('b'), open('a')])
-  expect(a1).toBe(a2)
-  expect(a1).not.toBe(b1)
-  expect([a1, b1]).toContain(w.port! + 9)
-  expect(readFileSync(join(w.dir, 'spawns-a'), 'utf8')).toBe('x\n')
 })

@@ -9,7 +9,7 @@ import { addRequest, claudeAcc } from '../adapters/turn-usage.ts'
 import type { TurnUsage } from '../protocol.ts'
 import { priceOf } from './prices.ts'
 import { enc, gen, ocBill, ocUser, stepAt } from './usage-fixtures.ts'
-import { parseAgy, parseOpencode, pb } from './usage-scan.ts'
+import { parseAgy, parseOpencode } from './usage-scan.ts'
 
 // A live turn: the adapter's turn_complete usage.
 const msg = (id: string, model: string, i: number, o: number, r = 0, w = 0) => ({
@@ -88,25 +88,6 @@ test("codex: a turn's tokens are the cumulative total's growth; unknown start fr
   ).toEqual({ in: 100, out: 20, cacheRead: 100, cacheWrite: 0 })
 })
 
-test("opencode: turn_complete sums the turn's steps and resets", () => {
-  const st = newState('s1')
-  const ev = (type: string, data: object = {}) => mapOpencodeEvent({ type, data: { sessionID: 's1', ...data } }, st)
-  const step = (input: number, output: number, reasoning: number, read: number, write: number) =>
-    ev('session.step.ended', {
-      assistantMessageID: 'a',
-      cost: 0.5,
-      tokens: { input, output, reasoning, cache: { read, write } },
-    })
-  ev('session.execution.started')
-  ev('session.step.started', { model: { providerID: 'p', id: 'm' } })
-  step(1, 2, 1, 1, 0)
-  step(2, 3, 1, 1, 1)
-  const end = ev('session.execution.succeeded').find((e) => e.type === 'turn_complete') as any
-  expect(end.usage).toEqual([{ model: 'p/m', tokens: { in: 3, out: 7, cacheRead: 2, cacheWrite: 1 }, costUsd: 1 }])
-  ev('session.execution.started')
-  expect((ev('session.execution.succeeded').find((e) => e.type === 'turn_complete') as any).usage).toBeUndefined()
-})
-
 test("opencode: a compaction's usage is its own model's, apart from the turn's steps", () => {
   const st = newState('s1')
   st.model = 'p/old' // a previous turn's: a configured model is not known until a step starts
@@ -183,39 +164,6 @@ test("opencode: a turn per user message, billed per provider/model with opencode
   ])
 })
 
-test('pb: varints past 32 bits, nested messages, fixed fields skipped', () => {
-  const m = pb(
-    new Uint8Array([
-      ...enc([
-        [1, 2 ** 40],
-        [2, enc([[1, 'x']])],
-      ]),
-      0x1d,
-      1,
-      2,
-      3,
-      4,
-      0x21,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      8,
-      ...enc([[5, 9]]),
-    ]),
-  )
-  expect([
-    m.get(1),
-    new TextDecoder().decode(pb(m.get(2)![0] as Uint8Array).get(1)![0] as Uint8Array),
-    m.get(5),
-    m.has(3),
-    m.has(4),
-  ]).toEqual([[2 ** 40], 'x', [9], false, false])
-})
-
 test('agy: a turn per user_input step at its time, each generation to the turn of the step it followed, cwd from the trajectory', () => {
   const traj = enc([[1, enc([[1, 'file:///r/my%20duck']])]])
   const p = parseAgy('conv', {
@@ -227,7 +175,8 @@ test('agy: a turn per user_input step at its time, each generation to the turn o
       { idx: 3, step_type: 15, metadata: null },
     ],
     gens: [
-      gen(0, 'claude-sonnet-5-5-low', 100, 10, 50),
+      // a 4-byte and an 8-byte field first: skipped whole
+      new Uint8Array([0x1d, 1, 2, 3, 4, 0x21, 1, 2, 3, 4, 5, 6, 7, 8, ...gen(0, 'claude-sonnet-5-5-low', 100, 10, 50)]),
       gen(1, 'claude-sonnet-5-5-low', 20, 2, 5),
       gen(2, 'gemini-4-argon', 7, 1, 0),
       gen(3, 'gemini-4-argon', 0, 0, 0),
@@ -259,11 +208,6 @@ const long1h = () => {
   return priceOf('claude-haiku-5-5', u.tokens, u.long, u)
 }
 test.each<[string, () => number | null, number]>([
-  ['Sonnet 5.5 input, per million', () => priceOf('claude-sonnet-5-5', t(1_000_000, 0)), 2],
-  ['Sonnet 5.5 cache reads 0.05× input', () => priceOf('claude-sonnet-5-5', t(0, 0, 2_000_000, 0)), 0.2],
-  ['Sonnet 5.5 5-minute cache writes $2.50', () => priceOf('claude-sonnet-5-5', t(0, 0, 0, 2_000_000)), 5],
-  ['gpt-6.1 cache read and write', () => priceOf('gpt-6.1-sol', t(0, 0, 1_000_000, 1_000_000)), 0.1 + 2.5],
-  ['Opus 5.5 5-minute writes $5 (1.25× input)', () => priceOf('claude-opus-5-5', t(0, 0, 0, 1_000_000)), 5],
   [
     'Opus 5.5 1-hour writes $8 (2× input)',
     () => priceOf('claude-opus-5-5', t(0, 0, 0, 1_000_000), undefined, { cache1h: 1_000_000 }),

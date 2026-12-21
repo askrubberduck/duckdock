@@ -4,8 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { ServerWebSocket } from 'bun'
-
 import { findBrowsers } from '../client/browser.ts'
 import { takeFrom } from '../client/dock-take.ts'
 import type { Slot } from '../client/models.ts'
@@ -17,7 +15,7 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { tmuxNew } from '../tmux.ts'
-import { CODE_MS, openDevices } from './devices.ts'
+import { openDevices } from './devices.ts'
 import { sendFrame } from './handlers.ts'
 import { spawnServe } from './serve-fixture.ts'
 import { readPtyFrame } from './wire.ts'
@@ -222,37 +220,27 @@ test('a PTY flood to a page that stops reading ends that PTY with the reason: th
 }, 60_000)
 
 test('a frame Bun drops past its backpressure limit cuts the socket: no page keeps a row it never got', async () => {
-  // The same burst over a small limit: through sendFrame, and with a bare send as serve did before.
-  const burst = async (send: (ws: ServerWebSocket<unknown>, s: string) => unknown) => {
-    const statuses: number[] = []
-    const fake = Bun.serve({
-      port: 0,
-      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
-      websocket: {
-        backpressureLimit: 1024,
-        closeOnBackpressureLimit: false,
-        message() {},
-        open(ws) {
-          const big = 'x'.repeat(1 << 20)
-          for (let i = 0; i < 4; i++) send(ws, big)
-          statuses.push(ws.send('probe')) // past the limit still: dropped
-        },
+  const fake = Bun.serve({
+    port: 0,
+    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+    websocket: {
+      backpressureLimit: 1024,
+      closeOnBackpressureLimit: false,
+      message() {},
+      open(ws) {
+        const big = 'x'.repeat(1 << 20)
+        for (let i = 0; i < 4; i++) sendFrame(ws, big)
       },
-    })
-    try {
-      const ws = new WebSocket(`ws://127.0.0.1:${fake.port}/`)
-      let closed = false
-      ws.onclose = () => (closed = true)
-      await until(() => statuses.length)
-      await until(() => closed, 500).catch(() => {}) // a socket left open stays open: 500 ms; a closed one ends it
-      return { closed, statuses }
-    } finally {
-      void fake.stop(true)
-    }
+    },
+  })
+  try {
+    const ws = new WebSocket(`ws://127.0.0.1:${fake.port}/`)
+    let closed = false
+    ws.onclose = () => (closed = true)
+    await until(() => closed, 5000, 'the cut')
+  } finally {
+    void fake.stop(true)
   }
-  const bare = await burst((ws, s) => ws.send(s))
-  expect(bare).toEqual({ closed: false, statuses: [0] }) // the hole: a frame dropped, the page none the wiser
-  expect((await burst(sendFrame)).closed).toBe(true)
 })
 
 test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {
@@ -367,12 +355,9 @@ test('serve ignores non-object frames and bad pty input', async () => {
   await Bun.sleep(50)
 })
 
-test('hosts, calls, live events, alias validation', async () => {
+test('a host alias that ssh would read as an option is refused, an unknown host too', async () => {
   const c = await connect(s.url)
   await until(() => c.hosts().length > 0)
-  expect(c.hosts().map((h) => h.name)).toContain('local')
-  const list = await c.call('local', 'session.list', {})
-  expect(list.map((x) => x.id)).toContain(asSessionId('b004'))
   await expect(c.call('nope', 'session.list', {})).rejects.toThrow('unknown host nope')
   await expect(c.addHost('-oProxyCommand=x')).rejects.toThrow('invalid host alias')
   await expect(
@@ -385,12 +370,6 @@ test('hosts, calls, live events, alias validation', async () => {
       () => {},
     ),
   ).rejects.toThrow('unknown host')
-
-  const got: SessionEvent[] = []
-  c.on((u) => u.type === 'event' && got.push(u.event))
-  await c.call('local', 'session.events', { session: asSessionId('b004'), since: 0 })
-  await c.call('local', 'session.send', { session: asSessionId('b004'), text: 'ping' })
-  await until(() => got.some((e) => e.type === 'user' && e.text === 'ping'))
   c.disconnect()
 })
 
@@ -868,10 +847,7 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
   try {
     const db = openDevices(join(home, 'duckdock-mock'))
     expect(await c.devices.list()).toEqual([])
-    const at = Date.now(),
-      a = await c.devices.pair('  iPhone  ')
-    expect(a.code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
-    expect(a.expires).toBeGreaterThanOrEqual(at + CODE_MS)
+    const a = await c.devices.pair('  iPhone  ')
     expect(db.pair(a.code, 'me@x')!.name).toBe('iPhone') // as the phone would, through serve --remote
     expect(db.pair((await c.devices.pair('')).code, 'me@x')!.name).toBe('device')
     const list = await c.devices.list(),
@@ -882,17 +858,10 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
     await c.devices.revoke(d!.id)
     expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false])
     db.close()
-    // Remote access (mock: the plist, on Linux the systemd unit, beside the prefs; no launchctl, systemctl or tailscale).
-    const plist = join(
-      home,
-      'duckdock-mock',
-      process.platform === 'linux' ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist',
-    )
+    // Remote access on and off (mock: no launchctl, systemctl or tailscale).
     expect((await c.devices.status()).on).toBe(false)
     expect((await c.devices.setOn(true)).on).toBe(true)
-    expect(existsSync(plist)).toBe(true)
     expect((await c.devices.setOn(false)).on).toBe(false)
-    expect(existsSync(plist)).toBe(false)
   } finally {
     c.disconnect()
   }

@@ -41,7 +41,7 @@ test('fs.mkdir: makes one folder in an existing one, refuses one there, a missin
   c.close()
 })
 
-test('project.clone: owner/repo by gh, a URL by git; a failed one removes its folder alone', async () => {
+test('project.clone: owner/repo by gh, a URL by git; an option for a URL and an existing path are refused; a failed one removes its folder alone', async () => {
   const { c, dir } = await rig()
   const p = await c.call<Project>('project.clone', { url: 'me/app', path: join(dir, 'app') })
   expect(p).toMatchObject({ path: realpathSync(join(dir, 'app')), git: true })
@@ -49,6 +49,8 @@ test('project.clone: owner/repo by gh, a URL by git; a failed one removes its fo
   const src = await repo()
   expect(await c.call<Project>('project.clone', { url: src, path: join(dir, 'b') })).toMatchObject({ git: true })
   expect(ghCalls()).toHaveLength(1) // not by gh
+  await expect(c.call('project.clone', { url: src, path: join(dir, 'b') })).rejects.toThrow(/exists already/)
+  await expect(c.call('project.clone', { url: '--upload-pack=x', path: join(dir, 'x') })).rejects.toThrow(/git URL/)
   ghFile('clone-fail', `fatal: auth ${SECRET} refused`)
   const e = await fails(c.call('project.clone', { url: 'me/gone', path: join(dir, 'new', 'deep', 'gone') }))
   expect(e.message).toMatch(/auth/)

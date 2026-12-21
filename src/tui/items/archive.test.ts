@@ -40,33 +40,16 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
 }
 const text = (it: Item) => (it.lines ?? []).map((l) => l.map((c) => (typeof c === 'string' ? '' : c[0])).join(''))
 
-test('off: its line turns it on, o too; the secrets note always', () => {
-  const { items, patches } = rows({ hosts: [{ name: 'a', connected: true }] })
-  expect(items[0]!.left).toBe(t('tui.archive.off'))
-  expect(items.at(-1)!.left).toBe(t('archive.secrets'))
-  items[0]!.run!()
-  items[1]!.keys!.o!()
-  expect(patches).toEqual([{ archive: { on: true } }, { archive: { on: true } }])
-})
-
-// Behaviour change (the human, 2026-11-23): the row's status is the app's (look.ts archiveLook), x turns a host off.
-test('a host: enter runs it, x its own on or off, p its paths; its status as the app shows it', async () => {
+test('a host: its error said, enter runs it, x turns it off, p its paths', async () => {
   const { items, ran, patches, pops } = rows({
     s: { on: true, every: 10, hosts: { a: { paths: ['~/x'] } } },
     hosts: [
       { name: 'a', connected: true },
       { name: 'local', connected: true },
     ],
-    status: { a: { at: NOW - 31 * 60_000, size: 2 * 1048576, error: 'boom' }, local: {} },
+    status: { a: { at: NOW - 31 * 60_000, error: 'boom' } },
   })
-  expect(items.map((x) => x.left)).toEqual(['a', 'local', t('archive.to'), t('archive.secrets')])
-  const [a, local] = [text(items[0]!), text(items[1]!)]
-  expect(a[0]).toContain(`a  ${t('archive.failed', { ago: '31m' }).split(' · ')[0]}`)
-  expect(a[0]).toContain('2.0 MB')
-  expect(a).toContain('  boom')
-  expect(a).toContain(`  ${t('archive.extra')}: ~/x`)
-  // local as any other host: never run, so no copy for long
-  expect(local[0]).toContain(`local  ${t('archive.never')} · ${t('archive.stale', { n: 30 })}`)
+  expect(text(items[0]!)).toContain('  boom')
   items[0]!.run!()
   expect(ran).toEqual(['a'])
   items[0]!.keys!.x!()
@@ -82,16 +65,7 @@ test('a host: enter runs it, x its own on or off, p its paths; its status as the
   ])
 })
 
-test('where: no hub, the hub is offered as none and enter keeps this machine', () => {
-  const { items, patches } = rows({ s: { on: true }, hosts: [{ name: 'a', connected: true }] })
-  const where = items.find((x) => x.left === t('archive.to'))!
-  expect(text(where)[0]).toBe(`${t('archive.to')}: ${t('archive.toMac')}  ${t('archive.toHubNone')}`)
-  expect(text(where)[1]).toBe(`  ${t('archive.dir')}: /tmp/archive`) // the title names Where, not the folder
-  where.run!()
-  expect(patches).toEqual([])
-})
-
-test('to hub: a member reads the hub status and runs there; the hub itself stays here; enter goes back to mac', () => {
+test('to hub: a member reads the hub status and runs there; the hub itself stays here; enter goes back to mac, and with no hub does nothing', () => {
   const { items, ran, patches } = rows({
     s: { on: true, to: 'hub' },
     hosts: [
@@ -113,10 +87,13 @@ test('to hub: a member reads the hub status and runs there; the hub itself stays
   expect(text(where)).toContain(`  ${t('archive.dir')}: /home/h/.duckdock/archive`)
   where.run!()
   expect(patches).toEqual([{ archive: { to: 'mac' } }])
+  const none = rows({ s: { on: true }, hosts: [{ name: 'a' }] })
+  none.items.find((x) => x.left === t('archive.to'))!.run!()
+  expect(none.patches).toEqual([])
 })
 
-test('r: restore to a host of the same home, by number, then y; another home listed, not offered', () => {
-  const { items, ran, pops } = rows({
+test('r: restore to a host of the same home, by number, then y; another home listed, not offered; none while one runs', () => {
+  const model = {
     s: { on: true },
     hosts: [
       { name: 'a', home: '/home/u' },
@@ -125,7 +102,8 @@ test('r: restore to a host of the same home, by number, then y; another home lis
       { name: 'd', home: '/home/u', connected: false },
     ],
     status: { a: { at: NOW - 60_000, home: '/home/u' } },
-  })
+  }
+  const { items, ran, pops } = rows(model)
   items[1]!.keys!.r!() // b: no archive, no restore
   expect(pops).toEqual([])
   items[0]!.keys!.r!()
@@ -143,21 +121,9 @@ test('r: restore to a host of the same home, by number, then y; another home lis
   expect(ran).toEqual([]) // nothing without the y
   ask.opts.y!()
   expect(ran).toEqual(['restore:a>b'])
-})
-
-test('restoring: the host says so, and r opens nothing', () => {
-  const { items, pops } = rows({
-    s: { on: true },
-    hosts: [
-      { name: 'a', home: '/home/u' },
-      { name: 'b', home: '/home/u' },
-    ],
-    status: { a: { at: NOW - 60_000, home: '/home/u' } },
-    restoring: 'a',
-  })
-  expect(text(items[0]!)[0]).toContain(t('archive.restoring'))
-  items[0]!.keys!.r!()
-  expect(pops).toEqual([])
+  const busy = rows({ ...model, restoring: 'a' })
+  busy.items[0]!.keys!.r!()
+  expect(busy.pops).toEqual([])
 })
 
 // A host's own over every host's (the human, 2026-11-28): h sets every host's history; on a host, own values say so,

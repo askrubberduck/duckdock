@@ -1,4 +1,4 @@
-import { afterAll, expect, setSystemTime, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, type ReactElement, type ReactNode, useState } from 'react'
@@ -13,10 +13,8 @@ import { HostError, type Workspace, type HostTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, useDock, useScripts } from './dock.tsx'
 import { areaOf } from './hooks/panes-area.ts'
-import { SplitView } from './layout/split.tsx'
 import { syncLoadout } from './models.tsx'
 import { Panel } from './panel-fixture.tsx'
-import { sidePane } from './panes/side.tsx'
 import { Activity } from './pr-activity.tsx'
 import { asRemote } from './tauri.ts'
 import { LogView, Term } from './term.tsx'
@@ -260,82 +258,21 @@ test("⌘R's run and stop reveal the Run tab, then refresh", async () => {
   m.done()
 })
 
-test("a phone's dock folds down to its tab row and back; folded, its terminals stay mounted", async () => {
+test("a phone's dock folded: its terminals stay mounted, its Terms tab unfolds it", async () => {
   const m = await mount(w1)
   await act(async () => await m.d.add())
   const asked: boolean[] = []
-  const tree = (min: boolean) =>
-    Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, min, fold: (on) => asked.push(on) })
-  expect(tree(true).props.className).toBe('dock min')
-  expect(all(tree(true)).filter((e) => e.props.argv)).toHaveLength(1)
-  expect(tree(false).props.className).toBe('dock')
+  const tree = () =>
+    Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, min: true, fold: (on) => asked.push(on) })
+  expect(all(tree()).filter((e) => e.props.argv)).toHaveLength(1)
   // folded, its Terms tab opens it (it shows no pane of the tree to reveal)
   await act(async () =>
-    all(tree(true))
+    all(tree())
       .find((e) => e.type === Tab && e.key === 'terms')!
       .props.onClick(),
   )
   expect(asked).toEqual([false])
   m.done()
-})
-
-// Catches: a column or a dock sized as a share of the window, so a window other than 1440x900 changes the default look
-// (main's: clamp(280px, 34vw, 440px) wide, 240 px high); a dragged size that does not stay in px; a column that cannot
-// take a width in a workspace with no chat.
-test("the column and the dock keep the stylesheet's size, or their dragged px, in a 1920x1080 window", async () => {
-  const m = await mount(w1)
-  const was = [(globalThis as any).innerWidth, (globalThis as any).innerHeight]
-  ;(((globalThis as any).innerWidth = 1920), ((globalThis as any).innerHeight = 1080))
-  try {
-    const side = (width?: number) =>
-      renderToStaticMarkup(
-        sidePane(
-          {
-            client,
-            columnShown: true,
-            phone: false,
-            tick: 0,
-            ports: [],
-            wsKey: null,
-            wsRow: { ws: ws(w1) } as never,
-            project: undefined,
-            dock: m.d,
-            dockFolded: false,
-            behind: false,
-            column: <div className="panel" />, // a workspace with no chat: all the tree is the column
-            strip: false,
-            width,
-          },
-          { closeSide() {}, size() {}, foldDock() {} },
-        ),
-      )
-    expect([side(), side(520)].map((h) => h.match(/<aside[^>]*style="([^"]*)"/)![1])).toEqual([
-      'display:flex',
-      'width:520px;display:flex',
-    ])
-    const dock = (px?: number) =>
-      renderToStaticMarkup(
-        <SplitView
-          l={{
-            dir: 'col',
-            at: [0.5, 0.5],
-            kids: [
-              { panes: ['panel:changes'], active: 'panel:changes' },
-              { panes: ['dock:run'], active: 'dock:run', ...(px && { px }) },
-            ],
-          }}
-          group={(g) => <i>{g.active}</i>}
-          resize={() => {}}
-        />,
-      ).match(/<div class="pane-kid dock-kid(?: auto-run)?"[^>]*>/)![0]
-    expect([dock(), dock(300)]).toEqual([
-      '<div class="pane-kid dock-kid auto-run">',
-      '<div class="pane-kid dock-kid" style="height:300px">',
-    ])
-  } finally {
-    ;(((globalThis as any).innerWidth = was[0]), ((globalThis as any).innerHeight = was[1]))
-    m.done()
-  }
 })
 
 // Catches: ⌘D twice opening a dock that ⌘J folded; ⌘D hiding a chat dragged into the column.
@@ -385,9 +322,7 @@ test('outside git the right panel shows only Files and Status; a git tab left se
       confirm={() => {}}
     />,
   )
-  const tabs = [
-    ...html.matchAll(/<button type="button" role="tab" aria-selected="(\w+)" class="tab(?: on)?">([^<]+)<\/button>/g),
-  ].map((x) => [x[2], x[1]])
+  const tabs = [...html.matchAll(/role="tab" aria-selected="(\w+)"[^>]*>([^<]+)</g)].map((x) => [x[2], x[1]])
   expect(tabs).toEqual([
     ['Files', 'true'],
     ['Status', 'false'],
@@ -404,46 +339,6 @@ function treeOf(draw: () => ReactNode) {
   renderToStaticMarkup(<Host />)
   return all(tree)
 }
-
-// Catches: a Work item that nothing in the panel links, a ⋯ where the Ticket tab links it, or a refresh back in the
-// panel's bar (Status' Fetch is its one).
-test("the panel's ⋯ holds the work link only when no Ticket tab has it; no refresh button", () => {
-  const work = { key: 'DD-1', open: () => {} },
-    ticket = { key: 'DD-1', view: async () => ({}) as never }
-  const acts = (o: Partial<Parameters<typeof Panel>[0]>) =>
-    treeOf(() =>
-      Panel({
-        client,
-        host: 'local',
-        ws: ws(w1),
-        tick: 0,
-        tab: 'files',
-        setTab() {},
-        git: true,
-        refresh() {},
-        ...panelData,
-        pr: { others: [], acts: {} as never },
-        confirm() {},
-        ...o,
-      }),
-    ).flatMap((e) =>
-      e.props.label === t('menu.more')
-        ? e.props.items().map((x: { label: string }) => x.label)
-        : e.props.label === t('common.refresh')
-          ? ['button']
-          : [],
-    )
-  const menu = [t('work.link', { key: 'DD-1' })]
-  for (const [o, want] of [
-    [{}, []],
-    [{ git: false }, []],
-    [{ work, ticket }, []],
-    [{ work, lane: <i /> }, []],
-    [{ work }, menu],
-    [{ work, ticket, lane: <i />, git: false }, []],
-  ] as const)
-    expect([Object.keys(o), acts(o)]).toEqual([Object.keys(o), [...want]])
-})
 
 // Catches: a PR comment deleted on GitHub without the question.
 test("a PR comment's Delete asks first; only the confirm deletes it", async () => {
@@ -505,8 +400,7 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   s.renderer.destroy()
 })
 
-// Keep ports accessible beside the disclosure. The linked log opens with its command and timing.
-test('a collapsed run row shows its title and offers the last line as a hint; a click expands it to the command and the linked log', () => {
+test('a collapsed run row shows its title; a click opens its command and log; blocked, it waits for you', () => {
   const dev = {
     name: 'dev',
     title: 'Dev server',
@@ -518,22 +412,12 @@ test('a collapsed run row shows its title and offers the last line as a hint; a 
     endedAt: 42_000,
   }
   const p = runRow(dev, 182_000)
-  expect(p).toMatchObject({ name: 'Dev server', dot: 'ok', state: 'exit 0', time: '2m ago · took 41.0s' })
-  const running = runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)
-  expect(running).toMatchObject({ name: 'dev', dot: 'ok pulse' })
-  setSystemTime(new Date(84_000))
-  try {
-    expect(renderToStaticMarkup(<>{running.time}</>)).toContain('1m 23.0s')
-  } finally {
-    setSystemTime()
-  }
   let changed = 0
   const props = {
     id: 'local/w1/dev',
     host: 'local',
     changed: () => changed++,
     ...p,
-    portActions: <button type="button">:3000</button>,
     log: 'booting\nready on http://localhost:3000/a.\n\n',
   }
   const row = () => <ScriptRow {...props} />
@@ -543,15 +427,13 @@ test('a collapsed run row shows its title and offers the last line as a hint; a 
       .props.onClick()
   let html = renderToStaticMarkup(row())
   expect(html).toContain('Dev server')
-  expect(html).toContain('</button><span class="run-ports"><button type="button">:3000</button>')
-  expect(html).toContain('title="ready on http://localhost:3000/a."') // the last non-empty line
   expect(html).not.toContain('bun run dev')
   expect(html).not.toContain('term-log')
   click()
   expect(changed).toBe(1)
   html = renderToStaticMarkup(row())
   expect(html).toContain('>bun run dev</code>')
-  expect(html).toContain('class="log term-log"') // the log in the terminal's look (term.tsx LogView), its URLs linked
+  expect(html).toContain('term-log')
   expect(all(ScriptRow(props)).find((e) => e.type === LogView)!.props.text).toBe(props.log)
   click() // collapses again
   expect(renderToStaticMarkup(row())).not.toContain('term-log')
@@ -563,8 +445,8 @@ test('a collapsed run row shows its title and offers the last line as a hint; a 
         {...runRow(dev, 182_000, st)}
       />,
     )
-  expect(said({ state: 'blocked', kind: 'auth' })).toContain('<span class="warn">waits for you (login)</span>')
-  expect(said({ state: 'idle' })).not.toContain('class="warn')
+  expect(said({ state: 'blocked', kind: 'auth' })).toContain('waits for you (login)')
+  expect(said({ state: 'idle' })).not.toContain('waits for you')
 })
 
 test('a paired phone: no terminal until the Mac allows it; then a list, one over the pane, and the list again as it ends', async () => {

@@ -339,13 +339,9 @@ describe('a Linear ticket from the list to its links', () => {
     const epic = await t.view('ENG-12')
     expect(keys(epic.children)).toEqual(['ENG-13'])
     const d = decomposeDraft(epic)
-    expect(d).toStartWith(
-      `Break down this epic into work items.\n\n${draftOf(epic)}\n\nIts tickets so far:\n- ENG-13 [Todo] A`,
-    )
-    expect(d).toContain('one ticket_create call (parent ENG-12)')
-    expect(decomposeDraft()).toContain('(the epic first, epic: true)')
-    expect(d).toContain('blockedBy')
-    expect(d).not.toContain('Depends on')
+    expect(d).toContain(draftOf(epic))
+    expect(d).toContain('- ENG-13 [Todo] A')
+    expect(d).toContain('parent ENG-12') // the new ones go under it
 
     // A comment (ticketAct: its key normalized) on the issue's id; with its id, an edit of it; a deleted one made anew.
     calls.splice(0)
@@ -703,7 +699,7 @@ test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate
   expect(of('accepted', true)).toBe('report') // a role's acceptance the human has yet to see
 })
 
-test('keyOf, KEY and slugOf: a branch names its key, one key shape everywhere', () => {
+test('keyOf, KEY and slugOf: a branch names its key, a title makes a branch name that git takes, one key shape everywhere', () => {
   expect(
     [
       'eng-123-fix-login',

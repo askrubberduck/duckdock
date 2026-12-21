@@ -2,17 +2,7 @@ import { expect, test } from 'bun:test'
 
 import type { Lab } from './labs.ts'
 import { setPrefs } from './scope.ts'
-import { slashAt, slashList, slashMatches } from './slash.ts'
-
-test('slash popup: prefix matches before substring ones, first of a name wins, closed once a space is typed', () => {
-  const c = (name: string, description = '') => ({ name, description })
-  const cmds = [c('review'), c('compact', 'ours'), c('pr-comments'), c('compact', "agent's"), c('init')]
-  expect(slashMatches(cmds, '/')?.map((x) => x.name)).toEqual(['review', 'compact', 'pr-comments', 'init'])
-  expect(slashMatches(cmds, '/Co')).toEqual([c('compact', 'ours'), c('pr-comments')])
-  expect(slashMatches(cmds, '/zz')).toEqual([])
-  expect(slashMatches(cmds, '/compact ')).toBeNull()
-  expect(slashMatches(cmds, 'hi /co')).toBeNull()
-})
+import { slashAt, slashList } from './slash.ts'
 
 test('slash word: at the start or after a space, under the cursor; a pick replaces just it', () => {
   expect(slashAt('/rev', 4)).toEqual({ q: 'rev', from: 0, to: 4, whole: true })

@@ -83,6 +83,27 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect(await refusal(s.call('board.say', { project: asProjectId('nope'), text: 'hi' }))).toBe('no project nope')
   })
 
+  on('feedOff names the widest level that puts a chat out of the feed; a tag of it is refused', async (s) => {
+    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const w = await s.call('workspace.create', { project, mode: 'folder' })
+    const { id } = await s.call('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
+    const chat = async () => (await s.call('session.list', {})).find((x) => x.id === id)!
+    const { handle } = await chat()
+    await s.call('board.off', { session: id, off: true })
+    expect((await chat()).feedOff).toBe('chat')
+    expect(await refusal(s.call('board.say', { project, text: `@${handle} look` }))).toBe(
+      `@${handle} is out of the feed (off for it): untag it`,
+    )
+    await s.call('board.workspaceOff', { id: w.id, off: true })
+    expect((await chat()).feedOff).toBe('workspace')
+    await s.call('settings.setLocal', { project, patch: { feed: false } })
+    expect((await chat()).feedOff).toBe('project')
+    await s.call('settings.setLocal', { project, patch: { feed: true } })
+    await s.call('board.workspaceOff', { id: w.id, off: false })
+    await s.call('board.off', { session: id, off: false })
+    expect((await chat()).feedOff).toBeUndefined()
+  })
+
   on('a busy workspace is refused with kind busy, a switch over uncommitted changes with kind dirty', async (s) => {
     const project = (await s.call('project.add', { path: await s.repo() })).id
     const w = await worktree(s, project)

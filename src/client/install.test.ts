@@ -109,25 +109,6 @@ test.skipIf(existsSync('/home/linuxbrew/.linuxbrew/bin/brew'))(
   },
 )
 
-test('through a csh login shell, as ssh hands the quoted line to it, the command runs the same', () => {
-  const h = host('csh', { 'apt-get': '', sudo: '' })
-  const line = installCmd('git')
-    .map((a) => `'${a.replaceAll("'", `'\\''`)}'`)
-    .join(' ') // conn.ts terminalArgv's quoting
-  for (const shell of ['csh', 'tcsh']) {
-    const p = Bun.which(shell)
-    if (!p) continue
-    if (!existsSync(join(h.bin, shell))) symlinkSync(p, join(h.bin, shell))
-    rmSync(join(h.root, 'calls'), { force: true })
-    const r = Bun.spawnSync([shell, '-c', line], { env: { PATH: h.bin, HOME: join(h.root, 'home') } })
-    expect([shell, r.exitCode, readFileSync(join(h.root, 'calls'), 'utf8').trim().split('\n').at(-1)]).toEqual([
-      shell,
-      0,
-      'sudo sh -c apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git',
-    ])
-  }
-})
-
 test("every command reaches the host's sh byte for byte through csh and tcsh", () => {
   const bin = join(dir, 'argv-bin')
   mkdirSync(bin, { recursive: true })

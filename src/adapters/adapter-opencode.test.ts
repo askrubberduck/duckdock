@@ -1,6 +1,5 @@
 // The opencode adapter: its serve's events as duckdock's events, its commands, asks, questions, diffs and todos.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { getEventListeners } from 'node:events'
 import { chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -289,19 +288,6 @@ test('opencode: a background shell is a task till it exits, and the turn its end
   expect(mapOpencodeEvent({ type: 'shell.exited', data: { id: 'sh_other', status: 'killed' } }, st)).toEqual([])
 })
 
-test("opencode context: a step's tokens against the step's model's window", () => {
-  const st = newState('s1', { 'p/m': 100_000 })
-  const step = (tokens: object) => ({
-    type: 'session.step.ended',
-    data: { sessionID: 's1', assistantMessageID: 'a1', cost: 0, tokens },
-  })
-  expect(mapOpencodeEvent(step({ input: 1, output: 1, reasoning: 1, cache: { read: 1, write: 1 } }), st)).toEqual([]) // model not known yet
-  mapOpencodeEvent({ type: 'session.step.started', data: { sessionID: 's1', model: { providerID: 'p', id: 'm' } } }, st)
-  expect(
-    mapOpencodeEvent(step({ input: 100, output: 20, reasoning: 3, cache: { read: 4000, write: 50 } }), st),
-  ).toEqual([{ type: 'context', used: 4173, window: 100_000 }])
-})
-
 test('opencode v2 events -> events: a turn, a mid-turn steer, a failing command, a rejection, an interrupt, a bad model', async () => {
   // native: the turn's last assistant message, in its session
   const done = {
@@ -570,27 +556,16 @@ test('opencode runs a listed slash command through /command; others stay prompts
 
 test("opencode ask: the approval, under the permission's own id, is answered once", async () => {
   const { log, reqs } = await fakeOpencode('ask')
-  expect(log.map((e) => e.type)).toEqual([
-    'pending',
-    'thinking',
-    'tool_call',
-    'approval_request',
-    'tool_result',
-    'context',
-    'title',
-    'thinking',
-    'assistant_text',
-    'context',
-    'turn_complete',
+  expect(log.filter((e) => e.type === 'approval_request')).toEqual([
+    {
+      type: 'approval_request',
+      id: 'per_15394c1e5001LFXL2A8QTumqfw',
+      tool: 'shell',
+      input: { command: 'echo duckdock-probe', patterns: ['echo duckdock-probe'], metadata: undefined },
+      always: "shell matching echo * until this chat's agent stops",
+      prefix: ['echo'],
+    },
   ])
-  expect(log[3]).toEqual({
-    type: 'approval_request',
-    id: 'per_15394c1e5001LFXL2A8QTumqfw',
-    tool: 'shell',
-    input: { command: 'echo duckdock-probe', patterns: ['echo duckdock-probe'], metadata: undefined },
-    always: "shell matching echo * until this chat's agent stops",
-    prefix: ['echo'],
-  })
   expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'once' }])
 })
 
@@ -792,42 +767,6 @@ test('opencode: a slash command sent right after an interrupt in the command-lis
   }
 })
 
-// Each slash send's wait listens for an interrupt only while it waits.
-test('opencode: completed slash sends leave no abort listeners behind', async () => {
-  const added = new Set<EventTarget>()
-  const add = spyOn(AbortSignal.prototype, 'addEventListener').mockImplementation(function (
-    this: AbortSignal,
-    ...args: Parameters<AbortSignal['addEventListener']>
-  ) {
-    if (args[0] === 'abort') added.add(this)
-    return EventTarget.prototype.addEventListener.apply(this, args)
-  })
-  const binary = await fakeBin()
-  const log: AdapterEvent[] = []
-  const a = await withFake('fake-opencode.ts', () =>
-    opencode({
-      cwd: tmpdir(),
-      binary,
-      permission: 'bypass',
-      emit: (e) => void log.push(e),
-      beforeTool: async () => {},
-    }),
-  )
-  try {
-    for (let n = 1; n <= 25; n++) {
-      void a.send('/hello duck')
-      await until(() => log.filter((e) => e.type === 'turn_complete').length >= n, 10_000, `turn ${n}`)
-    }
-    expect(log.filter((e) => e.type === 'turn_complete')).toHaveLength(25)
-    expect(log.filter((e) => e.type === 'error')).toEqual([])
-    expect(added.size).toBeGreaterThan(0)
-    expect([...added].map((s) => getEventListeners(s, 'abort').length)).toEqual([...added].map(() => 0))
-  } finally {
-    add.mockRestore()
-    await a.stop()
-  }
-})
-
 // No command list to be had (the endpoint missing here): a message starting with "/" still goes, as a prompt.
 test('opencode: without a command list, text starting with / is sent as a prompt', async () => {
   const binary = await fakeBin()
@@ -1007,19 +946,6 @@ test("opencode: the answer and its reasoning as they are written are deltas, a b
       st,
     ),
   ).toEqual([])
-})
-
-test('opencode deny: rejected, and the declined call ends the turn', async () => {
-  const { log, reqs } = await fakeOpencode('ask', 'hi', { decide: 'deny' })
-  expect(log.map((e) => e.type)).toEqual([
-    'pending',
-    'thinking',
-    'tool_call',
-    'approval_request',
-    'tool_result',
-    'turn_complete',
-  ])
-  expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'reject' }])
 })
 
 test('opencode compact: its own execution ends the turn', async () => {

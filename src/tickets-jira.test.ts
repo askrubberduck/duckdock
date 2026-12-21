@@ -481,7 +481,8 @@ describe('a Jira ticket from the list to its links', () => {
 })
 
 describe('both trackers', () => {
-  test('lists merge by update time; a key listed by Jira is asked there only', async () => {
+  // The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.
+  test('lists merge by update time; a listed key keeps its tracker past many views', async () => {
     answer = (r) =>
       r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
     const t = tickets(BOTH)
@@ -489,17 +490,6 @@ describe('both trackers', () => {
       ['ENG-1', 'linear', 'started'],
       ['API-7', 'jira', 'todo'],
     ])
-    calls.splice(0)
-    await t.view('API-7')
-    expect(calls.every((c) => c.url.startsWith(S))).toBe(true)
-  })
-
-  // The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.
-  test('a listed key keeps its tracker past many views', async () => {
-    answer = (r) =>
-      r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
-    const t = tickets(BOTH)
-    await t.list()
     for (let i = 0; i < 600; i++) await t.view('API-7', `https://github.com/acme/r${i}`)
     calls.splice(0)
     await t.view('API-7', undefined, true)
