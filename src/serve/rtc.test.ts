@@ -9,11 +9,26 @@ import { join } from 'node:path'
 
 import { RTCPeerConnection } from 'werift'
 
+import { qr } from '../app/qr.ts'
+import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
+import { createWsClient } from '../client/ws.ts'
 import type { RtcAsk } from '../serve-schema.ts'
 import { until } from '../test-hostd.ts'
 import { openDevices } from './devices.ts'
 import { panelSocket } from './panel-socket.ts'
-import { BIN, control, CTL, FIN, machineAnswer, machineUfrag, piece, PIECE, type Told } from './rtc-wire.ts'
+import {
+  BIN,
+  control,
+  CTL,
+  FIN,
+  machineAnswer,
+  machineUfrag,
+  piece,
+  PIECE,
+  readInvite,
+  type Told,
+  writeInvite,
+} from './rtc-wire.ts'
 import { spawnServe } from './serve-fixture.ts'
 import { REVOKED } from './wire.ts'
 
@@ -39,6 +54,9 @@ afterAll(async () => {
   panel.p.kill('SIGKILL')
   await rm(home, { recursive: true, force: true })
 })
+
+// A browser's RTCPeerConnection as a global. By a variable: its types would change the DOM's for all of src.
+const BROWSER: string = 'werift/polyfill'
 
 type Frame = Record<string, any>
 // rude: it sends messages past the machine's max-message-size.
@@ -88,7 +106,7 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
   const b = await page()
   await b.opened()
   for (const p of [a, b]) {
-    expect(await p.ask({ op: 'open', token })).toEqual({ op: 'open' })
+    expect(await p.ask({ op: 'open', token })).toMatchObject({ op: 'open', port: rtc.port })
     await until(() => p.frames.some((f) => f.type === 'hosts' && f.hosts.length), 5000, 'the hosts')
     // A message of many pieces reaches the panel whole: its answer names the request.
     p.send({ id: 7, op: 'nope', pad: 'x'.repeat(1 << 20) })
@@ -116,6 +134,45 @@ test('refused: a token paired by another way, another certificate, a long first 
   long.ch.send(Buffer.from(piece(CTL | FIN, Buffer.alloc(5000, 32))))
   expect(await until(() => long.told[0], 5000, 'the close')).toMatchObject({ op: 'close', code: 1002 })
 }, 40_000)
+
+test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke', async () => {
+  const { installPolyfill } = (await import(BROWSER)) as { installPolyfill(o: object): () => void }
+  installPolyfill({ mediaRegister: [] })
+  const code = devices.issue('phone')
+  const invite = {
+    fingerprint: rtc.fingerprint,
+    port: rtc.port,
+    code,
+    addrs: ['127.0.0.1', '10.0.0.7', 'fd7a:115c::a1'],
+  }
+  const machine = readInvite(writeInvite(invite))!
+  expect(machine).toEqual({ ...invite, addrs: ['127.0.0.1', '10.0.0.7', 'fd7a:115c:0:0:0:0:0:a1'] })
+  const text = writeInvite(invite)
+  expect(qr(`https://app.duckdock.dev/#p=${text}`)).toBeDefined()
+  // Cut anywhere, a link is none of ours or lacks its last addresses: never a throw.
+  for (let n = 0; n < text.length; n++) expect(readInvite(text.slice(0, n))?.addrs.length ?? 0).toBeLessThan(3)
+  machine.addrs = ['127.0.0.1'] // the rest are nobody's
+  const paired = await askMachine(machine, { op: 'pair', code })
+  const { token, device } = (paired as { body: { token: string; device: string } }).body
+  let revoked = false,
+    ups = 0,
+    sock: SocketLike | undefined
+  const c = createWsClient('', {
+    token,
+    revoked: () => (revoked = true),
+    paired: async () => true,
+    up: () => ups++,
+    socket: () => (sock = rtcSocket(machine, token, () => {})),
+  })
+  await c.ready
+  const host = await until(() => c.hosts().find((h) => h.connected)?.name, 5000, 'a host')
+  expect(await c.call(host, 'project.list', {})).toBeArray()
+  sock!.close()
+  await until(() => ups === 2, 10_000, 'the reconnect')
+  expect(await c.call(host, 'project.list', {})).toBeArray()
+  devices.revoke(device)
+  await until(() => revoked, 5000, 'the revoke')
+}, 30_000)
 
 // A page's first packet: a STUN binding request with its USERNAME, unsigned.
 function hello(n: number) {
