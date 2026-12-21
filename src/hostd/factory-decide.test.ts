@@ -492,6 +492,12 @@ describe('fast decisions', () => {
       ['route', 0, 0],
     ])
     expect(e[0]!.model).toBe(DECIDE)
+    // a second run at once would pay for the same answers again
+    const twice = await Promise.allSettled([1, 2].map(() => c.call('factory.decide_eval', { project: p.id })))
+    expect(twice.map((x) => (x.status === 'rejected' ? (x.reason as Error).message : 'ran')).toSorted()).toEqual([
+      'ran',
+      'the decide model of this project is being evaluated already',
+    ])
     answers = () => '500'
     expect((await c.call<FactoryWatchEval[]>('factory.decide_eval', { project: p.id }))[1]).toMatchObject({
       n: 1,

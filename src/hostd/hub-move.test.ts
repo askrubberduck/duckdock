@@ -127,6 +127,11 @@ function dockOf(at: Awaited<ReturnType<typeof world>>, own = 'local') {
   return { at, asks, fresh, snapshot, scan, on, cut, call, move, sync, put, kept, bare, lib, hosts, stuck, stop, wait }
 }
 const dock = async (...names: string[]) => dockOf(await world(...names))
+// The connection lost at hub.set: it may be set.
+const lostSet =
+  (call: Call): Call =>
+  (h, m, p) =>
+    m === 'hub.set' ? Promise.reject(new HostError('disconnected', 'lost')) : call(h, m, p)
 
 test('a copy cut half way: the old source keeps all and takes no edit, and the next client finishes the move', async () => {
   const d = await dock('local', 'a', 'b')
@@ -561,7 +566,7 @@ test('a copy over a wiped library keeps the kits put there by hand, out of its f
   expect(readFileSync(join(home, 'replaced', kept[0]!), 'utf8')).toBe('by hand')
 })
 
-test('a crash between the two marks blocks no later move', async () => {
+test('a client that died between the two marks blocks no later move; one after both, its own move goes on', async () => {
   const d = await dock('local', 'a', 'b')
   await d.put('local', 'TOK')
   await d.wait('a', 'local', 'cut') // the client died here
@@ -569,6 +574,11 @@ test('a crash between the two marks blocks no later move', async () => {
   expect([d.kept('b'), d.bare('local')]).toEqual([['TOK'], true])
   await d.move('a')
   expect([d.kept('a'), d.bare('b')]).toEqual([['TOK'], true])
+  // it died after both, before the hub was set: that move alone goes on
+  await expect(moveHub(lostSet(d.call), d.hosts(), 'b', false, able)).rejects.toThrow('lost')
+  await expect(d.move(null)).rejects.toThrow('still moves from a to b')
+  await d.move('b')
+  expect([d.kept('b'), d.bare('a')]).toEqual([['TOK'], true])
 })
 
 test('a copy cut on the target mid write: its half is written over by the retry', async () => {
@@ -696,9 +706,7 @@ test('a new hub that cannot be set up: both sides are as they were; a lost conne
   await expect(d.move('a')).rejects.toMatchObject({ kind: 'choose' }) // both hold now
   await d.fresh('a')
   // it may be set: its library must not look live
-  const lost: Call = (h, m, p) =>
-    m === 'hub.set' ? Promise.reject(new HostError('disconnected', 'lost')) : d.call(h, m, p)
-  await expect(moveHub(lost, d.hosts(), 'a', false, able)).rejects.toThrow('lost')
+  await expect(moveHub(lostSet(d.call), d.hosts(), 'a', false, able)).rejects.toThrow('lost')
   expect(await d.lib('a')).toMatchObject({ pending: 'local' })
   expect(await d.lib('local')).toMatchObject({ frozen: true })
   await d.stop()

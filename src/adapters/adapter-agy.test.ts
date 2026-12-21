@@ -513,6 +513,11 @@ test("antigravity models: agy models' id\\tname lines, a model's levels as its e
     { id: 'gemini-3.8-flash', name: 'Flash 3.8', efforts: ['high', 'medium', 'low'], defaultEffort: 'medium' },
     { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)', efforts: [] },
   ])
+  // agy's failure is an error, not an empty list
+  const bad = join(await temp(), 'agy')
+  await writeFile(bad, "#!/bin/sh\necho 'not signed in' >&2\nexit 1\n", { mode: 0o755 })
+  const e = await listAgyModels({ cwd: tmpdir(), binary: bad }).catch((x: Error) => x)
+  expect(e).toMatchObject({ message: 'not signed in' })
 })
 
 test("antigravity: the effort goes in agy's model id, from the models session/new lists; never as thought_level", () =>

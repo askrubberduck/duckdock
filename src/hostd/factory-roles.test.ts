@@ -219,6 +219,19 @@ describe("a role's answer", () => {
     expect(r.sends).toHaveLength(2)
   }, 20_000)
 
+  test("3a: a role's chat that asks for approval cannot answer: its question is the human's at once", async () => {
+    const { item, ask, role, reasons } = await asking()
+    await ask('architect', 'Where do sessions live?')
+    const r = await role()
+    r.emits.at(-1)!({ type: 'approval_request', id: 'q', tool: 'Bash', input: {} })
+    await until(
+      async () => (waitOf(await item('ENG-1'), 'question')?.by === 'human' ? true : null),
+      10_000,
+      'to the human',
+    )
+    expect(await reasons()).toContain('to human: role chat needs-approval')
+  }, 20_000)
+
   test("4: four questions an attempt, one open at a time; factory_ask from a role, a reviewer or another chat, and factory_answer off the role's chat, are refused", async () => {
     const { c, p, a, item, end, ask, role, sent, token, reasons } = await asking({ ...seats(1) })
     await ask('architect', 'q1')

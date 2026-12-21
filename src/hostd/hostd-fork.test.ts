@@ -271,6 +271,7 @@ test("a fork's agent changes before its first message; that send's context is st
   })
   const h = await c.call<Session>('session.configure', { session: f.id, agent: 'codex', permission: 'bypass' })
   expect(h).toMatchObject({ agent: 'codex', title: 'first ask · fork · codex', permission: 'bypass', agentOpen: true })
+  expect(h.plan).toBe(true) // plan mode, the default, holds for the new agent too
   await c.call('session.events', { session: h.id, since: 0 })
   await c.call('session.send', { session: h.id, text: 'now add tests' })
   await waitStatus(c, h.id, 'idle')

@@ -120,6 +120,14 @@ const server = Bun.serve({
         event("form.cancelled", { id: "frm_w" });
         event("session.execution.succeeded", {});
       }, 10);
+      else if (body.text === "odd") setTimeout(async () => { // an ask not of its shape: opencode waits for its reply all the same
+        event("session.execution.started", {});
+        const { promise, resolve } = Promise.withResolvers<string>();
+        answers.set("per_odd", resolve);
+        event("permission.asked", { id: "per_odd", action: 7, resources: "x" });
+        await promise;
+        event("session.execution.succeeded", {});
+      }, 10);
       else if (body.text === "edit") setTimeout(async () => { // duckdock's ticket_edit: its call, then its ask, whose metadata has no arguments
         event("session.execution.started", {});
         event("session.tool.input.started", { id: "call_ed", name: "duckdock_ticket_edit" });

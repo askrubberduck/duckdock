@@ -357,8 +357,8 @@ describe('the merge facts', () => {
     expect(a.sends).toHaveLength(1)
   }, 30_000)
 
-  test('a head behind the base is updated; its new head on the same patch keeps the review and merges', async () => {
-    const { view, merges, sha, db, src, list, item } = await atPr({})
+  test('a head behind the base is updated once every other fact is met; its new head on the same patch keeps the review and merges', async () => {
+    const { view, waits, merges, sha, db, src, list, item } = await atPr({})
     const dir = (
       db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
         dir: string
@@ -368,8 +368,13 @@ describe('the merge facts', () => {
     await git(src, ['add', 'other.txt'])
     await commit(src, 'other')
     await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    // one that waits for another fact is not: each update would run its CI again for nothing
+    const updated = () => ghCalls().some((x) => x.startsWith(`pr update-branch ${URL}`))
+    view({ statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] })
+    await waits('M3 (CI: 1 failing')
+    expect(updated()).toBe(false)
     view()
-    await until(() => (ghCalls().some((x) => x.startsWith(`pr update-branch ${URL}`)) ? true : null), 10_000, 'updated')
+    await until(() => (updated() ? true : null), 10_000, 'updated')
     // GitHub's update: a merge of main into the PR's branch
     await git(dir, ['fetch', '-q', 'origin'])
     await git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'origin/main'])

@@ -375,6 +375,9 @@ test('host add ssh://user@host:port: the deploy runs on its Host block; a failed
   // no escape in a user or a host adds a line to the block
   for (const bad of ['ssh://a%0AProxyCommand@x', 'ssh://x%0Ay', 'ssh://x/path', 'ssh://me:pw@x', 'http://x'])
     expect(() => urlBlock(bad)).toThrow()
+  // nor does its alias (--name); one that ssh reads as an option is refused
+  for (const name of ['gpu\n  ProxyCommand x', '-oProxyCommand=x', 'local'])
+    expect(() => urlBlock('ssh://me@box', name)).toThrow('invalid alias')
 })
 
 // The real OpenSSH: its reading of duckdock's file and of a draft. Nothing connects anywhere it could reach.
