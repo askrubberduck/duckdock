@@ -261,6 +261,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     seen: (_, i, { note }) => (said(i, `seen by the human${noteText(note)}`), (i.report = false)),
+    defect: (_, i) => (said(i, `a defect, repaired by ${i.defect!.fix}: ${i.defect!.subject}`), (i.defect = null)),
+    notDefect: (_, i) => (said(i, `no defect in ${i.defect!.fix}: ${i.defect!.subject}`), (i.defect = null)),
     go: (host, i, a) => {
       gateKind(i, a)
       if (a.class !== undefined) setClass(host, i, a.class)

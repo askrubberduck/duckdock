@@ -112,9 +112,15 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
       notes: v.notes as string,
       failed: (JSON.parse(v.criteria) as FactoryCriterion[]).filter((x) => !x.pass),
     }))
+    const late = store
+      .defectsOn(r)
+      .filter((d) => d.state === 'defect')
+      .map((d) => `a defect repaired later: ${d.subject}`)
     const why = [
       ...new Set(
-        [reason, ...vs.flatMap((v) => v.failed.map((x) => `review failed ${x.id}: ${x.text}`))].filter(Boolean),
+        [reason, ...late, ...vs.flatMap((v) => v.failed.map((x) => `review failed ${x.id}: ${x.text}`))].filter(
+          Boolean,
+        ),
       ),
     ].join('; ')
     const more = [
@@ -204,12 +210,12 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
     } catch {} // a failed model or git call: no lesson
   }
   // The lessons the run's builder named (lessons): helped or harmed, with its end; an active one harmed more than it
-  // helped, and at least twice, retired.
-  const credit = (r: ItemRow | RunRow, k: 'helped' | 'harmed') => {
+  // helped, and at least twice, retired. back: the help that its end gave them taken back (a late defect).
+  const credit = (r: ItemRow | RunRow, k: 'helped' | 'harmed', back = false) => {
     for (const id of JSON.parse(r.lessons ?? '[]') as number[]) {
       const l = store.namedLesson(id, r.project)
       if (!l) continue
-      setL(l, { [k]: l[k] + 1 })
+      setL(l, { ...(back && { helped: Math.max(0, l.helped - 1) }), [k]: l[k] + 1 })
       store.lessonLog(l, r, k)
       if (l.state === 'active' && l.harmed > l.helped && l.harmed >= 2)
         (setL(l, { state: 'retired' }), store.lessonLog(l, r, `retired: harmed ${l.harmed} > helped ${l.helped}`))

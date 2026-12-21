@@ -30,6 +30,7 @@ import {
   titleOf,
   whyLine,
   wipMax,
+  defectText,
 } from './lane.ts'
 
 type Lists = Record<string, Result<'factory.list'>> // by host
@@ -94,6 +95,7 @@ export function questionOf({ p, i }: ScreenTok) {
       hold: needText,
       go: () => t('factory.q.gate', { title: titleOf(i) }),
       watch: needText,
+      defect: defectText,
       merge: (n) => t('factory.q.merge', { sha: short(n.id), wait: whyLine(n.why) }),
     },
     n,

@@ -70,7 +70,7 @@ import {
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
-import type { gateEnv } from './decide.ts'
+import type { gateEnv, Question } from './decide.ts'
 import { createActs } from './factory-acts.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
@@ -80,6 +80,7 @@ import { createEngine } from './factory-engine.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
+import { createLate } from './factory-late.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMachine, type Machine } from './factory-machine.ts'
@@ -362,6 +363,11 @@ export type Ctx = Deps & {
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
   pinned(spec: string): string // an eval's model
   // factory-decide.ts: the decide model's fast answers, its admission and evals.
+  surely(
+    project: ProjectId,
+    q: Question,
+    state: string,
+  ): Promise<{ by: string; p: number; usd: number; answer: string | null } | null>
   escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
   decideOf(project: ProjectId): DecideModel | null
   admitted(project: ProjectId, q: string, dc: DecideModel): boolean
@@ -382,6 +388,8 @@ export type Ctx = Deps & {
     env: Record<string, string>,
   ): Promise<{ code: number | null; stderr: string }>
   prPoll(): void
+  // factory-late.ts: later commits that repair landed work.
+  late(project: ProjectId, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<void>
   // factory-cut.ts: [factory.release]'s cut and its sign-off.
   cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched): Promise<unknown>
   signoffOf(project: ProjectId): string | false | undefined // the candidate that waits for the human's sign-off (R5)
@@ -401,7 +409,7 @@ export type Ctx = Deps & {
     facts: string,
     stat: { dir?: string; args: string[] } | null,
   ): Promise<void>
-  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
+  credit(r: ItemRow | RunRow, k: 'helped' | 'harmed', back?: boolean): void
   lessonOf(l: LessonRow): FactoryLesson
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
   routeOf(project: ProjectId): FactoryRoute
@@ -671,6 +679,7 @@ export function createFactory({
   const { api: decide, ...dc } = createDecide(deps, mods)
   const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
+  const { acts: lateActs, ...lt } = createLate(deps, mods)
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
@@ -682,6 +691,7 @@ export function createFactory({
     ...gateActs,
     ...releaseActs,
     ...cutActs,
+    ...lateActs,
   })
   const helpers: Omit<Ctx, keyof Deps> = {
     ...en,
@@ -703,6 +713,7 @@ export function createFactory({
     ...dc,
     ...rl,
     ...ct,
+    ...lt,
     ...mg,
     ...ls,
     ...m,

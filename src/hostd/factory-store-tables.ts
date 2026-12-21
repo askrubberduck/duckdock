@@ -462,6 +462,38 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_flakes_run ON factory_flakes (project, key, run, round)')
+  // Late defects (factory-late.ts): DefectRow; and the base's commit up to which a run's later commits were read.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_defects (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      fix TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      lines INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      by TEXT,
+      usd REAL NOT NULL DEFAULT 0,
+      ts INTEGER NOT NULL,
+      ruled_at INTEGER,
+      PRIMARY KEY (project, key, run, fix)
+    )
+  `,
+  )
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_late (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      seen TEXT NOT NULL,
+      PRIMARY KEY (project, key, run)
+    )
+  `,
+  )
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,

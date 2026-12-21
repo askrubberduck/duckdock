@@ -54,7 +54,7 @@ paths:
   the human at once (`blockerNoTicket`).
 - Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
   `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
-  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
+  not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape or a late defect of the last
   `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
@@ -79,6 +79,12 @@ paths:
   last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
+- A late defect is a later commit that repairs an item's landed work (the human, 2026-12-22). `factory-late.ts` looks at
+  code merged in the last `LATE.days`: a commit of the base that takes `LATE.lines` or more of its lines, by git blame.
+  Tests and translations do not count, nor does a conventional commit that says it is no fix (`mayFix`). The decide model
+  closes a sure no by itself, with no admission. The human rules on the rest (the wait `defect`).
+- A late defect never moves the item: its code is in use, and `escaped` holds its dependents and the release. A
+  confirmed one counts where an escape does: `riskOf`'s areas, its lessons' harm, a lesson, the router, the first pass.
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
   (`src/hostd/factory-waits.ts`), never a new item field. `WAITS` is the one order of importance.
 - One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.

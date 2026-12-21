@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import * as claude from '../adapters/claude-oneshot.ts'
 import {
   type FactoryDecision,
+  type FactoryMetrics,
   type FactoryReady,
   type FactoryWatchEval,
   type TrackerArgs,
@@ -18,10 +19,10 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { act, aTick, cleanup, commit, fakeFetch, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
+import { act, aTick, cleanup, commit, fakeFetch, fakeGh, line, type Mode, tune, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
-fakeGh()
+const { prIs } = fakeGh()
 
 // Fast decisions (factory.ts fast, gateFast, disputeFast, routeFast, decideEval): typed questions answered by the
 // decide model (typesafe) in one systemone call, before the product or the human. The model is a fake systemone endpoint (fetch
@@ -119,6 +120,51 @@ describe('fast decisions', () => {
     const pmSent = () => l.a.products[0]?.sends.length ?? 0
     return { ...l, db, token, propose, decisions, fast, reasons, pmSent }
   }
+
+  test('a late defect: a later fix of landed lines goes to the model, then the human; the item stays kept, and its area takes a seat more', async () => {
+    const l = await line('commit', { decide: { model: GATE } })
+    await l.c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
+    await l.c.call('settings.setHost', { patch: { typesafe: { url: 'http://decide.test/v1' } } })
+    const text = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+    // origin's main moves on: the lines at n changed, committed as msg
+    const push = async (msg: string, ...n: number[]) => {
+      for (const x of n) text[x] += '!'
+      writeFileSync(join(l.src, 'f2.txt'), text.join('\n') + '\n')
+      await git(l.src, ['add', '.'])
+      await commit(l.src, msg)
+      await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+      return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+    }
+    const said = (what: string) =>
+      until(async () => (await l.list()).log.find((x) => x.reason?.startsWith(what)) ?? null, 10_000, what)
+    await l.enqueue('ENG-1', 'x', { title: 'list the letters' })
+    await l.reach('ENG-1', 'pr')
+    prIs({ state: 'MERGED', mergeCommit: { oid: await push('letters') }, baseRefName: 'main' })
+    await l.reach('ENG-1', 'window')
+    prIs(null)
+    // the model is sure that it repairs nothing: closed, in the journal
+    answers = (qs) => Object.fromEntries(qs.map((q) => [q, { noul: 0.02 }]))
+    await push('fix: louder letters', 0, 1, 2)
+    expect(await said('no defect: ')).toMatchObject({ by: `decide:${DECIDE}`, to: 'window' })
+    expect((await l.item('ENG-1')).waits).toEqual([])
+    // not sure: the human's
+    answers = (qs) => Object.fromEntries(qs.map((q) => [q, { noul: 0.6 }]))
+    const fix = await push('fix: keep the last letters', 4, 5, 6)
+    await said('a defect? ')
+    expect((await l.item('ENG-1')).waits).toEqual([
+      { kind: 'defect', by: 'human', id: fix, fix, subject: 'fix: keep the last letters', lines: 3 },
+    ])
+    await expect(l.enqueue('ENG-1')).rejects.toThrow('waits for you to say whether')
+    await act(l.c, l.p.id, 'ENG-1', { do: 'defect' })
+    openDb(l.home).raw.run("UPDATE factory_items SET held_until = 1 WHERE key = 'ENG-1'")
+    expect((await l.reach('ENG-1', 'kept')).waits).toEqual([])
+    const [m] = await l.c.call<FactoryMetrics[]>('factory.metrics', { project: l.p.id })
+    expect([m!.defects, m!.fpy, m!.closed.escaped]).toEqual([{ k: 1, n: 1 }, { k: 0, n: 1 }, 0])
+    // the next item writes the same file (the agent's second turn: f2.txt)
+    tune(seats(1))
+    await l.enqueue('ENG-2', 'x', { title: 'sort the letters' })
+    expect((await said('seats: ')).reason).toContain('escape')
+  }, 40_000)
 
   test('gate, above pass and admitted: all in order is a go by decide, one call for all five questions, the key the host secret; each answer journaled (question, hash, p, $)', async () => {
     const { p, db, propose, fast, item, reach, pmSent } = await fastLine([

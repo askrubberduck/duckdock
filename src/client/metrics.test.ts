@@ -11,6 +11,7 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   held: null,
   usdPerKept: null,
   fpy: { k: 0, n: 0 },
+  defects: { k: 0, n: 0 },
   limited: { k: 0, n: 0 },
   humanMin: 0,
   inWindow: 0,

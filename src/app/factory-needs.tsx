@@ -8,6 +8,7 @@ import {
   chainOf,
   askText,
   needText,
+  defectText,
   PUSH,
   refinable,
   refine,
@@ -239,6 +240,27 @@ export const inboxOf = (
                 >
                   {t('factory.seen')}
                 </button>
+              }
+            />
+          )}
+          {n?.kind === 'defect' && (
+            <AskCard
+              head={defectText(n)}
+              foot={
+                <>
+                  <button
+                    className="btn sm solid"
+                    onClick={prim(() => send(p.host, i, { do: 'defect' }))}
+                  >
+                    {t('factory.defect')}
+                  </button>
+                  <button
+                    className="btn sm"
+                    onClick={() => send(p.host, i, { do: 'notDefect' })}
+                  >
+                    {t('factory.notDefect')}
+                  </button>
+                </>
               }
             />
           )}

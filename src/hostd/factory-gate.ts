@@ -36,6 +36,7 @@ import {
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
 import { openBlockers } from './factory-policy-merge.ts'
+import { suspectOf } from './factory-policy-release.ts'
 import { autopassOf, raiseOf, limitsOf, ruledOf, rulesOn } from './factory-policy-rules.ts'
 import {
   byOf,
@@ -388,6 +389,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
         ) // its report is on the item alone
+      const late = old && suspectOf(store.defectsOn(old))
+      if (late) throw new Error(`${key} waits for you to say whether ${late.fix.slice(0, 12)} repaired a defect of it`)
       if (old?.step && isOwn(old.step) && baseOf(old.step) === 'window')
         throw new Error(
           `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or skip it`,

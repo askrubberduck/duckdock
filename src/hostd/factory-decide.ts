@@ -83,6 +83,15 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     const e = store.decideEval(project, q)
     return !!e && e.model === mods().pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
   }
+  // Its answer to one yes or no, null unless sure, on a matter that the human ordered a model's look at first
+  // (factory-late.ts): no admission, not in the decisions' journal. No model: null.
+  const surely = async (project: ProjectId, q: Question, state: string) => {
+    const dc = decideOf(project)
+    if (!dc) return null
+    const { answers, usd } = await ask(settings.redact(state), [q], askerFor(project, dc.gate, dc.votes)),
+      { answer, p } = answers[0]!
+    return { by: `decide:${dc.spec}`, p, usd, answer: answer !== UNCLEAR && p >= dc.pass ? answer : null }
+  }
   // The answers that counted, by question, and p the lowest of theirs (null: none); null: no decide model, the matter
   // settled meanwhile, or hostd stopping. advice: on the human's own go, the matter settled already: each answer
   // journaled (shadow, unsure), none counts.
@@ -469,5 +478,6 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     decideOf,
     decideTick,
     escalate,
+    surely,
   }
 }

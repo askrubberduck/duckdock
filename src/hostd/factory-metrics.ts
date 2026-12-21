@@ -30,7 +30,15 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId): FactoryRoute =>
-    routeFrom(project, store.movesIn(project), [...store.runsIn(project), ...store.itemsIn(project)], Date.now())
+    routeFrom(
+      project,
+      store.movesIn(project),
+      [...store.runsIn(project), ...store.itemsIn(project)],
+      Date.now(),
+      repairedIn(project),
+    )
+  // The runs (key, run) whose landed work a later commit repaired, by the human's word (factory-late.ts).
+  const repairedIn = (project: ProjectId) => new Set(store.defectsSince(project, 0).map((d) => `${d.key}\n${d.run}`))
   // factory.list's and factory.counts': the open matters' decisions.
   const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
   // A project whose settings do not read (a broken trusted file): its error as it leaves hostd. The line runs without
@@ -216,8 +224,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             escaped = n('escaped')
           // Its commits taken to its review, one a round; a run that no one reviews has none.
           const inspections = (x: (typeof all)[number]) => x.real.filter((l) => l.to_state === 'review')
+          const repaired = repairedIn(project)
           const clean = (x: (typeof all)[number]) =>
-            !x.ls.some((l) => l.code === 'retry') // a defect sent back: a note
+            !repaired.has(x.k)
+            && !x.ls.some((l) => l.code === 'retry') // a defect sent back: a note
             && !x.real.some(
               (l) =>
                 l.to_state === 'hold'
@@ -315,6 +325,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             held: kept.length + escaped.length ? { k: kept.length, n: kept.length + escaped.length, lo, hi } : null,
             usdPerKept: kept.length ? ended.reduce((t, x) => t + spent(x), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
+            defects: { k: merged.filter((x) => repaired.has(x.k)).length, n: merged.length },
             limited: {
               k: moved.filter((x) => x.real.some((l) => l.to_state === 'hold' && OVER.has(l.code))).length,
               n: moved.length,

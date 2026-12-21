@@ -178,6 +178,7 @@ export interface FactoryMetrics {
   held: { k: number; n: number; lo: number; hi: number } | null
   usdPerKept: number | null // the closed runs' dollars (all of each run's, resolves included) over kept
   fpy: { k: number; n: number }
+  defects: { k: number; n: number } // of the runs merged then, those that a later commit repaired
   limited: { k: number; n: number }
   humanMin: number
   inWindow: number

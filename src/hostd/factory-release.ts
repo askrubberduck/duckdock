@@ -430,15 +430,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         `escaped: ${reason ?? 'reverted'}`,
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
+    // one with a late defect is harmed already
+    const ended = (r: ItemRow | RunRow) => {
+      if (!store.defectsOn(r).some((d) => d.state === 'defect')) mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
+    }
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
       if (now.report) logHere(now, 'report closed (escaped)') // nothing left to see
-      raw.transaction(
-        () => (
-          transition(now, to, why, now.report ? { report: 0 } : {}, w),
-          mods().credit(now, to === 'kept' ? 'helped' : 'harmed')
-        ),
-      )()
+      raw.transaction(() => (transition(now, to, why, now.report ? { report: 0 } : {}, w), ended(now)))()
       return void lesson()
     }
     if (!decides(placeOf(r))) return
@@ -447,7 +446,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (!store.setRunEnd(r, to)) return false
         log(r, placeOf(r), to, why, w)
         mods().indexEnd(r, to, reason)
-        mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
+        ended(r)
         return true
       })()
     )
@@ -727,6 +726,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         )
       })
     }
+    for (const x of db.projects())
+      if (x.git && config(x.id)) once(`late\n${x.id}`, () => mods().late(x.id, heads, fetched))
     // A run before pr whose work merged outside the line; one with its PR, after its own PR's state (below).
     for (const x of db.projects())
       if (x.git && config(x.id) && !halted(x.id))

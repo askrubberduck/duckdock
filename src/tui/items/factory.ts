@@ -36,6 +36,7 @@ import {
   whoOf,
   refine,
   failedReview,
+  defectText,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
@@ -56,6 +57,7 @@ import {
   waitOf,
   placeOf,
   atGate,
+  needOf,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
@@ -507,6 +509,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   // as the agent wrote them (shown, never rendered)
   if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
+  const need = needOf(i)
+  if (need?.kind === 'defect') card = defectText(need)
   if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
@@ -527,6 +531,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
     dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
     seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
+    defect: () => ['y', t('factory.defect'), send({ do: 'defect' })],
+    notDefect: () => ['n', t('factory.notDefect'), send({ do: 'notDefect' })],
     confirm: () => [
       'y',
       t('factory.confirm'),

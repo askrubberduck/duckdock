@@ -2,6 +2,7 @@ import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, isOffLine, OPEN_LESSON } from '.
 import {
   type ItemRow,
   type DecisionRow,
+  type DefectRow,
   type WatchEvalRow,
   type ProductRow,
   type LessonRow,
@@ -453,15 +454,65 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           WHERE project = ?1 AND ts >= ?2
         `)
         .get(project, since)!,
-    // The watch's and the decide model's dollars since.
+    // The watch's and the decide model's dollars since, a late defect's question too.
     watchUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(`
           SELECT
             (SELECT coalesce(sum(watch_usd), 0) FROM factory_decisions WHERE project = ?1 AND ts >= ?2)
-            + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2) AS n
+            + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2)
+            + (SELECT coalesce(sum(usd), 0) FROM factory_defects WHERE project = ?1 AND ts >= ?2) AS n
         `)
         .get(project, since)!.n,
+
+    // factory_defects, factory_late: later commits that may repair a run's landed work, oldest first.
+    defectsOn: (r: Run) =>
+      raw
+        .query<DefectRow, Bind>(
+          'SELECT * FROM factory_defects WHERE project = ? AND key = ? AND run = ? ORDER BY rowid',
+        )
+        .all(r.project, r.key, r.run),
+    defectsIn: (project: string | undefined) => {
+      const w = whereOf(project)
+      return raw.query<DefectRow, Bind>(`SELECT * FROM factory_defects ${w[0]} ORDER BY rowid`).all(...w[1])
+    },
+    // The runs that a later commit was found, since then, to have repaired.
+    defectsSince: (project: string, since: number) =>
+      raw
+        .query<Run, Bind>(`
+          SELECT DISTINCT project, key, run FROM factory_defects
+          WHERE project = ? AND state = 'defect' AND ruled_at > ?
+        `)
+        .all(project, since),
+    putDefect: (r: Run, d: Pick<DefectRow, 'fix' | 'subject' | 'lines' | 'state' | 'by' | 'usd'>) =>
+      raw
+        .query(`
+          INSERT OR IGNORE INTO factory_defects (project, key, run, fix, subject, lines, state, by, usd, ts)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(r.project, r.key, r.run, d.fix, d.subject, d.lines, d.state, d.by, d.usd, Date.now()),
+    // The human's ruling on it.
+    setDefect: (d: DefectRow, state: 'defect' | 'no') =>
+      raw
+        .query(`
+          UPDATE factory_defects
+          SET state = ?, by = 'human', ruled_at = ?
+          WHERE project = ? AND key = ? AND run = ? AND fix = ?
+        `)
+        .run(state, Date.now(), d.project, d.key, d.run, d.fix),
+    lateSeen: (project: string) =>
+      new Map(
+        raw
+          .query<{ key: string; run: number; seen: string }, Bind>(
+            'SELECT key, run, seen FROM factory_late WHERE project = ?',
+          )
+          .all(project)
+          .map((x) => [`${x.key}\n${x.run}`, x.seen]),
+      ),
+    setLateSeen: (r: Run, sha: string) =>
+      raw
+        .query('INSERT OR REPLACE INTO factory_late (project, key, run, seen) VALUES (?, ?, ?, ?)')
+        .run(r.project, r.key, r.run, sha),
 
     // factory_watch_evals: the watch's and the decide model's runs over their recorded sets.
     watchEvals: (project: string) =>
