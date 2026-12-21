@@ -31,9 +31,11 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
   const known = new Map<string, Account>()
   const accountOf = async (agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account> => {
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
-    const lookup = (async () =>
-      (id && (await sessions.account(id)))
-      || (await resolveAccount(agent, { ...process.env, ...settings.spawn(agent, project, {}).env })))().catch(
+    const chatAccount = () => {
+      const { env, binary } = settings.spawn(agent, project, {})
+      return resolveAccount(agent, { ...process.env, ...env }, { binary })
+    }
+    const lookup = (async () => (id && (await sessions.account(id))) || (await chatAccount()))().catch(
       () => unknown, // a missing secret: the chat would not start either
     )
     const a = await Promise.race([lookup, new Promise<Account>((f) => setTimeout(() => f(unknown), 10_000).unref())])

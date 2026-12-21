@@ -19,6 +19,8 @@ export const codexAuthFile = obj({
   auth_mode: s.nullish(),
   tokens: obj({ account_id: s.nullish(), id_token: s.nullish() }).nullish(),
 })
+// agy's login file (hostd/proc.ts vendorData.agyLogins): the Google account's email alone, never its tokens.
+export const agyAuthFile = obj({ id_token_email: s.nullish() })
 // Claude Code's global config (<CLAUDE_CONFIG_DIR or home>/.claude.json): its login's profile, as the CLI cached it.
 export const claudeConfig = obj({
   oauthAccount: obj({

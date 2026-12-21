@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { totals } from '../client/usage.ts'
 import { periodOf } from '../protocol.ts'
-import { recordUsage, settlePending, spentOf, usageReport, usageTables } from './usage.ts'
+import { grokByEmail, recordUsage, settlePending, spentOf, usageReport, usageTables } from './usage.ts'
 
 const db = () => {
   const d = new Database(':memory:')
@@ -268,6 +268,37 @@ test('startup settling leaves pending rows when the account does not resolve', a
   expect(acct()).toBe('pending')
   await settlePending(d, async () => acc)
   expect(acct()).toBe('a@x')
+})
+
+// Catches: the usage or the charge day of a grok account lost when its id became the email.
+test('a grok account moves from its user id to its email with its usage and facts, once', () => {
+  const d = db()
+  d.run('CREATE TABLE settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
+  d.run(`INSERT INTO settings VALUES ('host', '{"shell":"sh","accounts":{"grok:u1":{"charge":"2026-12-01"}}}')`)
+  const row = (agentSession: string, id: string, email?: string) =>
+    recordUsage(d, {
+      agent: 'grok',
+      agentSession,
+      turn: 1,
+      ts: 1,
+      sessionId: null,
+      project: proj,
+      account: { id, agent: 'grok', kind: 'subscription', ...(email && { email }) },
+      assumed: false,
+      source: 'live',
+      usage: [{ model: 'm', tokens: T(1, 1) }],
+    })
+  row('a', 'u1', 'Me@x')
+  row('b', 'cursor|2') // no email known: it stays
+  for (let i = 0; i < 2; i++) {
+    grokByEmail(d)
+    expect(d.query('SELECT account FROM usage ORDER BY agent_session').values()).toEqual([['me@x'], ['cursor|2']])
+    expect(d.query('SELECT id FROM accounts ORDER BY id').values()).toEqual([['cursor|2'], ['me@x']])
+    expect(JSON.parse(d.query<{ json: string }, []>('SELECT json FROM settings').get()!.json)).toEqual({
+      shell: 'sh',
+      accounts: { 'grok:me@x': { charge: '2026-12-01' } },
+    })
+  }
 })
 
 test("a key's spend sums its own rows of 30 days and of 24 hours; a row with no price marks it", () => {

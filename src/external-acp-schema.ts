@@ -127,6 +127,7 @@ export const grokResult = {
     }).nullish(),
   }),
   auth: z.record(s, obj({ email: s.nullish(), user_id: s.nullish() }).nullable().catch(null)), // its auth.json: a login each
+  whoami: obj({ userInfo: obj({ email: s.nullish() }).nullish() }), // `grok whoami --format json` (Grok 2)
   // a session's summary.json, and its updates.jsonl's lines that end a turn (usage-scan.ts)
   summary: obj({ info: obj({ id: s, cwd: s }) }),
   turnEnd: obj({
