@@ -1,19 +1,22 @@
 // The accounts page's model (app and TUI): every host's agent readings folded to one entry per account.
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage } from '../protocol.ts'
+import { goodUsage } from './host-domain.ts'
 import type { Client } from './types.ts'
 
 export interface Reading {
   host: string
   agent: AgentKind
   u: AgentUsage | null
+  missing?: true // the host's status says that the agent has no login there
 }
 export interface AccountEntry {
-  key: string // agent:id, or host/agent for a reading without an account id
+  key: string // agent:id, agent: for no login, or host/agent for another reading without an account id
   agent: AgentKind
-  u: AgentUsage | null // the freshest reading
+  u: AgentUsage | null // the freshest reading that tells limits, else the freshest
   hosts: string[] // every host whose login is this account
   spent?: AgentUsage['spent'] // an API key's spend summed over its hosts (each host counts its own turns)
+  missing?: true // no login on any of its hosts
   hidden?: true // a hide stored on any host; the page still shows the row
 }
 
@@ -21,13 +24,18 @@ type Spent = NonNullable<AgentUsage['spent']>
 const addSpent = (a: Spent | undefined, b: Spent | undefined): Spent | undefined =>
   a && b ? { day: a.day + b.day, month: a.month + b.month, unpriced: a.unpriced || b.unpriced } : (a ?? b)
 
-// One entry per agent:id; the freshest reading wins, the spend adds up, a hide on any host holds. A reading without an id (no login, an error,
-// loading) stays its host's own. Sorted by agent, then by name or email.
+// A reading over the entry's: one that tells limits beats a host's failed read, then the fresher.
+const beats = (u: AgentUsage, was: AgentUsage) =>
+  goodUsage(u) === goodUsage(was) ? u.fetchedAt > was.fetchedAt : goodUsage(u)
+
+// One entry per agent:id; the best reading wins (beats), the spend adds up, a hide on any host holds. The hosts
+// without a login share an entry per agent. Another reading without an id (an error, loading) stays its host's own.
+// Sorted by agent, then by name or email.
 export function accountsOf(rs: Reading[]): AccountEntry[] {
   const by = new Map<string, AccountEntry>()
   for (const r of rs) {
     const id = r.u?.account?.id
-    const key = id ? `${r.agent}:${id}` : `${r.host}/${r.agent}`
+    const key = r.missing ? `${r.agent}:` : id ? `${r.agent}:${id}` : `${r.host}/${r.agent}`
     const e = by.get(key)
     if (!e)
       by.set(key, {
@@ -36,13 +44,14 @@ export function accountsOf(rs: Reading[]): AccountEntry[] {
         u: r.u,
         hosts: [r.host],
         spent: r.u?.spent,
+        ...(r.missing && { missing: true as const }),
         ...(r.u?.account?.hidden && { hidden: true as const }),
       })
     else {
       e.hosts.push(r.host)
       if (r.u?.account?.hidden) e.hidden = true
       e.spent = addSpent(e.spent, r.u?.spent)
-      if (r.u && (!e.u || r.u.fetchedAt > e.u.fetchedAt)) e.u = r.u
+      if (r.u && (!e.u || beats(r.u, e.u))) e.u = r.u
     }
   }
   const who = (e: AccountEntry) => e.u?.account?.name ?? e.u?.account?.email ?? e.key

@@ -106,13 +106,19 @@ test("accounts over hosts: one entry per account, its freshest reading and every
   const es = accountsOf([
     { host: 'a', agent: 'claude', u: reading('me@x', 1, 10) },
     { host: 'b', agent: 'claude', u: reading('me@x', 2, 20) },
+    { host: 'c', agent: 'claude', u: { ...reading('me@x', 3), windows: [], error: 'timed out' } }, // hides no limits
     { host: 'b', agent: 'codex', u: reading('me@x', 1) }, // same id, another agent: another account
     { host: 'a', agent: 'opencode', u: reading(undefined, 1) },
     { host: 'b', agent: 'opencode', u: reading(undefined, 1) },
+    { host: 'a', agent: 'grok', u: null, missing: true }, // no login: one entry for its hosts
+    { host: 'b', agent: 'grok', u: null, missing: true },
+    { host: 'c', agent: 'grok', u: null }, // still loading
   ])
   expect(es.map((e) => [e.key, e.hosts])).toEqual([
-    ['claude:me@x', ['a', 'b']],
+    ['claude:me@x', ['a', 'b', 'c']],
     ['codex:me@x', ['b']],
+    ['c/grok', ['c']],
+    ['grok:', ['a', 'b']],
     ['a/opencode', ['a']],
     ['b/opencode', ['b']],
   ])

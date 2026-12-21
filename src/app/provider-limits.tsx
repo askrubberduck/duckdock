@@ -201,7 +201,7 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
   const missing = (h: string, agent: AgentKind) => status[h]?.agents?.[agent]?.auth === 'missing'
   const grouped = accountsOf(
     readings.flatMap((r): Reading[] => {
-      if (missing(r.host, r.agent)) return [{ ...r, u: null }]
+      if (missing(r.host, r.agent)) return [{ ...r, u: null, missing: true }]
       return all && status[r.host]?.tools?.[r.agent] === null ? [] : [r]
     }),
   )
@@ -297,7 +297,7 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
                 agent={e.agent}
                 account={e.u?.account}
               />
-              {missing(e.hosts[0]!, e.agent) ? (
+              {e.missing ? (
                 <span className="warn">{t('agents.status.missing')}</span>
               ) : (
                 <ProviderUsage
