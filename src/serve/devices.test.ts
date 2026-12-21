@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { sh } from '../test-hostd.ts'
-import { CODE_MS, JOURNAL, openDevices, systemTailscale } from './devices.ts'
+import { CODE_MS, JOURNAL, openDevices } from './devices.ts'
+import { systemTailscale } from './front-tailscale.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-devices-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))

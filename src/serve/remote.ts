@@ -13,7 +13,7 @@
 // user whether a login is the owner's.
 import './env.ts' // first: fixes PATH before anything spawns
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
@@ -23,7 +23,7 @@ import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
-import { DOCK, followHosts, PREFS, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
+import { DOCK, followHosts, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
@@ -32,7 +32,8 @@ import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { deniedWrite } from './denied-write.ts'
-import { node, openDevices, proxies, whyNotServed } from './devices.ts'
+import { openDevices } from './devices.ts'
+import { front } from './front.ts'
 import {
   BACKPRESSURE,
   backend,
@@ -48,8 +49,7 @@ import {
   sharedOp,
 } from './handlers.ts'
 import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
-import { BUILT, nodeWhy } from './remote-cli.ts'
-import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
+import { BUILT } from './remote-cli.ts'
 import {
   errorFrame,
   type FromServe,
@@ -145,7 +145,7 @@ export async function main() {
     if ((me.origin && me.login) || Date.now() - asked < 5000) return me
     const first = !asked
     asked = Date.now()
-    me = node()
+    me = front().address()
     if (me.origin) headers = { ...headers, 'Content-Security-Policy': csp(me.origin, index || '') }
     if (first && !(me.origin && me.login))
       console.error(
@@ -331,10 +331,8 @@ export async function main() {
     error: () => new Response('error', { status: 500, headers }),
     async fetch(req, srv) {
       const url = new URL(req.url),
-        login = req.headers.get('tailscale-user-login')
-      // Set by tailscale serve for a tailnet user (and stripped from what the client sent); absent: Funnel, a tagged
-      // node, or not through tailscale at all.
-      if (!login) return deny()
+        login = front().login(req)
+      if (login === undefined) return deny()
       const { origin, login: owner } = here()
       if (url.pathname === '/ws') {
         if (!origin || req.headers.get('origin') !== origin) return deny()
@@ -476,68 +474,13 @@ export async function main() {
     },
   })
 
-  // Its own tailnet node (tsnode.ts), kept to it every 5 s: signing in asked for (its link then in remote status), its
-  // name set, tailscale serve put in front of this port once it runs; the reason in the log while it serves none.
-  let tsd: ReturnType<typeof startNode>,
-    signing: ReturnType<typeof Bun.spawn> | undefined,
-    said = '',
-    stopped = false,
-    stopKeep = async () => {} // no pass starts after it, and the one under way has ended
-  if (!process.env.DUCKDOCK_MOCK) {
-    tsd = startNode(join(dirname(PREFS), 'tsnode.log'))
-    // Each pass runs status and serve status once each, off the event loop. Served with nothing to say: the next pass in
-    // 60 s; else in 5 s, so a sign-in or a lost serve recovers soon.
-    let due = 0,
-      pass: Promise<void> | undefined
-    const keep = async () => {
-      const st = await cliAsync('status', '--json'),
-        n = stateOf(st.out)
-      if (stopped) return // shut down meanwhile: no sign-in nor serve started after its processes are gone
-      if (n.state === 'NeedsLogin' && !n.url && (!signing || signing.exitCode !== null)) {
-        // Waits for the sign-in; asked again if it ends without one (an expired link).
-        signing = Bun.spawn(
-          [
-            tailscaledFor()!,
-            `--socket=${sock()}`,
-            'up',
-            `--hostname=${readRemote().name}`,
-            '--accept-dns=false',
-            '--qr=false',
-          ],
-          { stdout: 'ignore', stderr: 'ignore', env: { ...process.env, TS_BE_CLI: '1' } },
-        )
-      }
-      let why = nodeWhy(n.state, n.out, readRemote().name)?.why
-      if (!why) {
-        let served = await cliAsync('serve', 'status')
-        if (!stopped && !proxies(served.out, server.port!)) {
-          const r = await cliAsync('serve', '--bg', String(server.port))
-          if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`)
-          else served = await cliAsync('serve', 'status')
-        }
-        why = whyNotServed(st, served, server.port!)?.why
-      }
-      due = Date.now() + (why ? 5000 : 60_000)
-      if ((why ?? '') !== said) (said = why ?? '') && console.error(`serve --remote: ${why}`)
-    }
-    const tick = () => {
-      if (stopped || pass || Date.now() < due) return
-      pass = keep()
-        .catch((e: unknown) => console.error(`serve --remote: node check failed: ${(e as Error)?.message ?? e}`))
-        .finally(() => (pass = undefined)) // due unchanged: the next tick tries again
-    }
-    tick()
-    life.every(5000, tick, { unref: true })
-    stopKeep = async () => ((stopped = true), await pass)
-  }
+  const way = process.env.DUCKDOCK_MOCK ? undefined : front().keep(server.port!, life)
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
     socks.forEach((ws) => ws.data.ptys.forEach((t) => t.close()))
     socks.clear()
-    await stopKeep() // first: a pass in flight would start an up after the kills below
-    signing?.kill()
-    tsd?.kill() // its state stays: the same node next start
+    await way?.stop()
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))
     void server.stop(true)
     life.stop()

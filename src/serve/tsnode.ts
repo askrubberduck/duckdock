@@ -14,6 +14,7 @@ export const NODE_BIN = 'duckdock-tailscaled' // its name beside a host's panel 
 export const nodeDir = (dir = dirname(PREFS)) => join(dir, 'tsnode')
 export const sock = () => join(nodeDir(), 'ts.sock')
 const STATE = 'tailscaled.state'
+export const NO_BIN = "no tailscaled here for the panel's node (bun run dist, or brew install tailscale)"
 
 // The binary for a platform: DUCKDOCK_TAILSCALED (tests), the one beside a host's panel, the build shipped for it (gz
 // allowed only to upload elsewhere), else PATH's (brew's tailscale).
@@ -71,7 +72,7 @@ export const cliLimits = { ms: 10_000 } // tests': shorter
 // The daemon, started by serve --remote and stopped with it (its pid kept for setRemote's stop).
 export function startNode(log: string) {
   const bin = tailscaledFor()
-  if (!bin) throw new Error("no tailscaled here for the panel's node (bun run dist, or brew install tailscale)")
+  if (!bin) throw new Error(NO_BIN)
   if (cli('status', '--json').ok) return // one already answers: left by a panel that died
   mkdirSync(nodeDir(), { recursive: true, mode: 0o700 })
   rmSync(sock(), { force: true })
