@@ -753,6 +753,16 @@ describe('the held window', () => {
       usdPerKept: 5,
       fpy: { k: 1, n: 4 },
       defects: { k: 0, n: 4 },
+      lead: { n: 4, median: 7, p90: 7 }, // the go to the merge of A, B, C and E
+      // B went two times to build and review; D and G stopped at build, D's park ended, G's goes on
+      stays: [
+        { place: 'queued', n: 6, median: 1, p90: 10 },
+        { place: 'build', n: 7, median: 3, p90: 10 },
+        { place: 'check', n: 5, median: 1, p90: 1 },
+        { place: 'review', n: 5, median: 1, p90: 1 },
+        { place: 'pr', n: 4, median: 1, p90: 1 },
+        { place: 'hold', n: 1, median: 10, p90: 10 },
+      ],
       limited: { k: 2, n: 6 },
       humanMin: 5 + 10 + 20,
       inWindow: 1,

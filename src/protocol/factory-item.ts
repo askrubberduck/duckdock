@@ -171,6 +171,12 @@ interface FactoryDay {
   fpy: { k: number; n: number }
   humanMin: number
 }
+// Minutes: the middle value of n, and the one that nine of ten do not pass.
+export interface FactorySpread {
+  n: number
+  median: number
+  p90: number
+}
 export interface FactoryMetrics {
   project: ProjectId
   days: number
@@ -179,6 +185,8 @@ export interface FactoryMetrics {
   usdPerKept: number | null // the closed runs' dollars (all of each run's, resolves included) over kept
   fpy: { k: number; n: number }
   defects: { k: number; n: number } // of the runs merged then, those that a later commit repaired
+  lead: FactorySpread | null // from the go to the merge, of the runs merged then
+  stays: ({ place: Place } & FactorySpread)[] // of the stays that ended then, a place each, but the window
   limited: { k: number; n: number }
   humanMin: number
   inWindow: number

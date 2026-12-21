@@ -22,6 +22,7 @@ import { wilson } from '../stats.ts'
 import { nextTag } from './factory-policy-release.ts'
 import { byKind, routeFrom } from './factory-policy-router.ts'
 import { OVER } from './factory-policy-rules.ts'
+import { leadOf, staysOf } from './factory-policy-time.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -210,6 +211,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                   {
                     k,
                     ls,
+                    moves,
                     real,
                     kind: (rows.get(k)?.kind ?? 'code') as FactoryKind,
                     doc: rows.get(k)?.done === 'document',
@@ -326,6 +328,14 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             usdPerKept: kept.length ? ended.reduce((t, x) => t + spent(x), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
             defects: { k: merged.filter((x) => repaired.has(x.k)).length, n: merged.length },
+            lead: leadOf(
+              all.map((x) => x.moves),
+              since,
+            ),
+            stays: staysOf(
+              all.map((x) => x.moves),
+              since,
+            ),
             limited: {
               k: moved.filter((x) => x.real.some((l) => l.to_state === 'hold' && OVER.has(l.code))).length,
               n: moved.length,

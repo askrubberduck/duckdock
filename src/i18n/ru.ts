@@ -3543,6 +3543,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.met.open': 'Цифры и настройки',
   'factory.met.button': 'Метрики',
   'factory.met.keys': 'm или esc закрыть',
+  'factory.met.main': 'СКОРОСТЬ И ДЕФЕКТЫ',
+  'factory.met.time': 'ВРЕМЯ НА КАЖДОМ МЕСТЕ',
   'factory.met.out': 'ИТОГИ',
   'factory.met.usd': 'РАСХОДЫ',
   'factory.met.q': 'КАЧЕСТВО',

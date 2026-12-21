@@ -72,6 +72,7 @@ import {
   goUsd,
   overWeek,
 } from './factory-policy-rules.ts'
+import { leadOf, staysOf } from './factory-policy-time.ts'
 import { checkCriteria, defectOf, divergeOf, failedFiles, wentSo, settleOf } from './factory-policy-verdict.ts'
 import {
   acceptorFor,
@@ -113,6 +114,32 @@ const verdict = (pass: boolean, sha: string | null = SHA): FactoryVerdict => ({
   ],
   notes: '',
   ts: 0,
+})
+
+test("the line's times stop at the merge: a step after it, its hold and the window are no wait", () => {
+  const at = (to_state: Place, min: number) => ({ to_state, ts: min * 60_000 })
+  const run = [
+    at('proposed', 0),
+    at('queued', 10),
+    at('build', 11),
+    at('hold', 16),
+    at('build', 18),
+    at('pr', 21),
+    at('window/smoke' as Place, 30), // merged
+    at('hold', 40),
+    at('window', 400),
+    at('kept', 900),
+  ]
+  expect(leadOf([run], 0)).toEqual({ n: 1, median: 20, p90: 20 })
+  expect(staysOf([run], 0)).toEqual([
+    { place: 'proposed', n: 1, median: 10, p90: 10 },
+    { place: 'queued', n: 1, median: 1, p90: 1 },
+    { place: 'build', n: 2, median: 4, p90: 5 },
+    { place: 'pr', n: 1, median: 9, p90: 9 },
+    { place: 'hold', n: 1, median: 2, p90: 2 },
+  ])
+  // merged before the period: it is none of it
+  expect([leadOf([run], 31 * 60_000), staysOf([run], 31 * 60_000)]).toEqual([null, []])
 })
 
 describe('race', () => {
