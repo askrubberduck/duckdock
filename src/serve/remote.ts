@@ -1,7 +1,7 @@
-// `duckdock serve --remote`: the web app for paired devices (a phone) over the tailnet. Started by launchd as the user
-// (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on
-// the prefs' port, fronted by `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it).
-// A socket needs both that login, as recorded when the device paired, and the device's token (devices.ts), from the
+// `duckdock serve --remote`: the web app for paired devices (a phone). Started by launchd as the user
+// (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on a port
+// for each way that is on (front.ts): `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it), WebRTC.
+// A socket needs the way and the login the device paired with and the device's token (devices.ts), from the way's
 // one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
 // device's are closed, as is one with no pong for ALIVE.deadMs.
 // Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
@@ -33,7 +33,7 @@ import { requestOp } from '../serve-schema.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { deniedWrite } from './denied-write.ts'
 import { openDevices } from './devices.ts'
-import { front } from './front.ts'
+import { type Front, fronts } from './front.ts'
 import {
   BACKPRESSURE,
   backend,
@@ -131,31 +131,6 @@ export async function main() {
     console.error('serve --remote: the web app is not built (bun run app:build): only the manifest is served')
   const index =
     files.get('index.html') && new TextDecoder().decode(files.get('index.html')).replace('</head>', `${HEAD}</head>`)
-  // The node's origin and owner, asked of tailscale until both are known (launchd may start this before tailscale is
-  // up), at most every 5 s, then kept. Until then every socket and pairing is refused.
-  let me: { origin?: string; login?: string } = {},
-    asked = 0
-  let headers = {
-    'Content-Security-Policy': csp(undefined, index || ''),
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
-    'Cache-Control': 'no-store',
-  }
-  const here = () => {
-    if ((me.origin && me.login !== undefined) || Date.now() - asked < 5000) return me
-    const first = !asked
-    asked = Date.now()
-    me = front().address()
-    if (me.origin) headers = { ...headers, 'Content-Security-Policy': csp(me.origin, index || '') }
-    if (first && !(me.origin && me.login !== undefined))
-      console.error(
-        'serve --remote: tailscale names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does',
-      )
-    return me
-  }
-  here()
-  const deny = () => new Response('forbidden', { status: 403, headers })
-
   // silence: ALIVE.deadMs without its pong: closed; each pong restarts it
   type Sock = ServerWebSocket<{
     device: string
@@ -324,169 +299,210 @@ export async function main() {
     throw refused(m.op)
   }
 
-  const server = Bun.serve<Sock['data']>({
-    hostname: '127.0.0.1',
-    port,
-    development: false, // no error pages with stacks
-    error: () => new Response('error', { status: 500, headers }),
-    async fetch(req, srv) {
-      const url = new URL(req.url),
-        login = front().login(req)
-      if (login === undefined) return deny()
-      const { origin, login: owner } = here()
-      if (url.pathname === '/ws') {
-        if (!origin || req.headers.get('origin') !== origin) return deny()
-        const [proto, token] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim())
-        const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined
-        if (!d || d.login !== login) return deny()
-        return srv.upgrade(req, {
-          data: { device: d.id, name: d.name, term: d.term, ptys: new Map() },
-          headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
-        })
-          ? undefined
-          : deny()
-      }
-      if (url.pathname === '/pair' && req.method === 'GET') {
-        // The pairing screen's question (pair.tsx): this node, who asks, whether that login may pair, and whether the
-        // token it holds (Authorization: Bearer) is still a device of that login's. Readable by this origin only (no CORS).
-        const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1],
-          d = token ? devices.byToken(token) : undefined
-        return Response.json(
-          {
-            node: origin ? new URL(origin).hostname.split('.')[0] : null,
-            login,
-            owner: login === owner,
-            paired: !!d && d.login === login,
+  // One way's requests, which come in by its own port alone: its page's origin, its logins, its devices.
+  function door(way: Front) {
+    // Its origin and owner, asked until both are known (launchd may start this before tailscale is up), at most every
+    // 5 s, then kept. Until then every socket and pairing is refused.
+    let me: { origin?: string; login?: string } = {},
+      asked = 0
+    let headers = {
+      'Content-Security-Policy': csp(undefined, index || ''),
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store',
+    }
+    const here = () => {
+      if ((me.origin && me.login !== undefined) || Date.now() - asked < 5000) return me
+      const first = !asked
+      asked = Date.now()
+      me = way.address()
+      if (me.origin) headers = { ...headers, 'Content-Security-Policy': csp(me.origin, index || '') }
+      if (first && !(me.origin && me.login !== undefined))
+        console.error(
+          `serve --remote: ${way.id} names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does`,
+        )
+      return me
+    }
+    here()
+    const deny = () => new Response('forbidden', { status: 403, headers })
+    return {
+      error: () => new Response('error', { status: 500, headers }),
+      async fetch(req: Request, srv: Bun.Server<Sock['data']>) {
+        const url = new URL(req.url),
+          login = way.login(req)
+        if (login === undefined) return deny()
+        const { origin, login: owner } = here()
+        if (url.pathname === '/ws') {
+          if (!origin || req.headers.get('origin') !== origin) return deny()
+          const [proto, token] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim())
+          const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined
+          if (!d || d.way !== way.id || d.login !== login) return deny()
+          return srv.upgrade(req, {
+            data: { device: d.id, name: d.name, term: d.term, ptys: new Map() },
+            headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
+          })
+            ? undefined
+            : deny()
+        }
+        if (url.pathname === '/pair' && req.method === 'GET') {
+          // The pairing screen's question (pair.tsx): this node, who asks, whether that login may pair, and whether the
+          // token it holds (Authorization: Bearer) is still a device of that login's by this way. Readable by this origin only (no CORS).
+          const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1],
+            d = token ? devices.byToken(token) : undefined
+          return Response.json(
+            {
+              node: origin ? new URL(origin).hostname.split('.')[0] : null,
+              login,
+              owner: login === owner,
+              paired: !!d && d.way === way.id && d.login === login,
+            },
+            { headers },
+          )
+        }
+        if (url.pathname === '/pair') {
+          // Only the node owner's login tries the code.
+          if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin || login !== owner) return deny()
+          const body = await req.json().catch(() => null)
+          const r = typeof body?.code === 'string' ? devices.pair(body.code, login, way.id) : undefined
+          return r ? Response.json(r, { headers }) : deny()
+        }
+        if (req.method !== 'GET') return deny()
+        if (url.pathname === '/sw.js')
+          return new Response(SW, { headers: { ...headers, 'Content-Type': 'text/javascript' } })
+        if (url.pathname === '/manifest.webmanifest')
+          return new Response(MANIFEST, { headers: { ...headers, 'Content-Type': 'application/manifest+json' } })
+        if (ICONS[url.pathname])
+          return new Response(Bun.file(ICONS[url.pathname]!), {
+            headers: { ...headers, 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' },
+          })
+        let name: string
+        try {
+          name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1))
+        } catch {
+          name = ''
+        } // bad %-escape: not found
+        const body = name === 'index.html' ? index : files.get(name)
+        if (!body) return new Response('not found', { status: 404, headers })
+        // All but index.html are named by their content: kept by the phone.
+        return new Response(body as BodyInit, {
+          headers: {
+            ...headers,
+            'Content-Type': Bun.file(name).type,
+            ...(name !== 'index.html' && { 'Cache-Control': 'max-age=31536000, immutable' }),
           },
-          { headers },
-        )
-      }
-      if (url.pathname === '/pair') {
-        // Only the node owner's login tries the code.
-        if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin || login !== owner) return deny()
-        const body = await req.json().catch(() => null)
-        const r = typeof body?.code === 'string' ? devices.pair(body.code, login) : undefined
-        return r ? Response.json(r, { headers }) : deny()
-      }
-      if (req.method !== 'GET') return deny()
-      if (url.pathname === '/sw.js')
-        return new Response(SW, { headers: { ...headers, 'Content-Type': 'text/javascript' } })
-      if (url.pathname === '/manifest.webmanifest')
-        return new Response(MANIFEST, { headers: { ...headers, 'Content-Type': 'application/manifest+json' } })
-      if (ICONS[url.pathname])
-        return new Response(Bun.file(ICONS[url.pathname]!), {
-          headers: { ...headers, 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' },
         })
-      let name: string
-      try {
-        name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1))
-      } catch {
-        name = ''
-      } // bad %-escape: not found
-      const body = name === 'index.html' ? index : files.get(name)
-      if (!body) return new Response('not found', { status: 404, headers })
-      // All but index.html are named by their content: kept by the phone.
-      return new Response(body as BodyInit, {
-        headers: {
-          ...headers,
-          'Content-Type': Bun.file(name).type,
-          ...(name !== 'index.html' && { 'Cache-Control': 'max-age=31536000, immutable' }),
-        },
-      })
-    },
-    websocket: {
-      maxPayloadLength: 32 << 20, // as serve's: session.send with images
-      backpressureLimit: BACKPRESSURE,
-      open(ws) {
-        const { device } = ws.data
-        socks.add(ws)
-        ws.data.silence = setTimeout(() => ws.terminate(), ALIVE.deadMs)
-        seen(device)
-        send(ws, { type: 'state', state: 1, dbId: store.dbId })
-        fullState(ws)
-        send(ws, { type: 'hosts', seq, hosts: client.hosts() })
-        loadout(ws)
       },
-      close(ws) {
-        sent.delete(ws)
-        socks.delete(ws)
-        ws.data.ptys.forEach((t) => t.close())
-        clearTimeout(ws.data.silence)
-      },
-      async message(ws, raw) {
-        const { device } = ws.data
-        if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason)
-        const f = readFrame(raw)
-        if (!f) return
-        seen(device)
-        // pty.input/resize/close without the permission: refused aloud, journaled without its data. With it, never journaled.
-        const refuse = (op: string) => {
-          devices.log(device, op, {}, true)
-          send(ws, { type: 'refused', op, error: refusal(op) })
-        }
-        if (!('m' in f)) {
-          if (f.id === undefined) return refuse(f.op)
-          // A request that fails the schema, journaled without its data (a call by its method): refused if its op is
-          // denied or none of toServe's, or its method is denied; else its error.
-          const what = f.op === 'call' && f.method !== undefined ? f.method : f.op,
-            ops: ReadonlySet<string> = REMOTE_DENIED_OPS,
-            methods: ReadonlySet<string> = REMOTE_DENIED,
-            no = ops.has(f.op) || !requestOp(f.op) || (f.op === 'call' && methods.has(what))
-          devices.log(device, what, {}, no)
-          return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(what) : f.error)))
-        }
-        const { m } = f
-        if (!('id' in m)) {
-          if (m.op === 'pong') return void ws.data.silence?.refresh()
-          if (m.op === 'ssh.host.check.cancel' || denied(REMOTE_DENIED_OPS, m.op, device)) return refuse(m.op)
-          const term = ws.data.ptys.get(m.pty) // none: it ended meanwhile
-          return m.op === 'pty.input'
-            ? term?.input(m.data)
-            : m.op === 'pty.resize'
-              ? term?.resize(m.cols, m.rows)
-              : term?.close()
-        }
-        const r: FromServe = await handle(m, ws).then(
-          (result) => ({ id: m.id, result }),
-          (e) => errorFrame(m.id, e),
-        )
-        // A ticket act: its key and the status it moved to (a new ticket's key), never a comment's or a ticket's text.
-        const got = 'result' in r ? (r.result as { key?: unknown; state?: unknown }) : undefined
-        const logged =
-          m.op === 'call'
-            ? {
-                host: m.host,
-                ...(m.params as object),
-                ...(m.method === 'term.kill' && { id: (m.params as { n?: unknown }).n }),
-              }
-            : m.op === 'ticket.move'
-              ? { key: m.key, status: got?.state }
-              : m.op === 'pty.open'
-                ? { host: m.host, workspace: termAt(m)?.workspace, id: termAt(m)?.n }
-                : m.op === 'ticket.create'
-                  ? { key: got?.key }
-                  : m.op === 'ticket.comment'
-                    ? { key: m.key }
-                    : m
-        devices.log(device, m.op === 'call' ? m.method : m.op, logged, 'error' in r && r.kind === 'refused')
-        sendFrame(ws, JSON.stringify(r))
-      },
-    },
-  })
+    }
+  }
 
-  const way = process.env.DUCKDOCK_MOCK ? undefined : front().keep(server.port!, life)
+  const listen = (way: Front) =>
+    Bun.serve<Sock['data']>({
+      hostname: '127.0.0.1',
+      port: way.fixed ? port : 0,
+      development: false, // no error pages with stacks
+      ...door(way),
+      websocket: {
+        maxPayloadLength: 32 << 20, // as serve's: session.send with images
+        backpressureLimit: BACKPRESSURE,
+        open(ws) {
+          const { device } = ws.data
+          socks.add(ws)
+          ws.data.silence = setTimeout(() => ws.terminate(), ALIVE.deadMs)
+          seen(device)
+          send(ws, { type: 'state', state: 1, dbId: store.dbId })
+          fullState(ws)
+          send(ws, { type: 'hosts', seq, hosts: client.hosts() })
+          loadout(ws)
+        },
+        close(ws) {
+          sent.delete(ws)
+          socks.delete(ws)
+          ws.data.ptys.forEach((t) => t.close())
+          clearTimeout(ws.data.silence)
+        },
+        async message(ws, raw) {
+          const { device } = ws.data
+          if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason)
+          const f = readFrame(raw)
+          if (!f) return
+          seen(device)
+          // pty.input/resize/close without the permission: refused aloud, journaled without its data. With it, never journaled.
+          const refuse = (op: string) => {
+            devices.log(device, op, {}, true)
+            send(ws, { type: 'refused', op, error: refusal(op) })
+          }
+          if (!('m' in f)) {
+            if (f.id === undefined) return refuse(f.op)
+            // A request that fails the schema, journaled without its data (a call by its method): refused if its op is
+            // denied or none of toServe's, or its method is denied; else its error.
+            const what = f.op === 'call' && f.method !== undefined ? f.method : f.op,
+              ops: ReadonlySet<string> = REMOTE_DENIED_OPS,
+              methods: ReadonlySet<string> = REMOTE_DENIED,
+              no = ops.has(f.op) || !requestOp(f.op) || (f.op === 'call' && methods.has(what))
+            devices.log(device, what, {}, no)
+            return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(what) : f.error)))
+          }
+          const { m } = f
+          if (!('id' in m)) {
+            if (m.op === 'pong') return void ws.data.silence?.refresh()
+            if (m.op === 'ssh.host.check.cancel' || denied(REMOTE_DENIED_OPS, m.op, device)) return refuse(m.op)
+            const term = ws.data.ptys.get(m.pty) // none: it ended meanwhile
+            return m.op === 'pty.input'
+              ? term?.input(m.data)
+              : m.op === 'pty.resize'
+                ? term?.resize(m.cols, m.rows)
+                : term?.close()
+          }
+          const r: FromServe = await handle(m, ws).then(
+            (result) => ({ id: m.id, result }),
+            (e) => errorFrame(m.id, e),
+          )
+          // A ticket act: its key and the status it moved to (a new ticket's key), never a comment's or a ticket's text.
+          const got = 'result' in r ? (r.result as { key?: unknown; state?: unknown }) : undefined
+          const logged =
+            m.op === 'call'
+              ? {
+                  host: m.host,
+                  ...(m.params as object),
+                  ...(m.method === 'term.kill' && { id: (m.params as { n?: unknown }).n }),
+                }
+              : m.op === 'ticket.move'
+                ? { key: m.key, status: got?.state }
+                : m.op === 'pty.open'
+                  ? { host: m.host, workspace: termAt(m)?.workspace, id: termAt(m)?.n }
+                  : m.op === 'ticket.create'
+                    ? { key: got?.key }
+                    : m.op === 'ticket.comment'
+                      ? { key: m.key }
+                      : m
+          devices.log(device, m.op === 'call' ? m.method : m.op, logged, 'error' in r && r.kind === 'refused')
+          sendFrame(ws, JSON.stringify(r))
+        },
+      },
+    })
+
+  const live = fronts().map((way) => {
+    const server = listen(way)
+    return { way, server, kept: process.env.DUCKDOCK_MOCK ? undefined : way.keep(server.port!, life) }
+  })
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
     socks.forEach((ws) => ws.data.ptys.forEach((t) => t.close()))
     socks.clear()
-    await way?.stop()
+    await Promise.all(live.map(async (x) => x.kept?.stop()))
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))
-    void server.stop(true)
+    for (const x of live) void x.server.stop(true)
     life.stop()
     process.exit(0)
   }
   process.on('SIGTERM', shutdown)
   process.on('SIGINT', shutdown)
-  console.log(JSON.stringify({ port: server.port, origin: me.origin ?? null }))
+  console.log(
+    JSON.stringify({
+      port: live[0]?.server.port,
+      origin: live[0]?.way.address().origin ?? null,
+      ports: Object.fromEntries(live.map((x) => [x.way.id, x.server.port])),
+    }),
+  )
 }

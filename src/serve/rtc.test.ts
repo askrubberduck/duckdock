@@ -1,4 +1,4 @@
-// The panel over WebRTC: serve --remote with the direct way (mock hosts) and serve --rtc in front of it, each its own
+// The panel over WebRTC: serve --remote with the tailnet's and the direct way (mock hosts) and serve --rtc in front of it, each its own
 // process, and pages that connect as a browser does, with werift for the browser.
 import { afterAll, expect, test } from 'bun:test'
 import { createSocket } from 'node:dgram'
@@ -10,11 +10,13 @@ import { join } from 'node:path'
 import { RTCPeerConnection } from 'werift'
 
 import { qr } from '../app/qr.ts'
+import type { WayId } from '../client/prefs.ts'
 import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
 import { createWsClient } from '../client/ws.ts'
 import type { RtcAsk } from '../serve-schema.ts'
 import { until } from '../test-hostd.ts'
 import { openDevices } from './devices.ts'
+import { APP_ORIGIN } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import {
   BIN,
@@ -35,7 +37,12 @@ import { REVOKED } from './wire.ts'
 const home = await mkdtemp(join(tmpdir(), 'dd-rtc-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home
 mkdirSync(conf, { recursive: true })
-writeFileSync(join(conf, 'prefs.json'), JSON.stringify({ remotePort: 0, remoteWay: 'rtc' }))
+const NODE = 'https://mac.example.ts.net',
+  LOGIN = 'me@example.com'
+writeFileSync(
+  join(conf, 'prefs.json'),
+  JSON.stringify({ remotePort: 0, remoteWays: ['rtc', 'tailscale'], remoteOrigin: NODE, remoteLogin: LOGIN }),
+)
 const env = {
   ...process.env,
   DUCKDOCK_MOCK: '1',
@@ -46,7 +53,7 @@ const env = {
 }
 const devices = openDevices(conf)
 const panel = await spawnServe(env, ['--remote'])
-const rtc = await spawnServe(env, ['--rtc', String(panel.port), '0'])
+const rtc = await spawnServe(env, ['--rtc', String(panel.ports.rtc), '0'])
 const pcs: RTCPeerConnection[] = []
 afterAll(async () => {
   await Promise.all(pcs.map((pc) => pc.close()))
@@ -96,7 +103,7 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
   const a = await page()
   await a.opened()
   expect(await a.ask({ op: 'who' })).toMatchObject({ status: 200, body: { login: '', owner: true, paired: false } })
-  const code = devices.issue('phone')
+  const code = devices.issue('phone', 'rtc')
   expect(await a.ask({ op: 'pair', code: 'WRONGONE' })).toMatchObject({ op: 'pair', status: 403 })
   const paired = (await a.ask({ op: 'pair', code })) as { status: number; body: { device: string; token: string } }
   expect(paired.status).toBe(200)
@@ -118,13 +125,34 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
     expect(await until(() => p.told.find((m) => m.op === 'close'), 5000, 'the close')).toMatchObject(REVOKED)
 }, 30_000)
 
-test('refused: a token paired by another way, another certificate, a long first message', async () => {
-  const other = devices.pair(devices.issue('phone'), 'me@example.com')!.token
+test('each way has its own door: a device gets in by the one it paired by, whatever its request says', async () => {
+  const { tailscale, rtc: direct } = panel.ports as { tailscale: number; rtc: number }
+  const node = { Origin: NODE, 'Tailscale-User-Login': LOGIN }
+  const who = async (port: number, token: string, h: Record<string, string>) =>
+    (await fetch(`http://127.0.0.1:${port}/pair`, { headers: { ...h, Authorization: `Bearer ${token}` } })).json()
+  const pair = (port: number, h: Record<string, string>, way: WayId = port === direct ? 'rtc' : 'tailscale') =>
+    fetch(`http://127.0.0.1:${port}/pair`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify({ code: devices.issue('phone', way) }),
+    })
+  const a = (await (await pair(tailscale, node)).json()) as { device: string; token: string },
+    b = (await (await pair(direct, { Origin: APP_ORIGIN })).json()) as { device: string; token: string }
+  const ways = new Map(devices.list().map((d) => [d.id, d.way]))
+  expect([ways.get(a.device), ways.get(b.device)]).toEqual(['tailscale', 'rtc'])
+  expect(await who(tailscale, a.token, node)).toMatchObject({ paired: true })
+  expect(await who(tailscale, b.token, node)).toMatchObject({ paired: false })
+  expect(await who(direct, a.token, node)).toMatchObject({ login: '', paired: false })
+  expect((await pair(direct, node)).status).toBe(403) // the tailnet's page, forged at the direct door
+  expect((await pair(tailscale, { ...node, Origin: APP_ORIGIN })).status).toBe(403)
+  expect((await pair(direct, { Origin: APP_ORIGIN }, 'tailscale')).status).toBe(403) // a code for the other way
+  expect((await pair(tailscale, node, 'rtc')).status).toBe(403)
   const p = await page()
   await p.opened()
-  expect(await p.ask({ op: 'who', token: other })).toMatchObject({ body: { paired: false } })
-  expect(await p.ask({ op: 'open', token: other })).toMatchObject({ op: 'close', code: 1006 })
+  expect(await p.ask({ op: 'open', token: a.token })).toMatchObject({ op: 'close', code: 1006 })
+})
 
+test('refused: another certificate, a long first message', async () => {
   const wrong = await page('A'.repeat(43))
   await until(() => wrong.pc.connectionState === 'failed', 10_000, 'the failed handshake')
   expect(wrong.ch.readyState).not.toBe('open')
@@ -138,7 +166,7 @@ test('refused: a token paired by another way, another certificate, a long first 
 test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke', async () => {
   const { installPolyfill } = (await import(BROWSER)) as { installPolyfill(o: object): () => void }
   installPolyfill({ mediaRegister: [] })
-  const code = devices.issue('phone')
+  const code = devices.issue('phone', 'rtc')
   const invite = {
     fingerprint: rtc.fingerprint,
     port: rtc.port,

@@ -1,9 +1,16 @@
 # The remote panel and what it trusts
 
 `duckdock remote` (also Settings › Remote access, the TUI's `/devices`) runs a web panel for a paired
-device, a phone, over your tailnet: its own tailnet node with `tailscale serve` in front, the panel
-itself listening on `127.0.0.1` only. Over the tailnet, a request needs the Tailscale login the device
-paired with (the `Tailscale-User-Login` header that `tailscale serve` sets) and the device's token.
+device, a phone. A device reaches it by one of the ways that you turn on, several at once if you like:
+
+- **Tailscale** (on by default): the panel's own tailnet node with `tailscale serve` in front. A request needs the
+  Tailscale login that the device paired with (the `Tailscale-User-Login` header that `tailscale serve` sets)
+  and the device's token.
+- **Direct** (`rtc`): WebRTC from the browser to one UDP port of this machine. A request needs the device's token alone.
+
+The panel listens on `127.0.0.1` only, on a port of its own for each way. It knows a request's way by that port, never
+by what the request says. A device's token works only by the way it paired by. Turn a way off, and its
+devices stay paired but can't connect.
 
 ## What a paired device may do
 
@@ -37,8 +44,8 @@ A device opens no terminal until you turn it on for that device: Settings › Re
 On the machine running the panel, the panel trusts every process of your own user. These are known
 limits, accepted rather than closed:
 
-- **`Tailscale-User-Login` proves nothing locally.** The header is only trustworthy on requests that
-  came through `tailscale serve`. A process on the same machine can connect to `127.0.0.1` directly
+- **The way and `Tailscale-User-Login` prove nothing locally.** The header is only trustworthy on requests that
+  came through `tailscale serve`. A process on the same machine can connect to any way's port on `127.0.0.1`
   and send any login and any `Origin`.
 - **A process of your user can act as a paired device.** `remote.db` (beside the prefs, mode 0600)
   holds the devices and their token hashes. Any process running as you, an agent included, can write a

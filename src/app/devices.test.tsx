@@ -71,8 +71,17 @@ const button = (label: string) => (e: ReactElement<any>) =>
 test('Settings › Remote access: a code with its address, countdown and QR; the paired list; revoke asks first', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let devs: Device[] = [
-    { id: 'd1', name: 'iPhone 15', login: 'me@x', created: 1, seen: Date.now() - 120_000, push: true, term: false },
-    { id: 'd2', name: 'iPad', login: 'me@x', created: 2, seen: null, push: false, term: false },
+    {
+      id: 'd1',
+      name: 'iPhone 15',
+      login: 'me@x',
+      way: 'tailscale',
+      created: 1,
+      seen: Date.now() - 120_000,
+      push: true,
+      term: false,
+    },
+    { id: 'd2', name: 'iPad', login: 'me@x', way: 'tailscale', created: 2, seen: null, push: false, term: false },
   ]
   let expires = 5 * 60_000
   const pairs: string[] = [],
@@ -128,7 +137,16 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   await p.settle()
   devs = [
     ...devs,
-    { id: 'd3', name: 'iPhone', login: 'me@x', created: Date.now(), seen: null, push: false, term: false },
+    {
+      id: 'd3',
+      name: 'iPhone',
+      login: 'me@x',
+      way: 'tailscale',
+      created: Date.now(),
+      seen: null,
+      push: false,
+      term: false,
+    },
   ]
   await act(() => until(() => lists() > 0, 5000))
   await p.settle()

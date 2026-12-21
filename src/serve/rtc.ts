@@ -3,7 +3,6 @@
 // parses packets from the network. The panel sees a WebSocket from 127.0.0.1, its rules unchanged.
 // One UDP port for all pages: a page's first STUN request names it (its ufrag), and each remote address then has a loopback
 // socket to that page's own ICE socket. Nothing is behind the handshake but a pairing code or a device's token.
-import { createHash } from 'node:crypto'
 import { createSocket, type Socket } from 'node:dgram'
 import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
@@ -11,7 +10,7 @@ import { CipherContext, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../protocol.ts'
 import { rtcAsk } from '../serve-schema.ts'
-import { addresses, APP_ORIGIN, IDENTITY } from './front-rtc.ts'
+import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import { control, CTL, FIN, pageOffer, piece, readUfrag, type Told } from './rtc-wire.ts'
 
@@ -46,12 +45,6 @@ async function identity(): Promise<Identity> {
   renameSync(`${f}.tmp`, f)
   return { certPem, keyPem }
 }
-const fingerprint = (certPem: string) =>
-  createHash('sha256')
-    .update(Buffer.from(certPem.replace(/-----.*?-----|\s/g, ''), 'base64'))
-    .digest('base64')
-    .replace(/=+$/, '')
-
 // The USERNAME of a STUN request, "<machine's ufrag>:<page's ufrag>"; none: another packet.
 function stunUser(b: Buffer) {
   if (b.length < 20 || b.readUInt16BE(0) !== 1 || b.readUInt32BE(4) !== 0x2112a442) return
@@ -74,7 +67,11 @@ type Page = {
 export async function main([panelPort, udpPort]: string[]) {
   const panel = Number(panelPort),
     id = await identity(),
-    outer = await bind(Number(udpPort))
+    outer = await bind(Number(udpPort)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== 'EADDRINUSE') throw e
+      console.error(`serve --rtc: another program has UDP port ${udpPort}`)
+      process.exit(BUSY)
+    })
   // One page's bad packet must not end the others' sessions.
   let said = 0
   const log = (e: unknown) => {
@@ -241,7 +238,7 @@ export async function main([panelPort, udpPort]: string[]) {
   process.on('SIGTERM', stop)
   process.on('SIGINT', stop)
   process.stdin.on('end', stop).resume() // serve --remote gone, however it ended
-  console.log(JSON.stringify({ port: outer.address().port, fingerprint: fingerprint(id.certPem) }))
+  console.log(JSON.stringify({ port: outer.address().port, fingerprint: fingerprint() }))
 }
 
 const bound = (s: Socket, port: number, address: string) =>

@@ -52,6 +52,7 @@ async function tests() {
   })
   writeFileSync(join(conf, 'trackers.json'), '{"jira":{"token":"t"}}')
   const { openDevices } = await import('./devices.ts')
+  const { IDENTITY } = await import('./front-rtc.ts')
   const { plistPath, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
   const { keepVapid, vapidSecret } = await import('./push.ts')
   const { panel, PANEL } = await import('./panel.ts')
@@ -107,7 +108,10 @@ async function tests() {
       if (box.fail > 0) return (box.fail--, { ok: false, out: 'ssh: box: timed out' })
       return st()
     }
-    if (sub === 'export') return ok(JSON.stringify({ devices: box.devices, node: box.node }))
+    if (sub === 'export')
+      return ok(
+        JSON.stringify({ devices: box.devices, node: box.node, keys: box.bundle?.keys, ways: box.bundle?.ways }),
+      )
     if (sub.startsWith('take'))
       return (
         (box.before = { devices: box.devices, node: box.node }),
@@ -148,12 +152,14 @@ async function tests() {
     () => (httpsOff ? HTTPS_OFF : undefined),
   )
 
-  test('a move to a host and back: devices and the node go along (one address), one machine runs it', async () => {
+  test('a move to a host and back: devices, the ways and their keys go along, one machine runs it', async () => {
     const d = openDevices(conf)
-    const phone = d.pair(d.issue('iPhone'), 'me@example.com')!
+    const phone = d.pair(d.issue('iPhone'), 'me@example.com', 'tailscale')!
     d.close()
     mkdirSync(nodeDir(), { recursive: true })
     writeFileSync(nodeFile(), 'NODE-KEYS')
+    writeFileSync(IDENTITY(), 'DIRECT-KEY')
+    writePrefs({ remoteWays: ['tailscale', 'rtc'] })
     await setRemote(true)
     expect(existsSync(service())).toBe(true)
     writeFileSync(join(conf, 'dock.json'), '{"branchPrefix":"mine/"}')
@@ -175,6 +181,8 @@ async function tests() {
     expect(box.calls.some((c) => c.includes('controlplane.tailscale.com'))).toBe(true) // its node signs in through it
     expect(Buffer.from(box.node, 'base64').toString()).toBe('NODE-KEYS') // the same node: the same address
     expect(existsSync(nodeDir())).toBe(false) // and gone here: never two daemons with its keys
+    expect(existsSync(IDENTITY())).toBe(false)
+    writePrefs({ remoteWays: null }) // the host's are its own from now on
     expect(box.bundle.ssh).toBe(OWN)
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
@@ -190,6 +198,9 @@ async function tests() {
     expect(back.status).toMatchObject({ on: true, at: 'local' })
     expect([box.on, box.node]).toEqual([false, ''])
     expect(readFileSync(nodeFile(), 'utf8')).toBe('NODE-KEYS')
+    expect(readFileSync(IDENTITY(), 'utf8')).toBe('DIRECT-KEY') // the fingerprint every direct device knows
+    expect(readRemote().ways).toEqual(['tailscale', 'rtc'])
+    writePrefs({ remoteWays: null })
     expect(existsSync(service())).toBe(true)
     expect(readRemote().at).toBeUndefined()
     const again = openDevices(conf)
@@ -717,7 +728,7 @@ async function tests() {
 
   test('access taken away during a move ends at once where the panel was, and where it ends up', async () => {
     const d = openDevices(conf)
-    const [a, b, c] = ['a', 'b', 'c'].map((n) => d.pair(d.issue(n), 'me@example.com')!.device) as [
+    const [a, b, c] = ['a', 'b', 'c'].map((n) => d.pair(d.issue(n), 'me@example.com', 'tailscale')!.device) as [
       string,
       string,
       string,

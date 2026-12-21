@@ -719,6 +719,8 @@ export function notServing(
         text: t('devices.cause.serve', { port: c.port }),
         act: { kind: 'copy', text: `tailscale serve --bg ${c.port}`, label: t('host.copyCmd') },
       }
+    case 'udp':
+      return { text: t('devices.cause.udp', { port: c.port }), note: t('devices.cause.udpHint'), act: { kind: 'none' } }
   }
 }
 

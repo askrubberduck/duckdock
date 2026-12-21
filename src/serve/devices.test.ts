@@ -15,16 +15,16 @@ const d = openDevices(dir)
 test('a code: one device, for five minutes, whatever wrong ones come; a token kept hashed', () => {
   const code = d.issue('phone')
   expect(code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
-  expect(d.pair('AAAAAAAA', 'me@x')).toBeUndefined()
-  const ok = d.pair(code, 'me@x')! // the wrong try left it
+  expect(d.pair('AAAAAAAA', 'me@x', 'tailscale')).toBeUndefined()
+  const ok = d.pair(code, 'me@x', 'tailscale')! // the wrong try left it
   expect(d.byToken(ok.token)).toMatchObject({ id: ok.device, name: 'phone', login: 'me@x', seen: null })
   const again = d.issue('x')
-  expect(d.pair(again, 'me@x')).toBeDefined()
-  expect(d.pair(again, 'me@x')).toBeUndefined() // reused
-  expect(d.pair(d.issue('x', Date.now() - CODE_MS - 1), 'me@x')).toBeUndefined() // expired
+  expect(d.pair(again, 'me@x', 'tailscale')).toBeDefined()
+  expect(d.pair(again, 'me@x', 'tailscale')).toBeUndefined() // reused
+  expect(d.pair(d.issue('x', 'tailscale', Date.now() - CODE_MS - 1), 'me@x', 'tailscale')).toBeUndefined() // expired
   const first = d.issue('x')
   d.issue('x') // replaces it
-  expect(d.pair(first, 'me@x')).toBeUndefined()
+  expect(d.pair(first, 'me@x', 'tailscale')).toBeUndefined()
   expect(readFileSync(join(dir, 'remote.db')).includes(Buffer.from(ok.token))).toBe(false)
   expect(d.revoke(ok.device)).toBe(true)
   expect(d.byToken(ok.token)).toBeUndefined()
