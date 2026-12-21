@@ -94,15 +94,15 @@ export const MODELS: Record<AgentKind, ModelInfo[]> = {
   codex: [
     {
       id: 'gpt-6.1-sol',
-      name: 'GPT-6.1-Sol',
+      name: 'Sol 6.1',
       efforts: [...E, 'ultra'],
       defaultEffort: 'medium',
       isDefault: true,
       fast: 'priority',
     },
-    { id: 'gpt-6-astra', name: 'GPT-6-Astra', efforts: [...E, 'ultra'], defaultEffort: 'low' },
-    { id: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: E, defaultEffort: 'medium' },
-    { id: 'gpt-5.6-terra', name: 'GPT-5.6-Terra', efforts: [...E, 'ultra'], defaultEffort: 'medium' },
+    { id: 'gpt-6-astra', name: 'Astra 6', efforts: [...E, 'ultra'], defaultEffort: 'low' },
+    { id: 'gpt-6-luna', name: 'Luna 6', efforts: E, defaultEffort: 'medium' },
+    { id: 'gpt-5.6-terra', name: 'Terra 5.6', efforts: [...E, 'ultra'], defaultEffort: 'medium' },
   ],
   opencode: [
     {
@@ -118,11 +118,11 @@ export const MODELS: Record<AgentKind, ModelInfo[]> = {
   antigravity: [
     {
       id: 'gemini-4-argon',
-      name: 'Gemini 4 Argon',
+      name: 'Argon 4',
       efforts: ['high', 'xhigh', 'medium', 'low'],
       defaultEffort: 'medium',
     },
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', efforts: ['medium', 'high', 'low'], defaultEffort: 'medium' },
+    { id: 'gemini-3.8-flash', name: 'Flash 3.8', efforts: ['medium', 'high', 'low'], defaultEffort: 'medium' },
     { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)', efforts: [] },
   ],
   grok: [

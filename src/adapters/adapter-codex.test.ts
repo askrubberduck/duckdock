@@ -451,12 +451,13 @@ test('codex model/list is paged to the end and mapped', async () => {
   ])
   expect(ms[0]).toEqual({
     id: 'gpt-6.1-sol',
-    name: 'GPT-6.1-Sol',
+    name: 'Sol 6.1',
     efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     defaultEffort: 'medium',
     isDefault: true,
     fast: 'priority',
   })
+  expect(ms.map((m) => m.name)).toEqual(['Sol 6.1', 'Astra 6', 'Sol 6', 'Luna 6', 'Sol 5.6', 'Terra 5.6', 'Luna 5.6'])
   expect(ms[1]).toMatchObject({ defaultEffort: 'low' })
   expect(ms.filter((m) => m.isDefault)).toHaveLength(1)
 })

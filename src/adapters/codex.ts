@@ -190,10 +190,15 @@ async function skillsOf(call: (method: string, params: unknown) => Promise<unkno
     }))
 }
 
+// GPT-6.2-Sol and GPT-6.1 Terra → Sol 6.2 and Terra 6.1, as Claude lists Opus 5.5. A name of another shape stays.
+const codexName = (display: string) => {
+  const m = /^GPT-(\d+(?:\.\d+)*)[- ](.+)$/.exec(display)
+  return m ? `${m[2]} ${m[1]}` : display
+}
 const codexModels = (ms: CodexModel[]): ModelInfo[] =>
   ms.map((m) => ({
     id: m.model,
-    name: m.displayName,
+    name: codexName(m.displayName),
     efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort),
     defaultEffort: m.defaultReasoningEffort,
     ...(m.isDefault && { isDefault: true }),

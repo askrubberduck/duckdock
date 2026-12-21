@@ -509,8 +509,8 @@ for (const how of ['interrupt', 'stop'] as const)
 
 test("antigravity models: agy models' id\\tname lines, a model's levels as its efforts, medium else the middle", async () => {
   expect((await withAgy(() => listAgyModels({ cwd: tmpdir() }))).models).toEqual([
-    { id: 'gemini-4-argon', name: 'Gemini 4 Argon', efforts: ['high', 'low'], defaultEffort: 'low' },
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', efforts: ['high', 'medium', 'low'], defaultEffort: 'medium' },
+    { id: 'gemini-4-argon', name: 'Argon 4', efforts: ['high', 'low'], defaultEffort: 'low' },
+    { id: 'gemini-3.8-flash', name: 'Flash 3.8', efforts: ['high', 'medium', 'low'], defaultEffort: 'medium' },
     { id: 'gemini-pro-orchestrator', name: 'Orchestrator (Carbon)', efforts: [] },
   ])
 })

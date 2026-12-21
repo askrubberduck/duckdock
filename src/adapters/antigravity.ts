@@ -81,17 +81,22 @@ const middle = (levels: string[]) => {
   const up = LEVELS.filter((l) => levels.includes(l))
   return up.includes('medium') ? 'medium' : up[Math.floor((up.length - 1) / 2)]!
 }
+// Gemini Neon → Neon, Gemini 4 Argon → Argon 4. Orchestrator and Claude names stay.
+const geminiName = (name: string) => {
+  const m = /^Gemini (?:(\d+(?:\.\d+)*) )?(.+)$/.exec(name)
+  return m ? (m[1] ? `${m[2]} ${m[1]}` : m[2]!) : name
+}
 const fold = (listed: { id: string; name?: string | null }[]): ModelInfo[] => {
   const models: ModelInfo[] = []
   for (const { id, name } of listed) {
     const s = split(id),
       n = LEVEL_NAME.exec(name ?? '')
     if (!s.effort || !n) {
-      models.push({ id, name: name || id, efforts: [] })
+      models.push({ id, name: geminiName(name || id), efforts: [] })
       continue
     }
     let m = models.find((x) => x.id === s.model)
-    if (!m) models.push((m = { id: s.model, name: n[1]!, efforts: [] }))
+    if (!m) models.push((m = { id: s.model, name: geminiName(n[1]!), efforts: [] }))
     m.efforts.push(s.effort)
   }
   for (const m of models) if (m.efforts.length) m.defaultEffort = middle(m.efforts)
