@@ -11,13 +11,13 @@ import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../clie
 import { self } from '../hostd/bridge.ts'
 import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { type RemoteAddr, remoteAddr, type RemoteCause, type RemoteStatus } from '../serve-schema.ts'
+import { type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
-import { CODE_MS, node, openDevices, whyNotServed } from './devices.ts'
+import { CODE_MS, openDevices } from './devices.ts'
+import { front, type Why } from './front.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
-import { cli, exportNode, forgetNode, importNode, nodeState, stopNode } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
 const LABEL = 'dev.askrubberduck.duckdock.remote'
@@ -85,8 +85,6 @@ WantedBy=default.target
 // tailscale serve must proxy to); login, the node's sign-in link while it waits for one; at, the machine it runs on
 // (panel.ts: "local" or a host alias). port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
 export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
-// A reason in both forms, built in one place from one condition.
-export type Why = { why: string; cause: RemoteCause }
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
   const r = Bun.spawnSync(argv, { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
@@ -101,19 +99,6 @@ function running() {
   return agent.ok && /\bstate = running\b/.test(agent.out)
 }
 const stoppedWhy = (log: string): Why => ({ why: `not running: see ${log}`, cause: { kind: 'stopped', log } })
-// Why the node serves no phone, by its state; none: Running (then HTTPS and serve are asked).
-export function nodeWhy(state: string | undefined, out: string, name: string): Why | undefined {
-  if (state === 'Running') return
-  if (state === 'NeedsLogin')
-    return { why: `its tailnet node ${name} is not signed in: open the link to sign it in`, cause: { kind: 'login' } }
-  if (state === 'NeedsMachineAuth')
-    return {
-      why: `a tailnet admin has to approve the device ${name} (device approval is on)`,
-      cause: { kind: 'approval', name },
-    }
-  if (state) return { why: `its tailnet node is ${state}`, cause: { kind: 'node', text: state } }
-  return { why: out || 'its tailnet node does not answer', cause: { kind: 'node', text: out || undefined } }
-}
 // The service file is this config's when it names this config's log (plist, unit): a client with another config (a
 // test's XDG_CONFIG_HOME) sees it off, and so never stops it.
 const ours = () => {
@@ -126,22 +111,20 @@ const ours = () => {
 export function remoteStatus(): RemoteStatus {
   const on = ours(),
     r = readRemote(),
-    { port, name } = r,
-    { origin } = node(),
+    { port } = r,
+    { origin } = front().address(),
     own = { origin: r.origin, port: r.ownPort }
   if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin, own }
   const up = on && running()
   if (!on) return { on, running: false, port, origin, own }
   if (!up) return { on, running: false, port, origin, own, ...stoppedWhy(LOG()) }
-  const n = nodeState()
   return {
     on,
     running: up,
     port,
     origin,
     own,
-    ...(nodeWhy(n.state, n.out, name) ?? whyNotServed(cli('status', '--json'), cli('serve', 'status'), port)),
-    login: n.state === 'NeedsLogin' ? n.url : undefined,
+    ...front().status(port),
   }
 }
 // On: the service file (this binary's), started, and restarted when it named another binary or the panel runs another
@@ -185,7 +168,7 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
       if (LINUX) systemctl('disable', '--now', UNIT)
       else launchctl('bootout', `${gui()}/${LABEL}`) // not loaded: nothing to do
     }
-    await stopNode() // the service's group took it already, unless it was left by a panel that died
+    await front().end() // the service's group took it already, unless it was left by a panel that died
     rmSync(f, { force: true })
     if (!mock && LINUX) systemctl('daemon-reload')
   }
@@ -208,7 +191,7 @@ export function issue(name: string): Issued {
   const now = Date.now(),
     d = openDevices()
   try {
-    return { code: d.issue(name.trim().slice(0, 64) || 'device', now), expires: now + CODE_MS, ...node() }
+    return { code: d.issue(name.trim().slice(0, 64) || 'device', now), expires: now + CODE_MS, ...front().address() }
   } finally {
     d.close()
   }
@@ -243,7 +226,7 @@ export function exportPanel(): Pick<Bundle, 'devices' | 'node' | 'vapid'> {
   try {
     devices = readFileSync(join(dirname(PREFS), 'remote.db')).toString('base64')
   } catch {}
-  return { devices, node: exportNode(), vapid: vapidSecret() }
+  return { devices, node: front().keys.export(), vapid: vapidSecret() }
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
 // back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.
@@ -285,7 +268,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
   })
   if (b.devices) put(join(dir, 'remote.db'), Buffer.from(b.devices, 'base64'))
   else rmSync(join(dir, 'remote.db'), { force: true })
-  importNode(b.node, dir)
+  front().keys.import(b.node, dir)
   if (b.vapid) keepVapid(b.vapid)
   if (b.trackers !== undefined) put(join(dir, 'trackers.json'), b.trackers)
   if (b.hosts) put(join(dir, 'hosts'), b.hosts.map((h) => `${h}\n`).join(''), 0o644)
@@ -393,7 +376,7 @@ export async function main(argv: string[]) {
     case 'kept':
       return void kept()
     case 'forget':
-      return void forgetNode()
+      return void front().keys.forget()
     case 'trackers':
       return console.log(JSON.stringify(await trackersFail(JSON.parse(await Bun.stdin.text()))))
   }

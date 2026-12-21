@@ -47,7 +47,7 @@ export const readPtyFrame = (f: Uint8Array) => ({
   pty: new DataView(f.buffer, f.byteOffset).getUint32(0),
   data: f.subarray(4),
 })
-// devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
+// devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (front.ts address).
 export type Issued = { code: string; expires: number; origin?: string; login?: string }
 
 // serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:

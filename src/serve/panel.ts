@@ -20,7 +20,8 @@ import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
-import { type Device, noHttps, openDevices, systemTailscale } from './devices.ts'
+import { type Device, openDevices } from './devices.ts'
+import { front } from './front.ts'
 import {
   type Bundle,
   exportPanel,
@@ -33,7 +34,7 @@ import {
   take,
   untake,
 } from './remote-cli.ts'
-import { cli, forgetNode, NODE_BIN, tailscaledFor } from './tsnode.ts'
+import { NODE_BIN, tailscaledFor } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
 export const PANEL = '~/.duckdock/bin/duckdock-panel'
@@ -87,20 +88,12 @@ const locked = <T>(fn: () => Promise<T>) =>
   )
 
 // build: the host build and the tailscaled for a target, to deploy (either absent: missing).
-// Tailnet HTTPS (one setting for the whole tailnet): why it is off, asked of the running panel's node, else this
-// machine's Tailscale; neither answering, the target's node says so once it runs (and the move is undone).
-function tailnetHttps() {
-  if (process.env.DUCKDOCK_MOCK) return
-  const st = cli('status', '--json')
-  const any = st.ok ? st : systemTailscale('status', '--json')
-  return any.ok ? noHttps(any.out) : undefined
-}
 export function panel(
   run: Run = sshRun,
   deploy = deployPanel,
   build = (target: string) => ({ panel: buildFor(target), tailscaled: tailscaledFor(target, false) }),
   startMs = 30_000,
-  https = tailnetHttps,
+  https = () => front().moves.blocked(),
   compiled = Bun.main.includes('$bunfs'),
 ) {
   const on = async (alias: string, args: string, stdin?: string) => {
@@ -124,7 +117,7 @@ export function panel(
           take: (b: Bundle, v: boolean) => take(b, v),
           untake: async () => untake(),
           kept: async () => kept(),
-          forget: async () => forgetNode(),
+          forget: async () => front().keys.forget(),
         }
       : {
           status: () => status(m, 'status --json'),
@@ -141,7 +134,7 @@ export function panel(
   // those passed the panel binary tries the trackers with their credentials from there, and with keep (a move) it and
   // its tailscaled are deployed once all passed: a check leaves the target as it was.
   // Every other host is tried from there with duckdock's ssh_config as the panel would use it: ssh, then its hostd at
-  // its own path; Tailscale's coordination server too, which its node signs in through. macOS needs a GUI login: the
+  // its own path; what the front needs from there too (front.ts probe). macOS needs a GUI login: the
   // LaunchAgent goes to launchd's gui/<uid> domain, absent without one.
   async function check(
     to: string,
@@ -152,24 +145,17 @@ export function panel(
     const no = https()
     if (to === 'local')
       return {
-        missing: [
-          no,
-          !process.env.DUCKDOCK_MOCK
-            && !tailscaledFor()
-            && "no tailscaled here for the panel's node (bun run dist, or brew install tailscale)",
-        ].filter((x): x is string => !!x),
+        missing: [no, front().moves.lacks()].filter((x): x is string => !!x),
       }
     if (!readHosts().includes(to)) return { missing: [`${to} is not one of the hosts`] }
     const others = readHosts().filter((h) => h !== to),
       config = ownSsh(),
       way = routes(to, others, hub)
     const reachCmd = (h: string) => way.get(h)!.probe(h, remoteBin(h), config !== undefined)
-    const [uname, coord, svc, ...reach] = await Promise.all([
+    const { probe } = front().moves
+    const [uname, net, svc, ...reach] = await Promise.all([
       run(to, 'uname -sm'),
-      run(
-        to,
-        'curl -fsS -m 10 -o /dev/null https://controlplane.tailscale.com/key?v=1 || wget -q -T 10 -O /dev/null https://controlplane.tailscale.com/key?v=1',
-      ),
+      run(to, probe.cmd),
       run(
         to,
         `case "$(uname -s)" in Linux) systemctl --user show-environment >/dev/null && loginctl show-user "$(id -un)" -p Linger --value;; Darwin) launchctl print "gui/$(id -u)" >/dev/null && echo yes;; esac`,
@@ -183,7 +169,7 @@ export function panel(
     if (!target) missing.push(`unsupported platform "${uname.out}"`)
     else if (!b?.panel) missing.push(`no duckdock-host-${target} build here to deploy (bun run dist)`)
     else if (!b.tailscaled) missing.push(`no tailscaled-${target} build here to deploy (bun run dist)`)
-    if (!coord.ok) missing.push(`Tailscale's coordination server: ${coord.out || 'unreachable'}`)
+    if (!net.ok) missing.push(probe.why(net.out))
     if (target?.startsWith('linux')) {
       if (!svc.ok) missing.push(`systemd --user: ${svc.out || 'not available'}`)
       else if (svc.out !== 'yes')
