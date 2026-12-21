@@ -318,7 +318,7 @@ export async function main([cmd, alias, flag, name]: string[]) {
       if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
       const { createClient } = await import('./conn.ts'),
         { removeHost, unlistHost } = await import('./hub.ts'),
-        { duckdockHome } = await import('../hostd/db.ts')
+        { duckdockHome } = await import('../hostd/home.ts')
       // all that may be its hub, local only where its hostd runs: a removal starts none
       const on = hosts.filter((h) => !off.includes(h))
       if (!off.includes('local') && existsSync(join(duckdockHome(), 'hostd.sock'))) on.push('local')

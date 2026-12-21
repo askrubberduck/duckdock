@@ -463,7 +463,7 @@ test("an agent found through the env's PATH, not hostd's: codex by name, claude 
       .stdout.toString()
       .trim()
     expect(ran).toBe('B')
-    const { claudeExe } = await import('../adapters/claude.ts')
+    const { claudeExe } = await import('../adapters/claude-exe.ts')
     expect(claudeExe({ env: st.env })).toBe(join(b, 'claude'))
     expect(claudeExe({})).toBe(join(a, 'claude')) // no env PATH: hostd's
   } finally {

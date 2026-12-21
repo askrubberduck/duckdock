@@ -326,7 +326,7 @@ describe("a role's answer", () => {
     // the tools: factory_ask in a builder's chat, factory_answer in a role's; of the chat tools, feed_post and feed_read in each
     const { listed } = await import('../mcp.ts')
     const names = (reviewer = false, builder = false, doc = false, role = false) =>
-      listed(true, true, reviewer, builder, doc, role, false, true) // the Labs' board on
+      listed({ write: true, tickets: true, reviewer, builder, doc, role, board: true }) // the Labs' board on
         .map((t) => t.name)
         .filter((n) => n.startsWith('factory') || n.startsWith('session') || n.startsWith('feed'))
     expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([

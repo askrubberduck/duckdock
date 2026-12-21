@@ -74,7 +74,7 @@ import {
   type LineStep,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role, itemWord } from './look.ts'
+import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Rework, type Role, itemWord } from './look.ts'
 import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
@@ -184,7 +184,7 @@ export const lineProjects = (r: Result<'factory.list'>) => {
 export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
 
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
-export type Lane = (typeof LANES)[number]
+type Lane = (typeof LANES)[number]
 // Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
 const heldNow = (i: FactoryItem) => baseOf(placeOf(i)) === 'window' || inWindow(i, Date.now())
 
@@ -419,10 +419,6 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
   ]
     .filter(Boolean)
     .join(' → ')
-// A run on the line serving no epic (its ticket has no parent): runs off the line (isOffLine) and an
-// agent's proposal at the gate (FP-<n>, no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
-export const unowned = (i: FactoryItem) =>
-  !i.parent && !isOffLine(placeOf(i)) && !(/^FP-\d+$/.test(i.key) && atGate(placeOf(i)))
 // The ticket page (app work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 
@@ -589,6 +585,7 @@ export const GATE_KEYS: Record<string, Exclude<GateVerdict, 'go'>> = {
   c: 'clarify',
   r: 'research',
 }
+export const GATE_KEY = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
 export const gateVerdicts = (i: FactoryItem) => {
   const acts = actsOf(i, Date.now())
   return Object.values(GATE_KEYS).filter((v) => acts.includes(v))
@@ -1037,7 +1034,6 @@ export function trailOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
 }
 // The moves that send an item back (↺): its check or review failed, or the human rejected it (built again); its
 // builder stopped short (retry); its PR's head moved past the reviewed commit (reviewed again); the human requeued it.
-export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
 const REWORK: Partial<Record<`${BasePlace}>${BasePlace}`, Rework>> = {
   'check>build': 'fail',
   'review>build': 'fail',

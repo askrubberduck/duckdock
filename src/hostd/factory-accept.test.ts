@@ -365,8 +365,8 @@ describe("a dispute and a role's acceptance", () => {
     expect(AGENT_METHODS).toEqual(expect.arrayContaining(['factory.dispute_open', 'factory.outcome']))
     expect(AGENT_METHODS).not.toContain('factory.act')
     const { listed } = await import('../mcp.ts')
-    const names = (...f: boolean[]) =>
-      listed(true, true, ...f)
+    const names = (reviewer = false, builder = false, doc = false, role = false) =>
+      listed({ write: true, tickets: true, reviewer, builder, doc, role })
         .map((t) => t.name)
         .filter((n) => n.startsWith('factory'))
     expect([names(false, true), names(true), names(false, false, false, true)]).toEqual([

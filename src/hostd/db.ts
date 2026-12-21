@@ -54,8 +54,6 @@ import { ensureHome } from './home.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
-export { duckdockHome, ensureHome } from './home.ts'
-
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
 // Without the columns sessionSql leaves out.

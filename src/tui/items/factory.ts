@@ -23,7 +23,7 @@ import {
   classTip,
   decidingOf,
   dropAsk,
-  GATE_KEYS,
+  GATE_KEY,
   itemWorkspace,
   limitsOf,
   linkOf,
@@ -513,7 +513,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
     setPop({ k: 'rename', text: `${i.key}: ${text}`, q: '', save })
   const names = CLASS_NAMES
-  const gateKey = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
   // each act (lane.ts actsFor), its key, label and call
   const ACT: Record<Exclude<CardAct, 'choose'>, () => [string, string, () => unknown]> = {
     answer: () => [
@@ -550,14 +549,14 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     goAll: () => ['G', t('factory.writes.goAll'), send({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) })],
     // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
     kill: () => [
-      gateKey.kill!,
+      GATE_KEY.kill!,
       t('factory.kill'),
       () => sure(setPop, t('factory.killAsk', { key: i.key }), send({ do: 'kill' })),
     ],
-    defer: () => [gateKey.defer!, t('factory.defer'), send({ do: 'defer' })],
-    research: () => [gateKey.research!, t('factory.research'), send({ do: 'research' })],
+    defer: () => [GATE_KEY.defer!, t('factory.defer'), send({ do: 'defer' })],
+    research: () => [GATE_KEY.research!, t('factory.research'), send({ do: 'research' })],
     clarify: () => [
-      gateKey.clarify!,
+      GATE_KEY.clarify!,
       t('factory.clarify'),
       asked(t('factory.clarifyNote'), (note) =>
         doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(reload(a, host)),

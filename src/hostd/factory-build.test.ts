@@ -292,12 +292,12 @@ describe('enqueue to a PR and its end', () => {
     expect(readFileSync(join(import.meta.dir, '../mcp.ts'), 'utf8')).not.toMatch(/factory\.(enqueue|list|halt|resolve)/)
     const { listed } = await import('../mcp.ts') // a user's chat: factory_enqueue alone, to the gate (factory.submit); the reviewer's verdict in its chat alone
     expect(
-      listed(true, true)
+      listed({ write: true, tickets: true })
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name),
     ).toEqual(['factory_enqueue'])
     expect(
-      listed(true, true, true)
+      listed({ write: true, tickets: true, reviewer: true })
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name),
     ).toEqual(['factory_verdict'])

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from 'bu
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import * as claude from '../adapters/claude.ts'
+import * as claude from '../adapters/claude-oneshot.ts'
 import {
   type EndId,
   type AdapterFactory,
@@ -218,8 +218,8 @@ describe('a document kind', () => {
       undefined,
     ])
     const { listed } = await import('../mcp.ts')
-    const names = (...f: boolean[]) =>
-      listed(true, true, ...f)
+    const names = (reviewer = false, builder = false, doc = false) =>
+      listed({ write: true, tickets: true, reviewer, builder, doc })
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name)
     expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([
@@ -830,7 +830,7 @@ describe('lessons', () => {
   // in beforeAll: this file's other describes keep the real one
   beforeAll(
     () =>
-      void mock.module('../adapters/claude.ts', () => ({
+      void mock.module('../adapters/claude-oneshot.ts', () => ({
         ...real,
         oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
           bodies.push(o),
@@ -839,7 +839,7 @@ describe('lessons', () => {
       })),
   )
   afterEach(() => void ((says = () => ''), (bodies = [])))
-  afterAll(() => void mock.module('../adapters/claude.ts', () => real)) // the worker's next file gets the real one
+  afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
   // The reviewer's latest brief answered, fail failing, and its turn ended.
   const verdict = async (l: Line, i: Reviewer, fail: string, evidence: string) => {

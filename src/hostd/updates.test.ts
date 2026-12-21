@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { channel } from '../adapters/claude.ts'
+import { channel } from '../adapters/claude-channel.ts'
 import type { AgentChannel, ToolStatus } from '../protocol.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 

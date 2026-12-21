@@ -489,8 +489,8 @@ describe("the product's decisions", () => {
     expect(AGENT_METHODS).toContain('factory.decide')
     for (const x of ['factory.confirm', 'factory.decisions', 'factory.resume']) expect(AGENT_METHODS).not.toContain(x)
     const { listed } = await import('../mcp.ts')
-    const names = (...f: boolean[]) =>
-      listed(true, true, ...f)
+    const names = (reviewer = false, builder = false, doc = false, role = false, product = false) =>
+      listed({ write: true, tickets: true, reviewer, builder, doc, role, product })
         .map((t) => t.name)
         .filter((n) => n.startsWith('factory') || n.startsWith('session'))
     expect(names(false, false, false, false, true)).toEqual(['factory_decide', 'factory_revise']) // the product's chat: no role tools, no chat tools

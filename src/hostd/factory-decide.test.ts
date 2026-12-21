@@ -5,7 +5,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import * as claude from '../adapters/claude.ts'
+import * as claude from '../adapters/claude-oneshot.ts'
 import {
   type FactoryDecision,
   type FactoryReady,
@@ -417,7 +417,7 @@ describe('fast decisions', () => {
   test("dispute: decide's keep not admitted, the opinion row's model asked next; its sure keep keeps the criterion", async () => {
     const real = { ...claude },
       asked: string[] = []
-    void mock.module('../adapters/claude.ts', () => ({
+    void mock.module('../adapters/claude-oneshot.ts', () => ({
       ...real,
       oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
         // the failed review's lesson is worded at any time, by its own model
@@ -451,7 +451,7 @@ describe('fast decisions', () => {
       )
       expect(pmSent()).toBe(0)
     } finally {
-      void mock.module('../adapters/claude.ts', () => real) // the worker's next file gets the real one
+      void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
     }
   }, 40_000)
 

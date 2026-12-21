@@ -51,7 +51,6 @@ import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { GitOp } from './git-ops-domain.ts'
-import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
 import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
@@ -282,6 +281,7 @@ export const REVIEW_ROLE = {
 } as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
 // A path's rework ↺ (lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
 export const REWORK_GLYPH = '↺'
+export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
 export const REWORK_ROLE = {
   fail: 'err',
   retry: 'err',

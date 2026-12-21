@@ -61,14 +61,14 @@ switch (cmd) {
   case 'state': // hidden: `state selftest` for the release matrix
     await (await import('./client/state.ts')).main(rest)
     break
-  case 'mcp': // an agent's duckdock MCP server, started by hostd (src/mcp.ts)
-    await (await import('./mcp.ts')).main()
+  case 'mcp': // an agent's duckdock MCP server, started by hostd (src/mcp-stdio.ts)
+    await (await import('./mcp-stdio.ts')).main()
     break
-  case 'hook': // hidden: an agent's hook for its own subagent start, set by hostd (src/mcp.ts hook)
-    await (await import('./mcp.ts')).hook(rest)
+  case 'hook': // hidden: an agent's hook for its own subagent start, set by hostd (src/mcp-hook.ts)
+    await (await import('./mcp-hook.ts')).hook(rest)
     break
-  case 'open': // a chat's BROWSER, set by hostd (src/mcp.ts open)
-    await (await import('./mcp.ts')).open(rest)
+  case 'open': // a chat's BROWSER, set by hostd (src/mcp-open.ts)
+    await (await import('./mcp-open.ts')).open(rest)
     break
   case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/browse-keeper.ts)
     await (await import('./client/browse-keeper.ts')).main(rest)

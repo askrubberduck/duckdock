@@ -4,7 +4,7 @@ import {
   blockersOf,
   checklistOf,
   critsOf,
-  GATE_KEYS,
+  GATE_KEY,
   gateVerdicts,
   itemOf,
   pagePips,
@@ -152,7 +152,6 @@ export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string
   ])
 // The answers of the gate's, a decision's and a merge's need, their keys /factory's: the key, its word, the act. A write
 // batch goes on only in /factory, where its rows show.
-const GATE_KEY = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
 export type NeedAct = [key: string, word: string, act: FactoryAct | Ruling]
 export const needActs = (i: FactoryItem, n: WaitOf<'go' | 'ruling' | 'merge'>): NeedAct[] =>
   perKind<'go' | 'ruling' | 'merge', NeedAct[]>(

@@ -3,7 +3,7 @@
 // fetch faked; no model is called.
 import { afterEach, expect, test } from 'bun:test'
 
-import { oneShotOptions } from '../adapters/claude.ts'
+import { oneShotOptions } from '../adapters/claude-oneshot.ts'
 import { TYPESAFE_CREDIT_USD, providerOf } from '../protocol.ts'
 import {
   ask,

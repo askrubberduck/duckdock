@@ -1,16 +1,4 @@
-import {
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
   forkSession,
@@ -32,16 +20,8 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 
 import { claudeMcpConfig, claudeMcpjsonUse, claudeProjectMcp } from '../external-plugin-schema.ts'
-import {
-  claudeAskInput,
-  claudeAskWhy,
-  claudeChannel,
-  claudeSettingsEnv,
-  claudeSettingsFile,
-  subagentInput,
-} from '../external-schema.ts'
-import { agentHome, claudeJson, which } from '../hostd/proc.ts'
-import { newer } from '../hostd/updates.ts'
+import { claudeAskInput, claudeAskWhy, claudeSettingsEnv, subagentInput } from '../external-schema.ts'
+import { claudeJson } from '../hostd/proc.ts'
 import {
   MCP_UNASKED,
   MCP_CALL_SEC,
@@ -63,14 +43,15 @@ import {
   type SubagentAnswer,
   type SubagentStart,
   type UsageWindow,
-  type AgentChannel,
   type AgentModule,
 } from '../protocol.ts'
 import { isObj } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
 import { readConfig, stdioOf } from './agent-mcp.ts'
 import { savedCall, taskCalls } from './claude-agents.ts'
+import { channel, configDir, MANAGED, setChannel, settingsOf } from './claude-channel.ts'
 import { mapClaudeMessage, windowOf } from './claude-events.ts'
+import { mustExe } from './claude-exe.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
@@ -143,16 +124,6 @@ export function claudeCommands(cs: SdkCommand[]): SlashCommand[] {
     description: c.description,
     ...(c.argumentHint && { argumentHint: c.argumentHint }),
   }))
-}
-
-// The SDK wants a path: the setting, else a lookup in the PATH the agent runs with (an env PATH set in duckdock's
-// layers wins over hostd's, as for codex and opencode, which are spawned by name).
-export const claudeExe = (o: { binary?: string; env?: Record<string, string> }) =>
-  o.binary ?? which('claude', o.env?.PATH)
-const mustExe = (o: { binary?: string; env?: Record<string, string> }) => {
-  const exe = claudeExe(o)
-  if (!exe) throw new Error('claude executable not found on PATH')
-  return exe
 }
 
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
@@ -252,58 +223,6 @@ const listUsage: ListUsage = (o) =>
     return claudeUsage(a, u)
   })
 
-// One answer to text under system: no tools, no settings, one turn, no transcript.
-export const oneShotOptions = (o: {
-  system: string
-  model: string
-  effort?: string
-  fast?: boolean
-  exe: string
-  env?: Record<string, string>
-  cwd: string
-  abortController: AbortController
-}): Options => ({
-  pathToClaudeCodeExecutable: o.exe,
-  cwd: o.cwd,
-  env: { ...process.env, ...o.env },
-  model: o.model,
-  effort: o.effort as EffortLevel | undefined, // validated by the CLI
-  ...(o.fast && { settings: { fastMode: true } }),
-  tools: [],
-  maxTurns: 1,
-  settingSources: [],
-  persistSession: false,
-  systemPrompt: o.system,
-  abortController: o.abortController,
-})
-export async function oneShot(o: {
-  text: string
-  system: string
-  model: string
-  effort?: string
-  fast?: boolean
-  binary?: string
-  env?: Record<string, string>
-  cwd: string
-  signal: AbortSignal
-}) {
-  const exe = mustExe(o)
-  const abortController = new AbortController()
-  o.signal.addEventListener('abort', () => abortController.abort())
-  const q = query({ prompt: o.text, options: oneShotOptions({ ...o, exe, abortController }) })
-  try {
-    for await (const m of q) {
-      if (m.type !== 'result') continue
-      if (m.subtype !== 'success' || m.is_error)
-        throw new Error(`claude: ${m.subtype === 'success' ? m.result : m.errors.join('; ')}`) // whole: hostd cuts it once redacted
-      return { text: m.result, usd: m.total_cost_usd ?? 0 }
-    }
-    throw new Error('claude exited without an answer')
-  } finally {
-    q.close()
-  }
-}
-
 const workMode = (p: PermissionMode): SdkPermissionMode => (p === 'bypass' ? 'bypassPermissions' : 'default')
 
 // The deny rules a "never" answer adds: the suggestions' rules (what "always" would allow), as settings strings.
@@ -348,22 +267,6 @@ export const claudeMcp = (ss: readonly { name: string; status: string; error?: s
 
 // claude's tools that start its own subagents (Task: the Agent tool's older name).
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'Workflow'])
-const MANAGED =
-  process.platform === 'darwin'
-    ? '/Library/Application Support/ClaudeCode/managed-settings.json'
-    : '/etc/claude-code/managed-settings.json'
-// Each settings file that parses with schema, in the order given; a file not there, not JSON or not of the schema: none,
-// as the CLI reads none either.
-function settingsOf<T>(files: string[], schema: { safeParse: (x: unknown) => { data?: T } }): T[] {
-  return files.flatMap((f) => {
-    try {
-      const d = schema.safeParse(JSON.parse(readFileSync(f, 'utf8'))).data
-      return d ? [d] : []
-    } catch {
-      return []
-    }
-  })
-}
 // The CLI's default subagent model, as it reads it: CLAUDE_CODE_SUBAGENT_MODEL in the chat's env or in the env of a
 // settings file it loads (user, the repo's when trusted, managed: the later wins). FORCE (on): it runs every start
 // but a fork, whatever model the start or its type names. ponytail: a model mix the server sets in the CLI is not
@@ -708,7 +611,6 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
 // A copy of the transcript up to at, beside its source's; no CLI runs. A resume from another cwd finds it (checked
 // live). The SDK reads hostd's config dir alone (CLAUDE_CONFIG_DIR, else HOME's .claude): a chat whose env moves it
 // throws, and takes the transcript. No signal: the SDK's fork takes none, and spawns nothing.
-const configDir = (env: Record<string, string | undefined>) => agentHome('claude', env)
 const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
   if (configDir({ ...process.env, ...o.env }) !== configDir(process.env))
     throw new Error('claude: a fork under another config dir')
@@ -1078,84 +980,6 @@ const mcpServers: NonNullable<AgentModule['mcpServers']> = async (o) => {
     ...Object.entries(c?.projects ?? {}).flatMap(([p, x]) => stdioOf(p, x.mcpServers)),
     ...own.flat(),
   ]
-}
-
-// The release channel that `claude update` and its auto-update follow (autoUpdatesChannel, latest when unset): the user
-// settings, then the managed file and its managed-settings.d/*.json in name order; the later wins. hostd runs the update
-// from the home dir, so no project's file counts. ponytail: server-managed and MDM policies are not read; read them if
-// an organization sets the channel there.
-export const channel = (env: Record<string, string | undefined>, managed = MANAGED): AgentChannel => {
-  const dir = `${managed.slice(0, -'.json'.length)}.d`
-  let drop: string[] = []
-  try {
-    drop = readdirSync(dir)
-      .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
-      .sort()
-      .map((f) => join(dir, f))
-  } catch {} // no drop-in dir
-  const last = (files: string[]) =>
-    settingsOf(files, claudeChannel)
-      .map((s) => s.autoUpdatesChannel)
-      .findLast((c) => !!c)
-  const m = last([managed, ...drop])
-  return m ? { channel: m, managed: true } : { channel: last([join(configDir(env), 'settings.json')]) ?? 'latest' }
-}
-
-// The human's channel into the user settings (autoUpdatesChannel): one key set, every other key, their order and the
-// file's indent kept. A switch to stable sets minimumVersion to the installed version (pin), never lower than one set
-// there: Claude Code would else go back to the older stable one. null: the key goes, if it still is what duckdock wrote
-// (was); the human's own value stays. The new text goes beside the real file and a rename puts it in place: a reader never sees half a
-// file, and a linked settings.json (a dangling one too) stays a link, its target's mode kept. A file that is not a JSON
-// object stays as it is: an error.
-// ponytail: a write of Claude Code's own (/config) between the read and the rename is lost; Claude Code takes no lock
-// to share. ponytail: the new file is hostd's user's, as Claude Code's own is: one user runs both.
-const setChannel: NonNullable<AgentModule['setChannel']> = (env, c, { was, pin }) => {
-  const f = join(configDir(env), 'settings.json')
-  let link = false
-  try {
-    link = lstatSync(f).isSymbolicLink()
-  } catch {} // none there yet
-  let real = f
-  try {
-    real = realpathSync(f)
-  } catch {
-    if (link) real = resolve(dirname(f), readlinkSync(f)) // a dangling link: its target is made
-  }
-  let text = '',
-    mode = 0o600
-  try {
-    text = readFileSync(real, 'utf8')
-    mode = statSync(real).mode & 0o777
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
-  }
-  let json: unknown = {}
-  try {
-    if (text.trim()) json = JSON.parse(text)
-  } catch {
-    throw new Error(`${f} is not JSON: Claude Code's channel not set`)
-  }
-  const r = claudeSettingsFile.safeParse(json)
-  if (!r.success) throw new Error(`${f} is not a JSON object: Claude Code's channel not set`)
-  const now = r.data.autoUpdatesChannel,
-    min = r.data.minimumVersion
-  if (c === null ? !was || now !== was : now === c) return false
-  const next = {
-    ...r.data,
-    ...(c && { autoUpdatesChannel: c }),
-    ...(c === 'stable' && pin && !(typeof min === 'string' && !newer(pin, min)) && { minimumVersion: pin }),
-  }
-  if (c === null) delete next.autoUpdatesChannel
-  mkdirSync(dirname(real), { recursive: true })
-  const tmp = `${real}.duckdock-${process.pid}`
-  writeFileSync(tmp, `${JSON.stringify(next, null, /^[ \t]+(?=")/m.exec(text)?.[0] ?? 2)}\n`, { mode })
-  try {
-    renameSync(tmp, real)
-  } catch (e) {
-    rmSync(tmp, { force: true })
-    throw e
-  }
-  return true
 }
 
 // This agent for hostd (adapters/index.ts modules).

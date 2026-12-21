@@ -650,12 +650,12 @@ describe("revisions and the watch's admission", () => {
     expect(AGENT_METHODS).toContain('factory.revise')
     expect(AGENT_METHODS).not.toContain('factory.watch_eval')
     const { listed } = await import('../mcp.ts')
-    const names = (...f: boolean[]) =>
-      listed(true, true, ...f)
+    const names = (reviewer = false, builder = false, doc = false, role = false, product = false) =>
+      listed({ write: true, tickets: true, reviewer, builder, doc, role, product })
         .map((t) => t.name)
         .filter((n) => n.startsWith('factory'))
     expect(names(false, false, false, false, true)).toContain('factory_revise')
-    for (const f of [[true], [false, true], [false, true, true], [false, false, false, true]])
+    for (const f of [[true], [false, true], [false, true, true], [false, false, false, true]] as const)
       expect(names(...f)).not.toContain('factory_revise')
     const o = claudeOptions(
       {

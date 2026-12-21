@@ -5,20 +5,14 @@
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
-import { readFileSync } from 'node:fs'
-import { connect, type Socket } from 'node:net'
-import { join } from 'node:path'
-
 import { z } from 'zod'
 
-import { codexHookInput } from './external-schema.ts'
-import { lineBuffer, rpcLine } from './lines.ts'
+import type { Rpc } from './mcp-rpc.ts'
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
   type ArtifactThread,
   type KitShow,
   type LibraryKit,
-  ALIVE,
   createdLine,
   proposedText,
   DECIDE_VERDICTS,
@@ -27,11 +21,8 @@ import {
   MAX_WAIT_SEC,
   MCP_READ_TOOLS,
   type AgentMethod,
-  type Method,
   type Params,
   type Result,
-  rpcError,
-  VERSION,
   type Peer,
   type BoardChat,
   type Channel,
@@ -40,24 +31,9 @@ import {
   type TrackerArgs,
   type TrackerOp,
 } from './protocol.ts'
-import { isObj, parse, str } from './settings-schema.ts'
+import { parse, str } from './settings-schema.ts'
 import { draftOf } from './tickets.ts'
 
-const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
-// A JSON-RPC request from the agent: an id and a method (none: a notification or a reply, not answered). A field of
-// params that is not what MCP says counts as unset.
-const mcpRequest = z.object({
-  id: z.union([z.string(), z.number()]),
-  method: z.string(),
-  params: z
-    .looseObject({
-      protocolVersion: z.string().optional().catch(undefined),
-      name: z.string().optional().catch(undefined),
-      arguments: z.record(z.string(), z.unknown()).optional().catch(undefined),
-    })
-    .optional()
-    .catch(undefined),
-})
 // Each tool's input: its hostd method's params less the token, or tracker.call's args; inputSchema is made of it.
 const T = trackerArgs.shape,
   noToken = { token: true } as const,
@@ -96,7 +72,6 @@ const WAITED = {
   stopped: 'The wait stopped. The answer comes to you as a message once your turn has ended.',
 }
 
-type Rpc = ReturnType<typeof hostd>
 // One tool of the server: all of it in one place. `for`: whose chat is offered it (a line's chat gets no chat tools but
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
@@ -145,6 +120,16 @@ const ticket = <A extends z.ZodType<TrackerArgs & { rid?: string }>>(
     text: (r) => textOf(op, r),
     isError: (r) => op === 'create' && !!r && 'error' in r && !!r.error,
   })
+const isRead = (name: string) => MCP_READ_TOOLS.some((x) => x === name)
+// session_start's description: as-is, or spawn.native not as-is (history and as); wait: session_wait too.
+const sessionStartText = (labs: false | 'start' | 'wait') =>
+  `Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat${
+    labs
+      ? ", unless you set history true: then its first message holds this chat's history before your prompt. as: the name of one of your own agents; the subchat acts by its instructions, but not with its model or tools. It only reads"
+      : ': prompt says all it needs. It only reads'
+  } unless you set write or its task writes. ${
+    labs === 'wait' ? 'To get its answer in this turn, call session_wait. Else its' : 'Its'
+  } final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.`
 // The table's order is the order of tools/list.
 const TOOLS = [
   ticket(
@@ -297,8 +282,7 @@ const TOOLS = [
     name: 'session_start',
     for: 'chat',
     method: 'session.start',
-    description:
-      "Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat: prompt says all it needs. It only reads unless you set write or its task writes. Its final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.",
+    description: sessionStartText(false),
     args: PARAMS['session.start'].omit(noRid),
     send: withToken,
     text: (s) =>
@@ -625,25 +609,34 @@ const TOOLS = [
     text: () => 'Revision recorded; the watch or the human decides it.',
   }),
 ]
-const isRead = (name: string) => MCP_READ_TOOLS.some((x) => x === name)
-// session_start's description with spawn.native not as-is: history and as; wait: session_wait too.
-const spawnLabs = (wait: boolean) =>
-  `Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat, unless you set history true: then its first message holds this chat's history before your prompt. as: the name of one of your own agents; the subchat acts by its instructions, but not with its model or tools. It only reads unless you set write or its task writes. ${wait ? 'To get its answer in this turn, call session_wait. Else its' : 'Its'} final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.`
-export const listed = (
-  write: boolean,
-  tickets: boolean,
+type ListedFlags = {
+  write: boolean
+  tickets: boolean
+  reviewer?: boolean
+  builder?: boolean
+  doc?: boolean
+  role?: boolean
+  product?: boolean
+  board?: boolean // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
+  artifacts?: false | { copy?: string } // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
+  // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
+  // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
+  subagents?: false | 'start' | 'wait'
+  planner?: boolean // a deep item's planner chat (DUCKDOCK_MCP_PLANNER): factory_plan alone
+}
+export const listed = ({
+  write,
+  tickets,
   reviewer = false,
   builder = false,
   doc = false,
   role = false,
   product = false,
-  board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
-  artifacts: false | { copy?: string } = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
-  // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
-  // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
-  subagents: false | 'start' | 'wait' = false,
-  planner = false, // a deep item's planner chat (DUCKDOCK_MCP_PLANNER): factory_plan alone
-) => {
+  board = false,
+  artifacts = false,
+  subagents = false,
+  planner = false,
+}: ListedFlags) => {
   const line = reviewer || builder || role || product || planner // a line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls)
   const on: Record<For, boolean> = {
     ticket: tickets,
@@ -674,7 +667,7 @@ export const listed = (
           t.name === 'artifact_publish' && artifacts && artifacts.copy
           ? `${t.description} A Claude Doc you made: export it as markdown into ${artifacts.copy}/ in the workspace, publish that file with url set to the doc's link, and again after you change the doc.`
           : t.name === 'session_start' && subagents
-            ? spawnLabs(subagents === 'wait')
+            ? sessionStartText(subagents)
             : t.description,
     args: t.args,
     annotations: { readOnlyHint: isRead(t.name), openWorldHint: t.for === 'ticket' },
@@ -801,294 +794,4 @@ function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
   if (op === 'link') return 'Links updated.'
   if (op === 'edit') return 'Ticket edited.'
   return 'Comment posted.'
-}
-
-// One connection to hostd, made on the first call (concurrent first calls share it) and again after it drops. It
-// answers hostd's ping; silent for ALIVE.deadMs (a hung hostd), it is closed, and the next call opens another.
-function hostd(path: string) {
-  type Conn = { x: Socket; pending: Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }> }
-  type Reply = {
-    id?: number
-    method?: string
-    params?: unknown
-    result?: unknown
-    error?: Parameters<typeof rpcError>[0]
-  }
-  let s: Promise<Conn> | null = null,
-    id = 0
-  const open = () => {
-    const c: Promise<Conn> = new Promise((res, rej) => {
-      const x = connect(path),
-        pending: Conn['pending'] = new Map()
-      const buf = lineBuffer()
-      const fail = (e: Error) => {
-        for (const p of pending.values()) p.rej(e)
-        pending.clear()
-      }
-      x.setEncoding('utf8')
-      const silence = setTimeout(() => x.destroy(), ALIVE.deadMs)
-      silence.unref()
-      x.once('connect', () => res({ x, pending }))
-      x.on('error', (e) =>
-        rej(new Error(`duckdock hostd is not reachable (${(e as NodeJS.ErrnoException).code ?? e.message})`)),
-      )
-      x.on('close', () => {
-        clearTimeout(silence)
-        if (s === c) s = null
-        const e = new Error('duckdock hostd closed the connection')
-        rej(e) // closed before it connected; a no-op after
-        fail(e)
-      })
-      x.on('data', (chunk: string) => {
-        silence.refresh()
-        for (const l of buf.push(chunk)) {
-          if (!l.trim()) continue
-          let m: Reply | null
-          try {
-            m = JSON.parse(l)
-          } catch {
-            fail(new Error('duckdock hostd sent a malformed reply'))
-            return void x.destroy()
-          }
-          if (m?.method === 'ping') {
-            x.write(rpcLine({ id: ++id, method: 'pong', params: m.params }))
-            continue
-          }
-          if (m?.id === undefined) continue // no call of this connection's
-          const p = pending.get(m.id)
-          pending.delete(m.id)
-          if (m.error) p?.rej(rpcError(m.error))
-          else p?.res(m.result)
-        }
-      })
-    })
-    return c
-  }
-  return async <M extends Method>(method: M, params: Params<M>): Promise<Result<M>> => {
-    const { x, pending } = await (s ??= open())
-    const n = ++id
-    return new Promise<Result<M>>((res, rej) => {
-      pending.set(n, { res: (v) => res(v as Result<M>), rej }) // hostd's answer to method: its own data, typed
-      x.write(rpcLine({ id: n, method, params }))
-    })
-  }
-}
-
-export async function main() {
-  // DUCKDOCK_MCP_TOKEN_FILE: a released chat's TUI (hostd sessions-agent nativeMcp), whose config the human's
-  // terminal shows: the token stays in a file only the human reads
-  const file = process.env.DUCKDOCK_MCP_TOKEN_FILE
-  const token = process.env.DUCKDOCK_MCP_TOKEN ?? (file ? readAskFile(file).token : '')
-  const write = process.env.DUCKDOCK_MCP_WRITE === '1',
-    tickets = process.env.DUCKDOCK_MCP_TICKETS === '1',
-    reviewer = process.env.DUCKDOCK_MCP_REVIEWER === '1',
-    builder = process.env.DUCKDOCK_MCP_BUILDER === '1',
-    doc = process.env.DUCKDOCK_MCP_DOC === '1',
-    role = process.env.DUCKDOCK_MCP_ROLE === '1',
-    product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
-    planner = process.env.DUCKDOCK_MCP_PLANNER === '1',
-    board = process.env.DUCKDOCK_MCP_BOARD === '1',
-    labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
-    subagents = labs === 'wait' || labs === 'start' ? labs : false,
-    copy = process.env.DUCKDOCK_MCP_ARTIFACT_COPY,
-    artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1' && { ...(copy && { copy }) }
-  const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
-  const rpc = hostd(join(home, 'hostd.sock'))
-  const out = (m: object) => process.stdout.write(rpcLine({ jsonrpc: '2.0', ...m }))
-  // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.
-  const at = process.argv.indexOf('--relay'),
-    relayed = at > 0 ? process.argv[at + 1] : undefined
-
-  async function handle(line: unknown) {
-    const { data: m } = mcpRequest.safeParse(line)
-    if (!m) return // a notification (initialized, cancelled) or a reply
-    const ok = (result: unknown) => out({ id: m.id, result })
-    if (relayed && (m.method === 'tools/list' || m.method === 'tools/call'))
-      try {
-        return ok(
-          await rpc('mcp.relay', {
-            token,
-            server: relayed,
-            method: m.method,
-            params: (isObj(line) ? line.params : undefined) ?? {},
-          }),
-        )
-      } catch (e) {
-        if (m.method === 'tools/call')
-          return ok({ content: [{ type: 'text', text: (e as Error).message }], isError: true })
-        return out({ id: m.id, error: { code: -32603, message: (e as Error).message } })
-      }
-    switch (m.method) {
-      case 'initialize': {
-        const asked = m.params?.protocolVersion
-        return ok({
-          protocolVersion: asked && VERSIONS.includes(asked) ? asked : VERSIONS.at(-1),
-          capabilities: { tools: {} },
-          serverInfo: { name: relayed ?? 'duckdock', version: VERSION },
-        })
-      }
-      case 'ping':
-        return ok({})
-      case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
-        return ok({
-          tools: listed(
-            write,
-            tickets,
-            reviewer,
-            builder,
-            doc,
-            role,
-            product,
-            board,
-            artifacts,
-            subagents,
-            planner,
-          ).map(({ args, run: _, ...t }) => ({
-            ...t,
-            inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
-          })),
-        })
-      case 'tools/call': {
-        const t = listed(
-          write,
-          tickets,
-          reviewer,
-          builder,
-          doc,
-          role,
-          product,
-          board,
-          artifacts,
-          subagents,
-          planner,
-        ).find((x) => x.name === m.params?.name)
-        if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })
-        // Some agents (codex, opencode) send null for an optional argument: it means unset.
-        const raw = Object.fromEntries(Object.entries(m.params?.arguments ?? {}).filter(([, v]) => v !== null))
-        try {
-          return ok(await t.run(token, raw, rpc))
-        } catch (e) {
-          return ok({ content: [{ type: 'text', text: (e as Error).message }], isError: true })
-        }
-      }
-    }
-    out({ id: m.id, error: { code: -32601, message: `method not found: ${m.method}` } })
-  }
-
-  const buf = lineBuffer()
-  const inflight = new Set<Promise<unknown>>()
-  process.stdin.setEncoding('utf8')
-  process.stdin.on('data', (chunk: string) => {
-    for (const l of buf.push(chunk)) {
-      if (!l.trim()) continue
-      let m: unknown
-      try {
-        m = JSON.parse(l)
-      } catch {
-        out({ id: null, error: { code: -32700, message: 'parse error' } })
-        continue
-      }
-      const h = handle(m).finally(() => inflight.delete(h))
-      inflight.add(h)
-    }
-  })
-  process.stdin.on('end', () => void Promise.allSettled(inflight).then(() => process.exit(0))) // answers still due go out first
-}
-
-// hostd's own file (sessions-agent.ts): the chat's token and duckdock's home; ms, the hook's alone.
-const readAskFile = (file: string): { token: string; home: string; ms: number } =>
-  JSON.parse(readFileSync(file, 'utf8'))
-
-// `duckdock open --ask <file> <url>...`: a chat's BROWSER (hostd/sessions-agent.ts browserCmd; file: hostd's, 0600,
-// with the chat's token and duckdock's home). Each link goes on the chat as a card (url.ask) for the human to open;
-// nothing opens here. As BROWSER it exits 0 even when hostd refuses a link: a caller that tries the next browser on a
-// failure (Python's webbrowser) would open it with no click. The link goes on stderr either way. Out of a duckdock
-// chat it fails, so the command's own fallback (print the link) shows it.
-export async function open(argv: string[]) {
-  const file = argv[0] === '--ask' ? argv[1] : undefined,
-    urls = argv.slice(file ? 2 : 0)
-  if (!urls.length) {
-    process.stderr.write('usage: duckdock open <url>\n')
-    process.exit(2)
-  }
-  if (!file) {
-    process.stderr.write(`duckdock open: not in a duckdock chat. Open it yourself: ${urls.join(' ')}\n`)
-    process.exit(1)
-  }
-  for (const url of urls)
-    try {
-      const { token, home } = readAskFile(file)
-      await hostd(join(home, 'hostd.sock'))('url.ask', { token, url, by: 'cli' })
-      process.stderr.write(`duckdock: the link is in the chat for the human to open: ${url}\n`)
-    } catch (e) {
-      process.stderr.write(`duckdock open: ${e instanceof Error ? e.message : String(e)}. Open it yourself: ${url}\n`)
-    }
-  process.exit(0)
-}
-
-// `duckdock hook <file>`: an agent's PreToolUse command hook for its own subagent start (codex's spawn_agent;
-// AdapterStart.subagent.hook). stdin: the hook's JSON; stdout: a deny with hostd's reason, else nothing, which allows.
-// file: hostd's, readable by the human alone (0600), with the chat's token and duckdock's home. argv would show the
-// token to each user of the host, and a shared app-server's env belongs to no one chat. It fails open when hostd
-// cannot answer (its file gone, hostd gone or slower than its file's ms: HOOK_MS, past ROUTE_MS where hostd routes a
-// start, spawn.native duckdock): a hook that blocks would freeze the turn. A routed start goes on with its input whole,
-// model and reasoning_effort swapped (codex's hook output has no context for the agent: hostd's event says it). Input
-// of a shape it does not know (a codex update) is allowed too, with a line on stderr for codex's hook log: refusing
-// every spawn_agent for a format change would break each codex chat, and hostd has nothing to check it by.
-export async function hook([file]: string[]) {
-  const r = codexHookInput.safeParse(await Bun.stdin.json().catch(() => null))
-  if (!r.success) {
-    process.stderr.write(`duckdock hook: input of an unknown shape, the start allowed: ${r.error.issues[0]?.message}\n`)
-    process.exit(0)
-  }
-  const h = r.data,
-    i = h.tool_input,
-    model = i?.model,
-    role = i?.agent_type
-  // a fork (fork_turns omitted or "all", or v1's fork_context not false) runs the chat's model, and takes no override.
-  // A v1 spawn_agent without fork_context counts as a fork too: it fails safe, never routed.
-  const fork = !(i?.fork_turns && i.fork_turns !== 'all') && i?.fork_context !== false
-  // no model: the chat's runs, unless a role names the agent, which may set its own model
-  const at = model
-    ? { check: 'model' as const, model }
-    : role
-      ? { check: 'unknown' as const, type: role }
-      : { check: 'chat' as const, ...(!fork && { open: true, ...(i?.task_name && { about: i.task_name }) }) }
-  const said: Result<'session.subagent'> = await (async () => {
-    const { token, home, ms } = readAskFile(file!)
-    return Promise.race([
-      hostd(join(home, 'hostd.sock'))('session.subagent', {
-        token,
-        tool: h.tool_name,
-        ...at,
-        ...(h.tool_use_id && { call: h.tool_use_id }),
-      }),
-      Bun.sleep(ms).then(() => ({})),
-    ])
-  })().catch(() => ({})) // fail open, as above
-  if (said.deny)
-    process.stdout.write(
-      JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: said.deny,
-        },
-      }),
-    )
-  else if (said.model || said.effort)
-    process.stdout.write(
-      JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'allow',
-          updatedInput: {
-            ...h.tool_input,
-            ...(said.model && { model: said.model }),
-            ...(said.effort && { reasoning_effort: said.effort }),
-          },
-        },
-      }),
-    )
-  process.exit(0)
 }

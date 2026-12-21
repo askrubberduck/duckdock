@@ -159,7 +159,7 @@ export function backendOf(c: GateConfig, o: BackendEnv): Backend {
   return {
     model,
     call: async (system, user) => {
-      const { oneShot } = await import('../adapters/claude.ts')
+      const { oneShot } = await import('../adapters/claude-oneshot.ts')
       return oneShot({
         ...o.env('claude'),
         text: user,

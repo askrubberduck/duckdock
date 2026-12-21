@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { duckdockHome } from '../hostd/db.ts'
+import { duckdockHome } from '../hostd/home.ts'
 import { runFile } from '../hostd/proc.ts'
 import { quote } from '../shell-words.ts'
 import { ssh } from './deploy.ts'

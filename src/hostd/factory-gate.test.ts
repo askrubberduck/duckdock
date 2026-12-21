@@ -129,11 +129,11 @@ describe('a proposal through the gate', () => {
     await expect(propose('e', a.tokens[2])).rejects.toThrow('this chat builds no item now')
     const { listed } = await import('../mcp.ts') // the tool: in a builder chat alone
     expect(
-      listed(true, true, false, true)
+      listed({ write: true, tickets: true, builder: true })
         .filter((t) => t.name.startsWith('factory'))
         .map((t) => t.name),
     ).toEqual(['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'])
-    expect(listed(true, true, true).some((t) => t.name === 'factory_propose')).toBe(false)
+    expect(listed({ write: true, tickets: true, reviewer: true }).some((t) => t.name === 'factory_propose')).toBe(false)
   }, 30_000)
 
   test('the reviewer cannot propose; the builder still can while its item is reviewed', async () => {

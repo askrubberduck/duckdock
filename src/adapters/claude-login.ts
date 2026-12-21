@@ -4,9 +4,10 @@
 // the host. A wrong code prints "Couldn't log in: <why>" and still exits 0, so the end is read from the output and
 // `claude auth status`. Both run without ANTHROPIC_API_KEY, as hostd's status check does: a key would read as a login.
 import { claudeAuthStatus } from '../external-auth-schema.ts'
-import { killGroup, runFile, which } from '../hostd/proc.ts'
+import { killGroup, runFile } from '../hostd/proc.ts'
 import type { AgentLogin } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { mustExe } from './claude-exe.ts'
 
 const LINK = /\x1b\]8;;(https:\/\/[^\x07\x1b]+)/ // the OSC 8 target
 const PRINTED = /https:\/\/\S+/
@@ -14,9 +15,7 @@ const FAILED = /Couldn't log in: (.+)/
 const URL_MS = 30_000
 
 export const login: AgentLogin = async (o, _how, ways) => {
-  // claude.ts claudeExe's lookup; not imported: claude.ts imports this module (a cycle)
-  const exe = o.binary ?? which('claude', o.env?.PATH)
-  if (!exe) throw new Error('claude executable not found on PATH')
+  const exe = mustExe(o)
   const { ANTHROPIC_API_KEY: _, ...env }: Record<string, string | undefined> = {
     ...process.env,
     ...o.env,
