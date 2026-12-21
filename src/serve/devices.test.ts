@@ -11,12 +11,11 @@ const dir = await mkdtemp(join(tmpdir(), 'dd-devices-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
 const d = openDevices(dir)
 
-test('a code: one try, right or wrong, for five minutes; a token kept hashed', () => {
+test('a code: one device, for five minutes, whatever wrong ones come; a token kept hashed', () => {
   const code = d.issue('phone')
   expect(code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
   expect(d.pair('AAAAAAAA', 'me@x')).toBeUndefined()
-  expect(d.pair(code, 'me@x')).toBeUndefined() // the wrong try used it up
-  const ok = d.pair(d.issue('phone'), 'me@x')!
+  const ok = d.pair(code, 'me@x')! // the wrong try left it
   expect(d.byToken(ok.token)).toMatchObject({ id: ok.device, name: 'phone', login: 'me@x', seen: null })
   const again = d.issue('x')
   expect(d.pair(again, 'me@x')).toBeDefined()

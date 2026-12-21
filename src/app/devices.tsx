@@ -2,7 +2,7 @@
 // Settings › Remote access (beta): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
 // serve's machine, in the order of the human's task. Access: on or off (remote-cli.ts setRemote), where it runs, and
 // while on but serving no phone, why and what to do (look.ts notServing). Devices: Add a device makes a one-time code
-// (one try, five minutes) with the node's address and a QR of both, the phone types or scans it (pair.tsx); the paired
+// (one device, five minutes) with the node's address and a QR of both, the phone types or scans it (pair.tsx); the paired
 // ones, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
 // first). Advanced, folded: where it runs, this Mac or one connected host (panel.ts move; what the host lacks listed,
 // then nothing moved), and its address and port in the prefs (remote-cli.ts setAddr).

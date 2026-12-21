@@ -46,10 +46,9 @@ limits, accepted rather than closed:
   settings, trust, merges and release sign-off included. This is the same limit hostd states for its own socket
   (`src/hostd/peer.ts`): a same-user process that detaches from hostd is no longer recognized as an
   agent. Only a separate OS user, or a sandbox, for agents closes it.
-- **Another local user can burn a pending pairing code.** Each code allows one attempt, right or
-  wrong. Any local user who can reach `127.0.0.1` can send a wrong code with the owner's login and use
-  it up; `GET /pair` tells them whether a login is the owner's. Issue a new code and pair again. On a
-  machine you share with other users, do not run the panel.
+- **Another local user can ask whose panel it is.** `GET /pair` on `127.0.0.1` tells whether a login is the
+  owner's. On a machine that you share with other users, do not run the panel.
 
 What does hold: from the tailnet, a request without a paired device's token and login is refused, and
-a tailnet guest (not the node's owner) cannot use up a pairing code.
+a tailnet guest (not the node's owner) cannot pair. A pairing code lives for 5 minutes and pairs one device. A
+wrong code does not use it up: there are 31^8 codes, too many to guess in that time.
