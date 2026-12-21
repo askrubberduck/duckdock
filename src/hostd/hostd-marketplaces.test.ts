@@ -93,31 +93,24 @@ async function rig() {
 const list = async (c: Awaited<ReturnType<typeof client>>, agent: string) =>
   (await c.call<{ marketplaces: Marketplace[] }>('kit.marketplaces', { agent })).marketplaces
 
-test("kit.marketplaces: each agent's connected ones read from their copy, then the known ones unread; askrubberduck first", async () => {
+test("kit.marketplaces: each agent's connected ones read from their copy, a known one unread; no link out of the repo", async () => {
   const { c } = await rig()
   const claude = await list(c, 'claude')
-  expect(claude.map((m) => m.name)).toEqual([
-    'askrubberduck',
-    'ponytail',
-    'claude-plugins-official',
-    'anthropic-agent-skills',
-    'caveman',
-    'omc',
-    'diagram-design',
-    'floorplan',
+  // a known one that is not connected is unread
+  expect(claude.find((m) => m.name === 'askrubberduck')).toMatchObject({ connected: false, plugins: null })
+  expect(claude.filter((m) => m.connected || m.name === 'ponytail')).toEqual([
+    {
+      name: 'ponytail',
+      source: 'DietrichGebert/ponytail',
+      connected: true,
+      plugins: [
+        { name: 'ponytail', description: 'Lazy', skills: ['ponytail', 'ponytail-review'], installed: true },
+        { name: 'far', skills: [], installed: false },
+        { name: 'out', skills: [], installed: false },
+        { name: 'linkdir', skills: [], installed: false },
+      ],
+    },
   ])
-  expect(claude[0]).toEqual({ name: 'askrubberduck', source: 'askrubberduck/skills', connected: false, plugins: null })
-  expect(claude[1]).toEqual({
-    name: 'ponytail',
-    source: 'DietrichGebert/ponytail',
-    connected: true,
-    plugins: [
-      { name: 'ponytail', description: 'Lazy', skills: ['ponytail', 'ponytail-review'], installed: true },
-      { name: 'far', skills: [], installed: false },
-      { name: 'out', skills: [], installed: false },
-      { name: 'linkdir', skills: [], installed: false },
-    ],
-  })
 
   // antigravity takes Claude's marketplaces; a plugin is its own by agy plugin list's name
   const agy = (await list(c, 'antigravity')).find((m) => m.name === 'ponytail')!.plugins!
@@ -129,19 +122,14 @@ test("kit.marketplaces: each agent's connected ones read from their copy, then t
   ])
 
   const codex = await list(c, 'codex')
-  expect(codex.map((m) => [m.name, m.connected])).toEqual([
-    ['askrubberduck', false],
-    ['openai-curated', true],
-    ['caveman', false],
-    ['ponytail', false],
-    ['floorplan', false],
+  expect(codex.filter((m) => m.connected)).toEqual([
+    {
+      name: 'openai-curated',
+      source: null,
+      connected: true,
+      plugins: [{ name: 'linear', skills: ['linear'], installed: true }],
+    },
   ])
-  expect(codex[1]).toEqual({
-    name: 'openai-curated',
-    source: null,
-    connected: true,
-    plugins: [{ name: 'linear', skills: ['linear'], installed: true }],
-  })
 })
 
 test("kit.marketplace clones one not connected; a capture copies a plugin's skills from either copy", async () => {

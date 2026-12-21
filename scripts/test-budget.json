@@ -1,0 +1,34 @@
+{
+  "app": {
+    "tests": 341,
+    "lines": 16487
+  },
+  "tui": {
+    "tests": 234,
+    "lines": 7718
+  },
+  "hostd": {
+    "tests": 1268,
+    "lines": 46066
+  },
+  "client": {
+    "tests": 378,
+    "lines": 13757
+  },
+  "adapters": {
+    "tests": 220,
+    "lines": 7457
+  },
+  "serve": {
+    "tests": 66,
+    "lines": 3085
+  },
+  "protocol": {
+    "tests": 27,
+    "lines": 787
+  },
+  "core": {
+    "tests": 95,
+    "lines": 3910
+  }
+}

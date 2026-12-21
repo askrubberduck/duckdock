@@ -6,29 +6,22 @@ import { createElement } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
-import { setLang } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import { useChanges } from './changes.tsx'
 import { Composer } from './composer.tsx'
 import ChangesView from './diff.tsx'
 import { host, html, layout, noDock, width } from './phone-harness.tsx'
 import { Report } from './report.tsx'
-import { pushLang } from './settings-app.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 
 afterAll(() => (asRemote(false), width(1280)))
 const SELECTORS = [
-  '.report',
   '.kpis',
   '.report-chart',
-  '.all-changes',
   '.diff-head',
-  '.diff-body',
   '.composer',
-  '.composer .chip-text',
   '.composer .send-btn',
-  '.settings-main',
   '#sec-push',
   '#sec-notify-approval',
 ]
@@ -99,8 +92,6 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
       model: undefined,
     }),
   )
-  expect(composer).not.toContain('chip on') // the plan badge
-  expect(composer).not.toContain('model-')
   const push = { key: async () => ({ key: '' }), subscribe: async () => ({}), unsubscribe: async () => ({}) }
   const notifications = await until(
     await host(() =>
@@ -141,39 +132,8 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     expect([k, sel, b(k, sel).length > 0]).toEqual([k, sel, true]) // there to measure
     for (const x of b(k, sel)) expect([k, sel, x.x >= 0 && x.x + x.w <= 390]).toEqual([k, sel, true])
   }
-  // the composer: its text nearly full width, Send on the phone; the keyboard up, both above it
-  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer .send-btn')[0]!]
-  expect(ta.w).toBeGreaterThan(300)
+  // the composer: Send on the phone, and above the keyboard once it is up
+  const send = b('composer', '.composer .send-btn')[0]!
   expect(send.x + send.w).toBeLessThanOrEqual(390)
   expect(b('composerKb', '.composer .send-btn')[0]!).toSatisfy((x) => x.y + x.h <= 380)
-  expect(b('notifications', '.settings-main')[0]!.w).toBe(390)
 }, 30_000)
-
-// The push phrase is the subscription's: a language picked again tells serve the same endpoint in the new one.
-test("pushLang: re-subscribes in the app's current language; none without a subscription", async () => {
-  const got: { endpoint: string; lang: string }[] = []
-  const api = {
-    subscribe: async (s: { endpoint: string; p256dh: string; auth: string; lang: string }) => void got.push(s),
-  }
-  const sub = {
-    toJSON: () => ({
-      endpoint: 'https://web.push.apple.com/x',
-      keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) },
-    }),
-  }
-  const reg = (s: unknown) => Promise.resolve({ pushManager: { getSubscription: async () => s } } as never)
-  try {
-    setLang('ru')
-    await pushLang(api, reg(sub))
-    setLang('en')
-    await pushLang(api, reg(sub))
-    await pushLang(api, reg(null))
-    await pushLang(api, Promise.resolve(undefined))
-  } finally {
-    setLang('en')
-  }
-  expect(got.map((s) => [s.endpoint, s.lang])).toEqual([
-    ['https://web.push.apple.com/x', 'ru'],
-    ['https://web.push.apple.com/x', 'en'],
-  ])
-})

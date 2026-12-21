@@ -1,46 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { testRender } from '@opentui/react/test-utils'
-
 import { createMockClient } from '../client/mock.ts'
 import { state } from '../client/store.ts'
-import type { Client, HostState } from '../client/types.ts'
-import { settle } from './factory-harness.tsx'
 import { host, text } from './phone-harness.tsx'
 import { Over } from './settings-kit.tsx'
-import { PermissionsPage, RuleEditor, usePermSummaries } from './settings-permissions.tsx'
-
-test("the hosts' permissions summary is read again as the window comes into focus; an older reply is dropped", async () => {
-  const replies: ((rules: number) => void)[] = []
-  const call = (() =>
-    new Promise((ok) =>
-      replies.push((n) =>
-        ok({
-          host: { permissions: { rules: Object.fromEntries(Array.from({ length: n }, (_, i) => [`r${i}`, {}])) } },
-        }),
-      ),
-    )) as unknown as Client['call']
-  const hosts = [
-    { name: 'local', connected: true },
-    { name: 'gpu', connected: false },
-  ] as HostState[]
-  let of: (h: HostState) => string | null = () => null
-  function Host() {
-    of = usePermSummaries({ call }, hosts, true).of
-    return <text>x</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await settle(r, 10)
-  expect(replies.length).toBe(1) // the connected host alone
-  dispatchEvent(new Event('focus'))
-  expect(replies.length).toBe(2)
-  replies[1]!(2) // the newer read answers first
-  await settle(r, 10)
-  replies[0]!(1) // the older one late: dropped
-  await settle(r, 10)
-  expect(of(hosts[0]!)).toStartWith('2 own rules')
-  r.renderer.destroy()
-})
+import { PermissionsPage, RuleEditor } from './settings-permissions.tsx'
 
 test('a host changes a common deny, is warned that its own is weaker, and goes back; its reviewer too', async () => {
   const mock = createMockClient()

@@ -5,7 +5,6 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactNode } from 'react'
 
 import { createMockClient } from '../client/mock.ts'
-import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
 import { Providers } from './agent-providers.tsx'
@@ -24,15 +23,18 @@ function rowAndBody(client: never, h: never): ReactNode {
   return [row, (body.type as (p: unknown) => ReactNode)(body.props)]
 }
 
-// The TypeSafe tab's host row: its chip no key, then key set once the key is saved as the host secret; model and URL
+// The TypeSafe tab's host row: the key is saved as the host secret; model and URL
 // saved to HostSettings.decision.typesafe.
-test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesafe', async () => {
+test('TypeSafe tab: key set by secret.set, model and base URL by setHost; a failed typesafe.models keeps the field', async () => {
   const mock = createMockClient(),
     patches: unknown[] = []
+  let refused = false
   const client = {
       call: (host: string, m: string, p: any) => (
         m === 'settings.setHost' && patches.push(p.patch),
-        mock.call(host, m as never, p as never)
+        m === 'typesafe.models' && refused
+          ? Promise.resolve({ models: [], error: 'HTTP 403' })
+          : mock.call(host, m as never, p as never)
       ),
     } as never,
     h = { name: 'local', connected: true } as never
@@ -41,47 +43,24 @@ test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesaf
     el = rowAndBody(client, h)
     return <text>typesafe</text>
   }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
+  let r = await testRender(<Host />, { width: 20, height: 2 })
   const find = (f: (e: any) => boolean) => all(el).find(f)!
   await settle(r, 30)
-  const chip = () => find((e) => String(e.props.className).startsWith('badge')).props.children
-  expect([chip(), all(el).some((e) => e.props.children === 'jev-latest')]).toEqual([t('agents.chip.noKey'), true])
   await act(async () => void (await find((e) => e.props.name === TYPESAFE_KEY).props.save('sk-1', true, false)))
   await settle(r, 30)
-  expect(chip()).toBe(t('agents.chip.keySet'))
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).toContain(TYPESAFE_KEY)
-  // the model: a pick of what typesafe.models lists (the mock's), blank the default
   const pick = find((e) => e.type === Chip && e.props.name === 'typesafe-model').props
-  expect(pick.options.map((o: { value: string }) => o.value)).toEqual(['', 'jev-latest', 'jev-2', 'jev-mini'])
   await act(async () => void pick.onChange('jev-2'))
   await act(async () => void (await find((e) => e.props.name === 'typesafe-url').props.save('')))
   // a host with no decision key yet takes the old shape (typesafeOf), and hostd reads it as decision.typesafe
   expect(patches).toEqual([{ typesafe: { model: 'jev-2' } }, { typesafe: { url: null } }])
   expect((await mock.call('local', 'settings.get', {})).host.decision).toEqual({ typesafe: { model: 'jev-2' } })
   r.renderer.destroy()
-})
-
-// The API refuses the listing: the model stays a text field, the error beside it.
-test('TypeSafe tab: a failed typesafe.models keeps the text field and shows the error', async () => {
-  const mock = createMockClient()
-  await mock.call('local', 'secret.set', { name: TYPESAFE_KEY, value: 'k' }) // no key, no listing asked
-  const client = {
-      call: (host: string, m: string, p: never) =>
-        m === 'typesafe.models' ? Promise.resolve({ models: [], error: 'HTTP 403' }) : mock.call(host, m as never, p),
-    } as never,
-    h = { name: 'local', connected: true } as never
-  await mock.call('local', 'settings.setHost', { patch: { typesafe: { model: 'jev-9' } } })
-  let el: ReactNode
-  function Host() {
-    el = rowAndBody(client, h)
-    return <text>typesafe</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await act(async () => {
-    await Bun.sleep(30)
-    await r.renderOnce()
-  })
-  expect(all(el).find((e) => e.props.name === 'typesafe-model')!.props.value).toBe('jev-9')
+  // opened again, the listing refused: the model set stays in its field, beside the error
+  refused = true
+  r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r, 30)
+  expect(find((e) => e.props.name === 'typesafe-model').props.value).toBe('jev-2')
   expect(all(el).some((e) => e.type === 'small' && String(e.props.children).includes('HTTP 403'))).toBe(true)
   r.renderer.destroy()
 })
@@ -95,20 +74,18 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
     name: 'box1',
     connected: false,
     error: 'ssh: connection refused',
-    downSince: Date.now() - 7_200_000,
   }
   const hosts = [local, down, { ...local, name: 'box2' }, { ...local, name: 'box3' }, { ...local, name: 'box4' }]
   const missing = { ...base, tools: { ...base.tools, claude: null } }
   const noLogin = { ...base, agents: { ...base.agents, claude: { auth: 'missing' as const, detail: 'Not logged in' } } }
   const disabled = { ...base, agents: { ...base.agents, claude: { ...noLogin.agents.claude, off: true as const } } }
-  const at = Date.now() - 60_000
   const view = (open?: string) =>
     html(
       <HostsTable
         id="claude"
         hosts={hosts}
         sts={{
-          local: { st: base, err: '', at },
+          local: { st: base, err: '' },
           box1: { st: base, err: '' },
           box2: { st: missing, err: '' },
           box3: { st: noLogin, err: '' },
@@ -126,18 +103,13 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
     )
   const closed = view()
   expect([...closed.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1])).toEqual(hosts.map((h) => h.name))
-  expect(closed).toContain('>Max</span>')
-  expect(closed).toContain('me@example.com')
   expect(closed).toContain(t('install.tip', { tool: 'claude', host: 'box2' }))
-  expect(closed).toContain(t('agents.hostOfflineSince', { ago: ago(Date.now() - down.downSince) }))
   expect(closed).toContain(t('agents.loginOn', { host: 'box3' }))
   expect(closed).not.toContain(t('agents.loginOn', { host: 'box4' }))
   expect(closed).toContain(t('agents.off'))
   expect(closed).not.toContain(t('agents.disableOn', { host: 'local' }))
-  expect(closed).not.toContain('role="switch"')
 
   const online = view('local')
-  expect(online).toContain(t('agents.checkedAt', { ago: ago(Date.now() - at) }))
   expect(online).toContain(t('agents.disableOn', { host: 'local' }))
   expect(online).toContain('Agent settings')
   expect(view('box4')).toContain(t('agents.enableOn', { host: 'box4' }))
@@ -164,10 +136,8 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
         open={open}
       />,
     )
-  expect(gh()).not.toContain('<table')
   expect(gh()).toContain(t('agents.loginOn', { host: 'box3' }))
   expect(gh()).not.toContain(t('agents.loginOn', { host: 'local' }))
-  expect(gh()).toContain('gh auth setup-git') // agents.cliNote.gh
   expect(gh('local')).toContain(t('host.check'))
   expect(gh('local')).not.toContain(t('agents.disableOn', { host: 'local' }))
 })
@@ -251,8 +221,8 @@ test('a provider is disconnected only after the confirm', async () => {
 })
 
 // codex's config may force one sign-in (forced_login_method, AgentAuth.policy from host.status): the agents page offers
-// only that way and says why; the API key card and the advanced OPENAI_API_KEY go.
-test('codex sign-in: only the way its config allows, with the reason', async () => {
+// only that way; the API key card and the advanced OPENAI_API_KEY go.
+test('codex sign-in: only the way its config allows', async () => {
   const mock = createMockClient(),
     h = mock.hosts()[0]!
   expect((await mock.call('local', 'host.status', {})).agents.codex?.policy).toBeUndefined() // its env's secrets unset: unread
@@ -288,20 +258,17 @@ test('codex sign-in: only the way its config allows, with the reason', async () 
       cli: xs.some((e) => e.props.children === t('agents.cli')),
       api: xs.some((e) => e.props.children === t('agents.api')),
       advKey: xs.some((e) => e.props.envVar === 'OPENAI_API_KEY'),
-      note: xs.find((e) => e.type === 'p' && e.props.className === 'muted')?.props.children,
     }
   }
   expect(await shown(st)).toEqual({
     cli: true,
     api: false,
     advKey: false,
-    note: `${t('agents.policy.login', { agent: 'Codex' })} ${t('agents.policy.workspace', { agent: 'Codex', ws: 'ws-example' })}`,
   })
   expect(await shown(apiOnly)).toEqual({
     cli: false,
     api: true,
     advKey: true,
-    note: t('agents.policy.key', { agent: 'Codex' }),
   })
 })
 

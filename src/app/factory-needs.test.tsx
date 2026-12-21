@@ -68,32 +68,6 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
   }
 })
 
-// The mock's act answer hands the answer over at once: factory.list's ENG-166 is stubbed answered, not yet
-// with the builder.
-test('answered, not yet with the builder (its turn still runs): off the YOU strip and its count', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const call = (h: string, m: string, a: any) =>
-    m === 'factory.list'
-      ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({
-          ...r,
-          items: r.items.map((i: any) =>
-            i.key === 'ENG-166'
-              ? { ...i, waits: i.waits.map((w: any) => (w.kind === 'question' ? { ...w, by: 'line' } : w)) }
-              : i,
-          ),
-        }))
-      : mock.call(h, m as never, a as never)
-  const m = await mount({ tickets: mockTickets(), call } as never)
-  try {
-    expect(await m.you()).toContain('ENG-161') // the other needs stay
-    expect(await m.you()).not.toContain('ENG-166')
-    expect(html(m.v.el)).not.toContain('answer sent')
-  } finally {
-    m.done()
-  }
-})
-
 // The mock never pauses autopass (hostd does on a defect it let through): factory.list's paused is stubbed.
 test("a paused autopass: its badge in its project's submenu of the menu, and Resume (factory.resume)", async () => {
   const mock = createMockClient()

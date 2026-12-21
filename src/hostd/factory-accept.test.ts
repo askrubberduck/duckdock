@@ -282,19 +282,6 @@ describe("a dispute and a role's acceptance", () => {
     await expect(verdict(r.token, { revert: true })).rejects.toThrow('accepted nothing to revert')
   }, 40_000)
 
-  test('4b: a document the human accepted has no held window: it does not escape', async () => {
-    const { c, p, item, deliver } = await on(
-      {},
-      { kind: 'research', prompt: 'ENG-1: why are logins slow?', roles: null },
-    )
-    expect((await deliver(0, 1)).acceptor).toBe('human')
-    await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
-    expect(await item('ENG-1')).toMatchObject({ state: 'accepted', acceptedBy: 'human', heldUntil: null })
-    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'x' })).rejects.toThrow(
-      'only a merged run or a document a role accepted',
-    )
-  }, 30_000)
-
   test("5: enqueued with acceptor human under a role's level, the human accepts; code is always the human's; a role not in [roles] is the human", async () => {
     const { a, c, p, item, deliver, enqueueText } = await on(
       { accept: { default: 'role:architect' } },
@@ -304,7 +291,11 @@ describe("a dispute and a role's acceptance", () => {
     await aTick()
     expect(a.roles).toHaveLength(0) // no role chat
     await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
-    expect((await item('ENG-1')).acceptedBy).toBe('human')
+    // no held window: it does not escape
+    expect(await item('ENG-1')).toMatchObject({ state: 'accepted', acceptedBy: 'human', heldUntil: null })
+    await expect(act(c, p.id, 'ENG-1', { do: 'escape', reason: 'x' })).rejects.toThrow(
+      'only a merged run or a document a role accepted',
+    )
     await expect(
       enqueueText('ENG-2', 'ENG-2: x', { kind: 'research' }, { acceptor: 'role:architect' }),
     ).rejects.toThrow(`acceptor can only be "human"`)

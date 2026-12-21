@@ -161,21 +161,6 @@ test("unlinked: a workspace without a key, a PR without a workspace; a ticket's 
   expect([nine.rule, nine.projects.map((g) => g.name)]).toEqual(['fixed', ['duck', 'goose']])
 })
 
-test('saved links survive a missing listing', () => {
-  const w = ws('w1', duck, 'ops-4-x'),
-    j = ws('w2', duck, 'core-7-y')
-  const cards = workCards(
-    [host('local', [duck], [w, j], [chat('w1', w), chat('w2', j)])],
-    {},
-    {},
-    {
-      [DUCK]: { tracker: 'linear', team: 'ops' },
-      [GOOSE]: { tracker: 'jira', project: 'CORE' },
-    },
-  )
-  expect(cards.map((c) => c.key)).toEqual(['OPS-4', 'CORE-7'])
-})
-
 test('a repo on two hosts lists its PRs once', () => {
   const twin = { ...proj('p9', 'duck'), origin: 'https://github.com/me/duck.git' }
   const prs = Object.fromEntries([

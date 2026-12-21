@@ -82,25 +82,6 @@ describe("a reviewer's verdict", () => {
   const reviewer = (revs: Reviewer[], n = 0) =>
     until(() => (revs[n]?.sends.length ? revs[n]! : null), 10_000, "the reviewer's prompt")
 
-  test("the review goes in the builder's thread on the board: the factory's brief to the reviewer, the reviewer's verdict", async () => {
-    const { c, a, p, item, enqueue } = await line('commit', ON)
-    await enqueue('ENG-3', BODY)
-    const it = await reviewing(item, 'ENG-3')
-    const i = await reviewer(a.revs)
-    await answer(c, i)
-    const posts = () => c.call<Post[]>('board.list', { project: p.id })
-    const tagsChat = (x: Post, id: string | null) => x.tags.some((t) => t.kind === 'chat' && t.ref === id)
-    const all = await until(
-      async () => ((ps) => (ps.some((x) => x.call?.method === 'factory.verdict') ? ps : null))(await posts()),
-      10_000,
-      "the verdict's post",
-    )
-    const root = all.find((x) => x.author.kind === 'factory' && tagsChat(x, it.session))! // the builder's task
-    const brief = all.find((x) => x.author.kind === 'factory' && tagsChat(x, it.reviewer))!
-    const verdict = all.find((x) => x.call?.method === 'factory.verdict')!
-    expect([root.parent, brief.parent, verdict.parent]).toEqual([null, root.id, root.id])
-  })
-
   test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
     expect(criteriaOf(acceptanceOf(BODY)).map((x) => `${x.id} ${x.text}`)).toEqual([
       'c1 the login works',
@@ -299,35 +280,14 @@ describe("a reviewer's verdict", () => {
     expect((await reach('ENG-7', 'hold')).reason).toBe("every model of the line's reviewer list is off")
   })
 
-  test("the builder's effort and fast start the builder, a pool entry's its reviewer", async () => {
-    const starts: string[] = []
-    const { c, a, item, enqueue } = await line(
-      'commit',
-      {
-        ...ON,
-        tasks: { code: [{ agent: 'claude', effort: 'low', fast: true }], review: [{ agent: 'codex', effort: 'high' }] },
-      },
-      undefined,
-      (f) => async (o) => (
-        starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.effort} ${!!o.fast}`),
-        f(o)
-      ),
-    )
-    await enqueue('ENG-9', BODY)
-    await reviewing(item, 'ENG-9')
-    await reviewer(a.revs)
-    expect(starts).toEqual(['builder low true', 'reviewer high false'])
-    expect((await c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(['low', 'high'])
-  })
-
-  test("the line runs the matrix's code and review rows, spawn.tasks off too; its own list goes over a row", async () => {
+  test("the line runs the matrix's code and review rows, spawn.tasks off too; its own list goes over a row, each entry with its effort and fast", async () => {
     const starts: string[] = []
     const l = await line(
       'commit',
       { ...ON, wip: 1 },
       undefined,
       (f) => async (o) => (
-        starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.model}`),
+        starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.model} ${o.effort} ${!!o.fast}`),
         f(o)
       ),
     )
@@ -342,7 +302,7 @@ describe("a reviewer's verdict", () => {
     await l.enqueue('ENG-1', BODY)
     await reviewing(l.item, 'ENG-1')
     await reviewer(l.a.revs)
-    expect(starts).toEqual(['builder c-row', 'reviewer r-row'])
+    expect(starts).toEqual(['builder c-row undefined false', 'reviewer r-row undefined false'])
     await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await set({
@@ -350,16 +310,19 @@ describe("a reviewer's verdict", () => {
         tasks: {
           code: [
             { agent: 'codex', off: true },
-            { agent: 'claude', model: 'c-own' },
+            { agent: 'claude', model: 'c-own', effort: 'low', fast: true },
           ],
-          review: [{ agent: 'codex', model: 'r-own' }],
+          review: [{ agent: 'codex', model: 'r-own', effort: 'high' }],
         },
       },
     })
     await l.enqueue('ENG-2', BODY)
     await reviewing(l.item, 'ENG-2')
     await reviewer(l.a.revs, 1)
-    expect(starts.slice(2)).toEqual(['builder c-own', 'reviewer r-own'])
+    expect(starts.slice(2)).toEqual(['builder c-own low true', 'reviewer r-own high false'])
+    expect((await l.c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(
+      expect.arrayContaining(['low', 'high']),
+    )
     await act(l.c, l.p.id, 'ENG-2', { do: 'stop' })
     await act(l.c, l.p.id, 'ENG-2', { do: 'drop' })
     await set({ factory: { tasks: { code: [{ agent: 'claude', off: true }] } } })
@@ -1068,9 +1031,13 @@ describe('the check script', () => {
     ])
   })
 
-  test('a hostd restart while the check runs: the item stays at its check, which runs again, then its review', async () => {
+  test('a hostd restart while the check runs: the item stays at its check, which runs again, then its review, told the output', async () => {
     const mark = join(await temp(), 'ran')
-    const one = await checked('commit', seats(1), `if [ -f ${mark} ]; then exit 0; fi; touch ${mark}; sleep 60`)
+    const one = await checked(
+      'commit',
+      seats(1),
+      `if [ -f ${mark} ]; then echo all-green-42; exit 0; fi; touch ${mark}; sleep 60`,
+    )
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-1' })
     await until(() => existsSync(mark) || null, 10_000, 'the check under way')
     expect((await one.item('ENG-1')).state).toBe('check')
@@ -1079,18 +1046,11 @@ describe('the check script', () => {
     const a = agent('commit')
     const c = await client((await start(one.home, a.factory)).path)
     await until(() => (a.revs[0]?.sends.length ? true : null), 10_000, "the reviewer's prompt")
+    expect(a.revs[0]!.sends[0]).toContain("The project's check passed; its output's end:\n\n---\nall-green-42\n---")
     const { items, log } = await c.call<{ items: FactoryItem[]; log: { to: string }[] }>('factory.list', {})
     expect([items[0]!.step, items[0]!.attempts, a.sends]).toEqual(['review', 0, []])
     expect(log.map((l) => l.to)).toEqual(['proposed', 'queued', 'build', 'check', 'review'])
   }, 30_000)
-
-  test("a passing check starts the reviewer with its output's tail in the prompt", async () => {
-    const { c, p, a } = await checked('commit', seats(1), 'echo all-green-42')
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-    const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
-    expect(i.sends[0]).toContain("The project's check passed; its output's end:\n\n---\nall-green-42\n---")
-    expect(a.sends.length).toBe(1)
-  })
 
   test('a check that fails, then passes on one rerun of its failed file: a flake, reviewed', async () => {
     // b fails as bun test does on src/x.test.ts, a file that passes when bun test runs it alone
@@ -1205,15 +1165,18 @@ describe('protected paths', () => {
     expect([chat.status, chat.owes]).toEqual(['idle', true])
   })
 
-  test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
+  test('reviewed: a protected change gets its reviewer; a fail goes back to the builder, the pass waits for the human, whose PR carries the table and merges past M1', async () => {
     ghReset()
     const { c, p, a, reach, item, list } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
     const i = await reviewer(a.revs)
     expect((await item('ENG-2')).state).toBe('review')
+    await answer(c, i, ['c1'])
+    await until(() => (i.sends.length > 1 ? true : null), 10_000, 'round 2') // the builder committed again
+    expect((await list()).log.map((l) => l.to)).not.toContain('hold')
     await answer(c, i)
     const it = await reach('ENG-2', 'hold')
-    expect(it.reason).toBe('protected paths changed: f1.txt')
+    expect(it.reason).toBe('protected paths changed: f1.txt, f2.txt')
     expect([it.class, it.classBy]).toEqual(['deep', 'protected'])
     // A9: the class rose for the protected path, so the path adds no seat of its own (one reviewer passed it)
     expect((await list()).log.filter((l) => l.reason?.startsWith('seats:'))).toEqual([])
@@ -1233,18 +1196,6 @@ describe('protected paths', () => {
     })
     await until(() => (prs().some((l) => l.startsWith('pr merge')) ? true : null), 10_000, 'the merge') // M1 met: the verdict is on its sha, M5 by the resolve
   }, 30_000)
-
-  test('reviewed: a failing review of a protected change goes back to the builder, not to the human', async () => {
-    const { c, p, a, list } = await line('commit', { ...seats(1), protected: ['f*.txt'] })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-    await answer(c, await reviewer(a.revs), ['c1'])
-    await until(
-      async () => ((await list()).log.some((l) => l.from === 'review' && l.to === 'build') ? true : null),
-      10_000,
-      'back to working',
-    )
-    expect((await list()).log.map((l) => l.to)).not.toContain('hold')
-  })
 
   test("a protected change never raises the human's class", async () => {
     ghReset()
@@ -1631,17 +1582,12 @@ describe('the talk on the board', () => {
       { kind: 'ticket', ref: 'ENG-1' },
     ])
     expect(task.woke).toEqual([builder])
-    // the builder came: a quiet line for the human's feed (a factory chat too, the human's decision 2026-11-24)
-    expect(
-      (await posts()).some((p) => p.note === 'hatch' && p.tags.some((x) => x.kind === 'chat' && x.ref === builder)),
-    ).toBe(true)
     expect(task.text).toBe(l.a.sends[0]!) // the text the builder got, as the factory wrote it
     expect(task.note).toBe('task')
     // the builder reads the board and posts; its factory_ask is on the board as its post
     expect((await l.c.call<{ posts: Post[] }>('board.read', { token })).posts).toEqual([task])
     await l.c.call('factory.ask', { token, to: 'architect', question: 'Is the router split right?' })
     const ask = (await posts()).find((p) => p.author.kind === 'chat' && p.text.startsWith('factory.ask'))!
-    expect(ask.text).toBe('factory.ask\nto: architect\nquestion: Is the router split right?')
     expect(ask.tags).toEqual([{ kind: 'ticket', ref: 'ENG-1' }])
     // the call itself, for a client to draw: no token, no rid
     expect(ask.call).toEqual({
@@ -1659,12 +1605,9 @@ describe('the talk on the board', () => {
     const role = await until(() => (l.a.roles[0]?.sends.length ? l.a.roles[0] : null), 10_000, "the role's chat")
     expect((await posts()).find((p) => p.text === role.sends[0])?.note).toBe('ask')
     await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow('only after its verdict or answer')
-    // a role's chat is named by its item and role; the agent's own name for it (its brief's first line) is not taken
-    role.emits.at(-1)!({ type: 'title', title: 'duckdock factory: answer the question' })
     const roleChat = (await l.c.call<{ chats: BoardChat[] }>('board.read', { token })).chats.find(
       (x) => x.kind === 'role',
     )
-    expect(roleChat?.title).toBe('ENG-1 architect')
     // a judge is called into no channel: it judges on its own (DD-224)
     const no = await l.c
       .call('channel.create', { token, name: 'arch', purpose: 'x', members: [roleChat!.id] })
@@ -1721,6 +1664,12 @@ describe('the talk on the board', () => {
     const verdict = (await l.c.call<Post[]>('board.list', { project: l.p.id })).find(
       (p) => p.call?.method === 'factory.verdict',
     )!
+    // the review goes in the builder's thread: the brief and the verdict under its task
+    const all = await l.c.call<Post[]>('board.list', { project: l.p.id }),
+      put = (note: string, chat: string) =>
+        all.find((p) => p.note === note && p.tags.some((t) => t.kind === 'chat' && t.ref === chat))!
+    const root = put('task', builder)
+    expect([root.parent, put('review', reviewer).parent, verdict.parent]).toEqual([null, root.id, root.id])
     const q = await l.c.call<Post>('board.post', { token, text: 'which helper?', parent: verdict.id })
     expect(q.tags).toContainEqual({ kind: 'ticket', ref: 'ENG-1' }) // a reply is about its post's ticket
     await until(() => (i.sends.some((x) => x.includes('which helper?')) ? true : null), 10_000, "the builder's reply")

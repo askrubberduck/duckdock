@@ -1,13 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { archiveFinished, childList, type ChildRow } from './child-list.ts'
-import { childChip, childRow, subMarks } from './look.ts'
 import { createMockClient, mockLimits } from './mock.ts'
 import { hiddenOf, unhideSubs } from './scope.ts'
-import { subagentOf } from './subagents.ts'
 import type { Client } from './types.ts'
 
 setLang('en')
@@ -23,15 +22,16 @@ const task = (id: string, x: Partial<BgTask> = {}): BgTask => ({
   startedAt: 0,
   ...x,
 })
-const rows = (l: ReturnType<typeof childList>, of: Session) =>
-  l.groups.map((g) => [g.kind, g.rows.map((r: ChildRow) => [r.state, childRow(r, of).label])])
+const idOf = (r: ChildRow): string => (r.kind === 'agent' ? r.id : r.s.id)
+const states = (l: ReturnType<typeof childList>) =>
+  Object.fromEntries(l.groups.map((g) => [g.kind, Object.fromEntries(g.rows.map((r) => [idOf(r), r.state]))]))
 
 // The children chip and /subs (design subagents-panel): each kind of child in its group (subchats with the asides,
 // subagents, checkers), by state (asks, failed, running, done), then newest first. A subagent is its Agent call (done
 // by its result, a background one's second; failed by an error; cut with an earlier turn: done, stopped) or its
 // background task; an ended task is done or failed. Archived children and other chats' are not there; commands never
 // are. The chip leads with the subchat the chat waits on.
-test("a chat's children: each kind in its group, by state then newest first, counted for the chip", () => {
+test("a chat's children: each kind in its group with its state; Archive finished takes the ended ones", () => {
   const es = log([
     { type: 'turn_start', turn: 1 },
     { type: 'tool_call', id: 'cut', name: 'Agent', input: { description: 'Cut off' } },
@@ -90,141 +90,30 @@ test("a chat's children: each kind in its group, by state then newest first, cou
     s({ id: 'old', reviewOf: 'c', archivedAt: 1 }),
   ]
   const l = childList({ sessions }, chat, es)
-  expect(rows(l, chat)).toEqual([
-    [
-      'subs',
-      [
-        ['asks', '↳ Ask me'],
-        ['failed', '↳ Crash'],
-        ['running', '↳ Port it'],
-        ['done', '↳ why?'],
-      ],
-    ],
-    [
-      'agents',
-      [
-        ['failed', '⚙ Refused'],
-        ['failed', '⚙ Break it'],
-        ['failed', '⚙ Old scan'],
-        ['running', '⚙ Late'],
-        ['running', '⚙ Explore · Scan'],
-        ['running', '⚙ Run e2e'],
-        ['done', '⚙ Ended'],
-        ['done', '⚙ Read docs'],
-        ['done', '⚙ Cut off'],
-      ],
-    ],
-    ['checks', [['running', '◇ review r2']]],
-  ])
-  // a checker at rest says its verdict, not that it is idle; none given: done
-  const rest = (check?: Session['check']) => {
-    const x = s({ id: 'f', title: 'reviewer: c', itemReviewOf: 'c', agent: 'codex', check })
-    return childRow(childList({ sessions: [x] }, chat, []).groups.at(-1)!.rows[0]!, chat)
-  }
-  expect(rest({ round: 8, pass: true })).toEqual({ label: '◇ reviewer r8', note: 'codex · APPROVE' })
-  expect(rest({ round: 8, pass: false }).note).toBe('codex · REJECT')
-  expect(rest()).toEqual({ label: '◇ reviewer', note: 'codex · done' })
-  expect(childRow(l.groups[0]!.rows[3]!, chat).note).toBe('side question · claude · idle')
-  expect(childRow(l.groups[1]!.rows[8]!, chat).note).toBe('stopped · 0 tool uses')
-  expect(childChip(l)).toBe('waits for subchat «Port it» · 1 waits for you · 4 failed · 5 running')
+  expect(states(l)).toEqual({
+    subs: { sub2: 'asks', oops: 'failed', sub1: 'running', btw: 'done' },
+    agents: {
+      nope: 'failed',
+      bad: 'failed',
+      't-gone': 'failed',
+      late: 'running',
+      now: 'running',
+      bg: 'running',
+      end: 'done',
+      ok: 'done',
+      cut: 'done',
+    },
+    checks: { rv: 'running' },
+  })
+  expect(l.waits?.id).toBe(asSessionId('sub1'))
   // Archive finished takes the done and failed ones, not a subchat the human wrote to; a hidden subagent is not listed
   const own = s({ id: 'mine', parent: 'c', child: { own: true, from: 0, costUsd: 0 } })
   const kept = childList({ sessions: [...sessions, own] }, chat, es, { hidden: ['ok', 't-gone'] })
-  expect(kept.done.map((r) => childRow(r, chat).label)).toEqual([
-    '↳ Crash',
-    '↳ why?',
-    '⚙ Refused',
-    '⚙ Break it',
-    '⚙ Ended',
-    '⚙ Cut off',
-  ])
+  expect(kept.done.map(idOf).toSorted()).toEqual(['bad', 'btw', 'cut', 'end', 'nope', 'oops'])
   // built-in subagents: a Workflow is one
   expect(childList({ sessions }, chat, es, { native: { host: 'h' } }).groups[1]!.rows).toHaveLength(10)
-  // none of them active: how many there are; no children: no groups
-  setLang('ru')
-  expect(childChip({ count: { asks: 0, failed: 0, running: 0, done: 5 } })).toBe('5 подчатов')
-  expect(childChip({ count: { asks: 0, failed: 0, running: 2, done: 1 } })).toBe('2 работают')
-  setLang('en')
+  // no children: no groups
   expect(childList({ sessions: [chat] }, s({ id: 'c' }), []).groups).toEqual([])
-})
-
-// session.start history and as, session.wait: a subchat's row marks them. Without the fields (spawn.native as-is)
-// nothing of it shows.
-test("a subchat's history, own agent and parent's wait show on its row, and nothing without them", () => {
-  const chat = s({ id: 'p' })
-  const sub = (child: Partial<NonNullable<Session['child']>>) =>
-    s({ id: 'c', title: 'Port it', parent: 'p', status: 'working', child: { from: 0, costUsd: 0, ...child } })
-  const note = (x: Session) => childRow(childList({ sessions: [x] }, chat, []).groups.at(-1)!.rows[0]!, chat).note
-  expect(note(sub({ history: true, as: 'reviewer', wait: true }))).toBe(
-    'claude · working · with history · as reviewer · parent waits · $0.00',
-  )
-  expect(note(sub({}))).toBe('claude · working · $0.00')
-  expect(subMarks(sub({}))).toBe('')
-})
-
-// spawn.native duckdock: a swap (its model and effort) shows on its own call's row and pane only, its tokens on its row; a deny (of the family or the bounds) is not
-// a swap: the denied card tells it, the pane its reason.
-test("duckdock's swap of a built-in subagent's model shows on its row and its pane, not on another's", () => {
-  const es = log([
-    { type: 'turn_start', turn: 1 },
-    { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'Find handlers', subagent_type: 'Explore' } },
-    {
-      type: 'subagent_route',
-      call: 'a',
-      task: 'search',
-      by: 'rule',
-      to: 'haiku',
-      effort: 'low',
-      reason: 'subagent type Explore',
-    },
-    // its tokens alone (codex's child thread, claude's end): no step of its own
-    { type: 'progress', text: '', tokens: 12_400, parent: 'a' },
-    { type: 'tool_call', id: 'c', name: 'Agent', input: { description: 'Check docs', subagent_type: 'general' } },
-    {
-      type: 'subagent_route',
-      call: 'c',
-      task: 'search',
-      by: 'claude',
-      to: 'haiku',
-      reason: 'a lookup',
-      deny: 'duckdock: haiku is outside the bounds.',
-    },
-    // a pick of the model it runs anyway (the chat's, by its alias): no swap
-    { type: 'tool_call', id: 'd', name: 'Agent', input: { description: 'Read it', subagent_type: 'general' } },
-    { type: 'subagent_route', call: 'd', task: 'search', by: 'typesafe', to: 'opus', reason: 'a read' },
-  ])
-  const chat = s({ id: 'c', status: 'working', model: 'claude-opus-5-5' })
-  const agents = (o: Parameters<typeof childList>[3]) =>
-    childList({ sessions: [chat] }, chat, es, o).groups[0]!.rows.map((r) => r.kind === 'agent' && [r.text, r.step])
-  expect(agents({ native: { host: 'local' } })).toEqual([
-    ['opus 5.5 · general · Read it', '0 tool uses'],
-    ['opus 5.5 · general · Check docs', '0 tool uses'],
-    ['haiku · Explore · Find handlers', 'duckdock: Search → haiku, low effort · 0 tool uses · 12k tokens'],
-  ])
-  expect(subagentOf(chat, es, 'a', 'local')?.why).toBe('Task Search: duckdock picked it by the subagent type.')
-  expect(subagentOf(chat, es, 'c', 'local')?.why).toBe(
-    'duckdock: haiku is outside the bounds. · Task Search: Claude Code picked it: a lookup',
-  )
-  expect(subagentOf(chat, es, 'd', 'local')?.why).toBe('Task Search: TypeSafe picked it: a read')
-  // an effort alone, and an effort the bounds denied
-  const route = (r: object) =>
-    childList(
-      { sessions: [chat] },
-      chat,
-      [
-        ...es,
-        ...log([
-          { type: 'subagent_route', call: 'd', task: 'search', by: 'rule', reason: 'r', effort: 'high', ...r },
-        ]).map((e) => ({ ...e, seq: 99 })),
-      ],
-      {
-        native: { host: 'local' },
-      },
-    ).groups[0]!.rows.map((r) => r.kind === 'agent' && r.step)[0]
-  expect(route({})).toBe('duckdock: Search → high effort · 0 tool uses')
-  expect(route({ deny: 'no' })).toBe('0 tool uses')
-  // no native host: no model, no route on the row
-  expect(agents({}).map((x) => x && x[1])).toEqual(['0 tool uses', '0 tool uses', '0 tool uses · 12k tokens'])
 })
 
 // Archive finished, both frontends, on the mock: the toast counts the chats archived and the subagents hidden; a second

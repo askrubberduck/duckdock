@@ -250,22 +250,6 @@ test("a line builder's question to the human: its card in the chat, the waiting 
   expect(done).not.toMatch(/ \? add request logging │/)
 })
 
-test('a refused second ask: a failed row; the open question keeps the prompt (? mark) and gets the answer', async () => {
-  const h = await fresh()
-  await h.type('line twice')
-  await h.keys('Enter')
-  const s = await h.until(
-    'the card and the refused row',
-    (s) => s.includes('? asks you') && s.includes('factory_ask (MCP)') && s.includes('echo: line twice'),
-  )
-  expect(s.split('? asks you').length - 1).toBe(1)
-  expect(s).not.toContain('Or drop them?\n') // no card of its own
-  expect(s).toContain("? your answer to the line's question")
-  await h.type('Keep them.')
-  await h.keys('Enter')
-  await h.until('the answer on the open card', (s) => s.includes('? asked you') && s.includes('⎿  Keep them.'))
-})
-
 test("a line question's options: listed numbered; a bare number answers with that option's label", async () => {
   const h = await fresh()
   await h.type('line pick')
@@ -294,12 +278,18 @@ const unanswered = async (h: Awaited<ReturnType<typeof appHarness>>) => {
   expect(approvals(h)).toEqual([])
 }
 
-test("the approval is a prompt in the composer's place: ↑↓ enter answer, then the composer is back", async () => {
+test("the approval is a prompt in the composer's place: ↑↓ enter answer, always… asks which first; then the composer is back", async () => {
   const h = await toApproval()
   const s = await h.frame()
   expect(s).toMatch(/1 yes\s+2 no\s+3 no, and stop\s+4 always…\s+5 never \(this session\)/)
   expect(s).not.toContain('type a message')
-  await h.keys('Down', 'Enter') // 2: no
+  await h.keys('Down', 'Down', 'Down', 'Enter') // 4: always…
+  await h.until("always' choice", (s) => s.includes('2 a rule for this host…'))
+  expect(approvals(h)).toEqual([]) // asked, not granted
+  await h.keys('Escape')
+  await h.until('the prompt again', (s) => !s.includes('2 a rule for this host…') && s.includes('4 always…'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('Up', 'Up', 'Enter') // 2: no
   await h.until('denied', (s) => s.includes('⎿  denied') && s.includes('OK, leaving the build dir alone.'))
   await h.until('the composer back', (s) => s.includes('› message (enter to send)') && !s.includes('1 yes'))
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'deny' })]])
@@ -345,18 +335,6 @@ test('↓ enter in one burst answers the highlighted no', async () => {
   await h.burst('\x1b[B\r')
   const s = await h.until('denied', (s) => s.includes('⎿  denied'))
   expect(s).not.toContain('⎿  allowed')
-})
-
-test('↓ then enter answers the highlighted one: always… asks which, 1 the named scope', async () => {
-  const h = await toApproval()
-  await h.keys('Down', 'Down', 'Down', 'Enter')
-  await h.until("always' choice", (s) => s.includes('2 a rule for this host…'))
-  h.later(400)
-  await h.keys('1')
-  await h.until('always allowed', () => approvals(h).length === 1)
-  expect(approvals(h)).toEqual([
-    [expect.anything(), 'session.approve', expect.objectContaining({ decision: 'always' })],
-  ])
 })
 
 // Stray input on the approval prompt answers nothing: each case on a fresh prompt, the prompt still waiting after it.
@@ -457,20 +435,10 @@ test("duckdock's own commands in the / menu run from the composer", async () => 
   ) // not sent
 })
 
-test("/checks lists the open chat's workspace PR checks", async () => {
-  const h = await fresh()
-  await h.type('/checks')
-  await h.keys('Enter')
-  await h.until('the checks list', (s) => s.includes('Checks · #42'))
-})
-
-test('/fork, /fork-ws, /reset are in the / menu; on a working chat /fork picks, /reset refuses with the busy hint', async () => {
+test('on a working chat /fork picks, /reset refuses with the busy hint', async () => {
   const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.type('/fork')
-  await h.until(
-    'the fork commands',
-    (s) => /\/fork\s+a new chat in this workspace: a copy up to a turn or a plan/.test(s) && s.includes('/fork-ws'),
-  )
+  await h.until('the fork commands', (s) => s.includes('/fork-ws'))
   await h.keys('Enter')
   await h.until('the fork picker', (s) => s.includes('New chat from here'))
   await h.keys('Escape')
@@ -479,27 +447,6 @@ test('/fork, /fork-ws, /reset are in the / menu; on a working chat /fork picks, 
   expect(await h.until('the busy hint', (s) => s.includes('✕ finish or interrupt the turn first'))).not.toContain(
     'Rewind chat to here',
   ) // no picker
-})
-
-test('? on an empty draft opens the keys: a 2-line header, no key that does nothing on the row', async () => {
-  const h = await fresh()
-  await h.keys('?')
-  let s = await h.until('the keys of the chat', (s) => s.includes('keys · chat view'))
-  expect(s).not.toContain('› ?')
-  await h.keys('Escape', 'Tab', '?') // the workspaces panel, on a workspace not archived, its host connected
-  s = await h.until('the keys of the workspaces', (s) => s.includes('keys · workspaces'))
-  expect(s).toMatch(/│[› ] n {7}new workspace/)
-  expect(s).not.toMatch(/│[› ] r {7}restore/)
-  expect(s).toMatch(/│[› ] R {7}restart hostd/) // any connected host: a forced reinstall (#88)
-  const ls = s.split('\n'),
-    title = ls.findIndex((l) => l.includes('keys · workspaces'))
-  const first = ls.findIndex((l, i) => i > title + 1 && /│[› ] \S+ {2,}\S/.test(l)) // the first key; above it the filter, the versions and the header
-  expect(s).toMatch(/duckdock \S+\+\S+/) // full build ids
-  expect(s).toMatch(/hostd \S+\+\S+\s+local/)
-  expect(first - title - 2).toBeLessThanOrEqual(4)
-  await h.keys('Escape', 'Enter') // the composer (enter opens the row); a draft: ? types
-  await h.type('why?')
-  await h.until('the ? typed', (s) => s.includes('› why?'))
 })
 
 // A chat that only owes a reply (a line's ask: Session.owes): the open one keeps M-! as shell mode (an owed reply

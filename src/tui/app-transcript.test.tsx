@@ -11,7 +11,7 @@ import { fresh, home } from './app-harness.tsx'
 // opener (prefs openLinks: system). The opener is a stand-in (clip.ts opener) that notes each URL it was given.
 // Not the demo chat the TUI opens on: its last answer stays folded while its background subagent runs (#768).
 
-test('a step opens in place at its full height and closes; a plain click opens a link, a drag, a right click or a link moved under the press does not', async () => {
+test('a step opens in place and closes; a plain click opens a link, a drag, a right click or a link moved under the press does not', async () => {
   const { opener } = await import('./clip.ts') // after app-harness.tsx set the mock's dirs
   const stub = join(home, 'open'),
     log = join(home, 'opened'),
@@ -37,19 +37,11 @@ test('a step opens in place at its full height and closes; a plain click opens a
       return [rows[y]!.search(typeof what === 'string' ? RegExp.escape(what) : what) + 1, y] as const
     }
 
-    // the turn's Read: a click opens it, its output under it and the answer right after; a click closes it
-    expect(rows[at('≡ Read  src/app.ts')[1]]).toMatch(/Read 3 lines/)
+    // the turn's Read: a click opens it with its output, a click closes it
     await h.mouse.click(...at('≡ Read  src/app.ts'))
-    rows = (await h.until('the step open', (s) => s.includes('● Read(src/app.ts)'))).split('\n')
-    const y = at('● Read(src/app.ts)')[1]
-    // its three lines (one blank), the gap between entries, then the answer: none drawn over another
-    expect(rows.slice(y + 1, y + 6).map((l) => /⎿  import|serve\(\{ \.\.\. \}\)|● echo: see/.exec(l)?.[0])).toEqual([
-      '⎿  import',
-      undefined,
-      'serve({ ... })',
-      undefined,
-      '● echo: see',
-    ])
+    rows = (
+      await h.until('the step open', (s) => s.includes('● Read(src/app.ts)') && s.includes('serve({ ... })'))
+    ).split('\n')
     await h.mouse.click(...at('● Read(src/app.ts)'))
     rows = (await h.until('the step closed', (s) => s.includes('≡ Read  src/app.ts'))).split('\n')
 

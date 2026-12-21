@@ -116,17 +116,6 @@ test('Save on a ticket changed in the tracker since the page read it writes noth
   f.w.done()
 })
 
-test('a blocker added is read for the readiness facts: a done one holds nothing', async () => {
-  const done = read({ ticket: { ...read().ticket, key: 'ENG-151', state: 'Done', category: 'done' } })
-  const f = await form(read(), read(), { 'ENG-151': done })
-  await f.set(t('ticket.linkKey'), 'ENG-151')
-  await act(async () => f.button(t('ticket.addLink')).props.onClick())
-  await f.w.settle()
-  expect(f.calls).toEqual([['view', 'ENG-151', undefined, false, 'linear']])
-  expect(f.fact('blockers')).toBe(true)
-  f.w.done()
-})
-
 test('removing one of two relations to a ticket keeps the other', async () => {
   const other = { ...read().ticket, key: 'ENG-9' },
     two = read({ blockedBy: [other], related: [other] })

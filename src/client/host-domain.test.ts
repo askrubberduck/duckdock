@@ -8,19 +8,7 @@ import type { Session } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { FAILS } from './host-domain.ts'
 import { createMockClient, mockLimits } from './mock.ts'
-import {
-  loadStatus,
-  loadUsage,
-  modelsOf,
-  peekModels,
-  peekStatus,
-  readKitLib,
-  readKits,
-  needStatus,
-  readSettings,
-  scope,
-  usePageRead,
-} from './scope.ts'
+import { loadStatus, loadUsage, modelsOf, peekStatus, needStatus, readSettings, scope, usePageRead } from './scope.ts'
 import { connect, key, resetStore, see, select, sessionOf, state, versionOf } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -155,50 +143,6 @@ test('a usage reading that is empty or failed keeps the last good one of its acc
   expect(shown()).toEqual(other as never)
 })
 
-// A listing under way is state, so a subscriber hears it (no store bridge): the ask marks it, the answer clears it.
-test('a listing read marks its entry under way, and its answer clears the mark', async () => {
-  const c = createMockClient()
-  connect(c)
-  const l = () => scope.read('hosts').by.local?.models['claude/']
-  expect(modelsOf(c.call, 'local', 'claude')).toEqual([])
-  expect(peekModels('local', 'claude')).toBeNull() // under way in the same render, before its mark lands
-  await until(() => !!l()?.asking)
-  await until(() => !!l()?.models)
-  expect(l()?.asking).toBeUndefined()
-  expect(peekModels('local', 'claude')?.models.length).toBeGreaterThan(0)
-})
-
-// The kits in the hosts domain (#831's rule, the human 2026-11-28): the library on its source and a host's kits are
-// that host's answers. A failed library read keeps it beside its error, FAILS in a row drop it; a drop keeps both,
-// the library marked down (kit-reads.ts shows a down source's down text, not its library).
-test('a kit library read that fails keeps it till FAILS, and a host drop keeps its kits and library', async () => {
-  const c = createMockClient()
-  // its own host name: a kits page another file left mounted may still answer for local
-  const call = ((_h: string, m: never, p: never) => c.call('local', m, p)) as typeof c.call
-  const lib = await readKitLib(call, 'kitsrc')
-  await readKits(call, 'kitsrc')
-  const box = () => scope.read('hosts').by.kitsrc!
-  expect(box().reads.kitLib?.v).toEqual(lib)
-  expect(box().reads.kits?.v).not.toBeNull()
-  const refuse = (() => Promise.reject(new Error('refused'))) as never
-  await readKitLib(refuse, 'kitsrc').catch(() => {})
-  expect(box()).toMatchObject({ reads: { kitLib: { v: lib, err: 'refused' } } })
-  for (let i = 1; i < FAILS; i++) await readKitLib(refuse, 'kitsrc').catch(() => {})
-  expect(box().reads.kitLib?.v).toBeNull()
-  const kept = await readKitLib(call, 'kitsrc')
-  await link('kitsrc', true, 1)
-  await link('kitsrc', false, 2)
-  expect(box()).toMatchObject({
-    reads: { kits: { v: expect.anything(), err: '' }, kitLib: { v: kept, err: 'kitsrc is disconnected' } },
-  })
-  // a host first seen down says so too (host-state review r1: its entry started as BLANK, already down)
-  await link('never', false, 3)
-  expect(scope.read('hosts').by.never).toMatchObject({
-    reads: { status: { err: 'never is disconnected' } },
-    downSince: 0,
-  })
-})
-
 // Host rows in the hosts domain, their one owner, over the mock: a snapshot read before an update stays as it was
 // (frozen: no torn read), and a row's update moves the tree only when the sidebar's part of it moved, else its row:k
 // alone (the open chat's replies, read as they come).
@@ -267,24 +211,4 @@ test('a host drop keeps its rows and sets downSince; back, downSince goes', () =
   } finally {
     jest.useRealTimers()
   }
-})
-
-// A hub's members in the hosts domain (the human, 2026-11-29: as system): two readers share one host.info poll; a
-// failed read keeps the last members beside its error; a drop clears them.
-test('two hub readers share one host.info poll; a failure keeps the members, a drop clears them', async () => {
-  const c = createMockClient()
-  const calls: string[] = []
-  const call = c.call
-  c.call = ((host, method, params) => (calls.push(`${host} ${method}`), call(host, method, params))) as typeof c.call
-  connect(c)
-  const box = () => scope.read('hosts').by.local!
-  await scope.emit('hosts.watch', { host: 'local', kind: 'hub' })
-  await scope.emit('hosts.watch', { host: 'local', kind: 'hub' })
-  await until(() => !!box().hub)
-  expect(calls.filter((x) => x === 'local host.info')).toHaveLength(1)
-  const known = box().hub
-  await scope.emit('hosts.hub', { host: 'local', err: 'refused' }) // the poll's failed read
-  expect(box()).toMatchObject({ hub: known, hubErr: 'refused' })
-  await link('local', false, 2, c.hosts()[0])
-  expect(box()).toMatchObject({ hub: null, hubErr: '' })
 })

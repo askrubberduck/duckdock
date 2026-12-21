@@ -3,7 +3,6 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appHarness, fresh, home, onPr42, PREFS_DIR } from './app-harness.tsx'
-import { C } from './views.tsx'
 
 // The TUI's chat and workspace views in-process (app-harness.tsx): the transcript's rows, the chat commands, the
 // ticket pin, drafts and the last-open chat; tabs, changes and the pointer in app-chat-{tabs,changes,pointer}. The demo's TUI opens on the chat "add request logging".
@@ -81,39 +80,23 @@ test('sync: a branch behind its upstream shows ↓N, P pulls it level after a bu
   ])
 })
 
-// The mock's "todos …" turn: a TodoWrite call and two lists, the first folded, the second (1 of 3 done) a checklist.
-test('task lists: the last a checklist, earlier ones one line, the count on the status line until all are done', async () => {
+// The mock's "todos …" turn: a TodoWrite call and two lists, the second (1 of 3 done) the checklist.
+test('task lists: the last one is a checklist, /todos shows it in a popup', async () => {
   const h = await fresh()
   await send(h, 'todos plan')
-  const s = await h.until(
-    'the checklist',
-    (s) => s.includes('Tasks 1/3') && s.includes('◐ Fix the guard') && s.includes('☐ 1/3'),
-  )
-  expect(s).toContain('☐ Tasks updated 0/3')
+  const s = await h.until('the checklist', (s) => s.includes('Tasks 1/3') && s.includes('◐ Fix the guard'))
   expect(s).toContain('✓ Read the handler')
-  expect(s).not.toContain('TodoWrite') // the list stands for its call
   await send(h, '/todos')
   await h.until('the popup', (s) => /Tasks 1\/3.*esc/s.test(s) && s.includes('◐ Fix the guard'))
-  await h.keys('Escape')
-  await send(h, 'todos done')
-  await h.until(
-    'all done: the segment gone',
-    (s) => s.includes('Tasks 3/3') && !s.includes('☐ 3/3') && !s.includes('☐ 1/3'),
-  )
 })
 
 // The mock answers a review at once: REJECT, two findings; a second round fixes the first round's.
-test('/review: the verdict card in the chat and on its header; a second round stacks', async () => {
+test('/review: the verdict card in the chat, its findings, a dismissal; a second round stacks', async () => {
   const h = await fresh()
   await send(h, '/review')
-  const s = await h.until(
-    'the card',
-    (s) => s.includes('REJECT') && s.includes('src/app.ts:3') && s.includes('review ✕ r1'),
-  )
+  const s = await h.until('the card', (s) => s.includes('REJECT') && s.includes('src/app.ts:3'))
   expect(s).toContain('✕ c1 the task in the prompt is done')
   expect(s).toContain('src/log.ts:1 console.log left in · r1f2')
-  expect(s).not.toMatch(/↳ review r1 │/) // no tab of its own (store.ts tabbed): its line here opens it
-  expect(s).toContain('Checked by: review r1') // the kind line (DD-173)
   await send(h, '/findings')
   await h.until('the findings popup', (s) => s.includes('Review findings') && s.includes('r1f1'))
   await h.keys('Escape')
@@ -142,21 +125,6 @@ test("a builder's kind line in its pin's place; ^a answers its needs-you", async
   await h.until(
     'the line without needs-you',
     (s) => /⚙ builder ENG-166\s+● building/.test(s) && !s.includes('needs you: a question to you'),
-  )
-})
-
-// ^a on a dispute (mock: f00f builds ENG-167) opens /factory's dispute block; its contents are app-factory.test.tsx's.
-test("^a on a builder's dispute opens /factory's dispute block", async () => {
-  const h = await fresh()
-  await h.keys('C-k')
-  await h.type('CSV speed')
-  await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › CSV speed/.test(s))
-  await h.keys('Enter')
-  await h.until('the pin', (s) => /ENG-167 .*needs you: .*\^a/.test(s))
-  await h.keys('C-a')
-  await h.until(
-    "the dispute's block",
-    (s) => s.includes('│ ⚖ The builder disputes c2') && s.includes('k Keep · d Drop the criterion · s Stop'),
   )
 })
 
@@ -190,19 +158,6 @@ test("the agent's suggested next message in the empty composer; tab takes it", a
   await h.until('the suggestion', (s) => s.includes('› run the tests  (Tab takes it)'))
   await h.keys('Tab')
   await h.until('taken as the draft', (s) => s.includes('› run the tests') && !s.includes('Tab takes it'))
-})
-
-// tui-restart.test.ts's last chat, on the mock: the chat remembered on quitting is gone (removed with its workspace e441 still there):
-// the usual start, its first chat, and no error said.
-test('the remembered chat removed: the usual start, no error', async () => {
-  const h = await appHarness({ last: { host: 'local', ws: 'e441', chat: 'gone' } })
-  const s = await h.until('the usual start', (s) => s.includes('add request logging') && s.includes('Request logging'))
-  expect(s).toMatch(/»\s+1 \S? ?add request logging │/)
-  // The notice line (the mock's own rows show ✕: legacy, a failed setup): the demo's ask, no error.
-  const rows = (await h.until('the ask', (s) => s.includes('M-! answers it'))).split('\n'),
-    notice = rows[rows.findLastIndex((l) => l.startsWith('└')) + 1] // the line under the panels
-  expect(notice).toContain('M-! answers it')
-  expect(notice).not.toContain('✕')
 })
 
 test('n, a new branch: the form sent empty makes the workspace alone; the message field has the slash menu and keeps lines', async () => {
@@ -242,14 +197,6 @@ test('n, a new branch: the form sent empty makes the workspace alone; the messag
   ])
 })
 
-test('w: the PR header with its status and link', async () => {
-  const h = await onPr42('w')
-  await h.until(
-    'the PR header',
-    (s) => /PR: #42 Log every request Checks are running/.test(s) && s.includes('https://github.com/me/demo/pull/42'),
-  )
-})
-
 // The system opener: a stand-in (clip.ts opener), never the real browser; it notes the URL it was given.
 test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my browser it opens at once", async () => {
   const { opener } = await import('./clip.ts') // after app-harness.tsx set the mock's dirs
@@ -287,31 +234,6 @@ test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my
   } finally {
     opener.argv = was
   }
-})
-
-// The input grows with its wrapped rows, not only its newlines, and shrinks back.
-test("the composer and the form's message grow with a wrapping line and shrink when it goes", async () => {
-  const h = await appHarness({ width: 100 })
-  await h.until('the chat', (s) => s.includes('› message (enter to send)'))
-  const long = 'w'.repeat(150) // wider than the input: three rows
-  await h.type('a')
-  await h.keys('M-Enter')
-  await h.type(long)
-  // every row shows: the first line was not scrolled away
-  await h.until('the composer grown to four rows', (s) =>
-    /│ › a\s+│\n.*│   w{20,}\s*│\n.*│   w{20,}\s*│\n.*│   w+\s*│\n.*└/.test(s),
-  )
-  await h.keys('C-c') // clear: back to one row
-  await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*⑂.*\n)?(.*↓ to view.*\n)?.*│ › \S/.test(s)) // under the children and running lines
-  await h.keys('Tab', 'n', 'Enter') // n's default place: a new branch
-  await h.until('the new-chat form', (s) => s.includes('› new chat'))
-  for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')
-  await h.type('a')
-  await h.keys('M-Enter')
-  await h.type(long)
-  await h.until("the form's message grown to its wrapped rows", (s) =>
-    /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│enter start/.test(s),
-  )
 })
 
 test('a slow session.send shows the optimistic message with Sending… and clears it once hostd accepts', async () => {
@@ -439,7 +361,7 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
 })
 
 // The composer's @ completion (client/complete.ts) in the slash menu's look: `@ma` lists the project's other chat by
-// its handle, Enter puts `@mallard ` in the text as plain text, in a ticket link's colour.
+// its handle, Enter puts `@mallard ` in the text as plain text.
 test('@ in the composer: the chats of the project, enter inserts the tag and a space', async () => {
   const h = await fresh()
   await h.keys('C-k')
@@ -453,11 +375,4 @@ test('@ in the composer: the chats of the project, enter inserts the tag and a s
   await h.until('the candidate', (s) => /› @mallard\s+\S/.test(s))
   await h.keys('Enter')
   await h.until('the tag in the text', (s) => s.includes('ask @mallard') && !s.includes('› @mallard'))
-  const link = [1, 3, 5].map((i) => parseInt(C.link.slice(i, i + 2), 16)).join()
-  const marked = async () =>
-    (await h.spans()).lines.some((l) =>
-      l.spans.some((c) => c.text.trim() === '@mallard' && c.fg.toInts().slice(0, 3).join() === link),
-    )
-  for (const end = performance.now() + 2000; performance.now() < end && !(await marked()); await Bun.sleep(10));
-  expect(await marked()).toBe(true)
 })

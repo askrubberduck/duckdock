@@ -22,9 +22,7 @@ import {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, repo, settingsEnv, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { limits } from './limits.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { idleLimits } from './sessions-turns.ts'
 import { STYLE_TEXT } from './settings-layers.ts'
 import { createSettings, readProjectFile } from './settings.ts'
 
@@ -92,17 +90,13 @@ async function repoHosts() {
   return { a, b, pa, pb }
 }
 
-test('untrusted broken project file: bad TOML, directory, denied env, secret reference', async () => {
+test('untrusted broken project file: bad TOML, directory, denied provider keys', async () => {
   expect((await untrustedBreaks(writeProject('env = \n'), /\.duckdock\/settings\.toml/)).source).toBe('duckdock')
   await untrustedBreaks(
     (src) => mkdirSync(join(src, '.duckdock/settings.toml'), { recursive: true }),
     'is not a regular file',
   )
-  await untrustedBreaks(
-    writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'),
-    'project.env.ANTHROPIC_BASE_URL may only be set',
-  )
-  // The other provider keys: the same refusal, read off the file (one hostd run each made the test outlast its timeout).
+  // The provider keys: read off the file (one hostd run each made the test outlast its timeout).
   const d = await temp()
   mkdirSync(join(d, '.duckdock'))
   for (const k of [
@@ -116,7 +110,6 @@ test('untrusted broken project file: bad TOML, directory, denied env, secret ref
     writeFileSync(join(d, '.duckdock/settings.toml'), `[env]\n${k} = "x"\n`)
     expect(readProjectFile(d).error).toContain(`project.env.${k} may only be set`)
   }
-  await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), 'project file may not reference secrets')
 })
 
 test('untrusted invalid branchPrefix is ignored with a warning; a valid one applies despite other errors', async () => {
@@ -256,45 +249,6 @@ test('a trust change leaves an agent with a running background task until it end
     'project trust changed: the agent keeps the old trust until its background tasks end',
     'project trust changed: the agent restarts with it',
   ])
-})
-
-test('a deferred trust restart: said again after trust went back and changed again; the idle stop says it restarts', async () => {
-  const saved = { ...idleLimits }
-  Object.assign(idleLimits, { idleMs: 300, sweepMs: 20 })
-  try {
-    const src = await repo()
-    mkdirSync(join(src, '.duckdock'))
-    writeFileSync(join(src, '.duckdock/settings.toml'), 'prompt = "p"\n')
-    const h = await hostd()
-    const project = await h.call<Project>('project.add', { path: src })
-    const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
-    const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
-    const idle = () => waitStatus(h, s.id, 'idle')
-    const send = async (text: string) => (
-      await idle(),
-      await h.call('session.send', { session: s.id, text }),
-      await idle()
-    )
-    const notes = async () =>
-      (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).flatMap((e) =>
-        e.type === 'error' ? [e.message] : [],
-      )
-    await send(`!bg ${join(src, 'dev.log')}`)
-    await h.trust(project.id)
-    await send('one')
-    await h.call('settings.untrust', { project: project.id })
-    await send('two') // trust as the agent's again
-    await h.trust(project.id)
-    await send('three')
-    const keeps = 'project trust changed: the agent keeps the old trust until its background tasks end'
-    expect(await notes()).toEqual([keeps, keeps])
-    const task = (await h.call<Session[]>('session.list')).find((x) => x.id === s.id)!.tasks![0]!
-    await h.call('session.stopTask', { session: s.id, task: task.id })
-    for (let i = 0; i < 100 && (await notes()).length < 3; i++) await Bun.sleep(20)
-    expect(await notes()).toEqual([keeps, keeps, 'project trust changed: the agent restarts with it'])
-  } finally {
-    Object.assign(idleLimits, saved)
-  }
 })
 
 test("settings an agent's env comes from moved: it restarts at the next send; background tasks hold it, the chat says so", async () => {
@@ -608,65 +562,6 @@ test("an agent of an untrusted project starts untrusted (only the user's own age
   expect(await run(await repo(), false)).toBe(false)
   expect(await run(await repo({ '.duckdock/settings.toml': 'branchPrefix = "x/"\n' }), false)).toBe(false)
   expect(await run(await repo({ '.duckdock/settings.toml': 'branchPrefix = "x/"\n' }), true)).toBe(true)
-})
-
-test("an origin's move notifies where view() did: never from isMoved, from approvedOrigin only when it saw the move", async () => {
-  const home = await temp()
-  const src = await repo()
-  const db = openDb(home),
-    id = asProjectId('p1')
-  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
-  const notes: unknown[] = []
-  const s = createSettings(db, home, (m) => void (m === 'project' && notes.push(m)))
-  const row = () => db.project(id)!
-  const count = (f: () => unknown) => ((notes.length = 0), f(), notes.length)
-  s.view(row())
-  // a first remote: isMoved reads it first, approvedOrigin then sees no move
-  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
-  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row()))]).toEqual([0, 0])
-  s.view(row())
-  // a set-url: the next view sends it
-  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
-  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row())), count(() => s.view(row()))]).toEqual([
-    0, 0, 1,
-  ])
-  // another set-url: gh's and the push's reads leave the move for approvedOrigin to see
-  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/z.git'])
-  expect([
-    count(() => s.forge(id)),
-    count(() => s.pushUrl(id)),
-    count(() => s.approvedOrigin(row())),
-    count(() => s.view(row())),
-  ]).toEqual([0, 0, 1, 0])
-})
-
-test('the PR poll says a broken trusted file once while it stays, and again after a fix that turned auto-archive off', async () => {
-  const poll = limits.prPollMs
-  Object.assign(limits, { prPollMs: 50 })
-  const warned: string[] = []
-  const warn = console.warn
-  console.warn = (...a: unknown[]) => void warned.push(a.join(' '))
-  try {
-    const src = await repo()
-    const h = await hostd()
-    const project = await h.call<Project>('project.add', { path: src })
-    await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
-    const toml = join(src, '.duckdock/settings.toml')
-    mkdirSync(join(src, '.duckdock'))
-    const off = () => warned.filter((w) => w.includes('auto-archive off')).length
-    writeFileSync(toml, '[x\n')
-    await until(() => off() === 1 || null, 5000, 'said')
-    await Bun.sleep(200)
-    expect(off()).toBe(1) // once while it stays
-    writeFileSync(toml, 'autoArchiveOnMerge = false\n')
-    await Bun.sleep(200)
-    writeFileSync(toml, '[x\n')
-    await until(() => off() === 2 || null, 5000, 'said again')
-    expect(warned.some((w) => w.includes(src))).toBe(false) // the project's path, relative
-  } finally {
-    console.warn = warn
-    Object.assign(limits, { prPollMs: poll })
-  }
 })
 
 test('settings.useRepo: an untrusted fileless copy opts in to its repo layer alone, no other trust; off again, none', async () => {

@@ -6,7 +6,7 @@ import { act, createElement, useState } from 'react'
 import type { Att } from '../client/composer-domain.ts'
 import { kept, replaceAttachmentTags } from '../client/tags.ts'
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
-import { copiedRefs, lru, pastedFiles, readAttachments, reread, sendable, shared, useAttachments } from './attach.tsx'
+import { copiedRefs, pastedFiles, readAttachments, reread, sendable, shared, useAttachments } from './attach.tsx'
 
 test('a copied draft selection takes only its attachments and renumbers their tags in one pass', () => {
   const picture = (n: number, data: string): Att => ({
@@ -76,17 +76,6 @@ test('an attachment finishing after a chat switch reserves tags in its original 
     if (windowProperty) Object.defineProperty(globalThis, 'window', windowProperty)
     else Reflect.deleteProperty(globalThis, 'window')
   }
-})
-
-test('image cache: the newest 20 stay, a read refreshes one, the evicted are handed back to revoke', () => {
-  const gone: number[] = []
-  const c = lru<number>(2, (v) => gone.push(v))
-  c.set('a', 1)
-  c.set('b', 2)
-  c.get('a') // a is now newer than b
-  c.set('c', 3)
-  expect(gone).toEqual([2])
-  expect([c.get('a'), c.get('b'), c.get('c')]).toEqual([1, undefined, 3])
 })
 
 test('a shared image pushed out of the cache is freed only once nobody shows it', () => {

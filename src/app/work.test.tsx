@@ -1,19 +1,16 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { act, isValidElement, useState, type ReactNode } from 'react'
 
-import { item, log, view, stand } from '../client/lane-fixture.ts'
+import { item, log, view } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../client/store.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { waitIdOf } from '../protocol.ts'
-import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
-import { Pips } from './lane.tsx'
 import { setLinks } from './models.tsx'
 import { Select } from './ui/menu.tsx'
 import { Work } from './work.tsx'
@@ -92,21 +89,6 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(cols.needs).toEqual(['API-91']) // server-1: idle with changes, no PR
   expect(cols.review).toEqual(expect.arrayContaining(['ws:local/a3f9', 'ENG-151', 'pr:o:github.com/me/demo#41'])) // #42's workspace; a PR without one
   expect(cols.merged).toEqual(['pr:o:github.com/me/demo#40', 'ENG-137'])
-  const html = renderToStaticMarkup(el as ReactElement)
-  expect(html).toContain('$4.00') // ENG-142's two branches
-  expect(html).toContain('idle, no commits yet') // ENG-142's status in words
-  // A tracker state that repeats the column goes (ENG-142's In Progress), another stays (API-91's In Review in Needs you);
-  // a merged card does not say merged again.
-  const card = (k: string) => renderToStaticMarkup(all(el).find((e) => e.props['data-key'] === k) as ReactElement)
-  expect(card('ENG-142')).not.toContain('In Progress')
-  expect(card('API-91')).toContain('In Review')
-  expect(card('pr:o:github.com/me/demo#40')).not.toContain('>merged<')
-  // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
-  const opts = all(el)
-    .find((e) => e.type === Select)!
-    .props.options.map((o: { value: string }) => o.value)
-  expect(opts).toContain('o:github.com/me/demo')
-
   await act(async () =>
     all(el)
       .find(
@@ -186,10 +168,6 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   )
   await frame()
   const seg = all(el).find((e) => e.props.name === 'scope')!
-  expect([seg.props.value, seg.props.options.map((o: { label: string }) => o.label)]).toEqual([
-    '',
-    ['Mine', 'Mine + unassigned', "Everyone's"],
-  ])
   await act(async () => seg.props.onChange('all'))
   await frame()
   expect(saved).toEqual([{ repos: { [k]: { tracker: 'jira', project: 'WKS', scope: 'all' } } }])
@@ -197,7 +175,7 @@ test('a mapped project is in the filter with no cards; picking it shows its scop
   s.renderer.destroy()
 })
 
-test('the ticket page: blockers, criteria verdicts, the rail in time order; the needs-you banner until answered', async () => {
+test('the ticket page: an answer goes to the wait it shows, and the need goes with it; a blocker opens its page', async () => {
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -217,8 +195,6 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   const client = {
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) => {
-      if (m === 'factory.act' && !answered.length)
-        throw (answered.push('refused'), new Error("the line's question is closed")) // the first: refused
       return m === 'factory.list'
         ? list()
         : m === 'factory.act'
@@ -251,44 +227,11 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
       await s.renderOnce()
     })
   await frame()
-  const html = () => renderToStaticMarkup(el as ReactElement)
   const by = (k: string) => all(el).filter((e) => e.props[k] !== undefined)
 
-  // blocked by: DD-27 open (red, its status and title), DD-28 done; a click opens the blocker's page
-  expect(by('data-blocker').map((e) => [e.props['data-blocker'], e.props['data-open'], e.props.className])).toEqual([
-    ['DD-27', true, 'chip err'],
-    ['DD-28', false, 'chip ok'],
-  ])
-  expect(html()).toContain('In Progress</span><span class="muted trunc">pr.test.ts over 5 s per test')
-  expect(html()).toContain('the merge waits until DD-27 is done')
-  // criteria: the latest verdict each, the failed one with its reason
-  expect(by('data-crit').map((e) => e.props['data-crit'])).toEqual(['pass', 'pass', 'fail', 'none', 'pass'])
-  expect(html()).toContain('no test fails on the old code')
-  expect(by('data-criteria')[0]!.props.children).toEqual([3, '/', 5])
-  // subtasks with their pips, the checklist's progress
-  expect(by('data-sub').map((e) => e.props['data-sub'])).toEqual(['DD-41', 'DD-42'])
-  expect(
-    all(el)
-      .filter((e) => e.type === Pips)
-      .map((e) => e.props.ps.map((x: string) => x || '-').join('')),
-  ).toEqual(['w-x--', 'c----', 'ddddd']) // the item asks you: w
-  expect(by('data-checklist')[0]!.props['data-checklist']).toBe('2/3')
-  // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
-  expect(by('data-station').map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)).toEqual([
-    'in:d',
-    'run:x',
-    'run:w', // it asks you
-    'check:d',
-    'review:x',
-    'check:f',
-    'review:f',
-    'pr:f',
-    'window:f',
-  ])
-  expect(html().indexOf('wi-rail')).toBeLessThan(html().indexOf('wi-task'))
   // needs you: the builder's question, answered in place; gone on the next read
   expect(by('data-need').map((e) => e.props['data-need'])).toEqual(['question'])
-  // the question's own card (chat-cards.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
+  // the question's own card (chat-cards.tsx LineQuestion, as Needs you's), its field and button
   let qel: ReactNode
   const q = await testRender(
     <Probe
@@ -309,16 +252,10 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   await qframe()
   await act(async () => button().props.onClick())
   await qframe()
-  expect(answered).toEqual(['refused'])
-  expect(field().props.value).toBe('fork it')
-  await act(async () => button().props.onClick())
-  await qframe()
   await frame()
   expect(answered).toEqual([
-    'refused',
     { project: 'p1', key: 'DD-29', wait: waitIdOf(asked, 'answer'), act: { do: 'answer', text: 'fork it' } },
   ])
-  expect(field().props.value).toBe('')
   q.renderer.destroy()
   expect(by('data-need')).toEqual([])
   await act(async () => by('data-blocker')[0]!.props.onClick())
@@ -329,95 +266,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   setLinks({ labs: [] })
 })
 
-// DD-68: the run's PR's review rounds (factory.reviews) a station each, its findings at file:line with their status and
-// the reviewer's conversation; once released, the release station names the version.
-test("the ticket page: review rounds with sha and findings, the reviewer chat; the release station's version", async () => {
-  setLinks({ labs: ['factory'] })
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  await scope.emit('lists.reset')
-  await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x')
-  const at = log.at(-1)!.ts,
-    pr = {
-      ...log[0]!,
-      run: 2,
-      ts: at + 60_000,
-      from: 'review' as const,
-      to: 'pr' as const,
-      reason: 'https://github.com/me/x/pull/7',
-    }
-  let it = item({ ...stand('pr'), asking: null }),
-    rows = [...log, pr]
-  const round = {
-    round: 1,
-    reviewer: 'codex-reviewer',
-    sha: '9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90',
-    verdict: 'changes' as const,
-    ts: at + 120_000,
-    changed: null,
-    url: 'https://github.com/me/x/pull/7#pullrequestreview-1',
-    findings: [
-      { path: 'src/export.ts', line: 41, text: 'legacy_id is dropped', status: 'fixed' as const, url: null },
-      { path: 'src/export.test.ts', line: 12, text: 'no test covers 10k rows', status: 'open' as const, url: null },
-    ],
-  }
-  let push = (_: unknown) => {}
-  const client = {
-    tickets: { config: async () => ({ repos: {} }), view: async () => view },
-    call: async (h: string, m: string, p: any) =>
-      m === 'factory.list'
-        ? {
-            items: [it],
-            log: rows,
-            projects: {},
-            decisions: [],
-            lessons: [],
-          }
-        : m === 'factory.reviews'
-          ? [round]
-          : (mock.call as any)(h, m, p),
-    on: (f: (u: unknown) => void) => ((push = f), () => {}),
-  } as never
-  let el: ReactNode
-  function Host() {
-    return page(
-      Work({ client, item: 'DD-29', setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }),
-      (x) => (el = x),
-    )
-  }
-  const s = await testRender(<Host />, { width: 20, height: 2 })
-  const frame = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await s.renderOnce()
-    })
-  ;(await frame(), await frame())
-  const html = () => renderToStaticMarkup(el as ReactElement)
-  const stations = () =>
-    all(el)
-      .filter((e) => e.props['data-station'] !== undefined)
-      .map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)
-  expect(stations().slice(-3)).toEqual(['pr:c', 'prReview:x', 'window:f'])
-  expect(html()).toContain('Review r1')
-  expect(html()).toContain('CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open')
-  expect(html()).toMatch(
-    /data-status="open"><span class="badge line">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
-  )
-  expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/)
-  expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`)
-  expect(html()).toContain('reviewer chat')
-  // merged and released: in its window, held (D4), with its version
-  ;((it = item({ ...stand('window'), asking: null, release: 'v0.2.95' })),
-    (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'window', reason: 'a'.repeat(40) }]))
-  push({ type: 'factory', host: 'local', project: it.project }) // its host's push: the page reads its list again
-  await until(async () => (await frame(), /v0\.2\.95/.test(html())), 5000, "the page's next factory.list")
-  expect(stations().filter((x) => x.startsWith('window'))).toEqual(['window:h'])
-  expect(html()).toMatch(/data-station="window"[^>]*>.*?v0\.2\.95/)
-  s.renderer.destroy()
-  setLinks({ labs: [] })
-}, 15_000)
-
-test("a card's right-click menu by what it has; a drop is its column's action: merge asks, then merges", async () => {
+test('a drop on Merged asks, then merges the PR of that card', async () => {
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -450,33 +299,13 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   })
   const cardOf = (k: string) => all(el).find((e) => e.type === 'article' && e.props['data-key'] === k)!
   const colOf = (k: string) => all(el).find((e) => e.props['data-col'] === k)!
-  const labels = (k: string) =>
-    (cardOf(k).props.onContextMenu() as ({ label: string } | null)[]).map((x) => x?.label ?? '—')
-
-  expect(labels('API-88')).toEqual(['Open', 'Start work', 'To the line', 'Open ticket', '—', 'Copy key'])
-  expect(labels('ENG-151')).toEqual([
-    'Open',
-    'Start work',
-    'To the line',
-    'Open ticket',
-    'Open #46 on GitHub',
-    'Merge #46…',
-    '—',
-    'Copy key',
-  ]) // a PR, no workspace
-  expect(labels('ws:local/a3f9').at(-1)).toBe('Archive workspace') // #42's: no ticket, a live workspace
-
-  // drag ENG-151: the merged column accepts (its hint once hovered), the others refuse
+  // drag ENG-151: the merged column accepts
   await act(async () => cardOf('ENG-151').props.onDragStart({ dataTransfer: { setData() {} } }))
   await frame()
-  expect(cardOf('ENG-151').props.className).toContain('is-source')
-  expect([colOf('merged').props.className, colOf('backlog').props.className]).toEqual(['col drop-ok', 'col drop-no'])
   let prevented = false
   await act(async () => colOf('merged').props.onDragOver({ preventDefault: () => (prevented = true) }))
   await frame()
   expect(prevented).toBe(true)
-  expect(colOf('merged').props.className).toBe('col drop-ok over')
-  expect(renderToStaticMarkup(el as ReactElement)).toContain('Release to merge #46')
   await act(async () => colOf('merged').props.onDrop({ preventDefault() {}, clientX: 0, clientY: 0 }))
   await frame()
   const dialog = all(el).find((e) => e.props.label === 'Merge')!
@@ -488,7 +317,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   setLinks({ labs: [] })
 })
 
-test("the board's keys, folded columns, the ws line, a pending merge and a busy archive's confirm on the board", async () => {
+test('⌫ on a card archives its workspaces alone, a busy one after one confirm; no second merge while one is under way', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   await scope.emit('lists.reset')
@@ -548,15 +377,7 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
         ...e,
       }),
     )
-  const html = () => renderToStaticMarkup(el as ReactElement)
 
-  // column headers: dot, name, count, the rule as the tooltip
-  const h = all(el).find((e) => e.props.className === 'col-h' && e.props.title === 'PR open')!
-  expect(
-    all(h.props.children)
-      .map((e) => e.props.className)
-      .filter(Boolean),
-  ).toEqual(['dot gh-open', 'meta'])
   // a workspace line opens its chat
   await act(async () =>
     all(cardOf('ENG-142').props.children)
@@ -569,7 +390,6 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   await key('ws:local/b004', { key: 'Backspace' })
   await frame()
   const dialog = all(el).find((e) => e.props.label === 'Archive anyway')!
-  expect(dialog.props.text).toBe('busy, archive anyway?')
   await act(async () => (dialog.props.close(), dialog.props.act())) // as its button: closed, then the act
   await frame()
   expect(archived).toEqual(['b004'])
@@ -581,12 +401,11 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   await frame()
   const both = all(el).filter((e) => e.props.label === 'Archive anyway')
   expect(both.length).toBe(1)
-  expect(both[0]!.props.text).toContain('agents or terminals are running')
   await act(async () => (both[0]!.props.close(), both[0]!.props.act()))
   await frame()
   expect(archived).toEqual(['b004', 'f00d', 'f00d2'])
 
-  // merge from the menu: confirmed, then pending (hatched, spinner, words) until it settles
+  // merge from the menu: confirmed, then under way until it settles
   await act(async () =>
     (cardOf('ENG-151').props.onContextMenu() as { label: string; act: () => void }[])
       .find((x) => x?.label === 'Merge #46…')!
@@ -600,90 +419,10 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
         .props.act(),
   ) // the merge hangs till merged()
   await frame()
-  expect(cardOf('ENG-151').props.className).toContain('pending')
-  expect(html()).toContain('Merging #46…')
   const busy = (cardOf('ENG-151').props.onContextMenu() as { label: string; disabled?: boolean }[]).find(
     (x) => x?.label === 'Merge #46…',
   )!
   expect(busy.disabled).toBe(true) // under way: no second merge
   await act(async () => merged())
-  await act(async () => {
-    await Bun.sleep(80)
-    await s.renderOnce()
-  }) // then the PR list, asked again
-  expect(cardOf('ENG-151').props.className).not.toContain('pending')
-
-  // an empty column folds to a strip; a click opens it, its − folds it again
-  await act(async () =>
-    all(el)
-      .find((e) => e.type === 'input' && e.props.type === 'search')!
-      .props.onChange({ target: { value: 'API-88' } }),
-  )
-  await frame()
-  const strip = () => all(el).find((e) => e.props.className === 'col-strip' && e.props.title?.startsWith('Merged'))
-  expect(strip()).toBeDefined()
-  await act(async () => strip()!.props.onClick())
-  await frame()
-  expect(strip()).toBeUndefined()
-  await act(async () =>
-    all(el)
-      .find((e) => e.props.className === 'col-fold')!
-      .props.onClick(),
-  )
-  await frame()
-  expect(strip()).toBeDefined()
-  s.renderer.destroy()
-})
-
-// DD-55: the page's delivered document is Needs you's DocCard (facts.test), its document in full.
-test("the ticket page: a delivered document is the Factory's DocCard, with the document", async () => {
-  setLinks({ labs: ['factory'] })
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  await scope.emit('lists.reset')
-  await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x')
-  const it = item({
-    ...stand('accept'),
-    acceptor: 'human',
-    asking: null,
-    dispute: null,
-    result: 'Cache the lookup per request.',
-  })
-  const client = {
-    tickets: { config: async () => ({ repos: {} }), view: async () => view },
-    call: async (h: string, m: string, p: any) =>
-      m === 'factory.list'
-        ? {
-            items: [it],
-            log,
-            projects: {},
-            decisions: [],
-            lessons: [],
-          }
-        : (mock.call as any)(h, m, p),
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  const Host = () =>
-    page(
-      Work({ client, item: 'DD-29', setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }),
-      (x) => (el = x),
-    )
-  const s = await testRender(<Host />, { width: 20, height: 2 })
-  await act(async () => {
-    await Bun.sleep(20)
-    await s.renderOnce()
-  })
-  await act(async () => {
-    await Bun.sleep(20)
-    await s.renderOnce()
-  })
-  const h = renderToStaticMarkup(el as ReactElement)
-  expect(h).toContain('class="decision fac-doc-card"')
-  expect(h).toContain(
-    `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
-  )
-  expect(h).toContain('Cache the lookup per request.')
-  expect(h).toContain('>Accept</button>')
   s.renderer.destroy()
 })

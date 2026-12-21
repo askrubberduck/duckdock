@@ -104,20 +104,6 @@ test('a repo picked from the gh list clones into root/name', async () => {
   v.done()
 })
 
-test('owner/repo of a project added here opens it and clones nothing', async () => {
-  const v = await mount('clone', {
-    'forge.repos': () => ({ owners: ['me'], repos: [] }),
-    'project.match': () => [duck],
-    'project.clone': () => duck,
-  })
-  await v.fire(() => v.list().props.setQ('me/duck'))
-  expect(text(v.primary().props.children)).toBe(t('add.open'))
-  await v.fire(() => v.primary().props.onClick())
-  expect(v.opened).toEqual([duck])
-  expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
-  v.done()
-})
-
 test('gh missing or logged out: its text in a banner, and a URL still clones', async () => {
   const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
   const v = await mount('clone', {
@@ -148,6 +134,9 @@ test('Clone waits for the match: an added repo typed and clicked at once opens, 
   expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
   await v.fire(() => answer([duck]))
   expect(text(v.primary().props.children)).toBe(t('add.open'))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.opened).toEqual([duck])
+  expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
   v.done()
 })
 
@@ -169,7 +158,13 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
       'project.clone': (p) =>
         p.path === '~/code/b' ? Promise.reject(new Error('~/code/b exists already')) : { ...duck, path: p.path },
     },
-    [git('m1', 'a'), git('m2', 'b'), git('m3', 'c'), git('m4', 'duck')],
+    [
+      git('m1', 'a'),
+      git('m2', 'b'),
+      git('m3', 'c'),
+      git('m4', 'duck'),
+      { ...git('m5', 'notes'), approvedOrigin: null }, // nothing to clone
+    ],
     [{ ...duck, approvedOrigin: 'https://github.com/me/duck' }], // the same repo: here already
   )
   const chip = v.find((e) => e.type === 'button' && text(e.props.children) === t('add.fromHost', { host: 'mac' }))!
@@ -178,6 +173,7 @@ test('from another host: a batch of 3 clones once, one at a time, a failure stop
   expect(every.label).toBe(t('add.allBut', { n: 3 }))
   const here = v.list().props.items.find((x: { label: string }) => x.label === 'duck')
   expect([here.disabled, here.badge]).toEqual([true, t('add.here')])
+  expect(v.list().props.items.some((x: { label: string }) => x.label === 'notes')).toBe(false)
   await v.fire(() => v.list().props.onPick(every))
   expect(text(v.primary().props.children)).toBe(t('add.cloneN', { n: 3 }))
   await v.fire(() => (v.primary().props.onClick(), v.primary().props.onClick())) // a double click: one batch

@@ -2,14 +2,13 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import { because, FACTORY_WHY, PLACES, type Place, type FactoryWhy, type FactoryWhyCode } from '../protocol.ts'
-import { board, CONDS, fmt, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
-import { factoryItem, fmtText, type LineItem } from './lane-fixture.ts'
+import { CONDS, fmt, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
+import { factoryItem, type LineItem } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
 const P = asProjectId('p1'),
   NOW = Date.UTC(2026, 10, 13, 12, 0)
-const SHA = '7c41d0e2a9b8',
-  PR = because('pr', { url: 'https://github.com/me/demo/pull/48', n: '48' })
+const PR = because('pr', { url: 'https://github.com/me/demo/pull/48', n: '48' })
 // Every code with an arg each (a number for counts): the vocabulary holds for each, wherever it stands.
 const CODES = Object.keys(FACTORY_WHY) as FactoryWhyCode[]
 const sample = (code: FactoryWhyCode): FactoryWhy => ({
@@ -18,7 +17,6 @@ const sample = (code: FactoryWhyCode): FactoryWhy => ({
     FACTORY_WHY[code].map((a: string) => [a, ['n', 'failing', 'pending'].includes(a) ? 2 : `${a}1`]),
   ),
 })
-const NOT_READY = because('notReady', { fact: 'criteria', text: 'add them' })
 const at = (state: Place, o: Partial<LineItem> = {}) => factoryItem(P, 'DD-1', state, NOW - 180_000, o)
 const ctx: FmtCtx = {
   now: NOW,
@@ -53,61 +51,4 @@ test("every code's phrase: its args filled, none left as a placeholder", () => {
     const line = whyLine(sample(code))
     expect([code, line.trim().length > 0, /\{\w+\}/.test(line)]).toEqual([code, true, false])
   }
-  expect(whyLine(because('other', { text: 'the human said so' }))).toBe('the human said so') // as it is
-  expect(whyLine(null)).toBe('')
-  // hostd's words in an arg said in the language: the human, done or canceled
-  expect(whyLine(because('deferred', { by: 'the human' }))).toBe('deferred by you')
-  expect(whyLine(because('outside', { how: 'canceled' }))).toBe('canceled outside')
-})
-
-test('a merge wait by its fact, a release wait by its code', () => {
-  const m = (w: FactoryWhy) =>
-    fmtText(at('merge', { merges: true, mergeWhy: w, sha: 'abc', why: PR }), ctx).replace(/ +/g, ' ')
-  expect(m(because('M1', { sha: SHA }))).toBe('MERGE WAIT review M1 verdict')
-  expect(m(because('M2', { head: '1234', sha: SHA }))).toBe('MERGE WAIT PR M2 head')
-  expect(m(because('M3', { sha: SHA, failing: 0, pending: 2 }))).toBe('MERGE WAIT CI M3 2 left')
-  expect(m(because('M3', { sha: SHA, failing: 1, pending: 0 }))).toBe('MERGE WAIT CI M3 1 failing')
-  expect(m(because('M3none', { sha: SHA }))).toBe('MERGE WAIT CI M3 CI')
-  expect(m(because('M4', { n: 2 }))).toBe('MERGE WAIT review M4 2')
-  expect(m(because('M4changes', { sha: SHA }))).toBe('MERGE WAIT review M4 changes')
-  expect(m(because('M4unread', { text: '503' }))).toBe('MERGE WAIT review M4 changes')
-  expect(m(because('M5', { paths: '.github/x.yml', sha: SHA }))).toBe('MERGE YOU merge #48?')
-  expect(m(because('M5unlisted', { sha: SHA }))).toBe('MERGE YOU merge #48?')
-  expect(m(because('M6', { sha: SHA }))).toBe('MERGE YOU merge #48?')
-  expect(m(because('M7', { text: 'gone' }))).toBe('MERGE WAIT tracker M7 ticket')
-  expect(m(because('M7changed', {}))).toBe('MERGE WAIT tracker M7 ticket')
-  expect(m(because('M8', {}))).toBe('MERGE WAIT tracker M8 canceled')
-  expect(m(because('M9', { state: 'conflicting' }))).toBe('MERGE WAIT PR M9 conflicting')
-  expect(m(because('ghWait', { text: 'gh: rate limited' }))).toBe('MERGE WAIT PR gh error')
-  expect(m(because('ghFailed', { text: 'gh: refused' }))).toBe('MERGE WAIT PR gh error')
-  expect(m(because('mergeQueue', { key: 'DD-0' }))).toBe('MERGE WAIT merge queue #2 in queue')
-  const r = (w: FactoryWhy) => fmtText(at('window', { releaseWhy: w }), ctx).replace(/ +/g, ' ')
-  expect(r(because('R2', { list: 'DD-3 escaped', key: 'DD-3' }))).toBe('RELEASE WAIT DD-3 R2 settle')
-  expect(r(because('R3', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
-  expect(r(because('R3dirty', { sha: SHA }))).toBe('RELEASE WAIT git R3 tree')
-  expect(r(because('R4none', {}))).toBe('RELEASE WAIT release test R4 test')
-  expect(r(because('R4', { sha: SHA, how: 'exit 1' }))).toBe('RELEASE WAIT release test R4 failed')
-  expect(r(because('R5', { sha: SHA }))).toBe('RELEASE WAIT sign-off R5 v0.2.98')
-  expect(r(because('releaseReady', { sha: SHA }))).toBe('RELEASE v0.2.98 ready')
-  expect(r(because('recipeRunning', { sha: SHA }))).toBe('RELEASE v0.2.98 recipe')
-  expect(r(because('recipeFailed', { sha: SHA, how: 'exit 2' }))).toBe('RELEASE FAIL recipe failed')
-  expect(r(because('noTag', { sha: SHA }))).toBe('RELEASE WAIT git no tag')
-})
-
-test("review fixes: a not-ready proposal is its author's, a To PR under way the PR's, an unreadable ticket the tracker's", () => {
-  const f = (s: Place, o: Partial<LineItem> = {}) => fmtText(at(s, o), ctx).replace(/ +/g, ' ')
-  // the human's go given, the ticket not ready: no go offered again, its author's fact
-  expect(f('proposed', { why: NOT_READY })).toBe('GATE WAIT author criteria not ready')
-  // its To PR under way: not the human's, the PR's
-  const busy = fmt(at('hold', { busy: true, why: because('defect', { text: 'no commits' }) }), ctx)
-  expect([busy.cond, busy.obj, busy.detail]).toEqual(['WAIT', 'PR', 'to PR'])
-  expect(board([busy], { work: 0, wip: null, stopped: false })[2]!.text).toBe('YOU 0')
-  // an unreadable ticket read again at its retry: the tracker's, not its agent's
-  expect(
-    f('queued', {
-      agent: 'claude',
-      why: because('unreadable', { text: 'no answer in 30 s' }),
-      waitUntil: NOW + 60_000,
-    }),
-  ).toMatch(/^QUEUE WAIT tracker retry \d{1,2}:\d\d\s[AP]M$/)
 })

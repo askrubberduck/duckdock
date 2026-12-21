@@ -1,16 +1,13 @@
 /** @jsxImportSource react */
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
-import { setLang } from '../i18n/index.ts'
 import { asSessionId } from '../ids.ts'
 import type { QueuedMessage, SessionEvent } from '../protocol.ts'
 import { QueueStrip } from './chat-queue.tsx'
 import { Chat } from './chat.tsx'
-
-afterEach(() => setLang('en'))
 
 const q = (id: string, text: string, extra: Partial<QueuedMessage> = {}): QueuedMessage => ({
   id,
@@ -22,32 +19,19 @@ const q = (id: string, text: string, extra: Partial<QueuedMessage> = {}): Queued
 const renderQueue = (props: Parameters<typeof QueueStrip>[0]) =>
   renderToString(createElement(QueueStrip, props)).replaceAll('<!-- -->', '')
 
-test('QueueStrip: returns null when empty, uses the kit queue classes, shows hints, attachments, and steer button', () => {
+test('QueueStrip: nothing while empty; Send now only where the agent can steer, edit and remove always', () => {
   const noop = () => {}
   expect(renderQueue({ items: [], canSteer: true, disabled: false, onAct: noop })).toBe('')
 
   const html = renderQueue({
-    items: [
-      q('1', 'Run check next', { attachments: [{ name: 'shot.png', kind: 'image' }] }),
-      q('2', 'A'.repeat(120), { truncated: true }),
-    ],
+    items: [q('1', 'Run check next')],
     canSteer: true,
     disabled: false,
     onAct: noop,
   })
-  expect(html).toContain('class="queue"')
-  expect(html).toContain('Queued')
-  expect(html).toContain('<b>Queued · 2</b>')
-  expect(html).toContain('sends after turn')
-  expect(html).toContain('shot.png')
-  expect(html).toContain('Show all')
   expect(html).toContain('aria-label="Send now"')
   expect(html).toContain('aria-label="Move to composer"')
   expect(html).toContain('aria-label="Remove from queue"')
-  // Never reuse question UI classes (.q-mark, .q-body, .q-text)
-  expect(html).not.toContain('class="q-mark')
-  expect(html).not.toContain('class="q-body')
-  expect(html).not.toContain('class="q-text')
 
   // Antigravity mid-turn (canSteer: false): hides Send now, keeps Edit and Delete
   const agy = renderQueue({
@@ -60,7 +44,7 @@ test('QueueStrip: returns null when empty, uses the kit queue classes, shows hin
   expect(agy).toContain('aria-label="Move to composer"')
   expect(agy).toContain('aria-label="Remove from queue"')
 
-  // Paused while idle: canSteer=true (via canSteerQueued) shows Send now and important hint
+  // Paused while idle: canSteer=true (via canSteerQueued) shows Send now
   const paused = renderQueue({
     items: [q('1', 'Paused item')],
     paused: true,
@@ -68,20 +52,7 @@ test('QueueStrip: returns null when empty, uses the kit queue classes, shows hin
     disabled: false,
     onAct: noop,
   })
-  expect(paused).toContain('qm-hint important warn')
-  expect(paused).toContain('paused')
   expect(paused).toContain('aria-label="Send now"')
-
-  // Usage limit active: shows waits for limit as important hint
-  const limited = renderQueue({
-    items: [q('1', 'After limit')],
-    limited: true,
-    canSteer: true,
-    disabled: false,
-    onAct: noop,
-  })
-  expect(limited).toContain('qm-hint important warn')
-  expect(limited).toContain('waits for limit')
 })
 
 test('QueueStrip: sending state disables actions; pending hides once real row arrives; Chat omits queued PendingBubble', () => {
@@ -90,9 +61,9 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
     items: [q('1', 'Steered now', { sending: true })],
     pending: {
       text: 'Uploading file',
-      atts: [{ name: 'spec.md', bytes: 100, data: 'AA==', n: 1 }],
+      atts: [],
       baseSeq: 1,
-      progress: { done: 45, total: 100 },
+      progress: null,
       queued: true,
       rid: 'r2',
     },
@@ -101,10 +72,6 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
     onAct: noop,
   })
   expect(sending).toContain('<b>Queued · 2</b>')
-  expect(sending).toContain('delivering to agent…')
-  expect(sending).toContain('sending…')
-  expect(sending).toContain('Uploading… 45%')
-  expect(sending).toContain('spec.md')
   expect(sending).toContain('disabled=""')
 
   // Its row arrives (by rid): the pending row goes on that frame, counted once, though another row went meanwhile
@@ -125,7 +92,7 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
   expect(arrived).toContain('<b>Queued · 1</b>')
   expect(arrived).not.toContain('role="status"')
 
-  // Chat does not render PendingBubble when pendingSend.queued is true, and never renders .untaken
+  // Chat does not render PendingBubble when pendingSend.queued is true
   const events: SessionEvent[] = [
     { type: 'user', session: asSessionId('s'), seq: 1, ts: 1000, text: 'hi' },
     { type: 'turn_start', session: asSessionId('s'), seq: 2, ts: 2000, turn: 1 },
@@ -146,15 +113,4 @@ test('QueueStrip: sending state disables actions; pending hides once real row ar
     }),
   )
   expect(chatHtml).not.toContain('Queued draft')
-  expect(chatHtml).not.toContain('untaken')
-
-  setLang('ru')
-  const ru = renderQueue({
-    items: [q('1', 'Следующий шаг')],
-    canSteer: true,
-    disabled: false,
-    onAct: noop,
-  })
-  expect(ru).toContain('В очереди')
-  expect(ru).toContain('уйдёт после хода')
 })

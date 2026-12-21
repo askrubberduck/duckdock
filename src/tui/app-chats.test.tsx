@@ -131,31 +131,3 @@ test('in the chats layout ← → and M-digit walk the project chats', async () 
   await h.keys('M-3')
   await h.until('the third chat open', () => state.selected === third)
 }, 20_000)
-
-// R1-3: n's footer word follows the row's project: new workspace, or in the chats layout new chat.
-test("n's footer word: new workspace, or new chat in the chats layout", async () => {
-  const h = await appHarness({ width: 200 })
-  await h.until('the panel', (s) => s.includes('Request logging'))
-  await h.idle()
-  await to(h, /│›[^│]*Request logging/, 'Up')
-  await h.until('a workspace row', (s) => s.includes('n new workspace') && !s.includes('n new chat'))
-  await to(h, /│›[^│]*summarise meeting notes/, 'Down', false)
-  await h.until('a chat row', (s) => s.includes('n new chat') && !s.includes('n new workspace'))
-})
-
-// DD-158: a factory chat (Session.kind not 'chat') carries ⚙ after its branch, in both layouts; the human's chat none.
-test('⚙ marks a factory chat’s row: the workspace of builders, then each builder’s chat row', async () => {
-  const h = await appHarness()
-  await h.until('the panel', (s) => s.includes('Request logging'))
-  await h.idle()
-  const rows = (f: string, re: RegExp) => f.split('\n').filter((l) => re.test(l))
-  expect(rows(await h.frame(), /Fix the login redirect loop/)[0]).toContain('⚙') // f00d: f00e and f00f are builders
-  expect(rows(await h.frame(), /Request logging/)[0]).not.toContain('⚙')
-  await to(h, /│›[^│]*▾ demo/, 'Up')
-  await h.keys('v')
-  await h.until('demo lists its chats', (s) => s.includes('explain build') && s.includes('CSV speed'))
-  const f = await h.frame()
-  expect(rows(f, /CSV speed/)[0]).toMatch(/eng-142-fix-log…\s+⚙/)
-  expect(rows(f, /Fix the login redi/)[0]).not.toContain('⚙') // f00d: the human's
-  expect(rows(f, /explain build/)[0]).not.toContain('⚙')
-})

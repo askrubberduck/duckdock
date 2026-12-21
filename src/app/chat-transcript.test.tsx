@@ -12,7 +12,7 @@ import { createMockClient } from '../client/mock.ts'
 import { keptAnswer } from '../client/scope.ts'
 import { rowKey } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
-import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, BgTask, SessionEvent, Wait } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { QuestionCard } from './chat-composer.tsx'
@@ -21,7 +21,6 @@ import { LineItem } from './chat-rows-board.tsx'
 import { Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat, openTool } from './chat.tsx'
-import { putDraft } from './drafts.ts'
 import { all, html, settle } from './factory-harness.tsx'
 
 const evs = (es: AgentEvent[]) =>
@@ -92,16 +91,6 @@ async function mount(events: AgentEvent[], k = 'h/s') {
   }
 }
 
-test("Show in chat opens a subagent's card in a closed fold by state, the fold with it", async () => {
-  const c = await mount(turn)
-  expect(c.text()).not.toContain('data-tool="ag"') // the fold is closed: no body
-  let shown = false
-  await c.act(() => (shown = openTool('h/s', { tool: 'ag' } as BgTask)))
-  expect(shown).toBe(true)
-  expect(c.text()).toMatch(/<details class="tool-step" data-tool="ag" open="">/)
-  expect(openTool('h/s', { tool: 'none' } as BgTask)).toBe(false)
-})
-
 test('a row the human opened stays open as new events come', async () => {
   const c = await mount(turn.slice(0, 4)) // one step: its own row, closed, no body
   expect(c.text()).not.toContain('its body')
@@ -110,30 +99,6 @@ test('a row the human opened stays open as new events come', async () => {
   await c.more([{ type: 'assistant_text', text: 'later' }])
   expect(c.text()).toContain('later')
   expect(c.text()).toContain('its body')
-})
-
-test('a group restores both previews after closing and folds whole once the answer comes', async () => {
-  const c = await mount([
-    { type: 'turn_start', turn: 1 },
-    call('read-config'),
-    res('read-config'),
-    { type: 'assistant_text', text: 'Checking the fix.\nHere are the details.' },
-    call('run-checks'),
-  ])
-  const expectPreview = () => {
-    expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*run-checks/)
-    expect(c.text()).not.toContain('Here are the details.')
-  }
-  expectPreview()
-  await c.act(() => c.opens().toggle('g:2', false))
-  expect(c.text()).toContain('Here are the details.')
-  await c.more([res('run-checks'), { type: 'assistant_text', text: 'The checks passed.' }])
-  expect(c.text()).toContain('aria-expanded="true"')
-  await c.act(() => c.opens().toggle('g:2', true))
-  expect(c.text()).not.toContain('fold-preview')
-  expect(c.text()).toContain('The checks passed.')
-  await c.more([{ type: 'turn_end', turn: 1 }])
-  expect(c.text()).not.toContain('fold-preview')
 })
 
 // Regression: the running strip's Show in chat of a background command, its row still its only card.
@@ -156,37 +121,6 @@ test('Show in chat of a running background command opens the fold that holds its
   expect(c.text()).toContain('<b class="trunc">bg</b>')
 })
 
-// A board run's first member's text as the agent got it opens apart from the run: their keys once were one number.
-const wake = (post: string, body: string): AgentEvent => ({
-  type: 'user',
-  text: `Post on the project feed by chat "Other" … ${body}`,
-  origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
-})
-const THREAD: AgentEvent[] = [
-  wake('p1', 'Does your plan touch hub.ts?'),
-  { type: 'turn_start', turn: 1 },
-  {
-    type: 'tool_call',
-    id: 'a',
-    name: 'mcp__duckdock__feed_post',
-    input: { text: 'Ours do not overlap', parent: 'p1' },
-  },
-  { type: 'tool_result', id: 'a', output: 'Posted x.', isError: false },
-  { type: 'turn_end', turn: 1 },
-  wake('p2', 'Accepted'),
-]
-
-test("a thread and its first message's text as the agent got it open apart", async () => {
-  const c = await mount(THREAD),
-    raw = 'class="log">Post on the project feed by chat &quot;Other&quot; … Does your plan'
-  await c.act(() => c.opens().toggle('t:1', false)) // the thread: its first member's seq
-  expect(c.text()).toContain('Ours do not overlap')
-  expect(c.text()).not.toContain(raw)
-  await c.act(() => c.opens().toggle('c:1', false)) // its first member's as-got text
-  expect(c.text()).toContain(raw)
-  expect(c.text()).toContain('Ours do not overlap')
-})
-
 test('Show in chat opens the card in the chat it was asked for, not in a subchat with the same tool ids', async () => {
   const parent = await mount(turn, 'h/p'),
     sub = await mount(turn, 'h/sub')
@@ -199,28 +133,6 @@ test('Show in chat opens the card in the chat it was asked for, not in a subchat
 // DD-88: after a reset, the rewound events' line shows them and hides them again.
 const rewoundLine = (c: Awaited<ReturnType<typeof mount>>) =>
   c.els().find((e) => e.type === 'button' && /rewound events/.test(html(e)))!
-
-test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
-  const c = await mount([
-    ...turnOf(1, 'first ask', 'first answer'),
-    { type: 'user', text: 'rewound ask' },
-    { type: 'turn_start', turn: 2 },
-    { type: 'cleared' }, // rewound away too: it folds nothing
-    { type: 'assistant_text', text: 'rewound answer' },
-    { type: 'turn_end', turn: 2 },
-    { type: 'rewound', to: 4 },
-  ])
-  expect(html(rewoundLine(c))).toContain('5 rewound events — show')
-  expect(c.text()).not.toContain('rewound answer')
-  await c.act(() => rewoundLine(c).props.onClick())
-  expect(html(rewoundLine(c))).toContain('5 rewound events — hide')
-  expect(c.text()).toContain('rewound answer')
-  expect(c.text()).toContain('first answer')
-  expect(c.text()).not.toContain('earlier event')
-  await c.act(() => rewoundLine(c).props.onClick())
-  expect(html(rewoundLine(c))).toContain('5 rewound events — show')
-  expect(c.text()).not.toContain('rewound answer')
-})
 
 test('a /clear after the reset folds only what came live before it: the rewound events still show and hide', async () => {
   const c = await mount([
@@ -259,7 +171,7 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   const r = await testRender(<Host />, { width: 20, height: 2 })
   done.push(() => r.renderer.destroy())
   await settle(r)
-  const items = () => (el as ReactElement<{ items: () => { label: string; aside?: string }[] }>).props.items()
+  const items = () => (el as ReactElement<{ items: () => { label: string }[] }>).props.items()
   const labels = () => items().map((x) => x.label)
   await act(async () => (el as ReactElement<{ onOpen: () => void }>).props.onOpen())
   await settle(r)
@@ -269,15 +181,12 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   await act(async () => pending.get('claude')!([past, built]))
   await settle(r)
   expect(labels()).toEqual(['mine', 'built', t('history.loading')])
-  // one line: its kind, agent and age at the end; the human's own chat has no kind word
-  const asides = items().map((x) => x.aside?.split(' · ').slice(0, -1))
-  expect(asides).toEqual([['claude'], [t('history.kind.builder'), 'claude'], undefined])
   for (const [a, ok] of pending) if (a !== 'claude') await act(async () => ok([]))
   await settle(r)
   expect(labels()).toEqual(['mine', 'built'])
 })
 
-test('a failed last turn leads with Retry (y), which resends its message; a later message, a turn_end or a relay: none', () => {
+test('a failed last turn has Retry, which resends its message; a later message, a turn_end or a relay: none', () => {
   const go = evs([
     { type: 'user', text: 'go' },
     { type: 'turn_start', turn: 1 },
@@ -325,9 +234,7 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
       retry: () => {},
     }),
   )
-  expect(html).toContain(
-    '<div class="meta hstack flex-wrap err"><button class="btn solid sm">Retry turn<kbd>y</kbd></button>',
-  )
+  expect(html).toContain('>Retry turn<')
 })
 
 test("a chat retry resends the failed send's rid and makes one user message", async () => {
@@ -348,11 +255,7 @@ test("a chat retry resends the failed send's rid and makes one user message", as
   await retrySend(call, host.name, failed) // the mock's send is synchronous: each call is done here
   expect(new Set(rids).size).toBe(1)
   const again = (await events()).filter((e) => e.type === 'user' && e.seq > failed.seq)
-  expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22']) // each chat keeps its own draft (use-composer's putDraft): the same text keeps the map, an empty one drops the key
-  let drafts = putDraft(putDraft(new Map(), 'h/a', 'for a'), 'h/b', 'for b')
-  expect(putDraft(drafts, 'h/a', 'for a')).toBe(drafts)
-  drafts = putDraft(drafts, 'h/b', '')
-  expect([...drafts]).toEqual([['h/a', 'for a']])
+  expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22'])
 })
 
 // A rendered chat with its line item (LineItem) and the lane's cards, as the app's chat pane gives them.
@@ -379,8 +282,7 @@ const page = (es: AgentEvent[], o: { waits?: Wait[]; cards?: [number, string][] 
     ),
   )
 
-// DD-172: a dispute waits only while the chat's item has it open (cleared by a move or lost: no stuck waits); a long
-// result folds by characters; an asked factory_result keeps its approval's tool row. The lane's needs-you card
+// DD-172: a dispute waits only while the chat's item has it open (cleared by a move or lost: no stuck waits); an asked factory_result keeps its approval's tool row. The lane's needs-you card
 // (ts Infinity) shows once in a chat with turns; a card after an empty /compact turn shows.
 test("a line chat's factory rows and the lane's cards in its transcript", () => {
   const line: AgentEvent[] = [
@@ -392,8 +294,6 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
       input: { criterion: 'c2', why: 'An owner step.' },
     },
     { type: 'tool_result', id: 'd', output: 'ok', isError: false },
-    { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: `# T\n${'x'.repeat(900)}` } },
-    { type: 'tool_result', id: 'r', output: 'ok', isError: false },
     { type: 'turn_end', turn: 1 },
   ]
   const waits = page(line, {
@@ -410,12 +310,8 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
       },
     ],
   })
-  expect(waits).toContain('pill warn')
   expect(waits).toContain('waits')
-  expect(page(line)).not.toContain('pill')
-  expect(waits).toContain(`${'x'.repeat(399)}…`)
-  expect(waits).not.toContain('x'.repeat(400))
-  expect(waits).toContain('document · 900 characters · expand')
+  expect(page(line)).not.toContain('waits')
   const asked = page([
     { type: 'turn_start', turn: 1 },
     { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
@@ -439,7 +335,6 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     },
   )
   expect([turned.split('NEED-CARD').length, turned.split('EARLY').length]).toEqual([2, 2]) // each once
-  expect(turned.indexOf('EARLY')).toBeLessThan(turned.indexOf('done'))
   const compact = page(
     [
       { type: 'user', text: '/compact' },

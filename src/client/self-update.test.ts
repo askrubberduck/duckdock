@@ -6,16 +6,6 @@ import { join } from 'node:path'
 import { brewOf, selfUpdate } from './self-update.ts'
 
 const cask = (v: string) => `cask "duckdock" do\n  version "${v}"\n  sha256 "x"\nend\n`
-const get = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch
-
-test("a newer version in the tap's cask is an update; the same, an older, a failed or an unreadable one is none", async () => {
-  expect((await selfUpdate(get(cask('0.2.117')), '0.2.116'))?.latest).toBe('0.2.117')
-  expect(await selfUpdate(get(cask('0.2.116')), '0.2.116')).toBeNull()
-  expect(await selfUpdate(get(cask('0.2.9')), '0.2.116')).toBeNull()
-  expect(await selfUpdate(get('Not Found', 404), '0.2.116')).toBeNull()
-  expect(await selfUpdate(get('<html>'), '0.2.116')).toBeNull()
-  expect(await selfUpdate((async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch)).toBeNull()
-})
 
 test("duckdock.dev's answer wins; a site that fails or gives no version falls back to the tap's cask", async () => {
   const asked: string[] = []
@@ -38,7 +28,9 @@ test("duckdock.dev's answer wins; a site that fails or gives no version falls ba
     expect((await selfUpdate(by(site), '0.2.116'))?.latest).toBe('0.2.118')
     expect(asked.splice(0)).toEqual(['duckdock.dev', 'raw.githubusercontent.com'])
   }
-  expect(await selfUpdate(by(new Error('offline'), 'Not Found'), '0.2.116')).toBeNull()
+  // the cask unreadable, the same or older: none
+  for (const tap of ['Not Found', cask('0.2.116'), cask('0.2.9')])
+    expect(await selfUpdate(by(new Error('offline'), tap), '0.2.116')).toBeNull()
 })
 
 test('brew installed it: a Cellar binary is the formula, a Caskroom on macOS the cask, else neither', () => {

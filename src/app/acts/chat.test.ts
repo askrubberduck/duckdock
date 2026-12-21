@@ -136,7 +136,7 @@ test('a send expands its quotes and clears them immediately (optimistic)', async
   expect(h.pending.at(-1)).toBeNull()
 })
 
-test('session.send clears optimistically, reports upload progress, and rolls back on RPC failure', async () => {
+test('a mid-turn session.send is queued, clears optimistically, reports upload progress, and rolls back on RPC failure', async () => {
   const gate = Promise.withResolvers<unknown>()
   const att: Att = {
     mime: 'image/png',
@@ -150,7 +150,11 @@ test('session.send clears optimistically, reports upload progress, and rolls bac
   let restoredQuotes = 0
   const deps = {
     ...h.deps,
-    cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1' } },
+    cur: {
+      key: 'h/s1',
+      host: { name: 'h', connected: true },
+      session: { id: 's1', status: 'working', queue: [{ id: 'q0' }] },
+    },
     wsRow: { host: { name: 'h' } },
     quotes: {
       out: (x: string) => x,
@@ -164,7 +168,12 @@ test('session.send clears optimistically, reports upload progress, and rolls bac
   expect(h.draft).toBe('')
   expect(h.atts).toEqual([])
   expect(h.sending.has('h/s1')).toBe(true)
-  expect(h.pending[0]).toMatchObject({ text: 'look [Image #1]', atts: [att] })
+  expect(h.pending[0]).toMatchObject({
+    text: 'look [Image #1]',
+    atts: [att],
+    queued: true, // a mid-turn send
+    rid: expect.any(String),
+  })
   gate.reject(new Error('offline'))
   await h.settled
   expect(h.sending.has('h/s1')).toBe(false)
@@ -321,28 +330,6 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
   } finally {
     state.events.delete(k)
   }
-})
-
-test('a mid-turn send marks pendingSend as queued and rolls back draft on failure', async () => {
-  const gate = Promise.withResolvers<unknown>()
-  const h = sendHarness('follow up')
-  const deps = {
-    ...h.deps,
-    cur: {
-      key: 'h/s1',
-      host: { name: 'h', connected: true },
-      session: { id: 's1', status: 'working', queue: [{ id: 'q0' }] },
-    },
-    wsRow: { host: { name: 'h' } },
-    quotes: { out: (x: string) => x, clear() {}, save() {}, restore() {} },
-    call: () => gate.promise,
-  } as unknown as ChatDeps
-  chatActs(deps).send()
-  expect(h.pending[0]).toMatchObject({ text: 'follow up', queued: true, rid: expect.any(String) })
-  gate.reject(new Error('queue full'))
-  await h.settled
-  expect(h.pending.at(-1)).toBeNull()
-  expect(h.draft).toBe('follow up')
 })
 
 test('queueAct edit appends to the live draft rather than overwriting text typed during the RPC', async () => {

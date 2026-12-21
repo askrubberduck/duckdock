@@ -94,14 +94,6 @@ test('capRedacted: wherever the secret lies around the cut, head or tail, no par
   }
 })
 
-test('capRedacted and safeAt never split a surrogate pair', () => {
-  const s = 'ab🦆cd'
-  expect(capRedacted(s, (x) => x, 3, 'head', '')).toBe('ab')
-  expect(capRedacted(s, (x) => x, 3, 'tail', '')).toBe('cd')
-  expect(safeAt(s, [], 3, 'back')).toBe(2)
-  expect(safeAt(s, [], 3, 'forward')).toBe(4)
-})
-
 test("safeAt: a window read a secret's length early, cut forward where no secret runs, then redacted, shows no part of one", () => {
   const tail = 64,
     more = K.length

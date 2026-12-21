@@ -311,7 +311,7 @@ const showKey = (k: string) =>
 // What the footer shows for a binding.
 export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!)
 // What ? lists: the keys, less `skip`.
-export const shownKeys = (b: Binding, skip: string[] = []) =>
+const shownKeys = (b: Binding, skip: string[] = []) =>
   b.show
   ?? b.keys
     .filter((k) => !skip.includes(k))
@@ -354,7 +354,7 @@ export function dispatch(
 }
 
 // Keys a context shows: its own, then global ones.
-export const forCtx = (table: Binding[], ctx: Ctx) => [
+const forCtx = (table: Binding[], ctx: Ctx) => [
   ...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes('global'))]),
 ]
 
@@ -619,7 +619,7 @@ export function statusSegs(
 const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
-export const VER = `duckdock ${shortVer(VERSION)}`
+const VER = `duckdock ${shortVer(VERSION)}`
 export function titleOf(marks: Map<string, Mark | undefined>, frame = 0, board?: { was?: number; now: number }) {
   const n = (m: Mark) => [...marks.values()].filter((x) => x === m).length
   const working = n('working')

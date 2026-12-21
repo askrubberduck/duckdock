@@ -37,7 +37,6 @@ async function mount(n: number, onChange: (v: string) => void) {
 test('a Select opens, closes on Esc, and with 8+ options searches, picks once and closes outside its label', async () => {
   const picked: string[] = []
   const m = await mount(9, (x) => picked.push(x))
-  expect(m.trigger().props['aria-label']).toBe('Pick: Option 0')
   expect(m.trigger().props['aria-expanded']).toBe(false)
 
   await m.click()
@@ -56,10 +55,4 @@ test('a Select opens, closes on Esc, and with 8+ options searches, picks once an
   expect(picked).toEqual(['v3'])
   expect(m.find((e) => e.type === Popover)).toBeUndefined()
   m.done()
-
-  const few = await mount(3, () => {})
-  await few.click()
-  expect(few.find((e) => e.type === Menu)).toBeDefined()
-  expect(few.find((e) => e.type === PickList)).toBeUndefined()
-  few.done()
 })

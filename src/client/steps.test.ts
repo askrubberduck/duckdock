@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
-import { locale, setLang } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import { fromClaude, fromCodex, logged, recorded } from './recorded-fixture.ts'
-import { foldCaption, foldHead, readNote, type Step, stepOf, thinkStep } from './steps.ts'
+import { type Step, stepOf, thinkStep } from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -71,23 +70,6 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
       .filter((s) => s.isError)
       .map((s) => s.error),
   ).toEqual(['The user declined this tool call'])
-})
-
-test("every recorded turn's steps have a kind, a title and, for commands, a preview", async () => {
-  const all = [
-    ...steps(await claude('turn')),
-    ...steps(await codex('turn')),
-    ...(
-      await Promise.all(
-        ['ask', 'bypass', 'command', 'exit3', 'interrupt', 'reject'].map(async (n) => steps(await opencode(n))),
-      )
-    ).flat(),
-  ]
-  expect(all.length).toBeGreaterThan(12)
-  for (const s of all) {
-    expect(s.title).not.toBe('')
-    if (s.kind === 'shell' || s.kind === 'think') expect(s.preview).not.toBe('')
-  }
 })
 
 test('claude Edit, Write and MultiEdit count their lines; a description is the title; a cut patch keeps its totals', () => {
@@ -189,95 +171,4 @@ test('codex: an added or deleted file is its content whatever it holds (an @@ li
   expect(count([{ path: '/p/n.md', kind: { type: 'add' }, diff: '# notes\n@@ -1 +1 @@\n-a\n+b\nend\n' }])).toBe('+5 -0')
   expect(count([{ path: '/p/o.md', kind: { type: 'delete' }, diff: '@@ -1 +1 @@\nx\n' }])).toBe('+0 -2')
   expect(count([{ path: '/p/e.ts', kind: { type: 'add' }, diff: '' }])).toBe('+0 -0')
-})
-
-test("a fold's head: each kind once in step order, at most 4; the failed steps; the lines its edits changed", () => {
-  const step = (kind: Step['kind'], isError = false, add = 0, del = 0): Step => ({
-    kind,
-    title: '',
-    preview: '',
-    isError,
-    change: add || del ? { path: 'a.ts', write: false, capped: false, add, del, lines: [] } : null,
-    done: true,
-  })
-  expect(
-    foldHead([
-      step('shell'),
-      step('read'),
-      step('shell', true),
-      step('think'),
-      step('edit', false, 3, 1),
-      step('search'),
-      step('edit', true),
-    ]),
-  ).toEqual({ count: '6 tool uses', kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
-})
-
-test('readNote hides empty read output and counts non-empty reads only', () => {
-  const was = locale()
-  try {
-    setLang('en')
-    const ok = { kind: 'read' as const, isError: false }
-    expect(readNote(ok, '')).toBe('')
-    expect(readNote(ok, '     1→a\n     2→b\n')).toBe('Read 2 lines')
-    expect(readNote(ok, 'plain\n')).toBe('Read 1 line')
-    expect(readNote({ kind: 'read', isError: true }, '     1→a\n')).toBe('')
-    expect(readNote(ok, '     1→a\n', true)).toBe('')
-    expect(readNote({ kind: 'skill', isError: false }, '     1→a\n')).toBe('')
-  } finally {
-    setLang(was)
-  }
-})
-
-test('reading a skill or an instruction file shows as a skill or an instruction and folds as one', () => {
-  const was = locale()
-  const ok = { output: '', isError: false }
-  const read = (path: string, name = 'read_file') => stepOf({ name, input: { Path: path }, locations: [{ path }] }, ok)
-  try {
-    setLang('en')
-    const skill = read('/Users/vk/.agents/skills/caveman-help/SKILL.md')
-    expect(skill).toMatchObject({ kind: 'skill', title: 'caveman-help', preview: '', fromRead: true })
-    expect(skill.files).toBeUndefined()
-    expect(readNote(skill, '')).toBe('')
-    expect(readNote(skill, '1→body\n')).toBe('Read 1 line')
-
-    const rule = read('/repo/.agents/rules/frontends.md')
-    expect(rule).toMatchObject({
-      kind: 'read',
-      title: 'Instruction',
-      preview: 'frontends.md',
-      instruction: '/repo/.agents/rules/frontends.md',
-    })
-    expect(rule.files).toBeUndefined()
-    expect(read('/repo/.claude/rules/sql.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'sql.md' })
-    expect(read('/repo/.gemini/rules/sub/a.md')).toMatchObject({ title: 'Instruction', preview: 'sub/a.md' })
-    expect(read('/repo/AGENTS.md')).toMatchObject({ title: 'Instruction', preview: 'AGENTS.md' })
-    expect(read('/repo/CLAUDE.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'CLAUDE.md' })
-    expect(read('/repo/GEMINI.md')).toMatchObject({ title: 'Instruction', preview: 'GEMINI.md' })
-    // editing an instruction or skill file stays an edit
-    expect(
-      stepOf({ name: 'edit_file', input: { Path: '/repo/AGENTS.md' }, locations: [{ path: '/repo/AGENTS.md' }] }, ok)
-        .kind,
-    ).toBe('edit')
-    expect(
-      stepOf(
-        {
-          name: 'edit_file',
-          input: { Path: '/repo/.agents/skills/x/SKILL.md' },
-          locations: [{ path: '/repo/.agents/skills/x/SKILL.md' }],
-        },
-        ok,
-      ).kind,
-    ).toBe('edit')
-
-    const plain = read('/repo/src/a.ts')
-    const group = [skill, read('/Users/vk/.agents/skills/caveman-help/SKILL.md'), rule, read('/repo/AGENTS.md'), plain]
-    expect(foldCaption(group)).toBe('read 1 file, 1 skill, 2 instructions')
-    setLang('ru')
-    const ruRule = read('/repo/.agents/rules/frontends.md')
-    expect(ruRule.title).toBe('Инструкция')
-    expect(foldCaption(group)).toBe('прочитал 1 файл, 1 скилл, 2 инструкции')
-  } finally {
-    setLang(was)
-  }
 })

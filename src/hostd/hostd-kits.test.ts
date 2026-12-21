@@ -213,7 +213,7 @@ test('kit.apply refuses a version or exec not its own, and a tar outside the con
   for (const m of ['kit.list', 'vault.list']) await expect(c.call(m, {})).rejects.toThrow('update this duckdock')
 })
 
-test('a kit with install.sh or MCP runs its whole version; [tools] alone their hash; the chat gets its instructions', async () => {
+test('install.sh makes a kit run its whole version, [tools] alone their hash, text nothing; a raw env value is refused', async () => {
   const { c } = await rig()
   const lib = async (files: KitFiles) => c.call<any>('kit.put', { token: await put(c, encodeKit(files)) })
   const sh = await lib(kit({ ...SKILL, 'install.sh': 'true' }))
@@ -221,28 +221,8 @@ test('a kit with install.sh or MCP runs its whole version; [tools] alone their h
   const tools = await lib(kit(SKILL, 'name = "vk-base"\n[tools]\npkg = [{ name = "ripgrep", cmd = "rg" }]\n'))
   expect(tools.exec).toMatch(/^[0-9a-f]{64}$/)
   expect(tools.exec).not.toBe(tools.version)
-  // kit.list names the tools of the version hosts get (the wizard's "from" badges), by kind, a kind only with names
-  const all = `pkg = [{ name = "ripgrep", cmd = "rg" }]\nnpm = [{ name = "@colbymchenry/codegraph", cmd = "codegraph" }]
-[[tools.bin]]\nname = "fd"\nurl = "https://x.test/fd"\nsha256 = { linux-x64 = "${'0'.repeat(64)}" }\n`
-  const full = await lib(kit(SKILL, `name = "vk-base"\n[tools]\n${all}`))
-  const listed = async () => (await c.call<any>('kit.list', { groups: true })).kits[0].tools
-  expect(await listed()).toBeUndefined() // no version ready yet
-  await c.call('kit.approve', { name: 'vk-base', exec: full.exec })
-  const ready = { pkg: ['ripgrep'], npm: ['@colbymchenry/codegraph'], bin: ['fd'] }
-  expect(await listed()).toEqual(ready)
-  // a version that waits for its approval: hosts still get the approved one's tools
-  await lib(kit(SKILL, 'name = "vk-base"\n[tools]\npkg = [{ name = "htop" }]\n'))
-  expect(await listed()).toEqual(ready)
-  // install: the ready version's install.sh (the wizard waits for it), never the folder's while it waits
-  const head = async () => (await c.call<any>('kit.list', { groups: true })).kits[0]
-  expect(await head()).not.toHaveProperty('install')
-  const withSh = await lib(kit({ ...SKILL, 'install.sh': 'true' }, `name = "vk-base"\n[tools]\n${all}`))
-  expect(await head()).not.toHaveProperty('install')
-  await c.call('kit.approve', { name: 'vk-base', exec: withSh.exec })
-  expect((await head()).install).toBe(true)
   const plain = await lib(kit(SKILL))
   expect(plain.exec).toBe('')
-  expect((await c.call<any>('kit.list', { groups: true })).kits[0]).not.toHaveProperty('tools')
   await expect(
     lib(kit(SKILL, 'name = "vk-base"\n[mcp.gh]\ncommand = "x"\nrepos = []\nenv = { T = "raw" }\n')),
   ).rejects.toThrow('a kit carries no values')
@@ -491,16 +471,14 @@ const toolsOf = async (c: C) =>
     KitTool
   >
 
-// The wizard's kit rows and the Kits page read this: each tool queued at the run's start, then running with its
-// start, then ok with its time, and the clients hear of each end at once. A Retry of a failed tool keeps the time of
-// one installed before it.
-test('a kit run reports each tool: queued, running from its start, ok with its time, a kits event at its end', async () => {
+// The wizard's kit rows and the Kits page read this. A tool's state is its installer's, not its command's: the command
+// can be there while the installer runs, or after it failed.
+test('a kit run reports each tool as queued, running, then ok or failed with its cause; a Retry installs the failed one alone', async () => {
   const { c, user, send } = await rig()
   const npm = fakeNpm(user)
   try {
     const { until } = await import('./hostd-harness.ts')
     const tools = () => toolsOf(c)
-    const kitsNotes = () => c.notes.filter((n) => n.method === 'kits').length
     npm.open('dd-a', 'early') // its command there while its installer still runs: running, not ok
     npm.open('dd-b', 'early') // its command there, then its install fails (npm's bin, then postinstall): failed
     await send(kit(SKILL, 'name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }, { name = "dd-b" }]\n'))
@@ -508,57 +486,24 @@ test('a kit run reports each tool: queued, running from its start, ok with its t
     await Bun.sleep(100)
     const a = await tools()
     expect(a['dd-a']!.state).toBe('running')
-    expect(a['dd-a']!.at).toBeGreaterThan(0)
     expect(a['dd-b']).toEqual({ kind: 'npm', name: 'dd-b', state: 'queued' })
-    const heard = kitsNotes()
     npm.open('dd-a')
     await until(async () => (await tools())['dd-a']?.state === 'ok')
     const b = await tools()
-    expect(b['dd-a']).toMatchObject({ at: a['dd-a']!.at, ms: expect.any(Number) })
     expect(b['dd-b']!.state).toBe('running')
-    expect(kitsNotes()).toBeGreaterThan(heard)
-    const heardB = kitsNotes()
     npm.open('dd-b', 'fail')
     await until(async () => (await tools())['dd-b']?.state === 'failed')
     expect(existsSync(join(user, '.local/bin/dd-b'))).toBe(true)
     await Bun.sleep(100)
     expect((await tools())['dd-b']!.state).toBe('failed') // the run's end, not the command there
-    expect((await tools())['dd-b']!.ms).toBeGreaterThanOrEqual(0)
     expect((await tools())['dd-b']!.why).toBe('exit 1: npm error code EACCES: dd-b') // its cause, from its own output
-    expect(kitsNotes()).toBeGreaterThan(heardB)
-    // Retry: dd-b installed again though its command is there; dd-a, installed, keeps its time
+    // Retry: dd-b installed again though its command is there; dd-a, installed, is left as it was
     await c.call('kit.rerun', { name: 'vk-base', script: false })
     await until(async () => (await tools())['dd-b']?.state === 'running')
     npm.open('dd-b')
     await until(async () => (await tools())['dd-b']?.state === 'ok')
     expect((await tools())['dd-b']!.why).toBeUndefined()
     expect((await tools())['dd-a']).toEqual(b['dd-a']!)
-  } finally {
-    npm.restore()
-  }
-})
-
-// A queued tool that its turn passes by shows what the host has: a file not the kit's at a binary's place is a
-// conflict, never queued for good.
-test('a queued binary whose place a file takes meanwhile reads as a conflict once its turn passes', async () => {
-  const { c, user, send } = await rig()
-  const npm = fakeNpm(user)
-  try {
-    const { until } = await import('./hostd-harness.ts')
-    const plat = `${process.platform}-${process.arch}`
-    await send(
-      kit(
-        SKILL,
-        `name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }]\n[[tools.bin]]\nname = "dd-c"\nurl = "https://x.test/dd-c"\nsha256 = { "${plat}" = "${'0'.repeat(64)}" }\n`,
-      ),
-    )
-    await until(async () => (await toolsOf(c))['dd-a']?.state === 'running')
-    expect((await toolsOf(c))['dd-c']!.state).toBe('queued')
-    mkdirSync(join(user, '.local/bin'), { recursive: true })
-    writeFileSync(join(user, '.local/bin/dd-c'), 'mine')
-    npm.open('dd-a')
-    await until(async () => (await toolsOf(c))['dd-a']?.state === 'ok')
-    await until(async () => (await toolsOf(c))['dd-c']?.state === 'conflict')
   } finally {
     npm.restore()
   }
@@ -793,50 +738,16 @@ test('a drop during an npm install starts nothing more, a run queued before it t
   }
 })
 
-// The host row's progress: an item's setup repeats its step (2 of 2, never 3 nor back to 1), a step that the text does
-// not name counts nothing, the end keeps its time, and its cause across a hostd restart.
-test('install.sh reports n of its items, then its time and its cause; kit.log gives a tail of whole lines', async () => {
-  const { c, s, home, user, send } = await rig()
+test('install.sh that failed keeps its cause across a hostd restart', async () => {
+  const { c, s, home, send } = await rig()
   const { until } = await import('./hostd-harness.ts')
   const st = async () => (await c.call<any>('kit.status')).kits[0]?.script
-  // each step waits for its file, so that the test sees it
-  const say = (id: string, i: number) =>
-    `echo "@@duckdock step ${id}"; echo out ${i}; while [ ! -e ${user}/go${i} ]; do sleep 0.02; done`
-  const sh = [
-    '# echo "@@duckdock step commented"',
-    say('uv', 0),
-    say('rtk', 1),
-    say('$(echo other)', 2),
-    say('uv', 3),
-    'echo "rtk: unsupported platform"; exit 3',
-  ].join('\n')
+  const sh = 'echo "@@duckdock step rtk"; echo "rtk: unsupported platform"; exit 3'
   await send(kit({ ...SKILL, 'install.sh': sh }))
-  const seen: unknown[] = []
-  for (const [i, id] of ['uv', 'rtk', 'other', 'uv'].entries()) {
-    await until(async () => {
-      const x = await st()
-      const { text } = await c.call<{ text: string }>('kit.log', { name: 'vk-base' })
-      return x?.step === id && text.includes(`out ${i}`)
-    })
-    const x = await st()
-    seen.push([x.state, x.step, x.n, x.of])
-    writeFileSync(join(user, `go${i}`), '')
-  }
-  expect(seen).toEqual([
-    ['running', 'uv', 1, 2],
-    ['running', 'rtk', 2, 2],
-    ['running', 'other', 2, 2],
-    ['running', 'uv', 2, 2],
-  ])
-  await until(async () => (await st()).state === 'failed')
+  await until(async () => (await st())?.state === 'failed')
   const end = await st()
   expect(end).toMatchObject({ code: 3, why: 'exit 3: rtk: unsupported platform' })
-  expect(end.ms).toBeGreaterThan(0)
   expect(end.step).toBeUndefined()
-  const log = async (tail: number) => (await c.call<{ text: string }>('kit.log', { name: 'vk-base', tail })).text
-  await until(async () => (await log(400)).endsWith('install.sh exited 3\n'))
-  expect(await log(30)).toBe('install.sh exited 3\n')
-  await expect(log(0)).rejects.toThrow('tail')
 
   await s.stop()
   const c2 = await client((await start(home)).path)

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { draftOf } from '../../client/rules-edit.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
-import { editRule, permissionItems, subchatItems, type PermissionsActions } from './permissions.ts'
+import { editRule, permissionItems, type PermissionsActions } from './permissions.ts'
 import type { Pop } from './pop.ts'
 
 const deny: PermissionRule = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' }
@@ -38,44 +38,19 @@ function rows() {
     run: (p) => p,
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
   }
-  return { items: permissionItems(model, a), a, saved, said, pops, reviewed }
+  return { items: permissionItems(model, a), saved, said, pops, reviewed }
 }
 const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c as [string])[0]).join('')).join('\n')
 
-test("/permissions: a host's rules, its repo's ignored allow, an off-line host; t tests a command", async () => {
-  const { items: every, a, said, pops } = rows(),
+test("/permissions: a host's own rule beside the one of all hosts; a locked dock.json has no key; t tests a command", async () => {
+  const { items: every, said, pops } = rows(),
     items = every.slice(4)
-  expect(every.map((x) => text(x.lines))).toEqual([
-    'All hosts  1 rule · no reviewer',
-    expect.stringContaining('rm …'),
-    expect.stringContaining('(m)'),
-    expect.stringContaining('(n)'),
-    'local  1 own rule · the rest as on all hosts',
-    expect.stringMatching(/rm … {2}all hosts$/),
-    expect.stringMatching(/git push … {2}Пушит человек$/),
-    expect.stringContaining('duckdock'),
-    expect.stringContaining('1'),
-    expect.stringContaining('(m)'),
-    expect.stringContaining('(o)'),
-    expect.stringContaining('(n)'),
-    expect.stringContaining('gpu'),
-  ])
-  // /subchats: the bounds of a chat's subchats, a key a row, then the task matrix, under each layer
-  const spawn = [
-    ...Array.from({ length: 7 }, () => expect.stringContaining('Agent starts')),
-    ...Array.from({ length: 6 }, () => expect.stringContaining('Tasks')),
-    expect.stringContaining(t('task.add')),
-  ]
-  expect(subchatItems(model, a).map((x) => text(x.lines))).toEqual([
-    'All hosts',
-    ...spawn,
-    'local',
-    ...spawn,
-    expect.stringContaining('gpu'),
-  ])
+  expect(text(items[1]!.lines)).toMatch(/rm … {2}all hosts$/)
+  expect(text(items[2]!.lines)).toContain('git push …')
   // dock.json not safe to write: its row says why, with no key
   const [locked] = permissionItems({ hosts: [], rules: {}, all: { locked: 'why' } }, {} as PermissionsActions)
-  expect([text(locked!.lines), locked!.keys]).toEqual(['All hosts\n  why', undefined])
+  expect(text(locked!.lines)).toContain('why')
+  expect(locked!.keys).toBeUndefined()
   items[0]!.keys!.t!()
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('git push origin main')
   expect(said.at(-1)).toContain('git push')

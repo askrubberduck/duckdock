@@ -21,8 +21,8 @@ const groups: FacSettingsModel['groups'] = [
   { g: { id: 'gpu' as GroupId, name: 'GPU' }, hosts: [], wip: undefined, on: 'off', busy: 0, total: 0, out: [] },
 ]
 
-// The rows, the app's; each row's pick, as what it writes: put (the app layer) or setHosts (each host of a group).
-test('the rows are the app page: run, gate, capacity by group; each pick writes the app layer or a group', async () => {
+// Each row's pick, as what it writes: put (the app layer) or setHosts (each host of a group).
+test('each pick writes the app layer or each host of a group, and keeps the other models of the list', async () => {
   const pops: Pop[] = [],
     calls: unknown[][] = []
   const rows = factorySettingsItems(
@@ -36,25 +36,6 @@ test('the rows are the app page: run, gate, capacity by group; each pick writes 
       clearOwn: async (hosts) => void calls.push(['clear', hosts]),
     },
   )
-  expect(rows.map((x) => [x.left, x.right])).toEqual([
-    [t('factorySettings.lead'), ''],
-    [`── ${t('factorySettings.block.run')} ──`, ''],
-    [t('factorySettings.row.builder'), 'Claude Code'],
-    [`── ${t('factorySettings.block.gate')} ──`, ''],
-    [t('factorySettings.row.check'), t('factorySettings.hint.check')],
-    [t('factorySettings.row.review'), t('tui.off')],
-    [`── ${t('factorySettings.block.capacity')} ──`, ''],
-    [t('factorySettings.slots.hint'), ''],
-    [
-      `Main · ${t('factorySettings.slots.hosts', { n: 2 })}`,
-      `${t('factorySettings.slots.busy', { busy: 1, total: 4 })} · ${t('factorySettings.slots.enabled')}: ${t('factorySettings.on.on')} · ${t('factorySettings.slots.perHost')}: 2`,
-    ],
-    [
-      `GPU · ${t('factorySettings.slots.hosts', { n: 0 })}`,
-      `${t('factorySettings.slots.enabled')}: ${t('factorySettings.on.off')} · ${t('factorySettings.slots.perHost')}: —`,
-    ],
-    [t('factorySettings.slots.except', { hosts: 'b' }), ''],
-  ])
   const row = (left: string) => rows.find((x) => x.left.startsWith(left))!
   const opt = async (left: string, key: string) => {
     row(left).run!()

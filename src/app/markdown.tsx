@@ -625,7 +625,7 @@ async function highlight(code: string, lang: string): Promise<Line[]> {
 // one task; a worker if that shows.
 const jobs: (() => Promise<unknown>)[] = []
 let pumping = false
-export function queueHighlight(job: () => Promise<unknown>) {
+function queueHighlight(job: () => Promise<unknown>) {
   jobs.push(job)
   if (pumping) return
   pumping = true

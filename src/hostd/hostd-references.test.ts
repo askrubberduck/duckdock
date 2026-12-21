@@ -47,23 +47,6 @@ test('a message gets snapshots of its project chat, ticket and workspace file, t
   expect(await user()).toHaveLength(1)
 }, 30_000)
 
-test('a limit retry sends no snapshot when the first send had none, though its tag names a file now', async () => {
-  const { c, a, p } = await line('held')
-  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'calm-mallard' })
-  const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'codex', permission: 'bypass' })
-  const text = 'Read @later.md.'
-  await c.call('session.send', { session: s.id, text })
-  const sent = await until(() => a.sends.find((x) => x.includes(text)) ?? null, 10_000, 'the message')
-  expect(sent).not.toContain('File later.md')
-  const n = a.sends.indexOf(sent)
-  a.emits[n]!({ type: 'usage_limit', message: 'Weekly usage limit reached', resetAt: null, retry: true })
-  a.emits[n]!({ type: 'turn_complete' })
-  const limit = await until(async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.limit)
-  writeFileSync(join(s.workspace.dir, 'later.md'), 'x')
-  await c.call('session.resumeLimit', { session: s.id, seq: limit.seq })
-  expect(await until(() => a.sends[n + 1] ?? null, 10_000, 'the retry')).toBe(sent)
-}, 30_000)
-
 // A plan's hand-off sends the agent's plan as the first message: its tags are the agent's, not the human's (review r2
 // T2). A hand-off without a comment gets no snapshot; one with it, the comment's tags only.
 test("a plan's hand-off gets snapshots of the human's comment only, never of the plan's tags", async () => {

@@ -55,23 +55,20 @@ const MIN: [RegExp, number][] = [
   [/^--border-strong$/, 30],
 ]
 
-// The prefers-color-scheme block is the data-theme="dark" one: the APCA guard below reads one, so both must match.
-test('the two dark blocks are identical', () => {
-  const media = block(':root:not([data-theme="light"]) {')
-  const norm = (b: string) =>
-    b
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .join('\n')
-  expect(norm(media)).toBe(norm(darkBlock))
-})
+const norm = (b: string) =>
+  b
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n')
 
 for (const [scheme, t, grounds] of [
   ['light', light, ['--bg', '--surface-1', '--surface-2']],
   ['dark', dark, ['--bg', '--surface-1', '--surface-2']],
 ] as const) {
   test(`${scheme}: every text token clears its APCA Lc over every ground`, () => {
+    // The prefers-color-scheme block is the data-theme="dark" one: this reads one, so both must match.
+    if (scheme === 'dark') expect(norm(block(':root:not([data-theme="light"]) {'))).toBe(norm(darkBlock))
     const low: string[] = []
     const check = (k: string, min: number, on: readonly string[]) => {
       const worst = on.map((g) => signedLc(t.get(k), t.get(g))).reduce((a, b) => (Math.abs(a) < Math.abs(b) ? a : b))

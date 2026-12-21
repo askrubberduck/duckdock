@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test'
 import { unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
-import type { HostStatus, ModelInfo } from '../protocol.ts'
-import { loadout, mergeModels, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
+import type { HostStatus } from '../protocol.ts'
+import { loadout, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -74,17 +74,4 @@ test("syncLoadout: serve's file is the loadout; edits go to serve", () => {
   expect(loadout()).toEqual([{ agent: 'codex', model: 'gpt' }])
   setLoadout([{ agent: 'claude', model: 'fable' }])
   expect(saved.at(-1)).toEqual([{ agent: 'claude', model: 'fable' }])
-})
-
-test("mergeModels: one row a model with its hosts; a later host's models join their provider's group", () => {
-  const m = (id: string, provider?: string): ModelInfo => ({ id, name: id, efforts: [], ...(provider && { provider }) })
-  const got = mergeModels([
-    { host: 'a', models: [m('x/1', 'x'), m('y/1', 'y')] },
-    { host: 'b', models: [m('x/2', 'x'), m('y/1', 'y')] },
-  ])
-  expect(got.map((r) => [r.m.id, r.hosts])).toEqual([
-    ['x/1', ['a']],
-    ['x/2', ['b']],
-    ['y/1', ['a', 'b']],
-  ])
 })

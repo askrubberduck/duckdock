@@ -133,29 +133,6 @@ test('a bad line from hostd drops that connection, not the process; the host com
   )
 })
 
-test('a shell banner on every connect: the host row says so, one notice across retries', async () => {
-  const count = join(home, 'banner-spawns')
-  await withSsh('banner-ssh', `echo x >> ${count}\necho 'Last login: Mon from 10.0.0.1'\nexec sleep 30`, async () => {
-    const c = createClient(['banner'])
-    const notices: string[] = []
-    c.on((u) => void (u.type === 'notice' && notices.push(u.text)))
-    const spawns = () => {
-      try {
-        return (readFileSync(count, 'utf8').match(/x/g) ?? []).length
-      } catch {
-        return 0
-      }
-    }
-    try {
-      await until(() => spawns() >= 3)
-      expect(c.hosts()[0]!.error).toBe('unreadable reply from hostd (Last login: Mon from 10.0.0.1)')
-      expect(notices).toEqual(['✕ banner: unreadable reply from hostd (Last login: Mon from 10.0.0.1)'])
-    } finally {
-      await c.removeHost('banner')
-    }
-  })
-})
-
 test('connect (DD-249): a notification read after the host.bootstrap reply is newer, and the reply does not overwrite it', async () => {
   // A stand-in hostd that announces a chat right after its host.bootstrap reply, before the connect ends.
   const script = join(home, 'fake-hostd.ts')

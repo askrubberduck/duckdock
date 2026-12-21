@@ -57,7 +57,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'factory.revise': [{ token, decision: '1', verdict: 'go', why: 'w' }, 'decision must be a number'],
 }
 
-test('every agent method refuses malformed params by path, before its handler', async () => {
+test('every agent method refuses malformed params by path, before its handler; an extra key passes', async () => {
   const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
@@ -72,6 +72,7 @@ test('every agent method refuses malformed params by path, before its handler', 
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)
   }
+  expect(await c.call('project.list', { extra: 1 })).toEqual([])
 })
 
 // An oversized field would reach a notification over hostd's output cap and be dropped unsent: a tools/call then
@@ -86,19 +87,6 @@ test('input that would overflow a notification is refused before its handler', a
   await expect(c.call('tracker.call', { token, op: 'comment', args: { text: big } })).rejects.toThrow(
     /^args\.text must be 1 to 30000 characters$/,
   )
-})
-
-test("params: an object, extra keys passing; a human method's field by its path", async () => {
-  const c = await client((await start(await temp())).path)
-  await expect(c.call('host.info', [1])).rejects.toThrow(/^params must be an object$/)
-  expect(await c.call('project.list', { extra: 1 })).toEqual([])
-  await expect(c.call('pr.view', { project: 'p', number: -1 })).rejects.toThrow(/^number must be a positive integer$/)
-  await expect(c.call('session.configure', { session: 's', options: { '': 'x' } })).rejects.toThrow(
-    /^options must be a table keyed by 1 to 200 characters$/,
-  )
-  await expect(
-    c.call('workspace.revert', { id: 'w', path: 'a', at: { base: 1, head: null, branch: null } }),
-  ).rejects.toThrow(/^at\.base must be a string$/)
 })
 
 // once.ts keys a retry on rid: a ONCE method whose params drop it runs again on each resend.

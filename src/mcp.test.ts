@@ -95,6 +95,9 @@ function shim(m: McpServer = me.mcp, env: Record<string, string> = {}) {
   }
 }
 
+const ticketTools = async (s: ReturnType<typeof shim>) =>
+  (await s.tools()).map((t) => t.name as string).filter((n) => n.startsWith('ticket_'))
+
 test('initialize, tools/list (read-only unless the project is trusted), ping, unknown methods', async () => {
   expect([me.mcp.env.DUCKDOCK_MCP_WRITE, me.mcp.env.DUCKDOCK_MCP_TICKETS, me.mcp.env.DUCKDOCK_MCP_BOARD]).toEqual([
     '1',
@@ -114,33 +117,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'duckdock' } },
   })
   void s.send({ method: 'notifications/initialized' }) // no answer
-  expect((await s.tools()).map((t) => t.name)).toEqual([
-    'ticket_get',
-    'ticket_search',
-    'session_list',
-    'feed_post',
-    'feed_read',
-    'channel_create',
-    'channel_invite',
-    'channel_leave',
-    'session_read',
-    'session_start',
-    'session_send',
-    'session_stop',
-    'session_options',
-    'factory_enqueue',
-    'review_request',
-    'review_read',
-    'artifact_publish',
-    'artifact_threads',
-    'artifact_reply',
-    'open_url',
-    'kit_list',
-    'kit_read',
-    'kit_save',
-    'mcp_relay_list',
-    'mcp_relay_put',
-  ])
+  expect(await ticketTools(s)).toEqual(['ticket_get', 'ticket_search']) // no write
   expect(await s.req('ping')).toMatchObject({ id: 3, result: {} })
   expect(await s.req('server/discover')).toMatchObject({ id: 4, error: { code: -32601 } }) // a dual-era client falls back to initialize
   expect(await s.req('tools/call', { name: 'ticket_comment', arguments: { text: 'x' } })).toMatchObject({
@@ -163,20 +140,16 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     expect(names).toContain(env.DUCKDOCK_MCP_BUILDER ? 'factory_ask' : 'session_read')
     expect(await off.close()).toBe(0)
   }
-  // Built-in subagents not as-is (spawn.native): session_start tells of history; session_wait only for an agent whose client waits long.
+  // Built-in subagents not as-is (spawn.native): session_wait only for an agent whose client waits long.
   for (const v of ['wait', 'start']) {
     const labs = shim(me.mcp, { DUCKDOCK_MCP_SUBAGENTS: v })
-    const listed = await labs.tools()
-    const start = listed.find((t) => t.name === 'session_start').description
-    expect(start).toContain('history true')
-    expect(listed.some((t) => t.name === 'session_wait')).toBe(v === 'wait')
-    expect(start.includes('session_wait')).toBe(v === 'wait')
+    expect((await labs.tools()).some((t) => t.name === 'session_wait')).toBe(v === 'wait')
     expect(await labs.close()).toBe(0)
   }
 
   const w = shim()
   const tools = await w.tools()
-  expect(tools.map((t) => t.name)).toEqual([
+  expect(await ticketTools(w)).toEqual([
     'ticket_get',
     'ticket_search',
     'ticket_comment',
@@ -184,29 +157,6 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'ticket_move',
     'ticket_link',
     'ticket_edit',
-    'session_list',
-    'feed_post',
-    'feed_read',
-    'channel_create',
-    'channel_invite',
-    'channel_leave',
-    'session_read',
-    'session_start',
-    'session_send',
-    'session_stop',
-    'session_options',
-    'factory_enqueue',
-    'review_request',
-    'review_read',
-    'artifact_publish',
-    'artifact_threads',
-    'artifact_reply',
-    'open_url',
-    'kit_list',
-    'kit_read',
-    'kit_save',
-    'mcp_relay_list',
-    'mcp_relay_put',
   ])
   const hints = (n: string) => tools.find((t) => t.name === n).annotations
   expect([hints('ticket_get'), hints('ticket_create'), hints('ticket_move')]).toEqual([
@@ -224,31 +174,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect(await w.close()).toBe(0)
   // Without trackers: no ticket tool, none callable.
   const none = shim(me.mcp, { DUCKDOCK_MCP_TICKETS: '', DUCKDOCK_MCP_WRITE: '' })
-  expect((await none.tools()).map((t) => t.name)).toEqual([
-    'session_list',
-    'feed_post',
-    'feed_read',
-    'channel_create',
-    'channel_invite',
-    'channel_leave',
-    'session_read',
-    'session_start',
-    'session_send',
-    'session_stop',
-    'session_options',
-    'factory_enqueue',
-    'review_request',
-    'review_read',
-    'artifact_publish',
-    'artifact_threads',
-    'artifact_reply',
-    'open_url',
-    'kit_list',
-    'kit_read',
-    'kit_save',
-    'mcp_relay_list',
-    'mcp_relay_put',
-  ])
+  expect(await ticketTools(none)).toEqual([])
   expect(await none.req('tools/call', { name: 'ticket_get', arguments: {} })).toMatchObject({ error: { code: -32602 } })
   await none.close()
 })

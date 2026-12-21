@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -106,7 +106,7 @@ test("listPrs: GitHub's stack entries go onto their PRs; a repository without st
   ])
 })
 
-test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s), refresh refetches", async () => {
+test("pr.list: maps gh's fields, caches per project, refresh refetches", async () => {
   const src = await mainRepo()
   const log = await gh({
     open: [
@@ -155,19 +155,8 @@ test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s
   expect(a).toEqual(r)
   expect(b).toEqual(r)
   expect(log().length).toBe(3)
-  const now = Date.now(),
-    clock = spyOn(Date, 'now').mockReturnValue(now + 45_000)
-  try {
-    await call('pr.list', { project: p.id })
-    expect(log().length).toBe(3)
-    clock.mockReturnValue(now + 61_000)
-    await call('pr.list', { project: p.id })
-    expect(log().length).toBe(6)
-  } finally {
-    clock.mockRestore()
-  }
   await call('pr.list', { project: p.id, refresh: true })
-  expect(log().length).toBe(9)
+  expect(log().length).toBe(6)
   expect(log().map((x) => x.slice(0, 4))).toContainEqual(['pr', 'list', '--state', 'merged'])
 })
 

@@ -5,6 +5,7 @@ paths:
   - "src/**/*-fixture.ts"
   - "src/test-setup.ts"
   - "scripts/test.sh"
+  - "scripts/test-budget.*"
 ---
 # Tests
 
@@ -24,7 +25,21 @@ paths:
     over. The mock counts as real because it follows hostd's rules.
   - A structural test is one table over the whole case set of a shared rule: a `protocol.ts` table, a
     `src/client` rule, a schema at its boundary, a `factory-policy.ts` decision, an item builder.
-- Each test pins a contract or a named regression. A regression test names its bug or ticket.
+- Each test catches an important break (the human, 2026-12-21). It is one of these:
+  - Data, work or git state is lost or corrupted.
+  - A secret leaks, or a trust or permission check is passed by.
+  - The factory, a chat, the hub, a session or money makes a wrong move.
+  - A main flow of the human breaks.
+  - The output of an agent, a tracker, gh or ssh is parsed wrong.
+  - A named bug with one of these effects comes back. The test names the bug or its ticket.
+- One break has one test, across all zones. Two tests are duplicates if one defect in one rule fails both and the
+  second catches nothing of its own. The test stays where the rule lives. Shared code on the path is no duplicate.
+- Before you add a test, grep the tests for the rule's function. Extend or replace the test that is there: a bug fix
+  adds a row to its table or a step to its scenario. Add a new test only for a new important break.
+- When you delete a feature, delete its tests.
+- `scripts/test-budget.json` holds the ceiling of tests and test lines for each zone. `bun run check` fails above it.
+  Make room: merge, or delete a test that catches no important break. Never raise the ceiling yourself. Only the human
+  raises it, and the PR names the break. Never move tests out of the count (another file name, a loop, a harness).
 - Never commit TDD steps, or tests of one helper, formatter, width, copy, CSS, threshold or constant. Keep them
   in a `__scratch__/` directory beside the code. Git ignores it, and bun runs it. Delete it when the work lands.
   A ticket's acceptance criteria do not override this rule.
@@ -32,7 +47,7 @@ paths:
 - An integration test or a scenario takes its inputs from the real producer: hostd's own results
   (`factory.list`, the mock), recorded agent turns, the tool's real output format. Do not hand-build a state that
   hostd never produces. A structural table may hand-build its inputs.
-- A review rejects a test of another kind.
+- A review rejects a test of another kind, a test with no important break, and a duplicate.
 - A test waits for a state by the clock (`until`, `waitStatus`), never by a fixed sleep or a count of polls. After
   that wait, for a thing that must not occur, wait for the factory's own runs (`aTick`, `polls(n)` in
   `hostd-harness.ts`), or advance fake timers (`jest.advanceTimersByTime`). Use a sleep only for a timer that neither

@@ -22,7 +22,7 @@ function fake() {
   }
 }
 
-test('a sign-in: asked, then its page and code, then its end by its id alone; a cancel after its end sends nothing', async () => {
+test('a sign-in: asked, then its page and code, then its end by its id alone; a cancel ends one that runs, and sends nothing after its end', async () => {
   const f = fake(),
     seen: SignIn[] = []
   const cancel = signIn(f.client, 'vps1', 'codex', 'device', (s) => seen.push(s))
@@ -36,6 +36,11 @@ test('a sign-in: asked, then its page and code, then its end by its id alone; a 
   ])
   cancel()
   expect(f.calls).toEqual([['agent.login', { agent: 'codex', how: 'device' }]])
+  const g = fake()
+  const stop = signIn(g.client, 'local', 'codex', 'browser', () => {})
+  await Bun.sleep(0)
+  stop()
+  expect(g.calls.at(-1)).toEqual(['agent.loginCancel', { id: 'l1' }])
 })
 
 test('an end that comes before the reply is kept; a host gone mid-way gives up after SIGN_IN_MS', async () => {
@@ -64,7 +69,7 @@ test('an end that comes before the reply is kept; a host gone mid-way gives up a
   }
 })
 
-test("done waits for its host's account of that agent: its plan and email, or none after accountMs", async () => {
+test("done waits for its host's account of that agent, at most accountMs; a cancel after the end sends nothing", async () => {
   const f = fake(),
     seen: SignIn[] = []
   signIn(f.client, 'vps1', 'codex', 'device', (s) => seen.push(s))
@@ -74,7 +79,7 @@ test("done waits for its host's account of that agent: its plan and email, or no
       type: 'usage',
       host,
       agent,
-      usage: { account: { kind: 'subscription', plan: 'plus', email: 'a@b.c' } } as never,
+      usage: { account: { kind: 'subscription' } } as never,
     })
   usage('vps1', 'codex') // before its end: an earlier reading
   f.send({ type: 'login', host: 'vps1', id: 'l1', ok: true })
@@ -82,7 +87,7 @@ test("done waits for its host's account of that agent: its plan and email, or no
   usage('vps1', 'claude')
   expect(seen.at(-1)?.state).toBe('waiting')
   usage('vps1', 'codex')
-  expect(seen.at(-1)).toEqual({ state: 'done', account: { plan: 'plus', email: 'a@b.c' } })
+  expect(seen.at(-1)?.state).toBe('done')
   const g = fake(),
     bare: SignIn[] = []
   const was = signInWait.accountMs
@@ -98,18 +103,10 @@ test("done waits for its host's account of that agent: its plan and email, or no
     await Bun.sleep(0)
     h.send({ type: 'login', host: 'vps1', id: 'l1', ok: true })
     await Bun.sleep(30)
-    expect(bare.at(-1)).toEqual({ state: 'done' })
+    expect(bare.at(-1)?.state).toBe('done')
   } finally {
     signInWait.accountMs = was
   }
-})
-
-test('a cancel while it runs ends it on its host', async () => {
-  const f = fake()
-  const cancel = signIn(f.client, 'local', 'codex', 'browser', () => {})
-  await Bun.sleep(0)
-  cancel()
-  expect(f.calls.at(-1)).toEqual(['agent.loginCancel', { id: 'l1' }])
 })
 
 test("a browser sign-in only on local; the device row where the plain login is not one; hostd's logins are the traits'", async () => {

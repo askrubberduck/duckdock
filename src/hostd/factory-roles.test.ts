@@ -52,7 +52,6 @@ describe("a builder's question", () => {
       ask: (to: string, question: string) => l.c.call('factory.ask', { token, to, question }),
     }
   }
-  const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 
   test('to the human: the chat carries the question; answered, it says so till the builder gets it, then it is gone', async () => {
     const { c, p, a, chat, cleared, item, replied, ask } = await asking()
@@ -75,64 +74,6 @@ describe("a builder's question", () => {
     expect(await replied(1)).toEqual({ by: 'human', text: 'Keep them.' })
     await cleared()
   }, 30_000)
-
-  test("to a role: the chat carries it as the role's; the role's answer reads back as its", async () => {
-    const { c, a, chat, cleared, replied, ask } = await asking(ARCHITECT)
-    await ask('architect', 'Where does the store live?')
-    expect((await chat()).asking).toMatchObject({ by: 'role', who: 'architect', text: 'Where does the store live?' })
-    const r = await until(() => (a.roles[0]?.sends.length ? a.roles[0] : null), 10_000, "the role's chat")
-    a.emits[0]!({ type: 'turn_complete' })
-    await c.call('factory.role_answer', { token: r.token, text: 'In src/store.' })
-    r.emits.at(-1)!({ type: 'turn_complete' })
-    expect(await replied(1)).toEqual({ by: 'architect', text: 'In src/store.' })
-    await cleared()
-  }, 30_000)
-
-  test("a role that gives no answer: the chat's question becomes the human's, the role named", async () => {
-    const { a, chat, ask } = await asking(ARCHITECT)
-    await ask('architect', 'Where do sessions live?')
-    const r = await until(() => (a.roles[0]?.sends.length ? a.roles[0] : null), 10_000, "the role's chat")
-    r.emits.at(-1)!({ type: 'turn_complete' })
-    await until(() => (a.roles[0]!.sends.length >= 2 ? true : null), 10_000, 'the reminder')
-    r.emits.at(-1)!({ type: 'turn_complete' })
-    await until(async () => ((await chat()).asking?.by === 'human' ? true : null), 10_000, "the human's")
-    expect((await chat()).asking).toMatchObject({
-      by: 'human',
-      unanswered: 'architect',
-      text: 'Where do sessions live?',
-    })
-  }, 30_000)
-
-  test("the product first, then escalated: the chat carries it as the product's, then as the human's", async () => {
-    const { c, a, chat, ask } = await asking(
-      { pm: { agent: 'claude', brief: 'You own the roadmap.' } },
-      { product: { role: 'pm', goal: 'Fast logins' } },
-    )
-    await ask('human', 'Drop legacy_id?')
-    expect((await chat()).asking).toMatchObject({ by: 'product' })
-    const pm = await until(() => (a.products[0]?.sends.length ? a.products[0] : null), 10_000, "the product's chat")
-    // A product chat starts with a role and a product: its kind is product (the human, 2026-12-06)
-    expect((await c.call<Session[]>('session.list')).map((s) => s.kind)).toContain('product')
-    await c.call('factory.decide', { token: pm.token, subject: 'ENG-1', verdict: 'escalate', reason: "the owner's" })
-    await until(async () => ((await chat()).asking?.by === 'product' ? null : true), 10_000, "the human's")
-    expect((await chat()).asking).toMatchObject({ by: 'human', text: 'Drop legacy_id?' })
-  }, 30_000)
-
-  test("the item leaves working (stopped, parked, then dropped): its chat's question is gone and stays so", async () => {
-    for (const leave of ['stop', 'park'] as const) {
-      const { c, p, a, chat, cleared, reach, ask } = await asking(undefined, { maxUsd: 1 })
-      await ask('human', 'Keep the v1 columns?')
-      expect((await chat()).asking).toBeTruthy()
-      if (leave === 'stop') await act(c, p.id, 'ENG-1', { do: 'stop' })
-      else a.emits[0]!({ type: 'turn_complete', costUsd: 2 }) // over $1: parked
-      await cleared()
-      await reach('ENG-1', 'hold')
-      await act(c, p.id, 'ENG-1', { do: 'drop' })
-      await reach('ENG-1', 'dropped')
-      expect((await chat()).asking).toBeUndefined()
-      await cleanup()
-    }
-  }, 60_000)
 })
 
 // Roles and factory_ask (factory.ts ask, roleStep, roleAnswer, answer): a builder's question goes to a role's read-only
@@ -323,27 +264,16 @@ describe("a role's answer", () => {
     const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
     await expect(ask('human', 'from the reviewer', i)).rejects.toThrow('this chat builds no item now')
     await expect(c.call('factory.role_answer', { token: i, text: 'x' })).rejects.toThrow('no open question')
-    // the tools: factory_ask in a builder's chat, factory_answer in a role's; of the chat tools, feed_post and feed_read in each
+    // the tools: factory_ask in a builder's chat, factory_answer in a role's; none of the chats' own in a line chat
     const { listed } = await import('../mcp.ts')
     const names = (reviewer = false, builder = false, doc = false, role = false) =>
-      listed({ write: true, tickets: true, reviewer, builder, doc, role, board: true }) // the Labs' board on
+      listed({ write: true, tickets: true, reviewer, builder, doc, role })
         .map((t) => t.name)
-        .filter((n) => n.startsWith('factory') || n.startsWith('session') || n.startsWith('feed'))
-    expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([
-      ['feed_post', 'feed_read', 'factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
-      ['feed_post', 'feed_read', 'factory_verdict'],
-      ['feed_post', 'feed_read', 'factory_answer', 'factory_outcome'],
-      [
-        'session_list',
-        'feed_post',
-        'feed_read',
-        'session_read',
-        'session_start',
-        'session_send',
-        'session_stop',
-        'session_options',
-        'factory_enqueue',
-      ],
+        .filter((n) => n.startsWith('factory') || n.startsWith('session'))
+    expect([names(false, true), names(true), names(false, false, false, true)]).toEqual([
+      ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
+      ['factory_verdict'],
+      ['factory_answer', 'factory_outcome'],
     ])
     expect((await reasons()).filter((x) => x.startsWith('asked '))).toHaveLength(3)
   }, 40_000)

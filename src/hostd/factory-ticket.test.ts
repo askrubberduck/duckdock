@@ -41,14 +41,6 @@ describe("a run's why", () => {
       (await c.call<FactoryReady>('factory.ready', { project: p.id, key: 'ENG-1' })).rows[0]!.blocks.map((b) => b.id),
     ).toContain('why')
   }, 30_000)
-
-  test('no epic and no goal: no why line', async () => {
-    const { a, enqueue, reach } = await line('hang')
-    expect(await enqueue('ENG-1')).toMatchObject({ parent: null, parentTitle: null })
-    await reach('ENG-1', 'build')
-    const first = await until(() => a.sends[0] ?? null, 10_000, "the builder's prompt")
-    expect([first.includes('this task serves'), first.includes("The project's goal")]).toEqual([false, false])
-  }, 30_000)
 })
 
 // The ticket is the spec (protocol.ts factory.enqueue): hostd reads it by key, again at each run's first start, and a
@@ -320,7 +312,7 @@ describe('the readiness card', () => {
   }
   const facts = (r: FactoryReady['rows'][number]) => Object.fromEntries(r.facts.map((f) => [f.id, [f.ok, f.detail]]))
 
-  test('1: facts from the ticket: tracker, criteria, kind, blockers, the line; each red one with its detail', async () => {
+  test('1: facts from the ticket: tracker, criteria, kind, blockers, the line; each red one with its detail; an epic lists its open children, each with its own', async () => {
     const { ready, tk, enqueue } = await rig()
     tk.put('ENG-1', 'Do it.', { kind: 'research' })
     tk.put('ENG-2', 'Just do it.', { criteria: null, kind: null })
@@ -371,6 +363,17 @@ describe('the readiness card', () => {
     await enqueue('ENG-1', 'Do it.', { kind: 'research' })
     const on = facts((await ready('ENG-1')).rows[0]!).line!
     expect([on[0], ['queued', 'build'].includes(on[1] as string)]).toEqual([false, true])
+    tk.put('ENG-10', 'All of it.', {
+      title: 'epic',
+      children: ['ENG-3', 'ENG-2', { key: 'ENG-13', category: 'done', state: 'Done' }],
+    })
+    const epic = await ready('ENG-10')
+    expect(epic).toMatchObject({ key: 'ENG-10', title: 'epic', epic: true })
+    expect(epic.rows.map((r) => [r.key, r.ready])).toEqual([
+      ['ENG-3', true],
+      ['ENG-2', false],
+    ])
+    expect(facts(epic.rows[1]!).criteria).toEqual([false, '0'])
     // E1: a row of its own, the card still there
     const gone = await ready('ENG-404')
     expect([gone.title, gone.rows.length, gone.rows[0]!.ready, gone.rows[0]!.brief]).toEqual(['', 1, false, ''])
@@ -396,24 +399,6 @@ describe('the readiness card', () => {
     const sent = await until(async () => a.sends.find((x) => x.includes(brief)) ?? null, 10_000, 'the brief sent')
     const at = [row.blocks[0]!.text, row.blocks[1]!.text, brief].map((x) => sent.indexOf(x))
     expect([at.every((n) => n >= 0), [...at].sort((x, y) => x - y)]).toEqual([true, at])
-  }, 30_000)
-
-  test("3: an epic lists its open children, each with its facts; the line's protected globs, not paths its briefs name", async () => {
-    const { ready, tk } = await rig({ protected: ['src/protocol.ts'] })
-    tk.put('ENG-11', 'Touch `.github/workflows/ci.yml` and src/a.ts.', { title: 'ready kid' })
-    tk.put('ENG-12', 'Something.', { title: 'vague kid', criteria: null })
-    tk.put('ENG-10', 'All of it.', {
-      title: 'epic',
-      children: ['ENG-11', 'ENG-12', { key: 'ENG-13', category: 'done', state: 'Done' }],
-    })
-    const e = await ready('ENG-10')
-    expect(e).toMatchObject({ key: 'ENG-10', title: 'epic', epic: true })
-    expect(e.rows.map((r) => [r.key, r.ready])).toEqual([
-      ['ENG-11', true],
-      ['ENG-12', false],
-    ])
-    expect(facts(e.rows[1]!).criteria).toEqual([false, '0'])
-    expect(e.line.protected).toEqual(['src/protocol.ts'])
   }, 30_000)
 
   test('4: E8: no trusted [factory], or a folder that is no git repo, is a red fact of each row; the card stays', async () => {

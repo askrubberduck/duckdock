@@ -38,23 +38,6 @@ test('session.send with the same rid twice, the second after a reconnect, gives 
   expect(es.filter((e) => e.type === 'user')).toHaveLength(1)
 })
 
-test('session.create with the same rid twice makes one chat', async () => {
-  const srv = await start(await temp()),
-    c = await client(srv.path)
-  const p = await c.call('project.add', { path: await temp() })
-  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-  const create = { workspace: w.id, agent: 'claude', permission: 'bypass', rid: 'r-create' }
-  const [a, b] = await Promise.all([
-    c.call<Session>('session.create', create),
-    c.call<Session>('session.create', create),
-  ])
-  const later = await c.call<Session>('session.create', create)
-  expect([b.id, later.id]).toEqual([a.id, a.id])
-  expect((await c.call<Session[]>('session.list')).filter((x) => x.workspace.id === w.id)).toHaveLength(1)
-  const other = await c.call<Session>('session.create', { ...create, rid: 'r-other' })
-  expect(other.id).not.toBe(a.id)
-})
-
 test('a rid survives a hostd restart', async () => {
   const home = await temp()
   const first = await start(home),

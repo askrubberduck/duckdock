@@ -414,7 +414,7 @@ export const SLOT_KEY = MAC ? '^⌘' : 'Ctrl+Alt+'
 
 // A model on the hosts shown: their rows merged by agent and id, the first host's name and effort; its providers'
 // models together, so each provider heads one group.
-export function mergeModels(on: { host: string; models: ModelInfo[] }[]): { m: ModelInfo; hosts: string[] }[] {
+function mergeModels(on: { host: string; models: ModelInfo[] }[]): { m: ModelInfo; hosts: string[] }[] {
   const by = new Map<string, { m: ModelInfo; hosts: string[] }>()
   for (const { host, models } of on)
     for (const m of models) {

@@ -9,13 +9,15 @@ import { appHarness, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
-test('the board: B opens it, enter posts, r replies, h hides, the list shows Hidden', async () => {
+test('the board: B opens it, enter posts a paste as one line, r replies, h hides, the list shows Hidden', async () => {
   const h = await onPr42('B', { labs: ['board'] })
   // its posts loaded: the mock seeds this project's board, and board.list answers after the first frame
   await h.until('the board', (s) => /Feed · \S+/.test(s) && s.includes('Option 2 breaks') && s.includes('post: '))
   const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
   expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
-  await h.type('posting here') // no empty-prompt key (1-9, r, h, x, m) first: the board has posts to act on
+  await h.paste('posting\r\nhere\r\x07') // its lines as one, posted only by enter; no empty-prompt key (1-9, r, h, x, m) first: the board has posts to act on
+  await h.until('the pasted text', (s) => s.includes('post: posting here '))
+  expect(says()).toEqual([])
   await h.keys('Enter')
   await h.until('the post', (s) => /\d{1,2}:\d\d\s[AP]M +You/.test(s) && s.includes('posting here'))
   expect(says()).toEqual([expect.objectContaining({ text: 'posting here' })])
@@ -40,18 +42,6 @@ test('a muted label is the last row of the list; u unmutes it', async () => {
   await h.keys('Tab', ...Array(15).fill('Down'), 'u')
   await h.until('no row', (s) => !s.includes('ENG-7'))
   expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).board['local/p1'].muted).toEqual([])
-})
-
-test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {
-  const h = await onPr42('B', { labs: ['board'] })
-  await h.until('the board', (s) => s.includes('post: '))
-  await h.paste('pasted\r\nlines\r\x07')
-  await h.until('the pasted text', (s) => s.includes('post: pasted lines '))
-  await h.keys('Enter')
-  await h.until('posted', (s) => /\d{1,2}:\d\d\s[AP]M +You/.test(s))
-  expect(h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)).toEqual([
-    expect.objectContaining({ text: 'pasted lines' }), // trimmed by enter
-  ])
 })
 
 // The list's All projects row (DD-239): every project's posts, each its project's; the prompt names where a post goes,

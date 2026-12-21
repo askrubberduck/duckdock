@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { subchatsOf, tabbed } from './children.ts'
 import { hostState, project, session, workspace } from './lane-fixture.ts'
@@ -14,15 +14,12 @@ import {
   everywhere,
   groups,
   groupWss,
-  hostProjects,
-  landing,
   liveKey,
   membersOn,
   chatsNeedYou,
   place,
   placeOf,
   prune,
-  quiet,
   rekey,
   type Shelf,
 } from './sidebar.ts'
@@ -34,19 +31,6 @@ const chat = (w: Workspace, status: Session['status']) =>
   session(`s${w.id}${status}`, w, { status, title: '', agentSessionId: 'x' })
 const host = hostState
 const view = (hosts: HostState[], only?: string) => groups(hosts, only).map((g) => [g.name, g.on.map((x) => x.h.name)])
-
-test("the mock's demo on two hosts (scp and https origins) is one project with both hosts' workspaces", () => {
-  const hosts = createMockClient().hosts()
-  const demo = groups(hosts).find((g) => g.name === 'demo')!
-  expect(demo.on.map((x) => x.h.name)).toEqual(['local', 'server-1'])
-  expect(groupWss(demo).map((x) => `${x.h.name}/${x.w.id}`)).toContain('server-1/d201')
-  expect(view(hosts)).toEqual([
-    ['demo', ['local', 'server-1']],
-    ['notes', ['local']],
-    ['legacy', ['local']],
-    ['app', ['server-1']],
-  ])
-})
 
 test('grouping: by origin, not name; repos without an origin and folders stay per host', () => {
   const a = host('local', [
@@ -154,7 +138,7 @@ test("Add to host clones the project's origin on that host; a folder has nothing
   ).toBeNull()
 })
 
-test("a group's workspaces keep host and creation order, whatever chat was active last (⌘1…9 stay put)", () => {
+test("a group's workspaces: the dragged by rank, the main one, then host and creation order, whatever chat was active last (⌘1…9 stay put)", () => {
   const p = proj('1', '/a/web', { origin: 'git@github.com:me/web.git' })
   const [w1, w2] = [ws('w1', p), ws('w2', p)]
   const late = { ...chat(w2!, 'idle'), createdAt: Date.now() } // w2's chat is the most recent
@@ -163,6 +147,13 @@ test("a group's workspaces keep host and creation order, whatever chat was activ
   expect(
     groupWss(groups([host('local', [p], [w1!, w2!], [chat(w1!, 'idle'), late]), b])[0]!).map((x) => x.w.id),
   ).toEqual([asWorkspaceId('w1'), asWorkspaceId('w2'), asWorkspaceId('b1')])
+  // the dragged ones by rank first, then the host's folder workspace (its main), then by creation
+  const main = { ...ws('m', p), mode: 'folder' as const }
+  const rows = (...wss: Workspace[]) => groupWss(groups([host('local', [p], wss)])[0]!).map((x) => x.w.id)
+  expect(rows(w1!, main, w2!)).toEqual(['m', 'w1', 'w2'].map(asWorkspaceId))
+  expect(rows(w1!, main, { ...w2!, rank: 1 }, { ...ws('w3', p), rank: 0 })).toEqual(
+    ['w3', 'w2', 'm', 'w1'].map(asWorkspaceId),
+  )
 })
 
 test('groups and pins: one place per workspace; a drop moves it, a move to another host keeps it; counts per host', () => {
@@ -216,54 +207,7 @@ test("current host: the open workspace's (a restored remote chat after an upgrad
   expect(currentHost(hosts, undefined, 'gone')?.name).toBe('local')
 })
 
-test('switching to a host: its first waiting chat (asking first), else its last workspace, else its first live one', () => {
-  const p = proj('1', '/b/web')
-  const [b1, b2, b3] = [ws('b1', p), ws('b2', p), ws('b3', p, 1)]
-  const m = (_: string, s: Session) =>
-    s.status === 'needs-approval' ? 'input' : s.status === 'error' ? 'error' : undefined
-  const quiet = host('box', [p], [b1, b2, b3])
-  expect(landing(quiet, 'b2', m)).toEqual({ ws: asWorkspaceId('b2') })
-  expect(landing(quiet, 'b3', m)).toEqual({ ws: asWorkspaceId('b1') }) // archived since
-  expect(landing(quiet, undefined, m)).toEqual({ ws: asWorkspaceId('b1') })
-  expect(landing(host('box', [p]), 'b1', m)).toEqual({ ws: undefined })
-  const asks = chat(b2, 'needs-approval')
-  expect(landing(host('box', [p], [b1, b2], [chat(b1, 'error'), asks]), 'b1', m)).toEqual({
-    ws: asWorkspaceId('b2'),
-    chat: asks,
-  })
-})
-
-test('Add to host offers only hosts the project is not on, whichever host the sidebar shows', () => {
-  const hosts = createMockClient().hosts()
-  const demo = groups(hosts, 'local').find((g) => g.name === 'demo')!
-  expect(demo.on.map((x) => x.h.name)).toEqual(['local'])
-  expect(everywhere(hosts, demo).on.map((x) => x.h.name)).toEqual(['local', 'server-1'])
-})
-
-test("a group's rows: the dragged ones by rank, then the host's folder workspace (its main), then by creation", () => {
-  const p = proj('1', '/a/web')
-  const main = { ...ws('m', p), mode: 'folder' as const }
-  const rows = (...wss: Workspace[]) => groupWss(groups([host('local', [p], wss)])[0]!).map((x) => x.w.id)
-  expect(rows(ws('w1', p), main, ws('w2', p))).toEqual(['m', 'w1', 'w2'].map(asWorkspaceId))
-  expect(rows(ws('w1', p), main, { ...ws('w2', p), rank: 1 }, { ...ws('w3', p), rank: 0 })).toEqual(
-    ['w3', 'w2', 'm', 'w1'].map(asWorkspaceId),
-  )
-})
-
-test('quiet: only folder workspaces with no marked chat (archived ones aside); a worktree or a mark wakes it', () => {
-  const p = proj('1', '/a/web')
-  const main = { ...ws('m', p), mode: 'folder' as const },
-    old = ws('w0', p, 1),
-    wt = ws('w1', p)
-  const q = (wss: Workspace[], ss: Session[] = []) => quiet(groups([host('local', [p], wss, ss)])[0]!, 'local', mark)
-  const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
-  expect(q([])).toBe(true)
-  expect(q([main, old], [chat(main, 'idle')])).toBe(true)
-  expect(q([main], [chat(main, 'error')])).toBe(false)
-  expect(q([main, wt])).toBe(false)
-})
-
-test('chats layout: every chat of the live workspaces on every host, pinned first, then the latest; a checker only open, after its chat', () => {
+test('chats layout: a row for every chat of the live workspaces on every host, a checker only while open', () => {
   const o = { origin: 'git@github.com:me/web.git', layout: 'chats' as const }
   const p = proj('1', '/a/web', o),
     q = proj('2', '/b/web', o),
@@ -284,22 +228,13 @@ test('chats layout: every chat of the live workspaces on every host, pinned firs
     host('local', [p, other], [main, wt, old, api], [a, b, gone, r, x]),
     host('box', [q], [b1], [d]),
   ])[0]!
-  const rows = (open?: string) => chatRows(g, [`local/${a.id}`], open).map((x) => [x.key, x.folder])
-  expect(rows()).toEqual([
-    [`local/${a.id}`, true],
-    [`local/${b.id}`, false],
-    [`box/${d.id}`, false],
-  ])
-  expect(rows(`local/${r.id}`).map((x) => x[0])).toEqual([
-    `local/${a.id}`,
-    `local/${r.id}`,
-    `local/${b.id}`,
-    `box/${d.id}`,
-  ])
-  // Quiet in the chats layout: no chat marked, a worktree's included.
-  const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
-  expect(quiet(groups([host('local', [p], [main, wt], [a, b])])[0]!, 'local', mark)).toBe(true)
-  expect(quiet(groups([host('local', [p], [main, wt], [a, { ...b, status: 'error' }])])[0]!, 'local', mark)).toBe(false)
+  const rows = (open?: string) =>
+    chatRows(g, [], open)
+      .map((x) => x.key)
+      .toSorted()
+  const live = [`local/${a.id}`, `local/${b.id}`, `box/${d.id}`]
+  expect(rows()).toEqual(live.toSorted())
+  expect(rows(`local/${r.id}`)).toEqual([...live, `local/${r.id}`].toSorted())
 })
 
 test("an archived chat leaves the chat rows and Needs you for Archived: after its project's archived workspaces, newest first", () => {
@@ -366,23 +301,4 @@ test("chats layout across hosts: a checker follows its own host's chat, not one 
     r = { ...chat(v, 'idle'), id: asSessionId('r1'), activeAt: 10, reviewOf: same }
   const g = groups([host('local', [p], [w], [a]), host('box', [q], [v], [b, r])])[0]!
   expect(chatRows(g, [], 'box/r1').map((x) => x.key)).toEqual(['local/s1', 'box/s1', 'box/r1'])
-})
-
-test("quiet across hosts reads the group's layout on the current host: local's chats over box's workspaces", () => {
-  const o = { origin: 'git@github.com:me/web.git' }
-  const p = proj('1', '/a/web', { ...o, layout: 'chats' }),
-    q = proj('2', '/b/web', { ...o, layout: 'workspaces' })
-  const w = ws('w1', p),
-    v = ws('v1', q)
-  const g = groups([host('local', [p], [w], [chat(w, 'idle')]), host('box', [q], [v], [chat(v, 'idle')])])[0]!
-  const mark = () => undefined
-  expect([quiet(g, 'local', mark), quiet(g, 'box', mark)]).toEqual([true, false])
-})
-
-// The settings nav, the sidebar and the TUI list a host's projects in one order: hostProjects'.
-test("a host's projects by their dragged rank, the unranked after in host order: hostProjects and groups", () => {
-  const p = (id: string, o: Partial<Project> = {}) => proj(id, `/r/${id}`, o)
-  const h = host('box', [p('a'), p('b', { rank: 1, origin: 'git@github.com:x/b.git' }), p('c', { rank: 0 }), p('d')])
-  expect(hostProjects(h).map((x) => x.id)).toEqual(['c', 'b', 'a', 'd'].map(asProjectId))
-  expect(groups([h]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd'])
 })

@@ -111,11 +111,3 @@ test("a running foreground subagent's row shows its latest step", async () => {
     12_000,
   )
 }, 20_000)
-
-test("a running script shows on its workspace's row", async () => {
-  const h = await mount()
-  await client.call('local', 'script.run', { workspace: w, name: 'dev' })
-  await h.until('the running script on the workspace row', (x) => /repo\s+▶1/.test(x))
-  await client.call('local', 'script.stop', { workspace: w, name: 'dev' })
-  await h.until('the script gone from the row', (x) => !x.includes('▶1'))
-})

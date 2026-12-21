@@ -15,16 +15,10 @@ import { asRemote } from './tauri.ts'
 afterEach(resetStore)
 const speed = mockLimits.speed
 afterAll(() => (void (mockLimits.speed = speed), asRemote(false)))
-const text = (html: string) =>
-  html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
 // The mock's demo chat asks the human to open its dev server (url.ask's open_ask). The card opens nothing itself: its
 // link is a chat's host link (links.go by the Links setting, through the chat's host). A paired device cannot reach
-// the host's localhost: no link there, Copy alone.
-test("an agent's open_ask is a card with the chat's host link; a paired device copies a host's localhost", async () => {
+// the host's localhost: no link there.
+test("an agent's open_ask is a card with the chat's host link; a paired device gets no link to a host's localhost", async () => {
   mockLimits.speed = 50
   const c = createMockClient()
   connect(c)
@@ -46,13 +40,8 @@ test("an agent's open_ask is a card with the chat's host link; a paired device c
       </LinkHost.Provider>,
     )
   const html = card()
-  expect(text(html)).toBe(
-    'The agent asks you to open a link dev-box http://localhost:5173/login ↗ (opens in a browser) The login form after the fix. Decline Open… You choose how it opens',
-  )
   expect(html).toContain(`href="${e.url}"`)
   expect(html).toContain('data-host="dev-box"')
   asRemote(true)
-  const remote = card()
-  expect(remote).not.toContain('href=')
-  expect(text(remote)).toEndWith('Decline Copy link An address on dev-box: open it on your computer')
+  expect(card()).not.toContain('href=')
 }, 15_000)

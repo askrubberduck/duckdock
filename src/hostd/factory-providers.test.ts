@@ -92,71 +92,70 @@ describe("a chat's provider out", () => {
     expect((await item('ENG-1')).state).toBe('build')
   }, 20_000)
 
-  test('a carry-on whose agent fails to start at the provider waits again, not parked', async () => {
-    const one = await held({ retries: 0 })
-    one.a.emits[0]!({ type: 'exit', message: OVERLOADED })
-    await waiting(one.item)
-    one.c.close()
-    await one.s.stop()
-    over(one.home)
-    const c = await client(
-      (
-        await start(one.home, async () => {
-          throw new Error(OVERLOADED)
-        })
-      ).path,
-    )
-    const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
-    const w = await until(
-      async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()),
-      10_000,
-      'the second wait',
-    )
-    await aTick() // the rejected send's catch has run
-    expect(await item()).toMatchObject({
-      state: 'build',
-      waits: [{ kind: 'outage', until: outUntil(w) }],
-      reason: `provider: agent start failed: ${OVERLOADED}; waiting`,
-    })
-  }, 30_000)
+  test.each<[string, (resume: string | undefined) => Error, string]>([
+    ['fails to start', () => new Error(OVERLOADED), `provider: agent start failed: ${OVERLOADED}; waiting`],
+    [
+      'fails to resume its session',
+      (id) => Object.assign(new Error(`${id}: 503 overloaded`), { resume: true }),
+      'a1: 503 overloaded',
+    ],
+  ])(
+    'a carry-on whose agent %s at the provider waits again, not parked',
+    async (_, fail, said) => {
+      const one = await held({ retries: 0 })
+      one.a.emits[0]!({ type: 'exit', message: OVERLOADED })
+      await waiting(one.item)
+      one.c.close()
+      await one.s.stop()
+      over(one.home)
+      const c = await client(
+        (
+          await start(one.home, async (o) => {
+            throw fail(o.resume)
+          })
+        ).path,
+      )
+      const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
+      const w = await until(
+        async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()),
+        10_000,
+        'the second wait',
+      )
+      await aTick() // the rejected send's catch has run
+      const now = await item()
+      expect(now).toMatchObject({ state: 'build', waits: [{ kind: 'outage', until: outUntil(w) }] })
+      expect(now.reason).toContain(said)
+    },
+    30_000,
+  )
 
-  test('a carry-on whose agent fails to resume its session at the provider (resume: true) waits again, not parked', async () => {
-    const one = await held({ retries: 0 })
-    one.a.emits[0]!({ type: 'exit', message: OVERLOADED })
-    await waiting(one.item)
-    one.c.close()
-    await one.s.stop()
-    over(one.home)
-    const c = await client(
-      (
-        await start(one.home, async (o) => {
-          throw Object.assign(new Error(`${o.resume}: 503 overloaded`), { resume: true })
-        })
-      ).path,
-    )
-    const item = async () => worded((await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!)
-    await until(async () => ((x) => (outUntil(x)! > Date.now() ? x : null))(await item()), 10_000, 'the second wait')
-    await aTick() // the rejected send's catch has run
-    expect(await item()).toMatchObject({ state: 'build' })
-    expect((await item()).reason).toContain('a1: 503 overloaded')
-  }, 30_000)
-
-  test("a reviewer chat that fails at the provider (error status, no turn end), the other family out too, waits, then its round's prompt goes again to it", async () => {
-    const { c, p, a, item, home } = await line('commit', { ...seats(1) })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
-    putOut(home, p.id) // no fallback
-    const id = (await item('ENG-1')).reviewer
-    i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
-    const w = await waiting(item)
-    expect([w.state, w.reviewer, w.reason]).toEqual(['review', id, 'provider: codex: 503 overloaded; waiting'])
-    await aTick()
-    expect([a.revs.length, (await item('ENG-1')).state]).toEqual([1, 'review'])
-    over(home)
-    const j = await until(() => (a.revs[1]?.sends.length ? a.revs[1] : null), 10_000, 'the prompt again')
-    expect(j.sends[0]).toBe(i.sends[0]!)
-    expect(await item('ENG-1')).toMatchObject({ state: 'review', reviewer: id, waits: [] })
-  }, 20_000)
+  for (const how of ['no turn end', 'its turn ended'] as const)
+    test(`a reviewer chat that fails at the provider (${how}), the other family out too, waits, its turn not counted, then its round's prompt goes again to it`, async () => {
+      const { c, p, a, item, home } = await line('commit', { ...seats(1) })
+      await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
+      const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
+      const { turns, reviewer: id } = await item('ENG-1')
+      putOut(home, p.id) // no fallback
+      if (how === 'no turn end') i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
+      else {
+        i.emits[0]!({ type: 'error', message: 'codex: 503 overloaded' })
+        i.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
+      }
+      const w = await waiting(item)
+      expect([w.state, w.reviewer, w.turns, w.reason]).toEqual([
+        'review',
+        id,
+        turns,
+        'provider: codex: 503 overloaded; waiting',
+      ])
+      await aTick()
+      expect([a.revs.length, i.sends.length, (await item('ENG-1')).state]).toEqual([1, 1, 'review'])
+      over(home)
+      // a dead agent is started again; a live one gets it in place
+      const again = () => (how === 'no turn end' ? a.revs[1]?.sends[0] : i.sends[1])
+      expect(await until(() => again() ?? null, 10_000, 'the prompt again')).toBe(i.sends[0]!)
+      expect(await item('ENG-1')).toMatchObject({ state: 'review', reviewer: id, waits: [] })
+    }, 20_000)
 
   test('a provider error the agent went on past is no outage: the turn is judged', async () => {
     const { a, c, reach } = await held()

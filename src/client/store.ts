@@ -452,7 +452,7 @@ const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>([
 // Whether a row's change moves the tree: a field outside ROW_ONLY, its mark or its unread (apart: the mark hides it
 // behind working, input, error and bg). A new or a gone row moves it. A field compares by value: a row off the wire is
 // a new object whole, its nested ones too.
-export function movesTree(host: string, was: Session | undefined, now: Session | undefined) {
+function movesTree(host: string, was: Session | undefined, now: Session | undefined) {
   if (!was || !now) return true
   const k = key(host, now.id)
   for (const f of new Set([...Object.keys(was), ...Object.keys(now)]) as Set<keyof Session>)

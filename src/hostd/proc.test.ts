@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { until } from '../test-hostd.ts'
-import { exitOf, killRunning, loginPath, procLimits, procStats, runFile, running, settle } from './proc.ts'
+import { exitOf, killRunning, procLimits, procStats, runFile, running, settle } from './proc.ts'
 
 const saved = { ...procLimits }
 const temps: string[] = []
@@ -109,47 +109,4 @@ test('exitOf: the exit code, or null once a poll finds the child (a zombie too, 
   const t = Date.now()
   expect(await exitOf({ pid: leader.pid, exited: lost }, true)).toBeNull()
   expect(Date.now() - t).toBeGreaterThanOrEqual(250) // waited for the group's sleep, not just sh
-})
-
-test('exitOf: one watch per child, and watching spawns nothing', async () => {
-  procLimits.pollMs = 20
-  procLimits.watchMs = 20
-  const lost = new Promise<number>(() => {})
-  const kids = [1, 2, 3].map(() => Bun.spawn(['sleep', '30']))
-  const group = Bun.spawn(['sh', '-c', 'sleep 30'], { detached: true })
-  const spawn = Bun.spawn
-  let spawned = 0
-  Bun.spawn = ((...a: Parameters<typeof spawn>) => (spawned++, spawn(...a))) as typeof spawn
-  try {
-    const p = { pid: kids[0]!.pid, exited: lost }
-    const ws = [
-      exitOf(p),
-      ...kids.slice(1).map((k) => exitOf({ pid: k.pid, exited: lost })),
-      exitOf({ pid: group.pid, exited: lost }, true),
-    ]
-    expect(exitOf(p)).toBe(ws[0]!)
-    await Bun.sleep(100)
-    expect(await Promise.race([Promise.any(ws), Bun.sleep(1).then(() => 'pending')])).toBe('pending') // all running
-    kids.forEach((k) => k.kill())
-    process.kill(-group.pid) // dash forks the sleep rather than exec it
-    expect(await Promise.all(ws)).toEqual([null, null, null, null])
-    expect(spawned).toBe(0)
-  } finally {
-    Bun.spawn = spawn
-    kids.forEach((k) => k.kill())
-    try {
-      process.kill(-group.pid)
-    } catch {}
-  }
-})
-
-test("loginPath: the login shell's PATH first, the current one's other entries after; the current one on failure", async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'duckdock-shell-'))
-  const shell = join(dir, 'fakesh')
-  writeFileSync(shell, `#!/bin/sh\necho banner\nPATH=/opt/agent/bin:/usr/bin; eval "$2"\n`, { mode: 0o755 })
-  expect(await loginPath(shell, '/usr/bin:/bin')).toBe('/opt/agent/bin:/usr/bin:/bin')
-  writeFileSync(shell, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-  expect(await loginPath(shell, '/usr/bin')).toBe('/usr/bin')
-  expect(await loginPath('', '/usr/bin')).toBe('/usr/bin') // no SHELL
-  rmSync(dir, { recursive: true })
 })

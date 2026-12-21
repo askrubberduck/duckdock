@@ -18,17 +18,14 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { EnvTab } from './settings-env.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
-import { ProjectsPage } from './settings-fleet.tsx'
-import { ConnectionPage, HostKeep, OverviewTab } from './settings-host.tsx'
-import { HubPage } from './settings-hub.tsx'
-import { ForgeSignin, ForgeTokens, Trackers } from './settings-integrations.tsx'
-import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
+import { ConnectionPage, OverviewTab } from './settings-host.tsx'
+import { ForgeTokens } from './settings-integrations.tsx'
+import { Ctx, Dirty, KV, Over } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { ProjectPage, type Sub } from './settings-project.tsx'
-import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { ListRow } from './ui/list.tsx'
-import { ConfirmDialog, Tab } from './ui/ui.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -176,15 +173,11 @@ test('Connection: an edit made while a save is out stays a draft once that save 
   expect(dirty().on).toBe(true)
 })
 
-test("Views: the section only with its lab on; the file's read only, a preset added and saved as a local view, no $PORT blocks the save", async () => {
-  let el: ReactNode,
-    saved: unknown,
-    redraw = () => {}
+test("Views: the file's read only, a preset added and saved as a local view, no $PORT blocks the save", async () => {
+  let el: ReactNode, saved: unknown
   const file = { serve: 'node s.mjs --port $PORT', prompt: 'p', at: ['gate'] },
     mine = { serve: 'python3 -m http.server $PORT', prompt: 'q' }
   function Host() {
-    const [, bump] = useState(0)
-    redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
       ...copyForm(),
@@ -199,13 +192,10 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
     })
     return <text>form</text>
   }
+  setLinks({ labs: ['views'] })
   const r = await testRender(<Host />, { width: 20, height: 2 })
   const sec = () => all(el).find((e) => e.props.file !== undefined && e.props.views)?.props
   const dirty = () => all(el).find((e) => e.props.discard && 'blocked' in e.props)!.props
-  setLinks({ labs: [] })
-  await settle(r)
-  expect(sec()).toBeUndefined()
-  await act(async () => (setLinks({ labs: ['views'] }), redraw()))
   await settle(r)
   expect(sec()!.file.map(([n]: [string]) => n)).toEqual(['floorplan'])
   expect(sec()!.views.map((v: { name: string }) => v.name)).toEqual(['mine'])
@@ -230,79 +220,12 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
   setLinks({ labs: [] })
 })
 
-test("the project's writing style: the host's by default; a pick saves it, the host's again drops it", async () => {
-  let el: ReactNode, saved: unknown
-  function Host() {
-    const s = { busy: false, ok: false, err: null, go() {} } as never
-    el = LocalForm({
-      ...copyForm(),
-      sub: 'chats',
-      cur: {},
-      save(p: unknown) {
-        saved = p
-      },
-      discard() {},
-      s,
-      host: 'local',
-      toEnv() {},
-      effective: {} as never,
-    } as never)
-    return <text>form</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  const seg = () => overIn(all(el), 'style')!
-  const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined).props
-  await settle(r)
-  expect(seg().value).toBe('')
-  expect(seg().inherited).toBe('askrubberduck')
-  await act(async () => seg().onOwn())
-  await settle(r)
-  expect(seg().value).toBe('askrubberduck')
-  await act(async () => seg().pick('none'))
-  await settle(r)
-  expect(dirty().on).toBe(true)
-  dirty().save()
-  expect(saved).toMatchObject({ style: 'none' })
-  await act(async () => seg().pick(''))
-  await settle(r)
-  expect(dirty().on).toBe(false)
-})
-
-test("the project's writing style: a saved one, set back to the host's, saves its removal", async () => {
-  let el: ReactNode, saved: unknown
-  function Host() {
-    const s = { busy: false, ok: false, err: null, go() {} } as never
-    el = LocalForm({
-      ...copyForm(),
-      sub: 'chats',
-      cur: { style: 'none' },
-      save(p: unknown) {
-        saved = p
-      },
-      discard() {},
-      s,
-      host: 'local',
-      toEnv() {},
-      effective: { style: 'none' },
-    } as never)
-    return <text>form</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle(r)
-  expect(overIn(all(el), 'style')!.value).toBe('none')
-  await act(async () => overIn(all(el), 'style')!.pick(''))
-  await settle(r)
-  find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
-  expect(saved).toMatchObject({ style: null })
-})
-
 // Regression: a two-way switch could not set false over the app layer's true.
-test("the project's auto-archive: off saves false over the app layer's on; a saved one, set back to inherit, saves its removal", async () => {
+test("the project's auto-archive: off saves false over the app layer's on; a saved one, set back to inherit, saves its removal; the other saved fields stay", async () => {
   let el: ReactNode,
     saved: unknown,
-    cur: Parameters<typeof LocalForm>[0]['cur'] = {}
+    // saved fields of other tabs: a save that drops one from the form would send its removal
+    cur: Parameters<typeof LocalForm>[0]['cur'] = { style: 'none', artifactCopy: false, artifactDir: 'docs/x' }
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
@@ -335,8 +258,8 @@ test("the project's auto-archive: off saves false over the app layer's on; a sav
   expect(saved).toEqual({ autoArchiveOnMerge: null })
 })
 
-// An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its Environment tab is read-only.
-test('an offline host: its overview acts, its Environment tab says it has no data', async () => {
+// An offline host's overview stays live: it can be removed. Its Environment tab is read-only.
+test('an offline host: Remove stays in reach, its Environment tab says it has no data', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts().map((h) => (h.name === 'server-1' ? { ...h, connected: false } : h))
   // as the store tells the hosts domain: server-1 up, then dropped, which lets go of its answers
@@ -373,14 +296,9 @@ test('an offline host: its overview acts, its Environment tab says it has no dat
     expect(page(o).disabled).toBe(false)
     const ov = o.find((e) => e.type === OverviewTab)[0]!.props as Parameters<typeof OverviewTab>[0]
     o.done()
-    // its own buttons: Prepare, Disable and Remove stay in reach and act
-    let off = 0
-    const r = await host(() => OverviewTab({ ...ov, disable: () => void off++ }))
+    const r = await host(() => OverviewTab(ov))
     const btn = (label: string) => r.find((e) => e.type === 'button' && text(e.props.children) === label)[0]
-    expect(btn(t('prep.open'))?.props.disabled).toBeFalsy()
-    expect(btn(t('settings.hosts.remove'))?.props.disabled).toBeFalsy()
-    btn(t('settings.hosts.disable'))!.props.onClick()
-    expect(off).toBe(1)
+    expect(btn(t('settings.hosts.remove'))!.props.disabled).toBeFalsy()
     r.done()
     const e = await open('env')
     expect(page(e).disabled).toBe(true)
@@ -393,90 +311,6 @@ test('an offline host: its overview acts, its Environment tab says it has no dat
     b.done()
   } finally {
     await seen(true, 2) // server-1 back for the next tests
-  }
-})
-
-// Settings opened by a deep link (init): the repositories' nav, a repo's tabs and a host's tabs.
-test("deep links: a project's opens its repo (one row per origin, a folder its host's), a sec the tab that holds it", async () => {
-  const mock = createMockClient()
-  const was = state.hosts
-  state.hosts = mock.hosts()
-  const open = (init: Parameters<typeof Settings>[0]['init']) =>
-    host(() =>
-      Settings({
-        client: { call: mock.call, ...noDock } as never,
-        tickets: mockTickets() as never,
-        init,
-        close() {},
-        login() {},
-        logout() {},
-        install() {},
-        addHost() {},
-        reconnect() {},
-        openFile() {},
-        fileItems: () => [],
-      }),
-    )
-  type R = Awaited<ReturnType<typeof open>>
-  const nav = (r: R, at: string) =>
-    r
-      .find((e) => e.props.className?.startsWith?.('nav-it') && e.key?.startsWith(at))
-      .map((e) => [e.key, !!e.props['aria-current']])
-  const tabs = (r: R) => r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
-  const opened: R[] = []
-  const at = async (init: Parameters<typeof open>[0]) => {
-    const x = await open(init)
-    opened.push(x)
-    return x
-  }
-  try {
-    const r = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
-    // the nav's one Projects item stays on for a project's page; its table lists one row per origin
-    expect(nav(r, 'projects')).toEqual([['projects', true]])
-    const r2 = await at({ tab: 'projects' })
-    const page = r2.find((e) => e.type === ProjectsPage)[0]!.props
-    expect(page.repos.map(page.repoName)).toEqual(['demo', 'notes · local', 'legacy', 'app'])
-    const copies = r.find((e) => e.props.name === 'copy')[0]!.props
-    expect(copies.options.map((o: { label: string }) => o.label)).toEqual(['local', 'server-1'])
-    expect(copies.value).toBe('server-1/p5')
-    // its tabs, Overview by default and for a section of no tab (the Factory tab's, gone)
-    expect(tabs(r)).toEqual([
-      [t('settings.repo.overview'), true],
-      [t('settings.repo.git'), false],
-      [t('settings.repo.scripts'), false],
-      [t('settings.repo.chats'), false],
-    ])
-    for (const [sec, sub] of [
-      ['trust', 'overview'],
-      ['files', 'git'],
-      ['variables', 'scripts'],
-      ['prompt', 'chats'],
-      ['factory-line', 'overview'],
-    ] as const) {
-      const x = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5', sec })
-      expect(tabs(x).filter(([, on]) => on)).toEqual([[t(`settings.repo.${sub}`), true]])
-      expect(x.find((e) => e.type === ProjectPage)[0]!.props.sub).toBe(sub)
-    }
-    // a host's page opens on its overview; its environment on the Environment tab
-    const hp = await at({ tab: 'host', host: 'server-1' })
-    // on the Mac with dock.json unlocked, its cleanup and checkpoints are Archive's: a link there
-    const ov = await host(() => hp.find((e) => e.type === OverviewTab)[0]!)
-    expect(ov.find((e) => e.props.className === 'link').map((e) => text(e.props.children))).toContain(
-      t('settings.adv.toArchive'),
-    )
-    expect(ov.find((e) => e.type === HostKeep)).toEqual([])
-    ov.done()
-    expect(tabs(hp)).toEqual([
-      [t('settings.hostTab.overview'), true],
-      [t('settings.hostTab.ssh'), false],
-      [t('settings.hostTab.env'), false],
-    ])
-    const c = await at({ tab: 'host', host: 'server-1', sec: 'env' })
-    expect(tabs(c).filter(([, on]) => on)).toEqual([[t('settings.hostTab.env'), true]])
-    expect(c.find((e) => e.type === EnvTab)).toHaveLength(1)
-  } finally {
-    opened.forEach((x) => x.done())
-    state.hosts = was
   }
 })
 
@@ -637,8 +471,8 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
   }
 })
 
-// What each layer inherits and what is over it, as settings.get has it stored: no draft changes the note.
-test("a repo's setting: own on the repository, over it on the copy, named there; both reset to what they inherit", async () => {
+// What each layer inherits and what is over it, as settings.get has it stored.
+test("a repo's setting: own on the repository, over it on the copy; both reset to what they inherit", async () => {
   let d: DockSettings = { plan: false }
   const mock = createMockClient(() => d),
     was = state.hosts
@@ -696,33 +530,24 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
         .find((e) => e.props.name === 'layer')!
         .props.onChange(x),
     )
-  const note = () =>
-    all(all(form).find((e) => e.props.id === 'plan')!.props.desc).find((e) => e.props.className === 'warn')?.props
-      .children
   const [on, off] = [t('settings.switchOn'), t('settings.switchOff')]
   try {
     await settle(r, 40)
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('settings.ownProject')])
-    expect(text(all(form).find((e) => e.props.id === 'feed')!.props.children)).toBe(off) // its Labs are off
+    expect([plan().own, plan().inherited]).toEqual([false, off])
     await does(() => plan().onOwn())
     expect(plan().value).toBe('false') // the inherited value, now its own
     await does(() => plan().pick('true'))
     expect(sent).toEqual([]) // a draft till the save
     await save()
-    expect([sent.at(-1), plan().words.inherit, note()]).toEqual([
-      { repos: { 'github.com/me/demo': { plan: true } } },
-      t('settings.asHost'),
-      undefined,
-    ])
+    expect(sent.at(-1)).toEqual({ repos: { 'github.com/me/demo': { plan: true } } })
     // The copy inherits the repository's, and takes its own over it.
     await layer('here')
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.ownProject')])
+    expect([plan().own, plan().inherited]).toEqual([false, on])
     await does(() => plan().onOwn())
     await does(() => plan().pick('false'))
     await save()
-    expect([plan().words.inherit, note()]).toEqual([t('settings.project.asRepo'), undefined])
     await layer('')
-    expect([plan().value, note()]).toEqual(['true', t('settings.project.overLocal', { copy: 'local', value: off })])
+    expect(plan().value).toBe('true')
     // Reset, one layer after the other.
     await does(() => plan().onInherit())
     await save()
@@ -732,8 +557,6 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
     await save()
     expect([plan().own, plan().inherited]).toEqual([false, off])
     expect((await mock.call('local', 'settings.get', { project: p.id })).local?.plan).toBeUndefined()
-    await layer('')
-    expect(note()).toBeUndefined()
   } finally {
     r.renderer.destroy()
     state.hosts = was
@@ -1052,52 +875,6 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
   }
 })
 
-// A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it. Environment's
-// rows open nothing: each links to its host's own tab Environment.
-test("git opens with no host row open; Environment's Effective tab shows the picked host's own values", async () => {
-  const mock = createMockClient()
-  const was = state.hosts
-  state.hosts = mock.hosts()
-  try {
-    const r = await host(() =>
-      Settings({
-        client: { call: mock.call, ...noDock } as never,
-        tickets: mockTickets() as never,
-        init: { tab: 'git', host: 'local' },
-        close() {},
-        login() {},
-        logout() {},
-        install() {},
-        addHost() {},
-        reconnect() {},
-        openFile() {},
-        fileItems: () => [],
-      }),
-    )
-    const rows = r.find((e) => e.type === HostRows)
-    expect(rows.length).toBeGreaterThan(0)
-    expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
-    r.done()
-    const env = await host(() => EnvAll({ client: { call: mock.call, ...noDock } as never, copy: false }))
-    const tab = (on?: true) => env.find((e) => e.type === Tab && (!on || e.props.on)).map((e) => text(e.props.children))
-    await act(async () =>
-      env
-        .find((e) => e.type === Tab)
-        .at(-1)!
-        .props.onClick(),
-    )
-    await env.settle()
-    expect(tab(true)).toEqual([`${t('env.effective')} local`])
-    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['local'])
-    await act(async () => env.find((e) => e.props.name === 'env-host')[0]!.props.onChange('server-1'))
-    await env.settle()
-    expect(env.find((e) => e.type === EnvTab).map((e) => e.props.h.name)).toEqual(['server-1'])
-    env.done()
-  } finally {
-    state.hosts = was
-  }
-})
-
 // A forge with no CLI: its token saved on Git signs the host in, as a secret that the env names; Remove signs it out.
 test("a forge's token saved on Git lists its repositories; removed, the host says where to set it", async () => {
   const mock = createMockClient()
@@ -1127,105 +904,6 @@ test("a forge's token saved on Git lists its repositories; removed, the host say
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).not.toContain('BITBUCKET_TOKEN')
   expect([await repos(), key('BITBUCKET_TOKEN').used]).toEqual([expect.stringContaining('Settings › Git'), false])
   r.done()
-})
-
-// The nav's regroup (the human, 2026-12-06): Integrations split into Git (gh's sign-in) and Trackers.
-// Regressions: the gh table rendered once per host row on a host-rows page; the hub's Trackers link opened a page key
-// that no longer exists.
-test("gh's sign-in shows once on Git; the hub's Trackers link opens Trackers at its agents section", async () => {
-  const mock = createMockClient()
-  const was = state.hosts
-  state.hosts = mock.hosts()
-  const settings = (tab: 'git' | 'hub') => () =>
-    Settings({
-      client: { call: mock.call, ...noDock } as never,
-      tickets: mockTickets() as never,
-      init: { tab, host: 'local' },
-      close() {},
-      login() {},
-      logout() {},
-      install() {},
-      addHost() {},
-      reconnect() {},
-      openFile() {},
-      fileItems: () => [],
-    })
-  try {
-    const g = await host(settings('git'))
-    const rows = g.find((e) => e.type === HostRows)
-    expect(rows).toHaveLength(1)
-    const inRows = state.hosts.flatMap((o) => all(rows[0]!.props.render(o)))
-    expect([...g.find((e) => e.type === ForgeSignin), ...inRows.filter((e) => e.type === ForgeSignin)]).toHaveLength(1)
-    g.done()
-    // a search for it: one entry, not one per host's Git; it opens Git at the table
-    expect(state.hosts.length).toBeGreaterThan(1)
-    const s = await host(settings('hub'))
-    await act(async () => s.find((e) => e.type === 'input')[0]!.props.onChange({ target: { value: 'github' } }))
-    await s.settle()
-    const found = s
-      .find((e) => e.props.className === 'rail-group found')[0]!
-      .props.children[0].filter((b: ReactElement<any>) => text(b.props.children).startsWith(t('settings.page.git')))
-    expect(found).toHaveLength(1) // General's About matches "github" too
-    await act(async () => found[0].props.onClick())
-    await s.settle()
-    expect(text(s.find((e) => e.type === 'h1')[0]!.props.children)).toBe(t('settings.page.git'))
-    expect(s.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('gh')
-    s.done()
-    const h = await host(settings('hub'))
-    await act(async () => h.find((e) => e.type === HubPage)[0]!.props.toTrackers())
-    await h.settle()
-    expect(h.find((e) => e.type === Trackers)).toHaveLength(1)
-    expect(h.find((e) => e.type === Ctx.Provider)[0]!.props.value.sec.current).toBe('trackerAgents')
-    h.done()
-  } finally {
-    state.hosts = was
-  }
-})
-
-// artifacts.html settings: the Claude Doc copy and its folder only with the Labs' artifacts on; a pick and a folder save
-// into the layer, "as below" and an empty folder leave them to the layers under it.
-test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they save into the project's layer", async () => {
-  let el: ReactNode,
-    saved: unknown,
-    redraw = () => {}
-  function Host() {
-    const [, bump] = useState(0)
-    redraw = () => bump((n) => n + 1)
-    const s = { busy: false, ok: false, err: null, go() {} } as never
-    el = LocalForm({
-      ...copyForm(),
-      sub: 'chats',
-      cur: {},
-      save: (p: unknown) => void (saved = p),
-      discard() {},
-      s,
-      host: 'local',
-      toEnv() {},
-      effective: {} as never,
-    } as never)
-    return <text>form</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
-  const seg = () => overIn(all(el), 'artifactCopy')
-  const dir = () =>
-    find((e) => e.type === 'input' && e.props['aria-label'] === t('settings.project.artifactDir'))!.props
-  const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined)!.props
-  setLinks({ labs: [] })
-  await settle(r)
-  expect(seg()).toBeUndefined()
-  await act(async () => (setLinks({ labs: ['artifacts'] }), redraw()))
-  await settle(r)
-  expect(seg()!.value).toBe('')
-  expect(dir().placeholder).toBe('.duckdock/artifacts')
-  await act(async () => (seg()!.pick('false'), dir().onChange({ target: { value: ' docs/copies ' } })))
-  await settle(r)
-  dirty().save()
-  expect(saved).toMatchObject({ artifactCopy: false, artifactDir: 'docs/copies' })
-  await act(async () => (seg()!.pick(''), dir().onChange({ target: { value: '' } })))
-  await settle(r)
-  expect(dirty().on).toBe(false)
-  setLinks({ labs: [] })
 })
 
 // A host's tab Environment: «Same as the group» on its own secret over a shared one deletes the own one

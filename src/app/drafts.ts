@@ -7,7 +7,7 @@ import { subscribeTo } from '../client/store.ts'
 import * as shared from './shared.ts'
 
 // An empty draft is no draft; the same map back when nothing changed, so React skips the render.
-export function putDraft(m: Map<string, string>, k: string, s: string): Map<string, string> {
+function putDraft(m: Map<string, string>, k: string, s: string): Map<string, string> {
   if (s === (m.get(k) ?? '')) return m
   const n = new Map(m)
   s ? n.set(k, s) : n.delete(k)

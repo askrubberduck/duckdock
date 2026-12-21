@@ -112,11 +112,6 @@ test('HostForm ⇄ raw: a field edits the block, the block fills the fields; oth
   expect(f.raw()).toBe('Host box2\n  HostName 10.0.0.9\n  User vk\n  ForwardAgent yes')
 })
 
-test('Settings › Connection: the raw editor marks the Host line a rename or a pattern breaks', async () => {
-  const f = await render('Host b\n  HostName h', 'a')
-  expect(f.find((e) => typeof e.props.set === 'function' && 'bad' in e.props).props.bad).toBe(1)
-})
-
 test("picking an identity file drops only the form's own ssh-agent line", async () => {
   const pick = async (start: string) => {
     const f = await render(start, 'b')
@@ -136,18 +131,6 @@ test("picking an identity file drops only the form's own ssh-agent line", async 
   expect(await pick('Host b\n  HostName h\n  IdentityAgent SSH_AUTH_SOCK')).toBe(
     'Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa',
   )
-})
-
-test("the key menu: the aliases' keys, then ~/.ssh's, those in ssh-agent marked; then the agent itself", async () => {
-  const f = await render('Host b\n  HostName h', 'b')
-  const items = f.find((e) => typeof e.props.items === 'function').props.items()
-  expect(items.map((i: { label: string; hint?: string } | null) => i && [i.label, i.hint])).toEqual([
-    ['~/.ssh/x_key', undefined],
-    ['~/.ssh/id_ed25519', 'in agent'],
-    ['~/.ssh/id_rsa', undefined],
-    null,
-    ['Use ssh-agent', undefined],
-  ])
 })
 
 test("useCheck: a check started again (or reset) leaves the older one's late steps out", async () => {

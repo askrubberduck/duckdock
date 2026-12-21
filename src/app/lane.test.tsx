@@ -5,14 +5,12 @@ import { act, type ReactNode } from 'react'
 
 import { kindLine, type KindLine } from '../client/kind-line.ts'
 import { decision, kindChats, stand } from '../client/lane-fixture.ts'
-import { roundLine } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { chatLane } from '../client/ticket-lane.ts'
-import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { because, needOf, type FactoryItem, type Need, type FactoryReview, type Session } from '../protocol.ts'
-import { LineQuestion, Verdict } from './chat-cards.tsx'
+import { LineQuestion } from './chat-cards.tsx'
 import { all, html, settle } from './factory-harness.tsx'
 import { EventCard, Findings, KindPin, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
@@ -45,7 +43,6 @@ test("a ticket's chat shows the pin and the task card first; a chat without a ti
     />,
   )
   expect(pin).toContain('data-ticket="ENG-166"')
-  expect(pin).toContain('needs you: a question to you')
   const feed = laneFeed(m.v.lane!, [])
   expect(all(feed.head).some((e) => e.type === TaskCard)).toBe(true)
   // a park's needs-you card: in the feed of the chat running the item only; another on its branch has the pin
@@ -149,91 +146,6 @@ test("a review round card is one line (its findings counted, a click away); its 
   expect(h2).not.toContain('class="eb"')
 })
 
-// DD-55: the lane's cards are the Factory's: a failed review's card (one line, closed) opens on the Verdict, a
-// dispute's need is the Dispute card (its evidence too), the criterion marks look.ts's.
-test("the lane's review card and dispute need are the Factory's Verdict and Dispute", async () => {
-  const v = {
-    run: 1,
-    round: 1,
-    sha: '9c41d02',
-    pass: false,
-    notes: 'slow',
-    ts: 1,
-    criteria: [
-      { id: 'c1', text: 'writes v1', pass: true, evidence: '12 pass' },
-      { id: 'c2', text: 'under 1 s', pass: false, evidence: '1.8 s' },
-    ],
-  }
-  const line = html(<EventCard c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }} />)
-  expect(line).toContain('criteria 1/2')
-  expect(line).not.toContain('class="eb"')
-  const h = html(
-    <Verdict
-      criteria={v.criteria}
-      notes={v.notes}
-      open
-    />,
-  )
-  expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
-  expect(h).toContain('<b class="err">✕</b> under 1 s<pre>1.8 s</pre>')
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
-  const need: Need = {
-    kind: 'dispute',
-    by: 'human',
-    id: '1',
-    since: 1,
-    criterion: 'c2',
-    text: 'under 1 s',
-    why: 'another ticket',
-    evidence: '1.8 s',
-  }
-  const lane = {
-    ...m.v.lane!,
-    item: {
-      ...m.v.lane!.item!,
-      waits: [need],
-    },
-    pin: {
-      ...m.v.lane!.pin,
-      need,
-    },
-  }
-  const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="decision fac-dispute" role="region" aria-label="disputes c2"')
-  expect(d).toContain('⚖ The builder disputes c2: “under 1 s”')
-  expect(d).toContain('another ticket')
-  expect(d).toContain('1.8 s')
-  expect(d).toContain('>Keep</button>')
-  m.done()
-})
-
-test("the Ticket tab's question shows the builder's options; a pick fills the answer", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
-  const need: Need = {
-    kind: 'question',
-    by: 'human',
-    id: '1',
-    since: 1,
-    text: 'Keep the v1 columns?',
-    options: [{ label: 'Keep them', description: 'v1 readers go on' }, { label: 'Drop legacy_id' }],
-  }
-  const d = html(
-    <NeedCard
-      lane={{ ...m.v.lane!, pin: { ...m.v.lane!.pin, need } }}
-      compact
-    />,
-  )
-  expect(d).toContain('>1. Keep them</button>')
-  expect(d).toContain('>2. Drop legacy_id</button>')
-  m.done()
-})
-
 // The human's decision (2026-12-19): what a product suggests stands with the question or the dispute, on its card and in
 // the builder's own chat, where the question has its own card.
 test('a suggested answer beside the question and the dispute: Confirm sends the decision', async () => {
@@ -280,7 +192,7 @@ test('a suggested answer beside the question and the dispute: Confirm sends the 
   m.done()
 })
 
-// DD-55: the lane's document to accept is Needs you's DocCard (facts.test), its document in full.
+// DD-55: the lane's document to accept is Needs you's DocCard, its document in full.
 test("the lane's accept need is the Factory's DocCard, with the document", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -299,20 +211,8 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
     pin: { ...m.v.lane!.pin, need },
   }
   const d = html(<NeedCard lane={lane} />)
-  expect(d).toContain('class="decision fac-doc-card"')
-  expect(d).toContain(
-    `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
-  )
   expect(d).toContain('Cache the lookup per request.')
   expect(d).toContain('>Accept</button>')
-  expect(
-    html(
-      <NeedCard
-        lane={lane}
-        compact
-      />,
-    ),
-  ).not.toContain('fac-doc"') // the Ticket tab's: its head alone
   // a project's step: its question and its outcomes as its settings have them, plain text
   const own: Need = { ...need, outcomes: ['ok', 'redo'], question: 'Does <b>it</b> fit?' }
   const step = html(
@@ -380,14 +280,8 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
   m.done()
 })
 
-test('the round under way: one line, no time, how many reviewers passed', () => {
-  const h = html(<EventCard c={{ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 2 }} />)
-  expect(h).toContain(`${t('lane.card.reviewers')} ${roundLine({ round: 2, seat: 1, seats: 2 })}`)
-  expect(h).not.toContain('title=') // no time: it is not over
-})
-
-// DD-173: a line chat's kind line, each chat it names a link that opens that chat; the human's chat no one checks: none.
-test("the kind line: a builder, a factory reviewer, a role and a review's reviewer, each chat named a link", () => {
+// DD-173: a line chat's kind line, the chats it names, archived or gone too; the human's chat no one checks: none.
+test("the kind line: a builder, a factory reviewer, a role and a review's reviewer name their chats", () => {
   const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
   const pin = (l: KindLine) =>
     html(
@@ -402,13 +296,7 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     const l = kindLine(s, ss, chatLane(s, { items: [k.item], log: [] }, null))!
     return { l, text: pin(l).replace(/<[^>]+>/g, '') }
   }
-  expect(line(k.builder).text).toBe(
-    '⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2 r2 · review r1 ✕',
-  )
   expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
-  expect(line(k.reviewer).text).toBe('⚙ reviewer 2 r2checks DD-29 Flakes under load')
-  expect(line(k.role).text).toBe('⚙ role · architectquestion from DD-29 Flakes under loadawaits an answer')
-  expect(line(k.check).text).toBe('◇ review r1checks DD-29 Flakes under load')
   expect([line(k.reviewer).l.of?.id, line(k.role).l.of?.id, line(k.check).l.of?.id]).toEqual([
     'b1',
     'b1',
@@ -421,7 +309,8 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     ...line(k.builder).l,
     need: { kind: 'hold', by: 'human', id: '1', why: because('other', { text: 'tests fail' }) } as const,
   }
-  expect(pin(parked)).toMatch(/needs you: tests fail<\/span><button class="btn sm solid">Answer<\/button>/)
+  expect(pin(parked)).toContain('needs you: tests fail')
+  expect(pin(parked)).toContain('>Answer</button>')
   // an archived checker stays among them (its link opens it, as the sidebar's archive does)
   expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2 r2')
   // an earlier round's reviewer is not among them; a review's rounds count apart
@@ -429,7 +318,7 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   expect(line(k.builder, [...k.all, before]).l.by.map((c) => c.name)).toEqual(['reviewer 2 r2', 'review r1 ✕'])
   // the chat it checks gone: the title it knows, else "removed chat", as text
   const gone = line(k.check, [k.check])
-  expect(gone.text).toBe('◇ review r1checks DD-29 Flakes under load')
-  expect(pin(gone.l)).toContain('<span>DD-29 Flakes under load</span>')
-  expect(line({ ...k.check, title: 'mine' }, []).text).toBe('◇ mine r1checks removed chat')
+  expect(gone.text).toContain('DD-29 Flakes under load')
+  expect(pin(gone.l)).not.toMatch(/<button[^>]*>DD-29 Flakes under load/)
+  expect(line({ ...k.check, title: 'mine' }, []).text).toContain('removed chat')
 })

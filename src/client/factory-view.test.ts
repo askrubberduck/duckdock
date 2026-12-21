@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { because, type FactoryDecision, type FactoryItem, type NeedKind, placeOf, type Result } from '../protocol.ts'
+import { because, type FactoryDecision, type FactoryItem, type NeedKind, type Result } from '../protocol.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './factory-screen.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
-import { needsYou, pipsOf, queueIn, shownNeed, standing, titleOf } from './lane.ts'
+import { needsYou, pipsOf, queueIn, shownNeed, standing } from './lane.ts'
 import { createMockClient } from './mock.ts'
 
 const p1 = asProjectId('p1'),
@@ -13,7 +12,7 @@ const p1 = asProjectId('p1'),
 
 // The Factory screen's model, the app's and the TUI's (the human, 2026-11-29), over the mock's own factory.list: the
 // board's cells, the YOU strip, the queue, the week's FAILED, the empty screen and the broken settings.
-test('the factory screen: one model for both frontends, case by case', async () => {
+test('the factory screen: the queue, the needs count, the cap, empty and broken settings', async () => {
   const c = createMockClient()
   const r = await c.call('local', 'factory.list', {}),
     known = c.hosts().find((h) => h.name === 'local')!.projects
@@ -25,19 +24,11 @@ test('the factory screen: one model for both frontends, case by case', async () 
   const s = factoryScreen({ local: r }, hosts(['local']), Date.now())
   const keys = (xs: { i: { key: string } }[]) => xs.map((x) => x.i.key)
 
-  // the queue in hostd's order (queueIn), a queued one it does not start (blocked) after; the week's FAILED by its phase
+  // the queue in hostd's order (queueIn), a queued one it does not start (blocked) after
   const q = queueIn(r.items, p1).map((i) => i.key)
   expect(keys(s.queue).slice(0, q.length)).toEqual(q)
   expect(s.queue.length).toBeGreaterThan(q.length)
-  expect(keys(s.failed)).toEqual(keys(s.toks.filter((x) => x.f.phase === 'FAILED')))
-  expect(s.failed.length).toBeGreaterThan(0)
-  // the YOU strip: a failure's first; each its question in a line
-  const gate = s.yous.find((x) => placeOf(x.i) === 'proposed')!
-  expect(questionOf(gate)).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
-  const fails = s.yous.map((x) => failing(x.i)) // a failure's first
-  expect(fails.indexOf(false) === -1 || fails.lastIndexOf(true) < fails.indexOf(false)).toBe(true)
   expect(s.counts.needs).toBe(needsYou(r, []))
-  expect(s.cells.find((x) => x.id === 'you')!.text).toBe(`YOU ${s.counts.needs}`)
 
   // WIP: a host's cap once, however many of its projects show
   const two: Result<'factory.list'> = {

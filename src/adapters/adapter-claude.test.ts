@@ -552,13 +552,6 @@ test("claude context: the main thread's last response usage against the model's 
   ).toEqual(['turn_started', 'turn_complete']) // no window: nothing
 })
 
-test('claude: the turn an interrupt stopped ends without an error; the next one errs again', () => {
-  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, stopped: true }
-  const ede = { type: 'result', subtype: 'error_during_execution', errors: ['aborted'], total_cost_usd: 0 } as any
-  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'turn_complete'])
-  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'error', 'turn_complete'])
-})
-
 test('claude context: within a compaction turn the compacted size stands; without post_tokens nothing is reported', () => {
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
   const usage = { input_tokens: 500_000, output_tokens: 1_000 }
@@ -585,22 +578,6 @@ test('claude context: within a compaction turn the compacted size stands; withou
   expect(cost).toMatchObject({ used: undefined, window: 1_000_000, compacted: false })
   const ctx = { type: 'context' as const, used: 501_000, window: 1_000_000 }
   expect(run([assistant, result])).toEqual([ctx, ctx]) // next turn counts again: mid-turn, then at its end
-})
-
-test('claude context: reported mid-turn once it moved 1% of the window', () => {
-  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, window: 1_000_000 }
-  const said = (input_tokens: number) =>
-    mapClaudeMessage(
-      {
-        type: 'assistant',
-        parent_tool_use_id: null,
-        message: { model: 'claude-opus-5-5', content: [], usage: { input_tokens, output_tokens: 0 } },
-      } as any,
-      cost,
-    ).filter((e) => e.type === 'context')
-  expect(said(100_000)).toEqual([{ type: 'context', used: 100_000, window: 1_000_000 }])
-  expect(said(109_999)).toEqual([])
-  expect(said(110_000)).toEqual([{ type: 'context', used: 110_000, window: 1_000_000 }])
 })
 
 test("claude task_progress: a subagent's latest step and tokens, once per change; its own tool calls shown, a summary or its tokens", () => {
@@ -1123,7 +1100,7 @@ test('claude rate_limit_event -> a usage window', () => {
   expect(e).toEqual([{ type: 'usage', windows: [{ label: '5h', usedPercent: 40, resetsAt: null, status: 'ok' }] }])
 })
 
-test("claude: an Edit's structuredPatch rides on its tool_result as its file's diff, cut at whole hunks with the full totals", () => {
+test("claude: a long structuredPatch is cut at whole hunks with the full totals; of two results, the diff goes to its file's call", () => {
   const msg = (r: unknown, ids = ['e1']) =>
     ({
       type: 'user',
@@ -1133,9 +1110,6 @@ test("claude: an Edit's structuredPatch rides on its tool_result as its file's d
   const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ['-a', '+b'] }
   const ok = { type: 'tool_result' as const, id: 'e1', output: 'ok', isError: false }
   const r = (structuredPatch: unknown[]) => ({ filePath: '/r/a.ts', structuredPatch })
-  expect(mapClaudeMessage(msg(r([hunk])), { total: 0 })).toEqual([
-    { ...ok, diff: [{ path: '/r/a.ts', hunks: [{ oldStart: 3, newStart: 3, lines: ['-a', '+b'] }] }] },
-  ])
   expect(mapClaudeMessage(msg(r([])), { total: 0 })).toEqual([ok])
   const big = { ...hunk, lines: Array(399).fill('+x') }
   const [cut] = mapClaudeMessage(msg(r([big, hunk, hunk])), { total: 0 }) as unknown as {
@@ -1167,14 +1141,6 @@ test("claude: an Edit's structuredPatch rides on its tool_result as its file's d
   expect(mapClaudeMessage(msg(r([hunk]), ['e1', 'e2']), cost).filter((e) => e.type === 'tool_result')).toEqual([
     ok,
     { ...ok, id: 'e2', diff: [{ path: '/r/a.ts', hunks: [{ oldStart: 3, newStart: 3, lines: ['-a', '+b'] }] }] },
-  ])
-  // a created file: its content, written whole
-  expect(
-    mapClaudeMessage(msg({ type: 'create', filePath: '/r/n.ts', content: 'x\ny\n', structuredPatch: [] }), {
-      total: 0,
-    }),
-  ).toEqual([
-    { ...ok, diff: [{ path: '/r/n.ts', write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ['+x', '+y'] }] }] },
   ])
 })
 
@@ -1381,7 +1347,7 @@ test("claude plan approval: a deny carries the user's words, else the default; a
   })
 })
 
-test('claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported', () => {
+test('claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported; the turn after an interrupt errs again', () => {
   const cost = { total: 1.5 } // a resumed chat's stored cost
   const result = (x: object) =>
     ({
@@ -1427,6 +1393,11 @@ test('claude results: an API error is an error event; a resumed total starts at 
       cost,
     ),
   ).toEqual([{ type: 'assistant_text', text: 'queued' }])
+  // An interrupted turn has no error; the next one that fails has.
+  const halted: Parameters<typeof mapClaudeMessage>[1] = { total: 0, stopped: true }
+  const ede = { type: 'result', subtype: 'error_during_execution', errors: ['aborted'], total_cost_usd: 0 } as any
+  expect(mapClaudeMessage(ede, halted).map((e) => e.type)).toEqual(['turn_started', 'turn_complete'])
+  expect(mapClaudeMessage(ede, halted).map((e) => e.type)).toEqual(['turn_started', 'error', 'turn_complete'])
 })
 
 describe('diffs', () => {

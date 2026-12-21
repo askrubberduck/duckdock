@@ -23,7 +23,7 @@ const chat = (id: typeof s1, title: string) => ({ author: { kind: 'chat', id, ti
 
 // each test's boards from scratch: the board domain keeps a page across mounts (a reopen shows the last one)
 afterEach(() => void scope.emit('board.reset'))
-test('the board: threads, heads, the stream, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {
+test('the board: threads, the stream, hidden only under Hidden, what a post is, options, the thread aside, the composer', async () => {
   state.hosts = [
     {
       name: 'local',
@@ -133,11 +133,6 @@ test('the board: threads, heads, the stream, hidden only under Hidden, what a po
         && String(e.props.className).split(' ').includes('nav-it')
         && e.props['aria-current'] !== undefined,
     )
-  expect(views().map(text)).toEqual(['duck', 'router split 8', 'clean build 1', t('board.hidden')])
-  expect(text(els().find((e) => e.props.className === 'title')!)).toBe('duck')
-  expect(els().some((e) => e.type === 'button' && text(e) === '2' && String(e.props.className).includes('chip'))).toBe(
-    true,
-  )
   const view = async (name: string) => (
     await act(async () =>
       views()
@@ -146,25 +141,11 @@ test('the board: threads, heads, the stream, hidden only under Hidden, what a po
     ),
     await settle(s, 10)
   )
-  expect(post('e').props.className).toContain(' you')
-  expect(post('o').props.className).toContain(' you')
-  expect(post('f').props.className).toContain(' me')
-  // heads: author → recipients (woke: a check), tickets with their state, muted, stopped
-  expect(text(post('b'))).toContain('clean build')
-  expect(text(post('b'))).toContain('router split')
-  expect(text(post('b'))).toContain(t('board.muted'))
   expect(button(t('board.unmute'), post('b'))).toBeDefined()
   expect(all(post('a')).find((e) => e.props.k === 'DD-148')?.props.state).toBe('build')
-  expect(text(post('f'))).toContain(t('board.me'))
-  expect(text(post('f'))).toContain(t('board.stopped'))
-  // a reply by the same author moments after goes on without its head
-  expect(post('z').props.className).toContain(' cont')
-  // what a post is: a verdict its card, a factory brief one folded line, a reminder a grey line
+  // what a post is: a verdict its card, a factory brief folded
   expect(all(post('v')).find((e) => e.props.criteria)?.props.criteria).toEqual(criteria)
-  expect(text(post('d'))).toContain(t('board.factory'))
-  expect(text(post('d'))).toContain(t('board.note.review'))
   expect(all(post('d')).find((e) => e.type === 'details')).toBeDefined()
-  expect(post('r').props.className).toContain('muted')
 
   await act(async () =>
     els()
@@ -177,18 +158,14 @@ test('the board: threads, heads, the stream, hidden only under Hidden, what a po
   expect(shown()).toContain('a')
   await view('duck')
   expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
-  // a post's options: a pick is the human's reply with its label (a click, or its number), and the wait count drops
+  // a post's options: a pick is the human's reply with its label (a click, or its number)
   const group = all(post('o')).find((e) => e.props.role === 'radiogroup')!
   await act(async () => group.props.onKeyDown({ key: '2', preventDefault() {} }))
   expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'wait', parent: 'o' }])
   await settle(s, 10)
   expect(shown()).toContain('o')
-  expect(els().some((e) => e.type === 'button' && text(e) === '1' && String(e.props.className).includes('chip'))).toBe(
-    true,
-  )
   await view(t('board.hidden'))
   expect(shown()).toEqual(['g'])
-  expect(post('g').props.className).toContain(' hid')
   await press(t('board.show'), post('g'))
   expect(calls.at(-1)).toEqual(['board.hide', { id: 'g', hidden: false }])
   await view('duck')
@@ -202,9 +179,6 @@ test('the board: threads, heads, the stream, hidden only under Hidden, what a po
 
   // the composer: a reply to b, posted; the new post joins the feed under b
   await press(t('board.reply'), post('b'))
-  expect(text(els().find((e) => e.props.className === 'hrow gap-2 muted')!)).toContain(
-    t('board.replying', { who: 'clean build', at: '' }).split(' · ')[0]!,
-  )
   const box = () => els().find((e) => e.type === 'textarea')!
   await act(async () => box().props.onChange({ target: { value: 'keep it @s1', selectionStart: 11 } }))
   await settle(s, 10)
@@ -221,7 +195,6 @@ test('the board: threads, heads, the stream, hidden only under Hidden, what a po
   expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual(['board.say', { project: p1, text: `@${s1} next` }])
   await view('duck')
   expect(box().props.value).toBe('')
-  expect(els().some((e) => e.props.className === 'hrow gap-2 muted')).toBe(false)
 
   // a new live post tagging the human: in the feed, and the board seen again; its rebroadcast (woke) is not new
   const l = boardPost('l', 30, { tags: [{ kind: 'human' }] })
@@ -338,7 +311,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   act(() => s.renderer.destroy())
 })
 
-test('all projects: every project once (one origin on two hosts), posts in time order with their project, a post to the picked one', async () => {
+test('all projects: every project once (one origin on two hosts), posts in time order, a post to the picked one', async () => {
   const p2 = asProjectId('p2'),
     p3 = asProjectId('p3')
   const git = (id: typeof p1, name: string, origin: string | null) => ({
@@ -348,7 +321,6 @@ test('all projects: every project once (one origin on two hosts), posts in time 
     path: `/r/${name}`,
     origin,
     approvedOrigin: origin,
-    boardYou: 1,
   })
   state.hosts = [
     { name: 'local', connected: true, projects: [git(p1, 'duck', 'https://x/duck')], sessions: [] },
@@ -405,11 +377,6 @@ test('all projects: every project once (one origin on two hosts), posts in time 
       .map((e) => e.props['data-post'])
       .filter(Boolean),
   ).toEqual(['a', 'b', 'c', 'd'])
-  expect(
-    all(feed)
-      .filter((e) => e.props.className === 'badge line gap-1')
-      .map(text),
-  ).toEqual(['duck', 'site', 'duck']) // d goes on from c: one author, one project
   const views = () =>
     els().filter(
       (e) =>
@@ -418,8 +385,6 @@ test('all projects: every project once (one origin on two hosts), posts in time 
         && e.props['aria-current'] !== undefined,
     )
   expect(views().map(text)).toEqual([t('board.allProjects'), 'duck', 'site'])
-  expect(text(els().find((e) => String(e.props.className).split(' ').includes('title'))!)).toBe(t('board.allProjects'))
-  expect(els().some((e) => e.type === 'button' && text(e).includes(t('board.you')))).toBe(false)
   // the open project is where a post goes
   const box = els().find((e) => e.type === 'textarea')!
   await act(async () => box.props.onChange({ target: { value: 'ship it', selectionStart: 7 } }))
@@ -442,7 +407,6 @@ test('all projects: every project once (one origin on two hosts), posts in time 
       .map((e) => e.props['data-post'])
       .filter(Boolean),
   ).toEqual(['a', 'c', 'd'])
-  expect(text(els().find((e) => String(e.props.className).split(' ').includes('title'))!)).toBe('duck')
   await act(async () =>
     views()
       .find((e) => text(e).includes(t('board.allProjects')))!

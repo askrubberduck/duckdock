@@ -209,7 +209,7 @@ const todoInput = (v: unknown): v is { todos: unknown[] } =>
   !!v && typeof v === 'object' && Array.isArray((v as { todos?: unknown }).todos)
 
 // A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
-export const acpPrompt = (text: string, images?: AdapterImage[]) => [
+const acpPrompt = (text: string, images?: AdapterImage[]) => [
   ...(text || !images?.length ? [{ type: 'text' as const, text }] : []),
   ...(images ?? []).map((i) => ({ type: 'image' as const, mimeType: i.mime, data: i.data })),
 ]

@@ -21,7 +21,7 @@ export const isPhone = () => mq()?.matches ?? (globalThis.innerWidth ?? Infinity
 // A touch device (phone, tablet) raises the soft keyboard on a focus: the composer takes it only in a new chat, where
 // the human is about to type; an open chat, a workspace switch, a closed overlay leave it down.
 export const touch = () => coarse()?.matches ?? false // none in tests: a mouse
-export const focusOnOpen = (touching: boolean, composing: boolean) => !touching || composing
+const focusOnOpen = (touching: boolean, composing: boolean) => !touching || composing
 // Every move of the focus to the composer goes through here.
 export const focusComposer = (el: HTMLElement | null, composing: boolean) =>
   void (focusOnOpen(touch(), composing) && el?.focus())
@@ -58,7 +58,7 @@ const editable = (e: Element | null) =>
 // view a status bar's height above the screen's bottom edge: the home bar is in that strip, out of the page's reach, so
 // no bottom inset is due. A newer icon's opaque status bar makes the page as short, but it reaches the bottom: only its
 // top inset, 0, tells the two apart. On its side neither has a top inset, so a cut there is not seen and the bottom inset stays.
-export type CutEvent = { standalone: boolean; kb: boolean; safeTop: number; inner: number; screen: number }
+type CutEvent = { standalone: boolean; kb: boolean; safeTop: number; inner: number; screen: number }
 export const cut = (e: CutEvent) => e.standalone && !e.kb && e.safeTop > 0 && e.screen - e.inner > 20
 const standalone = () =>
   !!globalThis.matchMedia?.('(display-mode: standalone)').matches

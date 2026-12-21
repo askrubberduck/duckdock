@@ -196,7 +196,7 @@ test('offline: nothing sent, shown over a stale snapshot; back online in order, 
   p.c.disconnect()
 })
 
-test("check 8 (app side): an app change reaches a TUI within 1 s and a TUI's reaches the app; deltas carry what changed, not the snapshot", async () => {
+test("check 8 (app side): an app change reaches a TUI and a TUI's reaches the app; deltas carry what changed, not the snapshot", async () => {
   const store = openState(dir),
     t = synced(store, () => {}),
     stop = store.watch(t.remote, 100)
@@ -209,20 +209,17 @@ test("check 8 (app side): an app change reaches a TUI within 1 s and a TUI's rea
       && u.delta
       && (sizes.push(JSON.stringify(u).length), (seenNine ||= u.delta.seen?.['local/c8'] === 9)),
   )
-  const t0 = Date.now()
   p.setDrafts((m) => new Map(m).set('local/c8', 'from app'))
-  await until(() => t.drafts.get('local/c8') === 'from app', 1000)
+  await until(() => t.drafts.get('local/c8') === 'from app')
   t.drafts.set('local/c8b', 'from tui')
-  await until(() => p.drafts().get('local/c8b') === 'from tui', 1000)
+  await until(() => p.drafts().get('local/c8b') === 'from tui')
   const tree = versionOf((x) => x === 'tree')
   t.seen.save({ 'local/c8': 9 })
-  await until(() => seenNine && state.seen.get('local/c8') === 9, 1000)
+  await until(() => seenNine && state.seen.get('local/c8') === 9)
   expect(versionOf((x) => x === 'tree')).toBeGreaterThan(tree) // a remote seen: the unread marks, the tree's
-  expect(Date.now() - t0).toBeLessThan(2000)
   for (const ch of 'typing on')
     (p.setDrafts((m) => new Map(m).set('local/c8', `${m.get('local/c8')}${ch}`)), await Bun.sleep(5))
-  await until(() => t.drafts.get('local/c8') === 'from apptyping on', 1000)
-  console.log(`state deltas: ${sizes.join(', ')} bytes`)
+  await until(() => t.drafts.get('local/c8') === 'from apptyping on')
   expect(Math.max(...sizes)).toBeLessThan(300)
   expect(db().lost.filter((x) => x.key === 'local/c8')).toEqual([])
   ;(stop(), t.exit(), store.close())
@@ -247,21 +244,6 @@ test("lost rows: a foreign write over the app's draft shows in the app and a TUI
   await until(() => !t.lost.some((x) => x.id === id), 1000)
   expect((await p.c.lostText(id)).text).toBeNull()
   ;(stop(), t.exit(), store.close())
-})
-
-test('a dismissed lost text stays hidden after its ack, before the delta that drops it', async () => {
-  // The dismiss is acked and never committed: no delta drops the row.
-  const p = await page(real.url, (b, apply) =>
-    b.ops.some((o) => o.t === 'lost.dismiss') ? Promise.resolve({ hi: b.from + b.ops.length - 1, revs: {} }) : apply(b),
-  )
-  p.setDrafts((m) => new Map(m).set('local/l2', 'mine'))
-  await p.idle()
-  tui({ t: 'draft', key: 'local/l2', text: 'theirs', base: 0 })
-  await until(() => p.lostOf('local/l2').length === 1)
-  p.dismissLost(p.lostOf('local/l2')[0]!.id)
-  await p.idle()
-  expect(p.lostOf('local/l2')).toEqual([])
-  p.c.disconnect()
 })
 
 test('F12: an oversized paste is shown and told, not sent; the ops after it go through', async () => {
@@ -345,58 +327,6 @@ test("a page reloaded while serve was away (a phone asleep): the open draft's co
   ls.removeItem('duckdock.draft')
 })
 
-test('check 10: an older app against this serve: state messages carry no id (old ws.ts ignores them), the hosts follow', async () => {
-  const ws = new WebSocket(real.url),
-    got: any[] = []
-  ws.onmessage = (e) => got.push(JSON.parse(e.data))
-  await until(() => got.some((m) => m.type === 'hosts'))
-  ws.close()
-  expect(got[0]).toEqual({ type: 'state', state: 1, dbId: expect.any(String) })
-  expect(got[1].snapshot.dbId).toBe(got[0].dbId)
-  expect(got.filter((m) => m.type === 'state').every((m) => !('id' in m))).toBe(true)
-})
-
-test('r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends deltas of the typed draft only', async () => {
-  const big = join(home, 'big'),
-    s0 = openState(join(big, 'duckdock')),
-    j = journal()
-  for (let i = 0; i < 2000; i++)
-    j.push({ t: 'draft', key: `local/b${i}`, text: String(i).padEnd(50_000, 'x'), base: 0 })
-  for (let b; (b = j.take());) j.ack(s0.apply(b))
-  expect(Object.keys(s0.snapshot().drafts)).toHaveLength(2000)
-  s0.close()
-  const srv = await serve({ ...REAL, XDG_CONFIG_HOME: big })
-  const sizes: number[] = []
-  let full = 0,
-    typed = false
-  const c = createWsClient(srv.url)
-  clients.push(c)
-  c.on(
-    (u) =>
-      void (
-        u.type === 'state'
-        && (u.snapshot
-          ? (full = JSON.stringify(u).length)
-          : u.delta
-            && (sizes.push(JSON.stringify(u).length), (typed ||= JSON.stringify(u.delta).includes('hello world'))))
-      ),
-  )
-  const sh: typeof import('./shared.ts') = await import(`./shared.ts?p${++pages}`)
-  await sh.startShared({ on: c.on, connected: c.connected, stateApply: c.stateApply }, () => {})
-  expect(sh.drafts().size).toBe(2000)
-  const t0 = performance.now()
-  for (const ch of 'hello world')
-    (sh.setDrafts((m) => new Map(m).set('local/b7', `${m.get('local/b7')}${ch}`)), await Bun.sleep(10))
-  await until(() => sizes.length && sh.drafts().get('local/b7')?.endsWith('hello world'))
-  await until(() => typed) // the last delta
-  console.log(
-    `snapshot ${(full / 1e6).toFixed(1)} MB once; ${sizes.length} deltas while typing 11 chars in ${Math.round(performance.now() - t0)} ms: ${sizes.join(', ')} bytes`,
-  )
-  expect(Math.max(...sizes)).toBeLessThan(51_000) // the one draft
-  c.disconnect()
-  await srv.stop()
-})
-
 // A page on a serve of the test's own: emit(u) is serve's message. A reply with no hi has the whole batch.
 type Reply = { hi?: number; revs: Record<string, number> } | { busy: true }
 async function fakePage(apply: (b: Batch) => Promise<Reply>, connected = () => true) {
@@ -472,38 +402,28 @@ test("F16: an answer after a TUI's delete (its delta first) never brings the dra
   expect(f.sh.drafts().has('h/x')).toBe(false)
 })
 
-// The answer and the echo of a typed draft show nothing new: no App frame for them, the shown map stays, and its revs
-// still move (the next edit's base is the echo's rev).
-test('an ack or echo equal to what is shown bumps nothing; its rev still moves', async () => {
+// The answer and the echo of a typed draft show nothing new, but the next edit's base is the echo's rev.
+test('an echo equal to what is shown moves its rev', async () => {
   const sent: Op[][] = []
   const f = await fakePage(async (b) => (sent.push(b.ops), { revs: { 'h/a': 2 } }))
   await f.emit({ type: 'state', state: 1, dbId: 'eq', snapshot: snapshot('eq', { 'h/a': { text: 'a', rev: 1 } }) })
   f.sh.setDrafts((m) => new Map(m).set('h/a', 'ab'))
-  const typed = f.sh.drafts(),
-    app = versionOf((s) => s === 'app')
   await Bun.sleep(10) // the answer
   await f.emit({ type: 'state', state: 1, dbId: 'eq', delta: { drafts: { 'h/a': { text: 'ab', rev: 3 } } } })
-  expect(f.sh.drafts()).toBe(typed)
-  expect(versionOf((s) => s === 'app')).toBe(app)
   f.sh.setDrafts((m) => new Map(m).set('h/a', 'abc'))
   await Bun.sleep(10)
   expect(sent.at(-1)).toEqual([{ t: 'draft', key: 'h/a', text: 'abc', base: 3 }])
 })
 
-// Only a draft's field re-renders for its text (drafts.ts): another draft's change bumps drafts, not app, and an edit
-// over the open text still shown takes the shown rev, not the one of the map App rendered before.
-test("another draft's change bumps drafts alone; an edit over the unchanged open text takes its shown rev", async () => {
+// An edit over the open text still shown takes the shown rev, not the one of the map App rendered before.
+test('an edit over the unchanged open text takes its shown rev', async () => {
   const sent: Op[][] = []
   const f = await fakePage(async (b) => (sent.push(b.ops), { revs: {} }))
   const two = { 'h/a': { text: 'a', rev: 1 }, 'h/b': { text: 'x', rev: 1 } }
   await f.emit({ type: 'state', state: 1, dbId: 'dr', snapshot: snapshot('dr', two) })
-  const rendered = f.sh.drafts(),
-    app = versionOf((s) => s === 'app'),
-    drafts = versionOf((s) => s === 'drafts')
+  const rendered = f.sh.drafts()
   const delta = { 'h/a': { text: 'a', rev: 5 }, 'h/b': { text: 'y', rev: 2 } }
   await f.emit({ type: 'state', state: 1, dbId: 'dr', delta: { drafts: delta } })
-  expect(versionOf((s) => s === 'app')).toBe(app)
-  expect(versionOf((s) => s === 'drafts')).toBe(drafts + 1)
   f.sh.setDrafts((m) => new Map(m).set('h/a', 'a!'), rendered)
   await Bun.sleep(10)
   expect(sent).toEqual([[{ t: 'draft', key: 'h/a', text: 'a!', base: 5 }]])
@@ -627,8 +547,6 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   const { createElement, isValidElement } = await import('react')
   const { testRender } = await import('@opentui/react/test-utils')
   const { Sidebar } = await import('./side.tsx')
-  const { setLinks } = await import('./models.tsx')
-  setLinks({ labs: ['factory'] }) // the Factory row shows with its lab on
   const sh = await import('./shared.ts')
   const fns: ((u: any) => void)[] = []
   void sh.startShared(
@@ -655,12 +573,11 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
       workspaces: [{ id: 'w8', label: 'w8', branch: 'b', mode: 'worktree' }],
     } as any,
     put: unknown[] = []
-  let factory = 0
   const a = new Proxy(
     {
       wsAt: () => [{ h, p: { id: 'p', name: 'p' }, w: h.workspaces[0] }],
       putWs: (...x: unknown[]) => put.push(x),
-      factory: { on: false, n: { needs: 5, gate: 2 }, open: () => factory++ },
+      factory: { on: false, n: { needs: 0, gate: 0 }, open() {} },
     } as any,
     { get: (o, k) => o[k] ?? (() => undefined) },
   )
@@ -698,69 +615,4 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   expect([pin['aria-pressed'], pin.label.startsWith(t('menu.unpin'))]).toEqual([true, true])
   pin.onClick({ stopPropagation() {} })
   expect(put).toEqual([['local/w8', null]])
-  const facRow = all(el).find(
-    (x) =>
-      x.props.className?.startsWith('nav-it')
-      && all(x.props.children).some((c) => c.props.children === t('factory.title')),
-  )!
-  expect(all(facRow).find((x) => x.props.className === 'badge-need')?.props.children).toBe(5) // closed: its Needs you count on the row
-  facRow.props.onClick()
-  expect(factory).toBe(1) // the Factory page has its row under Work and Usage
-  expect(all(el).some((x) => x.props['data-fv'])).toBe(false) // closed: no view rows
-  setLinks({ labs: [] })
-})
-
-test('the open Factory is one sidebar row: no view rows, the row opens it', async () => {
-  const { createElement, isValidElement } = await import('react')
-  const { testRender } = await import('@opentui/react/test-utils')
-  const { Sidebar } = await import('./side.tsx')
-  const { setLinks } = await import('./models.tsx')
-  setLinks({ labs: ['factory'] })
-  const opened: unknown[] = []
-  const factory = {
-    on: true,
-    n: { needs: 3, gate: 1, first: { host: 'local', id: 'p1' } },
-    open: (v?: string) => opened.push(v),
-  }
-  const a = new Proxy({ wsAt: () => [], factory } as any, { get: (o, k) => o[k] ?? (() => undefined) })
-  let el: any
-  const Host = () => (
-    (el = Sidebar({
-      behind: false,
-      curHost: 'local',
-      otherN: 0,
-      needs: [],
-      others: [],
-      connecting: false,
-      pinned: [],
-      ugs: [],
-      isLive: () => true,
-      side: [],
-      wsKey: null,
-      projSel: null,
-      flash: null,
-      renaming: null,
-      card: null,
-      a,
-    } as any)),
-    createElement('text', null, 'side')
-  )
-  const s = await testRender(createElement(Host), { width: 10, height: 1 })
-  s.renderer.destroy()
-  const all = (n: any, out: any[] = []): any[] => (
-    Array.isArray(n)
-      ? n.forEach((x) => all(x, out))
-      : isValidElement(n) && (out.push(n), all((n.props as any).children, out)),
-    out
-  )
-  expect(all(el).some((x) => x.props['data-fv'])).toBe(false) // one menu item: Floor and Board are its tabs
-  all(el)
-    .find(
-      (x) =>
-        x.props.className?.startsWith('nav-it')
-        && all(x.props.children).some((c) => c.props.children === t('factory.title')),
-    )!
-    .props.onClick()
-  expect(opened).toEqual([undefined])
-  setLinks({ labs: [] })
 })

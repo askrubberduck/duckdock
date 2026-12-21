@@ -4,20 +4,6 @@ import { join } from 'node:path'
 
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
 
-// Enter on a project row folds its workspaces and opens them again (panel.tsx toggleRow), through the key router.
-test('enter on a project row folds it; again opens it', async () => {
-  const h = await appHarness()
-  await h.until('the workspaces', (s) => s.includes('Request logging'))
-  await h.idle()
-  await h.keys('Tab')
-  for (let i = 0; i < 8 && !/›\s*▾ demo/.test(await h.frame()); i++) await h.keys('Up')
-  expect(await h.frame()).toMatch(/›\s*▾ demo/)
-  await h.keys('Enter')
-  await h.until('demo folded', (s) => /›\s*▸ demo/.test(s) && !s.includes('Request logging'))
-  await h.keys('Enter')
-  await h.until('demo open', (s) => /›\s*▾ demo/.test(s) && s.includes('Request logging'))
-})
-
 // n: the places, as the app's New workspace screen, the cursor on a new branch (client defaultPlace). A new branch is
 // made as the chat starts; a branch's form sent empty makes the workspace alone.
 test('n: a new branch made with its chat, or a branch picked and sent empty: the workspace alone', async () => {

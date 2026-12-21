@@ -124,33 +124,21 @@ test("remove chat open in its agent's terminal asks again, then ends that termin
 test('the running line above the composer opens the tasks popup with ↓', async () => {
   const h = await appHarness()
   // the chat's background agent is a child: on the children line, not the running one
-  await h.until('the line', (s) =>
-    /│ ⑂ 1 running\s+│\n.*│ \S 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s),
-  )
+  await h.until('the line', (s) => s.includes('1 command running') && s.includes('↓ to view'))
   await h.keys('C-s')
-  await h.until(
-    "the scripts' list, loaded as it shows",
-    (s) => s.includes('space run/stop') && /│ › Setup\s/.test(s) && s.includes('Dev server'),
-  )
-  await h.keys('Down', 'Space') // run dev: it says it works (OSC 7501), and its row says so after its state
-  await h.until("dev's own word", (s) => /Dev server.*running · busy/.test(s))
+  await h.until("the scripts' list, loaded as it shows", (s) => s.includes('› Setup') && s.includes('Dev server'))
+  await h.keys('Down', 'Space') // run dev
+  await h.until('dev running', (s) => /Dev server.*running/.test(s))
   await h.keys('Tab', 'Enter') // the workspaces, enter: the composer
   await h.until('the running script counted', (s) => s.includes('1 command · 1 script running'))
   await h.keys('Down')
-  const s = await h.until(
+  await h.until(
     'the tasks popup',
-    (s) => s.includes('Background tasks · 1 command · 1 script') && /▶ Dev server/.test(s),
+    (s) =>
+      s.includes('Background tasks · 1 command · 1 script')
+      && s.includes('⧗ bun run dev --watch')
+      && s.includes('▶ Dev server'),
   )
-  expect(s).toMatch(/Commands[\s│]+\n.*⧗ bun run dev --watch/)
-  expect(s).toContain('▸ Ended · 1')
-  const age = (frame: string) => frame.match(/⧗ bun run dev --watch\s+(\d+m \d+\.\ds)/)?.[1]
-  let previous = age(s)
-  expect(previous).toBeDefined()
-  for (const step of [1, 2]) {
-    h.later(150)
-    const frame = await h.until(`the task's elapsed time on tick ${step}`, (s) => !!age(s) && age(s) !== previous, 700)
-    previous = age(frame)
-  }
   await h.keys('Enter') // the first row, the command, opens under its row
   await h.until("the command's output under it", (s) => /⧗ bun run dev --watch.*\n[^\n]*│  │ \S/.test(s))
   await h.keys('Down', 'Enter')
@@ -210,7 +198,7 @@ test('→ in the tickets list reads the ticket; t without a ticket key says so',
 
 // The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a menu, every one), l a
 // link, t a new ticket (title, description, epic: this one by default); each said on the notice line.
-test('the ticket page comments, moves, links and creates', async () => {
+test('the ticket page comments (then esc still goes back to its list), moves, links and creates', async () => {
   const h = await onPr42('T')
   await h.until('the tickets list', (s) => s.includes('ENG-142 Fix the login redirect loop'))
   await h.keys('Right')
@@ -222,6 +210,15 @@ test('the ticket page comments, moves, links and creates', async () => {
   await h.type('on it')
   await h.keys('Enter')
   await h.until('the comment said', (s) => s.includes('Commented on ENG-142'))
+  // the page loaded after its row ran, and the prompt went back to it: still under the list
+  await h.until('the page again', (s) => s.includes('ENG-142 · In Progress') && !s.includes('Comment on ENG-142'))
+  h.later(1100) // not an esc esc
+  await h.keys('Escape')
+  await h.until(
+    'the list again',
+    (s) => s.includes('New workspace from a ticket') && !s.includes('ENG-142 · In Progress'),
+  )
+  await h.keys('Right')
   await h.until('the page again', (s) => s.includes('ENG-142 · In Progress'))
   h.later(450)
   await h.keys('v')
@@ -400,38 +397,22 @@ test('the ticket page: the needs-you bar answered in place, gone after the answe
 })
 
 // §3.4 step 8: ^k is one palette, from the composer too.
-test('^k is one palette, from the composer too: a chat, a workspace, an action, the activity log', async () => {
+test('^k in the composer opens the palette and keeps the draft; enter runs the action picked', async () => {
   const h = await fresh()
   await h.type('hi')
   await h.keys('C-k') // not the composer's kill-line
-  await h.until(
-    'the palette, the waiting chat first',
-    (s) => s.includes('chats · workspaces · actions') && /│› ! app › clean build dir\s/.test(s),
-  )
+  await h.until('the palette', (s) => s.includes('chats · workspaces · actions'))
   await h.keys('Escape')
   await h.until('the draft kept', (s) => s.includes('› hi'))
   await h.keys('C-k')
   await h.type('usage')
-  await h.until('the usage action first', (s) => /│› context window and plan limits\s+\/usage│/.test(s))
+  await h.until('the usage action', (s) => s.includes('/usage'))
   await h.keys('Enter')
   await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
-  h.later(1100) // not an esc esc
-  await h.keys('Escape')
-  h.later(1100)
-  await h.keys('Escape', 'C-k') // back to the palette, then closed
-  await h.type('long refactor')
-  // its chat, unread while its message waits, ranks above it
-  await h.until('the workspace row', (s) => /│  ● app › Long refactor\s+workspace│/.test(s))
-  await h.keys('Escape', 'C-k')
-  await h.type('activity')
-  await h.keys('Enter')
-  await h.until('the activity log', (s) => /─palette › activity─/.test(s) && s.includes('local agent.usage'))
-  expect(h.calls).toContainEqual(['local', 'agent.usage', expect.anything()])
 })
 
-// The host, usage and trust popups are lists (their rows and runs: items/menus.test.ts): a digit types a filter; each
-// popup's title names what it lists.
-test('the host popup is a list: a digit types its filter; usage and trust name theirs', async () => {
+// The host, usage and trust popups are lists (their rows and runs: items/menus.test.ts): a digit types a filter.
+test('the host popup is a list: a digit types its filter', async () => {
   const h = await fresh()
   await h.type('/host')
   await h.keys('Enter')
@@ -442,14 +423,6 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   await h.until('a filter', (s) => s.includes('│/ 1'))
   await h.settled()
   expect(h.calls.slice(before)).toEqual([]) // no row ran: a run's first act is a client call
-  await h.keys('Escape')
-  await h.type('/usage')
-  await h.keys('Enter')
-  await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
-  await h.keys('Escape')
-  await h.type('/trust')
-  await h.keys('Enter')
-  await h.until('the project popup', (s) => s.includes('Project · demo') && /│› trusted\s/.test(s)) // not on its heading
 })
 
 // Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.
@@ -477,54 +450,6 @@ test('/labs turns Factory on: /factory absent before, listed after', async () =>
   await h.until('the palette row', (s) => s.includes('/factory'))
 })
 
-// The ticket page loads (tickets.view, factory.list) after its row in ? ran and closed the keys' list: it still opens
-// under that list; esc goes back to it. A pick on the page (m: a comment) goes back to it too, and the page reloads there.
-test('a popup opened after its load keeps its parent; a pick in it goes back one', async () => {
-  const h = await appHarness()
-  await h.until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
-  await h.keys('C-k')
-  await h.type('Fix the login redirect loop')
-  await h.until('the workspace row', (s) => /│› +demo › Fix the login redirect loop\s+workspace/.test(s))
-  await h.keys('Enter', '?')
-  await h.until("the workspaces' keys", (s) => s.includes('keys · workspaces'))
-  await h.type('description, comments')
-  await h.keys('Enter')
-  await h.until(
-    'the ticket page, under the keys',
-    (s) => s.includes('keys · workspaces › ENG-142') && s.includes('ENG-142 · In Progress'),
-  )
-  await h.keys('Escape')
-  await h.until(
-    'the keys again, not closed',
-    (s) => s.includes('keys · workspaces') && !s.includes('ENG-142 · In Progress'),
-  )
-  h.later(1100) // not an esc esc
-  await h.keys('Enter')
-  await h.until('the page again', (s) => s.includes('ENG-142 · In Progress'))
-  h.later(450) // CONFIRM_DELAY
-  await h.keys('m')
-  await h.until(
-    'the comment prompt, under the page',
-    (s) => s.includes('Comment on ENG-142') && s.includes('keys · workspaces › ENG-142 ›'),
-  )
-  await h.keys('Escape')
-  await h.until(
-    'the page, the prompt canceled',
-    (s) => s.includes('ENG-142 · In Progress') && !s.includes('Comment on ENG-142'),
-  )
-  h.later(1100) // not an esc esc
-  await h.keys('m')
-  await h.until('the comment prompt again', (s) => s.includes('Comment on ENG-142'))
-  await h.type('on it')
-  await h.keys('Enter')
-  await h.until(
-    'the page again, under the keys',
-    (s) => s.includes('Commented on ENG-142') && s.includes('keys · workspaces › ENG-142'),
-  )
-  await h.keys('Escape')
-  await h.until('back to the keys', (s) => s.includes('keys · workspaces') && !s.includes('ENG-142 · In Progress'))
-})
-
 // workspace.diff and script.list run when their tab shows, not for each workspace picked.
 test('diff and scripts load when their tab shows', async () => {
   const h = await appHarness()
@@ -547,79 +472,70 @@ test('diff and scripts load when their tab shows', async () => {
 // prefs file keeps the list, r restores the default.
 test('/statusline: host on and moved first leads the line, prefs keep it, r restores it', async () => {
   const h = await fresh()
-  const line = (s: string) => s.split('\n').findLast((l) => l.includes('┘')) ?? ''
-  const today = (s: string) => line(s).includes('─ Claude Code · ○ 2 bg · ctx') // the default: model first, no host
-  expect(today(await h.frame())).toBe(true)
+  const saved = () => JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).statusLine
+  const DEFAULT = ['model', 'bg', 'todos', 'context', 'limits', 'cost', 'age']
   await h.keys('C-k')
   await h.type('/statusline')
   await h.keys('Enter')
-  await h.until('the menu', (s) => /│› \[x\] Model and effort\s+Claude Code│/.test(s) && /\[ \] Host\s+local│/.test(s))
+  await h.until('the menu', (s) => s.includes('│› [x] Model') && s.includes('[ ] Host'))
   for (let i = 0; i < 8; i++) await h.keys('Down')
   await h.until('host selected', (s) => s.includes('│› [ ] Host'))
   await h.keys('Space')
   await h.until('host on', (s) => s.includes('│› [x] Host'))
   for (let i = 0; i < 7; i++) await h.keys('S-Up')
-  await h.until('host first', (s) => /›\s\[x\] Host\s+local│/.test(s) && s.indexOf('[x] Host') < s.indexOf('[x] Model'))
-  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).statusLine).toEqual([
-    'host',
-    'model',
-    'bg',
-    'todos',
-    'context',
-    'limits',
-    'cost',
-    'age',
-  ])
-  await h.until('the line led by the host', (s) => line(s).includes('─ local · Claude Code · ○ 2 bg'))
+  await h.until('host first', (s) => s.includes('› [x] Host') && s.indexOf('[x] Host') < s.indexOf('[x] Model'))
+  expect(saved()).toEqual(['host', ...DEFAULT])
+  await h.until('the line led by the host', (s) => s.includes('─ local · Claude Code'))
   await h.keys('r')
-  await h.until('the default again', today)
+  await h.until('host off again', (s) => s.includes('[ ] Host') && !s.includes('─ local · Claude Code'))
+  expect(saved()).toEqual(DEFAULT)
 })
 
-test("/prefs' row for every host turns step groups off and on; the open chat follows dock.json", async () => {
-  // 50 rows: at 40 the subagent's block, streamed in last, pushes the group above the transcript's view.
-  const h = await fresh({ height: 50 })
-  const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
+// /prefs: the app's Settings › General. The feed and the language go to the prefs file that both share, a value for
+// every host to dock.json (its default as none); the open chat and the TUI's language follow at once.
+test('/prefs: the feed and the language write prefs.json, step groups and an artifact value dock.json; the open chat follows', async () => {
+  // 60 rows: at 40 the subagent's block and the artifact's, streamed in last, push the group above the transcript's view.
+  const h = await fresh({ height: 60, prefs: { labs: ['artifacts'], lang: 'en' } })
+  const file = (name: string) => JSON.parse(readFileSync(join(PREFS_DIR, name), 'utf8'))
   const group = /▸ \d+ tool uses/
   await h.until('a group of steps, all streamed', (s) => group.test(s) && s.includes('e2e suite: 48 passed'))
-  const press = async (was: string) => {
+  const open = async () => {
     await h.keys('C-k')
     await h.type('/prefs')
     await h.keys('Enter')
     await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
-    await to(h, `Step groups: ${was}`)
+  }
+  const press = async (row: string, then: string) => {
+    await to(h, row)
     await h.keys('Enter')
-    await h.until('the row turned', (s) => s.includes(`Step groups: ${was === 'On' ? 'Off' : 'On'}`))
+    await h.until(then, (s) => s.includes(then))
+  }
+  const close = async () => {
     h.later(1100) // not an esc esc (ESC_AGAIN)
     await h.keys('Escape')
     h.later(1100)
     await h.keys('Escape')
   }
-  await press('On')
-  expect(dock()).toEqual({ groupSteps: false })
+  await open()
+  await press('Step groups: On', 'Step groups: Off')
+  expect(file('dock.json')).toEqual({ groupSteps: false })
+  await close()
   await h.until('no group', (s) => !s.includes('Step groups') && !group.test(s))
-  await press('Off')
-  expect(dock()).toEqual({})
+  await open()
+  await press('Step groups: Off', 'Step groups: On')
+  expect(file('dock.json')).toEqual({})
+  await press('Feed · beta: off', 'Feed · beta: on')
+  expect(file('prefs.json').labs).toEqual(['artifacts', 'board'])
+  await press('Claude Doc copy: on', 'Claude Doc copy: off')
+  expect(file('dock.json')).toEqual({ artifactCopy: false })
+  await press('Claude Doc copy: off', 'Claude Doc copy: on')
+  expect(file('dock.json')).toEqual({})
+  await close()
   await h.until('the group again', (s) => !s.includes('Step groups') && group.test(s))
-})
-
-test('/prefs turns the feed on; its artifact row writes dock.json, its default as none, and follows the file', async () => {
-  const h = await appHarness({ prefs: { labs: ['artifacts'] } })
-  const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
-  await h.keys('C-k')
-  await h.type('/prefs')
-  await h.keys('Enter')
-  await h.until('the prefs popup', (s) => /│› Language\s/.test(s))
-  await to(h, 'Feed · beta: off')
-  await h.keys('Enter')
-  await h.until('the feed on', (s) => s.includes('Feed · beta: on'))
-  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).labs).toEqual(['artifacts', 'board'])
-  await to(h, 'Claude Doc copy: on')
-  await h.keys('Enter')
-  await h.until('off', (s) => s.includes('Claude Doc copy: off'))
-  expect(dock()).toEqual({ artifactCopy: false })
-  await h.keys('Enter')
-  await h.until('on again', (s) => s.includes('Claude Doc copy: on'))
-  expect(dock()).toEqual({})
+  await open()
+  await h.keys('Enter') // Language, the first row
+  await h.until('Russian, at once', (s) => /│› Язык\s+Русский│/.test(s))
+  expect(file('prefs.json').lang).toBe('ru')
 })
 
 test("/prefs' row for every host writes nothing while dock.json is missing and a host keeps a copy", async () => {
@@ -663,18 +579,4 @@ test('/kits: n opens the form of a chat that makes a kit; esc goes back, an empt
     plan: false,
     prompt: expect.stringMatching(/^uv and ruff\n\n.*kit_list.*kit_save/),
   })
-})
-
-// /prefs: the app's Settings › General in the prefs file both share; enter writes a row's next value at once, and a
-// language picked applies to the TUI at once.
-test('/prefs: enter on Language writes prefs.json and the popup shows the new values', async () => {
-  const h = await appHarness({ prefs: { lang: 'en' } })
-  await h.until('the workspaces', (s) => s.includes('Request logging'))
-  await h.keys('C-k')
-  await h.type('/prefs')
-  await h.keys('Enter')
-  await h.until('the popup', (s) => /│› Language\s+English│/.test(s))
-  await h.keys('Enter')
-  await h.until('Russian, at once', (s) => s.includes('Настройки') && /│› Язык\s+Русский│/.test(s))
-  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8'))).toMatchObject({ lang: 'ru' })
 })

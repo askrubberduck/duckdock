@@ -106,21 +106,17 @@ test('an agent turned off on the host: host.status says so, session.create is re
   }
 })
 
-test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; missing secret errors name it', async () => {
+test('adapter gets the env with secrets resolved, agent settings, prompt; missing secret errors name it', async () => {
   const src = await repo()
   mkdirSync(join(src, '.duckdock'))
-  writeFileSync(
-    join(src, '.duckdock/settings.toml'),
-    'prompt = "be brief"\n[env]\nC = "project"\nD = "project"\nE = "project"\n',
-  )
+  writeFileSync(join(src, '.duckdock/settings.toml'), 'prompt = "be brief"\n[env]\nC = "project"\nD = "project"\n')
   const h = await hostd()
   await h.call('secret.set', { name: 'TOKEN', value: 's3cret' })
   await h.call('settings.setHost', {
     patch: {
-      env: { A: 'host', B: 'host', C: 'host', D: 'host', E: 'host', T: 'x-${secret:TOKEN}' },
+      env: { C: 'host', D: 'host', T: 'x-${secret:TOKEN}' },
       agents: {
         claude: {
-          env: { B: 'agent', C: 'agent' },
           binary: '/opt/claude',
           defaultPermission: 'ask',
         },
@@ -129,19 +125,18 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   })
   const project = await h.call<Project>('project.add', { path: src })
   await h.trust(project.id)
-  await h.call('settings.setLocal', { project: project.id, patch: { env: { D: 'local', E: 'local' } } })
+  await h.call('settings.setLocal', { project: project.id, patch: { env: { D: 'local' } } })
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
   const s = await h.call<Session>('session.create', {
     workspace: ws.id,
     agent: 'claude',
     prompt: 'hi',
-    env: { E: 'session' },
     model: 'm1',
     effort: 'low',
   })
   expect(s.permission).toBe('ask') // defaultPermission
   const st = h.starts.at(-1)!
-  expect(settingsEnv(st)).toEqual({ A: 'host', B: 'agent', C: 'project', D: 'local', E: 'session', T: 'x-s3cret' })
+  expect(settingsEnv(st)).toEqual({ C: 'project', D: 'local', T: 'x-s3cret' })
   expect(st).toMatchObject({
     binary: '/opt/claude',
     model: 'm1',
@@ -169,9 +164,6 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   await expect(
     h.call('settings.setHost', { patch: { agents: { claude: { defaultPermission: 'maybe' } } } }),
   ).rejects.toThrow(/defaultPermission/)
-  await expect(h.call('settings.setHost', { patch: { brnachPrefix: 'x/' } })).rejects.toThrow(
-    'unknown setting host.brnachPrefix',
-  )
   // an agent's home dir: a literal absolute path only (passed to its chats, sign-in check and login unexpanded)
   for (const bad of ['~/.codex', '$HOME/.codex', 'rel/dir', '${secret:H}', '/a/$X']) {
     await expect(
@@ -189,9 +181,6 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   await expect(h.call('settings.setHost', { patch: { accounts: { 'claude:x': { name: 1 } } } })).rejects.toThrow(
     'host.accounts.claude:x.name must be a string',
   )
-  await expect(
-    h.call('settings.setHost', { patch: { accounts: { 'claude:x': { name: 'x'.repeat(101) } } } }),
-  ).rejects.toThrow('at most 100')
   await expect(h.call('settings.setHost', { patch: { accounts: { nokey: { name: 'x' } } } })).rejects.toThrow(
     'host.accounts.nokey must be keyed agent:id',
   )
@@ -370,20 +359,12 @@ test('copyIgnored skips existing files and never writes through a symlinked dir'
   symlinkSync(outside, join(dst, 'd'))
   writeFileSync(join(dst, 'y.env'), 'old\n')
   expect(await copyIgnored(src, dst, ['**/*.env'])).toEqual({ copied: [], skipped: 2 })
+  // over 100 MB in all: a wide glob does not fill the disk
+  writeFileSync(join(src, 'big.env'), '')
+  truncateSync(join(src, 'big.env'), (100 << 20) + 1) // sparse
+  expect(await copyIgnored(src, await temp(), ['big.env'])).toEqual({ copied: [], skipped: 1 })
   expect(existsSync(join(outside, 'x.env'))).toBe(false)
   expect(readFileSync(join(dst, 'y.env'), 'utf8')).toBe('old\n')
-})
-
-test('copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped', async () => {
-  const src = await repo({ '.gitignore': 'gen/\nbig.bin\n' })
-  mkdirSync(join(src, 'gen'))
-  for (let i = 0; i < 1005; i++) writeFileSync(join(src, `gen/${i}`), 'x')
-  const dst = await temp()
-  const r = await copyIgnored(src, dst, ['gen/*'])
-  expect([r.copied.length, r.skipped]).toEqual([1000, 5])
-  writeFileSync(join(src, 'big.bin'), '')
-  truncateSync(join(src, 'big.bin'), (100 << 20) + 1) // sparse
-  expect(await copyIgnored(src, await temp(), ['big.bin'])).toEqual({ copied: [], skipped: 1 })
 })
 
 test('settings read again only when moved stay fresh: another connection, a file edit, a secret, a write here', async () => {

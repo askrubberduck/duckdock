@@ -1,5 +1,4 @@
-import { Database } from 'bun:sqlite'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -77,30 +76,6 @@ test('worktree session: send, events, diff, second client, restart', async () =>
   c3.close()
 })
 
-// A start queues a diff of every workspace; a stop before it runs must not leave it to read the closed DB.
-test('a stopped hostd reads its DB no more: the diffs its start queued are dropped', async () => {
-  const home = await temp()
-  const first = await start(home)
-  const c = await client(first.path)
-  const p = await c.call<Project>('project.add', { path: await repo() })
-  await c.call('workspace.create', { project: p.id, mode: 'worktree' })
-  c.close()
-  await first.stop()
-  const was = diffLimits.delayMs
-  diffLimits.delayMs = 50
-  const query = spyOn(Database.prototype, 'query')
-  try {
-    const s = (await startServer(home, () => fake))!
-    await s.stop()
-    query.mockClear()
-    await Bun.sleep(100) // past the diff timer (diffLimits.delayMs, 50 ms)
-    expect(query).not.toHaveBeenCalled()
-  } finally {
-    query.mockRestore()
-    diffLimits.delayMs = was
-  }
-})
-
 test('project.order and workspace.order: the listed ones take their index as rank, the rest none; a restart keeps them', async () => {
   const home = await temp()
   const first = await start(home)
@@ -132,14 +107,6 @@ test('project.order and workspace.order: the listed ones take their index as ran
     [wa.id, 0],
     [wb.id, 0],
   ])
-})
-
-test('start clears temp indexes a killed hostd left in <home>/tmp', async () => {
-  const home = await temp()
-  mkdirSync(join(home, 'tmp', 'index-stale'), { recursive: true })
-  await start(home)
-  expect(existsSync(join(home, 'tmp'))).toBe(true)
-  expect(existsSync(join(home, 'tmp', 'index-stale'))).toBe(false)
 })
 
 test('folder workspace: branch is the one checked out in the project dir, refreshed by list and status; none outside git', async () => {

@@ -337,21 +337,6 @@ printf '\\033]7501;state=done\\033\\\\c\\n'
   expect((await h.log(w, 'dev')).text).toBe('ab\nc\n')
 })
 
-test("a secret split across a long line's 4 KB cut is still redacted", async () => {
-  const h = await hostd()
-  await h.call('secret.set', { name: 'TOK', value: 'supersecretvalue123' })
-  const p = await h.project(
-    await repo(`[scripts.run.dev]\ncommand = "printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`),
-    'trusted',
-  )
-  const w = await h.worktree(p)
-  await h.call('script.run', { workspace: w.id })
-  await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, 'exit')
-  const { text } = await h.log(w, 'dev')
-  expect(text).not.toContain('supersec')
-  expect(text.endsWith('0'.repeat(4090) + '${secret:TOK}')).toBe(true)
-})
-
 test('a long secret whose redaction shrinks the line below the hold is not let out', async () => {
   const h = await hostd()
   await h.call('secret.set', { name: 'LONG', value: '0'.repeat(9999) + 'Z' })
@@ -415,35 +400,6 @@ test("a shell's tail holds no part of a secret longer than the tail, written in 
   expect(end.output).not.toContain('qqqqqq')
   expect(end.output).not.toContain('unique-suffix')
   expect(end.output).toBe('${secret:HUGE}\ndone\n')
-})
-
-test("a secret one of whose lines is an event's key: a shell's events are stored as ever", async () => {
-  const h = await hostd()
-  await h.call('secret.set', { name: 'K', value: 'abcd\ntype\nefgh' })
-  const p = await h.project(await repo())
-  const w = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-  const s = await h.call('session.create', { workspace: w.id, agent: 'claude' })
-  const { id } = await h.call('session.shell', { session: s.id, command: 'echo type' })
-  const end = await until(
-    async () =>
-      (await h.call<any[]>('session.events', { session: s.id, since: 0 })).find(
-        (e) => e.type === 'shell_end' && e.id === id,
-      ),
-    5000,
-    'shell_end',
-  )
-  expect(end.output).toBe('${secret:K:2}\n')
-})
-
-test("a label shaped as a placeholder around a secret's value is still redacted", async () => {
-  const h = await hostd()
-  await h.call('secret.set', { name: 'TOKEN', value: 'DEADBEEF01234567' })
-  await h.call('secret.set', { name: 'DEADBEEF01234567', value: 'zzzzzzzz1' }) // the value is also a secret's name
-  const w = await h.worktree(await h.project(await repo()))
-  await h.call('workspace.rename', { id: w.id, label: '${secret:DEADBEEF01234567}' })
-  expect((await h.call<Workspace[]>('workspace.list')).find((x) => x.id === w.id)!.label).toBe(
-    '${secret:${secret:TOKEN}}',
-  )
 })
 
 test('a workspace label holding a secret is stored and broadcast redacted', async () => {

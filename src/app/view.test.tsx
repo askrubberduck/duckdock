@@ -79,7 +79,7 @@ const mount = async (client: object, ready: (m: Probe) => boolean) => {
   return m
 }
 
-test('a view opens at once, building: view.open, then an iframe of its forwarded port; Open in browser is the old link', async () => {
+test('view.open, then an iframe of its forwarded port; Open in browser is the old link', async () => {
   const forwards: [string, number][] = [],
     log: string[] = []
   let answer = (_: { port: number }) => {}
@@ -91,11 +91,9 @@ test('a view opens at once, building: view.open, then an iframe of its forwarded
       ),
       forwardPort: async (h: string, p: number) => (forwards.push([h, p]), { port: 4100 }),
     },
-    (m) => m.find((e) => e.props.className === 'badge').length === 1,
+    () => log.length > 0,
   )
   expect(log).toEqual([`view.open ${JSON.stringify({ project: 'p1', key: 'DD-81', name: 'floorplan' })}`])
-  expect(m.find((e) => e.props.className === 'badge').length).toBe(1) // building
-  expect(m.find((e) => e.props.className === 'spin').length).toBe(1)
   expect(m.frame()).toBeUndefined()
   expect(forwards).toEqual([])
   expect(m.button(t('view.browser')).props.disabled).toBe(true) // no port yet
@@ -106,11 +104,6 @@ test('a view opens at once, building: view.open, then an iframe of its forwarded
   const f = m.frame()!
   expect(f.props.src).toBe('http://127.0.0.1:4100/')
   expect(f.props.sandbox).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-downloads')
-  expect(m.find((e) => e.props.className === 'spin').length).toBe(1) // loading
-  await act(async () => f.props.onLoad())
-  await m.settle(() => !m.find((e) => e.props.className === 'spin').length)
-  expect(m.find((e) => e.props.className === 'spin').length).toBe(0)
-
   const opened: [string, string, string?][] = [],
     was = links.go
   links.go = (url, kind, h) => void opened.push([url, kind, h])

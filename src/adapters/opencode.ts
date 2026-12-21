@@ -245,7 +245,7 @@ function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
 }
 
 // GET /api/command: its commands, skills and MCP prompts. Listed once the location has loaded (after a session).
-export const opencodeCommands = (cs: OcCommand[]): SlashCommand[] =>
+const opencodeCommands = (cs: OcCommand[]): SlashCommand[] =>
   cs.map((c) => ({ name: c.name, description: c.description ?? '' }))
 // A location lists nothing until it has loaded (then always its built-ins, init and review): asked again every
 // stepMs for up to readyMs, then an error, never an empty answer to keep. Both the listing (agent.commands) and

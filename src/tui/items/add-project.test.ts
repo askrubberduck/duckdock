@@ -32,7 +32,7 @@ const demos = {
 }
 const noGh = { for: '', err: 'gh is not logged in', gh: true as const }
 
-test('clone: the owner repos filtered by the source, here and private marked, the typed source last', () => {
+test('clone: the owner repos filtered by the source, here and private marked, the typed source last; the one named exactly first', () => {
   const picked: string[] = []
   const here = { ...project('p1', '/Users/me/code/demo'), approvedOrigin: 'git@github.com:me/demo.git' }
   const rows = cloneItems(
@@ -49,6 +49,8 @@ test('clone: the owner repos filtered by the source, here and private marked, th
   rows[2]!.run!()
   rows[3]!.run!()
   expect(picked).toEqual(['me/web', 'me/'])
+  const exact = cloneItems({ m: menu({ mode: 'clone', q: 'me/demo' }), repos: demos, projects: [] }, { pick() {} })
+  expect(exact.slice(1).map((x) => x.left)).toEqual(['me/demo', 'me/demo2'])
 })
 
 test('clone without gh: its error is a note, a URL still clones', () => {
@@ -63,7 +65,7 @@ test('clone without gh: its error is a note, a URL still clones', () => {
   expect(picked).toEqual([url])
 })
 
-test('new: create runs only on a folder name, with the owner when github is on; no gh turns github off', () => {
+test('new: create runs only on a folder name, with the owner when github is on, and waits for the owners; no gh turns github off', () => {
   const made: (string | undefined)[] = [],
     pops: Pop[] = []
   const a = {
@@ -79,21 +81,9 @@ test('new: create runs only on a folder name, with the owner when github is on; 
   off[2]!.run!() // github toggled on
   expect(pops).toEqual([{ ...m, github: true }])
   newProjectItems({ m: { ...m, github: true, owner: 'acme' }, repos: loaded }, a)[0]!.run!()
+  expect(newProjectItems({ m: { ...m, github: true }, repos: null }, a)[0]!.run).toBeUndefined()
   const without = newProjectItems({ m: { ...m, github: true }, repos: noGh }, a)
   without[0]!.run!()
   expect(made).toEqual([undefined, 'acme', undefined])
   expect(without[2]!.run).toBeUndefined()
-})
-
-test('clone: the repo named exactly comes first, enter picks it', () => {
-  const rows = cloneItems({ m: menu({ mode: 'clone', q: 'me/demo' }), repos: demos, projects: [] }, { pick() {} })
-  expect(rows.map((x) => x.left)).toEqual([`GitHub  ${t('tui.add.owner')} [me]`, 'me/demo', 'me/demo2'])
-})
-
-test('new: github on with forge.repos not in yet waits; a root of ~ joins with a /', () => {
-  const a = { create() {}, editRoot() {}, setPop() {} }
-  const m = menu({ mode: 'new', q: 'play', root: '~', github: true })
-  const wait = newProjectItems({ m, repos: null }, a)[0]!
-  expect([wait.left, wait.run]).toEqual([t('common.loading'), undefined])
-  expect(newProjectItems({ m, repos: loaded }, a)[0]!.left).toBe(t('tui.add.create', { path: '~/play' }))
 })

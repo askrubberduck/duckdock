@@ -19,6 +19,8 @@ Run the tests of the zone that you edited, not the full set:
   `bun run test:all` runs both.
 - `package.json` selects tmux tests by name. Name a new `tuiHarness` test `src/tui/tui-*.test.ts`, and no other test.
 - Commit only integration, scenario and structural tests. Never commit TDD steps (`.agents/rules/tests.md`).
+- A test catches an important break, and one break has one test. Extend a test before you add one. `bun run check`
+  holds the ceiling of each zone (`scripts/test-budget.json`). Only the human raises it.
 - A PR runs the tests of its zones. Run one `bun run test:all` only before a release.
 - CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. On a PR that can break hostd or the TUI it also runs their
   tests (`slow`). A failed test in `slow` is a red check too. The job's summary lists it. Do not merge on it.

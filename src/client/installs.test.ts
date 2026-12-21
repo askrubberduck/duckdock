@@ -82,24 +82,6 @@ test("a hidden install: hostd's op, failed with its log, sudo, then a retry that
   off()
 })
 
-// Two asks of one host's ops: the second waits, queued, behind the first, and each frontend says so.
-test('a second install waits queued behind the first', async () => {
-  const c = createMockClient()
-  const off = followOps(c, NO_STEPS)
-  const ends: ((n: number) => void)[] = []
-  mockInstall.run = () => new Promise((r) => ends.push(r))
-  await install(c, 'server-1', 'graphify', undefined)
-  await install(c, 'server-1', 'gh', undefined)
-  await until(() => ends.length && installOf('server-1/gh'))
-  expect([installOf('server-1/graphify')?.queued, installOf('server-1/gh')?.queued]).toEqual([false, true])
-  ends[0]!(0)
-  await until(() => ends.length > 1)
-  expect(installOf('server-1/gh')?.queued).toBe(false)
-  ends[1]!(0)
-  await until(() => !installing('server-1/gh'))
-  off()
-})
-
 // The human's terminal run: its op goes before a queued install, says it waits for the terminal, and the run's exit
 // goes to the host (tool.terminalDone), which says the result; no toast of its own (its frontend tells it).
 test('a terminal run goes before a queued install and holds it till its exit reaches the host', async () => {

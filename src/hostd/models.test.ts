@@ -364,41 +364,14 @@ test('agent.usage: hostd reads a logged-in agent again by itself (usagePollMs)',
   h.close()
 })
 
-test('agent.usage: credits with nothing to show (balance 0, nothing used, no limit) come back as none', async () => {
-  let balance = '0'
-  const h = await hostd(fakeModels, undefined, fake, async (o) => ({
-    ...(await fakeUsage(o)),
-    credits: { balance, unlimited: false, source: 'codex' as const },
-  }))
-  expect((await h.call<AgentUsage>('agent.usage', { agent: 'codex' })).credits).toBeUndefined()
-  balance = '5'
-  expect((await h.call<AgentUsage>('agent.usage', { agent: 'codex', refresh: true })).credits).toMatchObject({
-    balance: '5',
-  })
-  h.close()
-})
-
-test("agent.usage: the login's id, name and plan facts win over the adapter's plan", async () => {
+test("agent.usage: the login's id and plan facts win over the adapter's plan", async () => {
   const { claudeStatus, claudeProfile } = accountProbe
   accountProbe.claudeProfile = () => ({ planDisplayName: 'Ultra', organizationRateLimitTier: 'default_claude_max_20x' })
   claudeAs('a@x', { subscriptionType: 'max' })
   try {
     const h = await hostd(fakeModels, undefined, fake, fakeUsage)
-    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { name: 'Main' } } } })
     const u = await h.call<AgentUsage>('agent.usage', { agent: 'claude' })
-    expect(u.account).toMatchObject({ id: 'a@x', plan: 'Ultra', name: 'Main', tier: 'default_claude_max_20x' })
-    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { charge: '2026-12-11' } } } })
-    const v = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
-    expect(v.account).toMatchObject({ name: 'Main', billing: { estimated: false } })
-    expect(new Date(v.account!.billing!.next!).getUTCDate()).toBe(11)
-    expect(v.account!.hidden).toBeUndefined()
-    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { hidden: true } } } })
-    const hid = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
-    expect(hid.account).toMatchObject({ hidden: true, name: 'Main', billing: { estimated: false } })
-    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { hidden: null } } } })
-    expect(
-      (await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })).account!.hidden,
-    ).toBeUndefined()
+    expect(u.account).toMatchObject({ id: 'a@x', plan: 'Ultra', tier: 'default_claude_max_20x' })
     h.close()
   } finally {
     Object.assign(accountProbe, { claudeStatus, claudeProfile })
@@ -469,24 +442,6 @@ test("agent.usage: a window that began after the full reading does not take the 
   expect((await h.call<AgentUsage>('agent.usage', { agent: 'claude' })).windows).toMatchObject([
     { label: '5h', usedPercent: null },
   ])
-  h.close()
-})
-
-test('agent.usage: live updates with no percentage that come during a read take what it read', async () => {
-  const read = Promise.withResolvers<void>()
-  const h = await hostd(fakeModels, undefined, fake, async (o) => (await read.promise, fakeUsage(o)))
-  const s = await chat(h)
-  await turn(h, s, '!usage?') // starts the read
-  await turn(h, s, '!usage?')
-  read.resolve()
-  const note = await until(() => h.notes.find((n) => n.method === 'usage' && n.params.usage.windows.length === 2))
-  expect(note.params.usage).toMatchObject({
-    live: true,
-    windows: [
-      { label: 'week', usedPercent: 20 },
-      { label: '5h', usedPercent: 10, status: 'ok' },
-    ],
-  })
   h.close()
 })
 

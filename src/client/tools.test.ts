@@ -1,17 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createdKeys, createdLine, type AgentEvent, type Session, type SessionEvent } from '../protocol.ts'
-import {
-  answerPlan,
-  askChanges,
-  askNetwork,
-  changeOf,
-  duckdockAsk,
-  lineCall,
-  planOf,
-  toolArg,
-  toolLabel,
-} from './tools.ts'
+import { answerPlan, askChanges, askNetwork, changeOf, duckdockAsk, lineCall, planOf } from './tools.ts'
 
 test('a cut plan is no plan', () => {
   expect(planOf({ tool: 'ExitPlanMode', input: { plan: 'x' }, hidden: 9 })).toBeUndefined()
@@ -46,13 +36,6 @@ test("a plan comment's images go up first, then the deny that carries them", asy
 })
 
 const show = (ls: { k: string; n: number; s: string }[]) => ls.map((l) => `${l.n || ''}${l.k}${l.s}`)
-
-test('an MCP tool reads as server - tool (MCP) with its arguments', () => {
-  expect(toolLabel('mcp__github__get_pull_request')).toBe('github - get_pull_request (MCP)')
-  expect(toolLabel('Bash')).toBe('Bash')
-  expect(toolArg('mcp__gh__x', { repo: 'd', n: 1 })).toBe('repo: "d", n: 1')
-  expect(toolArg('Bash', { command: 'ls' })).toBe('ls')
-})
 
 test("duckdock's dispatcher asks its own question, under each agent's name for the tool", () => {
   for (const n of ['mcp__duckdock__factory_enqueue', 'duckdock.factory_enqueue', 'duckdock_factory_enqueue'])

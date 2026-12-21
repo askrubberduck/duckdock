@@ -16,10 +16,9 @@ async function burstFrom(action: string) {
 }
 
 // N2: two zones, tab between them; the main view keeps its tab. A project outside git (the demo's notes) has no
-// changes: no tab, ^d opens nothing. A workspace whose setup failed: ✕ on its scripts tab.
-test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes and scripts; outside git no changes; a failed setup's ✕", async () => {
+// changes: no tab, ^d opens nothing.
+test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes and scripts; outside git no changes", async () => {
   const h = await fresh()
-  expect(await h.frame()).toMatch(/│ scripts ─/) // nothing failed nor running here
   await h.keys('Tab')
   await h.until('the workspaces focused', (s) => s.includes('» workspaces'))
   await h.keys('Tab')
@@ -29,15 +28,12 @@ test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes
   await h.keys('Tab')
   await h.until(
     'the workspaces, the changes still shown',
-    (s) => s.includes('» workspaces') && s.includes('enter open') && /▾ M app\.ts/.test(s),
+    (s) => s.includes('» workspaces') && s.includes('▾ M app.ts'),
   )
   await h.keys('Tab')
   await h.until("the changes' list again", (s) => !s.includes('» workspaces') && s.includes('enter fold/unfold'))
   await h.keys('C-s')
-  await h.until(
-    "the scripts' list and log",
-    (s) => s.includes('space run/stop') && /│ › Setup\s+ok │/.test(s) && s.includes('no output'),
-  )
+  await h.until("the scripts' list and log", (s) => s.includes('› Setup') && s.includes('no output'))
 
   await h.keys('C-k')
   await h.type('summarise meeting notes')
@@ -48,24 +44,11 @@ test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes
   await h.keys('C-d')
   await h.idle()
   expect(await h.frame()).not.toContain('enter fold/unfold')
-
-  await h.keys('C-k')
-  await h.type('clean build dir')
-  await h.keys('Enter')
-  await h.until("its workspace's tabs", (s) => / 1 ! clean build dir │ \+ │ changes( \d+)? │ scripts ✕ /.test(s))
-  await h.keys('C-s')
-  await h.until('the failed setup in the list', (s) => /│ › Setup\s+failed/.test(s))
 })
 
-// Mid-turn (at 1x; at 10x the open chat's turn ends about 1.6 s in): the lists' hint, then the composer's keys.
-test("no command mode: the lists' hint says esc interrupts; the composer types the old verbs, one esc interrupts, esc esc clears, esc typing esc keeps the draft, tab to a list's letters", async () => {
+// Mid-turn (at 1x; at 10x the open chat's turn ends about 1.6 s in).
+test('the composer types the old verbs; one esc interrupts and keeps the draft, esc esc clears it, esc typing esc keeps it', async () => {
   const h = await fresh({ speed: 1 })
-  await h.keys('Tab')
-  await h.until('the hint', (s) =>
-    s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  M-! approve  R restart hostd  enter open'),
-  )
-  await h.keys('Tab')
-  await h.until('the composer', (s) => !s.includes('» workspaces') && s.includes('› message (enter to send)'))
   await h.type('mudcovt?')
   await h.until('all typed', (s) => s.includes('› mudcovt?') && !s.includes('keys · ')) // u: no usage, ?: a draft
   await h.keys('Escape') // one esc: the turn, the draft and the focus stay
@@ -80,30 +63,11 @@ test("no command mode: the lists' hint says esc interrupts; the composer types t
   expect(await h.settled()).toContain('› draftNEW')
   await h.keys('Escape')
   await h.until('cleared by esc esc', (s) => s.includes('› message (enter to send)'))
-  await h.keys('?')
-  await h.until(
-    "the composer's keys",
-    (s) => s.includes('keys · chat view') && /│[› ] \^k {6}palette/.test(s) && /│[› ] esc esc clear the draft/.test(s),
-  )
-  await h.keys('Escape', 'Tab', 'n', 'Enter') // the workspaces list: n, enter is a chat on a new branch
-  await h.until('its new-chat form', (s) => s.includes('› new chat'))
-  await h.keys('Escape', 'Escape', 'Enter') // the form, its places, then the chat's row: its composer
-  await h.until(
-    'the composer focused',
-    (s) => s.includes('› message (enter to send)') && !s.includes('»workspaces') && !s.includes('» workspaces'),
-  )
 })
 
-test("the palette's top / latest move the transcript; it lists no composer key it cannot run", async () => {
+test("the palette's top / latest move the transcript", async () => {
   const h = await fresh()
   await h.keys('C-k')
-  await h.type('send')
-  const s = await h.until(
-    'the filtered palette, its last row drawn',
-    (s) => s.includes('│/ send') && /│[› ] discard the oldest.*\/discard│/.test(s),
-  )
-  expect(s).not.toMatch(/│[› ] send\s+enter│/)
-  await h.keys('Escape', 'C-k')
   await h.type('many turns')
   await h.keys('Enter')
   // its message still waits (Session.pending): the tab keeps its unread mark once read

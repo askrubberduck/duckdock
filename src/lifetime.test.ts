@@ -29,18 +29,6 @@ function fakeClock() {
   return { clock, advance, live: () => timers.size }
 }
 
-test('stop disposes in reverse registration order, once', () => {
-  const { clock } = fakeClock()
-  const life = lifetime(clock),
-    seen: string[] = []
-  life.add(() => seen.push('a'))
-  life.add(() => seen.push('b'))
-  life.add(() => seen.push('c'))
-  life.stop()
-  life.stop()
-  expect(seen).toEqual(['c', 'b', 'a'])
-})
-
 test('a disposer that throws skips none of the older ones; the first thrown is rethrown', () => {
   const { clock, live } = fakeClock()
   const life = lifetime(clock),

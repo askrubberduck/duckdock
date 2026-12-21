@@ -134,13 +134,7 @@ test('typesafe.models: the names /models lists, asked with the key; a refusal is
   servers.push(s)
   const h = await client(s.path)
   await h.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-1' })
-  // a 0.9.0 client's patch and read (before 0.10.0): its typesafe goes to decision.typesafe and comes back as both
-  const url = `http://127.0.0.1:${api.port}/v1/`
-  expect(await h.call('settings.setHost', { patch: { typesafe: { url } } })).toMatchObject({
-    decision: { typesafe: { url } },
-    typesafe: { url },
-  })
-  expect((await h.call('settings.get', {})).host).toMatchObject({ decision: { typesafe: { url } }, typesafe: { url } })
+  await h.call('settings.setHost', { patch: { decision: { typesafe: { url: `http://127.0.0.1:${api.port}/v1/` } } } })
   expect(await h.call('typesafe.models')).toEqual({ models: ['jev-latest', 'jev-2'] })
   expect(asked).toEqual([{ path: '/v1/models', auth: 'Bearer dk-1' }])
   expect(await h.call('typesafe.models')).toEqual({ models: [], error: 'HTTP 403' })

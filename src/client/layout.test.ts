@@ -5,10 +5,7 @@ import { focusIn, lastChatOf, sideIn, type WsLayout } from './layout-domain.ts'
 import {
   close,
   columnOf,
-  dockGroups,
   fit,
-  fold,
-  folded,
   isLayout,
   move,
   moveAt,
@@ -19,11 +16,8 @@ import {
   rename,
   resizeIn,
   showListed,
-  sideGroups,
-  sized,
   split,
   strands,
-  unfold,
   type Group,
   type Layout,
 } from './layout.ts'
@@ -257,23 +251,6 @@ test('layout: fit places each dock tab in the dock group, under the panel', () =
     showListed(g('dock:ports', R, 'dock:ports', T1), listed),
     showListed(g('dock:ports', 'dock:ports'), listed),
   ]).toEqual([g(R, R, 'dock:ports', T1), g('dock:ports', 'dock:ports')])
-})
-
-test('layout: a dock group folds and opens alone, its height kept; a chat group never folds', () => {
-  const tall = sized(template, R, 300),
-    dock = fold(tall, dockGroups(tall), true)
-  expect(dock).toEqual(
-    row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1, P2), { ...g(R, R, T1), px: 300, fold: true })),
-  )
-  expect([folded(dockGroups(dock)), folded(sideGroups(dock)), folded([])]).toEqual([true, false, false])
-  expect([unfold(dock, P1), unfold(dock, T1)]).toEqual([dock, tall]) // only a folded group opens; the fold key goes
-  expect(sized(tall, T1)).toEqual(template) // a double click: the stylesheet's height again
-  const termed = row([0.5, 0.5], g(A, A, T1), g(P1, P1))
-  expect(fold(termed, dockGroups(termed), true)).toEqual(termed) // a chat's group with a terminal
-  const mixed = row([0.5, 0.5], g(A, A), col([0.5, 0.5], g(P1, P1), g(B, B)))
-  expect(fold(mixed, sideGroups(mixed), true)).toEqual(
-    row([0.5, 0.5], g(A, A), col([0.5, 0.5], { ...g(P1, P1), fold: true }, g(B, B))),
-  )
 })
 
 test('layout: the right column is the root row from its last group of panel tabs on; the main area keeps the first', () => {

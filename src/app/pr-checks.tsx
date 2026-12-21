@@ -21,7 +21,7 @@ import { MenuButton } from './ui/menu.tsx'
 import { Empty } from './ui/ui.tsx'
 
 // A failed check's message to the agent, its failed log's tail fenced below when there is one.
-export const checkMsg = (name: string, n: number, tail: string) =>
+const checkMsg = (name: string, n: number, tail: string) =>
   tail ? `${t('pr.fixCheck', { name, n })}\n\n\`\`\`\n${tail}\n\`\`\`` : t('pr.fixCheckNoLog', { name, n })
 // Several failed checks in one message: each one's as checkMsg.
 const checksMsg = (n: number, xs: { name: string; tail: string }[]) =>

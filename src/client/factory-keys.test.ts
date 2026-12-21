@@ -4,7 +4,7 @@ import type { SettingsView } from '../protocol.ts'
 import { ownPolicy, policyOf } from './factory-keys.ts'
 
 // The one policy of Settings › Factory, both frontends: each layer's values, and what each row writes.
-test('the policy reads the edited layer, its own over the one under it; a row writes the whole list it edits', () => {
+test('the policy reads the edited layer, its own over the one under it; a row writes the whole list it edits; a host has its own once it sets the lists or their matrix rows', () => {
   const app: SettingsView['app'] = {
     factory: { tasks: { code: [{ agent: 'codex' }, { agent: 'claude' }], review: [{ agent: 'claude' }] } },
   }
@@ -60,10 +60,6 @@ test('the policy reads the edited layer, its own over the one under it; a row wr
       { factory: { tasks: { review: [{ agent: 'claude', off: true }] } } }, // off: a matrix row has none, the line's list
     ],
   ])
-})
-
-// A host's own values win over the app layer's there: the page names those hosts.
-test('a host has its own policy when it sets the line lists or their matrix rows', () => {
   expect(
     [
       undefined,

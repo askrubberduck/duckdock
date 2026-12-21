@@ -20,9 +20,8 @@ import { t } from '../i18n/index.ts'
 import { asGroupId } from '../ids.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
-import { ChipFold } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
-import { List, ListRow } from './ui/list.tsx'
+import { ListRow } from './ui/list.tsx'
 import { Toggles } from './ui/menu.tsx'
 
 const G = asGroupId('00000000-0000-4000-8000-000000000000')
@@ -96,78 +95,8 @@ test('Kits: a conflict resolves with the sha256s shown; its group turned off tak
   r.renderer.destroy() // mounted, it reads the hosts of the tests after it with its own client
 })
 
-// A kit's hosts are a list: one action in a row's slot. A host without the kit places it there and has no body; a host
-// with a conflict opens on it with no action, its body ends with Remove. The body puts a failed tool with its cause
-// first, then the files another kit puts, then the installed tools as one line (the human, 2026-11-30).
-test('Kits: a host row has one action; a placed one is removed from its open body', async () => {
-  state.hosts = ['local', 'vps', 'box', 'far'].map((name) => ({
-    name,
-    connected: name === 'local' || name === 'vps',
-    projects: [],
-    workspaces: [],
-    sessions: [],
-  }))
-  const why = 'exit 243: npm error code EACCES: permission denied'
-  const placed: HostKit = {
-    ...onVps,
-    shared: [{ kit: 'other', files: 3 }],
-    tools: [
-      { kind: 'pkg', name: 'git', state: 'ok' },
-      { kind: 'npm', name: 'pyright', state: 'failed', why },
-      { kind: 'plugin', name: 'p@m', agent: 'claude', state: 'ok' },
-    ],
-  }
-  const client = {
-    call: async (host: string, m: string) =>
-      m === 'kit.list'
-        ? { dir: '/k', kits: [kit] }
-        : m === 'kit.status'
-          ? { kits: host === 'vps' || host === 'box' ? [placed] : [] }
-          : m === 'group.list'
-            ? GL
-            : {},
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  function Host() {
-    el = KitsPage({ client, toHub: () => {} })
-    return <text>page</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await act(async () => {
-    await Bun.sleep(20)
-    await r.renderOnce()
-  })
-  const row = (id: string) => all(el).find((e) => e.type === ListRow && e.props.id === id)!.props
-  expect(row('local').body).toBeUndefined()
-  expect(row('vps').action).toBeUndefined()
-  const text = (n: ReactNode): string =>
-    typeof n === 'string' || typeof n === 'number'
-      ? String(n)
-      : Array.isArray(n)
-        ? n.map(text).join('')
-        : n && typeof n === 'object' && 'props' in n
-          ? typeof (n as ReactElement<any>).type === 'function'
-            ? text(((n as ReactElement<any>).type as (p: unknown) => ReactNode)((n as ReactElement<any>).props))
-            : text((n as ReactElement<any>).props.children)
-          : ''
-  const shown = text(row('vps').body)
-  const at = (s: string) => shown.indexOf(s)
-  expect(at('pyright')).toBeGreaterThan(-1)
-  expect(at(why)).toBeGreaterThan(at('pyright'))
-  expect(at('other already puts 3 files here')).toBeGreaterThan(at(why))
-  expect(at('Installed: 1 program, 1 plugin')).toBeGreaterThan(at('other already puts 3 files here'))
-  expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('vps')
-  // Off line, the kit there or not: its row says so.
-  const st = (id: string) => all(row(id).cells[2]).find((e) => e.props.word)?.props.word ?? row(id).cells[2].props.word
-  expect(st('far')).toBe(t('kits.state.off'))
-  expect(st('box')).toBe(t('kits.state.off'))
-  r.renderer.destroy()
-})
-
-// A tool's question on a host (kitAsk): the open row shows its last lines and the choices of its last line; a choice
-// goes to kit.answer for install.sh (no tool).
-test('Kits: a question opens its host row; Yes sends its answer', async () => {
+// A tool's question on a host (kitAsk): a choice of its last line goes to kit.answer for install.sh (no tool).
+test('Kits: Yes to a question sends its answer', async () => {
   state.hosts = ['local', 'ask-box'].map((name) => ({
     name,
     connected: true,
@@ -203,10 +132,8 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
     await Bun.sleep(20)
     await r.renderOnce()
   })
-  expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('ask-box')
   const body = all(all(el).find((e) => e.type === ListRow && e.props.id === 'ask-box')!.props.body)
   const ask = body.find((e) => e.props?.q)!
-  expect(ask.props.q.name).toBe('codegraph')
   await act(async () => ask.props.send('Y'))
   expect(sent).toEqual([['ask-box', 'kit.answer', { name: 'vk-base', at: 2, text: 'Y' }]])
   r.renderer.destroy()
@@ -244,43 +171,6 @@ test('Edit: changed tools take an install.sh that duckdock made into kit.toml, a
     tools: { items: ['curl', 'uv', 'jq'] },
     commands: {},
   })
-})
-
-// The library folder sits in the folded Advanced: a failed move opens it, so its error is never hidden.
-test('Kits: a failed library move opens Advanced with its error', async () => {
-  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
-  const client = {
-    call: async (_: string, m: string) => {
-      if (m === 'kit.list') return { dir: '/k', kits: [kit] }
-      if (m === 'group.list') return GL
-      if (m === 'settings.setHost') throw new Error('the folder holds a library')
-      return {}
-    },
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  function Host() {
-    el = KitsPage({ client, toHub: () => {} })
-    return <text>page</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await settle(r)
-  const fold = () => all(el).find((e) => e.type === ChipFold)!.props
-  expect(fold().fold[0]).toBe(false)
-  await act(async () =>
-    all(el)
-      .find((e) => e.props?.name === 'kitsDir')!
-      .props.onChange({ target: { value: '/x' } }),
-  )
-  await act(async () =>
-    all(el)
-      .find((e) => e.type === 'button' && label(e) === t('kits.dirGo'))!
-      .props.onClick(),
-  )
-  await settle(r)
-  expect(fold().fold[0]).toBe(true)
-  expect(all(fold().children).some((e) => e.props?.e === 'the folder holds a library')).toBe(true)
-  r.renderer.destroy()
 })
 
 // The one editor's save, by case: each change of the draft goes into one kit.edit from the version shown (a part

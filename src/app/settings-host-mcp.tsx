@@ -42,7 +42,7 @@ export type Draft = {
 const ALL = '*' // mcp-run.ts lists: every origin
 
 // Arguments as typed: split on spaces, a "quoted one" kept whole.
-export const argsOf = (s: string) => [...s.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!)
+const argsOf = (s: string) => [...s.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]!)
 const argsText = (a: string[] = []) => a.map((x) => (/\s/.test(x) ? `"${x}"` : x)).join(' ')
 const draftOf = (name: string | null, at: At, d?: Def): Draft => ({
   was: name,

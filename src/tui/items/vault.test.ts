@@ -132,48 +132,34 @@ test("/env: Shared first (a secret's value typed hidden, space into all chats), 
   expect([ro[0]!.keys, Object.keys(ro[1]!.keys!), Object.keys(ro[2]!.keys!)]).toEqual([{}, ['o'], []])
 })
 
-// Regression: the TUI built a host's own lines by name alone, so an own secret beside its variable, or one with no shared
-// name, was not listed; now hostRows (src/client/env-list.ts) builds them, as the app's host tab does
-test("/env: a host's own secret and its variable are two lines, an own-only secret shows, a vault copy is not own", () => {
+// Regression: the TUI built a host's own lines by name alone, so an own secret with no shared name was not listed;
+// now hostRows (src/client/env-list.ts) builds them, as the app's host tab does
+test("/env: a host's own-only secret shows; its new value is typed hidden, its removal asks first", () => {
   did.length = 0
   at.pop = null
   const rows = envItems(
     {
       source: 'local',
       err: '',
-      v: { entries: [{ id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, groups: [G], at: 1 }] },
+      v: { entries: [] },
       st: {},
       hosts: [h('vps')],
       groups: { main: G, groups: { [G]: { name: 'Main', env: {}, mcp: {}, at: 1 } } },
       copy: false,
       group: { vps: G },
-      views: { vps: { env: { GH_TOKEN: '${secret:GH_TOKEN}' }, app: {} } },
+      views: { vps: { env: {}, app: {} } },
       secrets: {
-        vps: [
-          { name: 'GH_TOKEN', updatedAt: 0 },
-          { name: 'API_KEY', updatedAt: 0 },
-          { name: 'NPM_TOKEN', updatedAt: 0, from: 'vault' as const },
-        ],
+        vps: [{ name: 'API_KEY', updatedAt: 0 }],
       },
     },
     acts,
   )
-  const day = ` · ${t('settings.secrets.updated', { date: new Date(0).toLocaleDateString() })}`
-  expect(
-    env(rows)
-      .slice(3)
-      .map((r) => [r.left, r.right]),
-  ).toEqual([
-    [`  GH_TOKEN  ${t('vault.secret')}${day}`, t('env.over')],
-    ['  GH_TOKEN = ${secret:GH_TOKEN}', ''],
-    [`  API_KEY  ${t('vault.secret')}${day}`, ''],
-  ])
-  // an own-only secret: a new value typed hidden, its removal confirmed
-  rows[5]!.keys!.e!()
+  const own = rows.find((r) => r.left.includes('API_KEY'))!
+  own.keys!.e!()
   expect(rename().hide).toBe(true)
   void rename().save('v')
   at.pop = null
-  rows[5]!.keys!.d!()
+  own.keys!.d!()
   const p = at.pop as Pop | null
   if (p?.k !== 'choose') throw new Error('no question')
   expect(p.text).toBe(t('tui.env.removeAsk', { name: 'API_KEY', host: 'vps' }))

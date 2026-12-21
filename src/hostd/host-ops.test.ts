@@ -27,19 +27,6 @@ function rig(termMs?: number) {
   return { ops, runs, seen, present, state, until }
 }
 
-test('two ops run in order: the second is queued while the first runs', async () => {
-  const r = rig()
-  r.ops['tool.install']({ tool: 'graphify' })
-  r.ops['tool.install']({ tool: 'gh' })
-  await r.until(() => r.runs.length)
-  expect([r.state('graphify'), r.state('gh'), r.runs.length]).toEqual(['running', 'queued', 1])
-  r.present.add('graphify')
-  r.runs[0]!.end(0)
-  await r.until(() => r.runs.length === 2)
-  expect([r.state('graphify'), r.state('gh')]).toEqual(['ok', 'running'])
-  expect(r.seen.at(-1)!.map((o) => o.state)).toEqual(['ok', 'running']) // each change goes to the clients
-})
-
 test('a failed first op still starts the second; exit 0 without the tool is missing, sudo is password', async () => {
   const r = rig()
   r.ops['tool.install']({ tool: 'graphify' })
@@ -72,6 +59,8 @@ test('a terminal run goes after the running op and before the queued ones, and h
   expect(await r.ops['tool.terminalDone']({ tool: 'git', run, code: 0 })).toEqual({ state: 'ok' })
   await r.until(() => r.runs.length === 2)
   expect([r.state('git'), r.state('gh')]).toEqual(['ok', 'running'])
+  const heard = r.seen.at(-1)! // each change goes to the clients
+  expect(['git', 'gh'].map((t) => heard.find((o) => o.tool === t)?.state)).toEqual(['ok', 'running'])
 })
 
 test('a terminal run with no done fails after its bound, and the queue goes on', async () => {

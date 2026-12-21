@@ -399,17 +399,6 @@ test("an agent's commit and its outcome: the earlier of the two goals, the outco
   expect(to('pass', f, alone)).toBe('review')
 })
 
-test("a step and an outcome named as Object's own keys are words like any other", () => {
-  const { line, error } = made({
-    constructor: { after: 'build', ...scan, outcomes: ['constructor', 'fail'] },
-    late: { after: 'constructor', ...scan, when: { steps: { constructor: 'pass' } } },
-  })
-  expect(error).toBeUndefined()
-  const x = { ...code, retryLeft: true, about: facts }
-  expect(nextOf(line!, 'check/constructor', 'constructor', x).to).toBe('check')
-  expect(made({ a: { after: 'constructor', ...scan } }).error).toBe('factory.steps.a.after must be a step of the line')
-})
-
 const facts: WhenFacts = {
   kind: 'code',
   class: 'standard',

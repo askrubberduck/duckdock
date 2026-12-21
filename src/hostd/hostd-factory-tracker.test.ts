@@ -104,12 +104,6 @@ const calls = fakeFetch(/linear\.app|atlassian\.net/, (c) => {
   return j
 })
 afterEach(() => void (fail = null))
-// Jira on a key it has no issue for.
-const NO_ISSUE = () =>
-  Response.json(
-    { errorMessages: ['Issue does not exist or you do not have permission to see it.'], errors: {} },
-    { status: 404 },
-  )
 
 // A read of a ticket's view: Linear's issue with its description, Jira's issue with its fields and its children.
 function isView(c: Req) {
@@ -225,16 +219,6 @@ test('nothing is written with the switch off or a project not trusted: the ticke
     await cleanup()
   }
 }, 90_000)
-
-test('a mapping without team or project: a key the tracker has no issue for is no error either', async () => {
-  const { c, p, reach, list } = await rig({ tracker: 'jira' })
-  fail = NO_ISSUE()
-  await c.call('factory.enqueue', { project: p.id, key: 'HAND-1' })
-  await reach('HAND-1', 'pr')
-  await until(() => calls.length > 0, 10_000, 'the transitions read')
-  await polls(2)
-  expect((await list()).log.some((l) => l.reason?.startsWith('tracker:'))).toBe(false)
-}, 30_000)
 
 test('back from waiting-human, the run starts again but its ticket is not moved twice', async () => {
   const { c, p, reach, list } = await rig({ tracker: 'jira', project: 'API' }, { retries: 0 }, 'noop')

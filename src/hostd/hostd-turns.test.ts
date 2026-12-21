@@ -567,7 +567,7 @@ test("Session.mcp: the agent's troubled MCP servers, restarted by session.mcpRes
 })
 
 // A running turn shows the files it changed so far, and its diff opens before it ends.
-test("Session.turnStat: the running turn's files after an edit, its diff live, gone at the turn's end", async () => {
+test("Session.turnStat: the running turn's files after an edit or a shell call, its diff live, gone at the turn's end", async () => {
   const c = await client((await start(await temp())).path)
   const s = await chat(c, await repo(), 'worktree')
   const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
@@ -592,17 +592,17 @@ test("Session.turnStat: the running turn's files after an edit, its diff live, g
   await until(() => last()?.turnStat?.turn === 2)
   expect(last().turnStat!.stat).toEqual([{ path: 'fake.txt', added: 1, removed: 0 }]) // against turn 2's start
   expect(c.notes.slice(from).some((n) => n.method === 'session' && n.params.turnStat?.turn === 1)).toBe(false)
-})
+  const q2 = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'question',
+  )!
+  await c.call('session.answer', { session: s.id, id: q2.id, answers: [['yes']] })
+  await waitStatus(c, s.id, 'idle')
 
-// A shell's writes show too, before the turn ends: the git diff sees them, whatever wrote them.
-test("Session.turnStat: a shell call's writes show while the turn runs", async () => {
-  const c = await client((await start(await temp())).path)
-  const s = await chat(c, await repo(), 'worktree')
-  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  // a shell's writes show too: the git diff sees them, whatever wrote them
   await c.call('session.send', { session: s.id, text: '!sh shell line' })
-  await until(() => last()?.turnStat?.stat.length === 1)
+  await until(() => last()?.turnStat?.turn === 3)
   expect(last().status).toBe('needs-approval')
-  expect(last().turnStat).toEqual({ turn: 1, stat: [{ path: 'fake.txt', added: 1, removed: 0 }] })
+  expect(last().turnStat!.stat).toEqual([{ path: 'fake.txt', added: 1, removed: 0 }])
 })
 
 test('an agent stopped with background work says why in the chat', async () => {
