@@ -270,7 +270,7 @@ const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry
   return p && { by: { ...s.by, [host]: { ...e, ...p } } }
 }
 // A usage reading with something to show: its windows, credits or spend.
-const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
+export const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
 // The reading shown: the last good one of the same account (or of none: an error) while the new one is empty or
 // failed, so the limits do not blink out; else the new one.
 const keepUsage = (u: AgentUsage, good: AgentUsage | undefined) =>
