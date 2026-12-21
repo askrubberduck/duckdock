@@ -4,6 +4,8 @@ paths:
   - "scripts/release.sh"
   - "scripts/brew-release.sh"
   - ".github/workflows/brew.yml"
+  - ".github/workflows/page.yml"
+  - "scripts/page*"
 ---
 # Release
 
@@ -95,10 +97,11 @@ The release body covers the changes since the last tag, in this order:
 
 ## Publish
 
-1. Publish the release (not a prerelease). This starts `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
-2. Watch the run.
+1. Publish the release (not a prerelease). This starts `.github/workflows/brew.yml` (`scripts/brew-release.sh`) and
+   `.github/workflows/page.yml` (`scripts/page-apps.sh`, the page on `app.duckdock.dev` for direct devices).
+2. Watch both runs. Make sure that `https://app.duckdock.dev/versions.json` starts with the new version.
 3. Make sure that the tap's `Casks/duckdock.rb` has the new version.
-4. To run it again: `gh workflow run brew -f tag=vX.Y.Z`.
+4. To run them again: `gh workflow run brew -f tag=vX.Y.Z`, `gh workflow run page`.
 
 After the tap release and the cask's push, the script calls `SITE_DEPLOY_HOOK`. duckdock.dev builds its changelog
 and the update check's `/latest.json` again.

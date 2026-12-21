@@ -11,7 +11,7 @@ import { SW } from '../src/serve/push.ts'
 const root = join(import.meta.dir, '..'),
   out = join(root, 'dist/page')
 const apps = new Map(process.argv.slice(2).map((a) => a.split('=') as [string, string]))
-apps.set(pkg.version, join(root, 'dist/app'))
+if (!apps.has(pkg.version)) apps.set(pkg.version, join(root, 'dist/app')) // a release's own build wins
 const versions = [...apps.keys()].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
 if (versions.some((v) => !/^\d+\.\d+\.\d+$/.test(v))) throw new Error(`not versions: ${versions.join(' ')}`)
 
@@ -57,10 +57,13 @@ self.addEventListener("activate", (e) => {
 // ${versions.join(' ')}
 `,
 )
+const policy = `Content-Security-Policy: ${csp(undefined, html)}`
+if (policy.length > 1900)
+  throw new Error('the CSP is too long: Cloudflare Pages drops a header line over 2,000 characters')
 writeFileSync(
   join(out, '_headers'),
   `/*
-  Content-Security-Policy: ${csp(undefined, html)}
+  ${policy}
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
