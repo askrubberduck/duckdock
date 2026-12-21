@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -18,6 +19,10 @@ test('a code: one device, for five minutes, whatever wrong ones come; a token ke
   expect(d.pair('AAAAAAAA', 'me@x', 'tailscale')).toBeUndefined()
   const ok = d.pair(code, 'me@x', 'tailscale')! // the wrong try left it
   expect(d.byToken(ok.token)).toMatchObject({ id: ok.device, name: 'phone', login: 'me@x', seen: null })
+  const db = new Database(join(dir, 'remote.db'))
+  db.run('DELETE FROM device_ways') // paired by 0.11, which knew Tailscale alone
+  db.close()
+  expect(d.byToken(ok.token)?.way).toBe('tailscale')
   const again = d.issue('x')
   expect(d.pair(again, 'me@x', 'tailscale')).toBeDefined()
   expect(d.pair(again, 'me@x', 'tailscale')).toBeUndefined() // reused

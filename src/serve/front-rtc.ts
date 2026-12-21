@@ -2,7 +2,7 @@
 // relays to the panel. No login beside the device's token, so every request's is "".
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { networkInterfaces } from 'node:os'
+import { hostname, networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { PREFS, readRemote } from '../client/prefs.ts'
@@ -76,7 +76,7 @@ function keep(port: number, life: Lifetime) {
 export const rtc: Front = {
   id: 'rtc',
   fixed: false,
-  address: () => ({ origin: APP_ORIGIN, login: '' }),
+  address: () => ({ origin: APP_ORIGIN, login: '', node: hostname().replace(/\.local$/, '') }),
   link(code) {
     if (!existsSync(IDENTITY())) return // made at its first start
     const v = { fingerprint: fingerprint(), port: readRemote().port, code, addrs: addresses() }

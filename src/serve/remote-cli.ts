@@ -205,7 +205,8 @@ export function issue(name: string, way?: WayId): Issued {
     d = openDevices()
   try {
     const code = d.issue(name.trim().slice(0, 64) || 'device', f.id, now)
-    return { code, expires: now + CODE_MS, ...f.address(), link: f.link(code) }
+    const { origin, login } = f.address()
+    return { code, expires: now + CODE_MS, origin, login, link: f.link(code) }
   } finally {
     d.close()
   }

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The phone's side of pairing (serve --remote, remote.ts): the page has no device token, or its token no longer
-// pairs. GET /pair names the node and the tailnet login the request came with; POST /pair spends the code the Mac
+// The phone's side of pairing (serve --remote, remote.ts; the static page's: direct.tsx): the page has no device token,
+// or its token no longer pairs. GET /pair names the node and the tailnet login the request came with; POST /pair spends the code the Mac
 // shows (Settings › Remote access, devices.tsx) for a token, kept in localStorage. One refusal for a wrong, expired or used
 // code: the server says no more.
 import { type ReactNode, useState } from 'react'
@@ -62,6 +62,35 @@ export async function remoteBoot(render: (el: ReactNode) => void, start: (token:
   )
 }
 
+// The screens' parts. The name, then the title with the state's glyph in its colour, the note under it.
+export const Hero = ({ icon, title, note }: { icon?: ReactNode; title: string; note: string }) => (
+  <div className="hrow gap-3">
+    <span className="mono strong">duckdock</span>
+    <div>
+      <h1 className="title hrow gap-2">
+        {icon}
+        {title}
+      </h1>
+      <span className="xs muted">{note}</span>
+    </div>
+  </div>
+)
+export const Facts = ({ rows }: { rows: [string, string | undefined][] }) => (
+  <div className="card flush">
+    {rows
+      .filter(([, v]) => v)
+      .map(([k, v]) => (
+        <div
+          key={k}
+          className="line-row inset"
+        >
+          <span className="muted">{k}</span>
+          <span className="trunc">{v}</span>
+        </div>
+      ))}
+  </div>
+)
+
 export function Pair({
   who: w,
   init,
@@ -69,12 +98,18 @@ export function Pair({
   post = (code) =>
     fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }),
   open = () => location.reload(),
+  again = open,
+  keep = (token) => localStorage.setItem(TOKEN, token),
+  direct,
 }: {
   who: Who | null
   init: PairState
   code?: string
-  post?: (code: string) => Promise<Response>
-  open?: () => void // done: on to the app; offline: try again
+  post?: (code: string) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
+  open?: () => void // done: on to the app
+  again?: () => void // offline: try again
+  keep?: (token: string) => void
+  direct?: boolean // the static page's (direct.tsx): no login, and it is on the Home Screen already
 }) {
   const [st, setSt] = useState(init)
   const [code, setCode] = useState(typed(initCode))
@@ -86,7 +121,7 @@ export function Pair({
       const r = await post(code)
       if (!r.ok) return setSt(r.status === 403 ? 'error' : 'offline') // 403: the code was refused; else it never got there
       const p = (await r.json()) as { token: string; name: string }
-      localStorage.setItem(TOKEN, p.token)
+      keep(p.token)
       setName(p.name)
       setSt('done')
     } catch {
@@ -111,39 +146,17 @@ export function Pair({
       ])}
     </div>
   )
-  const kv = (rows: [string, string | undefined][]) => (
-    <div className="card flush">
-      {rows
-        .filter(([, v]) => v)
-        .map(([k, v]) => (
-          <div
-            key={k}
-            className="line-row inset"
-          >
-            <span className="muted">{k}</span>
-            <span className="trunc">{v}</span>
-          </div>
-        ))}
-    </div>
-  )
   const mac = w?.node ?? undefined
-  // pair-tablet.html: the name, then the title with the state's glyph in its colour, the note under it
-  const hero = (icon: 'check' | 'x' | 'key' | null, title: string, note: string) => (
-    <div className="hrow gap-3">
-      <span className="mono strong">duckdock</span>
-      <div>
-        <h1 className="title hrow gap-2">
-          {icon && (
-            <span className={icon === 'check' ? 'ok' : 'err'}>
-              <Icon name={icon} />
-            </span>
-          )}
-          {title}
-        </h1>
-        <span className="xs muted">{note}</span>
-      </div>
-    </div>
-  )
+  const hero = (icon: 'check' | 'x' | 'key' | null, title: string, note: string) =>
+    Hero({
+      icon: icon && (
+        <span className={icon === 'check' ? 'ok' : 'err'}>
+          <Icon name={icon} />
+        </span>
+      ),
+      title,
+      note,
+    })
   return (
     <div
       className="pair-screen"
@@ -152,7 +165,7 @@ export function Pair({
       <main>
         {st === 'code' && (
           <>
-            {hero(null, t('pair.title'), t('pair.note'))}
+            {hero(null, t('pair.title'), t(initCode && direct ? 'direct.codeNote' : 'pair.note'))}
             <label className="pair-entry">
               {cells(code, true)}
               <input
@@ -169,20 +182,25 @@ export function Pair({
                 onKeyDown={(e) => e.key === 'Enter' && code.length === 8 && !busy && void submit()}
               />
             </label>
-            {kv([
-              [t('pair.mac'), mac],
-              [t('pair.login'), w?.login && `${w.login} ✓`],
-            ])}
+            {Facts({
+              rows: [
+                [t('pair.mac'), mac],
+                [t('pair.login'), w?.login && `${w.login} ✓`],
+                [t('direct.how'), direct ? t('direct.directly') : undefined],
+              ],
+            })}
           </>
         )}
         {st === 'done' && (
           <>
-            {hero('check', t('pair.okTitle'), t('pair.okNote'))}
-            {kv([
-              [t('pair.device'), name],
-              [t('pair.mac'), mac],
-              [t('pair.login'), w?.login],
-            ])}
+            {hero('check', t('pair.okTitle'), t(direct ? 'direct.okNote' : 'pair.okNote'))}
+            {Facts({
+              rows: [
+                [t('pair.device'), name],
+                [t('pair.mac'), mac],
+                [t('pair.login'), w?.login],
+              ],
+            })}
           </>
         )}
         {st === 'error' && (
@@ -236,7 +254,7 @@ export function Pair({
         {st === 'offline' && (
           <button
             className="btn solid"
-            onClick={open}
+            onClick={again}
           >
             {t('pair.retry')}
           </button>

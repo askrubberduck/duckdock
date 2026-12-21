@@ -16,7 +16,8 @@ export interface Front {
   // Whether the panel listens for it on the prefs' port, which a proxy outside this process is told; else on any.
   fixed: boolean
   // origin: the one page origin let in; login: the one that may pair. Either is absent until known.
-  address(): { origin?: string; login?: string }
+  // node: the machine's name, for the pairing screen.
+  address(): { origin?: string; login?: string; node?: string }
   // What a QR carries: the page with a pairing code. None: not known yet.
   link(code: string): string | undefined
   // Who the request comes from; none: refused. "": a way without logins, the same in address().

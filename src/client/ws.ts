@@ -162,7 +162,8 @@ export function createWsClient(
       const ws: SocketLike = remote?.socket?.() ?? new WebSocket(url, remote && [PROTOCOL, remote.token])
       ws.binaryType = 'arraybuffer'
       ws.onmessage = (e) => onMessage(ws, e)
-      ws.onopen = () => ((sock = ws), (upAt = Date.now()), res(), remote?.up?.())
+      // Given up while it was opening.
+      ws.onopen = () => (stopped ? ws.close() : ((sock = ws), (upAt = Date.now()), res(), remote?.up?.()))
       ws.onclose = (e) => {
         if (sock !== ws) {
           // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its

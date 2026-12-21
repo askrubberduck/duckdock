@@ -1,6 +1,6 @@
 // The panel over WebRTC: serve --remote with the tailnet's and the direct way (mock hosts) and serve --rtc in front of it, each its own
 // process, and pages that connect as a browser does, with werift for the browser.
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, expect, spyOn, test } from 'bun:test'
 import { createSocket } from 'node:dgram'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 
 import { RTCPeerConnection } from 'werift'
 
+import { directBoot } from '../app/direct.tsx'
 import { qr } from '../app/qr.ts'
 import type { WayId } from '../client/prefs.ts'
 import { askMachine, rtcSocket, type SocketLike } from '../client/rtc-socket.ts'
@@ -163,7 +164,7 @@ test('refused: another certificate, a long first message', async () => {
   expect(await until(() => long.told[0], 5000, 'the close')).toMatchObject({ op: 'close', code: 1002 })
 }, 40_000)
 
-test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke', async () => {
+test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke; its page keeps the machine and its token from other links', async () => {
   const { installPolyfill } = (await import(BROWSER)) as { installPolyfill(o: object): () => void }
   installPolyfill({ mediaRegister: [] })
   const code = devices.issue('phone', 'rtc')
@@ -198,9 +199,60 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   sock!.close()
   await until(() => ups === 2, 10_000, 'the reconnect')
   expect(await c.call(host, 'project.list', {})).toBeArray()
-  devices.revoke(device)
-  await until(() => revoked, 5000, 'the revoke')
-}, 30_000)
+
+  // The static page, opened with links in its address.
+  const kept = new Map([['duckdock.machine', JSON.stringify({ ...machine, token, name: 'mac', version: '' })]])
+  const g = globalThis as Record<string, unknown>,
+    was = { location: g.location, localStorage: g.localStorage }
+  g.localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  }
+  const known = () => JSON.parse(kept.get('duckdock.machine')!)
+  let shown = 0,
+    boots = 0,
+    loads = 0
+  const opened = (link: string) => {
+    g.location = { hash: `#p=${link}`, pathname: '/', search: '', reload: () => loads++ }
+    shown = 0
+    directBoot(
+      () => shown++,
+      () => boots++,
+      () => {},
+    )
+  }
+  const versions = spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]))
+  try {
+    opened(text)
+    await until(() => boots === 1, 10_000, 'the app')
+    const now = known()
+    expect(now).toMatchObject({ token, fingerprint: rtc.fingerprint })
+    expect(now.version).not.toBe('')
+    // The Home Screen icon's link stays the first one: the addresses told since are newer.
+    kept.set('duckdock.machine', JSON.stringify({ ...now, addrs: ['127.0.0.1'], port: 1 }))
+    opened(text)
+    expect(known()).toMatchObject({ addrs: ['127.0.0.1'], port: 1 })
+    kept.set('duckdock.machine', JSON.stringify(now))
+    // Another machine's link: asked (its second screen), the token and the machine stay.
+    opened(writeInvite({ ...invite, addrs: ['127.0.0.1'], fingerprint: 'A'.repeat(43) }))
+    await until(() => shown === 2, 15_000, 'the question')
+    expect([known(), boots]).toEqual([now, 1])
+    // Another tab went on to another machine: this one's revoke leaves what that stored.
+    const other = { ...now, fingerprint: 'B'.repeat(43), token: 'b' }
+    kept.set('duckdock.machine', JSON.stringify(other))
+    devices.revoke(device)
+    await until(() => revoked && loads === 1, 5000, 'the revoke')
+    expect(known()).toEqual(other)
+    // A fresh link meets the revoke: the machine stays, without its token.
+    kept.set('duckdock.machine', JSON.stringify(now))
+    opened(writeInvite({ ...invite, addrs: ['127.0.0.1'], code: 'AAAAAAAA' }))
+    await until(() => known().token === '', 15_000, 'the refusal')
+    expect([known().fingerprint, boots]).toEqual([rtc.fingerprint, 1])
+  } finally {
+    versions.mockRestore()
+    Object.assign(g, was)
+  }
+}, 60_000)
 
 // A page's first packet: a STUN binding request with its USERNAME, unsigned.
 function hello(n: number) {

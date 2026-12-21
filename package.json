@@ -17,6 +17,7 @@
     "build": "bun run app:pack && bun build --compile --production --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",
     "app:build": "bun build ./src/app/index.html --outdir dist/app --production --splitting",
+    "page:build": "rm -rf dist/app && bun run app:build && bun scripts/page.ts",
     "app:pack": "rm -rf dist/app && bun run app:build && bun scripts/app-pack.ts",
     "dist": "bun run app:pack && b=$(sh scripts/build-id.sh); for t in darwin-arm64 linux-x64 linux-arm64; do bun build --compile --production --target=bun-$t --define DUCKDOCK_BUILD=\\\"$b\\\" src/main.ts dist/app.pack --outfile dist/duckdock-$t && bun build --compile --minify --target=bun-$t --define DUCKDOCK_BUILD=\\\"$b\\\" src/hostd/entry.ts dist/app.pack --outfile dist/duckdock-host-$t && sh scripts/tailscaled.sh $t dist/tailscaled-$t || exit 1; done",
     "desktop:sidecar": "bun run app:pack && bun build --compile --production --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin",
