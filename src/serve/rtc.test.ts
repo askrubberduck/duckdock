@@ -210,9 +210,10 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   }
   const known = () => JSON.parse(kept.get('duckdock.machine')!)
   let shown = 0,
-    boots = 0
+    boots = 0,
+    loads = 0
   const opened = (link: string) => {
-    g.location = { hash: `#p=${link}`, pathname: '/', search: '' }
+    g.location = { hash: `#p=${link}`, pathname: '/', search: '', reload: () => loads++ }
     shown = 0
     directBoot(
       () => shown++,
@@ -236,9 +237,17 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
     opened(writeInvite({ ...invite, addrs: ['127.0.0.1'], fingerprint: 'A'.repeat(43) }))
     await until(() => shown === 2, 15_000, 'the question')
     expect([known(), boots]).toEqual([now, 1])
+    // Another tab went on to another machine: this one's revoke leaves what that stored.
+    const other = { ...now, fingerprint: 'B'.repeat(43), token: 'b' }
+    kept.set('duckdock.machine', JSON.stringify(other))
     devices.revoke(device)
-    await until(() => revoked && known().token === '', 5000, 'the revoke')
-    expect(known().fingerprint).toBe(rtc.fingerprint)
+    await until(() => revoked && loads === 1, 5000, 'the revoke')
+    expect(known()).toEqual(other)
+    // A fresh link meets the revoke: the machine stays, without its token.
+    kept.set('duckdock.machine', JSON.stringify(now))
+    opened(writeInvite({ ...invite, addrs: ['127.0.0.1'], code: 'AAAAAAAA' }))
+    await until(() => known().token === '', 15_000, 'the refusal')
+    expect([known().fingerprint, boots]).toEqual([rtc.fingerprint, 1])
   } finally {
     versions.mockRestore()
     Object.assign(g, was)

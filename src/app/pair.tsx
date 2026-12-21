@@ -98,6 +98,7 @@ export function Pair({
   post = (code) =>
     fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }),
   open = () => location.reload(),
+  again = open,
   keep = (token) => localStorage.setItem(TOKEN, token),
   direct,
 }: {
@@ -105,7 +106,8 @@ export function Pair({
   init: PairState
   code?: string
   post?: (code: string) => Promise<Pick<Response, 'ok' | 'status' | 'json'>>
-  open?: () => void // done: on to the app; offline: try again
+  open?: () => void // done: on to the app
+  again?: () => void // offline: try again
   keep?: (token: string) => void
   direct?: boolean // the static page's (direct.tsx): no login, and it is on the Home Screen already
 }) {
@@ -252,7 +254,7 @@ export function Pair({
         {st === 'offline' && (
           <button
             className="btn solid"
-            onClick={open}
+            onClick={again}
           >
             {t('pair.retry')}
           </button>

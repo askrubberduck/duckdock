@@ -256,8 +256,10 @@ export async function pushLang(
     await api.subscribe({ endpoint: j.endpoint, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() })
 }
 
+export const unsubscribed = async () =>
+  (await (await navigator.serviceWorker?.getRegistration('/'))?.pushManager?.getSubscription())?.unsubscribe()
 async function pushOff(api: WsClient['push']) {
-  await (await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription())?.unsubscribe()
+  await unsubscribed()
   await api.unsubscribe()
 }
 

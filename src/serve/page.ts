@@ -6,8 +6,8 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 
 // The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
 export function csp(origin: string | undefined, html = '') {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-    (m) => `'sha256-${new Bun.CryptoHasher('sha256').update(m[1]!).digest('base64')}'`,
+  const hashes = [...new Set(Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), (m) => m[1]!))].map(
+    (s) => `'sha256-${new Bun.CryptoHasher('sha256').update(s).digest('base64')}'`,
   )
   const ws = origin ? ` ${origin.replace(/^https:/, 'wss:')}` : ''
   return (

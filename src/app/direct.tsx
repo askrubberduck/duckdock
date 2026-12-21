@@ -14,12 +14,13 @@ import { VERSION } from '../protocol.ts'
 import { readInvite } from '../serve/rtc-wire.ts'
 import type { WsClient } from './app-types.ts'
 import { Facts, Hero, Pair, type Who } from './pair.tsx'
+import { unsubscribed } from './settings-app.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 
 type Known = Machine & { token: string /* '': revoked */; name: string; version: string }
 const KNOWN = 'duckdock.machine'
-const SEEN = 'duckdock.invite' // the address's last link acted on: a Home Screen icon opens with its own forever
+const SEEN = 'duckdock.invites' // the address's links acted on: a Home Screen icon opens with its own forever
 const release = (version: string) => version.split('+')[0]!
 const OWN = release(VERSION)
 const older = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) < 0
@@ -148,20 +149,21 @@ export function directBoot(
     turn = 0 // the attempt on screen: an answer to an earlier one is late
   void navigator.serviceWorker?.register('/sw.js', { scope: '/' }).catch(() => {})
 
-  // The app this machine runs. false: this page is it, or as near as there is. guess: by the version it had last time,
-  // which only moves the page.
-  async function moveTo(k: Known, guess = false): Promise<boolean> {
-    if (k.version === OWN || location.pathname.startsWith(`/v/${k.version}/`)) return false
-    const versions = await fetch('/versions.json').then(
+  // Where the app of this version is. moved: this page goes there. here: it is that one, or as near as there is.
+  async function place(version: string): Promise<'moved' | 'here' | { oldest: string }> {
+    if (version === OWN || location.pathname.startsWith(`/v/${version}/`)) return 'here'
+    const versions = await fetch('/versions.json', { cache: 'no-cache' }).then(
       (r) => (r.ok ? (r.json() as Promise<string[]>) : []),
       () => [] as string[],
     )
-    if (versions.includes(k.version)) {
-      location.replace(`/v/${k.version}/${location.search}${location.hash}`)
-      return true
+    if (versions.includes(version)) {
+      location.replace(`/v/${version}/${location.search}${location.hash}`)
+      return 'moved'
     }
     const oldest = versions.at(-1)
-    if (guess || !oldest || !older(k.version, oldest)) return false
+    return oldest && older(version, oldest) ? { oldest } : 'here'
+  }
+  const tooOld = (k: Known, oldest: string) =>
     render(
       <Screen
         dock={
@@ -187,24 +189,31 @@ export function directBoot(
         />
       </Screen>,
     )
-    return true
-  }
 
-  async function go(k: Known) {
+  // code: a fresh link's, for a machine that has revoked this device.
+  async function go(k: Known, code?: string): Promise<void> {
     const own = ++turn
-    if (!k.token) return pair(k, k.name, true)
+    if (!k.token) return pair({ ...k, code }, k.name, true)
     render(<Connecting />)
-    if (await moveTo(k, true)) return
+    // By the version it had last time: most often still its own, so one connection does.
+    const at = await place(k.version)
+    if (at === 'moved' || own !== turn) return
     let last = k,
-      started = false
+      booted = false
+    // Another tab may have paired since, with this machine or another: what it stored stays.
+    const stored = () => {
+      const x = known()
+      return x?.fingerprint === k.fingerprint && x.token === k.token
+    }
     const pairs = () =>
       askMachine(last, { op: 'who', token: k.token }).then(
         (r) => r.op !== 'who' || r.status !== 200 || !!(r.body as Who).paired,
       )
     const revoked = () => {
       c.disconnect()
+      if (!stored()) return location.reload()
       keep({ ...last, token: '' })
-      void pair(last, k.name, true)
+      void pair({ ...last, code }, k.name, true)
     }
     const c: WsClient = createWsClient(`${k.name} (WebRTC)`, {
       token: k.token,
@@ -212,8 +221,8 @@ export function directBoot(
         rtcSocket(last, k.token, (now) => {
           const was = last.version
           last = { ...last, addrs: now.addrs, port: now.port, version: release(now.version) }
-          keep(last)
-          if (started && last.version !== was) void moveTo(last) // updated while this page was open
+          if (stored()) keep(last)
+          if (booted && last.version !== was) location.reload() // updated while this page was open
         }),
       revoked,
       paired: pairs,
@@ -227,7 +236,7 @@ export function directBoot(
       render(
         <Offline
           name={k.name}
-          retry={() => void go(last)}
+          retry={() => void go(last, code)}
           take={take}
         />,
       )
@@ -235,9 +244,14 @@ export function directBoot(
       if (!(await pairs().catch(() => true)) && own === turn) revoked()
       return
     }
-    if (await moveTo(last)) return c.disconnect()
-    started = true
-    boot(c)
+    if (own !== turn) return c.disconnect()
+    if (at === 'here' && last.version === k.version) {
+      booted = true
+      return boot(c) // at once: the machine's first frames follow, and are not sent again
+    }
+    c.disconnect()
+    if (last.version !== k.version) return go(last, code) // placed anew
+    if (typeof at === 'object') tooOld(last, at.oldest)
   }
 
   async function pair(m: Machine & { code?: string }, name?: string, revoked = false) {
@@ -293,14 +307,16 @@ export function directBoot(
         key={m.code}
         direct
         who={w}
-        init={revoked ? 'revoked' : 'code'}
+        init={revoked && !m.code ? 'revoked' : 'code'}
         code={m.code}
         post={async (code) => {
           const x = await askMachine(m, { op: 'pair', code })
           if (x.op !== 'pair') throw new Error('no answer')
           return { ok: x.status === 200, status: x.status, json: async () => x.body }
         }}
-        keep={(token) =>
+        keep={(token) => {
+          // The push subscription is one per page, made for the machine it leaves.
+          if (known() && known()!.fingerprint !== m.fingerprint) void unsubscribed().catch(() => {})
           keep({
             fingerprint: m.fingerprint,
             port: m.port,
@@ -309,8 +325,10 @@ export function directBoot(
             name: w.node ?? '',
             version: release(r.version),
           })
-        }
-        open={() => void go(known()!)}
+        }}
+        // Loaded anew: the app's state is one per page, and an earlier client may have filled it.
+        open={() => location.reload()}
+        again={() => void pair(m, name, revoked)}
       />,
     )
   }
@@ -332,6 +350,14 @@ export function directBoot(
                 act={() => void pair(m, name)}
               >
                 {t('direct.goTo', { name })}
+              </Btn>
+            )}
+            {!name && (
+              <Btn
+                solid
+                act={() => void another(m, k)}
+              >
+                {t('pair.retry')}
               </Btn>
             )}
             <Btn act={() => void go(k)}>{t('direct.stayOn', { name: k.name })}</Btn>
@@ -362,14 +388,17 @@ export function directBoot(
     if (k.fingerprint !== m.fingerprint) return void another(m, k)
     const moved = { ...k, addrs: m.addrs, port: m.port }
     keep(moved)
-    void (k.token ? go(moved) : pair(m, k.name))
+    void go(moved, m.code)
   }
 
+  // A link put into an open page's address loads nothing by itself.
+  addEventListener('hashchange', () => linkIn(location.hash) && location.reload())
   const link = linkIn(location.hash),
     k = known(),
-    m = link ? readInvite(link) : undefined
-  if (link && m && (!k || localStorage.getItem(SEEN) !== link)) {
-    localStorage.setItem(SEEN, link)
+    m = link ? readInvite(link) : undefined,
+    seen = (localStorage.getItem(SEEN) ?? '').split(' ')
+  if (link && m && (!k || !seen.includes(link))) {
+    localStorage.setItem(SEEN, [link, ...seen.filter((x) => x !== link)].slice(0, 20).join(' '))
     take(link)
   } else if (k) void go(k)
   else
