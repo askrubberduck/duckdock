@@ -91,6 +91,15 @@ test('check 2: a writer stopped inside BEGIN IMMEDIATE makes BUSY, the batch sta
   expect(s.snapshot().seen).toEqual({ held: 1, a: 1, b: 2 })
 })
 
+test('an open waits out a lock that another process holds for seconds', async () => {
+  const dir = fresh()
+  openState(dir).db.close()
+  const h = holder(dir, 'BEGIN EXCLUSIVE', 4000)
+  await h.wait('held')
+  expect(openState(dir).snapshot().dbId).not.toBe('')
+  await h.p.exited
+}, 15_000)
+
 test('check 2: a stopped reader makes COMMIT BUSY; rolled back, not left in a transaction; commits once the reader is gone', async () => {
   const s = openState(fresh())
   s.apply(b('c', 1, seen('x', 1)))

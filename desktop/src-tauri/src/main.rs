@@ -2,7 +2,7 @@
 // webview, and stops it on exit. If this process dies (even kill -9) serve sees stdin EOF and exits.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use std::borrow::Cow;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -14,8 +14,8 @@ mod clipboard;
 mod notes;
 
 const STARTUP: Duration = Duration::from_secs(15);
-// serve dying again within UP of its start is a crash loop: restarts wait 1, 2, 4, 8, 16 s, and after RETRIES of
-// them the window shows why instead of reloading forever.
+// serve dying again within UP of its start, or not starting, is a crash loop: restarts wait 1, 2, 4, 8, 16 s, and after
+// RETRIES of them the window shows why instead of reloading forever.
 const UP: Duration = Duration::from_secs(60);
 const RETRIES: u32 = 5;
 
@@ -49,10 +49,15 @@ fn relaunch(app: tauri::AppHandle) {
     app.restart();
 }
 
+// The line of serve's stderr that says why it died: Bun prints a stack and its version after "SQLiteError: …".
+fn is_error(line: &str) -> bool {
+    line.split_once(": ").is_some_and(|(k, _)| !k.contains(char::is_whitespace) && k.to_ascii_lowercase().ends_with("error"))
+}
+
 fn start() -> (Option<Child>, Result<String, String>) {
     let bin = std::env::current_exe().map(|e| e.with_file_name("duckdock")).unwrap_or_default();
     // stdin stays a pipe we own: EOF on it is serve's signal to quit.
-    let mut child = match Command::new(&bin).arg("serve").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() {
+    let mut child = match Command::new(&bin).arg("serve").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(c) => c,
         Err(e) => return (None, Err(format!("cannot start {}: {e}", bin.display()))),
     };
@@ -71,13 +76,29 @@ fn start() -> (Option<Child>, Result<String, String>) {
             }
         }
     });
+    let (err_tx, err_rx) = mpsc::channel();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    std::thread::spawn(move || {
+        // to its end, whatever the bytes: serve must never write into a closed pipe
+        let (mut buf, mut last) = (Vec::new(), String::new());
+        while stderr.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+            let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+            let _ = writeln!(std::io::stderr(), "{line}"); // eprintln! would panic without a stderr, and end the read
+            if !line.is_empty() && (is_error(&line) || !is_error(&last)) { last = line; }
+            buf.clear();
+        }
+        let _ = err_tx.send(last);
+    });
     match rx.recv_timeout(STARTUP) {
         Ok(line) => (Some(child), Ok(line)),
         Err(e) => {
             let _ = child.kill();
             let status = child.wait().map(|s| s.to_string()).unwrap_or_default();
             let why = if e == mpsc::RecvTimeoutError::Timeout { format!("no endpoint within {}s", STARTUP.as_secs()) } else { status };
-            (None, Err(format!("duckdock serve failed to start ({why}); run {} serve in a terminal to see why", bin.display())))
+            // a child of serve can hold the pipe open: do not wait for its end
+            let said = err_rx.recv_timeout(Duration::from_millis(500)).unwrap_or_default();
+            let said = if said.is_empty() { said } else { format!("\n{said}") };
+            (None, Err(format!("duckdock serve failed to start ({why}); run {} serve in a terminal to see more{said}", bin.display())))
         }
     }
 }
@@ -133,11 +154,12 @@ fn main() {
             notes::init(app.handle().clone());
             let (child, ep) = start();
             if let Err(e) = &ep { eprintln!("{e}"); }
+            let mut failed = ep.is_err();
             app.manage(Endpoint(Mutex::new(ep)));
             app.manage(Sidecar(Mutex::new(child)));
-            // serve died under us (crash, kill): start a new one and reload, so the UI fetches the new endpoint (the
-            // composer's draft survives in localStorage). On app exit the child is taken out first, so this never
-            // restarts during shutdown.
+            // serve did not start, or died under us (crash, kill): start a new one and reload, so the UI fetches the new
+            // endpoint (the composer's draft survives in localStorage). On app exit the child is taken out first, so
+            // this never restarts during shutdown.
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let (mut since, mut quick) = (Instant::now(), 0u32);
@@ -145,22 +167,27 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(1));
                     let dead = match handle.state::<Sidecar>().0.lock().unwrap().as_mut() {
                         Some(c) => matches!(c.try_wait(), Ok(Some(_))),
-                        None => false,
+                        None => failed,
                     };
                     if !dead { continue; }
                     quick = if since.elapsed() < UP { quick + 1 } else { 1 };
                     let give_up = quick > RETRIES;
                     let ep = if give_up {
                         if let Some(mut c) = handle.state::<Sidecar>().0.lock().unwrap().take() { let _ = c.wait(); }
-                        Err(format!("duckdock serve keeps exiting ({RETRIES} restarts within {}s each); quit and reopen the app, or run duckdock serve in a terminal to see why", UP.as_secs()))
+                        match &*handle.state::<Endpoint>().0.lock().unwrap() {
+                            Err(e) if failed => Err(format!("{e}\n\nduckdock stopped trying after {RETRIES} restarts. Quit and reopen the app.")),
+                            _ => Err(format!("duckdock serve keeps exiting ({RETRIES} restarts within {}s each); quit and reopen the app, or run duckdock serve in a terminal to see why", UP.as_secs())),
+                        }
                     } else {
                         eprintln!("duckdock serve exited; restarting in {}s", 1 << (quick - 1));
                         std::thread::sleep(Duration::from_secs(1 << (quick - 1)));
                         let (child, ep) = start();
                         *handle.state::<Sidecar>().0.lock().unwrap() = child;
                         since = Instant::now();
+                        failed = ep.is_err();
                         ep
                     };
+                    if let Err(e) = &ep { eprintln!("{e}"); }
                     *handle.state::<Endpoint>().0.lock().unwrap() = ep;
                     // a failed start shows its reason on the reloaded page (on_page_load)
                     if let Some(w) = handle.get_webview_window("main") { let _ = w.eval("location.reload()"); }
