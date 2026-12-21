@@ -28,7 +28,7 @@ export const routeFrom = (
     & Partial<Pick<ItemRow, 'why'>>)[],
   now: number,
   late: ReadonlySet<string> = new Set(),
-): FactoryRoute => {
+): Omit<FactoryRoute, 'reviewers'> => {
   const { minN } = FACTORY_ROUTE,
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
     ends = new Map<string, Place>()

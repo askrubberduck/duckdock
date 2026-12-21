@@ -29,6 +29,7 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
   days: 30,
   minN: 5,
   kinds: [{ kind: 'code', models: [{ agent: 'claude', model, k, n, lo: 0, hi: 1, usd, usdPerOk: null }], best: null }],
+  reviewers: [{ agent: 'codex', model: 'x', judged: n, passed: k, missed: 1 }],
 })
 
 test('a row a project, all summed over them; a project with no cap leaves the sum without one; the router pooled', () => {
@@ -103,4 +104,5 @@ test('a row a project, all summed over them; a project with no cap leaves the su
   // the router: one row a kind, its model's runs over the projects
   expect(sec('rt').rows).toHaveLength(1)
   expect(sec('rt').rows[0]!.facts.map((f) => f.value)).toEqual(['claude opus', '3/6', '$1.67'])
+  expect(sec('rev').rows.map((r) => [r.label, ...r.facts.map((f) => f.value)])).toEqual([['codex', 'x', '6', '3', '2']])
 })

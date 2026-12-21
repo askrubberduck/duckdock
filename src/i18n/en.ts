@@ -3535,6 +3535,7 @@ export const en = {
   'factory.met.q': 'QUALITY',
   'factory.met.auto': 'AUTONOMY',
   'factory.met.rt': 'ROUTER · BEST BUILDER PER KIND',
+  'factory.met.rev': 'REVIEWERS · DEFECTS THEY PASSED',
   'factory.met.host': 'HOSTS',
   'factory.met.set': 'SETTINGS',
   'factory.met.all': 'all',

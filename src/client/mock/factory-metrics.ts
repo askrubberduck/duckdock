@@ -71,6 +71,10 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           project,
           days: FACTORY_ROUTE.days,
           minN: FACTORY_ROUTE.minN,
+          reviewers: [
+            { agent: 'codex' as const, model: null, judged: 9, passed: 6, missed: 1 },
+            { agent: 'claude' as const, model: null, judged: 4, passed: 3, missed: 0 },
+          ], // made up, as the times
           auto: false,
           kinds: [...new Set(ended.map((i) => i.kind))].map((kind) => ({
             kind,
