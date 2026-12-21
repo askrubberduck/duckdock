@@ -407,6 +407,21 @@ export function AppearancePage() {
             options={(['narrow', 'medium', 'full'] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))}
           />
         </Row>
+        <Row
+          id="dockLimits"
+          title={t('settings.app.dockLimits')}
+          desc={t('settings.app.dockLimitsHint')}
+        >
+          <Seg
+            name="dockLimits"
+            value={p.dockLimits}
+            onChange={(dockLimits) => setPrefs({ dockLimits })}
+            options={[
+              { value: 'host', label: t('settings.app.dockLimitsHost') },
+              { value: 'all', label: t('settings.app.dockLimitsAll') },
+            ]}
+          />
+        </Row>
         {tauri && (
           <Row
             id="zoom"

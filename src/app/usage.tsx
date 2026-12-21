@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// An agent's plan usage: the settings row, the context chip and the accounts page's reader.
+// An agent's plan usage: the settings row and the context chip.
 import { useEffect, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
@@ -366,26 +366,6 @@ export function Usage({
       </span>
     </Row>
   )
-}
-
-// One host's agent reading for the accounts page (accounts.tsx), fetched on mount; renders nothing.
-// onUsage: its reading and its refresh.
-export function UsageReader({
-  client,
-  host,
-  agent,
-  connected,
-  onUsage,
-}: {
-  client: Client
-  host: string
-  agent: AgentKind
-  connected: boolean
-  onUsage: (u: AgentUsage | null, get: (refresh?: boolean) => void) => void
-}) {
-  const [u, get] = useUsage(client, host, agent, connected)
-  useEffect(() => onUsage(u, get), [u])
-  return null
 }
 
 // A plan window's bar and percent, in its pace's colour.

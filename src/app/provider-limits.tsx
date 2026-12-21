@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
+import { accountsOf, type Reading } from '../client/accounts.ts'
 import { useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import {
@@ -14,11 +15,13 @@ import {
   usageNote,
   windowLabel,
 } from '../client/models.ts'
-import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
+import { loadStatus, useDomainValue } from '../client/scope.ts'
 import { span } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type AgentUsage, type UsageWindow } from '../protocol.ts'
+import { useHostUsage } from './hooks/use-host-usage.ts'
+import { prefs } from './prefs.ts'
 import { AgentGlyph } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 
@@ -55,11 +58,7 @@ export function LimitBar({ w, now, label }: { w: UsageWindow | null; now: number
 
 function resetShort(at: number, now: number) {
   const d = at - now
-  return d < 0
-    ? t('usage.resetsPast')
-    : d < 86_400_000
-      ? span(d)
-      : new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  return d < 0 ? t('usage.resetsPast') : span(d, ' ')
 }
 
 function LimitRow({ w, now, short }: { w: UsageWindow; now: number; short?: boolean }) {
@@ -178,21 +177,39 @@ export function ProviderUsage({
 }
 
 export function RailLimits({ host, call, open }: { host: string; call: Client['call']; open: () => void }) {
-  const up = useUp(host)
-  const usage = useDomainValue('hosts', (s) => s.by[host]?.usage)
+  const all = prefs().dockLimits === 'all'
+  const { hosts, offline, readings, read } = useHostUsage(call, all ? undefined : host)
+  const status = useDomainValue('hosts', (s) =>
+    Object.fromEntries(
+      hosts.map((h) => {
+        const answer = s.by[h]?.reads.status
+        return [h, answer?.stale ? undefined : answer?.v]
+      }),
+    ),
+  )
   const [at, setAt] = useState<DOMRect | null>(null)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
-  useSlowTick(up)
-  const read = useCallback(() => {
-    if (up) for (const agent of AGENTS) void loadUsage(call, host, agent)
-  }, [call, host, up])
-  useEffect(read, [read])
+  const shown = at !== null
+  useSlowTick(hosts.length > 0)
+  const readStatus = useEffectEvent(() => {
+    for (const h of hosts) void loadStatus(call, h).catch(() => {})
+  })
+  useEffect(() => {
+    if (shown) readStatus()
+  }, [hosts, shown])
+  const missing = (h: string, agent: AgentKind) => status[h]?.agents?.[agent]?.auth === 'missing'
+  const grouped = accountsOf(
+    readings.flatMap((r): Reading[] => {
+      if (missing(r.host, r.agent)) return [{ ...r, u: null }]
+      return all && status[r.host]?.tools?.[r.agent] === null ? [] : [r]
+    }),
+  )
+  const entries = AGENTS.flatMap((a) => grouped.filter((e) => e.agent === a))
   const now = Date.now()
-  const rows = AGENTS.flatMap((agent) => {
-    const u = usage?.[agent]
+  const rows = entries.flatMap(({ key, agent, u }) => {
     const cells = u ? railWindows(u.windows) : []
-    return cells.some(Boolean) ? [{ agent, cells }] : []
+    return cells.some(Boolean) ? [{ key, agent, cells }] : []
   })
   const close = () => setAt(null)
   const show = () => {
@@ -200,7 +217,6 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
     setAt(button.current.getBoundingClientRect())
     read()
   }
-  if (!rows.length && !AGENTS.some((agent) => usage?.[agent]?.account?.kind === 'apiKey')) return null
   return (
     <div
       className="rail-limits"
@@ -233,9 +249,9 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
         }}
       >
         {rows.length
-          ? rows.map(({ agent, cells }) => (
+          ? rows.map(({ key, agent, cells }) => (
               <span
-                key={agent}
+                key={key}
                 className="lim-item"
                 aria-hidden="true"
               >
@@ -270,30 +286,35 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
         >
           <div className="ctx-row">
             <strong>{t('ctx.limitsShort')}</strong>
-            <span className="meta">{host}</span>
+            <span className="meta">{all ? t('settings.app.dockLimitsAll') : host}</span>
           </div>
-          {up ? (
-            AGENTS.map((agent) => {
-              const u = usage?.[agent] ?? null
-              return (
-                <div
-                  className="limits-tip-provider"
-                  key={agent}
-                >
-                  <LimitId
-                    agent={agent}
-                    account={u?.account}
-                  />
-                  <ProviderUsage
-                    u={u}
-                    now={now}
-                    primary
-                  />
-                </div>
-              )
-            })
-          ) : (
-            <span className="meta">{t('accounts.offline', { hosts: host })}</span>
+          {entries.map((e) => (
+            <div
+              className="limits-tip-provider"
+              key={e.key}
+            >
+              <LimitId
+                agent={e.agent}
+                account={e.u?.account}
+              />
+              {missing(e.hosts[0]!, e.agent) ? (
+                <span className="warn">{t('agents.status.missing')}</span>
+              ) : (
+                <ProviderUsage
+                  u={e.u}
+                  now={now}
+                  spent={e.spent}
+                  primary
+                />
+              )}
+              {all && <span className="meta">{e.hosts.join(', ')}</span>}
+            </div>
+          ))}
+          {!all && !hosts.length && <span className="meta">{t('accounts.offline', { hosts: host })}</span>}
+          {all && !hosts.length && (
+            <span className="meta">
+              {offline.length ? t('accounts.offline', { hosts: offline.join(', ') }) : t('empty.noHosts')}
+            </span>
           )}
         </Popover>
       )}
