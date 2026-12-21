@@ -304,7 +304,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
   await h.until('the name', (s) => s.includes('Device name') && s.includes('iPhone'))
   await h.keys('Enter')
   const s = await h.until('the code', (s) =>
-    /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one try, for 5 minutes\./.test(s),
+    /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one device, for 5 minutes\./.test(s),
   )
   expect(s).toContain('On the device, open https://mac.example.ts.net/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')

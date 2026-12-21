@@ -333,7 +333,7 @@ export async function main(argv: string[]) {
     case 'pair': {
       const r = issue(rest.join(' '))
       return out(r, () => {
-        console.log(`code ${r.code}: one try, for ${CODE_MS / 60_000} minutes`)
+        console.log(`code ${r.code}: one device, for ${CODE_MS / 60_000} minutes`)
         console.log(
           r.origin
             ? `open ${r.origin}/ on the device, signed in to the tailnet as ${r.login ?? "this node's owner"}`

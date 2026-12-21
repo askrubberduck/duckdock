@@ -9,8 +9,8 @@
 // the Mac sets it (devices.ts term), and only a known workspace's or host's own: its argv is built here, never the device's.
 // Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
 // local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
-// (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. Another local user can likewise burn
-// the one pairing attempt, and GET /pair tells them whether a login is the owner's.
+// (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. GET /pair tells another local
+// user whether a login is the owner's.
 import './env.ts' // first: fixes PATH before anything spawns
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -364,7 +364,7 @@ export async function main() {
         )
       }
       if (url.pathname === '/pair') {
-        // Only the node owner's login tries the code: a tailnet guest can't use it up.
+        // Only the node owner's login tries the code.
         if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin || login !== owner) return deny()
         const body = await req.json().catch(() => null)
         const r = typeof body?.code === 'string' ? devices.pair(body.code, login) : undefined

@@ -95,7 +95,7 @@ async function connect(token: string) {
   return { ws, frames, rpc, closed: () => closed }
 }
 
-// One device from its code to its revoke: GET /pair says what the screen shows, POST /pair takes one try per code, the
+// One device from its code to its revoke: GET /pair says what the screen shows, POST /pair pairs one device per code, the
 // token admits its pages (tailscale login and token both, from the one origin), push follows it, revoke ends it all.
 test('pair a device: its code, its token, its pages and push; revoke closes them and drops it', async () => {
   const ask = (h: Record<string, string> = {}) =>
@@ -104,13 +104,13 @@ test('pair a device: its code, its token, its pages and push; revoke closes them
   expect(await (await ask()).json()).toEqual({ node: 'mac', login: LOGIN, owner: true, paired: false })
   expect((await (await ask({ 'Tailscale-User-Login': 'guest@example.com' })).json()).owner).toBe(false)
 
-  // POST /pair: one try per code, five minutes, the node owner's login only.
+  // POST /pair: one device per code, five minutes, the node owner's login only.
   const guest = devices.issue('pad')
   expect((await pair(guest, { 'Tailscale-User-Login': 'guest@example.com' })).status).toBe(403) // not the node owner
-  expect((await pair(guest)).status).toBe(200) // the guest's try did not use it up
+  expect((await pair(guest)).status).toBe(200)
   const code = devices.issue('pad')
   expect((await pair('WRONGONE')).status).toBe(403)
-  expect((await pair(code)).status).toBe(403) // the wrong try used it up
+  expect((await pair(code)).status).toBe(200) // the wrong try left it
   const again = devices.issue('pad')
   expect((await pair(again, { Origin: 'https://evil.example' })).status).toBe(403)
   expect((await pair(devices.issue('pad'), { 'Tailscale-User-Login': '' })).status).toBe(403)

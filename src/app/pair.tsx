@@ -84,7 +84,7 @@ export function Pair({
     setBusy(true)
     try {
       const r = await post(code)
-      if (!r.ok) return setSt(r.status === 403 ? 'error' : 'offline') // 403: the code was spent; else it never got there
+      if (!r.ok) return setSt(r.status === 403 ? 'error' : 'offline') // 403: the code was refused; else it never got there
       const p = (await r.json()) as { token: string; name: string }
       localStorage.setItem(TOKEN, p.token)
       setName(p.name)
