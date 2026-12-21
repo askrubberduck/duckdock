@@ -142,12 +142,12 @@ export async function main() {
     'Cache-Control': 'no-store',
   }
   const here = () => {
-    if ((me.origin && me.login) || Date.now() - asked < 5000) return me
+    if ((me.origin && me.login !== undefined) || Date.now() - asked < 5000) return me
     const first = !asked
     asked = Date.now()
     me = front().address()
     if (me.origin) headers = { ...headers, 'Content-Security-Policy': csp(me.origin, index || '') }
-    if (first && !(me.origin && me.login))
+    if (first && !(me.origin && me.login !== undefined))
       console.error(
         'serve --remote: tailscale names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does',
       )
@@ -355,7 +355,7 @@ export async function main() {
           {
             node: origin ? new URL(origin).hostname.split('.')[0] : null,
             login,
-            owner: !!owner && login === owner,
+            owner: login === owner,
             paired: !!d && d.login === login,
           },
           { headers },

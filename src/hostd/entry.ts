@@ -21,8 +21,9 @@ switch (cmd) {
     await (await import('../mcp-open.ts')).open(rest)
     break
   case 'serve':
-    if (rest[0] !== '--remote') usage()
-    await (await import('../serve/remote.ts')).main()
+    if (rest[0] === '--remote') await (await import('../serve/remote.ts')).main()
+    else if (rest[0] === '--rtc') await (await import('../serve/rtc.ts')).main(rest.slice(1))
+    else usage()
     break
   case 'remote':
     await (await import('../serve/remote-cli.ts')).main(rest)

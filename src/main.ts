@@ -53,6 +53,7 @@ switch (cmd) {
     break
   case 'serve':
     if (rest[0] === '--remote') await (await import('./serve/remote.ts')).main()
+    else if (rest[0] === '--rtc') await (await import('./serve/rtc.ts')).main(rest.slice(1))
     else await (await import('./serve/main.ts')).main()
     break
   case 'remote':

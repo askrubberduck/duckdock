@@ -1,0 +1,193 @@
+// The panel over WebRTC: serve --remote with the direct way (mock hosts) and serve --rtc in front of it, each its own
+// process, and pages that connect as a browser does, with werift for the browser.
+import { afterAll, expect, test } from 'bun:test'
+import { createSocket } from 'node:dgram'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { RTCPeerConnection } from 'werift'
+
+import type { RtcAsk } from '../serve-schema.ts'
+import { until } from '../test-hostd.ts'
+import { openDevices } from './devices.ts'
+import { panelSocket } from './panel-socket.ts'
+import { BIN, control, CTL, FIN, machineAnswer, machineUfrag, piece, PIECE, type Told } from './rtc-wire.ts'
+import { spawnServe } from './serve-fixture.ts'
+import { REVOKED } from './wire.ts'
+
+const home = await mkdtemp(join(tmpdir(), 'dd-rtc-'))
+const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home
+mkdirSync(conf, { recursive: true })
+writeFileSync(join(conf, 'prefs.json'), JSON.stringify({ remotePort: 0, remoteWay: 'rtc' }))
+const env = {
+  ...process.env,
+  DUCKDOCK_MOCK: '1',
+  HOME: home,
+  XDG_CONFIG_HOME: home,
+  DUCKDOCK_HOME: home,
+  TMPDIR: home,
+}
+const devices = openDevices(conf)
+const panel = await spawnServe(env, ['--remote'])
+const rtc = await spawnServe(env, ['--rtc', String(panel.port), '0'])
+const pcs: RTCPeerConnection[] = []
+afterAll(async () => {
+  await Promise.all(pcs.map((pc) => pc.close()))
+  rtc.p.kill('SIGKILL')
+  panel.p.kill('SIGKILL')
+  await rm(home, { recursive: true, force: true })
+})
+
+type Frame = Record<string, any>
+// rude: it sends messages past the machine's max-message-size.
+async function page(fingerprint = rtc.fingerprint, rude = false) {
+  const pc = new RTCPeerConnection({ iceServers: [], iceUseIpv6: false })
+  pcs.push(pc)
+  const ch = pc.createDataChannel('duckdock')
+  await pc.setLocalDescription(await pc.createOffer())
+  const told: Told[] = [],
+    frames: Frame[] = []
+  let parts: Buffer[] = []
+  ch.onMessage.subscribe((m) => {
+    const b = Buffer.from(m)
+    if (b[0]! & CTL) return void told.push(JSON.parse(b.toString('utf8', 1)))
+    parts.push(b.subarray(1))
+    if (!(b[0]! & FIN)) return
+    frames.push(JSON.parse(Buffer.concat(parts).toString()))
+    parts = []
+  })
+  const sdp = machineAnswer(pc.localDescription!.sdp, { addrs: ['127.0.0.1'], port: rtc.port, fingerprint })
+  await pc.setRemoteDescription({ type: 'answer', sdp: rude ? sdp.replace(/(max-message-size:)\d+/, '$10') : sdp })
+  const ask = async (m: RtcAsk) => {
+    const n = told.length
+    ch.send(Buffer.from(control(m)))
+    return until(() => told[n], 5000, `the answer to ${m.op}`)
+  }
+  const send = (m: Frame) => {
+    const b = Buffer.from(JSON.stringify(m))
+    for (let i = 0; i < b.length; i += PIECE)
+      ch.send(Buffer.from(piece(i + PIECE >= b.length ? FIN : 0, b.subarray(i, i + PIECE))))
+  }
+  const opened = () => until(() => ch.readyState === 'open', 5000, 'the channel')
+  return { pc, ch, told, frames, ask, send, opened }
+}
+
+test('a page pairs, opens the panel and is revoked, a second one beside it, all on one UDP port', async () => {
+  const a = await page()
+  await a.opened()
+  expect(await a.ask({ op: 'who' })).toMatchObject({ status: 200, body: { login: '', owner: true, paired: false } })
+  const code = devices.issue('phone')
+  expect(await a.ask({ op: 'pair', code: 'WRONGONE' })).toMatchObject({ op: 'pair', status: 403 })
+  const paired = (await a.ask({ op: 'pair', code })) as { status: number; body: { device: string; token: string } }
+  expect(paired.status).toBe(200)
+  const { device, token } = paired.body
+  expect(await a.ask({ op: 'who', token })).toMatchObject({ body: { paired: true } })
+
+  const b = await page()
+  await b.opened()
+  for (const p of [a, b]) {
+    expect(await p.ask({ op: 'open', token })).toEqual({ op: 'open' })
+    await until(() => p.frames.some((f) => f.type === 'hosts' && f.hosts.length), 5000, 'the hosts')
+    // A message of many pieces reaches the panel whole: its answer names the request.
+    p.send({ id: 7, op: 'nope', pad: 'x'.repeat(1 << 20) })
+    expect(await until(() => p.frames.find((f) => f.id === 7), 5000, 'the answer')).toMatchObject({ kind: 'refused' })
+  }
+
+  devices.revoke(device)
+  for (const p of [a, b])
+    expect(await until(() => p.told.find((m) => m.op === 'close'), 5000, 'the close')).toMatchObject(REVOKED)
+}, 30_000)
+
+test('refused: a token paired by another way, another certificate, a long first message', async () => {
+  const other = devices.pair(devices.issue('phone'), 'me@example.com')!.token
+  const p = await page()
+  await p.opened()
+  expect(await p.ask({ op: 'who', token: other })).toMatchObject({ body: { paired: false } })
+  expect(await p.ask({ op: 'open', token: other })).toMatchObject({ op: 'close', code: 1006 })
+
+  const wrong = await page('A'.repeat(43))
+  await until(() => wrong.pc.connectionState === 'failed', 10_000, 'the failed handshake')
+  expect(wrong.ch.readyState).not.toBe('open')
+
+  const long = await page()
+  await long.opened()
+  long.ch.send(Buffer.from(piece(CTL | FIN, Buffer.alloc(5000, 32))))
+  expect(await until(() => long.told[0], 5000, 'the close')).toMatchObject({ op: 'close', code: 1002 })
+}, 40_000)
+
+// A page's first packet: a STUN binding request with its USERNAME, unsigned.
+function hello(n: number) {
+  const user = Buffer.from(`${machineUfrag('p'.repeat(24), String(n).padStart(43, 'A'))}:page`),
+    b = Buffer.alloc(24 + ((user.length + 3) & ~3))
+  b.writeUInt16BE(1, 0)
+  b.writeUInt16BE(b.length - 20, 2)
+  b.writeUInt32BE(0x2112a442, 4)
+  b.writeUInt16BE(6, 20)
+  b.writeUInt16BE(user.length, 22)
+  user.copy(b, 24)
+  return b
+}
+
+test('strangers: first packets without a handshake keep no page out, nor does a message past the bytes before a login', async () => {
+  const sockets = Array.from({ length: 48 }, () => createSocket('udp4'))
+  try {
+    sockets.forEach((x, n) => x.send(hello(n), rtc.port, '127.0.0.1'))
+    const p = await page(undefined, true)
+    await p.opened()
+    p.ch.send(Buffer.alloc(200 << 10, CTL | FIN)) // whole, it would be told off (code 1002)
+    const q = await page()
+    await q.opened()
+    expect(await q.ask({ op: 'who' })).toMatchObject({ status: 200 })
+    await Bun.sleep(500)
+    expect(p.told).toEqual([])
+  } finally {
+    for (const x of sockets) x.close()
+  }
+}, 20_000)
+
+test('panelSocket: a page that falls behind holds the panel back, then gets the message whole', async () => {
+  const size = 40 << 20,
+    big = Buffer.alloc(size, 7)
+  let held = 0
+  using server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (req, s) =>
+      s.upgrade(req, { headers: { 'Sec-WebSocket-Protocol': 'duckdock' } }) ? undefined : new Response(),
+    websocket: {
+      backpressureLimit: 1 << 30,
+      open(ws) {
+        ws.send(big)
+        held = ws.getBufferedAmount()
+        ws.send('é')
+      },
+      message() {},
+    },
+  })
+  let got = 0,
+    text = '',
+    whole = 0
+  const s = panelSocket(
+    { port: server.port!, origin: 'https://x', token: 'a'.repeat(64) },
+    {
+      open() {},
+      piece(flags, data) {
+        if (flags & BIN) {
+          if (!got) (s.pause(), setTimeout(s.resume, 300))
+          got += data.length
+        } else text += Buffer.from(data).toString()
+        if (flags & FIN) whole++
+      },
+      close() {},
+    },
+  )
+  await until(() => got > 0, 5000, 'its first piece')
+  await Bun.sleep(150) // paused for 300 ms
+  expect(got).toBeLessThan(size)
+  await until(() => text, 5000, 'the message after it')
+  expect({ got, text, whole }).toEqual({ got: size, text: 'é', whole: 2 })
+  expect(held).toBeGreaterThan(0)
+  s.close()
+})
