@@ -18,7 +18,7 @@ import { AGENT_NAME } from '../client/look.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind } from '../protocol.ts'
-import { ProviderUsage } from './provider-limits.tsx'
+import { LimitId, ProviderUsage } from './provider-limits.tsx'
 import { UsageBar } from './report.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { consoleOf, updatedText, UsageReader } from './usage.tsx'
@@ -67,21 +67,7 @@ export function Accounts({
       onCharge={(d) => void setCharge(client, e.key, d).then(() => refresh(e.agent, e.hosts))}
     />
   )
-  const groups = (es: AccountEntry[]) =>
-    AGENTS.flatMap((a) => {
-      const xs = es.filter((e) => e.agent === a)
-      return xs.length
-        ? [
-            <div
-              key={a}
-              className="acc-group"
-            >
-              <h2 className="acc-gh">{AGENT_NAME[a]}</h2>
-              {xs.map(row)}
-            </div>,
-          ]
-        : []
-    })
+  const groups = (es: AccountEntry[]) => AGENTS.flatMap((a) => es.filter((e) => e.agent === a).map(row))
   const notes = [
     offline.length > 0 && t('accounts.offline', { hosts: offline.join(', ') }),
     none.length > 0 && t('accounts.none', { list: none.map((r) => `${AGENT_NAME[r.agent]} (${r.host})`).join(', ') }),
@@ -151,21 +137,14 @@ export function AccountRow({
 }) {
   const u = e.u,
     a = u?.account
-  const who = a?.name ?? a?.email ?? a?.plan ?? AGENT_NAME[e.agent]
   const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
   return (
     <div className="acc">
-      <div className="acc-id">
-        <b className="trunc">{who}</b>
-        {a?.plan && a.plan !== who && (
-          <span
-            className="muted"
-            title={facts || undefined}
-          >
-            {a.plan}
-          </span>
-        )}
-      </div>
+      <LimitId
+        agent={e.agent}
+        account={a}
+        title={facts || undefined}
+      />
       <div className="acc-limits">
         {u && !a && AGENT_TRAITS[e.agent].usage === null && !u.windows.length && !u.credits ? (
           <span className="meta">{t('usage.none', { agent: AGENT_NAME[e.agent] })}</span>

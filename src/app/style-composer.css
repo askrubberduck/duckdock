@@ -392,17 +392,55 @@ a.inline-att {
   justify-content: space-between;
   gap: var(--sp-2);
 }
-/* Pacing bar: the fill is the use, the vertical tick the share of the window passed (or the auto-compact) */
-.pace-row {
+/* Identity of a limits block: glyph, agent name, account, plan. Tooltip and the accounts page share it. */
+.limit-id {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-.pace-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
+}
+.limit-id-name {
+  flex: none;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  line-height: var(--lh-sm);
+}
+.limit-id-who {
+  flex: 1;
+}
+.limit-id > .meta {
+  flex: none;
+  margin-left: auto;
+}
+/* Pacing bar: the fill is the use, the vertical tick the share of the window passed (or the auto-compact) */
+.pace-list {
+  display: grid;
+  grid-template-columns: max-content 3.5ch minmax(0, 1fr) auto;
+  column-gap: var(--sp-2);
+  row-gap: var(--sp-2);
+}
+.pace-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: var(--sp-1);
+}
+.pace-head,
+.pace-who {
+  display: contents;
+}
+.pace-pct {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--fg);
+}
+.pace-row > .lim-bar,
+.pace-list > .ctx-row {
+  grid-column: 1 / -1;
+}
+.limit-reset {
+  grid-column: 4;
 }
 .pace-bar {
   position: relative;

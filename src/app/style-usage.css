@@ -43,18 +43,13 @@
 .report-filters .dd-sel {
   max-width: 192px;
 }
-/* The account heading and the usage rows share one column. */
+/* The accounts list and the usage rows share one column. */
 .report-body.accounts {
   max-width: 46rem;
   gap: var(--sp-4);
 }
 .acc-notes {
   margin: 0;
-}
-.acc-gh {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--t-lg);
-  font-weight: 600;
 }
 .acc {
   padding: var(--sp-3) var(--sp-4);
@@ -65,22 +60,16 @@
 .acc + .acc {
   margin-top: var(--sp-2);
 }
-.acc-id,
-.acc-who {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-.acc-id > b {
-  min-width: 0;
-}
 .acc-limits {
   display: grid;
   gap: var(--sp-2);
   margin: var(--sp-2) 0 var(--sp-3);
 }
 .acc-who {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
   font-size: var(--t-sm);
 }
 .acc-read {

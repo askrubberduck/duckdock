@@ -18,7 +18,7 @@ import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
 import { span } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { AGENTS, type AgentUsage, type UsageWindow } from '../protocol.ts'
+import { AGENTS, type AgentKind, type AgentUsage, type UsageWindow } from '../protocol.ts'
 import { AgentGlyph } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 
@@ -79,8 +79,12 @@ function LimitRow({ w, now, short }: { w: UsageWindow; now: number; short?: bool
   return (
     <div className="pace-row">
       <div className="pace-head">
-        <span title={paceText(w, now)}>
-          <strong>{label}</strong> <span className="mono">{w.usedPercent === null ? '—' : `${w.usedPercent}%`}</span>{' '}
+        <span
+          className="pace-who"
+          title={paceText(w, now)}
+        >
+          <span className="pace-win muted">{label}</span>
+          <span className="pace-pct mono">{w.usedPercent === null ? '—' : `${w.usedPercent}%`}</span>
           <span className={state === 'done' ? 'err' : state === 'ahead' ? 'warn' : 'muted'}>{pace}</span>
         </span>
         {w.resetsAt !== null && (
@@ -97,6 +101,34 @@ function LimitRow({ w, now, short }: { w: UsageWindow; now: number; short?: bool
         now={now}
         label={label}
       />
+    </div>
+  )
+}
+
+export function LimitId({
+  agent,
+  account,
+  title,
+}: {
+  agent: AgentKind
+  account?: AgentUsage['account']
+  title?: string
+}) {
+  const who = account?.name ?? account?.email
+  return (
+    <div className="limit-id">
+      <AgentGlyph
+        agent={agent}
+        size={12}
+      />
+      <strong className="limit-id-name">{AGENT_NAME[agent]}</strong>
+      {who && <span className="muted trunc limit-id-who">{who}</span>}
+      <span
+        className="meta"
+        title={title}
+      >
+        {account?.kind === 'apiKey' ? t('ctx.perToken') : account?.plan}
+      </span>
     </div>
   )
 }
@@ -126,7 +158,7 @@ export function ProviderUsage({
   if (!u.windows.length && !u.credits) return <span className="meta">{usageNote(u)}</span>
   const windows = primary ? primaryWindows(u.windows) : u.windows
   return (
-    <>
+    <div className="pace-list">
       {windows.map((w) => (
         <LimitRow
           key={w.label}
@@ -141,7 +173,7 @@ export function ProviderUsage({
           <span>{creditsText(u.credits)}</span>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -243,16 +275,15 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
           {up ? (
             AGENTS.map((agent) => {
               const u = usage?.[agent] ?? null
-              const a = u?.account
               return (
                 <div
                   className="limits-tip-provider"
                   key={agent}
                 >
-                  <div className="ctx-row">
-                    <strong>{[AGENT_NAME[agent], a?.name ?? a?.email].filter(Boolean).join(' · ')}</strong>
-                    <span className="meta">{a?.kind === 'apiKey' ? t('ctx.perToken') : a?.plan}</span>
-                  </div>
+                  <LimitId
+                    agent={agent}
+                    account={u?.account}
+                  />
                   <ProviderUsage
                     u={u}
                     now={now}
