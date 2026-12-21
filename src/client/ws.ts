@@ -28,7 +28,7 @@ import { applyRow } from './host-rows.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
-import type { DockRead, Links } from './prefs.ts'
+import type { DockRead, Links, WayId } from './prefs.ts'
 import type { SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
 import type { SetupSelection } from './setup-kit.ts'
@@ -384,13 +384,14 @@ export function createWsClient(
     },
     // serve --remote's paired devices (Settings › Remote access).
     devices: {
-      pair: (name: string): Promise<Issued> => rpc({ op: 'devices.pair', name }),
+      pair: (name: string, way?: WayId): Promise<Issued> => rpc({ op: 'devices.pair', name, way }),
       list: (): Promise<Device[]> => rpc({ op: 'devices.list' }),
       revoke: (device: string): Promise<unknown> => rpc({ op: 'devices.revoke', device }),
       term: (device: string, on: boolean): Promise<unknown> => rpc({ op: 'devices.term', device, on }),
       status: (): Promise<RemoteStatus> => rpc({ op: 'remote.status' }),
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.set', on }),
       addr: (a: RemoteAddr): Promise<RemoteStatus> => rpc({ op: 'remote.addr', ...a }),
+      way: (way: WayId, on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.way', way, on }),
       move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => (
         (log = onLog),
         rpc({ op: 'remote.move', to })

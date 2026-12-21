@@ -258,7 +258,7 @@ test('the ticket page comments (then esc still goes back to its list), moves, li
 test("/devices: access off, then on; pair shows the code and the address as text; a device's row revokes it after y", async () => {
   const { openDevices } = await import('../serve/devices.ts') // after app-harness.tsx set the mock's dirs
   const db = openDevices(PREFS_DIR)
-  db.pair(db.issue('Old phone'), 'me@example.com')
+  db.pair(db.issue('Old phone'), 'me@example.com', 'tailscale')
   const h = await appHarness({
     prefs: { remoteOrigin: 'https://mac.example.ts.net', remoteLogin: 'me@example.com' },
   })
@@ -305,7 +305,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
   )
   expect(s).toContain('On the device, open https://mac.example.ts.net/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
-  expect(db.pair(code, 'me@example.com')!.name).toBe('iPhone') // the one the TUI just issued
+  expect(db.pair(code, 'me@example.com', 'tailscale')!.name).toBe('iPhone') // the one the TUI just issued
 
   await h.keys('Escape')
   await h.keys('C-k')

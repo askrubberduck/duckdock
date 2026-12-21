@@ -848,8 +848,8 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
     const db = openDevices(join(home, 'duckdock-mock'))
     expect(await c.devices.list()).toEqual([])
     const a = await c.devices.pair('  iPhone  ')
-    expect(db.pair(a.code, 'me@x')!.name).toBe('iPhone') // as the phone would, through serve --remote
-    expect(db.pair((await c.devices.pair('')).code, 'me@x')!.name).toBe('device')
+    expect(db.pair(a.code, 'me@x', 'tailscale')!.name).toBe('iPhone') // as the phone would, through serve --remote
+    expect(db.pair((await c.devices.pair('')).code, 'me@x', 'tailscale')!.name).toBe('device')
     const list = await c.devices.list(),
       d = list.find((x) => x.name === 'iPhone'),
       e = list.find((x) => x.name === 'device')

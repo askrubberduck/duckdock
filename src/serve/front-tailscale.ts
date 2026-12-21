@@ -176,7 +176,13 @@ function keep(port: number, life: Lifetime) {
 
 const KEY = 'https://controlplane.tailscale.com/key?v=1'
 export const tailscale: Front = {
+  id: 'tailscale',
+  fixed: true,
   address: node,
+  link(code) {
+    const { origin } = node()
+    return origin && `${origin}/#pair=${code}`
+  },
   // Set by tailscale serve for a tailnet user (and stripped from what the client sent); absent: Funnel, a tagged
   // node, or not through tailscale at all.
   login: (req) => req.headers.get('tailscale-user-login') || undefined,

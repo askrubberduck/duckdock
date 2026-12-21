@@ -17,7 +17,12 @@ export async function spawnServe(env: Record<string, string | undefined>, args: 
     throw e
   }
   reader.releaseLock()
-  // fingerprint: --rtc's
-  const { port, token, fingerprint } = JSON.parse(line) as { port: number; token: string; fingerprint: string }
-  return { p, port, token, fingerprint, url: `ws://127.0.0.1:${port}/?token=${token}` }
+  // fingerprint: --rtc's; ports: --remote's, by way
+  const { port, token, fingerprint, ports } = JSON.parse(line) as {
+    port: number
+    token: string
+    fingerprint: string
+    ports: Record<string, number>
+  }
+  return { p, port, token, fingerprint, ports, url: `ws://127.0.0.1:${port}/?token=${token}` }
 }

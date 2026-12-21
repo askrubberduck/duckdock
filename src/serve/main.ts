@@ -519,7 +519,7 @@ export async function main() {
         await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub, m.own, undefined, m.behind)
         return {}
       case 'devices.pair':
-        return remotePanel.pair(m.name)
+        return remotePanel.pair(m.name, m.way)
       case 'devices.list':
         return remotePanel.list()
       case 'devices.revoke':
@@ -534,6 +534,8 @@ export async function main() {
         return remotePanel.setOn(m.on)
       case 'remote.addr':
         return remotePanel.addr({ origin: m.origin, port: m.port })
+      case 'remote.way':
+        return remotePanel.setWay(m.way, m.on)
       case 'remote.move':
         if (m.to !== 'local' && !validAlias(m.to)) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
         return remotePanel.move(m.to, log, hubIn(client.hosts()))

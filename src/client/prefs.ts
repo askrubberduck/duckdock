@@ -137,9 +137,11 @@ export const writeLinks = (v: Links, file = PREFS) => {
 // ("remoteLogin"); absent: what the panel's own tailnet node reports (serve/tsnode.ts). at ("remoteAt", the client's):
 // the host alias the panel runs on (serve/panel.ts), absent: this machine. name ("remoteNode"): that node's hostname,
 // the one address phones keep wherever it runs; absent: duckdock-<user>. ownPort: remotePort as set, absent: not set.
-// way ("remoteWay"): how phones reach it (serve/front.ts).
+// ways ("remoteWays"): how phones reach it (serve/front.ts), any number at once; absent: tailscale alone.
 // remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes 1 and up (serve-schema.ts remoteAddr).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
+export const WAYS = ['tailscale', 'rtc'] as const
+export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
   ownPort?: number
@@ -147,7 +149,7 @@ export function readRemote(file = PREFS): {
   login?: string
   at?: string
   name: string
-  way: 'tailscale' | 'rtc'
+  ways: WayId[]
 } {
   const p = prefs(file),
     s = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
@@ -169,7 +171,7 @@ export function readRemote(file = PREFS): {
     login: s(p.remoteLogin),
     at: s(p.remoteAt),
     name,
-    way: p.remoteWay === 'rtc' ? 'rtc' : 'tailscale',
+    ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['tailscale'],
   }
 }
 // The keys given; null drops one.

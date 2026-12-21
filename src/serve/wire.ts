@@ -47,8 +47,9 @@ export const readPtyFrame = (f: Uint8Array) => ({
   pty: new DataView(f.buffer, f.byteOffset).getUint32(0),
   data: f.subarray(4),
 })
-// devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (front.ts address).
-export type Issued = { code: string; expires: number; origin?: string; login?: string }
+// devices.pair's answer: the code (shown once), when it expires, its way's origin and login (front.ts address) and link, what
+// the QR carries (absent: not known yet, or a panel before 0.12.0).
+export type Issued = { code: string; expires: number; origin?: string; login?: string; link?: string }
 
 // serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
 // its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
@@ -60,6 +61,7 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'devices.term',
   'remote.status',
   'remote.addr',
+  'remote.way',
   'remote.set',
   'remote.move',
   'clip.files',

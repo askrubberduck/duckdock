@@ -3955,6 +3955,8 @@ export const en = {
   'devices.cause.nodeHint': 'Check that Tailscale runs.',
   'devices.cause.https': 'HTTPS certificates are off in the tailnet.',
   'devices.cause.httpsOn': 'Turn on HTTPS',
+  'devices.cause.udp': 'Another program has UDP port {port}.',
+  'devices.cause.udpHint': 'Close that program, or change the port in Advanced.',
   'devices.cause.serve': 'tailscale serve does not lead to port {port}.',
   'devices.runsOn': 'Runs on: {host}',
   'devices.sleeps': 'when the Mac sleeps, the panel sleeps.',

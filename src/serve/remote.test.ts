@@ -434,7 +434,7 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   const f = join(conf, linux ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist')
   const on = run('enable')
   expect(on.exitCode).toBe(0)
-  expect(on.stdout.toString()).toContain('remote access on, port 0, https://mac.example.ts.net')
+  expect(on.stdout.toString()).toContain('remote access on, port 0\ntailscale: on, https://mac.example.ts.net')
   expect(run('status').stdout.toString()).toContain('remote access on')
   const text = readFileSync(f, 'utf8')
   if (linux) expect(text).toMatch(/^ExecStart=.* "serve" "--remote"\nRestart=always$/m)

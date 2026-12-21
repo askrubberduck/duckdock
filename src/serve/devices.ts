@@ -9,16 +9,17 @@ import { Database } from 'bun:sqlite'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { PREFS } from '../client/prefs.ts'
+import { PREFS, type WayId } from '../client/prefs.ts'
 
 export const CODE_MS = 5 * 60_000
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
-// push: it has a Web Push subscription (push.ts). term: it may open terminals (off until set on the Mac).
+// way: the one it paired by, the only one it gets in by (front.ts). push: it has a Web Push subscription (push.ts). term: it may open terminals (off until set on the Mac).
 export interface Device {
   id: string
   name: string
   login: string
+  way: WayId
   created: number
   seen: number | null
   push: boolean
@@ -33,6 +34,7 @@ export interface PushSub {
 }
 const DEVICE = `
   SELECT id, name, login, created, seen,
+    coalesce((SELECT way FROM device_ways WHERE device_ways.device = devices.id), 'tailscale') AS way,
     EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push,
     EXISTS (SELECT 1 FROM terminals WHERE terminals.device = devices.id) AS term
   FROM devices
@@ -109,32 +111,47 @@ export function openDevices(dir = dirname(PREFS)) {
       )
     `)
     db.run('CREATE TABLE IF NOT EXISTS terminals (device TEXT PRIMARY KEY)')
+    // Tables of their own: a panel before 0.12.0 still writes codes and devices by position. No row: the tailnet's.
+    db.run('CREATE TABLE IF NOT EXISTS code_ways (hash TEXT PRIMARY KEY, way TEXT NOT NULL)')
+    db.run('CREATE TABLE IF NOT EXISTS device_ways (device TEXT PRIMARY KEY, way TEXT NOT NULL)')
   }).immediate()
 
   return {
-    // A new code replaces any earlier one: one pending at a time.
-    issue(name: string, now = Date.now()) {
+    // A new code replaces any earlier one: one pending at a time, good for its way alone.
+    issue(name: string, way: WayId = 'tailscale', now = Date.now()) {
       let code = ''
       while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += ALPHABET[b % 31] // 248 = 8 * 31: unbiased
       db.transaction(() => {
         db.run('DELETE FROM codes')
+        db.run('DELETE FROM code_ways')
         db.run('INSERT INTO codes VALUES (?, ?, ?)', [sha(code), name, now + CODE_MS])
+        db.run('INSERT INTO code_ways VALUES (?, ?)', [sha(code), way])
       }).immediate()
       return code
     },
     // A wrong code leaves the pending one: 31^8 codes and CODE_MS make a guess hopeless, and one that spent it would let
     // any local user stop a pairing (docs/remote.md). login: the login the device came with, "" by a way without logins (front.ts).
-    pair(code: string, login: string, now = Date.now()): { device: string; token: string; name: string } | undefined {
+    pair(
+      code: string,
+      login: string,
+      way: WayId,
+      now = Date.now(),
+    ): { device: string; token: string; name: string } | undefined {
       return db
         .transaction(() => {
           const row = db
-            .query<{ name: string; expires: number }, [string]>('SELECT name, expires FROM codes WHERE hash = ?')
+            .query<{ name: string; expires: number; way: string }, [string]>(`
+              SELECT name, expires, coalesce(code_ways.way, 'tailscale') AS way
+              FROM codes LEFT JOIN code_ways USING (hash)
+              WHERE hash = ?
+            `)
             .get(sha(normal(code)))
-          if (!row || row.expires <= now) return
+          if (!row || row.expires <= now || row.way !== way) return
           db.run('DELETE FROM codes')
           const device = Buffer.from(random(6)).toString('hex'),
             token = Buffer.from(random(32)).toString('hex')
           db.run('INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL)', [device, row.name, login, sha(token), now])
+          db.run('INSERT INTO device_ways VALUES (?, ?)', [device, way])
           return { device, token, name: row.name }
         })
         .immediate()
@@ -152,6 +169,7 @@ export function openDevices(dir = dirname(PREFS)) {
           () => (
             db.run('DELETE FROM push WHERE device = ?', [id]),
             db.run('DELETE FROM terminals WHERE device = ?', [id]),
+            db.run('DELETE FROM device_ways WHERE device = ?', [id]),
             db.run('DELETE FROM devices WHERE id = ?', [id]).changes > 0
           ),
         )

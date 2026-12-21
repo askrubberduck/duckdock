@@ -10,7 +10,7 @@ import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links, remotePortOk } from './client/prefs.ts'
+import { BROWSER_IDS, type Links, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Method } from './protocol.ts'
@@ -97,8 +97,10 @@ const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('node'), text: str.optional() }),
   z.object({ kind: z.literal('https') }),
   z.object({ kind: z.literal('serve'), port: panelPort }),
+  z.object({ kind: z.literal('udp'), port: panelPort }),
 ])
 export type RemoteCause = z.infer<typeof remoteCause>
+const way = z.enum(WAYS)
 export const remoteStatus = z.object({
   on: bool,
   running: bool,
@@ -109,6 +111,19 @@ export const remoteStatus = z.object({
   cause: remoteCause.optional(),
   login: str.optional(),
   at: str.optional(),
+  // Absent from a panel before 0.12.0.
+  ways: z
+    .array(
+      z.object({
+        way,
+        on: bool,
+        origin: str.optional(),
+        why: str.optional(),
+        cause: remoteCause.optional(),
+        login: str.optional(),
+      }),
+    )
+    .optional(),
 })
 export type RemoteStatus = z.infer<typeof remoteStatus>
 
@@ -223,9 +238,9 @@ const request = z.discriminatedUnion(
     }),
     req('state.lost', { lost: int }),
     // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
-    // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
+    // pair: a new code, replacing any pending one (Issued), for one way (absent: the first on); list: Device[]; revoke: {}, its sockets close within 250 ms.
     // term: whether it may open terminals, {}; off closes its open ones within 250 ms.
-    req('devices.pair', { name: str }),
+    req('devices.pair', { name: str, way: way.optional() }),
     req('devices.list', {}),
     req('devices.revoke', { device: str }),
     req('devices.term', { device: str, on: bool }),
@@ -238,6 +253,8 @@ const request = z.discriminatedUnion(
     req('remote.set', { on: bool }),
     // Its address and port in that machine's prefs (remoteAddr), then the same status. Denied to a device.
     req('remote.addr', remoteAddr.shape),
+    // One way on or off (front.ts), then the same status. Its devices stay paired while it is off.
+    req('remote.way', { way, on: bool }),
     // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
     // missing, what the target lacks (then nothing moved), else the status there.
     req('remote.move', { to: str }),

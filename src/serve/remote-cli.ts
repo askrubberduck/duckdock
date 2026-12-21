@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../client/prefs.ts'
+import { PREFS, dockCopied, dockCopyMark, readRemote, type WayId, WAYS, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
@@ -16,7 +16,7 @@ import { parse } from '../settings-schema.ts'
 import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, openDevices } from './devices.ts'
-import { front, type Why } from './front.ts'
+import { allFronts, fronts, type Why } from './front.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
 import type { Issued } from './wire.ts'
 
@@ -82,8 +82,9 @@ WantedBy=default.target
 // or not approved, not ready, no HTTPS certificates, tailscale serve not in front), in English for the CLI; cause, the
 // same as a kind both UIs translate (look.ts notServing; a panel before 0.10.0 sends why alone): stopped (log: its log
 // file), login, approval (name: the node's), node (text: its state or tailscale's answer), https, serve (port: the one
-// tailscale serve must proxy to); login, the node's sign-in link while it waits for one; at, the machine it runs on
-// (panel.ts: "local" or a host alias). port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
+// tailscale serve must proxy to), udp (port: taken by another program); login, the node's sign-in link while it waits for one; at, the machine it runs on
+// (panel.ts: "local" or a host alias); ways, each way (front.ts) with its own origin, why, cause and login. The flat ones are
+// the first way's that is on. port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
 export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
@@ -112,20 +113,20 @@ export function remoteStatus(): RemoteStatus {
   const on = ours(),
     r = readRemote(),
     { port } = r,
-    { origin } = front().address(),
-    own = { origin: r.origin, port: r.ownPort }
-  if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin, own }
-  const up = on && running()
-  if (!on) return { on, running: false, port, origin, own }
-  if (!up) return { on, running: false, port, origin, own, ...stoppedWhy(LOG()) }
-  return {
-    on,
-    running: up,
-    port,
-    origin,
-    own,
-    ...front().status(port),
-  }
+    own = { origin: r.origin, port: r.ownPort },
+    up = on && (!!process.env.DUCKDOCK_MOCK || running()),
+    ways = allFronts().map((f) => {
+      const live = r.ways.includes(f.id)
+      return {
+        way: f.id,
+        on: live,
+        ...(live && { origin: f.address().origin }),
+        ...(live && up && !process.env.DUCKDOCK_MOCK && f.status(port)),
+      }
+    }),
+    { way: _, on: __, ...first } = ways.find((w) => w.on) ?? ways[0]!,
+    base = { on, running: up, port, own, ways, ...first }
+  return on && !up ? { ...base, ...stoppedWhy(LOG()) } : base
 }
 // On: the service file (this binary's), started, and restarted when it named another binary or the panel runs another
 // build than this one (an update, the app moved, a build deleted: never left serving old code). serve --remote then
@@ -168,7 +169,7 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
       if (LINUX) systemctl('disable', '--now', UNIT)
       else launchctl('bootout', `${gui()}/${LABEL}`) // not loaded: nothing to do
     }
-    await front().end() // the service's group took it already, unless it was left by a panel that died
+    for (const f of allFronts()) await f.end() // the service's group took it already, unless it was left by a panel that died
     rmSync(f, { force: true })
     if (!mock && LINUX) systemctl('daemon-reload')
   }
@@ -186,23 +187,39 @@ export function setAddr(a: RemoteAddr): RemoteStatus {
   if ((now.origin !== was.origin || now.port !== was.port) && ours() && !process.env.DUCKDOCK_MOCK) restart()
   return remoteStatus()
 }
-// A new pairing code (devices.ts) with this node's address and owner.
-export function issue(name: string): Issued {
+// One way (front.ts) on or off; a running panel restarts with it, and every page connects again by itself.
+export function setWay(way: WayId, on: boolean): RemoteStatus {
+  const was = readRemote().ways,
+    now = WAYS.filter((w) => (w === way ? on : was.includes(w)))
+  if (now.length !== was.length) {
+    writePrefs({ remoteWays: now })
+    if (ours() && !process.env.DUCKDOCK_MOCK) restart()
+  }
+  return remoteStatus()
+}
+// A new pairing code (devices.ts) with a way's address, owner and link; none given: the first one on.
+export function issue(name: string, way?: WayId): Issued {
+  const f = fronts().find((x) => !way || x.id === way)
+  if (!f) throw new Error(way ? `the way ${way} is off` : 'no way to connect is on')
   const now = Date.now(),
     d = openDevices()
   try {
-    return { code: d.issue(name.trim().slice(0, 64) || 'device', now), expires: now + CODE_MS, ...front().address() }
+    const code = d.issue(name.trim().slice(0, 64) || 'device', f.id, now)
+    return { code, expires: now + CODE_MS, ...f.address(), link: f.link(code) }
   } finally {
     d.close()
   }
 }
 
-// What a panel takes to another machine (panel.ts): remote.db and its node's state (base64; "": none) always; to a host
+// What a panel takes to another machine (panel.ts): remote.db, its node's state (base64; "": none), the other ways' keys by
+// way (the same) and the ways on, always (a panel before 0.12.0: the first two); to a host
 // also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
 // trackers.json and dock.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
 export type Bundle = {
   devices: string
   node: string
+  keys?: Partial<Record<WayId, string>>
+  ways?: WayId[]
   vapid?: string
   prefs?: Record<string, unknown>
   hosts?: string[]
@@ -220,19 +237,25 @@ const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
     throw e
   }
 }
-// A stopped panel's devices and node.
-export function exportPanel(): Pick<Bundle, 'devices' | 'node' | 'vapid'> {
+// A stopped panel's devices, keys and ways.
+export type Exported = Pick<Bundle, 'devices' | 'node' | 'keys' | 'ways' | 'vapid'>
+export function exportPanel(): Exported {
   let devices = ''
   try {
     devices = readFileSync(join(dirname(PREFS), 'remote.db')).toString('base64')
   } catch {}
-  return { devices, node: front().keys.export(), vapid: vapidSecret() }
+  const { tailscale: node, ...keys } = Object.fromEntries(allFronts().map((f) => [f.id, f.keys.export()])) as Record<
+    WayId,
+    string
+  >
+  return { devices, node, keys, ways: readRemote().ways, vapid: vapidSecret() }
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
 // back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.
 const TAKES = [
   'remote.db',
   'tsnode',
+  'rtc.json',
   'trackers.json',
   'hosts',
   'ssh_config',
@@ -268,7 +291,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
   })
   if (b.devices) put(join(dir, 'remote.db'), Buffer.from(b.devices, 'base64'))
   else rmSync(join(dir, 'remote.db'), { force: true })
-  front().keys.import(b.node, dir)
+  for (const f of allFronts()) f.keys.import((f.id === 'tailscale' ? b.node : b.keys?.[f.id]) ?? '', dir)
   if (b.vapid) keepVapid(b.vapid)
   if (b.trackers !== undefined) put(join(dir, 'trackers.json'), b.trackers)
   if (b.hosts) put(join(dir, 'hosts'), b.hosts.map((h) => `${h}\n`).join(''), 0o644)
@@ -279,7 +302,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
     put(dockCopyMark(dock), '') // first: a client here sends what it sees
     put(dock, b.dock)
   }
-  if (b.prefs) writePrefs(b.prefs, join(dir, 'prefs.json'))
+  if (b.prefs || b.ways) writePrefs({ ...b.prefs, ...(b.ways && { remoteWays: b.ways }) }, join(dir, 'prefs.json'))
   return on ? setRemote(true) : Promise.resolve(remoteStatus())
 }
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
@@ -301,11 +324,19 @@ const say = (s: RemoteStatus) =>
   console.log(
     !s.on
       ? 'remote access off'
-      : `remote access on, port ${s.port}${s.origin ? `, ${s.origin}` : ''}${s.why ? `\nnot serving: ${s.why}` : ''}`,
+      : [
+          `remote access on, port ${s.port}`,
+          ...(s.cause?.kind === 'stopped' && !s.running ? [`not serving: ${s.why}`] : []),
+          ...(s.ways ?? []).map(
+            (w) =>
+              `${w.way}: ${w.on ? `on${w.origin ? `, ${w.origin}` : ''}${w.why ? `, not serving: ${w.why}` : ''}` : 'off'}`,
+          ),
+        ].join('\n'),
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {origin?, port?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way tailscale|rtc] | way tailscale|rtc on|off | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {origin?, port?}, null: unset)  [--json]'
+const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
 export async function main(argv: string[]) {
@@ -314,9 +345,16 @@ export async function main(argv: string[]) {
   const out = (v: unknown, text: () => void) => (json ? console.log(JSON.stringify(v)) : text())
   switch (sub) {
     case 'pair': {
-      const r = issue(rest.join(' '))
+      const i = rest.indexOf('--way'),
+        way = i < 0 ? undefined : asWay(rest.splice(i, 2)[1])
+      if (i >= 0 && !way) break
+      const r = issue(rest.join(' '), way)
       return out(r, () => {
         console.log(`code ${r.code}: one device, for ${CODE_MS / 60_000} minutes`)
+        if (!r.login && r.login !== undefined)
+          return console.log(
+            r.link ? `open ${r.link} on the device` : 'no link yet: turn remote access on, then ask for a code again',
+          )
         console.log(
           r.origin
             ? `open ${r.origin}/ on the device, signed in to the tailnet as ${r.login ?? "this node's owner"}`
@@ -330,7 +368,7 @@ export async function main(argv: string[]) {
         if (!list.length) return console.log('no paired devices')
         for (const x of list)
           console.log(
-            `${x.id}  ${x.name}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}`,
+            `${x.id}  ${x.name}  ${x.way}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}`,
           )
       })
     }
@@ -344,6 +382,12 @@ export async function main(argv: string[]) {
       if (!id || (v !== 'on' && v !== 'off')) break
       if (!openDevices().setTerm(id, v === 'on')) return void (console.error(`no device ${id}`), (process.exitCode = 1))
       return out({}, () => console.log(v === 'on' ? `${id} may open terminals` : `${id} may open no terminal`))
+    }
+    case 'way': {
+      const way = asWay(rest[0])
+      if (!way || (rest[1] !== 'on' && rest[1] !== 'off')) break
+      const s = setWay(way, rest[1] === 'on')
+      return out(s, () => say(s))
     }
     case 'log': {
       for (const a of openDevices().actions(50, rest[0]).reverse())
@@ -376,7 +420,7 @@ export async function main(argv: string[]) {
     case 'kept':
       return void kept()
     case 'forget':
-      return void front().keys.forget()
+      return void allFronts().forEach((f) => f.keys.forget())
     case 'trackers':
       return console.log(JSON.stringify(await trackersFail(JSON.parse(await Bun.stdin.text()))))
   }

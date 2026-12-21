@@ -1,20 +1,38 @@
 // The panel for a browser that connects to this machine directly (front.ts): `serve --rtc` (rtc.ts) answers it and
 // relays to the panel. No login beside the device's token, so every request's is "".
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { PREFS } from '../client/prefs.ts'
+import { PREFS, readRemote } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import type { Lifetime } from '../lifetime.ts'
 import type { Front } from './front.ts'
+import { writeInvite } from './rtc-wire.ts'
 
 // The page is static, from here (a browser wants HTTPS); the panel's data never goes through it.
 export const APP_ORIGIN = 'https://app.duckdock.dev'
 // The machine's certificate and key: every paired device knows its fingerprint.
 export const IDENTITY = (dir = dirname(PREFS)) => join(dir, 'rtc.json')
-// Here while serve --rtc is not up, for the other processes that ask (remote-cli.ts remoteStatus).
-const DOWN = () => join(dirname(PREFS), 'rtc.down')
+const fingerprintOf = (certPem: string) =>
+  createHash('sha256')
+    .update(Buffer.from(certPem.replace(/-----.*?-----|\s/g, ''), 'base64'))
+    .digest('base64')
+    .replace(/=+$/, '')
+export const fingerprint = (file = IDENTITY()) => fingerprintOf(JSON.parse(readFileSync(file, 'utf8')).certPem)
+// serve --rtc's exit code when another program has its UDP port.
+export const BUSY = 3
+// What the other processes that ask see of it (remote-cli.ts remoteStatus): its pid while it serves, "busy", or no file.
+const STATE = () => join(dirname(PREFS), 'rtc.state')
+function state(): 'up' | 'busy' | 'down' {
+  try {
+    const s = readFileSync(STATE(), 'utf8')
+    return s === 'busy' ? s : process.kill(Number(s), 0) ? 'up' : 'down'
+  } catch {
+    return 'down' // no file, or no such process
+  }
+}
 
 // This machine's addresses a phone may reach, IPv4 first (home network, VPN, public). Two IPv6 at most: a machine has
 // several for one network. No <name>.local: browsers do not resolve it here.
@@ -27,11 +45,11 @@ export function addresses(all = networkInterfaces()) {
 }
 
 function keep(port: number, life: Lifetime) {
-  let p: ReturnType<typeof start> | undefined
+  let stopped = false
+  rmSync(STATE(), { force: true })
   const start = () => {
-    writeFileSync(DOWN(), '')
     // stdin: its end tells the child that this process is gone, however it ended.
-    const child = Bun.spawn([...self(), 'serve', '--rtc', String(port), String(port)], {
+    const child = Bun.spawn([...self(), 'serve', '--rtc', String(port), String(readRemote().port)], {
       stdin: 'pipe',
       stdout: 'pipe',
       stderr: 'inherit',
@@ -39,27 +57,36 @@ function keep(port: number, life: Lifetime) {
     void child.stdout
       .getReader()
       .read()
-      .then((r) => !r.done && rmSync(DOWN(), { force: true }))
+      .then((r) => !r.done && !stopped && writeFileSync(STATE(), String(child.pid)))
+    void child.exited.then((code) => code === BUSY && !stopped && writeFileSync(STATE(), 'busy'))
     return child
   }
-  const tick = () => {
-    if (!p || p.exitCode !== null || p.signalCode !== null) p = start()
-  }
-  tick()
-  life.every(5000, tick, { unref: true })
+  let p = start()
+  life.every(5000, () => void ((p.exitCode !== null || p.signalCode !== null) && (p = start())), { unref: true })
   return {
     async stop() {
-      p?.kill()
-      await p?.exited
+      stopped = true
+      p.kill()
+      await p.exited
+      rmSync(STATE(), { force: true })
     },
   }
 }
 
 export const rtc: Front = {
+  id: 'rtc',
+  fixed: false,
   address: () => ({ origin: APP_ORIGIN, login: '' }),
+  link(code) {
+    if (!existsSync(IDENTITY())) return // made at its first start
+    const v = { fingerprint: fingerprint(), port: readRemote().port, code, addrs: addresses() }
+    return v.addrs.length ? `${APP_ORIGIN}/#p=${writeInvite(v)}` : undefined
+  },
   login: () => '',
-  status() {
-    if (!existsSync(DOWN())) return {}
+  status(port) {
+    const now = state()
+    if (now === 'up') return {}
+    if (now === 'busy') return { why: `another program has UDP port ${port}`, cause: { kind: 'udp', port } }
     const log = join(dirname(PREFS), 'remote.log')
     return { why: `direct access is not running: see ${log}`, cause: { kind: 'stopped', log } }
   },
@@ -74,8 +101,7 @@ export const rtc: Front = {
     forget: () => rmSync(IDENTITY(), { force: true }),
   },
   moves: {
-    blocked: () => 'a panel with direct access does not move yet',
+    blocked: () => undefined,
     lacks: () => undefined,
-    probe: { cmd: 'true', why: (out) => out },
   },
 }

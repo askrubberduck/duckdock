@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 
 import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
-import { DOCK, PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
+import { DOCK, PREFS, readPrefs, readRemote, TRACKERS, type WayId, writePrefs } from '../client/prefs.ts'
 import { direct, marked, viaHub } from '../client/route.ts'
 import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
@@ -21,9 +21,10 @@ import { VERSION } from '../protocol.ts'
 import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { type Device, openDevices } from './devices.ts'
-import { front } from './front.ts'
+import { allFronts, type Front, fronts } from './front.ts'
 import {
   type Bundle,
+  type Exported,
   exportPanel,
   issue,
   kept,
@@ -31,6 +32,7 @@ import {
   remoteStatus,
   setAddr,
   setRemote,
+  setWay,
   take,
   untake,
 } from './remote-cli.ts'
@@ -76,6 +78,8 @@ const routes = (to: string, hosts: string[], hub?: Hub) =>
     ]),
   )
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, 'utf8') : undefined)
+// The ways on in a panel's status; one before 0.12.0 has the tailnet alone.
+const waysOn = (s: RemoteStatus): WayId[] => s.ways?.filter((w) => w.on).map((w) => w.way) ?? ['tailscale']
 let queue: Promise<unknown> = Promise.resolve()
 // flock(2): a dead mover's lock is the kernel's to drop; a live one's move is waited for, up to a slow move's time.
 const MOVE_WAIT_MS = 600_000
@@ -93,7 +97,7 @@ export function panel(
   deploy = deployPanel,
   build = (target: string) => ({ panel: buildFor(target), tailscaled: tailscaledFor(target, false) }),
   startMs = 30_000,
-  https = () => front().moves.blocked(),
+  blocked = (ways: Front[]) => ways.map((f) => f.moves.blocked()).find(Boolean),
   compiled = Bun.main.includes('$bunfs'),
 ) {
   const on = async (alias: string, args: string, stdin?: string) => {
@@ -113,17 +117,19 @@ export function panel(
           status: async () => remoteStatus(),
           setOn: async (v: boolean) => setRemote(v),
           addr: async (a: RemoteAddr) => setAddr(a),
-          export: async () => exportPanel(),
+          way: async (w: WayId, v: boolean) => setWay(w, v),
+          export: async (): Promise<Exported> => exportPanel(),
           take: (b: Bundle, v: boolean) => take(b, v),
           untake: async () => untake(),
           kept: async () => kept(),
-          forget: async () => front().keys.forget(),
+          forget: async () => allFronts().forEach((f) => f.keys.forget()),
         }
       : {
           status: () => status(m, 'status --json'),
           setOn: (v: boolean) => status(m, `${v ? 'enable' : 'disable'} --json`),
           addr: (a: RemoteAddr) => status(m, 'addr --json', JSON.stringify(a)),
-          export: () => json<Pick<Bundle, 'devices' | 'node' | 'vapid'>>(m, 'export'),
+          way: (w: WayId, v: boolean) => status(m, `way ${w} ${v ? 'on' : 'off'} --json`),
+          export: () => json<Exported>(m, 'export'),
           take: (b: Bundle, v: boolean) => status(m, `take${v ? ' --on' : ''}`, JSON.stringify(b)),
           untake: () => on(m, 'untake').then(() => {}),
           kept: () => on(m, 'kept').then(() => {}),
@@ -141,21 +147,22 @@ export function panel(
     log: (s: string) => void = () => {},
     keep = false,
     hub?: Hub,
+    ways = fronts(),
   ): Promise<{ missing: string[]; target?: string }> {
-    const no = https()
+    const no = blocked(ways)
     if (to === 'local')
       return {
-        missing: [no, front().moves.lacks()].filter((x): x is string => !!x),
+        missing: [no, ...ways.map((f) => f.moves.lacks())].filter((x): x is string => !!x),
       }
     if (!readHosts().includes(to)) return { missing: [`${to} is not one of the hosts`] }
     const others = readHosts().filter((h) => h !== to),
       config = ownSsh(),
       way = routes(to, others, hub)
     const reachCmd = (h: string) => way.get(h)!.probe(h, remoteBin(h), config !== undefined)
-    const { probe } = front().moves
-    const [uname, net, svc, ...reach] = await Promise.all([
+    const probes = ways.flatMap((f) => f.moves.probe ?? [])
+    const [nets, uname, svc, ...reach] = await Promise.all([
+      Promise.all(probes.map((x) => run(to, x.cmd))),
       run(to, 'uname -sm'),
-      run(to, probe.cmd),
       run(
         to,
         `case "$(uname -s)" in Linux) systemctl --user show-environment >/dev/null && loginctl show-user "$(id -un)" -p Linger --value;; Darwin) launchctl print "gui/$(id -u)" >/dev/null && echo yes;; esac`,
@@ -169,7 +176,7 @@ export function panel(
     if (!target) missing.push(`unsupported platform "${uname.out}"`)
     else if (!b?.panel) missing.push(`no duckdock-host-${target} build here to deploy (bun run dist)`)
     else if (!b.tailscaled) missing.push(`no tailscaled-${target} build here to deploy (bun run dist)`)
-    if (!net.ok) missing.push(probe.why(net.out))
+    nets.forEach((r, i) => !r.ok && missing.push(probes[i]!.why(r.out)))
     if (target?.startsWith('linux')) {
       if (!svc.ok) missing.push(`systemd --user: ${svc.out || 'not available'}`)
       else if (svc.out !== 'yes')
@@ -217,22 +224,21 @@ export function panel(
     const from = at()
     if (to === from) return { missing: [], status: { ...(await side(to).status()), at: to } }
     log(`checking ${to}`)
-    const c = await check(to, log, true, hub)
-    if (c.missing.length) return { missing: c.missing }
     const was = await side(from).status()
+    const c = await check(to, log, true, hub, fronts(waysOn(was)))
+    if (c.missing.length) return { missing: c.missing }
     let st: RemoteStatus,
       taken = false
     try {
       log(`stopping it on ${from}`)
       if (was.on) await side(from).setOn(false) // its node's keys free: one daemon with them at a time
-      const { devices, node, vapid } = await side(from).export()
+      const ex = await side(from).export(),
+        out = { ...ex, ways: ex.ways ?? waysOn(was) }
       const b: Bundle =
         to === 'local'
-          ? { devices, node, vapid }
+          ? out
           : {
-              devices,
-              node,
-              vapid,
+              ...out,
               // The client's prefs (its node's name among them), but where its own panel runs.
               prefs: {
                 ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin)$/.test(k))),
@@ -249,10 +255,14 @@ export function panel(
       st = await side(to).take(b, true)
       // Started: running and served (launchd or systemd and the node take a moment). A node never signed in comes up
       // waiting for its sign-in, as it was.
-      const up = (s: RemoteStatus) => s.running && (!s.why || (!node && !!s.login))
+      const served = (s: { why?: string; login?: string }) => !s.why || (!out.node && !!s.login)
+      const up = (s: RemoteStatus) => s.running && (s.ways ? s.ways.every(served) : served(s))
       for (const end = Date.now() + startMs; !up(st) && Date.now() < end;)
         (await Bun.sleep(500), (st = await side(to).status()))
-      if (!up(st)) throw new Error(`did not start on ${to === 'local' ? 'this Mac' : to}: ${st.why ?? 'not running'}`)
+      if (!up(st)) {
+        const why = st.ways?.find((w) => !served(w))?.why ?? st.why ?? 'not running'
+        throw new Error(`did not start on ${to === 'local' ? 'this Mac' : to}: ${why}`)
+      }
       if (!was.on) st = await side(to).setOn(false)
       writePrefs({ remoteAt: to === 'local' ? null : to })
     } catch (e) {
@@ -367,8 +377,14 @@ export function panel(
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
     addr: async (a: RemoteAddr): Promise<RemoteStatus> => ({ ...(await side(at()).addr(a)), at: at() }),
-    pair: (name: string): Promise<Issued> =>
-      at() === 'local' ? Promise.resolve(issue(name)) : json<Issued>(at(), `pair ${q(name.slice(0, 64))} --json`),
+    setWay: async (w: WayId, v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).way(w, v)), at: at() }),
+    async pair(name: string, way?: WayId): Promise<Issued> {
+      const m = at()
+      if (m === 'local') return issue(name, way)
+      // A panel before 0.12.0 would take --way for a part of the name.
+      if (way && !(await side(m).status()).ways) throw new Error(`update duckdock on ${m} first`)
+      return json<Issued>(m, `pair ${q(name.slice(0, 64))}${way ? ` --way ${way}` : ''} --json`)
+    },
     list,
     revoke: (id: string) => access(id, 'revoke'),
     setTerm: (id: string, v: boolean) => access(id, v ? 'on' : 'off'),

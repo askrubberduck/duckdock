@@ -3974,6 +3974,8 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.cause.nodeHint': 'Проверьте, что Tailscale запущен.',
   'devices.cause.https': 'В tailnet выключены сертификаты HTTPS.',
   'devices.cause.httpsOn': 'Включить HTTPS',
+  'devices.cause.udp': 'Порт UDP {port} занят.',
+  'devices.cause.udpHint': 'Закройте программу, которая его занимает, или смените порт в «Дополнительно».',
   'devices.cause.serve': 'tailscale serve не ведёт на порт {port}.',
   'devices.runsOn': 'Работает на: {host}',
   'devices.sleeps': 'спит Mac — спит и панель.',
