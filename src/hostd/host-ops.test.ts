@@ -48,6 +48,8 @@ test('a terminal run goes after the running op and before the queued ones, and h
   r.ops['tool.install']({ tool: 'graphify' })
   r.ops['tool.install']({ tool: 'gh' })
   await r.until(() => r.runs.length)
+  // refused: the queue would keep the running op, and this call would never answer
+  expect(() => r.ops['tool.terminal']({ tool: 'graphify' })).toThrow('graphify is still running')
   const term = r.ops['tool.terminal']({ tool: 'git' })
   expect([r.state('graphify'), r.state('git'), r.state('gh')]).toEqual(['running', 'queued', 'queued'])
   r.runs[0]!.end(0)

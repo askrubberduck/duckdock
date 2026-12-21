@@ -633,6 +633,15 @@ test('opencode never: rejected, and so is a later ask the same patterns cover, u
   ).toEqual(['per_a reject', 'per_b reject'])
 })
 
+test('opencode: an ask not of its shape is rejected, so its turn never waits on it, and is an error in the chat', async () => {
+  const { log, reqs } = await fakeOpencode('ask', 'odd')
+  expect(
+    reqs.filter((r) => r.path.includes('/permission/')).map((r) => `${r.path.split('/')[5]} ${r.body.decision}`),
+  ).toEqual(['per_odd reject'])
+  expect(log.filter((e) => e.type === 'approval_request')).toEqual([])
+  expect(log.some((e) => e.type === 'error' && e.message.includes('opencode event'))).toBe(true)
+})
+
 // opencode lists nothing until the location has loaded: the listing and the chat both wait (readyCommands).
 test('opencode commands wait for the location: listed after it loads; still loading past the bound is an error, not an empty list', async () => {
   const binary = await fakeBin()

@@ -147,7 +147,9 @@ describe("a dispute and a role's acceptance", () => {
     await sent(3)
     await dispute('c1', 'v1 columns are a later ticket')
     await decide('keep', "the columns are this ticket's")
-    await end(3) // the verdict goes once the turn is over
+    await aTick()
+    expect(a.sends).toHaveLength(4) // the verdict goes once the turn is over
+    await end(3)
     expect(await sent(4)).toContain("keeps criterion c1: the columns are this ticket's")
     expect(await reasons()).toContain("dispute kept by the human: the columns are this ticket's")
     await expect(dispute('c1', 'third')).rejects.toThrow('this run has disputed 2 criteria already')

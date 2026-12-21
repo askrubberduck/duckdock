@@ -500,6 +500,9 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
       await expect(hostBrowse('box', 'http://127.0.0.1:1/x', null)).rejects.toThrow(
         t('open.noBrowser', { host: 'box' }),
       )
+      // a link is a chat's text: only a web page reaches the browser, never its own option or a local file
+      for (const bad of ['file:///etc/passwd', '--gpu-launcher=x', 'javascript:x'])
+        await expect(hostBrowse('box', bad, browser)).rejects.toThrow('refusing to open')
     } finally {
       process.env.DUCKDOCK_SSH = was
     }
