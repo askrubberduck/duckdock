@@ -3528,6 +3528,8 @@ export const en = {
   'factory.met.open': 'Numbers and settings',
   'factory.met.button': 'Metrics',
   'factory.met.keys': 'm or esc close',
+  'factory.met.main': 'SPEED AND DEFECTS',
+  'factory.met.time': 'TIME IN EACH PLACE',
   'factory.met.out': 'OUTCOMES',
   'factory.met.usd': 'SPEND',
   'factory.met.q': 'QUALITY',

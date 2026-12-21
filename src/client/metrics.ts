@@ -1,9 +1,10 @@
-// The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: Outcomes, Spend,
+// The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: the speed and the
+// defects, then the time in each place, a row per project; Outcomes, Spend,
 // Quality and Autonomy a row per project shown (factory.metrics) and an all row over them when more than one shows;
 // Router and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
 // A fact is a code, a value and its tail (an interval, never a bare percent); w: its least width in characters, so a
 // value that changes moves nothing. tone: zero (none: dims), bad (an escape, a closed PR), warn (a host hot, a week
-// near its cap).
+// near its cap, the place that takes the most time).
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
@@ -13,6 +14,7 @@ import {
   rankRoute,
   type FactoryMetrics,
   type FactoryRoute,
+  type FactorySpread,
   type FactoryRouteModel,
   type HostLoad,
 } from '../protocol.ts'
@@ -20,6 +22,7 @@ import { wilson } from '../stats.ts'
 import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './lane.ts'
 import { useHostsLoad } from './scope.ts'
+import { span } from './store.ts'
 import { hotCause, type Loads } from './system.ts'
 import type { Client } from './types.ts'
 
@@ -42,7 +45,7 @@ interface MetRow {
   facts: MetFact[]
 }
 export interface MetSection {
-  id: 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'host'
+  id: 'main' | 'time' | 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'host'
   rows: MetRow[]
   notes: MetFact[][]
 }
@@ -132,6 +135,10 @@ const count = (k: string, name: string, n: number, w: number, bad = false): MetF
   ...(n ? bad && { tone: 'bad' as const } : { tone: 'zero' as const }),
   w,
 })
+const spreadOf = (x: FactorySpread) => ({
+  value: span(x.median * 60_000, ' '),
+  x: `· p90 ${span(x.p90 * 60_000, ' ')}`,
+})
 const modelName = (m: Pick<FactoryRouteModel, 'agent' | 'model'>) => `${m.agent} ${m.model ?? t('common.default')}`
 
 export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[] {
@@ -151,7 +158,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: number | false
     decideUsd: number
     fpy: { k: number; n: number }
-    defects: { k: number; n: number }
     reinspects: number
     rounds: { prs: number; n: number }
     by: { decide: number; product: number; you: number }
@@ -167,7 +173,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: p.cap ?? FACTORY_DEFAULTS.weekUsd,
     decideUsd: p.m.decisions.usd,
     fpy: p.m.fpy,
-    defects: p.m.defects,
     reinspects: p.m.reinspects,
     rounds: p.m.rounds,
     by: p.m.decisions,
@@ -183,7 +188,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: ps.map(numOf).every((x) => x.cap !== false) ? ps.reduce((n, p) => n + (numOf(p).cap as number), 0) : false, // a project without a cap: all's has none
     decideUsd: sum((m) => m.decisions.usd),
     fpy: { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) },
-    defects: { k: sum((m) => m.defects.k), n: sum((m) => m.defects.n) },
     reinspects: sum((m) => m.reinspects),
     rounds: { prs: sum((m) => m.rounds.prs), n: sum((m) => m.rounds.n) },
     by: {
@@ -203,6 +207,38 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     count(`${k}/closed`, 'closed', x.closed, 9, true),
     count(`${k}/released`, 'released', x.released, 11),
   ])
+  // The two numbers to steer by, then where the time goes: medians of a project, which no sum over projects has.
+  const main: MetRow[] = ps.map((p) => ({
+    key: p.key,
+    label: p.label,
+    ...(p.pc && { pc: p.pc }),
+    facts: [
+      p.m.lead
+        ? { k: `${p.key}/lead`, name: 'go→merge', ...spreadOf(p.m.lead), w: 30 }
+        : { k: `${p.key}/lead`, name: 'go→merge', value: '—', tone: 'zero' as const, w: 30 },
+      {
+        ...kn(`${p.key}/defects`, 'defects', p.m.defects.k, p.m.defects.n, 22),
+        ...(p.m.defects.k && { tone: 'bad' as const }),
+      },
+    ],
+  }))
+  const time: MetRow[] = ps.flatMap((p) => {
+    const top = Math.max(...p.m.stays.map((x) => x.median))
+    const facts = p.m.stays.map((x) => ({
+      k: `${p.key}/${x.place}`,
+      name: x.place,
+      ...spreadOf(x),
+      ...(x.median === top && { tone: 'warn' as const }),
+      w: 30,
+    }))
+    // two places a row, so a line of many fits a narrow screen: the project's name on its first row only
+    return Array.from({ length: Math.ceil(facts.length / 2) }, (_, n) => ({
+      key: `${p.key}/${n}`,
+      label: n ? '' : p.label,
+      ...(!n && p.pc && { pc: p.pc }),
+      facts: facts.slice(n * 2, n * 2 + 2),
+    }))
+  })
   const usd = rows((x, k) => {
     const wk = weekOf(x.week, x.cap)
     return [
@@ -232,7 +268,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
   })
   const q = rows((x, k) => [
     kn(`${k}/fpy`, 'fpy', x.fpy.k, x.fpy.n, 22),
-    { ...kn(`${k}/defects`, 'defects', x.defects.k, x.defects.n, 22), ...(x.defects.k && { tone: 'bad' as const }) },
     count(`${k}/reinspects`, 'reinspects', x.reinspects, 13),
     {
       k: `${k}/rounds`,
@@ -316,6 +351,8 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
   })
 
   return [
+    { id: 'main', rows: main, notes: [] },
+    { id: 'time', rows: time, notes: [] },
     { id: 'out', rows: out, notes: [] },
     { id: 'usd', rows: usd, notes: [] },
     { id: 'q', rows: q, notes: [] },

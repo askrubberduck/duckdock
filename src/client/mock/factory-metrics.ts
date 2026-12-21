@@ -29,6 +29,16 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           usdPerKept: k ? usd / k : null,
           fpy: { k, n: all },
           defects: { k: 0, n: all },
+          // made up: the demo has no history
+          lead: { n: 6, median: 95, p90: 410 },
+          stays: [
+            { place: 'proposed', n: 9, median: 230, p90: 1500 },
+            { place: 'queued', n: 8, median: 30, p90: 95 },
+            { place: 'build', n: 11, median: 6, p90: 21 },
+            { place: 'review', n: 10, median: 5, p90: 12 },
+            { place: 'pr', n: 6, median: 28, p90: 190 },
+            { place: 'hold', n: 4, median: 12, p90: 240 },
+          ],
           limited: { k: 0, n: all },
           humanMin: 0,
           inWindow: n('window'),

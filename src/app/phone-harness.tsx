@@ -295,14 +295,15 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     const measure = () => [...d.querySelectorAll("button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=option], [role=tab], [role=menuitem], [role=menuitemradio], [role=radio], [role=switch]")].flatMap((e) => {
       const r = e.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
       if (!r.width || !r.height || w.getComputedStyle(e).visibility === "hidden") return [];
-      let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom]; // ponytail: a fixed control's clipping ancestors counted too; none in the screens measured
+      let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom];
       // its touch area: a pseudo box around it (style.css: the chat's and the composer's ::after, a switch's ::before), cut by what clips it
       let [ax0, ay0, ax1, ay1] = [r.left, r.top, r.right, r.bottom];
       for (const ps of ["::before", "::after"]) { const c = w.getComputedStyle(e, ps);
         if (c.content !== "none" && c.position === "absolute" && c.inset !== "auto") { // its own size, not its inset: a width of its own wins over the inset
           const x = r.left + e.clientLeft + (parseFloat(c.left) || 0), y = r.top + e.clientTop + (parseFloat(c.top) || 0);
           [ax0, ay0, ax1, ay1] = [Math.min(ax0, x), Math.min(ay0, y), Math.max(ax1, x + (parseFloat(c.width) || 0)), Math.max(ay1, y + (parseFloat(c.height) || 0))]; } }
-      for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const s = w.getComputedStyle(p);
+      // up to the first fixed box: what is outside it clips nothing of it (one that does is caught by the hit-test below)
+      for (let c = e, p = e.parentElement; p && p !== d.body && w.getComputedStyle(c).position !== "fixed"; c = p, p = p.parentElement) { const s = w.getComputedStyle(p);
         if (s.overflowX === "visible" && s.overflowY === "visible") continue;
         const b = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
         const q = { left: b.left + p.clientLeft, top: b.top + p.clientTop, right: b.left + p.clientLeft + p.clientWidth, bottom: b.top + p.clientTop + p.clientHeight }; // what it clips to: its padding box, half-open (a hit-test on its border or far edge lands outside)
