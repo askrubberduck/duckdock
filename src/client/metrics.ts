@@ -1,7 +1,7 @@
 // The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: the speed and the
 // defects, then the time in each place, a row per project; Outcomes, Spend,
 // Quality and Autonomy a row per project shown (factory.metrics) and an all row over them when more than one shows;
-// Router and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
+// Router, Reviewers and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
 // A fact is a code, a value and its tail (an interval, never a bare percent); w: its least width in characters, so a
 // value that changes moves nothing. tone: zero (none: dims), bad (an escape, a closed PR), warn (a host hot, a week
 // near its cap, the place that takes the most time).
@@ -13,6 +13,7 @@ import {
   FACTORY_ROUTE,
   rankRoute,
   type FactoryMetrics,
+  type FactoryReviewer,
   type FactoryRoute,
   type FactorySpread,
   type FactoryRouteModel,
@@ -45,7 +46,7 @@ interface MetRow {
   facts: MetFact[]
 }
 export interface MetSection {
-  id: 'main' | 'time' | 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'host'
+  id: 'main' | 'time' | 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'rev' | 'host'
   rows: MetRow[]
   notes: MetFact[][]
 }
@@ -343,6 +344,28 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     }
   })
 
+  // The review models, pooled as the router's: what each passed, and the defects among it.
+  const seen = new Map<string, FactoryReviewer>()
+  for (const x of routes.flatMap((r) => r.reviewers)) {
+    const o = seen.get(modelName(x))
+    seen.set(
+      modelName(x),
+      o ? { ...x, judged: o.judged + x.judged, passed: o.passed + x.passed, missed: o.missed + x.missed } : x,
+    )
+  }
+  const rev: MetRow[] = [...seen]
+    .sort(([, a], [, b]) => b.judged - a.judged)
+    .map(([k, x]) => ({
+      key: k,
+      label: x.agent,
+      facts: [
+        { k: `${k}/model`, name: '', value: x.model ?? t('common.default'), w: 22 },
+        count(`${k}/judged`, 'judged', x.judged, 11),
+        count(`${k}/passed`, 'passed', x.passed, 11),
+        count(`${k}/missed`, 'missed', x.missed, 10, true),
+      ],
+    }))
+
   const host: MetRow[] = hosts.flatMap(({ name, hist, check }) => {
     const s = hist.at(-1)
     if (!s) return []
@@ -358,6 +381,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     { id: 'q', rows: q, notes: [] },
     { id: 'auto', rows: auto, notes: autoNotes },
     { id: 'rt', rows: rt, notes: [] },
+    { id: 'rev', rows: rev, notes: [] },
     { id: 'host', rows: host, notes: [] },
   ]
 }

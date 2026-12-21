@@ -88,7 +88,8 @@ paths:
   Tests and translations do not count, nor does a conventional commit that says it is no fix (`mayFix`). The decide model
   closes a sure no by itself, with no admission. The human rules on the rest (the wait `defect`).
 - A late defect never moves the item: its code is in use, and `escaped` holds its dependents and the release. A
-  confirmed one counts where an escape does: `riskOf`'s areas, its lessons' harm, a lesson, the router, the first pass.
+  confirmed one counts where an escape does: `riskOf`'s areas, its lessons' harm, a lesson, the router, the first pass,
+  the reviewers whose pass was the run's last (`reviewersSince`).
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
   (`src/hostd/factory-waits.ts`), never a new item field. `WAITS` is the one order of importance.
 - One wait, one order (the human, 2026-12-19): what an item owes the human is `needOf`, its first wait held by the human.

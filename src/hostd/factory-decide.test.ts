@@ -9,6 +9,7 @@ import * as claude from '../adapters/claude-oneshot.ts'
 import {
   type FactoryDecision,
   type FactoryMetrics,
+  type FactoryRoute,
   type FactoryReady,
   type FactoryWatchEval,
   type TrackerArgs,
@@ -160,6 +161,20 @@ describe('fast decisions', () => {
     expect((await l.reach('ENG-1', 'kept')).waits).toEqual([])
     const [m] = await l.c.call<FactoryMetrics[]>('factory.metrics', { project: l.p.id })
     expect([m!.defects, m!.fpy, m!.closed.escaped]).toEqual([{ k: 1, n: 1 }, { k: 0, n: 1 }, 0])
+    // the models whose pass was the run's last let it through; one that failed an earlier round did not
+    const judged = (round: number, seat: number, pass: number, agent: string) =>
+      openDb(l.home).raw.run(
+        `INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts, agent, model)
+         VALUES (?, 'ENG-1', 1, ?, ?, 'x', ?, '[]', '', ?, ?, 'm')`,
+        [l.p.id, round, seat, pass, Date.now(), agent],
+      )
+    judged(1, 0, 1, 'claude')
+    judged(1, 1, 0, 'codex')
+    judged(2, 0, 1, 'codex')
+    expect((await l.c.call<FactoryRoute[]>('factory.route', { project: l.p.id }))[0]!.reviewers).toEqual([
+      { agent: 'codex', model: 'm', judged: 2, passed: 1, missed: 1 },
+      { agent: 'claude', model: 'm', judged: 1, passed: 1, missed: 0 },
+    ])
     // the next item writes the same file (the agent's second turn: f2.txt)
     tune(seats(1))
     await l.enqueue('ENG-2', 'x', { title: 'sort the letters' })

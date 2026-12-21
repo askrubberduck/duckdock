@@ -229,6 +229,16 @@ export interface FactoryRoute {
   days: number
   minN: number
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
+  reviewers: FactoryReviewer[]
+}
+// A review model's verdicts of the router's days, the busiest first: judged, how many of them passed the work, and how
+// many of these let through a defect that the human confirmed later (the pass of a run's last round).
+export interface FactoryReviewer {
+  agent: AgentKind
+  model: string | null
+  judged: number
+  passed: number
+  missed: number
 }
 // A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
 // hostd's facts of a review's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only

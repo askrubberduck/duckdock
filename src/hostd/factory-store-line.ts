@@ -15,6 +15,7 @@ import {
   baseOf,
   placeOf,
   type Standing,
+  type FactoryReviewer,
   type FactoryVerdict,
   type FactoryLogCode,
   type FactoryLogWhy,
@@ -861,6 +862,24 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .all(r.project, r.key, r.run, from)
         .map((v) => ({ ...v, criteria: JSON.parse(v.criteria) as FactoryVerdict['criteria'] })),
+    // Each review model's verdicts since then (FactoryReviewer); a verdict from before its agent was kept counts for none.
+    reviewersSince: (project: string, since: number) =>
+      raw
+        .query<FactoryReviewer, Bind>(`
+          SELECT agent, model, count(*) AS judged, sum(pass) AS passed, sum(
+            pass AND round = (
+              SELECT max(round) FROM factory_verdicts l WHERE l.project = v.project AND l.key = v.key AND l.run = v.run
+            ) AND EXISTS (
+              SELECT 1 FROM factory_defects d
+              WHERE d.project = v.project AND d.key = v.key AND d.run = v.run AND d.state = 'defect'
+            )
+          ) AS missed
+          FROM factory_verdicts v
+          WHERE project = ? AND ts > ? AND agent IS NOT NULL
+          GROUP BY agent, model
+          ORDER BY judged DESC, agent, model
+        `)
+        .all(project, since),
     // The run's verdicts of this round at from, moved to to: a base update that left its patch as it was.
     carryVerdicts: (r: Run & Pick<ItemRow, 'round'>, from: string, to: string) =>
       raw

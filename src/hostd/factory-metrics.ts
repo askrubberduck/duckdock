@@ -1,4 +1,5 @@
 import {
+  FACTORY_ROUTE,
   counted,
   DECIDE_QUESTIONS,
   originKey,
@@ -30,7 +31,7 @@ import type { Ctx, Deps } from './factory.ts'
 export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
-  const routeOf = (project: ProjectId): FactoryRoute =>
+  const routeOf = (project: ProjectId) =>
     routeFrom(
       project,
       store.movesIn(project),
@@ -362,7 +363,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         })
       },
       route: (p: Params<'factory.route'>): FactoryRoute[] =>
-        (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map(routeOf),
+        (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((id) => ({
+          ...routeOf(id),
+          reviewers: store.reviewersSince(id, Date.now() - FACTORY_ROUTE.days * 86_400_000),
+        })),
     },
     routeOf,
   }

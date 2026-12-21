@@ -412,7 +412,7 @@ export type Ctx = Deps & {
   credit(r: ItemRow | RunRow, k: 'helped' | 'harmed', back?: boolean): void
   lessonOf(l: LessonRow): FactoryLesson
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
-  routeOf(project: ProjectId): FactoryRoute
+  routeOf(project: ProjectId): Omit<FactoryRoute, 'reviewers'>
 }
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one

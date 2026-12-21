@@ -3550,6 +3550,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.met.q': 'КАЧЕСТВО',
   'factory.met.auto': 'АВТОНОМИЯ',
   'factory.met.rt': 'РОУТЕР · ЛУЧШИЙ СБОРЩИК ПО ВИДУ',
+  'factory.met.rev': 'РЕВЬЮЕРЫ · ПРОПУЩЕННЫЕ ДЕФЕКТЫ',
   'factory.met.host': 'ХОСТЫ',
   'factory.met.set': 'НАСТРОЙКИ',
   'factory.met.all': 'все',
