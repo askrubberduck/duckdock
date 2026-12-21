@@ -4,7 +4,7 @@ import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { lineBuffer, rpcLine } from '../lines.ts'
-import { duckdockHome, ensureHome } from './db.ts'
+import { duckdockHome, ensureHome } from './home.ts'
 import { loginPath, PATH_STALE, userScope, withUserBin } from './proc.ts'
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:

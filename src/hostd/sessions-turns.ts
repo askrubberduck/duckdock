@@ -805,12 +805,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
-  const eventAt = (s: Session, seq: unknown, max: number) => {
-    const n = seq as number
-    if (!Number.isSafeInteger(n) || n < 1 || n > max)
+  const eventAt = (s: Session, seq: number, max: number) => {
+    if (!Number.isSafeInteger(seq) || seq < 1 || seq > max)
       throw new Error(`seq must be an event of session ${s.id}${max < s.lastSeq ? ' before its last' : ''}`)
-    if (!liveEvents(db.events(s.id, 0)).some((e) => e.seq === n))
-      throw new Error(`event ${n} of session ${s.id} was rewound away`)
+    if (!liveEvents(db.events(s.id, 0)).some((e) => e.seq === seq))
+      throw new Error(`event ${seq} of session ${s.id} was rewound away`)
   }
 
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets

@@ -52,13 +52,14 @@ import { authProbe } from './auth-probe.ts'
 import { createBlobs } from './blob.ts'
 import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
-import { ensureHome, openDb, readsOnly } from './db.ts'
+import { openDb, readsOnly } from './db.ts'
 import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { createFolderHost } from './folder-host.ts'
 import { createFolderLink, type FolderEnds } from './folder-link.ts'
 import { createPlaces } from './folder-place.ts'
 import { createFolderSync } from './folder-sync.ts'
+import { ensureHome } from './home.ts'
 import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
@@ -85,6 +86,7 @@ import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
 import { factoryHandlers } from './server-factory.ts'
+import { folderHandlers } from './server-folders.ts'
 import { hostHandlers } from './server-host.ts'
 import { boardHandlers, hubHandlers } from './server-hub.ts'
 import { kitsHandlers } from './server-kits.ts'
@@ -117,7 +119,6 @@ interface Conn {
   wake?: (closed?: boolean) => void // raw's write, waiting for the queue to fall: each flush and the close call it
 }
 const RAW_QUEUE = 1 << 20 // a raw connection's queue, each way, past which its writer waits
-export { limits }
 export type Sock = Socket<Conn>
 // Bun's socket has its file descriptor at run time, but its types leave it out: ours() asks the kernel for its peer.
 declare module 'bun' {
@@ -1042,16 +1043,7 @@ export async function startServer(
     }),
     ...folders.handlers,
     ...folderHost.handlers,
-    'folders.hosts': ({ hosts }) => {
-      db.setSettings('folderHosts', { hosts })
-      centerOf.push()
-      return {}
-    },
-    'folders.status': async () => {
-      const s = await centerOf.status(),
-        error = folders.hubError()
-      return error ? { ...s, engine: { ...s.engine, error } } : s
-    },
+    ...folderHandlers({ db, centerOf, folders }),
   }
 
   // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's

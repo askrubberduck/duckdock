@@ -5,8 +5,8 @@ import { readFile, readlink, realpath } from 'node:fs/promises'
 
 import { ttlCache } from '../cache.ts'
 import type { SessionId, WorkspaceId, WorkspacePort } from '../protocol.ts'
+import { inside } from './path.ts'
 import { runFile } from './proc.ts'
-import { inside } from './settings.ts'
 
 type Listener = { pid: number; port: number; name: string; v6: boolean }
 const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))

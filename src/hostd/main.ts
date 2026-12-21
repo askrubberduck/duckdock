@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { duckdockHome } from './db.ts'
+import { duckdockHome } from './home.ts'
 import { PATH_STALE, reloadPath } from './proc.ts'
 import { startServer } from './server.ts'
 

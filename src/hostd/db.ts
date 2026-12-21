@@ -1,7 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { chmodSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -51,15 +50,11 @@ import type {
 } from '../protocol.ts'
 import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
+import { ensureHome } from './home.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
-export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), '.duckdock')
-// Holds the DB, secrets and the socket: owner only, also when it already existed wider.
-export function ensureHome(home: string) {
-  mkdirSync(home, { recursive: true, mode: 0o700 })
-  chmodSync(home, 0o700)
-}
+export { duckdockHome, ensureHome } from './home.ts'
 
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }

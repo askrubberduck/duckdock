@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { asProjectId } from '../ids.ts'
 import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
 import { cleanup, client, realTemp, repo as baseRepo, start, until } from './hostd-harness.ts'
+import { limits as serverLimits } from './limits.ts'
 import { limits, runNamed } from './scripts.ts'
-import { limits as serverLimits } from './server.ts'
 import type { Settings } from './settings.ts'
 
 const saved = { ...limits }

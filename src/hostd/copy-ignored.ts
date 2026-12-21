@@ -13,8 +13,8 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 
+import { inside } from './path.ts'
 import { runFile } from './proc.ts'
-import { inside } from './settings.ts'
 
 const MAX_COPY_FILES = 1000
 const MAX_COPY_BYTES = 100 << 20

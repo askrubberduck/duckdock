@@ -68,7 +68,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import * as rules from './library-marks.ts'
 import type { Marks } from './library-marks.ts'
-import { inside } from './settings.ts'
+import { inside } from './path.ts'
 
 // kits.json of an older build (before 0.10.0): each kit's hosts. readAssign turns it into groups; an import takes it.
 const oldKits = (j: unknown) => !!j && typeof j === 'object' && 'hosts' in j

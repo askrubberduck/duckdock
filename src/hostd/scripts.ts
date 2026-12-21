@@ -18,9 +18,10 @@ import type {
 import { outlives, programStatus } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { failedFiles } from './factory-policy-verdict.ts'
+import { inside } from './path.ts'
 import { exitOf, killGroup, psRows, runFile } from './proc.ts'
 import { redactStream } from './redact.ts'
-import { type Broadcast, inside, type Settings } from './settings.ts'
+import { type Broadcast, type Settings } from './settings.ts'
 
 // Mutable for tests.
 // Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
