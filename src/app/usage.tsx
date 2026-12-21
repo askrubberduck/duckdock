@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// An agent's plan usage: the settings row, the context chip and the accounts page's reader.
+// An agent's plan usage: the settings row and the context chip.
 import { useEffect, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'

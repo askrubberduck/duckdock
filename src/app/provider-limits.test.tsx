@@ -96,12 +96,17 @@ test('dock shows remote Claude limits in all-host mode and names the local sign-
         agent: 'claude',
         usage: {
           ...remoteUsage,
-          windows: [{ label: 'week', usedPercent: 73, resetsAt: null }],
+          windows: [
+            { label: '5h', usedPercent: 39, resetsAt: fetchedAt + 235 * 60_000 },
+            { label: 'week', usedPercent: 73, resetsAt: fetchedAt + 29 * 3_600_000 },
+          ],
           fetchedAt: fetchedAt + 1,
         },
       })
     })
     expect(tip()).toContain('73%')
+    expect(tip()).toContain(`${t('dur.h', { n: 3 })} ${t('dur.m', { n: 55 })}`)
+    expect(tip()).toContain(`${t('dur.d', { n: 1 })} ${t('dur.h', { n: 5 })}`)
     expect(scales().length).toBeGreaterThan(0)
 
     hosts = hosts.map((h) => (h.name === remote ? { ...h, connected: false } : h))

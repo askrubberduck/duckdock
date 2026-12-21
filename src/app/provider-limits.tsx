@@ -18,7 +18,7 @@ import {
 import { loadStatus, useDomainValue } from '../client/scope.ts'
 import { span } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type AgentUsage, type UsageWindow } from '../protocol.ts'
 import { useHostUsage } from './hooks/use-host-usage.ts'
 import { prefs } from './prefs.ts'
@@ -58,11 +58,7 @@ export function LimitBar({ w, now, label }: { w: UsageWindow | null; now: number
 
 function resetShort(at: number, now: number) {
   const d = at - now
-  return d < 0
-    ? t('usage.resetsPast')
-    : d < 86_400_000
-      ? span(d)
-      : new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  return d < 0 ? t('usage.resetsPast') : span(d, ' ')
 }
 
 function LimitRow({ w, now, short }: { w: UsageWindow; now: number; short?: boolean }) {

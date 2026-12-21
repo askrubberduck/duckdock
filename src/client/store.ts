@@ -286,15 +286,15 @@ export const ctxLevel = (pct: number) => (pct >= CTX_AT[1] ? 'err' : pct >= CTX_
 export const tokens = (n: number) =>
   n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 // A duration, two units at most: "37m", "3h46m", "2d4h".
-export function span(ms: number) {
+export function span(ms: number, separator = '') {
   const m = Math.max(0, Math.round(ms / 60_000)),
     h = Math.floor(m / 60)
   const u = (k: 'dur.m' | 'dur.h' | 'dur.d', n: number) => (n ? t(k, { n }) : '')
   return m < 60
     ? t('dur.m', { n: m })
     : m < 1440
-      ? u('dur.h', h) + u('dur.m', m % 60)
-      : u('dur.d', Math.floor(h / 24)) + u('dur.h', h % 24)
+      ? [u('dur.h', h), u('dur.m', m % 60)].filter(Boolean).join(separator)
+      : [u('dur.d', Math.floor(h / 24)), u('dur.h', h % 24)].filter(Boolean).join(separator)
 }
 
 // A running or finished step's or turn's time, one format everywhere: "35.2s", "2m 35.2s", "1h 2m". tenths: off
