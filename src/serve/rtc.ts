@@ -11,7 +11,7 @@ import { CipherContext, RTCPeerConnection } from 'werift'
 
 import { VERSION } from '../protocol.ts'
 import { rtcAsk } from '../serve-schema.ts'
-import { APP_ORIGIN, IDENTITY } from './front-rtc.ts'
+import { addresses, APP_ORIGIN, IDENTITY } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import { control, CTL, FIN, pageOffer, piece, readUfrag, type Told } from './rtc-wire.ts'
 
@@ -145,7 +145,7 @@ export async function main([panelPort, udpPort]: string[]) {
             open() {
               p.pending = false
               clearTimeout(late)
-              tell({ op: 'open' })
+              tell({ op: 'open', version: VERSION, port: outer.address().port, addrs: addresses() })
             },
             piece(flags, data) {
               ch.send(Buffer.from(piece(flags, data)))

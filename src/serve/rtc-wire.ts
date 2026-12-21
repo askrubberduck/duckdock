@@ -64,9 +64,56 @@ export function piece(flags: number, data: Uint8Array) {
 export const control = (m: object) => piece(CTL | FIN, new TextEncoder().encode(JSON.stringify(m)))
 
 // What the machine tells: who and pair, the panel's /pair answers with its status; open, the panel's socket is this
-// channel from now on (Ask: serve-schema.ts rtcAsk); close, that socket closed, and the channel with it.
+// channel from now on (Ask: serve-schema.ts rtcAsk); with the build and the addresses the machine has now; close, that socket closed, and the channel with it.
 export type Told =
   | { op: 'who'; status: number; version: string; body: unknown }
   | { op: 'pair'; status: number; body: unknown }
-  | { op: 'open' }
+  | { op: 'open'; version: string; port: number; addrs: string[] }
   | { op: 'close'; code: number; reason: string }
+
+// What a QR carries, as base64url after "#p=": a version byte, the fingerprint, the port, the pairing code, then the
+// addresses, each its kind (4 or 6) and bytes. QR_BYTES: with https://app.duckdock.dev/#p= before it, the most that
+// qr.ts draws; addresses past it are left out.
+export type Invite = { fingerprint: string; port: number; code: string; addrs: string[] }
+const QR_BYTES = 79
+const bytesOf = (b64: string) => [...atob(b64)].map((c) => c.charCodeAt(0))
+function v6Bytes(a: string) {
+  const [head = '', tail] = a.split('::')
+  const words = (x: string) => (x ? x.split(':').map((w) => parseInt(w, 16)) : [])
+  const h = words(head),
+    t = words(tail ?? '')
+  return [...h, ...new Array<number>(8 - h.length - t.length).fill(0), ...t].flatMap((w) => [w >> 8, w & 255])
+}
+export function writeInvite(v: Invite) {
+  const b = [1, ...bytesOf(v.fingerprint), v.port >> 8, v.port & 255, ...[...v.code].map((c) => c.charCodeAt(0))]
+  for (const a of v.addrs) {
+    const x = a.includes(':') ? [6, ...v6Bytes(a)] : [4, ...a.split('.').map(Number)]
+    if (b.length + x.length <= QR_BYTES) b.push(...x)
+  }
+  return btoa(String.fromCharCode(...b))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+// none: not one of ours, or cut.
+export function readInvite(s: string): Invite | undefined {
+  if (!/^[\w-]{60,}$/.test(s) || s.length % 4 === 1) return
+  const b = bytesOf(s.replace(/-/g, '+').replace(/_/g, '/')),
+    code = String.fromCharCode(...b.slice(35, 43)),
+    port = b[33]! * 256 + b[34]!,
+    addrs: string[] = []
+  if (b[0] !== 1 || !port || !/^[A-Z2-9]{8}$/.test(code)) return
+  for (let i = 43; i < b.length;) {
+    const n = b[i] === 4 ? 4 : 16,
+      x = b.slice(i + 1, i + 1 + n)
+    if ((b[i] !== 4 && b[i] !== 6) || x.length < n) return
+    addrs.push(
+      n === 4
+        ? x.join('.')
+        : Array.from({ length: 8 }, (_, w) => (x[w * 2]! * 256 + x[w * 2 + 1]!).toString(16)).join(':'),
+    )
+    i += 1 + n
+  }
+  if (!addrs.length) return
+  return { fingerprint: btoa(String.fromCharCode(...b.slice(1, 33))).replace(/=+$/, ''), port, code, addrs }
+}

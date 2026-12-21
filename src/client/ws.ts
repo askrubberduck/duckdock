@@ -29,6 +29,7 @@ import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
+import type { SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
 import type { SetupSelection } from './setup-kit.ts'
 import { type Client, type ClientUpdate, type HostState, type Passthrough, passes, type SelfUpdate } from './types.ts'
@@ -45,14 +46,20 @@ export const offline = () => new HostError('disconnected', t('bar.offline'))
 
 export const wsLimits = { retryMs: 250 } // the reconnect backoff's start
 
-// remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
+// remote: serve --remote's socket, a paired device's (its token as the subprotocol, or socket: rtc-socket.ts's); revoked: its device was revoked,
 // no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
 // remote.up: each time a paired device's socket opens (the first time and every reconnect).
 export function createWsClient(
   url: string,
-  remote?: { token: string; revoked: () => void; paired: () => Promise<boolean>; up?: () => void },
+  remote?: {
+    token: string
+    revoked: () => void
+    paired: () => Promise<boolean>
+    up?: () => void
+    socket?: () => SocketLike
+  },
 ) {
-  let sock: WebSocket | null = null
+  let sock: SocketLike | null = null
   let hosts: HostState[] = []
   let archive: Record<string, ArchiveStatus> = {} // serve's last archive update
   let root = '' // its archive's root dir there
@@ -87,7 +94,7 @@ export function createWsClient(
 
   let seq = 0 // the last host-state frame's (wire.ts)
   const passed = (m: FromServe): m is Extract<FromServe, { type: Passthrough }> => 'type' in m && passes(m.type)
-  const onMessage = (ws: WebSocket, e: MessageEvent) => {
+  const onMessage = (ws: SocketLike, e: MessageEvent) => {
     if (e.data instanceof ArrayBuffer) {
       const { pty, data } = readPtyFrame(new Uint8Array(e.data))
       return void ptys.get(pty)?.onData(data)
@@ -152,7 +159,7 @@ export function createWsClient(
 
   const open = () =>
     new Promise<void>((res, rej) => {
-      const ws = new WebSocket(url, remote && [PROTOCOL, remote.token])
+      const ws: SocketLike = remote?.socket?.() ?? new WebSocket(url, remote && [PROTOCOL, remote.token])
       ws.binaryType = 'arraybuffer'
       ws.onmessage = (e) => onMessage(ws, e)
       ws.onopen = () => ((sock = ws), (upAt = Date.now()), res(), remote?.up?.())

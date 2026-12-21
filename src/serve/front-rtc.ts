@@ -1,6 +1,7 @@
 // The panel for a browser that connects to this machine directly (front.ts): `serve --rtc` (rtc.ts) answers it and
 // relays to the panel. No login beside the device's token, so every request's is "".
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { PREFS } from '../client/prefs.ts'
@@ -14,6 +15,16 @@ export const APP_ORIGIN = 'https://app.duckdock.dev'
 export const IDENTITY = (dir = dirname(PREFS)) => join(dir, 'rtc.json')
 // Here while serve --rtc is not up, for the other processes that ask (remote-cli.ts remoteStatus).
 const DOWN = () => join(dirname(PREFS), 'rtc.down')
+
+// This machine's addresses a phone may reach, IPv4 first (home network, VPN, public). Two IPv6 at most: a machine has
+// several for one network. No <name>.local: browsers do not resolve it here.
+export function addresses(all = networkInterfaces()) {
+  const out = Object.values(all).flatMap((x) =>
+    (x ?? []).filter((a) => !a.internal && !/^(169\.254\.|fe80:)/i.test(a.address)),
+  )
+  const of = (f: string) => [...new Set(out.filter((a) => a.family === f).map((a) => a.address))]
+  return [...of('IPv4'), ...of('IPv6').slice(0, 2)]
+}
 
 function keep(port: number, life: Lifetime) {
   let p: ReturnType<typeof start> | undefined
