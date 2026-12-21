@@ -10,6 +10,7 @@ const POLLED: readonly Method[] = [
   'factory.metrics',
   'factory.reviews',
   'factory.route',
+  'factory.talk',
   'folders.allowed',
   'folders.status',
   'host.info',

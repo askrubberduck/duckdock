@@ -153,6 +153,7 @@ const FACTORY_READS: readonly Method[] = [
   'factory.line',
   'factory.ready',
   'factory.reviews',
+  'factory.talk',
   'factory.metrics',
   'factory.route',
   'factory.decisions',

@@ -19,6 +19,7 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
+  type Talk,
   type Workspace,
   placeOf,
   waitOf,
@@ -569,6 +570,7 @@ describe("a reviewer's verdict", () => {
       of = (id: string | null) => chats.find((x) => x.id === id)!
     expect([agentOf(o), t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
     expect([of(tBuilder).factoryKey, of(tBuilder).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
+    createFactoryStore(openDb(home).raw).talk(o, 'answer', { by: 'the human', text: 'Keep v1.' })
     // the twin's reviewer passes first: its build goes on as ENG-8's
     const i = await until(
       () => a.revs.find((x) => x.cwd === of(tReviewer).workspace.dir && x.sends.length) ?? null,
@@ -590,6 +592,11 @@ describe("a reviewer's verdict", () => {
       o.workspace,
       'lost the race to codex x-m',
     ])
+    // its thread: the twin's build and verdict, and still what the human said to it
+    const thread = await c.call<Talk[]>('factory.talk', { project: p.id, key: 'ENG-8' })
+    expect(
+      thread.flatMap((x) => (x.kind === 'move' ? [] : [x.kind === 'done' ? `done ${x.agent}` : x.kind])).sort(),
+    ).toEqual(['answer', 'done codex', 'verdict'])
     await until(() => (prs().length ? true : null), 10_000, 'the PR')
     expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-8-race1')
     await until(

@@ -460,6 +460,13 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
             `UPDATE ${t} SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END WHERE project = ?3 AND run = ?4 AND key IN (?1, ?2)`,
           )
           .run(r.key, other, r.project, r.run)
+      // Its item (r) takes the twin's words and keeps its own but its builder's: those go with that build.
+      raw
+        .query(`
+          UPDATE factory_talk SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END
+          WHERE project = ?3 AND run = ?4 AND (key = ?2 OR (key = ?1 AND kind = 'done'))
+        `)
+        .run(r.key, other, r.project, r.run)
       for (const [from, to] of [
         [r.key, '\n'],
         [other, r.key],
@@ -523,6 +530,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         'factory_items',
         'factory_log',
         'factory_verdicts',
+        'factory_talk',
         'factory_results',
         'factory_decisions',
         'factory_chats',

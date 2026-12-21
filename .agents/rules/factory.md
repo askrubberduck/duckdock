@@ -138,3 +138,8 @@ paths:
   never holds or moves an item. Code that takes a built-in step's outcome without `advance` calls `outcomeOf`.
 - `factory.line` shows the engine's own verdicts (`pathOf`, `rulesOn`, `readWhen`). Add a reason there, never in a second
   evaluator.
+- What an item's agents and the human say is one thread, `factory.talk` (the human, 2026-12-22). hostd writes each word
+  into `factory_talk` as it is said (`store.talk`, in the act's transaction when it has one). The thread adds the
+  verdicts and the moves of `talkMove` from their own tables. The human's message in any chat of the item counts too.
+  A race's winner brings its words to the item, and the loser's build takes its own away.
+- The thread decides nothing. A message to a chat never settles a wait: only the act of that wait does.

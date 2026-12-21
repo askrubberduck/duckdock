@@ -1,4 +1,5 @@
-import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, isOffLine, OPEN_LESSON } from '../protocol.ts'
+import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
+import type { Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
@@ -9,6 +10,9 @@ import {
   type TicketRow,
   type SearchRow,
   type SeqRow,
+  type LogRow,
+  type VerdictRow,
+  logOf,
   type Run,
   type StoreCtx,
   inPlaces,
@@ -20,6 +24,38 @@ import { type Bind, sqlIn } from './schema.ts'
 // The line's memory: search, tickets, lessons, the product chat, the decision journal and the watch's evals.
 export function journalStore({ raw, whereOf }: StoreCtx) {
   return {
+    // factory_talk: what is said on a run, as it is said.
+    talk: <K extends TalkSaid>(r: Run, kind: K, body: TalkBody<K>) =>
+      raw
+        .query('INSERT INTO factory_talk (project, key, run, ts, kind, body) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(r.project, r.key, r.run, Date.now(), kind, JSON.stringify(body)),
+    // The key's thread, every run's: its words, verdicts and moves (talkMove), oldest first.
+    talkOf: (project: string, key: string): Talk[] => {
+      const all = <T>(table: string) =>
+        raw.query<T, Bind>(`SELECT * FROM ${table} WHERE project = ? AND key = ? ORDER BY rowid`).all(project, key)
+      const said = all<{ run: number; ts: number; kind: TalkSaid; body: string }>('factory_talk').map(
+        (x) => ({ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts }) as Talk,
+      )
+      const verdicts = all<VerdictRow>('factory_verdicts').map(
+        ({ run, ts, round, seat, agent, model, pass, criteria, notes }): Talk => ({
+          kind: 'verdict',
+          run,
+          ts,
+          round,
+          seat,
+          agent,
+          model,
+          pass: !!pass,
+          criteria: JSON.parse(criteria),
+          notes,
+        }),
+      )
+      const moves = all<LogRow>('factory_log')
+        .map(logOf)
+        .filter(talkMove)
+        .map((log): Talk => ({ kind: 'move', run: log.run, ts: log.ts, log }))
+      return [...verdicts, ...said, ...moves].sort((a, b) => a.ts - b.ts)
+    },
     // factory_search: one row a run that ended, searched for a builder's first message.
     indexRun: (r: Run & { prompt: string | null }, to: string, why: string, more: string) => {
       raw.query('DELETE FROM factory_search WHERE project = ? AND key = ? AND run = ?').run(r.project, r.key, r.run)

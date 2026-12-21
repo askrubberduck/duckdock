@@ -16,6 +16,7 @@ import type {
   FactoryReady,
   FactoryLineView,
   FactoryReview,
+  Talk,
   ModelInfo,
   HostLoad,
   HostProcs,
@@ -63,7 +64,7 @@ export type HostEntry = {
   okAt: Record<string, number> // when each last answered
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status, kit.list (on the kits' source,
-// kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.ready, workspace.artifacts, script.list,
+// kitSource), group.list (there too), host.status, factory.list, factory.reviews, factory.talk, factory.ready, workspace.artifacts, script.list,
 // factory.counts, workspace.files, board.remote, secret.list, workspace.status.
 export type Reads = {
   settings: SettingsView
@@ -73,6 +74,7 @@ export type Reads = {
   status: HostStatus
   factory: Result<'factory.list'>
   reviews: FactoryReview[]
+  talk: Talk[]
   ready: FactoryReady
   line: FactoryLineView
   artifacts: Artifact[]
@@ -87,7 +89,7 @@ export type Reads = {
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
 // a project's settings; reviews/<project>/
-// <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card;
+// <key>/<run>: a run's review rounds; talk/<project>/<key>: a key's thread; ready/<project>/<key>: a key's readiness card;
 // line/<project>: its line and its tickets' ways, line/<project>/<key>: one ticket's; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
 // hosts; wsStatus/<workspace>: its git status).

@@ -544,6 +544,11 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       )
   }
 
+  // The human's words as the thread keeps them: the builder gets them whole.
+  const safe = (r: ItemRow, text: string) => {
+    const s = chat(r)
+    return settings.redact(text, s ? sessions.secrets(s.id) : {})
+  }
   // The verdicts on a matter, the human's (by: the human) or a product decision's in effect (by: product:<role>, or the
   // user (product:<role>) confirming it): one path for both. A product's note is an agent's: shown as its gist, never
   // put into a prompt as the human's.
@@ -557,6 +562,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       answer: p.text.trim(),
       ...(by !== 'the human' && { asking: JSON.stringify({ ...askingOf(r.asking), by }) }),
     })
+    store.talk(r, 'answer', { by, text: safe(r, p.text.trim()) })
     mods().soon(r, () => roleStep(r))
     return mods().view(r)
   }
@@ -594,6 +600,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       )
       if (p.verdict === 'drop') logHere(r, `criterion dropped: ${d.text}`)
       else if (revise) logHere(r, `criterion back: ${d.text}`)
+      store.talk(r, 'ruling', { by, criterion: d.criterion, verdict: p.verdict, ...(note && { note: safe(r, note) }) })
       const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
       patch(r, {
         dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(agent && { by }) }),
@@ -664,6 +671,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             asks: n + 1,
             asks_attempt: r.attempts,
           })
+          store.talk(r, 'ask', { to: role ?? 'human', text: question, ...(options && { options }) })
           if (role) fresh(r, role)
           if (role) mods().soon(r, () => roleStep(r))
           else mods().escalate(r, 'question', ts, askText({ question, options }))
@@ -678,7 +686,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           q = askingOf(o?.r.asking)
         if (!o || placeOf(o.r) !== 'build' || q?.to !== o.name || o.r.answer != null)
           throw new Error('factory_answer: this chat has no open question to answer')
-        patch(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
+        const text = settings.redact(p.text.trim(), sessions.secrets(id))
+        patch(o.r, { answer: text })
+        store.talk(o.r, 'answer', { by: `role:${o.name}`, text })
         mods().soon(o.r, () => roleStep(o.r))
         return {}
       },
@@ -721,6 +731,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             }),
             disputes: r.disputes + 1,
           })
+          store.talk(r, 'dispute', { criterion: c.id, text: c.text, why })
           mods().escalate(r, 'dispute', ts, matter, c.id)
         })()
         return {}

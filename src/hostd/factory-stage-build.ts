@@ -281,7 +281,10 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         direct
           ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why), true)
           : advance(r, outcome, why, f)
-      if (!(judged ? claim() : judge(r, seq, claim))) return
+      const text = db.lastEvent(now.id, 'assistant_text')?.text ?? '',
+        model = db.lastEvent(now.id, 'turn_end')?.model ?? null
+      const told = () => claim() && (store.talk(r, 'done', { text, agent: now.agent, model }), true)
+      if (!(judged ? claim() : judge(r, seq, told))) return
       if (!direct) return mods().step(r)
       return (await mods().unreviewed(r, c, false)) ? mods().onward(r) : undefined
     }

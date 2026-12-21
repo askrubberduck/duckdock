@@ -14,6 +14,7 @@ import type {
 } from './factory-item.ts'
 import type { FactoryEvent, FactoryLineView, FactoryNext, LineProject, PlaceNote, ProviderOut } from './factory-line.ts'
 import type { Place } from './factory-steps.ts'
+import type { Talk } from './factory-talk.ts'
 
 export interface FactoryMethods {
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
@@ -72,6 +73,8 @@ export interface FactoryMethods {
   'factory.halt': {}
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': FactoryReview[]
+  // Every run's thread of the item (Talk), oldest first.
+  'factory.talk': Talk[]
   // The human's act on an item (ACTS, factory-acts.ts), never an agent's. wait: the id of the wait it answers, as the
   // human saw it. A closed wait, or another one open in its place: kind stale, nothing done. The answer is the item.
   //   answer: to the builder's question. keep, dropCriterion: on its dispute; keep tells the builder, with the note;

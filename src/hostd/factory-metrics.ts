@@ -24,10 +24,10 @@ import { nextTag } from './factory-policy-release.ts'
 import { byKind, routeFrom } from './factory-policy-router.ts'
 import { OVER } from './factory-policy-rules.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
-import { askingOf, type LogRow } from './factory-store.ts'
+import { askingOf, logOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-// What the line shows: its list, metrics and router.
+// What the line shows: its list, an item's thread, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
@@ -146,18 +146,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           decisions,
           p.project,
         )
-        const log = store.listLog(p.project).map((r) => ({
-          project: r.project,
-          key: r.key,
-          ts: r.ts,
-          from: r.from_state,
-          to: r.to_state,
-          reason: r.reason && settings.redactStored(r.reason),
-          code: r.code,
-          run: r.run,
-          by: r.by,
-          p: r.p,
-        })) // a question's or answer's gist: an agent's
+        // a question's or answer's gist: an agent's
+        const log = store
+          .listLog(p.project)
+          .map(logOf)
+          .map((l) => ({ ...l, reason: l.reason && settings.redactStored(l.reason) }))
         return {
           items,
           projects: projectsNow(),
@@ -169,6 +162,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           providers: store.providersOut().map(({ project: _, ...x }) => x),
         }
       },
+      talk: (p: Params<'factory.talk'>): Result<'factory.talk'> =>
+        settings.redactStored(store.talkOf(p.project, p.key.toUpperCase())),
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
       counts: (): FactoryCounted => {
         const decisions = decisionsOf()

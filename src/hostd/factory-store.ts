@@ -22,6 +22,7 @@ export {
   droppedOf,
   gateVerdictOf,
   keysOf,
+  logOf,
   answeredAs,
   said,
   stepOf,

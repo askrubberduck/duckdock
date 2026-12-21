@@ -19,7 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 // The planning stage of a deep item: its planner chat (plannerPick), the plan's turns, factory_plan, and the plan in:
 // to its build, or split by its subtasks (splitPlan).
 export function createPlan(cx: Deps, mods: () => Ctx) {
-  const { advance, bindings, logHere, must, hold, sessions, patch, settings, apply } = cx
+  const { advance, bindings, logHere, must, hold, sessions, patch, settings, apply, store } = cx
   const { planBrief } = createPrompt(cx, mods)
   // A deep item's planner chat (plan), only while it is the one the line started: a read-only chat, as a role's.
   const plannerOf = (r: ItemRow) => bindings.chatOf(r, 'planner')
@@ -132,7 +132,9 @@ export function createPlan(cx: Deps, mods: () => Ctx) {
           })),
           why = tasks && mods().subtasksWhy(r, tasks)
         if (why) throw new Error(`factory_plan: ${why}`)
-        patch(r, { plan: settings.redact(p.plan, secrets), subtasks: tasks ? JSON.stringify(tasks) : null })
+        const text = settings.redact(p.plan, secrets)
+        patch(r, { plan: text, subtasks: tasks ? JSON.stringify(tasks) : null })
+        store.talk(r, 'plan', { text })
         return {}
       },
     },

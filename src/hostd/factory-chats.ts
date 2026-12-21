@@ -10,6 +10,7 @@ import {
   placeOf,
   standsFast,
 } from '../protocol.ts'
+import { human } from './approval-review.ts'
 import { overOf } from './factory-policy-rules.ts'
 import {
   inRound,
@@ -132,6 +133,15 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       a.asked.set(e.id, now)
       const r = builtBy(bindings.bindingOf(e.session))
       if (r && placeOf(r) === 'build') logHere(r, { code: 'questionAsked', text: 'question asked' }) // the wait's start, for metrics
+      const [q, ...more] = e.questions
+      if (r && q)
+        store.talk(r, 'ask', {
+          to: 'human',
+          // several: each question with its choices under it
+          ...(more.length
+            ? { text: e.questions.map((x) => [x.text, ...x.options.map((o) => `- ${o.label}`)].join('\n')).join('\n') }
+            : { text: q.text, options: q.options }),
+        })
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
       // a wait a move or the turn's end dropped already logged its end
       const r = builtBy(bindings.bindingOf(e.session))
@@ -141,6 +151,15 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           text: `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
         })
       a.asked.delete(e.id)
+    }
+    // an answer to a question from before a restart too
+    if (e.type === 'answered' && e.answers) {
+      const r = builtBy(bindings.bindingOf(e.session))
+      if (r) store.talk(r, 'answer', { by: 'the human', text: e.answers.map((x) => x.join(', ')).join('\n') })
+    }
+    if (e.type === 'user' && human(e)) {
+      const to = bindings.bindingOf(e.session)?.b
+      if (to) store.talk(to, 'said', { to: to.role, seat: to.seat, text: e.text })
     }
     if (e.type !== 'turn_end') return
     a.turn = null

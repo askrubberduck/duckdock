@@ -101,6 +101,7 @@ export const FACTORY_PARAMS = {
   'factory.counts': P({}),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
+  'factory.talk': P(item),
   'factory.act': P({ ...rid, ...item, wait: str.optional(), act }),
   'factory.release_signoff': P({
     ...rid,

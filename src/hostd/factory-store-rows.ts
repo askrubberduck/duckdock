@@ -34,6 +34,7 @@ import {
   type WorkspaceId,
   type ProjectId,
   whyText,
+  type FactoryLog,
   type FactoryLogCode,
 } from '../protocol.ts'
 import { prOfWhy, isDoc } from './factory-policy.ts'
@@ -236,6 +237,29 @@ export type LogRow = {
   p: number | null
   code: FactoryLogCode | null
 }
+export const logOf = ({
+  from_state: from,
+  to_state: to,
+  project,
+  key,
+  ts,
+  reason,
+  code,
+  run,
+  by,
+  p,
+}: LogRow): FactoryLog => ({
+  project,
+  key,
+  ts,
+  from,
+  to,
+  reason,
+  code,
+  run,
+  by,
+  p,
+})
 // Who decided a move, and the decide model's confidence (protocol.ts FactoryLog).
 export type By = { by?: string | null; p?: number | null }
 export type VerdictRow = {
