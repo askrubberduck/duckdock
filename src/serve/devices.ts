@@ -123,14 +123,14 @@ export function openDevices(dir = dirname(PREFS)) {
       return code
     },
     // A wrong code leaves the pending one: 31^8 codes and CODE_MS make a guess hopeless, and one that spent it would let
-    // any local user stop a pairing (docs/remote.md). login: the Tailscale login the device came with.
+    // any local user stop a pairing (docs/remote.md). login: the login the device came with, "" by a way without logins (front.ts).
     pair(code: string, login: string, now = Date.now()): { device: string; token: string; name: string } | undefined {
       return db
         .transaction(() => {
           const row = db
             .query<{ name: string; expires: number }, [string]>('SELECT name, expires FROM codes WHERE hash = ?')
             .get(sha(normal(code)))
-          if (!row || row.expires <= now || !login) return
+          if (!row || row.expires <= now) return
           db.run('DELETE FROM codes')
           const device = Buffer.from(random(6)).toString('hex'),
             token = Buffer.from(random(32)).toString('hex')

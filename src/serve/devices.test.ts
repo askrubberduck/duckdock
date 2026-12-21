@@ -22,7 +22,6 @@ test('a code: one device, for five minutes, whatever wrong ones come; a token ke
   expect(d.pair(again, 'me@x')).toBeDefined()
   expect(d.pair(again, 'me@x')).toBeUndefined() // reused
   expect(d.pair(d.issue('x', Date.now() - CODE_MS - 1), 'me@x')).toBeUndefined() // expired
-  expect(d.pair(d.issue('x'), '')).toBeUndefined() // no tailnet login
   const first = d.issue('x')
   d.issue('x') // replaces it
   expect(d.pair(first, 'me@x')).toBeUndefined()

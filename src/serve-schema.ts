@@ -112,6 +112,15 @@ export const remoteStatus = z.object({
 })
 export type RemoteStatus = z.infer<typeof remoteStatus>
 
+// A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
+const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
+export const rtcAsk = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('who'), token: token.optional() }),
+  z.object({ op: z.literal('pair'), code: str }),
+  z.object({ op: z.literal('open'), token }),
+])
+export type RtcAsk = z.infer<typeof rtcAsk>
+
 const method = str.refine((m): m is Method => Object.hasOwn(PARAMS, m), { error: 'a known method' })
 const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
   z.object({ op: z.literal(op), ...shape })
