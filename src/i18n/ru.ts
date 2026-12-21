@@ -4162,6 +4162,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.reviewFailed': 'ревью не прошло: {ids}',
   'factory.why.diverge':
     'ревью не сходится: {criterion} не прошёл раунды подряд ({rounds}), каждый раз с новыми доводами; модели: {models}',
+  'factory.why.rounds': 'ревью не пройдено, раундов: {n}; последний не прошёл по {ids}',
   'factory.why.worktreeMoved': 'рабочее дерево изменилось во время ревью',
   'factory.why.noVerdict': 'ревьюер не дал вердикта',
   'factory.why.noPlan': 'планировщик не дал плана',

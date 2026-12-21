@@ -19,6 +19,7 @@ import {
   reviewerOrder,
   spawnBounds,
   whyText,
+  type AgentKind,
   type Place,
   type LineModel,
   type FactoryRule,
@@ -73,7 +74,15 @@ import {
   overWeek,
 } from './factory-policy-rules.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
-import { checkCriteria, defectOf, divergeOf, failedFiles, wentSo, settleOf } from './factory-policy-verdict.ts'
+import {
+  checkCriteria,
+  defectOf,
+  divergeOf,
+  failedFiles,
+  sinceOwn,
+  wentSo,
+  settleOf,
+} from './factory-policy-verdict.ts'
 import {
   acceptorFor,
   actAfter,
@@ -860,6 +869,25 @@ describe('claim and review', () => {
     })
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
+  })
+  test('a late round is judged from the own last verdict on, with what every seat found since', () => {
+    const v = (round: number, seat: number, sha: string, fails: string[], agent: AgentKind = 'codex') => ({
+      round,
+      seat,
+      sha,
+      agent,
+      criteria: ['c1', 'c2'].map((id) => ({ id, text: id, pass: !fails.includes(id), evidence: `${id} at ${sha}` })),
+    })
+    const vs = [v(1, 0, 'a', []), v(1, 1, 'a', ['c1']), v(2, 0, 'b', ['c2'])]
+    const at = (round: number, seat: number, by: AgentKind = 'codex', asked = ['c1', 'c2']) => {
+      const x = sinceOwn(vs, { round, seat, sha: 'c', criteria: JSON.stringify(asked.map((id) => ({ id }))) }, by)
+      return x && [x.sha, ...x.found.map((y) => y.evidence)]
+    }
+    expect(at(2, 0)).toBeNull() // one failed round: the whole work again
+    expect(at(3, 0)).toEqual(['b', 'c2 at b'])
+    expect(at(3, 1)).toEqual(['a', 'c1 at a', 'c2 at b']) // it never read b: its own finding still stands
+    expect(at(3, 1, 'codex', ['c2'])).toEqual(['a', 'c2 at b']) // c1 dropped
+    expect([at(3, 0, 'claude'), at(3, 2)]).toEqual([null, null]) // first read: the whole work
   })
   test('a review loop diverges: one criterion failing k rounds in a row, each time with new evidence', () => {
     // each round: its failed criteria, id and evidence; the rest pass

@@ -15,6 +15,7 @@ export {
   alreadyOf,
   askOf,
   askingOf,
+  askedAt,
   chainOf,
   diffOf,
   disputeVerdictOf,

@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts'
 import { seatsOf } from './factory-policy-rules.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
+import type { VerdictRow } from './factory-store-rows.ts'
 import { type ItemRow, whyOf, wentOf } from './factory-store.ts'
 
 // A working item's claim of done, as its worktree has it (st): null when it is the candidate (a document handed in;
@@ -90,6 +91,29 @@ export const divergeOf = (
     if (n >= k) return { id, rounds: n, evidence: rounds.slice(-n).map((x) => ev(x).join('; ')) }
   }
   return null
+}
+
+// The rounds of a run (vs: its verdicts, in round order) that failed: a seat's no fails its round.
+export const failedRounds = (vs: { round: number; criteria: Pick<FactoryCriterion, 'pass'>[] }[]) =>
+  new Set(vs.filter((v) => v.criteria.some((x) => !x.pass)).map((v) => v.round)).size
+// From this many failed rounds on, a reviewer judges what changed, not the whole work again.
+const NARROW = 2
+// What a reviewer (by: its seat's agent now) judges once the run failed NARROW rounds: the work since its own last
+// verdict (sha), with each finding given from then on, any seat's, on a criterion still asked. null: it judges the whole
+// work: too early, nothing found or changed since, or this agent never judged at this seat.
+export const sinceOwn = (
+  vs: (Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent'> & { criteria: FactoryCriterion[] })[],
+  r: Pick<ItemRow, 'round' | 'seat' | 'sha' | 'criteria'>,
+  by: string | null | undefined,
+): { sha: string; found: FactoryCriterion[] } | null => {
+  const before = vs.filter((v) => v.round < r.round),
+    own = before.findLast((v) => v.seat === r.seat && v.agent === by)
+  if (!own?.sha || own.sha === r.sha || failedRounds(before) < NARROW) return null
+  const asked = (JSON.parse(r.criteria ?? '[]') as { id: string }[]).map((x) => x.id),
+    found = before
+      .filter((v) => v.round >= own.round)
+      .flatMap((v) => v.criteria.filter((x) => !x.pass && asked.includes(x.id)))
+  return found.length ? { sha: own.sha, found } : null
 }
 
 // The seat whose pass is the round's: an earlier seat's is not every reviewer's (a human resolve past a later seat).

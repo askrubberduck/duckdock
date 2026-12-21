@@ -204,7 +204,11 @@ export const refusalText = (key: string, e: unknown) =>
 
 // A held item its failed review parked: its Rework sends what failed, its To PR goes over the reviewer.
 export const failedReview = (i: FactoryItem) =>
-  placeOf(i) === 'hold' && i.why?.code === 'reviewFailed' && !!builderOf(i)?.session && !!i.verdict && !i.verdict.pass
+  placeOf(i) === 'hold'
+  && (i.why?.code === 'reviewFailed' || i.why?.code === 'rounds')
+  && !!builderOf(i)?.session
+  && !!i.verdict
+  && !i.verdict.pass
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and

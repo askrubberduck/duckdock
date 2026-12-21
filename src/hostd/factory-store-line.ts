@@ -854,13 +854,13 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     // The run's verdicts of the rounds after from, in round order (divergeOf).
     verdictsAfter: (r: Run, from: number) =>
       raw
-        .query<Pick<VerdictRow, 'round' | 'criteria'>, Bind>(`
-          SELECT round, criteria FROM factory_verdicts
+        .query<Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent' | 'criteria'>, Bind>(`
+          SELECT round, seat, sha, agent, criteria FROM factory_verdicts
           WHERE project = ? AND key = ? AND run = ? AND round > ?
           ORDER BY round, rowid
         `)
         .all(r.project, r.key, r.run, from)
-        .map((v) => ({ round: v.round, criteria: JSON.parse(v.criteria) as FactoryVerdict['criteria'] })),
+        .map((v) => ({ ...v, criteria: JSON.parse(v.criteria) as FactoryVerdict['criteria'] })),
     // The run's verdicts of this round at from, moved to to: a base update that left its patch as it was.
     carryVerdicts: (r: Run & Pick<ItemRow, 'round'>, from: string, to: string) =>
       raw

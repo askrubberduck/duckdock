@@ -53,10 +53,11 @@ export const FACTORY_HEAD = {
 export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
 // An item's loop: retries, defects (no commits, uncommitted work, no result document), failed checks, reviews or
 // acceptances sent back to its builder before the human; stallTurns, a code item's turns in a row that change no file
-// before the human. The diverge chain ends a loop that goes round without these.
+// before the human; rounds, a run's failed review rounds before the human, over every
+// builder that it had since the human queued it.
 // ponytail: FACTORY_LOOP, FACTORY_CLASSES and FACTORY_WATCH are mutable for hostd's tests (hostd-harness.ts tune), process-
 // wide: two hostds of one test share them. Pass them in Deps if a test needs per-server values.
-export const FACTORY_LOOP = { retries: 2, stallTurns: 3 }
+export const FACTORY_LOOP = { retries: 2, stallTurns: 3, rounds: 6 }
 // A project's queue (tick's starts, the act rank, its position): its queued items not blocked, by rank, then as put
 // on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
 const rankThen =

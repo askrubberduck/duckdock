@@ -441,16 +441,32 @@ describe("a reviewer's verdict", () => {
     })
     expect((await fail(4)).token).not.toBe(first)
     await fail(5)
-    await fail(6)
+    // from the third round a reviewer judges the fixes and what changed since its own last verdict
+    const brief = (await fail(6)).sends.at(-1)!
+    expect(brief).toContain('This is review round 6.')
+    expect(brief).toContain('- c2 failed: no test in src/file5.ts')
+    expect(a.revs[0]!.sends[1]).not.toContain('This is review round')
+    // six failed rounds over both builders: the human's, whatever the chain has left
     const end6 = await reach('ENG-9', 'hold')
-    expect(end6.reason).toBe(
-      'review loop diverged: c2 failed 3 rounds in a row, new evidence each time; models: claude c-m, codex o-m',
-    )
+    expect(end6.reason).toBe('6 review rounds failed, the last on c2')
     expect(end6.costUsd).toBe(3) // six builder turns: the chain's dollars are one count
     expect(starts).toEqual(['c-m', 'o-m'])
     expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
       'diverged on c2: to codex o-m',
     ])
+    // the human's rework gives one more round, told what failed
+    await act(c, p.id, 'ENG-9', { do: 'rework' })
+    await fail(7)
+    expect(
+      (
+        await until(
+          async () => ((x) => (x.reason?.startsWith('7') ? x : null))(await item('ENG-9')),
+          10_000,
+          'held again',
+        )
+      ).reason,
+    ).toBe('7 review rounds failed, the last on c2')
+    expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  no test in src/file6.ts')
   }, 30_000)
 
   // I3: a halt that came while a diverge looked at the providers did not stop it: the old chats were stopped and the
