@@ -178,7 +178,10 @@ const KEY = 'https://controlplane.tailscale.com/key?v=1'
 export const tailscale: Front = {
   id: 'tailscale',
   fixed: true,
-  address: node,
+  address() {
+    const n = node()
+    return { ...n, node: n.origin && new URL(n.origin).hostname.split('.')[0] }
+  },
   link(code) {
     const { origin } = node()
     return origin && `${origin}/#pair=${code}`

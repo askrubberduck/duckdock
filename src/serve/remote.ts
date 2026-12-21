@@ -18,9 +18,6 @@ import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
 
-import icon180 from '../../assets/icon-180.png' with { type: 'file' }
-import icon192 from '../../assets/icon-192.png' with { type: 'file' }
-import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
@@ -48,6 +45,7 @@ import {
   isShared,
   sharedOp,
 } from './handlers.ts'
+import { csp, HEAD, ICONS, MANIFEST } from './page.ts'
 import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT } from './remote-cli.ts'
 import {
@@ -85,36 +83,6 @@ async function appFiles(): Promise<Map<string, Uint8Array>> {
     return new Map()
   }
 }
-// The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
-function csp(origin: string | undefined, html = '') {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-    (m) => `'sha256-${new Bun.CryptoHasher('sha256').update(m[1]!).digest('base64')}'`,
-  )
-  const ws = origin ? ` ${origin.replace(/^https:/, 'wss:')}` : ''
-  return (
-    `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join('')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; `
-    + `connect-src 'self'${ws}; worker-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
-  )
-}
-// Installable (DD-50): standalone, its icons served below; iOS reads the apple-touch-icon and the meta index.html gets.
-const ICONS: Record<string, string> = { '/icon-180.png': icon180, '/icon-192.png': icon192, '/icon-512.png': icon512 }
-const MANIFEST = JSON.stringify({
-  id: '/',
-  name: 'duckdock',
-  short_name: 'duckdock',
-  start_url: '/',
-  scope: '/',
-  display: 'standalone',
-  background_color: '#1C1C1E',
-  theme_color: '#000000',
-  icons: [
-    { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-    { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-  ],
-})
-const HEAD =
-  '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="theme-color" content="#1c1c1e" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n'
-
 export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`)
   const { client, tickets } = backend(trace)
@@ -303,7 +271,7 @@ export async function main() {
   function door(way: Front) {
     // Its origin and owner, asked until both are known (launchd may start this before tailscale is up), at most every
     // 5 s, then kept. Until then every socket and pairing is refused.
-    let me: { origin?: string; login?: string } = {},
+    let me: ReturnType<Front['address']> = {},
       asked = 0
     let headers = {
       'Content-Security-Policy': csp(undefined, index || ''),
@@ -351,7 +319,7 @@ export async function main() {
             d = token ? devices.byToken(token) : undefined
           return Response.json(
             {
-              node: origin ? new URL(origin).hostname.split('.')[0] : null,
+              node: here().node ?? null,
               login,
               owner: login === owner,
               paired: !!d && d.way === way.id && d.login === login,

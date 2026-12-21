@@ -8,13 +8,14 @@ import { connect, flushSeen, msg } from '../client/store.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
+import { directBoot } from './direct.tsx'
 import { imeKey } from './keys.ts'
 import { syncLoadout } from './models.tsx'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import { phoneDoc, useDevice } from './phone.tsx'
 import { pushLang } from './settings-app.tsx'
 import { startShared } from './shared.ts'
-import { endpoint, isRemote } from './tauri.ts'
+import { endpoint, isDirect, isRemote } from './tauri.ts'
 import { Boundary } from './ui/ui.tsx'
 
 export function startApp(App: ComponentType<{ client: WsClient }>) {
@@ -75,7 +76,13 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
       },
       revoked,
     )
-  if (isRemote) remote()
+  if (isDirect)
+    directBoot(
+      (el) => root.render(<PhonePage>{el}</PhonePage>),
+      boot,
+      (c) => void pushLang(c.push).catch(() => {}),
+    )
+  else if (isRemote) remote()
   else
     endpoint().then(
       ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),
