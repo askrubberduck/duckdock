@@ -6,6 +6,7 @@ import {
   pickOrWait,
   whyText,
   settled,
+  FACTORY_LOOP,
   FACTORY_PROTECTED,
   type AgentConfig,
   type AgentKind,
@@ -19,11 +20,11 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { checkCriteria, divergeOf, settleOf, criteriaOf } from './factory-policy-verdict.ts'
+import { checkCriteria, divergeOf, failedRounds, settleOf, criteriaOf } from './factory-policy-verdict.ts'
 import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
-import { alreadyOf, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
+import { alreadyOf, askedAt, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
@@ -228,6 +229,13 @@ export function createReview(cx: Deps, mods: () => Ctx) {
             : { dir: db.workspace(was.workspace!)?.dir, args: ['diff', '--shortstat', `${was.base}...${v.sha}`] },
         )
     patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
+    // The cap over every builder: past it each failed round is the human's, so a rework gives one more.
+    const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
+    if (n >= FACTORY_LOOP.rounds) {
+      lesson()
+      outcomeOf(r, 'review', 'fail')
+      return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
+    }
     const chain = chainOf(r),
       d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
     if (

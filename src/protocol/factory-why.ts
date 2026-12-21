@@ -64,6 +64,7 @@ export const FACTORY_WHY = {
   checkFailed: ['how'],
   reviewFailed: ['ids'],
   diverge: ['criterion', 'rounds', 'models'],
+  rounds: ['n', 'ids'],
   worktreeMoved: [],
   noVerdict: [],
   noPlan: [],
@@ -232,6 +233,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   reviewFailed: (a) => `review failed: ${a.ids}`,
   diverge: (a) =>
     `review loop diverged: ${a.criterion} failed ${a.rounds} rounds in a row, new evidence each time; models: ${a.models}`,
+  rounds: (a) => `${a.n} review rounds failed, the last on ${a.ids}`,
   worktreeMoved: () => 'worktree changed during review',
   noVerdict: () => 'the reviewer gave no verdict',
   noPlan: () => 'the planner gave no plan',

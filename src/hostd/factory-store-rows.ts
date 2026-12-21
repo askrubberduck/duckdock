@@ -428,6 +428,8 @@ export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]'
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
+// The round after which the human last queued the run or asked for its review: a step with no why (a divergence has one).
+export const askedAt = (r: Pick<ItemRow, 'chain'>) => chainOf(r).findLast((x) => x.why === undefined)?.round ?? 0
 // chats: the run's as the wire has them (factory-views.ts chatsShown).
 export const toItem = (
   r: ItemRow,

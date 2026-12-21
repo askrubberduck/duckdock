@@ -33,6 +33,10 @@ paths:
   `lineConfig` and `taskPick`, in the row's order, a model the chain has not used, of another family than the chain's
   last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
   row: the builder's row, the other family first.
+- A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds since the human queued it,
+  over every builder, it goes to the human (`rounds`); a rework gives one more round. From the third round a reviewer
+  judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
+  finding in older code goes to the notes and fails nothing. An agent that never judged at its seat reads the whole work.
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
   never an agent with tools), of another family than the builder's when the row says `other`. None: the step is

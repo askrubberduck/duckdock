@@ -178,7 +178,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       // human's note alone, no queue, attempts as they are.
       async rework(r, { note }) {
         const why = whyOf(r.why),
-          v = why?.code === 'reviewFailed' ? verdictOf(r) : undefined,
+          v = why?.code === 'reviewFailed' || why?.code === 'rounds' ? verdictOf(r) : undefined,
           failed = v && !v.pass ? v : undefined
         if (!why) throw new Error(`${r.key} is not parked: queue it again`)
         if (!live(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)

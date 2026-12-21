@@ -1,7 +1,8 @@
 import { sha256 } from '../kit.ts'
 import { MAX_SUBTASKS, nameOf, wordsIn, type FactoryVerdict, type StepRow } from '../protocol.ts'
+import { sinceOwn } from './factory-policy-verdict.ts'
 import { isDoc, agentText, gist } from './factory-policy.ts'
-import { alreadyOf, type ItemRow } from './factory-store.ts'
+import { alreadyOf, askedAt, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // Before the task, the lessons before them: the first message's start is the same for every task of a project (P10).
@@ -55,7 +56,11 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     const doc = isDoc(r) ? (resultOf(r) ?? '') : null,
       already = alreadyOf(r),
       checked = r.check_out !== null && doc === null,
-      flaky = checked ? store.flakesOf(r) : []
+      flaky = checked ? store.flakesOf(r) : [],
+      last =
+        doc === null && !already
+          ? sinceOwn(store.verdictsAfter(r, askedAt(r)), r, bindings.of(r, 'reviewer')?.agent)
+          : null
     return (
       `duckdock factory: review the work on ${r.key} in this worktree, made by another agent from this task:\n\n---\n${r.prompt}\n---\n\n`
       + (already
@@ -67,6 +72,9 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
         ? `The project's check passed${flaky.length ? ` after one rerun of its failed ${flaky.length > 1 ? 'files' : 'file'} ${flaky.join(', ')} (a flake)` : ''}; its output's end:\n\n---\n${r.check_out || '(no output)'}\n---\n\n`
         : '')
       + `Criteria:\n${(JSON.parse(r.criteria!) as { id: string; text: string }[]).map((x) => `- ${x.id}: ${x.text}`).join('\n')}\n\n`
+      + (last
+        ? `This is review round ${r.round}. You judged the work at ${last.sha} before. ${agentText('What the reviews found from then on is', last.found.map((x) => `- ${x.id} failed: ${x.evidence || '(no evidence given)'}`).join('\n'))}\n\nJudge two things: whether each of these findings is fixed, and what changed since, \`git diff ${last.sha} ${r.sha ?? 'HEAD'}\`. Fail a criterion only for a finding that is not fixed, or for a defect that the change since then made. A new finding in code that was there at ${last.sha} goes into the notes and fails no criterion.\n\n`
+        : '')
       + `Read only: change no file, and do not commit, stash, reset or check out. ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
     )
   }
