@@ -172,7 +172,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       l.envKey = envKeyOf(start)
       const inFeed = (l.inFeed = !mods().feedOff(s))
       // The env the agent process gets (the adapters spread hostd's own under it).
-      const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
+      const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env }, { binary: start.binary }))
       acc.then(
         (a) => knownAccounts.set(acc, a),
         () => {},

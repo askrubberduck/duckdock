@@ -5,6 +5,7 @@ import type {
   Account,
   AgentUsage,
   AgentKind,
+  HostSettings,
   ProjectId,
   Result,
   TokenCounts,
@@ -92,6 +93,33 @@ export function usageTables(db: Database): void {
     )
   `,
   )
+}
+
+// before 0.12.0: a grok account's id was its xAI user id; now it is its email (accounts.ts byEmail). Its usage and the
+// human's facts of it (HostSettings.accounts) move to the new id. An account with no email stays.
+export function grokByEmail(db: Database): void {
+  const old = db
+    .query<{ id: string; email: string }, []>(`
+      SELECT id, lower(email) AS email FROM accounts
+      WHERE agent = 'grok' AND kind = 'subscription' AND email IS NOT NULL AND id <> lower(email)
+    `)
+    .all()
+  if (!old.length) return
+  db.transaction(() => {
+    const row = db.query<{ json: string }, []>("SELECT json FROM settings WHERE scope = 'host'").get()
+    const host: HostSettings = row ? JSON.parse(row.json) : {}
+    for (const { id, email } of old) {
+      db.query(`
+        INSERT OR IGNORE INTO accounts
+        SELECT ?, agent, kind, label, email FROM accounts WHERE agent = 'grok' AND id = ?
+      `).run(email, id)
+      db.query("UPDATE usage SET account = ? WHERE agent = 'grok' AND account = ?").run(email, id)
+      db.query("DELETE FROM accounts WHERE agent = 'grok' AND id = ?").run(id)
+      const { [`grok:${id}`]: own, ...rest } = host.accounts ?? {}
+      if (own) host.accounts = { [`grok:${email}`]: own, ...rest }
+    }
+    if (row) db.query("UPDATE settings SET json = ? WHERE scope = 'host'").run(JSON.stringify(host))
+  })()
 }
 
 export interface UsageInsert {

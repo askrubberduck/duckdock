@@ -525,15 +525,12 @@ export async function startServer(
 
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {
-    let env: Record<string, string> = {}
+    let env: Record<string, string> = {},
+      binary: string | undefined
     try {
-      env = settings.listEnv(a).env
+      ;({ env, binary } = settings.listEnv(a))
     } catch {} // a missing secret: hostd's own env
-    return resolveAccount(a, {
-      ...(process.env as Record<string, string>),
-      ...env,
-      ...(dir && { [AGENT_TRAITS[a].homeEnv]: dir }),
-    })
+    return resolveAccount(a, { ...process.env, ...env, ...(dir && { [AGENT_TRAITS[a].homeEnv]: dir }) }, { binary })
   }
   // Each chat's agent layers: the host settings, each project's local ones, each repo's and each chat's own (live or archived).
   const roots = () =>

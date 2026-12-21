@@ -350,12 +350,17 @@ export const agentHome = (a: AgentKind, env: Env) => {
 // Claude Code's global config (its login's profile, its user and local MCP servers): in $CLAUDE_CONFIG_DIR, else $HOME.
 export const claudeJson = (env: Env) => join(env.CLAUDE_CONFIG_DIR || userHome(env), '.claude.json')
 
-// Where opencode and agy keep their history, as env gives it. Tests point them away.
+// Where opencode and agy keep their history, and agy its login, as env gives it. Tests point them away.
 export const vendorData = {
   // OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
   opencode: (env: Env) => join(dataHome(env), 'opencode/opencode.db'),
   // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
   antigravity: (env: Env) => join(userHome(env), '.gemini/antigravity-cli/conversations'),
+  // Its login file: the first on Linux, the other on macOS.
+  agyLogins: (env: Env) =>
+    ['antigravity-oauth-token-unified', 'antigravity-oauth-token'].map((f) =>
+      join(userHome(env), '.gemini/antigravity-cli', f),
+    ),
 }
 
 type Layer = Env | undefined

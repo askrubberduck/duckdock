@@ -5,6 +5,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { flights, ttlCache } from '../cache.ts'
 import { grokResult } from '../external-acp-schema.ts'
 import {
+  agyAuthFile,
   claudeAuthStatus,
   claudeConfig,
   codexAuthFile,
@@ -14,7 +15,7 @@ import {
 import { sha256 } from '../kit.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { agentHome, claudeJson, runFile, userHome, which } from './proc.ts'
+import { agentHome, claudeJson, runFile, userHome, vendorData, which } from './proc.ts'
 
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
 export const keyId = (key: string) => 'key:' + sha256(key).slice(0, 8)
@@ -23,6 +24,8 @@ type Env = Record<string, string | undefined>
 interface Opts {
   claudeStatus?: (env: Env) => Promise<ClaudeAuthStatus | null>
   claudeProfile?: typeof claudeProfile
+  grokEmail?: typeof grokEmail
+  binary?: string // the agent's configured executable, else the one on PATH
   readFile?: (p: string) => string | null
   now?: () => number
 }
@@ -71,8 +74,19 @@ function claudeProfile(env: Env) {
     return null
   }
 }
-// Stubbed in tests (src/test-setup.ts): no test runs the real claude for its login, nor reads its config.
-export const accountProbe = { claudeStatus, claudeProfile }
+// The email of Grok 2's login. Only for an auth.json that Grok 2 wrote: Grok 1 takes "whoami" for a prompt and runs a turn.
+async function grokEmail(env: Env, binary?: string): Promise<string | null> {
+  const exe = binary ?? which(AGENT_TRAITS.grok.exe)
+  if (!exe) return null
+  try {
+    const r = await runFile([exe, 'whoami', '--format', 'json'], { env, timeoutMs: 15_000 })
+    return parse(grokResult.whoami, JSON.parse(r.stdout), 'grok whoami').userInfo?.email ?? null
+  } catch {
+    return null
+  }
+}
+// Stubbed in tests (src/test-setup.ts): no test runs the real claude or grok for its login, nor reads claude's config.
+export const accountProbe = { claudeStatus, claudeProfile, grokEmail }
 
 const ms = (s: string | null | undefined) => {
   const t = s ? Date.parse(s) : NaN
@@ -91,7 +105,16 @@ const apiKey = (agent: AgentKind, key: string, label: string): Account => ({
   label,
 })
 
-// Each agent's login, from its env or files. cached: kept 60 s (claude's status spawns a process; codex reads a file).
+// A login known by its email, the one id that its hosts share: a vendor's own user id differs by the way of sign-in.
+const byEmail = (agent: AgentKind, email: string): Account => ({
+  id: email.toLowerCase(),
+  agent,
+  kind: 'subscription',
+  email,
+})
+
+// Each agent's login, from its env or files. cached: kept 60 s (claude's status and grok's whoami spawn a process; codex
+// reads a file).
 const RESOLVE: Record<
   AgentKind,
   { cached: boolean; resolve: (agent: AgentKind, env: Env, o: Opts, unknown: Account) => Promise<Account> }
@@ -170,20 +193,34 @@ const RESOLVE: Record<
   },
   antigravity: {
     cached: false,
-    resolve: async (agent, env, _o, unknown) =>
-      env.GEMINI_API_KEY ? apiKey(agent, env.GEMINI_API_KEY, 'gemini') : unknown,
+    async resolve(agent, env, o, unknown) {
+      if (env.GEMINI_API_KEY) return apiKey(agent, env.GEMINI_API_KEY, 'gemini')
+      for (const p of vendorData.agyLogins(env)) {
+        try {
+          const text = (o.readFile ?? readText)(p)
+          const email = text && parse(agyAuthFile, JSON.parse(text), 'agy login').id_token_email
+          if (email) return byEmail(agent, email)
+        } catch {}
+      }
+      return unknown
+    },
   },
   grok: {
-    cached: false,
+    cached: true,
     async resolve(agent, env, o, unknown) {
       if (env.XAI_API_KEY) return apiKey(agent, env.XAI_API_KEY, 'xai')
       const text = (o.readFile ?? readText)(join(agentHome('grok', env), 'auth.json'))
       try {
         // its own data, not parse's value as it came: a bad login is null there
         const j = (text && grokResult.auth.safeParse(JSON.parse(text)).data) || {}
+        // Grok 2's sign-in through Cursor: its user_id is Cursor's, and the file has no email
+        if (j['cursor::session']) {
+          const email = await (o.grokEmail ?? accountProbe.grokEmail)(env, o.binary)
+          return email ? byEmail(agent, email) : unknown
+        }
         const login = Object.values(j).find((x) => x?.user_id)
         if (!login?.user_id) return unknown
-        return { id: login.user_id, agent, kind: 'subscription', ...(login.email && { email: login.email }) }
+        return login.email ? byEmail(agent, login.email) : { id: login.user_id, agent, kind: 'subscription' }
       } catch {
         return unknown
       }
@@ -202,7 +239,7 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
     def = AGENT_TRAITS[agent].homeDir
   if (dir && def && absolute(dir) === join(userHome(env), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
-  const k = envKey(env)
+  const k = `${agent}\0${o.binary ?? ''}\0${envKey(env)}`
   const run = () => {
     const p = resolve(agent, env, o)
     void p.then(

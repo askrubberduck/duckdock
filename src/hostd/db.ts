@@ -52,7 +52,7 @@ import { chatSearchTables, OWN, searchChats } from './chat-search.ts'
 import type { Kept } from './folder-sync.ts'
 import { ensureHome } from './home.ts'
 import { type Bind, sqlIn, table } from './schema.ts'
-import { usageTables } from './usage.ts'
+import { grokByEmail, usageTables } from './usage.ts'
 
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
@@ -285,6 +285,7 @@ export function openDb(home: string) {
   table(db, 'CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
   usageTables(db)
+  grokByEmail(db)
   chatSearchTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
   db.run('CREATE INDEX IF NOT EXISTS events_type ON events(session_id, type)') // a chat's events of a type

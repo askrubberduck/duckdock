@@ -61,10 +61,11 @@ if ((await import('node:fs')).existsSync(appleGit)) {
   ;(await import('node:fs')).renameSync(`${bin}/git.${process.pid}`, `${bin}/git`)
 }
 process.env.PATH = `${bin}:${process.env.PATH}`
-// Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
+// Nor opencode's DB or agy's conversations and login; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/proc.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
+vendorData.agyLogins = () => []
 
 // No real Codex title calls from in-process hostds; a test stubs its own.
 const { titling } = await import('./hostd/sessions-titles.ts')
@@ -97,6 +98,7 @@ mutagenRelease.url = 'http://127.0.0.1:1/'
 const { accountProbe } = await import('./hostd/accounts.ts')
 accountProbe.claudeStatus = async () => null
 accountProbe.claudeProfile = () => null
+accountProbe.grokEmail = async () => null
 
 // Nor this machine's agent CLIs for host.status (an in-process hostd finds them on PATH): their speed is the host's, up
 // to 20 s each. A hostd process a test spawns (bridge) runs its own stand-ins.
