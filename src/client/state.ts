@@ -34,8 +34,8 @@ export interface Snapshot {
 export type State = ReturnType<typeof openState>
 export const busy = (e: unknown) => String((e as { code?: unknown })?.code).startsWith('SQLITE_BUSY')
 // For start-up work only: the TUI's input is not running yet.
-function retry<T>(fn: () => T): T {
-  for (const end = Date.now() + 2000; ; Bun.sleepSync(20)) {
+function retry<T>(end: number, fn: () => T): T {
+  for (; ; Bun.sleepSync(20)) {
     try {
       return fn()
     } catch (e) {
@@ -43,6 +43,10 @@ function retry<T>(fn: () => T): T {
     }
   }
 }
+
+// How long all of an open waits for another process's lock: on a loaded machine a commit takes seconds. The app gives
+// serve 15 s to start (desktop main.rs STARTUP), its login PATH up to 5 s of them.
+const OPEN_MS = 8000
 
 export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmpdir(), 'duckdock-state-')) : CONFIG) {
   if (process.env.DUCKDOCK_MOCK && dir.startsWith(tmpdir()))
@@ -59,12 +63,13 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   }
   chmodSync(file, 0o600) // the journal file takes the db's mode
   db.run('PRAGMA busy_timeout = 250')
-  retry(() => db.run('PRAGMA journal_mode = DELETE'))
+  const end = Date.now() + OPEN_MS
+  retry(end, () => db.run('PRAGMA journal_mode = DELETE'))
   db.run('PRAGMA synchronous = FULL')
   const meta = (k: string) => db.query<{ v: string }, [string]>('SELECT v FROM meta WHERE k = ?').get(k)?.v
   const setMeta = (k: string, v: string) => db.run('INSERT OR REPLACE INTO meta VALUES (?, ?)', [k, v])
   // Newer than this duckdock knows: read what it can, write nothing; journals stay pending.
-  let readonly = retry(() =>
+  let readonly = retry(end, () =>
     db
       .transaction(() => {
         db.run('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
@@ -337,7 +342,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         const { jr, flush } = sync(
           {
             ready: () => true,
-            apply: (b) => ({ hi: retry(() => apply(b)) }),
+            apply: (b) => ({ hi: retry(Math.min(end, Date.now() + 2000), () => apply(b)) }),
             pushed: () => {},
             failed: () => {}, // kept: next start
             tooLong: () => {}, // never pushed: the kept ops go straight to the journal
