@@ -143,7 +143,7 @@ export type Ctx = Deps & {
   stopShells(id: SessionId): void
   newId(): SessionId
   secretsOf(a: AgentKind, project: ProjectId, o: object): Record<string, string>
-  eventAt(s: Session, seq: unknown, max: number): void
+  eventAt(s: Session, seq: number, max: number): void
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
   dropFiles(s: Session): void // a chat's images and attachments

@@ -5,9 +5,9 @@ import { archiveRoot } from '../client/archive-run.ts'
 import { CONFIG } from '../client/hosts.ts'
 import { byteType, MAX_READ_BYTES, type Params, type Workspace } from '../protocol.ts'
 import { gitNames } from './git.ts'
+import { inside } from './path.ts'
 import { expandHome } from './sessions-projects.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { inside } from './settings.ts'
 
 const MAX_FILES = 20000
 export const MAX_READ = 1 << 20

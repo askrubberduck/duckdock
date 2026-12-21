@@ -20,7 +20,7 @@ import {
   until,
   waitStatus,
 } from './hostd-harness.ts'
-import { limits } from './server.ts'
+import { limits } from './limits.ts'
 
 afterEach(cleanup)
 

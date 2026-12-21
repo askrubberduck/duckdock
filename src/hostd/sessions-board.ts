@@ -41,7 +41,7 @@ import { sessionTicket } from '../tickets-shared.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
 import { unfence } from './handoff.ts'
 import { capRedacted } from './redact.ts'
-import { attr } from './sessions-peers.ts'
+import { attr } from './sessions-frame.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // The line's factory_* methods whose calls go on the board as their chat's post (server.ts), and the post's text: the

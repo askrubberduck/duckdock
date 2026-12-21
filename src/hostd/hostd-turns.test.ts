@@ -31,7 +31,7 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
-import { limits } from './server.ts'
+import { limits } from './limits.ts'
 import { idleLimits } from './sessions-turns.ts'
 
 afterEach(cleanup)
