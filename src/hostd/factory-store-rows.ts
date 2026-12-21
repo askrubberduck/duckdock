@@ -325,6 +325,21 @@ export type SearchRow = {
   why: string
   more: string
 }
+// A later commit (fix) that changed lines of a run's landed work: open for the human, a defect, or none; by: who said so
+// (null: nobody yet), usd: the decide model's.
+export type DefectRow = {
+  project: ProjectId
+  key: string
+  run: number
+  fix: string
+  subject: string
+  lines: number
+  state: 'suspect' | 'defect' | 'no'
+  by: string | null
+  usd: number
+  ts: number
+  ruled_at: number | null
+}
 export type SeqRow = { project: ProjectId; n: number }
 // A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads).
 export type Out = ProviderOut & { project: ProjectId }

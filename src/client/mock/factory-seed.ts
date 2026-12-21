@@ -114,7 +114,13 @@ export function seedFactory(
         ],
       },
     }),
-    item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, release: 'v0.4.12' }),
+    // a later commit changed its lines: the human says whether it repaired a defect
+    item('ENG-157', 'kept', {
+      turns: 5,
+      costUsd: 1.2,
+      release: 'v0.4.12',
+      defect: { fix: '9d41b7c2e8f0', subject: 'fix(auth): keep the session after a refresh', lines: 6 },
+    }),
     // reverted in its window: it blocks the release (R2) till settled
     item('ENG-159', 'escaped', {
       turns: 4,

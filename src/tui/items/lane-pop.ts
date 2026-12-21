@@ -21,7 +21,7 @@ import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tick
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
-import { type LaneData, needActs, stepKeys } from '../lane.ts'
+import { hasActs, type LaneData, needActs, stepKeys } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
 import { needOpts, resolveOpts } from './lane-answer.ts'
 import { sure, type SetPop, type Run, type Pop } from './pop.ts'
@@ -127,8 +127,7 @@ export function lanePop(
           && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
         ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
         ...(need.kind === 'hold' && resolveOpts(i!, resolveActs(i!), cx)),
-        ...((need.kind === 'go' || need.kind === 'ruling' || need.kind === 'merge')
-          && needOpts(i!, needActs(i!, need), cx)),
+        ...(hasActs(need) && needOpts(i!, needActs(i!, need), cx)),
         ...(suggested && needOpts(i!, needActs(i!, suggested.wait), cx)),
       }
   // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new

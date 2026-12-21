@@ -8,6 +8,7 @@ import { waitsOf, type WaitFacts, asksOf } from './factory-waits.ts'
 const SHA = '7c41d0e2a9b8',
   asking = { to: 'human', question: 'which?', ts: 5 },
   dispute = { criterion: 'c2', text: 't', why: 'w', evidence: 'e', ts: 6 },
+  LATE = { fix: SHA, subject: 'fix: x', lines: 4 },
   ask = { id: 'q1', questions: [], ts: 7 },
   decision = { id: 9, ts: 8, pending: true, outcome: 'confirm' } as const,
   escalated = { ...decision, outcome: 'escalated' } as const,
@@ -107,6 +108,8 @@ const rows: Row[] = [
   ['the accept given', 'pr', { ...merge('M6'), signed: SHA }, `merge line ${SHA}`, ''],
   ['an accept, its merge rule gone', 'pr', { ...merge('M6'), merges: false }, `merge line ${SHA}`, ''],
   ['a wait of a merge done', 'window', merge('M6'), '', ''],
+  ['a later fix of landed work', 'kept', { defect: LATE }, `defect human ${SHA}`, 'defect'],
+  ['one of work that escaped', 'escaped', { defect: LATE }, '', ''],
   ["the release's items", 'window', { releaseWhy: because('R2', { list: 'x', key: 'DD-3' }) }, 'release items 3', ''],
   [
     "the release's sign-off: its project's",

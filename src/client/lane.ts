@@ -319,9 +319,13 @@ export const needText = (n: Shown): string =>
       go: () => t('lane.need.go'),
       watch: (n) => n.note,
       merge: () => t('lane.need.merge'),
+      defect: () => t('lane.need.defect'),
     },
     n,
   )
+// What a late defect asks: the commit that may have repaired the item's work.
+export const defectText = (n: WaitOf<'defect'>) =>
+  t('factory.q.defect', { sha: short(n.fix), n: n.lines, subject: n.subject })
 // A product's answer (d, its decision) to the question or the dispute that the human owes, when it waits for the human's
 // confirm: each form of the two shows it with Confirm and No beside its own answer (the human, 2026-12-19). A decision on
 // another matter, or one that takes an old verdict back, is no answer to it.
@@ -600,6 +604,8 @@ const CARD = [
   'dropCriterion',
   'choose',
   'seen',
+  'defect',
+  'notDefect',
   'confirm',
   'rejectDecision',
   'go',

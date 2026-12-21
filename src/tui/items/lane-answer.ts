@@ -9,6 +9,7 @@ import {
   titleOf,
   type ResolveAct,
   whyLine,
+  defectText,
 } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
@@ -17,7 +18,7 @@ import { t } from '../../i18n/index.ts'
 import { actsOf, type FactoryAct, type FactoryItem, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
+import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
 import { closeBoth, sure, type Cur, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
@@ -103,10 +104,10 @@ export function laneAnswer(
         }),
       },
     })
-  } else if (n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge') {
+  } else if (hasActs(n)) {
     const acts = needActs(i, n),
       d = lane.ruling,
-      why = whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
+      why = n.kind === 'defect' ? defectText(n) : whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
     setPop({
       k: 'choose',
       at: now,

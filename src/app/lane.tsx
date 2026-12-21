@@ -22,6 +22,7 @@ import {
   resolveLabel,
   gateVerdicts,
   needText,
+  defectText,
   short,
   roundLine,
   whyLine,
@@ -438,7 +439,7 @@ export function EventCard({ c }: { c: Card }) {
 }
 
 // The buttons of a need that the Factory screen has a form of its own for: the gate's verdicts, a decision's confirm, the
-// merge's accept. A write batch goes on only there, where its rows show. ask: a kill, asked first.
+// merge's accept, a late defect's ruling. A write batch goes on only there, where its rows show. ask: a kill, asked first.
 export function NeedActs({
   i,
   n,
@@ -447,7 +448,7 @@ export function NeedActs({
   busy,
 }: {
   i: FactoryItem
-  n: WaitOf<'go' | 'ruling' | 'merge'>
+  n: WaitOf<'go' | 'ruling' | 'merge' | 'defect'>
   act: (a: FactoryAct | Ruling) => unknown
   ask: (a: ReturnType<typeof dropAsk>) => void
   busy?: boolean
@@ -465,6 +466,13 @@ export function NeedActs({
   )
   if (n.kind === 'merge')
     return btn('sign', t('factory.accept.sha', { sha: short(n.id) }), () => act({ do: 'sign' }), 'btn sm solid')
+  if (n.kind === 'defect')
+    return (
+      <>
+        {btn('defect', t('factory.defect'), () => act({ do: 'defect' }), 'btn sm solid')}
+        {btn('notDefect', t('factory.notDefect'), () => act({ do: 'notDefect' }))}
+      </>
+    )
   if (n.kind === 'ruling') {
     const rule = (ok: boolean) => () => act({ do: 'confirm', decision: (n as WaitOf<'ruling'>).decision, ok })
     return (
@@ -598,7 +606,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
             </Fragment>
           )
         })}
-      {(n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge') && (
+      {(n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge' || n.kind === 'defect') && (
         <NeedActs
           key={n.id}
           i={i}
@@ -709,6 +717,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           foot={foot}
         >
           {n.kind === 'ruling' && lane.ruling && rulingBody(lane.ruling)}
+          {n.kind === 'defect' && <div>{defectText(n)}</div>}
           {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
           {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && <ItemVerdict v={i.verdict} />}

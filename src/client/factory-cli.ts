@@ -34,7 +34,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
-       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|OUTCOME [note...]
+       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|defect|not-defect|OUTCOME [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
@@ -270,6 +270,8 @@ export async function main(argv: string[]) {
     const verdict = gateVerdict(rest[1]!)!
     await act(rest[0]!, { do: verdict, ...noted })
   } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
+  else if (cmd === 'accept' && rest.length === 2 && (rest[1] === 'defect' || rest[1] === 'not-defect'))
+    await act(rest[0]!, { do: rest[1] === 'defect' ? 'defect' : 'notDefect' })
   else if (cmd === 'accept' && rest.length >= 2) {
     const outcome = rest[1]!
     // an accept of one with its PR open signs its sha

@@ -752,6 +752,7 @@ describe('the held window', () => {
       held: { k: 2, n: 3, lo, hi },
       usdPerKept: 5,
       fpy: { k: 1, n: 4 },
+      defects: { k: 0, n: 4 },
       limited: { k: 2, n: 6 },
       humanMin: 5 + 10 + 20,
       inWindow: 1,

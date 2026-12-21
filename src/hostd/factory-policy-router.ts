@@ -20,12 +20,14 @@ export const byKind = (a: string, b: string) => rank(a) - rank(b) || a.localeCom
 // The router (protocol.ts FactoryRoute): the runs whose last move (moves, in order) is an end in the days before now
 // (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
 // items. A race's twin dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
+// late: the runs (key\nrun) that a later commit repaired: none is a success of its builder.
 export const routeFrom = (
   project: ProjectId,
   moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
   rows: (Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>
     & Partial<Pick<ItemRow, 'why'>>)[],
   now: number,
+  late: ReadonlySet<string> = new Set(),
 ): FactoryRoute => {
   const { minN } = FACTORY_ROUTE,
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
@@ -49,7 +51,7 @@ export const routeFrom = (
     Object.assign(m, {
       n: m.n + 1,
       usd: m.usd + r.spent,
-      k: m.k + (landed(to, r.done === 'document') ? 1 : 0),
+      k: m.k + (landed(to, r.done === 'document') && !late.has(id) ? 1 : 0),
     })
   }
   return {

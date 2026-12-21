@@ -134,6 +134,7 @@ function youOf(i: FactoryItem): string | null {
           go: () => 'put on line?',
           watch: (n) => `watch ${n.note}`,
           merge: () => `merge ${prN(i)}?`,
+          defect: () => 'defect?',
         },
         n,
       )

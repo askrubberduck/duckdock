@@ -48,7 +48,15 @@ import {
   mergeStepOf,
   serialHolds,
 } from './factory-policy-merge.ts'
-import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
+import {
+  heldOf,
+  landedOutside,
+  releaseHeldOf,
+  releaseNext,
+  lateFiles,
+  mayFix,
+  oldLines,
+} from './factory-policy-release.ts'
 import { routeFrom } from './factory-policy-router.ts'
 import {
   autopassOf,
@@ -750,6 +758,8 @@ describe('route', () => {
       expect.objectContaining({ agent: 'codex', model: null, k: 0, n: 1, usd: 2 }),
     ])
     expect(r.kinds.map((k) => k.best)).toEqual([null, null]) // under minN
+    const late = routeFrom(asProjectId('p'), moves, rows, now, new Set(['A\n1'])) // A was repaired later: no success
+    expect(late.kinds[0]!.models[0]).toMatchObject({ agent: 'claude', k: 0, n: 2 })
     // sonnet keeps all its three, under minN: opus with four of five is the best
     const runs = [...Array.from({ length: 5 }, () => 'opus'), ...Array.from({ length: 3 }, () => 'sonnet')]
     const { kinds } = routeFrom(
@@ -760,6 +770,27 @@ describe('route', () => {
     )
     expect(kinds[0]!.best).toMatchObject({ agent: 'claude', model: 'opus', k: 4, n: 5, usd: 5, usdPerOk: 5 / 4 })
   })
+})
+
+// A late defect is asked for only on a commit that can be a repair: each subject with a model to read it first, and with
+// none; and the lines that a diff took, for git blame.
+test('a later commit that may be a repair, and the lines it took', () => {
+  const table: [subject: string, asked: boolean, alone: boolean][] = [
+    ['fix(app): keep the draft', true, true],
+    ['fix!: drop the shim', true, true],
+    ['Revert "feat: x"', true, true],
+    ['исправил вход', true, true],
+    ['a stale row never hides a chat', true, false],
+    ['fixture for the login', true, false],
+    ['feat(app): fix the rail to the left', false, false],
+    ['refactor(hostd)!: one store', false, false],
+  ]
+  expect(table.map(([s]) => [s, mayFix(s, true), mayFix(s, false)])).toEqual(table)
+  expect(lateFiles(['src/a.ts', 'src/a.test.ts', 'tests/b.py', 'src/i18n/en.ts', 'src/latest/c.ts'])).toEqual([
+    'src/a.ts',
+    'src/latest/c.ts',
+  ])
+  expect(oldLines('@@ -3 +3 @@\n-x\n+y\n@@ -10,4 +10,0 @@\n@@ -20,0 +17,2 @@\n')).toEqual(['3,+1', '10,+4'])
 })
 
 describe('claim and review', () => {

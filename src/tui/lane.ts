@@ -28,6 +28,7 @@ import {
   roundLine,
   stationWord,
   outcomeText,
+  defectText,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent, itemWord, when } from '../client/look.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
@@ -150,11 +151,15 @@ export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string
     outcomeText(o),
     o,
   ])
-// The answers of the gate's, a decision's and a merge's need, their keys /factory's: the key, its word, the act. A write
+const ACTED = ['go', 'ruling', 'merge', 'defect'] as const
+type Acted = (typeof ACTED)[number]
+export const hasActs = (n: Shown): n is { [K in Acted]: WaitOf<K> }[Acted] =>
+  (ACTED as readonly string[]).includes(n.kind)
+// The answers of the gate's, a decision's, a merge's and a late defect's need, their keys /factory's: the key, its word, the act. A write
 // batch goes on only in /factory, where its rows show.
 export type NeedAct = [key: string, word: string, act: FactoryAct | Ruling]
-export const needActs = (i: FactoryItem, n: WaitOf<'go' | 'ruling' | 'merge'>): NeedAct[] =>
-  perKind<'go' | 'ruling' | 'merge', NeedAct[]>(
+export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
+  perKind<Acted, NeedAct[]>(
     {
       go: () => [
         ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
@@ -165,14 +170,16 @@ export const needActs = (i: FactoryItem, n: WaitOf<'go' | 'ruling' | 'merge'>): 
         ['n', t('factory.rejectDecision'), { do: 'confirm', decision, ok: false }],
       ],
       merge: ({ id }) => [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]],
+      defect: () => [
+        ['y', t('factory.defect'), { do: 'defect' }],
+        ['n', t('factory.notDefect'), { do: 'notDefect' }],
+      ],
     },
     n,
   )
-const hasActs = (n: Shown): n is WaitOf<'go'> | WaitOf<'ruling'> | WaitOf<'merge'> =>
-  n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge'
 export const keyWords = (xs: readonly [string, string, ...unknown[]][]) => xs.map(([k, w]) => `${k} ${w}`).join(' · ')
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
-const NEED_KEYS: Record<Exclude<Shown['kind'], 'go' | 'ruling' | 'merge'>, [string, string][]> = {
+const NEED_KEYS: Record<Exclude<Shown['kind'], Acted>, [string, string][]> = {
   question: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],
@@ -234,9 +241,11 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                 ? whyLine(need.why)
                 : need.kind === 'go'
                   ? whyLine(i.why)
-                  : d.ruling
-                    ? [askText(d.ruling), d.ruling.matter, d.ruling.reason].join(' · ')
-                    : ''
+                  : need.kind === 'defect'
+                    ? defectText(need)
+                    : d.ruling
+                      ? [askText(d.ruling), d.ruling.matter, d.ruling.reason].join(' · ')
+                      : ''
     const keys =
       need.kind === 'hold'
         ? resolveKeys(i, resolveActs(i))

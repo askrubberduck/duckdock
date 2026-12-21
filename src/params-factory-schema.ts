@@ -44,6 +44,8 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('dropCriterion'), note }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
     z.strictObject({ do: z.literal('seen'), note }),
+    z.strictObject({ do: z.literal('defect') }),
+    z.strictObject({ do: z.literal('notDefect') }),
     // rows: a write batch's checked rows
     z.strictObject({
       do: z.literal('go'),

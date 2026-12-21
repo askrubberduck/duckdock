@@ -151,6 +151,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: number | false
     decideUsd: number
     fpy: { k: number; n: number }
+    defects: { k: number; n: number }
     reinspects: number
     rounds: { prs: number; n: number }
     by: { decide: number; product: number; you: number }
@@ -166,6 +167,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: p.cap ?? FACTORY_DEFAULTS.weekUsd,
     decideUsd: p.m.decisions.usd,
     fpy: p.m.fpy,
+    defects: p.m.defects,
     reinspects: p.m.reinspects,
     rounds: p.m.rounds,
     by: p.m.decisions,
@@ -181,6 +183,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     cap: ps.map(numOf).every((x) => x.cap !== false) ? ps.reduce((n, p) => n + (numOf(p).cap as number), 0) : false, // a project without a cap: all's has none
     decideUsd: sum((m) => m.decisions.usd),
     fpy: { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) },
+    defects: { k: sum((m) => m.defects.k), n: sum((m) => m.defects.n) },
     reinspects: sum((m) => m.reinspects),
     rounds: { prs: sum((m) => m.rounds.prs), n: sum((m) => m.rounds.n) },
     by: {
@@ -229,6 +232,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
   })
   const q = rows((x, k) => [
     kn(`${k}/fpy`, 'fpy', x.fpy.k, x.fpy.n, 22),
+    { ...kn(`${k}/defects`, 'defects', x.defects.k, x.defects.n, 22), ...(x.defects.k && { tone: 'bad' as const }) },
     count(`${k}/reinspects`, 'reinspects', x.reinspects, 13),
     {
       k: `${k}/rounds`,

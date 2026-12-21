@@ -28,6 +28,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           held: all ? { k, n: all, lo, hi } : null,
           usdPerKept: k ? usd / k : null,
           fpy: { k, n: all },
+          defects: { k: 0, n: all },
           limited: { k: 0, n: all },
           humanMin: 0,
           inWindow: n('window'),

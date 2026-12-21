@@ -19,6 +19,7 @@ import {
   stepChatOf,
   stepsOf,
 } from '../protocol.ts'
+import { suspectOf } from './factory-policy-release.ts'
 import { lineFacts, limitsOf } from './factory-policy-rules.ts'
 import { inRound, askShown, isDoc } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
@@ -200,7 +201,13 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
-  const view = (r: ItemRow, light = false, cs = store.chatsOf(r), decision = ruledOf(r)): FactoryItem => {
+  const view = (
+    r: ItemRow,
+    light = false,
+    cs = store.chatsOf(r),
+    decision = ruledOf(r),
+    late = store.defectsOn(r),
+  ): FactoryItem => {
     const c = config(r.project) ?? DEFAULTS,
       seats = mods().seatsNow(r, c)
     const shown = toItem(
@@ -236,6 +243,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       const s = limit && id ? db.get(id) : null
       return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
     })[0]
+    const suspect = suspectOf(late)
     return {
       ...i,
       waits: waitsOf({
@@ -257,6 +265,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
         decision,
+        defect: suspect ? { ...suspect, subject: settings.redactStored(suspect.subject) } : null,
       }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
@@ -266,10 +275,11 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
     }
   }
-  // A list's items, of one project or all: their bindings read in one query, their rulings in ds (the list's decisions).
+  // A list's items, of one project or all: their bindings and late defects read in one query each, their rulings in ds (the list's decisions).
   const listView = (rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light = false) => {
     const matters = ds.filter((d) => !d.question).toReversed(), // ds is by id: the newest first
       ruled = Map.groupBy(matters, (d) => `${d.project}\n${d.key}\n${d.run}`)
+    const late = Map.groupBy(store.defectsIn(project), (d) => `${d.project}\n${d.key}\n${d.run}`)
     const by = new Map<string, ShownChat[]>()
     for (const b of store.chatsIn(project)) {
       const k = `${b.project}\n${b.key}`
@@ -281,6 +291,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         light,
         by.get(`${r.project}\n${r.key}`) ?? [],
         rulingOf(ruled.get(`${r.project}\n${r.key}\n${r.run}`) ?? []) ?? null,
+        late.get(`${r.project}\n${r.key}\n${r.run}`) ?? [],
       ),
     )
   }
