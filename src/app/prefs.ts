@@ -21,6 +21,7 @@ export interface Prefs {
   notify: { approval: boolean; turn: boolean; error: boolean; script: boolean; board: boolean }
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
+  dockLimits: 'host' | 'all'
   zoom: number // %, the desktop window's (one of ZOOMS); a browser zooms itself
   lineNumbers: boolean // the file tab's and the diff's (Settings › App, under Open with)
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
@@ -168,6 +169,7 @@ const DEFAULTS: Prefs = {
   notify: { approval: true, turn: true, error: true, script: true, board: true },
   theme: 'system',
   chatWidth: 'narrow',
+  dockLimits: 'host',
   zoom: 100,
   lineNumbers: true,
   showCost: false,
@@ -185,7 +187,14 @@ export function prefs(): Prefs {
   try {
     saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {}
   } catch {}
-  return apply((cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } }))
+  return apply(
+    (cached = {
+      ...DEFAULTS,
+      ...saved,
+      dockLimits: saved.dockLimits === 'all' ? 'all' : DEFAULTS.dockLimits,
+      notify: { ...DEFAULTS.notify, ...saved.notify },
+    }),
+  )
 }
 
 export function setPrefs(p: Partial<Prefs>) {

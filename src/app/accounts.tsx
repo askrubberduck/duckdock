@@ -15,13 +15,15 @@ import {
 } from '../client/accounts.ts'
 import { useSlowTick } from '../client/clock.ts'
 import { AGENT_NAME } from '../client/look.ts'
+import { loadUsage } from '../client/scope.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind } from '../protocol.ts'
+import { useHostUsage } from './hooks/use-host-usage.ts'
 import { LimitId, ProviderUsage } from './provider-limits.tsx'
 import { UsageBar } from './report.tsx'
 import { IconButton } from './ui/ui.tsx'
-import { consoleOf, updatedText, UsageReader } from './usage.tsx'
+import { consoleOf, updatedText } from './usage.tsx'
 
 // A reading worth a row: a known account, or limits read without one.
 const shown = (r: Reading) => !!r.u && (!!r.u.account || r.u.windows.length > 0 || !!r.u.credits)
@@ -41,15 +43,10 @@ export function Accounts({
 }) {
   useSlowTick()
   const now = Date.now()
-  const [rs, setRs] = useState<Record<string, Reading>>({})
-  const gets = useRef(new Map<string, (refresh?: boolean) => void>())
-  const hosts = client.hosts()
-  const on = new Set(hosts.filter((h) => h.connected).map((h) => h.name))
-  const readings = Object.values(rs).filter((r) => on.has(r.host)) // an offline host's kept reading: not its spend
+  const { offline, readings, read } = useHostUsage(client.call)
   const entries = accountsOf(readings.filter(shown))
-  const offline = hosts.filter((h) => !h.connected).map((h) => h.name)
   const none = readings.filter((r) => r.u && !shown(r))
-  const loading = hosts.some((h) => h.connected && AGENTS.some((a) => !rs[`${h.name}/${a}`]?.u))
+  const loading = readings.some((r) => !r.u)
   // Drawn once all first answers are in (or the wait ran out), then kept: a refresh writes into the same rows.
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -57,7 +54,7 @@ export function Accounts({
     const tm = setTimeout(() => setReady(true), FIRST_WAIT_MS)
     return () => clearTimeout(tm)
   }, [loading])
-  const refresh = (agent: string, on: string[]) => on.forEach((h) => gets.current.get(`${h}/${agent}`)?.(true))
+  const refresh = (agent: AgentKind, on: string[]) => on.forEach((h) => void loadUsage(client.call, h, agent, true))
   const row = (e: AccountEntry) => (
     <AccountRow
       key={e.key}
@@ -85,25 +82,10 @@ export function Accounts({
         <IconButton
           icon="refresh"
           label={t('common.refresh')}
-          onClick={() => gets.current.forEach((g) => g(true))}
+          onClick={() => read(true)}
         />
       </UsageBar>
       <div className="report-body accounts">
-        {hosts.flatMap((h) =>
-          AGENTS.map((a) => (
-            <UsageReader
-              key={`${h.name}/${a}`}
-              client={client}
-              host={h.name}
-              agent={a}
-              connected={h.connected}
-              onUsage={(u, get) => {
-                gets.current.set(`${h.name}/${a}`, get)
-                setRs((m) => ({ ...m, [`${h.name}/${a}`]: { host: h.name, agent: a, u } }))
-              }}
-            />
-          )),
-        )}
         {ready && notes.length > 0 && (
           <p
             className="acc-notes muted trunc"
