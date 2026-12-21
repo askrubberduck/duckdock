@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The changes model the panel's list and the main view (diff.tsx, a lazy chunk) share: one workspace.diff fetch, the
 // pick (chip), the file picked, revert. Light: no @pierre/diffs here, so the panel's list loads at once.
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   changedFiles,
@@ -216,6 +216,8 @@ export function ChangesList({
 }) {
   const { files, order } = c,
     picked = files.find((f) => f.path === c.sel)
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => void list.current?.querySelector('.row.on')?.scrollIntoView({ block: 'nearest' }), [c.sel])
   function onKey(e: React.KeyboardEvent) {
     if ((e.target as Element).closest?.('button') || !files.length) return
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]
@@ -242,7 +244,6 @@ export function ChangesList({
           && (e.key === 'Enter' || e.key === ' ')
           && (e.preventDefault(), e.stopPropagation(), open(f.path))
         }
-        ref={f === picked ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
         {...menu.on(items)}
       >
         <FileName
@@ -281,7 +282,10 @@ export function ChangesList({
           />
         </div>
       </div>
-      <div className="diff-files">
+      <div
+        className="diff-files"
+        ref={list}
+      >
         {c.res === null ? (
           <Empty>{t('common.loading')}</Empty>
         ) : !files.length ? (

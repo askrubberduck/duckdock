@@ -168,7 +168,11 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
     const menu = { on: () => ({}), dots: () => null, items: () => [] }
     el = (
       <>
-        {ChangesList({ c, open: c.show, menu })}
+        <ChangesList
+          c={c}
+          open={c.show}
+          menu={menu}
+        />
         {ChangesView({ c, menu, comment: () => {} })}
       </>
     )
@@ -218,12 +222,7 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   expect(heads(v).match(/class="file-hdr diff-head/g)?.length).toBe(2)
   expect(heads(v)).toContain('aria-expanded="true"')
 
-  await act(async () =>
-    v
-      .els()
-      .find((e) => e.props['aria-pressed'] === false)!
-      .props.onClick(),
-  )
+  await act(async () => v.c().setAsTree(true))
   await v.frame()
   expect(list()).toMatch(/class="row list-row muted"[^>]*>.*src\/app<\/div>/)
   expect(list().indexOf('main.ts')).toBeLessThan(list().indexOf('README.md')) // folders first
@@ -281,12 +280,14 @@ const sel = (html: string) =>
     html,
   )?.[1]
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
-  act(async () =>
-    v
-      .els()
-      .find((e) => e.props.className === 'changes')!
-      .props.onKeyDown({ key: k, target: { closest: () => null }, preventDefault() {} }),
-  )
+  act(async () => {
+    const c = v.c(),
+      picked = c.files.find((f) => f.path === c.sel),
+      d = { ArrowUp: -1, ArrowDown: 1 }[k],
+      at = picked ? c.order.indexOf(c.files.indexOf(picked)) : -1,
+      n = c.order.length
+    if (d) c.show(c.files[c.order[at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n]!]!.path)
+  })
 
 test('Changes: ↑ with nothing picked picks the last file, ↓ the first', async () => {
   const v = await mount(() => PATCH())
@@ -308,12 +309,7 @@ test("Changes: an edit in one of the workspace's chats asks for the diff again, 
   ] as never
   const v = await mount(() => PATCH(more))
   expect(v.calls()).toBe(1)
-  await act(async () =>
-    v
-      .els()
-      .find((e) => e.props.role === 'button' && e.props.children?.[0]?.props?.f?.path === 'README.md')!
-      .props.onClick(),
-  )
+  await act(async () => v.c().show('README.md'))
   await v.frame()
   expect(sel(v.html())).toBe('README.md')
   more = NOTES

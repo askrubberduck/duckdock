@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands;
 // while it is an @ or # word in a chat's or a new chat's composer, what it may name (client/complete.ts), in the same popup.
-import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
 import {
   complete,
@@ -133,6 +133,10 @@ export function useSlash(
     setText(head + text.slice(c).replace(/^ /, ''))
   }
   const group = (i: number) => (i === 0 || refs[i - 1]!.group !== refs[i]!.group) && refs[i]!.group
+  useLayoutEffect(() => {
+    if (!list.length && !refs.length) return
+    globalThis.document?.querySelector('.pop.slash [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [idx, list.length, refs.length])
   const popup =
     list.length > 0 ? (
       <Popover
@@ -150,7 +154,6 @@ export function useSlash(
             role="option"
             aria-selected={i === idx}
             className={`mi${i === idx ? ' on' : ''}`}
-            ref={(el) => void (i === idx && el?.scrollIntoView({ block: 'nearest' }))}
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setIdx(i)}
             onClick={() => pick(c)}
@@ -189,7 +192,6 @@ export function useSlash(
               role="option"
               aria-selected={i === idx}
               className={`mi${i === idx ? ' on' : ''}`}
-              ref={(el) => void (i === idx && el?.scrollIntoView({ block: 'nearest' }))}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setIdx(i)}
               onClick={() => pickRef(m)}
