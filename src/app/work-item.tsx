@@ -47,6 +47,7 @@ import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
+import { TicketTalk } from './ticket-talk.tsx'
 import { Icon } from './ui/icons.tsx'
 import { ConfirmDialog, IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
@@ -312,6 +313,14 @@ export function Item({
                 i={i}
               />
               {i && <StatePip state={placeOf(i)} />}
+              {need && (
+                <button
+                  className="link"
+                  onClick={() => document.querySelector('.work .needs')?.scrollIntoView({ block: 'center' })}
+                >
+                  <span className="badge line accent">{t('page.needsYou')}</span>
+                </button>
+              )}
               {i?.review && <span>{roundLine(i.review)}</span>}
               {i && chatOf(builderOf(i)?.session) && (
                 <button
@@ -347,153 +356,6 @@ export function Item({
             </div>
             <div className="wi-acts">{acts}</div>
           </div>
-          {i && need && (
-            <div
-              className="needs"
-              data-need={need.kind}
-            >
-              <span className="badge line accent">{t('page.needsYou')}</span>
-              <div className="w">
-                {need.kind === 'question' ? (
-                  <LineQuestion
-                    key={need.id}
-                    to="human"
-                    question={need.text}
-                    options={need.options}
-                    unanswered={need.unanswered}
-                    live
-                    answer={(x) => {
-                      const a = doAct(client.call, host, i, { do: 'answer', text: x })
-                      act(a)
-                      return a
-                    }}
-                  />
-                ) : need.kind === 'dispute' ? (
-                  <Dispute
-                    criterion={need.criterion}
-                    text={need.text}
-                    why={need.why}
-                    evidence={need.evidence}
-                    live
-                    foot={(['dropCriterion', 'keep'] as const).map((x) => (
-                      <button
-                        key={x}
-                        className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
-                        onClick={() => act(doAct(client.call, host, i, { do: x }))}
-                      >
-                        {t(`factory.${x}`)}
-                      </button>
-                    ))}
-                  />
-                ) : need.kind === 'step' || need.kind === 'report' ? (
-                  <DocCard
-                    head={(need.kind === 'step' && need.question) || t(`page.need.${need.kind}`)}
-                    doc={i.result}
-                    foot={
-                      need.kind === 'step' ? (
-                        need.outcomes.toReversed().map((x) => (
-                          <button
-                            key={x}
-                            className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
-                            onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
-                          >
-                            {outcomeText(x)}
-                          </button>
-                        ))
-                      ) : (
-                        <button
-                          className="btn sm solid"
-                          onClick={() => act(doAct(client.call, host, i, { do: 'seen' }))}
-                        >
-                          {t('factory.seen')}
-                        </button>
-                      )
-                    }
-                  />
-                ) : (
-                  <AskCard
-                    head={ruling?.matter ?? t(`page.need.${need.kind}`)}
-                    foot={
-                      <>
-                        {need.kind === 'hold'
-                          && resolveActs(i).map((x, k) => {
-                            const go = () => act(doAct(client.call, host, i, { do: x }))
-                            return (
-                              <button
-                                key={x}
-                                className={x === 'drop' ? 'btn danger sm' : k === 0 ? 'btn sm solid' : 'btn sm'}
-                                onClick={() => (x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go())}
-                              >
-                                {resolveLabel(i, x)}
-                              </button>
-                            )
-                          })}
-                        {(need.kind === 'go'
-                          || need.kind === 'ruling'
-                          || need.kind === 'merge'
-                          || need.kind === 'defect') && (
-                          <NeedActs
-                            key={need.id}
-                            i={i}
-                            n={need}
-                            act={(x) => act(doAct(client.call, host, i, x))}
-                            ask={asks.ask}
-                          />
-                        )}
-                        {asking && (
-                          <ConfirmDialog
-                            text={asking.text}
-                            label={asking.label}
-                            act={asking.act}
-                            close={asks.close}
-                          />
-                        )}
-                        {(need.kind === 'approval' || need.kind === 'watch') && chatOf(builderOf(i)?.session) && (
-                          <button
-                            className="btn sm solid"
-                            onClick={() => openChat(host, chatOf(builderOf(i)?.session)!)}
-                          >
-                            {t('work.openChat')}
-                          </button>
-                        )}
-                      </>
-                    }
-                  >
-                    {need.kind === 'approval' ? (
-                      <span>{need.questions[0]?.text}</span>
-                    ) : need.kind === 'watch' ? (
-                      <span>{need.note}</span>
-                    ) : need.kind === 'defect' ? (
-                      <span>{defectText(need)}</span>
-                    ) : (need.kind === 'hold' || need.kind === 'merge') && need.why ? (
-                      <span>{whyLine(need.why)}</span>
-                    ) : need.kind === 'go' && i.why ? (
-                      <span>{whyLine(i.why)}</span>
-                    ) : ruling ? (
-                      rulingBody(ruling)
-                    ) : null}
-                  </AskCard>
-                )}
-                <Suggestion
-                  i={i}
-                  d={decision}
-                  act={(x) => {
-                    const a = doAct(client.call, host, i, x)
-                    act(a)
-                    return a
-                  }}
-                />
-              </div>
-            </div>
-          )}
-          {/* no need of the item's own: the chat's (an approval, a question), the card its chat pins (lane.tsx) */}
-          {!need && firstChat?.w.host.connected && (
-            <TicketNeed
-              client={client}
-              host={firstChat.w.host.name}
-              s={firstChat.s}
-            />
-          )}
           {bl.list.length > 0 && (
             <div
               className="blk"
@@ -525,6 +387,165 @@ export function Item({
                 </span>
               )}
             </div>
+          )}
+          {i && (
+            <TicketTalk
+              key={`${host}/${i.project}/${i.key}`}
+              client={client}
+              host={host}
+              i={i}
+              need={need}
+              sessions={state.hosts.find((h) => h.name === host)?.sessions ?? []}
+              off={!up.includes(host)}
+            >
+              {need && (
+                <div
+                  className="needs"
+                  data-need={need.kind}
+                >
+                  <span className="badge line accent">{t('page.needsYou')}</span>
+                  <div className="w">
+                    {need.kind === 'question' ? (
+                      <LineQuestion
+                        key={need.id}
+                        to="human"
+                        question={need.text}
+                        options={need.options}
+                        unanswered={need.unanswered}
+                        live
+                        answer={(x) => {
+                          const a = doAct(client.call, host, i, { do: 'answer', text: x })
+                          act(a)
+                          return a
+                        }}
+                      />
+                    ) : need.kind === 'dispute' ? (
+                      <Dispute
+                        criterion={need.criterion}
+                        text={need.text}
+                        why={need.why}
+                        evidence={need.evidence}
+                        live
+                        foot={(['dropCriterion', 'keep'] as const).map((x) => (
+                          <button
+                            key={x}
+                            className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
+                            onClick={() => act(doAct(client.call, host, i, { do: x }))}
+                          >
+                            {t(`factory.${x}`)}
+                          </button>
+                        ))}
+                      />
+                    ) : need.kind === 'step' || need.kind === 'report' ? (
+                      <DocCard
+                        head={(need.kind === 'step' && need.question) || t(`page.need.${need.kind}`)}
+                        doc={i.result}
+                        foot={
+                          need.kind === 'step' ? (
+                            need.outcomes.toReversed().map((x) => (
+                              <button
+                                key={x}
+                                className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
+                                onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
+                              >
+                                {outcomeText(x)}
+                              </button>
+                            ))
+                          ) : (
+                            <button
+                              className="btn sm solid"
+                              onClick={() => act(doAct(client.call, host, i, { do: 'seen' }))}
+                            >
+                              {t('factory.seen')}
+                            </button>
+                          )
+                        }
+                      />
+                    ) : (
+                      <AskCard
+                        head={ruling?.matter ?? t(`page.need.${need.kind}`)}
+                        foot={
+                          <>
+                            {need.kind === 'hold'
+                              && resolveActs(i).map((x, k) => {
+                                const go = () => act(doAct(client.call, host, i, { do: x }))
+                                return (
+                                  <button
+                                    key={x}
+                                    className={x === 'drop' ? 'btn danger sm' : k === 0 ? 'btn sm solid' : 'btn sm'}
+                                    onClick={() => (x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go())}
+                                  >
+                                    {resolveLabel(i, x)}
+                                  </button>
+                                )
+                              })}
+                            {(need.kind === 'go'
+                              || need.kind === 'ruling'
+                              || need.kind === 'merge'
+                              || need.kind === 'defect') && (
+                              <NeedActs
+                                key={need.id}
+                                i={i}
+                                n={need}
+                                act={(x) => act(doAct(client.call, host, i, x))}
+                                ask={asks.ask}
+                              />
+                            )}
+                            {asking && (
+                              <ConfirmDialog
+                                text={asking.text}
+                                label={asking.label}
+                                act={asking.act}
+                                close={asks.close}
+                              />
+                            )}
+                            {(need.kind === 'approval' || need.kind === 'watch') && chatOf(builderOf(i)?.session) && (
+                              <button
+                                className="btn sm solid"
+                                onClick={() => openChat(host, chatOf(builderOf(i)?.session)!)}
+                              >
+                                {t('work.openChat')}
+                              </button>
+                            )}
+                          </>
+                        }
+                      >
+                        {need.kind === 'approval' ? (
+                          <span>{need.questions[0]?.text}</span>
+                        ) : need.kind === 'watch' ? (
+                          <span>{need.note}</span>
+                        ) : need.kind === 'defect' ? (
+                          <span>{defectText(need)}</span>
+                        ) : (need.kind === 'hold' || need.kind === 'merge') && need.why ? (
+                          <span>{whyLine(need.why)}</span>
+                        ) : need.kind === 'go' && i.why ? (
+                          <span>{whyLine(i.why)}</span>
+                        ) : ruling ? (
+                          rulingBody(ruling)
+                        ) : null}
+                      </AskCard>
+                    )}
+                    <Suggestion
+                      i={i}
+                      d={decision}
+                      act={(x) => {
+                        const a = doAct(client.call, host, i, x)
+                        act(a)
+                        return a
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </TicketTalk>
+          )}
+          {/* no need of the item's own: the chat's (an approval, a question), the card its chat pins (lane.tsx) */}
+          {!need && firstChat?.w.host.connected && (
+            <TicketNeed
+              client={client}
+              host={firstChat.w.host.name}
+              s={firstChat.s}
+            />
           )}
           <div className="wi-grid">
             <div className="sec wi-rail">

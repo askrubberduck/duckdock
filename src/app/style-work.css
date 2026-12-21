@@ -214,6 +214,109 @@
 .wi-task {
   grid-area: task;
 }
+/* the ticket's dialogue (ticket-talk.tsx): time, who, text; its need stands last, the message under it */
+.talk {
+  gap: 0;
+  max-width: 1180px;
+  margin-bottom: var(--sp-6);
+}
+.talk-row {
+  display: grid;
+  grid-template-columns: 5.5em 12em minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  padding-block: var(--sp-2);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
+.talk-row > time {
+  color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-sm) var(--font-mono);
+}
+.talk-row > b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* a move says its own who */
+.talk-row > time + .talk-text {
+  grid-column: 2 / -1;
+}
+.talk-text {
+  min-width: 0;
+  max-height: 24em;
+  overflow: auto;
+}
+.talk-text pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.talk-round {
+  margin-top: var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-muted);
+  font: var(--t-xs)/var(--lh-xs) var(--font-mono);
+}
+.talk > .needs {
+  margin-block: var(--sp-3);
+}
+.talk > .needs pre {
+  max-height: 14em;
+  overflow: auto;
+}
+.talk summary {
+  padding-block: var(--sp-2);
+  color: var(--fg-muted);
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.talk-table {
+  overflow-x: auto;
+}
+.talk-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
+.talk-table :is(th, td) {
+  min-width: 9em;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.talk-table tr > th:first-child {
+  min-width: 5em;
+}
+.talk-table small {
+  display: block;
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+.talk-write {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.talk-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.talk-field .textarea {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .talk-row {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .talk-row > .talk-text {
+    grid-column: 1 / -1;
+  }
+}
 /* the ticket's acts: a move, a comment, a new ticket; full width, so one column on the phone too */
 .wi-tacts,
 .wi-tnew {
@@ -479,6 +582,7 @@
   padding: var(--sp-1) 0;
 }
 .wi-grid h4,
+.talk h4,
 .factory h4 {
   margin: 0;
   padding-bottom: var(--sp-1);

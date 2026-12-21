@@ -143,3 +143,5 @@ paths:
   verdicts and the moves of `talkMove` from their own tables. The human's message in any chat of the item counts too.
   A race's winner brings its words to the item, and the loser's build takes its own away.
 - The thread decides nothing. A message to a chat never settles a wait: only the act of that wait does.
+- Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`): the ticket's page in the app, `h` on it in the
+  TUI. The wait that is the human's stands as its last card, so its own row is left out there.

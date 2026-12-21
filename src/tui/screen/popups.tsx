@@ -38,6 +38,7 @@ import {
 } from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
 import { ADD_MODES, NEW_WS_SRC, type Pop, type Item, type Cell } from '../items/pop.ts'
+import { talkLines } from '../items/talk.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX } from '../nav.ts'
@@ -547,22 +548,24 @@ export function popupView(m: PopupViewModel) {
           ref={docRef}
           flexGrow={1}
         >
-          {pop.lane ? (
-            laneLines(pop.lane, Math.min(cols - 4, pop.lane ? cols : 100) - 2).map((l, j) => (
-              <text
-                key={j}
-                wrapMode="none"
-              >
-                {l.map(([x, tone], n) => (
-                  <span
-                    key={n}
-                    fg={C[tone ?? 'text']}
-                  >
-                    {x}
-                  </span>
-                ))}
-              </text>
-            ))
+          {pop.lane || pop.talk ? (
+            (pop.lane ? laneLines(pop.lane, cols - 6) : talkLines(pop.talk!, Math.min(cols - 4, 100) - 2)).map(
+              (l, j) => (
+                <text
+                  key={j}
+                  wrapMode="none"
+                >
+                  {l.map(([x, tone], n) => (
+                    <span
+                      key={n}
+                      fg={C[tone ?? 'text']}
+                    >
+                      {x}
+                    </span>
+                  ))}
+                </text>
+              ),
+            )
           ) : (
             <>
               {a && (

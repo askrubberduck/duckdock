@@ -1,4 +1,5 @@
 import { doAct } from '../../client/factory-act.ts'
+import { readTalk } from '../../client/factory-reads.ts'
 import { blockersOf, itemOf, shownNeed, resolveActs, suggestionOf } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { notify } from '../../client/notices.ts'
@@ -12,6 +13,7 @@ import {
   actsOf,
   builderOf,
   type FactoryAct,
+  type FactoryItem,
   type Result,
   type FactoryReview,
   type ProjectId,
@@ -25,6 +27,7 @@ import { hasActs, type LaneData, needActs, stepKeys } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
 import { needOpts, resolveOpts } from './lane-answer.ts'
 import { sure, type SetPop, type Run, type Pop } from './pop.ts'
+import { talkPop } from './talk.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
 export type Line = { host: string; project: ProjectId }
@@ -98,6 +101,22 @@ export function lanePop(
   const send = (x: FactoryAct) => () => go(doAct(call, host, i!, x))
   const cx = { host, setPop, call, did: go, after: () => void setTimeout(again) }
   const suggested = i && suggestionOf(i, lane.ruling)
+  // h: its dialogue, over this page (up); relisted as the page is, and read again after a message
+  const talk = async (now: FactoryItem, up: Pop | undefined): Promise<Pop> =>
+    talkPop(
+      { host, i: now, talk: await readTalk(call, host, now), up },
+      {
+        setPop,
+        call,
+        relist: (ls) => talk(itemOf(ls, k, c.projects)?.i ?? now, up),
+        again: () => run(talk(now, up).then(setPop)),
+      },
+    )
+  const openTalk = async () => {
+    const page = popRef.current ?? undefined,
+      p = await talk(i!, page)
+    if (popRef.current === (page ?? null)) setPop(p)
+  }
   const answers: Record<string, () => unknown> = !need
     ? {}
     : {
@@ -251,6 +270,7 @@ export function lanePop(
       lanePop({ k, origin, start, up, v, lists: ls, at, line, reviews: await roundsOf(ls, k) }, a), // its rounds read again, the run's as it is now
     hint: [
       `↑↓ ${t('factory.scroll')}`,
+      i && `h ${t('talk.title')}`,
       `o ${t('tui.k.open')}`,
       `e ${t('tui.k.edit')}`,
       `m ${t('tui.k.comment')}`,
@@ -267,6 +287,7 @@ export function lanePop(
     opts: {
       o: () => openLink(v.ticket.url, 'git', tHost || c.workspaces[0]?.host.name || 'local'), // never the open chat's
       ...acts,
+      ...(i && { h: openTalk }),
       ...(start && { s: start }),
       ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line, undefined, v.ticket.tracker) }),
       ...(toLineKey && { f: toLineKey }),

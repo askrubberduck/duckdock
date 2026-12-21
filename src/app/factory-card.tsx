@@ -113,6 +113,7 @@ export function ticketCard({
   acts,
   chat,
   openChat,
+  openTalk,
   close,
   more,
   setMore,
@@ -127,6 +128,7 @@ export function ticketCard({
   acts: InspectAct[]
   chat: (id: SessionId | undefined) => Session | undefined
   openChat: (s: Session) => void
+  openTalk?: () => void // its page, where its dialogue is
   close: () => void
   more: boolean // its details open
   setMore: (on: boolean) => void
@@ -309,13 +311,23 @@ export function ticketCard({
       )}
     </>,
     titleOf(i),
-    run && (
-      <button
-        className="btn sm"
-        onClick={() => openChat(run)}
-      >
-        {t('work.openChat')}
-      </button>
-    ),
+    <>
+      {openTalk && (
+        <button
+          className="btn sm"
+          onClick={openTalk}
+        >
+          {t('talk.title')}
+        </button>
+      )}
+      {run && (
+        <button
+          className="btn sm"
+          onClick={() => openChat(run)}
+        >
+          {t('work.openChat')}
+        </button>
+      )}
+    </>,
   )
 }

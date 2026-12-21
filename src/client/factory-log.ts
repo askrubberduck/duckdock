@@ -16,9 +16,9 @@ import {
   type Role,
 } from './look.ts'
 
-type Seg = [string, Role | 'text']
+export type Seg = [string, Role | 'text']
 
-function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
+export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
   const by = byText(l.by, l.p),
     r = l.reason === 'by the human' && by ? '' : (l.reason ?? '') // the human's move: its by says it
   const tail = (why = r): Seg[] => [
