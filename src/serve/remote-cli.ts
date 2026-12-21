@@ -34,7 +34,8 @@ export const unitPath = () =>
   join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(configHome(), 'systemd/user'), UNIT)
 const servicePath = () => (LINUX ? unitPath() : plistPath())
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-// Started by launchd as the user, kept alive; its log beside the prefs.
+// Started by launchd as the user, kept alive; its log beside the prefs. Interactive, not Background: the panel
+// may start hostd, and hostd and its agents then run in the panel's class (seen in ps: priority 4), short of CPU and disk.
 function plist() {
   const log = LOG()
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -50,7 +51,7 @@ ${argv()
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>ProcessType</key><string>Background</string>
+  <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>${xml(log)}</string>
   <key>StandardErrorPath</key><string>${xml(log)}</string>
 </dict>

@@ -457,6 +457,8 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   else {
     expect(text).toContain('<string>serve</string>\n    <string>--remote</string>')
     expect(text).toContain('<key>KeepAlive</key><true/>')
+    // regression: in the Background class the hostd it starts answered so late that chats did not open
+    expect(text).toContain('<key>ProcessType</key><string>Interactive</string>')
     expect(Bun.spawnSync(['plutil', '-lint', f]).exitCode).toBe(0)
   }
   expect(run('disable').stdout.toString()).toContain('remote access off')
