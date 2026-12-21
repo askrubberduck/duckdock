@@ -6,7 +6,9 @@ device, a phone. A device reaches it by one of the ways that you turn on, severa
 - **Tailscale** (on by default): the panel's own tailnet node with `tailscale serve` in front. A request needs the
   Tailscale login that the device paired with (the `Tailscale-User-Login` header that `tailscale serve` sets)
   and the device's token.
-- **Direct** (`rtc`): WebRTC from the browser to one UDP port of this machine. A request needs the device's token alone.
+- **Direct** (`rtc`): WebRTC from the browser to one UDP port of this machine. A request needs the device's token
+  alone. The page itself is static, from `app.duckdock.dev`: it never sees your data. For a device outside your
+  networks, forward the UDP port on your router and set the external address in Advanced.
 
 The panel listens on `127.0.0.1` only, on a port of its own for each way. It knows a request's way by that port, never
 by what the request says. A device's token works only by the way it paired by. Turn a way off, and its

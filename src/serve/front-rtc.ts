@@ -34,14 +34,15 @@ function state(): 'up' | 'busy' | 'down' {
   }
 }
 
-// This machine's addresses a phone may reach, IPv4 first (home network, VPN, public). Two IPv6 at most: a machine has
+// This machine's addresses a phone may reach: the forwarded one, then IPv4 (home network, VPN, public). Two IPv6 at most: a machine has
 // several for one network. No <name>.local: browsers do not resolve it here.
 export function addresses(all = networkInterfaces()) {
   const out = Object.values(all).flatMap((x) =>
     (x ?? []).filter((a) => !a.internal && !/^(169\.254\.|fe80:)/i.test(a.address)),
   )
   const of = (f: string) => [...new Set(out.filter((a) => a.family === f).map((a) => a.address))]
-  return [...of('IPv4'), ...of('IPv6').slice(0, 2)]
+  const { host } = readRemote()
+  return [...new Set([...(host ? [host] : []), ...of('IPv4'), ...of('IPv6').slice(0, 2)])]
 }
 
 function keep(port: number, life: Lifetime) {

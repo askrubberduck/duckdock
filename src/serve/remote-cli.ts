@@ -80,11 +80,11 @@ WantedBy=default.target
 // Remote access as Settings › Remote access shows it (RemoteStatus, serve-schema.ts): on, its service file written;
 // running, launchd or systemd runs it; why, the reason it serves no phone while on (not running, its node not signed in
 // or not approved, not ready, no HTTPS certificates, tailscale serve not in front), in English for the CLI; cause, the
-// same as a kind both UIs translate (look.ts notServing; a panel before 0.10.0 sends why alone): stopped (log: its log
+// same as a kind both UIs translate (look.ts panelDown, wayDown; a panel before 0.10.0 sends why alone): stopped (log: its log
 // file), login, approval (name: the node's), node (text: its state or tailscale's answer), https, serve (port: the one
 // tailscale serve must proxy to), udp (port: taken by another program); login, the node's sign-in link while it waits for one; at, the machine it runs on
-// (panel.ts: "local" or a host alias); ways, each way (front.ts) with its own origin, why, cause and login. The flat ones are
-// the first way's that is on. port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
+// (panel.ts: "local" or a host alias); ways, each way (front.ts) with its own origin, why, cause and login. The flat why and
+// cause are the panel's own (stopped); a panel before 0.12.0 has all four flat, the tailnet's. port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
 export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
@@ -113,7 +113,7 @@ export function remoteStatus(): RemoteStatus {
   const on = ours(),
     r = readRemote(),
     { port } = r,
-    own = { origin: r.origin, port: r.ownPort },
+    own = { origin: r.origin, port: r.ownPort, host: r.host },
     up = on && (!!process.env.DUCKDOCK_MOCK || running()),
     ways = allFronts().map((f) => {
       const live = r.ways.includes(f.id)
@@ -124,8 +124,7 @@ export function remoteStatus(): RemoteStatus {
         ...(live && up && !process.env.DUCKDOCK_MOCK && f.status(port)),
       }
     }),
-    { way: _, on: __, ...first } = ways.find((w) => w.on) ?? ways[0]!,
-    base = { on, running: up, port, own, ways, ...first }
+    base = { on, running: up, port, own, ways }
   return on && !up ? { ...base, ...stoppedWhy(LOG()) } : base
 }
 // On: the service file (this binary's), started, and restarted when it named another binary or the panel runs another
@@ -182,6 +181,7 @@ export function setAddr(a: RemoteAddr): RemoteStatus {
     was = readRemote()
   if (a.origin !== undefined) v.remoteOrigin = a.origin?.replace(/\/$/, '') ?? null
   if (a.port !== undefined) v.remotePort = a.port
+  if (a.host !== undefined) v.remoteHost = a.host // read at each code: no restart
   writePrefs(v)
   const now = readRemote()
   if ((now.origin !== was.origin || now.port !== was.port) && ours() && !process.env.DUCKDOCK_MOCK) restart()
@@ -336,7 +336,7 @@ const say = (s: RemoteStatus) =>
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] [--way tailscale|rtc] | way tailscale|rtc on|off | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {origin?, port?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way tailscale|rtc] | way tailscale|rtc on|off | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {origin?, port?, host?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 

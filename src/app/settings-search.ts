@@ -95,8 +95,12 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('mcp.allRepos'),
   ],
   devices: () => [
-    'phone iphone ipad tailscale tailnet remote pair qr code token revoke launchagent',
+    'phone iphone ipad tailscale tailnet webrtc vpn remote pair qr code token revoke launchagent',
     t('devices.access'),
+    t('devices.ways'),
+    t('devices.way.rtc'),
+    t('devices.udp'),
+    t('devices.host'),
     t('devices.add'),
     t('devices.paired'),
     t('devices.revoke'),

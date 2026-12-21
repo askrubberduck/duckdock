@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { item, stand } from '../client/lane-fixture.ts'
-import { notServing } from '../client/look.ts'
+import { panelDown, wayDown } from '../client/look.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -485,7 +485,15 @@ test("a host panel's sign-in link that is not Tailscale's: the status still pars
   ]
   for (const s of foreign) {
     const st = parse(remoteStatus, s, 'box: status')
-    expect([st.login, notServing(st)?.act]).toEqual([s.login, { kind: 'none' }])
+    expect([st.login, panelDown(st)?.act]).toEqual([s.login, { kind: 'none' }])
+    // The same from a panel of 0.12.0, whose way says it.
+    const { on, running, port, own, ...said } = s
+    const now = parse(
+      remoteStatus,
+      { on, running, port, own, ways: [{ way: 'tailscale', on, ...said }] },
+      'box: status',
+    )
+    expect([now.ways![0]!.login, wayDown(now, now.ways![0]!)?.act]).toEqual([s.login, { kind: 'none' }])
   }
   // Turned off on a host with a custom login server: its answer parses, so the off holds.
   expect(parse(remoteStatus, { ...foreign[3], on: false, running: false }, 'box: status').on).toBe(false)
@@ -497,7 +505,7 @@ test("a host panel's sign-in link that is not Tailscale's: the status still pars
     expect(() => parse(remoteStatus, s, 'box: status')).toThrow(/^box: status\b.* must be /)
   // A panel before 0.10.0 with Tailscale's link: its sign-in QR stays.
   const old = { ...base, login: 'https://login.tailscale.com/a/1a2b' }
-  expect(notServing(parse(remoteStatus, old, 'box: status'))).toMatchObject({
+  expect(panelDown(parse(remoteStatus, old, 'box: status'))).toMatchObject({
     note: t('devices.access.login'),
     act: { kind: 'qr', url: old.login },
   })

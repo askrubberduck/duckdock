@@ -241,7 +241,7 @@ export function panel(
               ...out,
               // The client's prefs (its node's name among them), but where its own panel runs.
               prefs: {
-                ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin)$/.test(k))),
+                ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin|Host)$/.test(k))),
                 remoteNode: readRemote().name,
               },
               hosts: readHosts().filter((h) => h !== to),
@@ -312,7 +312,11 @@ export function panel(
   }
 
   const list = (): Promise<Device[]> => {
-    if (at() !== 'local') return json<Device[]>(at(), 'devices --json')
+    // A panel before 0.12.0 says no way: the tailnet.
+    if (at() !== 'local')
+      return json<(Omit<Device, 'way'> & { way?: WayId })[]>(at(), 'devices --json').then((l) =>
+        l.map((d) => ({ ...d, way: d.way ?? 'tailscale' })),
+      )
     const d = openDevices()
     try {
       return Promise.resolve(d.list())

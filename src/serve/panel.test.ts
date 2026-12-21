@@ -49,6 +49,7 @@ async function tests() {
     remoteOrigin: 'https://mac.example.ts.net',
     remoteLogin: 'me@example.com',
     remotePort: 7787,
+    remoteHost: '203.0.113.9',
   })
   writeFileSync(join(conf, 'trackers.json'), '{"jira":{"token":"t"}}')
   const { openDevices } = await import('./devices.ts')
@@ -188,7 +189,7 @@ async function tests() {
     expect(box.bundle.trackers).toContain('"token":"t"')
     expect(box.bundle.dock).toBe('{"branchPrefix":"mine/"}')
     expect(box.bundle.prefs).toMatchObject({ remotePort: 7787, remoteNode: readRemote().name })
-    expect(box.bundle.prefs.remoteOrigin).toBeUndefined()
+    expect([box.bundle.prefs.remoteOrigin, box.bundle.prefs.remoteHost]).toEqual([undefined, undefined]) // this network's
     expect(existsSync(service())).toBe(false) // stopped here
     expect(readRemote().at).toBe('box')
     expect((await p.status()).at).toBe('box')
@@ -426,8 +427,9 @@ async function tests() {
         stderr: 'pipe',
       })
     const st = JSON.parse(cli('status', '--json').stdout.toString())
-    expect(st).toMatchObject({ on: true, running: true, login: 'https://login.tailscale.com/a/abc123' })
-    expect(st.why).toMatch(/^its tailnet node duckdock-\S+ is not signed in/)
+    const [node0] = st.ways
+    expect([st.on, st.running, node0.login]).toEqual([true, true, 'https://login.tailscale.com/a/abc123'])
+    expect(node0.why).toMatch(/^its tailnet node duckdock-\S+ is not signed in/)
     expect(cli('disable', '--json').exitCode).toBe(0)
     expect(await sleeper.exited).not.toBe(0) // the daemon stopped with it
     expect(existsSync(svc)).toBe(false)

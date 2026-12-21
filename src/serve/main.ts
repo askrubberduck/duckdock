@@ -533,7 +533,7 @@ export async function main() {
       case 'remote.set':
         return remotePanel.setOn(m.on)
       case 'remote.addr':
-        return remotePanel.addr({ origin: m.origin, port: m.port })
+        return remotePanel.addr({ origin: m.origin, port: m.port, host: m.host })
       case 'remote.way':
         return remotePanel.setWay(m.way, m.on)
       case 'remote.move':

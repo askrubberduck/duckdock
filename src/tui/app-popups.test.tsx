@@ -272,7 +272,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
     (s) =>
       /›\s*Access\s+off/.test(s) // the cursor opens on the access row, not a heading
       && s.includes('Turn access on to pair a device.')
-      && /── Devices ──[\s\S]*Old phone {2}me@example\.com\s+never seen[\s\S]*── Advanced ──/.test(s)
+      && /── Devices ──[\s\S]*Old phone {2}Tailscale\s+never seen[\s\S]*── Advanced ──/.test(s)
       && /Runs on\s+This Mac/.test(s),
   )
   await h.type('Runs on') // the filter: its row alone
@@ -311,7 +311,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
   await h.keys('C-k')
   await h.type('devices')
   await h.keys('Enter')
-  await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}me@example\.com/.test(s))
+  await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}Tailscale/.test(s))
   await h.type('Old phone')
   await h.keys('Enter')
   await h.until('the question', (s) => s.includes('Revoke Old phone?'))

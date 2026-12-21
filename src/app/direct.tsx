@@ -213,7 +213,7 @@ export function directBoot(
       c.disconnect()
       if (!stored()) return location.reload()
       keep({ ...last, token: '' })
-      void pair({ ...last, code }, k.name, true)
+      void pair({ ...last, code: booted ? undefined : code }, k.name, true) // used up, once the app was open
     }
     const c: WsClient = createWsClient(`${k.name} (WebRTC)`, {
       token: k.token,

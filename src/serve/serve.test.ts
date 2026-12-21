@@ -862,6 +862,8 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
     expect((await c.devices.status()).on).toBe(false)
     expect((await c.devices.setOn(true)).on).toBe(true)
     expect((await c.devices.setOn(false)).on).toBe(false)
+    // The address a router forwards from reaches the prefs, and so the QR.
+    expect((await c.devices.addr({ host: '203.0.113.9' })).own.host).toBe('203.0.113.9')
   } finally {
     c.disconnect()
   }
