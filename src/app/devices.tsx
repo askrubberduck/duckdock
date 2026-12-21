@@ -1,15 +1,28 @@
 /** @jsxImportSource react */
-// Settings › Remote access (beta): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
+// Settings › Remote access (beta): the phones that open duckdock over the tailnet or directly (serve --remote, devices.ts), on
 // serve's machine, in the order of the human's task. Access: on or off (remote-cli.ts setRemote), where it runs, and
-// while on but serving no phone, why and what to do (look.ts notServing). Devices: Add a device makes a one-time code
-// (one device, five minutes) with the node's address and a QR of both, the phone types or scans it (pair.tsx); the paired
-// ones, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
+// while no phone can be served, why (look.ts panelDown). Ways: each on or off, any number at once, with its own state and
+// what to do about it (wayDown). Devices: Add a device makes a one-time code (one device, five minutes) for a way that
+// serves, with a QR of its link, the phone types or scans it (pair.tsx, direct.tsx); the paired ones, each with its way, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
 // first). Advanced, folded: where it runs, this Mac or one connected host (panel.ts move; what the host lacks listed,
 // then nothing moved), and its address and port in the prefs (remote-cli.ts setAddr).
 import { useEffect, useRef, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { accessBadge, devicePlaces, deviceWhere, notServing } from '../client/look.ts'
+import {
+  accessBadge,
+  devicePlaces,
+  deviceWhere,
+  type Down,
+  panelDown,
+  servingWays,
+  wayDown,
+  wayHint,
+  wayName,
+  wayOff,
+  waysOf,
+} from '../client/look.ts'
+import type { WayId } from '../client/prefs.ts'
 import { useRemoteAccess } from '../client/remote-access.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -19,24 +32,26 @@ import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
-import { AutoField, ChipFold, Err, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, ChipFold, Err, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { copy } from './tauri.ts'
+import { Icon } from './ui/icons.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
 type DevicesApi = {
-  pair: (name: string) => Promise<Issued>
+  pair: (name: string, way?: WayId) => Promise<Issued>
   list: () => Promise<Device[]>
   revoke: (device: string) => Promise<unknown>
   term: (device: string, on: boolean) => Promise<unknown>
   status: () => Promise<RemoteStatus>
   setOn: (on: boolean) => Promise<RemoteStatus>
   addr: (a: RemoteAddr) => Promise<RemoteStatus>
+  way: (way: WayId, on: boolean) => Promise<RemoteStatus>
   move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>
 }
 
-// What the QR carries: the address, the code in the fragment (never sent to the server; pair.tsx reads it).
+// What the QR of a panel before 0.12.0 carries (a later one sends the link): the address, the code in the fragment.
 export const pairUrl = (origin: string, code: string) => `${origin}/#pair=${code}`
 const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
@@ -54,6 +69,46 @@ export function Qr({ text }: { text: string }) {
     >
       <path d={d} />
     </svg>
+  )
+}
+
+// Why nothing is served, and what to do.
+function Cause({ down, open }: { down: Down; open: (url: string) => void }) {
+  const { act } = down
+  return (
+    <>
+      <Err e={down.text} />
+      {down.note && <p>{down.note}</p>}
+      {down.detail && <p className="muted mono">{down.detail}</p>}
+      {act.kind === 'qr' && (
+        <div className="pair">
+          <Qr text={act.url} />
+          <div className="pair-text">
+            <div className="mono pair-addr">{act.url}</div>
+          </div>
+        </div>
+      )}
+      {act.kind === 'link' && (
+        <p>
+          <button
+            className="link"
+            onClick={() => open(act.url)}
+          >
+            {act.label}
+          </button>
+        </p>
+      )}
+      {act.kind === 'copy' && (
+        <div className="cmd">
+          <code className="trunc">{act.text}</code>
+          <IconButton
+            icon="copy"
+            label={act.label}
+            onClick={() => void copy(act.text)}
+          />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -75,11 +130,13 @@ export function DevicesPage({
   const st = typeof access === 'string' ? null : access
   const acc = useSave()
   useEffect(() => void acc.go(() => api.status().then(setSt)), [])
-  const [code, setCode] = useState<(Issued & { at: number }) | null>(null)
+  const [code, setCode] = useState<(Issued & { at: number; way: WayId }) | null>(null)
   const [name, setName] = useState('iPhone')
   const [del, setDel] = useState<Device | null>(null)
   const s = useSave()
-  const issue = () => s.go(() => api.pair(name).then((c) => setCode({ ...c, at: Date.now() })))
+  // By this way, else the first that serves. A panel before 0.12.0 has one and takes no name of it.
+  const issue = (way: WayId = serving[0]!.way) =>
+    s.go(() => api.pair(name, st?.ways && way).then((c) => setCode({ ...c, at: Date.now(), way })))
   // While a code waits: the countdown on the shared ticker, and the list again so the phone that used it shows (and the
   // code goes). Both stop once it expires.
   useTick(!!code && Date.now() < code.expires, true)
@@ -89,6 +146,7 @@ export function DevicesPage({
     return () => clearInterval(poll)
   }, [code])
   useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list])
+  const link = code?.link ?? (code?.origin && pairUrl(code.origin, code.code))
   const left = code ? code.expires - Date.now() : 0
   const at = st?.at ?? 'local'
   const mv = useSave()
@@ -109,8 +167,14 @@ export function DevicesPage({
       })
       .then((ok) => !ok && (stale(), setMoving(null)))
   const where = devicePlaces(hosts, at)
-  const down = st ? notServing(st) : undefined,
-    act = down?.act
+  const down = st ? panelDown(st) : undefined,
+    ways = st ? waysOf(st) : [],
+    serving = st ? servingWays(st) : [],
+    isOn = (w: WayId) => ways.some((x) => x.way === w && x.on),
+    node = isOn('tailscale') ? ways.find((w) => w.way === 'tailscale')?.origin : undefined
+  const wy = useSave()
+  const setWay = (w: WayId, on: boolean) =>
+    void wy.go(() => api.way(w, on).then(setSt)).then((ok) => (setCode(null), ok || stale()))
   // Move to a host: Advanced opens, then its Runs on takes the focus. A move under way or failed, or an address that
   // failed to save, opens it once as it comes; the chevron closes it again.
   const adv = useState(false),
@@ -135,7 +199,9 @@ export function DevicesPage({
         title={t('devices.access')}
         head={
           <>
-            {st && <span className={`badge${st.on ? (down ? ' err' : ' ok') : ''}`}>{accessBadge(st, true)}</span>}
+            {st && (
+              <span className={`badge${st.on ? (serving.length ? ' ok' : ' err') : ''}`}>{accessBadge(st, true)}</span>
+            )}
             <span className="grow" />
             <Switch
               name="remote-access"
@@ -164,43 +230,46 @@ export function DevicesPage({
             )}
           </p>
         )}
-        {down && (
-          <>
-            <Err e={down.text} />
-            {down.note && <p>{down.note}</p>}
-            {down.detail && <p className="muted mono">{down.detail}</p>}
-            {act?.kind === 'qr' && (
-              <div className="pair">
-                <Qr text={act.url} />
-                <div className="pair-text">
-                  <div className="mono pair-addr">{act.url}</div>
-                </div>
-              </div>
-            )}
-            {act?.kind === 'link' && (
-              <p>
-                <button
-                  className="link"
-                  onClick={() => open(act.url)}
-                >
-                  {act.label}
-                </button>
-              </p>
-            )}
-            {act?.kind === 'copy' && (
-              <div className="cmd">
-                <code className="trunc">{act.text}</code>
-                <IconButton
-                  icon="copy"
-                  label={act.label}
-                  onClick={() => void copy(act.text)}
-                />
-              </div>
-            )}
-          </>
-        )}
+        {down && Cause({ down, open })}
         <Err e={acc.err} />
       </Sec>
+      {st?.ways && (
+        <Sec
+          id="ways"
+          title={t('devices.ways')}
+        >
+          {ways.map((w) => {
+            const why = wayDown(st, w)
+            return (
+              <Row
+                key={w.way}
+                id={`way-${w.way}`}
+                title={wayName(w.way)}
+                desc={wayHint(w.way)}
+                tag={
+                  w.on
+                  && st.on
+                  && !down && (
+                    <span className={`badge ${why ? 'err' : 'ok'}`}>
+                      {t(why ? 'devices.state.down' : 'devices.way.up')}
+                    </span>
+                  )
+                }
+                mark={why && Cause({ down: why, open })}
+              >
+                <Switch
+                  name={`remote-way-${w.way}`}
+                  aria-label={wayName(w.way)}
+                  checked={w.on}
+                  disabled={wy.busy}
+                  onChange={(e) => setWay(w.way, e.target.checked)}
+                />
+              </Row>
+            )
+          })}
+          <Err e={wy.err} />
+        </Sec>
+      )}
       <Sec
         id="paired"
         title={t('devices.paired')}
@@ -210,7 +279,7 @@ export function DevicesPage({
             <span className="grow" />
             <button
               className="btn sm solid"
-              disabled={!st?.on || !!down || s.busy}
+              disabled={!serving.length || s.busy}
               onClick={() => void issue()}
             >
               {t('devices.add')}
@@ -219,14 +288,35 @@ export function DevicesPage({
         }
       >
         {st && !st.on && <p className="muted">{t('devices.access.pairOff')}</p>}
-        {down && <p className="muted">{t('devices.pairWait')}</p>}
+        {st?.on && !serving.length && <p className="muted">{t('devices.pairWait')}</p>}
+        {code && serving.length > 1 && (
+          <Seg
+            name="device-way"
+            label={t('devices.how')}
+            value={code.way}
+            options={serving.map((w) => ({ value: w.way, label: wayName(w.way), disabled: s.busy }))}
+            onChange={(w) => w !== code.way && void issue(w)}
+          />
+        )}
         {code && (
           <div className="pair">
-            {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
+            {link && <Qr text={link} />}
             <div className="pair-text">
               <p className="muted">
-                {code.origin ? t('devices.step', { origin: code.origin }) : t('devices.noAddress')}
+                {code.way === 'rtc'
+                  ? t(link ? 'devices.scan' : 'devices.noDirect')
+                  : code.origin
+                    ? t('devices.step', { origin: code.origin })
+                    : t('devices.noAddress')}
               </p>
+              {code.way === 'rtc' && link && (
+                <button
+                  className="btn sm"
+                  onClick={() => void copy(link)}
+                >
+                  <Icon name="copy" /> {t('devices.copyLink')}
+                </button>
+              )}
               <div className="muted mono">{t('devices.code')}</div>
               <div
                 className="mono pair-code"
@@ -252,7 +342,7 @@ export function DevicesPage({
                 <button
                   className="btn"
                   disabled={s.busy}
-                  onClick={() => void issue()}
+                  onClick={() => void issue(code.way)}
                 >
                   {t('devices.newCode')}
                 </button>
@@ -279,9 +369,13 @@ export function DevicesPage({
                 name={d.name}
                 cells={[
                   d.name,
-                  d.login,
-                  (d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'))
-                    + (d.push ? ` · ${t('devices.push')}` : ''),
+                  wayName(d.way),
+                  wayOff(st, d.way) ? (
+                    <span className="warn">{t('devices.way.off')}</span>
+                  ) : (
+                    (d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'))
+                    + (d.push ? ` · ${t('devices.push')}` : '')
+                  ),
                   <label
                     key="term"
                     className="hrow gap-2"
@@ -340,7 +434,7 @@ export function DevicesPage({
             title={t('devices.advanced')}
             chips={[
               deviceWhere(at),
-              ...(st.origin ? [st.origin.replace(/^https:\/\//, '')] : []),
+              ...(node ? [node.replace(/^https:\/\//, '')] : []),
               t('devices.chipPort', { port: st.port }),
             ]}
             fold={adv}
@@ -381,20 +475,12 @@ export function DevicesPage({
               </div>
             )}
             <AutoField
-              label={t('devices.addr')}
-              name="remote-origin"
-              value={st.own.origin ?? ''}
-              placeholder={st.own.origin ? undefined : st.origin}
-              hint={t('devices.addr.hint')}
-              save={(x) => addr({ origin: x || null })}
-            />
-            <AutoField
-              label={t('devices.port')}
+              label={t(isOn('rtc') ? 'devices.udp' : 'devices.port')}
               name="remote-port"
               inputMode="numeric"
               value={st.own.port === undefined ? '' : String(st.own.port)}
               placeholder="7787"
-              hint={t('devices.port.hint')}
+              hint={t(isOn('rtc') ? 'devices.udp.hint' : 'devices.port.hint')}
               // Not a number: refused here, as JSON would send it as null (unset). The rest the server checks.
               save={(x) =>
                 Number.isNaN(Number(x))
@@ -402,9 +488,29 @@ export function DevicesPage({
                   : addr({ port: x ? Number(x) : null })
               }
             />
+            {isOn('rtc') && (
+              <AutoField
+                label={t('devices.host')}
+                name="remote-host"
+                value={st.own.host ?? ''}
+                placeholder="203.0.113.5"
+                hint={t('devices.host.hint')}
+                save={(x) => addr({ host: x || null })}
+              />
+            )}
+            {isOn('tailscale') && (
+              <AutoField
+                label={t('devices.addr')}
+                name="remote-origin"
+                value={st.own.origin ?? ''}
+                placeholder={st.own.origin ? undefined : node}
+                hint={t('devices.addr.hint')}
+                save={(x) => addr({ origin: x || null })}
+              />
+            )}
             <Err e={ad.err} />
             <p className="muted">{t('devices.access.note')}</p>
-            <p className="muted">{t('devices.connection.note')}</p>
+            {isOn('tailscale') && <p className="muted">{t('devices.connection.note')}</p>}
           </ChipFold>
         </section>
       )}

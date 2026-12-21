@@ -140,6 +140,11 @@ export const writeLinks = (v: Links, file = PREFS) => {
 // ways ("remoteWays"): how phones reach it (serve/front.ts), any number at once; absent: tailscale alone.
 // remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes 1 and up (serve-schema.ts remoteAddr).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
+// host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
+export const remoteHostOk = (v: string) =>
+  /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
+    ? v.split('.').every((n) => Number(n) <= 255)
+    : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
 export const WAYS = ['tailscale', 'rtc'] as const
 export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
@@ -148,6 +153,7 @@ export function readRemote(file = PREFS): {
   origin?: string
   login?: string
   at?: string
+  host?: string
   name: string
   ways: WayId[]
 } {
@@ -170,6 +176,7 @@ export function readRemote(file = PREFS): {
     origin: s(p.remoteOrigin),
     login: s(p.remoteLogin),
     at: s(p.remoteAt),
+    host: s(p.remoteHost) && remoteHostOk(p.remoteHost) ? p.remoteHost : undefined,
     name,
     ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['tailscale'],
   }

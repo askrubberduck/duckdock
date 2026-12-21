@@ -68,7 +68,7 @@ const by = (cls: string) => (e: ReactElement<any>) => e.props.className === cls
 const button = (label: string) => (e: ReactElement<any>) =>
   e.type === 'button' && text(e.props.children).includes(label)
 
-test('Settings › Remote access: a code with its address, countdown and QR; the paired list; revoke asks first', async () => {
+test('Settings › Remote access: a code for a way with its link, countdown and QR; the paired list; revoke asks first', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let devs: Device[] = [
     {
@@ -84,33 +84,59 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
     { id: 'd2', name: 'iPad', login: 'me@x', way: 'tailscale', created: 2, seen: null, push: false, term: false },
   ]
   let expires = 5 * 60_000
-  const pairs: string[] = [],
+  const st: RemoteStatus = {
+    on: true,
+    running: true,
+    port: 7787,
+    own: {},
+    ways: [
+      { way: 'tailscale', on: true, origin: ORIGIN },
+      { way: 'rtc', on: true },
+    ],
+  }
+  const LINK = 'https://app.duckdock.dev/#p=AYL0'
+  const pairs: (string | undefined)[][] = [],
+    switched: [string, boolean][] = [],
     revoked: string[] = [],
     terms: [string, boolean][] = []
   const api = {
     list: async () => devs,
-    pair: async (name: string) => (
-      pairs.push(name),
-      { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, login: 'me@x' }
+    pair: async (name: string, way?: string) => (
+      pairs.push([name, way]),
+      way === 'rtc'
+        ? { code: 'KX7PM3QD', expires: Date.now() + expires, login: '', link: LINK }
+        : { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, login: 'me@x' }
     ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
     term: async (id: string, on: boolean) =>
       void (terms.push([id, on]), (devs = devs.map((d) => (d.id === id ? { ...d, term: on } : d)))),
-    status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
-    setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN, own: {} }),
-    addr: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
+    status: async () => st,
+    setOn: async () => st,
+    addr: async () => st,
+    way: async (way: string, on: boolean) => (
+      switched.push([way, on]),
+      { ...st, ways: st.ways!.map((w) => (w.way === way ? { ...w, on } : w)) }
+    ),
   }
   const p = await host(() => DevicesPage({ api, open: () => {} }))
   const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
   expect(rows()).toEqual([
-    `iPhone 15 | me@x | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
-    `iPad | me@x | ${t('devices.never')}`,
+    `iPhone 15 | Tailscale | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
+    `iPad | Tailscale | ${t('devices.never')}`,
   ])
   expect(p.find(by('mono pair-code'))).toEqual([]) // no code until asked
 
   await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
   await p.settle()
-  expect(pairs).toEqual(['iPhone'])
+  const how = () => p.find((e) => e.type === Seg && e.props.name === 'device-way')[0]!
+  const shown = () => p.find((e) => e.type === Qr)[0]!.props.text
+  expect([how().props.value, shown()]).toEqual(['rtc', LINK]) // the first way both screens show
+  await act(async () => how().props.onChange('tailscale'))
+  await p.settle()
+  expect(pairs).toEqual([
+    ['iPhone', 'rtc'],
+    ['iPhone', 'tailscale'],
+  ])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
   expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
   expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one device · expires in [45]:\d\d$/)
@@ -189,6 +215,17 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   await p.settle()
   expect(revoked).toEqual(['d1'])
   expect(rows().map((r) => r.split(' | ')[0])).toEqual(['iPad', 'iPhone'])
+
+  // A way off: its devices stay in the list, and no code is made for it.
+  await act(async () =>
+    p.find((e) => e.props.name === 'remote-way-tailscale')[0]!.props.onChange({ target: { checked: false } }),
+  )
+  await p.settle()
+  expect(switched).toEqual([['tailscale', false]])
+  expect(text(p.find((e) => e.type === ListRow)[0]!.props.cells[2])).toBe(t('devices.way.off'))
+  await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
+  await p.settle()
+  expect([pairs.at(-1), how()]).toEqual([['iPhone', 'rtc'], undefined])
   p.done()
 }, 10_000)
 
@@ -208,6 +245,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
       (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
     ),
     addr: async () => st,
+    way: async () => st,
   }
   const opened: string[] = []
   const p = await host(() => DevicesPage({ api, open: (u) => void opened.push(u) }))
@@ -392,6 +430,7 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
     term: async () => {},
     status: async () => st,
     setOn: async () => st,
+    way: async () => st,
     addr: async () => st,
     move: async (to: string, log?: (s: string) => void) => {
       moves.push(to)

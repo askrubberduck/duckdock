@@ -10,7 +10,7 @@ import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links, remotePortOk, WAYS } from './client/prefs.ts'
+import { BROWSER_IDS, type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Method } from './protocol.ts'
@@ -66,7 +66,7 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remoteOrigin and remotePort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
+// prefs.json's remoteOrigin, remotePort and remoteHost (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
 // The origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
 export const remoteAddr = z.object({
   origin: rule<string>(
@@ -83,12 +83,15 @@ export const remoteAddr = z.object({
   port: rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
     .nullable()
     .optional(),
+  host: rule<string>('an IPv4 or IPv6 address', (v) => isStr(v) && remoteHostOk(v))
+    .nullable()
+    .optional(),
 })
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
 // Remote access's status (remote-cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
 // names a command to copy. Cause kinds as remote-cli.ts says them. login: any string (a custom login server's too);
-// look.ts notServing decides whether it is a link to offer (tailscale-links.ts).
+// look.ts downOf decides whether it is a link to offer (tailscale-links.ts).
 const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
 const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), log: str }),
@@ -106,7 +109,7 @@ export const remoteStatus = z.object({
   running: bool,
   port: panelPort,
   origin: str.optional(),
-  own: z.object({ origin: str.optional(), port: panelPort.optional() }),
+  own: z.object({ origin: str.optional(), port: panelPort.optional(), host: str.optional() }),
   why: str.optional(),
   cause: remoteCause.optional(),
   login: str.optional(),

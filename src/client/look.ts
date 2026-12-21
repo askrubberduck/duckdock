@@ -51,6 +51,7 @@ import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { GitOp } from './git-ops-domain.ts'
+import type { WayId } from './prefs.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
 import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
@@ -658,12 +659,42 @@ export const findingNote = (f: ChatReviewFinding) =>
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
 // Where the panel may run: this Mac, the connected hosts, and where it runs now (at), each once.
 export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local', ...hosts, at])]
+// The ways a device reaches the panel (serve/front.ts), in the order both frontends show them.
+type Way = NonNullable<RemoteStatus['ways']>[number]
+const WAY_ORDER: Record<WayId, number> = { rtc: 0, tailscale: 1 }
+export const wayName = (w: WayId) => (w === 'rtc' ? t('devices.way.rtc') : 'Tailscale')
+export const wayHint = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtcHint' : 'devices.way.tailscaleHint')
+// A panel before 0.12.0 has the tailnet alone, and its cause is the status's own.
+export const waysOf = (st: RemoteStatus): Way[] =>
+  st.ways?.toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [
+    { way: 'tailscale', on: true, origin: st.origin },
+  ]
+// A device's way that is off: it stays paired and can't connect. Not before the status is known.
+export const wayOff = (st: RemoteStatus | null, w: WayId) => !!st && !waysOf(st).some((x) => x.way === w && x.on)
+// Why the panel serves nobody whatever the way: its own cause, or no way is on.
+export const panelDown = (st: RemoteStatus): Down | undefined =>
+  !st.on
+    ? undefined
+    : (downOf(st, st)
+      ?? (waysOf(st).some((w) => w.on) ? undefined : { text: t('devices.cause.noWay'), act: { kind: 'none' } }))
+// Why one way that is on serves nobody, while the panel itself runs.
+export const wayDown = (st: RemoteStatus, w: Way): Down | undefined =>
+  !st.on || panelDown(st) || !w.on
+    ? undefined
+    : w.way === 'rtc' && w.cause?.kind === 'stopped'
+      ? { ...downOf(st, w)!, text: t('devices.cause.rtcStopped') }
+      : downOf(st, w)
+// The ways a device can pair by now.
+export const servingWays = (st: RemoteStatus): Way[] =>
+  st.on && !panelDown(st) ? waysOf(st).filter((w) => w.on && !wayDown(st, w)) : []
+// On, and not yet as it should be: the panel or a way of it. Asked again until it is (remote-access.ts).
+export const notServing = (st: RemoteStatus) => !!panelDown(st) || waysOf(st).some((w) => wayDown(st, w))
 // Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
 // badge, whose Runs on line says where).
 export const accessBadge = (st: RemoteStatus, short = false) =>
   !st.on
     ? t('devices.state.off')
-    : notServing(st)
+    : !servingWays(st).length
       ? t('devices.state.down')
       : short
         ? t('devices.state.onShort')
@@ -674,20 +705,17 @@ type CauseAct =
   | { kind: 'copy'; text: string; label: string }
   | { kind: 'qr'; url: string }
   | { kind: 'none' }
-// Why remote access that is on serves no phone, as both frontends show it: text; note, a second sentence; detail,
-// tailscale's own words (plain text); the act. None: off or serving. A status with why alone (a panel before 0.10.0)
-// gives its raw why, and its sign-in QR while it has a link.
-export function notServing(
-  st: RemoteStatus,
-): { text: string; note?: string; detail?: string; act: CauseAct } | undefined {
-  if (!st.on) return
-  const c = st.cause,
-    login = tailscaleLogin(st.login) ? st.login : undefined
+// A cause as both frontends show it: text; note, a second sentence; detail, tailscale's own words (plain text); the act.
+// None: it serves. A status with why alone (a panel before 0.10.0) gives its raw why, and its sign-in QR while it has a link.
+export type Down = { text: string; note?: string; detail?: string; act: CauseAct }
+function downOf(st: RemoteStatus, x: Pick<Way, 'why' | 'cause' | 'login'>): Down | undefined {
+  const c = x.cause,
+    login = tailscaleLogin(x.login) ? x.login : undefined
   const qr: CauseAct = login ? { kind: 'qr', url: login } : { kind: 'none' }
   if (!c)
-    return st.why
+    return x.why
       ? {
-          text: t('devices.access.why', { why: st.why }),
+          text: t('devices.access.why', { why: x.why }),
           ...(login && { note: t('devices.access.login') }),
           act: qr,
         }

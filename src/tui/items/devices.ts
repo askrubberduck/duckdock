@@ -1,4 +1,16 @@
-import { accessBadge, devicePlaces, deviceWhere, notServing } from '../../client/look.ts'
+import {
+  accessBadge,
+  devicePlaces,
+  deviceWhere,
+  type Down,
+  panelDown,
+  servingWays,
+  wayDown,
+  wayName,
+  wayOff,
+  waysOf,
+} from '../../client/look.ts'
+import type { WayId } from '../../client/prefs.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
@@ -36,18 +48,22 @@ export function devicesItems(
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
-  const pair = (name: string) =>
-    remotePanel.pair(name).then(
-      ({ code, origin }) =>
+  const pair = (name: string, way?: WayId) =>
+    remotePanel.pair(name, way).then(
+      ({ code, origin, link }) =>
         setPop({
           k: 'choose',
           at: clock(),
           title: t('devices.add'),
           hint: t('tui.devicesClose'),
-          opts: {},
+          opts: way === 'rtc' && link ? { c: () => copyOut(link) } : {},
           text: [
             t('tui.pairCode', { code: `${code.slice(0, 4)}-${code.slice(4)}` }),
-            origin ? t('tui.pairAt', { origin }) : t('devices.noAddress'),
+            ...(way === 'rtc'
+              ? link
+                ? [t('tui.pairLink'), link]
+                : [t('devices.noDirect')]
+              : [origin ? t('tui.pairAt', { origin }) : t('devices.noAddress')]),
           ].join('\n'),
         }),
       (e) => setAccess(msg(e)),
@@ -105,37 +121,69 @@ export function devicesItems(
           })),
       })),
     }))
-  // On and not serving: why, and its act as a row (a link opens, a command or a path copies). No QR here.
-  const down = st && notServing(st)
-  const act = down?.act
-  const cause: Item[] = down
+  // Why nothing is served, and its act as a row (a link opens, a command or a path copies). No QR here.
+  const cause = (down?: Down): Item[] => {
+    if (!down) return []
+    const { act } = down
+    return [
+      { left: down.text, right: '', fg: C.err },
+      ...(down.note ? [{ left: down.note, right: '', fg: C.dim }] : []),
+      ...(down.detail ? [{ left: `  ${down.detail}`, right: '', fg: C.dim }] : []),
+      ...(act.kind === 'link' || act.kind === 'qr'
+        ? [
+            {
+              left: `  ${act.url}`,
+              right: act.kind === 'link' ? act.label : '',
+              keep: true,
+              run: () => openLink(act.url),
+            },
+          ]
+        : act.kind === 'copy'
+          ? [{ left: `  ${act.text}`, right: act.label, keep: true, run: () => copyOut(act.text) }]
+          : []),
+    ]
+  }
+  const down = st ? panelDown(st) : undefined,
+    all = st ? waysOf(st) : [],
+    serving = st ? servingWays(st) : [],
+    isOn = (w: WayId) => all.some((x) => x.way === w && x.on)
+  // A panel before 0.12.0 has the tailnet alone: its cause, no switch.
+  const ways: Item[] = st
     ? [
-        { left: down.text, right: '', fg: C.err },
-        ...(down.note ? [{ left: down.note, right: '', fg: C.dim }] : []),
-        ...(down.detail ? [{ left: `  ${down.detail}`, right: '', fg: C.dim }] : []),
-        ...(act?.kind === 'link' || act?.kind === 'qr'
-          ? [
-              {
-                left: `  ${act.url}`,
-                right: act.kind === 'link' ? act.label : '',
-                keep: true,
-                run: () => openLink(act.url),
-              },
-            ]
-          : act?.kind === 'copy'
-            ? [{ left: `  ${act.text}`, right: act.label, keep: true, run: () => copyOut(act.text) }]
-            : []),
+        ...(st.ways ? [heading(t('devices.ways'))] : []),
+        ...all.flatMap((w): Item[] => {
+          const why = wayDown(st, w)
+          return [
+            ...(st.ways
+              ? [
+                  {
+                    left: wayName(w.way),
+                    right: !w.on
+                      ? t('tui.off')
+                      : why
+                        ? t('devices.state.down')
+                        : st.on && !down
+                          ? t('devices.way.up')
+                          : t('tui.on'),
+                    keep: true,
+                    run: () => void remotePanel.setWay(w.way, !w.on).then(setAccess, (e) => setAccess(msg(e))),
+                  },
+                ]
+              : []),
+            ...cause(why),
+          ]
+        }),
       ]
     : []
   const devices: Item[] = [
     heading(t('devices.paired')),
-    !st?.on
-      ? { left: t('devices.access.pairOff'), right: '', fg: C.dim }
-      : down
-        ? { left: t('devices.pairWait'), right: '', fg: C.dim }
-        : {
+    ...(!st?.on
+      ? [{ left: t('devices.access.pairOff'), right: '', fg: C.dim }]
+      : !serving.length
+        ? [{ left: t('devices.pairWait'), right: '', fg: C.dim }]
+        : serving.map(({ way }): Item => ({
             left: `+ ${t('devices.add')}`,
-            right: '',
+            right: serving.length > 1 ? wayName(way) : '',
             keep: true,
             run: () =>
               setPop((m) => ({
@@ -143,14 +191,18 @@ export function devicesItems(
                 text: t('devices.name'),
                 q: 'iPhone',
                 up: m ?? undefined,
-                save: async (v) => void (await pair(v)),
+                save: async (v) => void (await pair(v, st.ways && way)),
               })),
-          },
+          }))),
     ...(list.length
       ? list.flatMap((d): Item[] => [
           {
-            left: `${d.name}  ${d.login}${d.push ? `  ${t('devices.push')}` : ''}`,
-            right: d.seen ? t('devices.seen', { ago: ago(now - d.seen) }) : t('devices.never'),
+            left: `${d.name}  ${wayName(d.way)}${d.push ? `  ${t('devices.push')}` : ''}`,
+            right: wayOff(st, d.way)
+              ? t('devices.way.off')
+              : d.seen
+                ? t('devices.seen', { ago: ago(now - d.seen) })
+                : t('devices.never'),
             keep: true,
             run: () =>
               setPop((m) => ({
@@ -202,31 +254,49 @@ export function devicesItems(
     ...(st
       ? [
           {
-            left: t('devices.addr'),
-            right: st.own.origin ?? t('devices.auto'),
-            keep: true,
-            run: () =>
-              edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({ origin: v || null })),
-          },
-          {
-            left: t('devices.port'),
+            left: t(isOn('rtc') ? 'devices.udp' : 'devices.port'),
             right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
             keep: true,
             run: () =>
               edit(
-                t('devices.port'),
-                t('devices.port.hint'),
+                t(isOn('rtc') ? 'devices.udp' : 'devices.port'),
+                t(isOn('rtc') ? 'devices.udp.hint' : 'devices.port.hint'),
                 st.own.port === undefined ? '' : String(st.own.port),
                 (v) => ({ port: v ? Number(v) : null }),
               ),
           },
+          ...(isOn('rtc')
+            ? [
+                {
+                  left: t('devices.host'),
+                  right: st.own.host ?? '',
+                  keep: true,
+                  run: () =>
+                    edit(t('devices.host'), t('devices.host.hint'), st.own.host ?? '', (v) => ({ host: v || null })),
+                },
+              ]
+            : []),
+          ...(isOn('tailscale')
+            ? [
+                {
+                  left: t('devices.addr'),
+                  right: st.own.origin ?? t('devices.auto'),
+                  keep: true,
+                  run: () =>
+                    edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({
+                      origin: v || null,
+                    })),
+                },
+              ]
+            : []),
         ]
       : []),
   ]
   return [
     { left: t('devices.access'), right: st ? accessBadge(st) : t('tui.off'), keep: true, run: toggle },
     ...(typeof access === 'string' ? [{ left: access, right: '', fg: C.err }] : []),
-    ...cause,
+    ...cause(down),
+    ...ways,
     ...devices,
     ...advanced,
   ]

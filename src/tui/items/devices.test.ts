@@ -23,6 +23,29 @@ test('/devices popup: the cause and its act while not serving, Add only while se
       { add: false, act: ['login.tailscale.com/a/x', 'open', 'https://login.tailscale.com/a/x'] },
     ],
     ['https', { ...base, cause: { kind: 'https' } }, { add: false, act: [TAILNET_DNS, 'open', TAILNET_DNS] }],
+    [
+      'one way of two fails',
+      {
+        ...base,
+        ways: [
+          { way: 'tailscale', on: true, cause: { kind: 'https' } },
+          { way: 'rtc', on: true },
+        ],
+      },
+      { add: true, act: [TAILNET_DNS, 'open', TAILNET_DNS] },
+    ],
+    [
+      'the ways that are on fail',
+      {
+        ...base,
+        ways: [
+          { way: 'tailscale', on: false },
+          { way: 'rtc', on: true, cause: { kind: 'udp', port: 7787 } },
+        ],
+      },
+      { add: false },
+    ],
+    ['no way on', { ...base, ways: [{ way: 'tailscale', on: false }] }, { add: false }],
   ]
   for (const [name, st, want] of cases) {
     const did: [string, string][] = []
