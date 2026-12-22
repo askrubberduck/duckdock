@@ -8,7 +8,7 @@
 
 **One dock for every agent you let loose.**
 
-Run Claude Code, Codex, opencode and Antigravity sessions on your own SSH hosts. Watch, approve, steer, hand off and
+Run Claude Code, Codex, opencode, Antigravity and Grok sessions on your own SSH hosts. Watch, approve, steer, hand off and
 move them from one TUI, desktop app or web UI. A small daemon, `hostd`, lives on each host and keeps the
 sessions, the secrets and the logins there, where the work is.
 
@@ -72,14 +72,14 @@ duckdock
 No alias yet? Give the ssh URL: `duckdock host add ssh://me@buildbox:2222`. duckdock writes the Host block itself.
 
 The host popup (`H` in the TUI, the host's menu in the app) shows what is missing there and installs it:
-claude, codex, opencode, gh, git, tmux. Log in from the same popup. The browser opens on your machine;
+claude, codex, opencode, antigravity, grok, gh, glab, git, tmux. Log in from the same popup. The browser opens on your machine;
 the traffic goes through the host, so the login belongs to the host. opencode must be v2.
 
 Then, in the TUI: `a` adds a project, `n` makes a workspace and opens the new-chat form, pick the agent,
 the model and the permission mode, type, `enter`.
 
 **Pick `ask` if you want approvals.** The default is `bypass`, unless you changed it in settings or the
-project is not trusted, which forces `ask`. claude and codex chats start in plan mode unless you turn it off
+project is marked unsafe, which forces `ask`. Chats of every agent but opencode start in plan mode unless you turn it off
 in settings or in the composer's `+` menu.
 
 ## In the TUI
@@ -117,14 +117,15 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 
 ## duckdock's MCP server
 
-Every claude, codex and opencode chat hostd starts gets a stdio MCP server named `duckdock` (`duckdock mcp`)
+Every chat hostd starts gets a stdio MCP server named `duckdock` (`duckdock mcp`)
 beside the user's own. It talks to hostd over `hostd.sock` with a token valid while that chat's agent runs.
-Antigravity gets none: `agy` takes no MCP server on its command line.
 
 | Tool | Does | Asks |
 |---|---|---|
 | `session_list` | the host's other chats: id, title, workspace, branch, status | no |
-| `session_message` | a message to another chat; it waits there until that chat's user releases it, no reply comes back | in the receiving chat |
+| `session_start` | a subchat of any agent that your settings allow; its answer comes back to the chat | only with Start set to Ask |
+| `session_send` | one more message to a subchat it started | only with Start set to Ask |
+| `session_read` | the state and the last answer of another chat | no |
 | `ticket_get` | a Linear or Jira ticket: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |
 | `ticket_comment` | a plain-text comment on a ticket | yes |

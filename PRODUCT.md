@@ -14,14 +14,14 @@ Secondary: a small team that shares a hub, a vault, the factory and the feed.
 
 ## Product Purpose
 
-duckdock is one dock for every agent you let loose. It runs Claude Code, Codex, opencode and Antigravity
+duckdock is one dock for every agent you let loose. It runs Claude Code, Codex, opencode, Antigravity and Grok
 sessions on the human's own hosts and shows them in one place. Success: the human knows at a glance which chat
 waits for them, acts in one step, and loses no work when the client closes.
 
 ## Positioning
 
 - Own SSH hosts: hostd lives on each host and keeps sessions, secrets and logins there. Close the client; work goes on.
-- Many agents: four agent families in one dock, with handoff between them.
+- Many agents: five agents in one dock, with handoff between them.
 - Factory with a human in the loop: a ticket line where auto-pass happens only by a rule the human sets, with an
   acceptor and a weekly cap.
 - Three clients, one contract: TUI, desktop app and web UI follow `src/protocol.ts`.

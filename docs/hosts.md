@@ -10,7 +10,7 @@ owns the sessions, workspaces and scripts there; the TUI, web UI and desktop app
 
 A host is an alias from your `~/.ssh/config` that you can reach without a password prompt (duckdock runs ssh
 with `BatchMode=yes`). Supported: Linux x86_64 and aarch64, macOS on Apple silicon. Install the agent CLIs you
-want (claude, codex, opencode), plus git, tmux and, for GitHub, gh, on the host itself; duckdock can install the
+want (claude, codex, opencode, antigravity, grok), plus git, tmux and, for GitHub, gh, on the host itself; duckdock can install the
 missing ones (below).
 
 ```bash
