@@ -51,7 +51,8 @@ export interface Advice {
   quotes: Quote[]
 }
 // The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
-// advice is asked; advise, the default. The other decisions of the line have no level: they are never the foreman's.
+// advice is asked; advise, the default; rule, hostd takes RULED's act by itself where its facts allow it, and the rest is
+// advised. The other decisions of the line have no level: they are never the foreman's.
 export const FOREMAN_KINDS = ['gate', 'question', 'dispute', 'review', 'hold'] as const
 export type ForemanKind = (typeof FOREMAN_KINDS)[number]
 // The kind that a wait of the human's is: gate, a ticket's go; review, a park after a failed review; hold, any other park. Null: none of its.
@@ -65,11 +66,24 @@ export const foremanKind = (n: Need | undefined): ForemanKind | null =>
       : n?.kind === 'question' || n?.kind === 'dispute'
         ? n.kind
         : null
-export const FOREMAN_LEVELS = ['human', 'advise'] as const
+export const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
 export const FOREMAN_LEVEL: ForemanLevel = 'advise'
+// The one act that a rule takes on a kind: it goes on with the same work under the same criteria. A kind without one has
+// no such level: a ticket's go has its own rules ([[factory.rules]]), and the rest changes what the human asked for.
+export const RULED = { dispute: 'keep', review: 'rework' } as const satisfies Partial<Record<ForemanKind, AdvisedAct>>
+export type RuledKind = keyof typeof RULED
+// Who a rule's act is by, in the journal and the thread.
+export const FOREMAN_BY = 'foreman'
+export const isRuled = (k: ForemanKind): k is RuledKind => k in RULED
+export const levelsOf = (k: ForemanKind): ForemanLevel[] => FOREMAN_LEVELS.filter((l) => l !== 'rule' || isRuled(k))
+// A rule rests for days after bad of its acts in a row that did not help.
+export const RULE_REST = { bad: 2, days: 7 }
 // Whether it advises on a kind: a foreman without a model advises on none.
 export const advisesOn = (f: FactorySettings['foreman'], kind: ForemanKind) =>
-  f?.model !== false && (f?.levels?.[kind] ?? FOREMAN_LEVEL) === 'advise'
+  f?.model !== false && (f?.levels?.[kind] ?? FOREMAN_LEVEL) !== 'human'
+// Whether hostd acts by a rule on a kind; it asks no model.
+export const actsOn = (f: FactorySettings['foreman'], kind: ForemanKind): kind is RuledKind =>
+  isRuled(kind) && f?.levels?.[kind] === 'rule'
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

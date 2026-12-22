@@ -10,12 +10,13 @@ import {
   type ForemanTab,
   type Key,
   keySet,
+  levelHint,
   levelWord,
   limitOf,
   limitWord,
 } from '../client/foreman-settings.ts'
 import { t } from '../i18n/index.ts'
-import { FACTORY_DEFAULTS, FOREMAN_LEVELS } from '../protocol.ts'
+import { FACTORY_DEFAULTS, levelsOf } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
 import { AutoField, Err, Mark, Over, Row, Sec, useSave } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -100,7 +101,7 @@ export function ForemanSec({
           row(
             `level-${k.kind}`,
             t(`foreman.kind.${k.kind}`),
-            t(tab.noModel ? 'foreman.noModel' : `foreman.kind.${k.kind}Hint`),
+            levelHint(tab, k.kind, k.value),
             k,
             (x) => levelWord(tab, x),
             (x) => (
@@ -108,7 +109,7 @@ export function ForemanSec({
                 name={`level-${k.kind}`}
                 label={t(`foreman.kind.${k.kind}`)}
                 value={x}
-                options={FOREMAN_LEVELS.map((l) => ({ value: l, label: t(`foreman.level.${l}`) }))}
+                options={levelsOf(k.kind).map((l) => ({ value: l, label: t(`foreman.level.${l}`) }))}
                 onChange={(l) => void s.go(() => write(keySet(k, l)))}
               />
             ),

@@ -1,9 +1,10 @@
 import { isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
-import type { Talk, TalkBody, TalkSaid } from '../protocol.ts'
+import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
   type AdviceRow,
+  type RuledRow,
   type DefectRow,
   type EvalRow,
   type LessonRow,
@@ -406,6 +407,39 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         `)
         .all(project, n)
         .reverse(),
+
+    // factory_ruled: what a rule did, once a kind in a run; ruledDone: how it went.
+    ruledOn: (r: Run) =>
+      raw
+        .query<RuledRow, Bind>('SELECT * FROM factory_ruled WHERE project = ? AND key = ? AND run = ?')
+        .all(r.project, r.key, r.run),
+    putRuled: (r: Run, kind: RuledKind, about: string | null) =>
+      raw
+        .query<{ id: number }, Bind>(
+          'INSERT INTO factory_ruled (project, key, run, kind, about, ts) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        )
+        .get(r.project, r.key, r.run, kind, about, Date.now())!.id,
+    ruledDone: (id: number, result: NonNullable<RuledRow['result']>) =>
+      raw.query('UPDATE factory_ruled SET result = ?, done = ? WHERE id = ?').run(result, Date.now(), id),
+    // Whether the decide model, admitted, would drop the criterion of the dispute opened at.
+    dropSaid: (r: Run, at: number) =>
+      !!raw
+        .query(`
+          SELECT 1 FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND subject = 'dispute' AND at = ? AND question = 'keep'
+            AND outcome = 'applied' AND verdict = 'drop'
+        `)
+        .get(r.project, r.key, r.run, at),
+    // The last n judged acts of a kind in the project, newest first.
+    ruledLast: (project: string, kind: RuledKind, n: number) =>
+      raw
+        .query<Pick<RuledRow, 'result' | 'done'>, Bind>(`
+          SELECT result, done FROM factory_ruled
+          WHERE project = ? AND kind = ? AND result IN ('good', 'bad')
+          ORDER BY done DESC, id DESC
+          LIMIT ?
+        `)
+        .all(project, kind, n),
 
     // factory_defects, factory_late: later commits that may repair a run's landed work, oldest first.
     defectsOn: (r: Run) =>

@@ -43,6 +43,7 @@ export {
   type ChatRow,
   type DecisionRow,
   type AdviceRow,
+  type RuledRow,
   type DefectRow,
   type Dispute,
   type ItemPatch,

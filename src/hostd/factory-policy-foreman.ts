@@ -1,5 +1,11 @@
 import { foremanAnswer } from '../external-foreman-schema.ts'
 import {
+  hasPr,
+  isEnd,
+  isReviewFail,
+  type Place,
+  RULE_REST,
+  type RuledKind,
   titleOf,
   whyText,
   type Advice,
@@ -10,7 +16,8 @@ import {
   type Quote,
   type Talk,
 } from '../protocol.ts'
-import { data } from './factory-policy.ts'
+import { DAY, data } from './factory-policy.ts'
+import { whyOf, type ItemRow, type RuledRow } from './factory-store.ts'
 
 // The foreman's case and its answer checked (factory-foreman.ts). No I/O.
 
@@ -21,6 +28,41 @@ const FACTS = 80, // the newest of a run
   AMEND_CHARS = 1000 // the act's own limit
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const who = (by: string): Quote['from'] => (by === 'human' || by === 'the human' ? 'human' : 'role')
+
+// Whether a rule may act on the stop of r (kind) by itself: the work moves on, and it had no such turn in this run. A
+// failed review's code says the rest: a criterion that failed again (reviewRepeat), the same commit (sameWork) and the
+// last round (rounds) are the human's. A dispute: the run's first. last: the kind's last judged acts, newest first.
+export const mayRule = (
+  r: Pick<ItemRow, 'why' | 'disputes'>,
+  kind: RuledKind,
+  done: readonly RuledKind[],
+  last: readonly Pick<RuledRow, 'result' | 'done'>[],
+  now: number,
+) =>
+  !done.includes(kind)
+  && !restsOf(last, now)
+  && (kind === 'review' ? whyOf(r.why)?.code === 'reviewFailed' : r.disputes === 1)
+// How a rule's act (x) went, as the run moved to a place; null: not judged yet. why: a park's; failed: the texts of the
+// criteria that the latest review failed. Past its review, it helped. A sent back work that failed again or ran over its
+// limits did not; a kept criterion is judged by itself. Any other end or park, and what the human does after it, says
+// nothing of the rule.
+const SPENT: readonly FactoryWhy['code'][] = ['checkFailed', 'turns', 'usd', 'stall', 'diverge']
+export const ruledWent = (
+  x: Pick<RuledRow, 'kind' | 'about'>,
+  to: Place,
+  why: FactoryWhy | null,
+  failed: readonly string[],
+): NonNullable<RuledRow['result']> | null => {
+  if (hasPr(to) || to === 'accept' || to === 'already') return 'good'
+  if (to !== 'hold') return isEnd(to) ? 'none' : null
+  if (isReviewFail(why)) return x.kind === 'dispute' && !failed.includes(x.about ?? '') ? 'good' : 'bad'
+  return x.kind === 'review' && why && SPENT.includes(why.code) ? 'bad' : 'none'
+}
+// A rule whose last acts did not help rests, and the human decides meanwhile.
+export const restsOf = (last: readonly Pick<RuledRow, 'result' | 'done'>[], now: number) =>
+  last.length >= RULE_REST.bad
+  && last.slice(0, RULE_REST.bad).every((x) => x.result === 'bad')
+  && now - last[0]!.done! < RULE_REST.days * DAY
 
 // A run's thread as facts, oldest first: what failed and why, what was said, where it moved.
 export const foremanFacts = (thread: Talk[]): Quote[] =>

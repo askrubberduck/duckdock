@@ -3661,6 +3661,11 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.deciders': 'Кто принимает решение',
   'foreman.level.human': 'Решаю я',
   'foreman.level.advise': 'Советует, я подтверждаю',
+  'foreman.level.rule': 'Сам по правилу',
+  'foreman.rule.dispute':
+    'Первый спор за запуск мастер решает сам: критерий остаётся. Следующие решаете вы. Две неудачи подряд: неделю решаете вы.',
+  'foreman.rule.review':
+    'Мастер сам вернёт работу сборщику, один раз за запуск билета. Если критерий провален повторно, решаете вы. Две неудачи подряд: неделю решаете вы.',
   'foreman.kind.gate': 'Приём билетов',
   'foreman.kind.gateHint': 'Мастер читает билет и советует: в работу, уточнить, отложить или сначала разобрать.',
   'foreman.kind.question': 'Вопросы сборщика',
@@ -3687,7 +3692,7 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.limit.maxUsd': 'На билет, $',
   'foreman.limit.maxUsdHint': 'Предел одной попытки. Дальше билет ждёт вас.',
   'foreman.limit.weekUsd': 'На неделю, $',
-  'foreman.limit.weekUsdHint': 'Сколько тратят билеты, которые правило приняло без вас.',
+  'foreman.limit.weekUsdHint': 'Сколько тратят билеты, которые правило приняло или вернуло сборщику без вас.',
   'foreman.limit.none': 'Без предела',
   'foreman.limit.weekAsk': 'На неделю, $ («-» снимает предел)',
   'foreman.facts': 'Уже действует',

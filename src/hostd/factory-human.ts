@@ -132,6 +132,35 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       if (await mods().unreviewed(now, c, false, true)) await mods().onward(now)
     })
   }
+  // One more attempt on a parked item: the same chat gets what failed (a failed review's park) or the human's note
+  // alone, no queue, attempts as they are. by: the human, or the foreman's rule,
+  // which asks again (may) right before the move: false, nothing is done.
+  async function reworkBy(r: ItemRow, note: string | undefined, by: string, may = () => true): Promise<void> {
+    const why = whyOf(r.why),
+      v = isReviewFail(why) ? verdictOf(r) : undefined,
+      failed = v && !v.pass ? v : undefined
+    if (!why) throw new Error(`${r.key} is not parked: queue it again`)
+    if (!live(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+    if (r.workspace && !(await sessions.workspaceRevive(r.workspace)))
+      throw new Error(`${r.key}'s workspace is gone: queue it again`)
+    // the await let a To PR, a move or the chat's removal in: judged again on the row as it is now
+    const now = parked(r),
+      s = live(now)
+    if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+    if (!may()) return
+    const gone = goneOf(now),
+      left = failed?.criteria.filter((x) => !x.pass && !gone.includes(x.text)) ?? []
+    transition(now, 'build', because('by', { by }), { stall: 0, turns: 0, cost_usd: 0 }, { by })
+    const text =
+      failed && left.length
+        ? reworkText(now, left, failed.notes, note)
+        : `duckdock factory: ${by === BY.by ? 'the human' : 'the factory'} sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}${amendNote(now)}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
+    // not delivered: parked again as it was, so the human can rework again
+    await send(now, s.id, text, 'rework').catch((e) => {
+      if (placeOf(must(r.project, r.key)) === 'build') hold(now, why)
+      throw e
+    })
+  }
   return {
     api: {
       // The items going to PR now (the push wait), held in memory: server.ts factorySeen's gate.
@@ -207,33 +236,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           },
         )
       },
-      // The human's one more attempt on a parked item: the same chat gets what failed (a failed review's park) or the
-      // human's note alone, no queue, attempts as they are.
-      async rework(r, { note }) {
-        const why = whyOf(r.why),
-          v = isReviewFail(why) ? verdictOf(r) : undefined,
-          failed = v && !v.pass ? v : undefined
-        if (!why) throw new Error(`${r.key} is not parked: queue it again`)
-        if (!live(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
-        if (r.workspace && !(await sessions.workspaceRevive(r.workspace)))
-          throw new Error(`${r.key}'s workspace is gone: queue it again`)
-        // the await let a To PR, a move or the chat's removal in: judged again on the row as it is now
-        const now = parked(r),
-          s = live(now)
-        if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
-        const gone = goneOf(now),
-          left = failed?.criteria.filter((x) => !x.pass && !gone.includes(x.text)) ?? []
-        transition(now, 'build', HUMAN, { stall: 0, turns: 0, cost_usd: 0 }, BY)
-        const text =
-          failed && left.length
-            ? reworkText(now, left, failed.notes, note)
-            : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}${amendNote(now)}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
-        // not delivered: parked again as it was, so the human can rework again
-        await send(now, s.id, text, 'rework').catch((e) => {
-          if (placeOf(must(r.project, r.key)) === 'build') hold(now, why)
-          throw e
-        })
-      },
+      rework: (r, { note }) => reworkBy(r, note, BY.by),
       // Parked first: the interrupted turns' ends find no working item to judge.
       async stop(r) {
         const chats = mods().midChats(r)
@@ -249,6 +252,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
     } satisfies Partial<Effects>,
     doneAlready,
+    reworkBy,
     prGoing: (r: Pick<ItemRow, 'project' | 'key'>) => toPr.get(`${r.project}/${r.key}`),
   }
 }

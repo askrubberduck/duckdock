@@ -221,6 +221,7 @@ export const whyLine = (w: FactoryWhy | null | undefined) =>
     ? t(`factory.why.${w.code}`, {
         ...w.args,
         ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
+        ...(w.args.by === 'foreman' && { by: t('foreman.name') }),
         ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
         ...(w.code === 'headHeld' && isHeldWait(w.args.wait) && { wait: t(`factory.why.held.${w.args.wait}`) }),
       })
@@ -843,7 +844,7 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
 // A journal move's by as the screens say it: the human → you, decide:<spec> → decide, opinion:<spec> → second
-// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, a rule as is; then its p (.96). null, the line's own move: ''.
+// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, foreman (a rule of its level) → the foreman, a rule as is; then its p (.96). null, the line's own move: ''.
 export const fp = (p: number) => {
   const n = Math.round(p * 100)
   return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
@@ -860,9 +861,11 @@ export function byText(by: string | null, p: number | null): string {
           ? t('factory.by.opinion')
           : k === 'product'
             ? t('factory.by.product')
-            : k === 'role'
-              ? name!
-              : by
+            : k === 'foreman'
+              ? t('foreman.name')
+              : k === 'role'
+                ? name!
+                : by
   return p == null ? who : `${who} ${fp(p)}`
 }
 

@@ -44,7 +44,7 @@ paths:
   ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. It waits
   while the decide model has the matter (`thinks`). Past half of its dollars a day it asks nothing new at the gate
   (`spent`'s share): proposals leave the rest to the work under way. It is a model without tools (claude,
-  `factory.foreman.model`) and it moves nothing: only the human's button acts. hostd builds the case,
+  `factory.foreman.model`) and it moves nothing: the human's button acts, or a rule. hostd builds the case,
   numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
   `foremanSays` refuses the rest, once with a second try. Never advise the item's end.
 - The foreman's model (`foremanModel`) words the lessons of failed runs too, whatever the levels. Only
@@ -60,9 +60,14 @@ paths:
   fixed ones, nor the kind's. Read the criteria through `ownOf`, and those asked no more through `goneOf`. The foreman may
   advise a change (`Advice.amend`). Then `missing` names what the human must check on their own.
 - `FOREMAN_KINDS` lists the kinds of decision that the foreman may advise on. The human sets a level for each one
-  (`factory.foreman.levels`: `human`, `advise`), and hostd and the mock read it through `advisesOn`. A new kind goes into
+  (`factory.foreman.levels`: `human`, `advise`, `rule`), and hostd and the mock read it through `advisesOn`. A new kind goes into
   that list only with the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a
   criterion and the foreman's own rights have no level.
+- The level `rule` (the human, 2026-12-22): hostd takes the kind's one act of `RULED` by itself, from its own facts, never
+  from a model's words (`mayRule`). A failed review goes back once a run, when its code is `reviewFailed` and the week cap
+  has room. A run's first dispute keeps its criterion. `factory_ruled` has each act and its result. Two bad results in a
+  row rest the rule for `RULE_REST.days`. All else is advised on. A ticket's go has no such level: `[[factory.rules]]`
+  owns it. The journal's `by` is `foreman`.
 - A project's Factory tab in the app and its rows in the TUI's project popup draw `foremanTab`
   (`src/client/foreman-settings.ts`). It names the layer of each value. A key that the trusted project file sets is
   read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).

@@ -768,6 +768,52 @@ describe('lessons', () => {
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
   }, 30_000)
 
+  // The human's level rule: hostd acts by its own facts, with no model.
+  test("a failed review goes back by the rule once a run; a second failure is the human's, and two that did not help rest the rule", async () => {
+    const l = await failing({ foreman: { model: false, levels: { review: 'rule' } }, retries: 0, wip: 3 })
+    const parked = (key: string) =>
+      until(async () => waitOf(await l.item(key), 'hold') ?? null, 10_000, `${key} parked`)
+    const rounds = (n: number) => until(() => (l.i.sends.length >= n ? true : null), 10_000, `round ${n}`)
+    const byRule = async (key: string) => (await l.list()).log.filter((x) => x.key === key && x.by === 'foreman')
+    await rounds(2)
+    expect(await byRule('ENG-1')).toMatchObject([{ from: 'hold', to: 'build' }])
+    expect(l.a.sends.find((x) => x.includes('the redirect test fails'))).toBeDefined() // the reviewer's findings
+    await verdict(l, l.i, 'c2', 'no test covers it') // another criterion: new, yet the run had its turn
+    expect((await parked('ENG-1')).why?.code).toBe('reviewFailed')
+    await aTick()
+    expect(l.i.sends).toHaveLength(2)
+
+    const next = async (key: string, n: number) => {
+      await l.enqueueText(key, PROMPT.replace('ENG-1', key))
+      const i = await until(() => (l.a.revs[n]?.sends.length ? l.a.revs[n]! : null), 10_000, `${key}'s brief`)
+      l.a.does('noop') // its builder changes nothing once told
+      await verdict(l, i, 'c1', 'the redirect test fails')
+      return i
+    }
+    const two = await next('ENG-2', 1)
+    await until(async () => (await byRule('ENG-2')).length || null, 10_000, 'sent back')
+    expect(
+      (await until(async () => waitOf(await l.item('ENG-2'), 'hold') ?? null, 10_000, 'the same commit parked')).why
+        ?.code,
+    ).toBe('sameWork')
+    expect(two.sends).toHaveLength(1) // no second review of it
+    l.a.does('commit')
+    expect((await byRule('ENG-2')).map((x) => x.reason).join()).toContain('rule for review rests for 7 days')
+    await next('ENG-3', 2)
+    await parked('ENG-3')
+    await aTick()
+    expect(await byRule('ENG-3')).toEqual([])
+    // rested, yet the week has no room; with room it goes
+    const week = (weekUsd: number | false) =>
+      l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { weekUsd } } })
+    await week(0)
+    openDb(l.home).raw.run('DELETE FROM factory_ruled')
+    await aTick()
+    expect(await byRule('ENG-3')).toEqual([])
+    await week(false)
+    await until(async () => (await byRule('ENG-3')).length || null, 10_000, 'sent back once the week has room')
+  }, 60_000)
+
   // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
   test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it; a ticket at the gate read too", async () => {
     const answers = [

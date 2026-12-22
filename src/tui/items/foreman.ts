@@ -10,7 +10,7 @@ import {
   limitWord,
 } from '../../client/foreman-settings.ts'
 import { t } from '../../i18n/index.ts'
-import { FOREMAN_LEVELS } from '../../protocol.ts'
+import { levelsOf } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { note, type Item, type Run, type SetPop } from './pop.ts'
 
@@ -26,7 +26,8 @@ export function foremanItems(
     ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
     ...(tab.noModel ? [note(t('foreman.noModel'))] : []),
     ...tab.levels.map((k): Item => {
-      const next = FOREMAN_LEVELS[k.own === undefined ? 0 : FOREMAN_LEVELS.indexOf(k.own) + 1] ?? null
+      const all = levelsOf(k.kind),
+        next = all[k.own === undefined ? 0 : all.indexOf(k.own) + 1] ?? null
       return {
         left: t(`foreman.kind.${k.kind}`),
         right: right(levelWord(tab, k.value), k),

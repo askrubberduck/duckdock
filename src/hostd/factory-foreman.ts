@@ -1,7 +1,9 @@
 import {
   ACTS,
+  actsOn,
   ADVISED,
   advisesOn,
+  FOREMAN_BY,
   FOREMAN_USD,
   placeOf,
   waitOf,
@@ -12,6 +14,8 @@ import {
   type FactoryItem,
   HostError,
   isOffLine,
+  RULE_REST,
+  RULED,
   type Params,
   type ProjectId,
   type Need,
@@ -24,20 +28,25 @@ import {
   foremanFacts,
   foremanSays,
   gateFacts,
+  mayRule,
+  restsOf,
+  ruledWent,
   stopText,
 } from './factory-policy-foreman.ts'
+import { goUsd, overWeek } from './factory-policy-rules.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY } from './factory-policy.ts'
-import { adviceOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
+import { adviceOf, whyOf, type AdviceRow, type Dispute, type ItemRow } from './factory-store.ts'
 import { clarifying } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const EARLIER = 5
 
 // The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
-// dispute. It moves nothing: the human's button acts. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
+// dispute. The model moves nothing: the human's button acts, or hostd itself where the human's level for the kind is
+// rule (RULED), from its own facts alone. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 export function createForeman(cx: Deps, mods: () => Ctx) {
-  const { bindings, config, get, halted, must, on, sessions, settings, store } = cx
+  const { bindings, config, get, halted, logHere, must, on, sessions, settings, store, verdictOf } = cx
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
@@ -81,14 +90,83 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       usd,
     })
   }
+  const disputeOf = (r: ItemRow) => (r.dispute ? (JSON.parse(r.dispute) as Dispute) : null)
+  // The items that a rule acts on now.
+  const acting = new Set<string>()
+  // Takes the kind's one act on r's stop by itself, where the human's level and hostd's facts allow it; else false, and
+  // the stop is advised on as any.
+  function rules(r: ItemRow, stop: NonNullable<ReturnType<typeof stopOf>>): boolean {
+    const id = `${r.project}/${r.key}`,
+      { kind } = stop
+    if (acting.has(id)) return true
+    if (!actsOn(config(r.project)?.foreman, kind) || store.adviceOn(r)?.wait === stop.id) return false
+    // read anew at each call: the level, the halt and the week may have changed
+    const may = (x: ItemRow, i: FactoryItem) => {
+      const c = config(x.project)
+      return (
+        !!c
+        && !cx.down
+        && !halted(x.project)
+        && actsOn(c.foreman, kind)
+        && mayRule(
+          x,
+          kind,
+          store.ruledOn(x).map((y) => y.kind),
+          store.ruledLast(x.project, kind, RULE_REST.bad),
+          Date.now(),
+        )
+        && actsOf(i, Date.now()).includes(RULED[kind])
+        && (kind === 'review'
+          ? overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: goUsd(x, c) }) === null
+          : !store.dropSaid(x, disputeOf(x)!.ts)) // the decide model would drop it: the human's
+      )
+    }
+    if (!may(r, stop.i)) return false
+    acting.add(id)
+    let done = false
+    setTimeout(
+      () =>
+        void mods()
+          .serial(r, async () => {
+            const now = get(r.project, r.key),
+              open = now && stopOf(now)
+            if (!now || open?.id !== stop.id || !may(now, open.i)) return
+            const about = kind === 'dispute' ? disputeOf(now)!.text : null
+            let row: number | undefined
+            const put = () => (row ??= store.putRuled(now, kind, about))
+            try {
+              if (kind === 'review') {
+                // on record right before the move: a stop of hostd after it takes no second turn
+                await mods().reworkBy(now, undefined, FOREMAN_BY, () => may(now, open.i) && !!put())
+              } else {
+                put()
+                mods().disputeBy({ project: now.project, key: now.key, verdict: 'keep' }, FOREMAN_BY)
+              }
+              done = row !== undefined
+            } catch (e) {
+              if (cx.down) return
+              store.ruledDone(put(), 'failed') // not tried again in this run
+              done = true
+              logHere(now, `the foreman's rule failed: ${(e as Error)?.message ?? e}`)
+            }
+          })
+          .finally(() => {
+            acting.delete(id)
+            const now = done && !cx.down && get(r.project, r.key)
+            if (now) look(now) // failed: advised on
+          }),
+    )
+    return true
+  }
   // Asks on r's wait, once each, and once a word of the human's. The halted line asks nothing.
   function look(r: ItemRow) {
     const c = config(r.project),
       model = foremanModel(c?.foreman)
     if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed') || mods().thinks(r)) return
-    if (!c || !model || cx.down || halted(r.project) || flying.has(r.project)) return
+    if (!c || cx.down || halted(r.project)) return
     const stop = stopOf(r)
-    if (!stop || !advisesOn(c.foreman, stop.kind)) return
+    if (!stop || rules(r, stop)) return
+    if (!model || flying.has(r.project) || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,
       last = store.adviceOn(r)
     // a clarify keeps the wait: back at the gate, its text is new
@@ -196,7 +274,21 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     none(a, 'failed', usd)
   }
   on('move', (r, _, to) => {
-    // after the caller's own writes on the park
+    // how the acts of a rule went
+    const why = whyOf(r.why),
+      failed = (verdictOf(r)?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text)
+    // an act under way whose send failed parks the item again: its own catch settles it
+    for (const x of acting.has(`${r.project}/${r.key}`) ? [] : store.ruledOn(r)) {
+      const went = x.result ? null : ruledWent(x, to, why, failed)
+      if (!went) continue
+      store.ruledDone(x.id, went)
+      if (went === 'bad' && restsOf(store.ruledLast(r.project, x.kind, RULE_REST.bad), Date.now()))
+        logHere(
+          r,
+          `the foreman's rule for ${x.kind} rests for ${RULE_REST.days} days: ${RULE_REST.bad} times in a row it did not help`,
+          { by: FOREMAN_BY },
+        )
+    }
     if (to === 'hold')
       setTimeout(() => {
         const now = !cx.down && get(r.project, r.key)

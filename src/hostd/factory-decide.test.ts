@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
 import {
+  type Talk,
   type FactoryDecision,
   type FactoryMetrics,
   type FactoryRoute,
@@ -501,6 +502,25 @@ describe('fast decisions', () => {
       void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
     }
   }, 40_000)
+
+  test("dispute: the human's level rule keeps the criterion at the run's first dispute; the next one is theirs", async () => {
+    const { c, p, a, token, item } = await disputed(['route'])
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { factory: { decide: { model: false }, foreman: { model: false, levels: { dispute: 'rule' } } } },
+    })
+    const ruling = async () =>
+      (await c.call<Talk[]>('factory.talk', { project: p.id, key: 'ENG-1' })).filter((x) => x.kind === 'ruling')
+    await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'the proxy redirects' })
+    await until(async () => (await ruling())[0] ?? null, 10_000, 'the ruling')
+    expect(await ruling()).toMatchObject([{ by: 'foreman', criterion: 'c1', verdict: 'keep' }])
+    a.emits.at(-1)!({ type: 'turn_complete' }) // told once its turn is over
+    await until(() => a.sends.find((x) => x.includes('the factory keeps criterion c1')) ?? null, 10_000, 'told')
+    await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'it does' })
+    await aTick()
+    expect(waitOf(await item('ENG-1'), 'dispute')?.by).toBe('human')
+    expect(await ruling()).toHaveLength(1)
+  }, 30_000)
 
   test("question route: a sure role (admitted) sends it to that role; not admitted, shadow, the human's", async () => {
     const { c, token, item, a, fast, db, p } = await fastLine(['route'])
