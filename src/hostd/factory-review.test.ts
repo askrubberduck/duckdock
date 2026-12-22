@@ -968,8 +968,9 @@ describe('the check script', () => {
     )
     expect(i.sends[0]).toMatch(/ 1 pass\n[^]*\n---\n/) // the rerun's own output after the first run's
     expect(i.sends[0]).toContain(
-      'The check ran: a, b. Do not run that again; run only the tests of the changed code. A flaky file passed alone; if your change can affect it, run it with the suite.',
+      'The check ran: a, b. Do not run that again; run only the tests of the changed code. A criterion that asks for a run of the full test suite passes',
     )
+    expect(i.sends[0]).toContain('A flaky file passed alone; if your change can affect it, run it with the suite.')
     expect(a.sends.length).toBe(1)
     expect(
       (await list()).log.some((l) => l.reason === 'check passed on a rerun of src/x.test.ts: a flake\n(fail) x [1ms]'),

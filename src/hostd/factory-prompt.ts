@@ -65,10 +65,9 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
       already = alreadyOf(r),
       checked = r.check_out !== null && doc === null,
       flaky = checked ? store.flakesOf(r) : [],
-      last =
-        doc === null && !already
-          ? sinceOwn(store.verdictsAfter(r, askedAt(r)), r, bindings.of(r, 'reviewer')?.agent)
-          : null
+      last = already
+        ? null
+        : sinceOwn(store.verdictsAfter(r, askedAt(r)), r, bindings.of(r, 'reviewer')?.agent, doc !== null)
     return (
       `duckdock factory: review the work on ${r.key} in this worktree, made by another agent from this task:\n\n---\n${r.prompt}\n---${amendNote(r)}\n\n`
       + (already
@@ -81,9 +80,13 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
         : '')
       + `Criteria:\n${(JSON.parse(r.criteria!) as { id: string; text: string }[]).map((x) => `- ${x.id}: ${x.text}`).join('\n')}\n\n`
       + (last
-        ? `This is review round ${r.round}. You judged the work at ${last.sha} before. ${agentText('What the reviews found from then on is', last.found.map((x) => `- ${x.id} failed: ${x.evidence || '(no evidence given)'}`).join('\n'))}\n\nJudge two things: whether each of these findings is fixed, and what changed since, \`git diff ${last.sha} ${r.sha ?? 'HEAD'}\`. Fail a criterion only for a finding that is not fixed, or for a defect that the change since then made. A new finding in code that was there at ${last.sha} goes into the notes and fails no criterion.\n\n`
+        ? `This is review round ${r.round}. You judged ${doc === null ? `the work at ${last.sha}` : 'an earlier version of this document'} before. ${agentText('What the reviews found from then on is', last.found.map((x) => `- ${x.id} failed: ${x.evidence || '(no evidence given)'}`).join('\n'))}\n\n${
+            doc === null
+              ? `Judge two things: whether each of these findings is fixed, and what changed since, \`git diff ${last.sha} ${r.sha ?? 'HEAD'}\`. Fail a criterion only for a finding that is not fixed, or for a defect that the change since then made. A new finding in code that was there at ${last.sha} goes into the notes and fails no criterion.`
+              : 'Judge whether each of these findings is fixed. Fail a criterion for a new finding only if a reader who follows the document would decide wrongly or build the wrong thing: name that decision or that thing in the evidence. A missing detail, an inexact word or an incomplete list goes into the notes and fails no criterion.'
+          }\n\n`
         : '')
-      + `Read only: change no file, and do not commit, stash, reset or check out. ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
+      + `Read only: change no file, and do not commit, stash, reset or check out. ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${already ? '' : " A criterion that asks for a run of the full test suite passes when these pass: the PR's CI runs the suite before the merge. Say in the evidence what you did not run. This holds for the test suite alone, not for a benchmark or another measurement."}${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
     )
   }
   // A deep run's planner: the task, read only, its plan by factory_plan.

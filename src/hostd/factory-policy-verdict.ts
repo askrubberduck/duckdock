@@ -131,20 +131,22 @@ export const failedRounds = (vs: { round: number; criteria: Pick<FactoryCriterio
 const NARROW = 2
 // What a reviewer (by: its seat's agent now) judges once the run failed NARROW rounds: the work since its own last
 // verdict (sha), with each finding given from then on, any seat's, on a criterion still asked. null: it judges the whole
-// work: too early, nothing found or changed since, or this agent never judged at this seat.
+// work: too early, nothing found or changed since (a document's commit never does: doc), or this agent never judged at
+// this seat.
 export const sinceOwn = (
   vs: (Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent'> & { criteria: FactoryCriterion[] })[],
   r: Pick<ItemRow, 'round' | 'seat' | 'sha' | 'criteria'>,
   by: string | null | undefined,
+  doc = false,
 ): { sha: string; found: FactoryCriterion[] } | null => {
   const before = vs.filter((v) => v.round < r.round),
     own = before.findLast((v) => v.seat === r.seat && v.agent === by)
-  if (!own?.sha || own.sha === r.sha || failedRounds(before) < NARROW) return null
+  if (!own || failedRounds(before) < NARROW || (!doc && (!own.sha || own.sha === r.sha))) return null
   const asked = (JSON.parse(r.criteria ?? '[]') as { id: string }[]).map((x) => x.id),
     found = before
       .filter((v) => v.round >= own.round)
       .flatMap((v) => v.criteria.filter((x) => !x.pass && asked.includes(x.id)))
-  return found.length ? { sha: own.sha, found } : null
+  return found.length ? { sha: own.sha ?? '', found } : null
 }
 
 // The seat whose pass is the round's: an earlier seat's is not every reviewer's (a human resolve past a later seat).
