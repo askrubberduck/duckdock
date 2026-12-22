@@ -52,7 +52,7 @@ cd "$top"
 [ -z "$(git status --porcelain)" ] || fail "the tree is not clean"
 git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fail "HEAD is not the latest origin/main"
-sh scripts/mac-sign.sh check || fail "no certificate signs the app without a prompt (desktop/README.md \"Signature\")"
+sh scripts/mac-sign.sh check || fail "no certificate signs the app (desktop/README.md \"Signature\")"
 
 R=/tmp/duckdock-rel-$ver
 body=$R.notes.md

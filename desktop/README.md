@@ -15,7 +15,7 @@ bun run desktop:dev     # sidecar + app:build + tauri dev
 
 ## Signature
 
-`desktop:build` signs the app, its sidecar and the macOS host binaries with the `duckdock self-signed` certificate from
+`desktop:build` signs the app, its sidecar, the macOS CLI and the macOS host binaries with the `duckdock self-signed` certificate from
 the login keychain (`scripts/mac-sign.sh`). macOS ties the permissions that the human gave to this certificate, so an
 update keeps them. Without the certificate the build is ad-hoc signed, and `release.sh` refuses.
 
@@ -46,7 +46,7 @@ security set-key-partition-list -S apple-tool:,apple: -s -l "duckdock self-signe
 ```
 
 Save `duckdock.p12`, then delete the directory. In the repo, `sh scripts/mac-sign.sh check` prints no error when the
-certificate works.
+certificate works. If macOS asks for the key, select "Always Allow": a prompt in a release stops it.
 
 Commands for the UI (`invoke` from `@tauri-apps/api/core`):
 

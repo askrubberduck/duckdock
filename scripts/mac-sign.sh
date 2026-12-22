@@ -2,7 +2,7 @@
 # The macOS code signature. One lasting certificate keeps the permissions that macOS gave the app across updates; an
 # ad-hoc signature is new in each build. APPLE_SIGNING_IDENTITY overrides the certificate.
 # usage: mac-sign.sh identity            print the identity, "-" (ad-hoc) on a machine without the certificate
-#        mac-sign.sh check               fail unless a real identity signs without a prompt
+#        mac-sign.sh check               fail unless a real identity signs
 #        mac-sign.sh sign <id> <file>    sign one binary under a fixed identifier
 set -eu
 cert="duckdock self-signed"
