@@ -455,7 +455,10 @@ export function NeedActs({
   ask: (a: ReturnType<typeof dropAsk>) => void
   busy?: boolean
 }) {
-  const [note, setNote] = useState('')
+  const f = foremanOf(i),
+    draft = f?.pick === 'clarify' ? f.note : undefined,
+    [typed, setNote] = useState<string | null>(null), // null: not touched, the foreman's draft stands
+    note = typed ?? draft ?? ''
   const btn = (key: string, label: string, f: () => unknown, cls = 'btn sm') => (
     <button
       key={key}
@@ -484,27 +487,36 @@ export function NeedActs({
       </>
     )
   }
-  const noted = note.trim() ? { note } : {}
+  const main = f?.pick ?? 'go',
+    Field = draft ? 'textarea' : 'input',
+    // an untouched draft goes with the act that it is for alone
+    noted = (v: string) => ((v === 'clarify' ? note : (typed ?? '')).trim() ? { note } : {})
   return (
     <>
-      <input
+      <Field
         className="input"
         aria-label={t('factory.note')}
         placeholder={t('factory.note')}
         value={note}
-        onChange={(e) => setNote(e.target.value)}
+        onChange={(e: { target: { value: string } }) => setNote(e.target.value)}
       />
-      {!i.writes && btn('go', t('factory.enqueue'), () => act({ do: 'go', ...noted }), 'btn sm solid')}
+      {!i.writes
+        && btn(
+          'go',
+          t('factory.enqueue'),
+          () => act({ do: 'go', ...noted('go') }),
+          main === 'go' ? 'btn sm solid' : 'btn sm',
+        )}
       {gateVerdicts(i).map((v) => {
-        const f = () => act({ do: v, ...noted })
+        const go = () => act({ do: v, ...noted(v) })
         return v === 'kill'
           ? btn(
               v,
               t('factory.kill'),
-              () => ask({ text: t('factory.killAsk', { key: i.key }), label: t('factory.kill'), act: f }),
+              () => ask({ text: t('factory.killAsk', { key: i.key }), label: t('factory.kill'), act: go }),
               'btn danger sm',
             )
-          : btn(v, t(`factory.${v}`), f)
+          : btn(v, t(`factory.${v}`), go, v === main ? 'btn sm solid' : 'btn sm')
       })}
     </>
   )

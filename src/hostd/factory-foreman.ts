@@ -11,20 +11,29 @@ import {
   type AdvisedAct,
   type FactoryItem,
   HostError,
+  isOffLine,
   type Params,
   type ProjectId,
   type Need,
 } from '../protocol.ts'
 import { backendOf } from './decide.ts'
-import { FOREMAN_SYSTEM, foremanCase, foremanFacts, foremanSays, stopText } from './factory-policy-foreman.ts'
+import {
+  FOREMAN_SYSTEM,
+  foremanCase,
+  foremanFacts,
+  foremanSays,
+  gateFacts,
+  stopText,
+} from './factory-policy-foreman.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY } from './factory-policy.ts'
 import { adviceOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
+import { clarifying } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const EARLIER = 5
 
-// The foreman: a model without tools that advises on an item that waits for the human: a park, a builder's question, a
+// The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
 // dispute. It moves nothing: the human's button acts. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 export function createForeman(cx: Deps, mods: () => Ctx) {
   const { bindings, config, get, halted, must, on, sessions, settings, store } = cx
@@ -33,18 +42,25 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   const flying = new Set<ProjectId>()
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
-    const i = mods().lightView(r),
+    const i = mods().lightView(r, true), // its product's ruling too: what the product has is not the human's
       n = needOf(i),
       kind = foremanKind(n)
-    return kind && n ? { i, n, id: n.id, kind } : null
+    // a write batch is no ticket: its rows are the human's to read
+    return kind && n && !(kind === 'gate' && (r.writes || clarifying(whyOf(r.why)))) ? { i, n, id: n.id, kind } : null
   }
   // Redacted, its chats' secrets too: a value rotated since they started is still one to them.
-  const cleaner = (r: ItemRow) => {
-    const sec = store.chatsOf(r).flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
+  // Several items' in one pass: a value may hold another.
+  const cleaner = (...rs: (ItemRow | null)[]) => {
+    const sec = rs
+      .flatMap((r) => (r ? store.chatsOf(r) : []))
+      .flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
     return <T>(v: T) => settings.redact(v, ...sec)
   }
-  const spent = (project: ProjectId, more = 0) =>
-    store.adviceUsd(project, Date.now() - DAY) + more >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD)
+  // share: of the day's dollars. The gate asks nothing by itself past a half: a backlog of proposals
+  // leaves the rest to the work under way and to the human's own words.
+  const spent = (project: ProjectId, more = 0, share = 1) =>
+    store.adviceUsd(project, Date.now() - DAY) + more >= (config(project)?.foreman?.maxUsd ?? FOREMAN_USD) * share
+  const shareOf = (n: Need, ask: string | null) => (n.kind === 'go' && !ask ? 0.5 : 1)
   // No answer: the human's word leaves the advice that they asked about as it was.
   const none = (a: AdviceRow, why: 'limit' | 'failed', usd = 0) => {
     const was = a.ask ? store.adviceBefore(a) : null
@@ -68,19 +84,22 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   function look(r: ItemRow) {
     const c = config(r.project),
       model = c?.foreman?.model || { agent: 'claude' as const }
-    if (!(r.hold || r.asking || r.dispute) || mods().thinks(r)) return
+    if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed') || mods().thinks(r)) return
     if (!c || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
     const stop = stopOf(r)
     if (!stop || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,
       last = store.adviceOn(r)
-    if (last?.wait === wait && last.state !== 'asked') return
+    // a clarify keeps the wait: back at the gate, its text is new
+    const fresh = last?.wait !== wait || (stop.kind === 'gate' && !!last.did)
+    if (!fresh && last.state !== 'asked') return
+    if (fresh && stop.kind === 'gate' && spent(r.project, 0, shareOf(n, null))) return // tomorrow, or the human's own reading
     const acts = actsOf(i, Date.now()),
       open = ADVISED.filter((a) => ACTS[a].on === n.kind && acts.includes(a)), // a parked item's question: its answer alone
       own = waitOf(i, 'hold')?.criteria ?? []
-    if (last?.wait !== wait) store.putAdvice(r, wait)
+    if (fresh) store.putAdvice(r, wait)
     const a = store.adviceOn(r)!
-    if (spent(r.project)) {
+    if (spent(r.project, 0, shareOf(n, a.ask))) {
       none(a, 'limit')
       return bindings.shown(r)
     }
@@ -111,7 +130,19 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       was = store.adviceBefore(a),
       vs = store.verdictsAfter(r, 0),
       thread = store.talkOf(r.project, r.key).filter((x) => x.run === r.run),
-      facts = foremanFacts(thread).map((q) => ({
+      // at the gate nothing was built: the ticket itself and the line's other tasks are what there is. Redacted whole: a
+      // title or a paragraph may cut a secret in two
+      at =
+        n.kind === 'go'
+          ? gateFacts(
+              clean(r.prompt),
+              store
+                .othersOf(r.project, r.key)
+                .filter((x) => !isOffLine(placeOf(x)))
+                .map((x) => ({ key: x.key, prompt: cleaner(r, get(r.project, x.key))(x.prompt) })),
+            )
+          : [],
+      facts = [...at, ...foremanFacts(thread)].map((q) => ({
         ...q,
         text: clean(q.text),
       })),
@@ -159,7 +190,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         })
       }
       bad = said.bad
-      if (!waits(r, a.wait) || spent(r.project, usd)) break
+      if (!waits(r, a.wait) || spent(r.project, usd, shareOf(n, a.ask))) break
     }
     none(a, 'failed', usd)
   }
@@ -180,7 +211,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         const r = must(p.project, p.key.toUpperCase()),
           last = store.adviceOn(r)
         const stop = stopOf(r)
-        if (stop?.id !== p.wait || last?.wait !== p.wait)
+        if (stop?.id !== p.wait || last?.wait !== p.wait || (stop.kind === 'gate' && last.did))
           throw new HostError('stale', `${r.key} is at ${placeOf(r)}: what this asks about is closed or has changed`)
         if (last.state === 'asked') throw new HostError('busy', `${r.key}: the foreman still answers`)
         const c = config(r.project)

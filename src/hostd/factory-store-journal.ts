@@ -515,16 +515,22 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
         )
         .get(r.project, r.key, r.run),
-    // The last one that stood on the wait before the row a: what an answer that fails goes back to.
+    // The last one that stood on the wait before the row a, since the human last acted on one (a clarify: the text before
+    // it was another): what an answer that fails goes back to.
     adviceBefore: (a: AdviceRow) =>
       raw
         .query<AdviceRow, Bind>(`
           SELECT * FROM factory_advice
           WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND state = 'ready'
+            AND id > COALESCE((
+              SELECT MAX(d.id) FROM factory_advice d
+              WHERE d.project = factory_advice.project AND d.key = factory_advice.key AND d.run = factory_advice.run
+                AND d.wait = factory_advice.wait AND d.id < ? AND d.did IS NOT NULL
+            ), 0)
           ORDER BY id DESC
           LIMIT 1
         `)
-        .get(a.project, a.key, a.run, a.wait, a.id),
+        .get(a.project, a.key, a.run, a.wait, a.id, a.id),
     putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
         .query<{ id: number }, Bind>(`

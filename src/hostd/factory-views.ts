@@ -246,7 +246,9 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
     })[0]
     const suspect = suspectOf(late),
-      advice = r.hold || q || d ? store.adviceOn(r) : null
+      gate = at === 'proposed' && !q && !d,
+      said = r.hold || q || d || gate ? store.adviceOn(r) : null,
+      advice = gate && said?.did ? null : said // clarified: it was on the text before
     const amended = settings.redactStored(amendsOf(r))
     return {
       ...i,

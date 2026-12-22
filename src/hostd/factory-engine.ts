@@ -210,10 +210,10 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       void serial(r, () => step(r))
     }
     mods().productTick()
+    for (const r of store.toAdvise()) mods().foreman(r)
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue
       if (late(r)) continue
-      mods().foreman(r)
       mods().watch(r)
       const act = tickOf(r, () => owed(r), Date.now())
       if (act === 'step') void serial(r, () => step(r))

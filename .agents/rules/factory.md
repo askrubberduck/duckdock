@@ -40,10 +40,12 @@ paths:
 - A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
   criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
   document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
-- The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question and a dispute
-  (`foremanKind`; the go gate has none yet). It waits while the decide model has the matter (`thinks`). It is a model
-  without tools (claude, `factory.foreman.model`) and it moves nothing: only the human's button acts. hostd builds the
-  case, numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
+- The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question, a dispute and a
+  ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. It waits
+  while the decide model has the matter (`thinks`). Past half of its dollars a day it asks nothing new at the gate
+  (`spent`'s share): proposals leave the rest to the work under way. It is a model without tools (claude,
+  `factory.foreman.model`) and it moves nothing: only the human's button acts. hostd builds the case,
+  numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
   `foremanSays` refuses the rest, once with a second try. Never advise the item's end.
 - An advice belongs to one wait: `factory_advice.wait` is that wait's id, and `waitsOf` shows it on `needOf` alone.
   The act carries the advice's id, and `refusalOf` refuses a stale one. `did` holds what the human did.
@@ -63,7 +65,7 @@ paths:
   (`src/client/foreman-settings.ts`). It names the layer of each value. A key that the trusted project file sets is
   read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
-  (`act`). A question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
+  (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
   never an agent with tools), of another family than the builder's when the row says `other`. None: the step is

@@ -207,12 +207,14 @@ const waitsIn = (f: WaitFacts): Wait[] =>
     const w = BRANCH[k](f, String(f.ver))
     return w ? [w] : []
   })
+// A clarify is out: the ticket waits for its author's edit, and advice on the text as it is would say the same again.
+export const clarifying = (why: FactoryWhy | null) => why?.code === 'clarify' || why?.code === 'clarifyBy'
 // The foreman's advice stands on the wait that it was asked on, while that is what the human is asked.
 export const waitsOf = (f: WaitFacts): Wait[] => {
   const waits = waitsIn(f),
     n = needOf({ waits }),
     { wait, ...advice } = f.advice ?? {}
-  return wait === undefined || n?.id !== wait || !foremanKind(n)
+  return wait === undefined || n?.id !== wait || !foremanKind(n) || (n.kind === 'go' && clarifying(f.why))
     ? waits
     : waits.map((w) => (w === n ? ({ ...w, advice } as Wait) : w))
 }

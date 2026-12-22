@@ -16,7 +16,7 @@ import { doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
-import { foremanOf } from '../client/foreman.ts'
+import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
   actsFor,
   backlogOf,
@@ -330,7 +330,10 @@ export function Factory({
       : verdictNow(x, v)
   const verdictNow = (x: GateEntry, v: GateVerdict) => {
     const { i, p, k } = x,
-      text = notes[k]?.trim() ? notes[k] : undefined,
+      // the foreman's draft, untouched, goes with the act that it is for alone
+      f = foremanOf(i),
+      words = notes[k] ?? (v === 'clarify' && f?.pick === v ? f.note : undefined),
+      text = words?.trim() ? words : undefined,
       note = text ? { note: text } : {},
       kind = kinds[k] && kinds[k] !== i.kind ? { kind: kinds[k] } : {}
     const a: FactoryAct =
@@ -347,7 +350,22 @@ export function Factory({
           : { do: v, ...note }
     return sendNoted(p.host, k, i, a)
   }
-  const gateActs = { setKinds, setClasses, setOff, prim, note, where, checked, verdict }
+  const gateActs = {
+    setKinds,
+    setClasses,
+    setOff,
+    prim,
+    note: (k: string, wait: string | undefined) => ({ ...note(k, wait), value: notes[k] }), // unset: the draft's place
+    where,
+    checked,
+    verdict,
+    ask: ({ p, i }: GateEntry, text: string) => {
+      // the field's the call itself (refused: its text stays), the error shown aside
+      const a = askForeman(client.call, p.host, i, text)
+      void act(p.host, a)
+      return a
+    },
+  }
 
   // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
   // form); then its views, ticket, chat and its project's halt.

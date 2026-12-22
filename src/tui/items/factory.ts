@@ -61,6 +61,7 @@ import {
   placeOf,
   atGate,
   needOf,
+  foremanKind,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
@@ -611,8 +612,10 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     clarify: () => [
       GATE_KEY.clarify!,
       t('factory.clarify'),
-      asked(t('factory.clarifyNote'), (note) =>
-        doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(reload(a, host)),
+      asked(
+        t('factory.clarifyNote'),
+        (note) => doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(reload(a, host)),
+        draftOf(i),
       ),
     ],
     sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
@@ -677,7 +680,10 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         }),
     ],
   }
-  for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
+  // the gate's advised act first: the TUI has no main button
+  const own = actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now),
+    pick = need?.kind === 'go' ? f?.pick : undefined
+  for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
     if (k !== 'choose') act(...ACT[k]())
     else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
   // the word to the foreman, second (a dispute's two answers go first): the hint is cut at its end
@@ -790,8 +796,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),
     story: lines,
-    // the foreman's answer comes while the card is open
-    ...(f && {
+    // the foreman's advice or its answer comes while the card is open
+    ...(foremanKind(need) && {
       relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
         const all = screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now())
         return cardOf(all.toks.find((y) => y.k === x.k) ?? x, a, now, more)

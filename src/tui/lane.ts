@@ -162,10 +162,15 @@ export type NeedAct = [key: string, word: string, act: FactoryAct | Ruling]
 export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
   perKind<Acted, NeedAct[]>(
     {
-      go: () => [
-        ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
-        ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
-      ],
+      // the advised one first: the TUI has no main button
+      go: () => {
+        const pick = foremanOf(i)?.pick,
+          acts: NeedAct[] = [
+            ...(i.writes ? [] : [['g', t('factory.go'), { do: 'go' }] satisfies NeedAct]),
+            ...gateVerdicts(i).map((v): NeedAct => [GATE_KEY[v]!, t(`factory.${v}`), { do: v }]),
+          ]
+        return pick ? acts.toSorted((a, b) => Number(b[2].do === pick) - Number(a[2].do === pick)) : acts
+      },
       ruling: ({ decision }) => [
         ['y', t('factory.confirm'), { do: 'confirm', decision, ok: true }],
         ['n', t('factory.rejectDecision'), { do: 'confirm', decision, ok: false }],
@@ -253,7 +258,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
         : need.kind === 'step'
           ? keyWords(stepKeys(need))
           : hasActs(need)
-            ? keyWords(needActs(i, need))
+            ? [keyWords(needActs(i, need)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
             : [
                 ...NEED_KEYS[need.kind],
                 ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),

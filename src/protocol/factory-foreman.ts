@@ -5,7 +5,7 @@ import type { ActId } from './factory-acts.ts'
 import type { Need } from './factory-waits.ts'
 import { isReviewFail } from './factory-why.ts'
 
-// What it may advise: never the item's end, which has no way back.
+// What it may advise: never the item's end (kill, drop), which has no way back.
 export const ADVISED = [
   'rework',
   'reviewAgain',
@@ -17,20 +17,24 @@ export const ADVISED = [
   'answer',
   'keep',
   'dropCriterion',
+  'go',
+  'clarify',
+  'defer',
+  'research',
 ] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
 
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
 // hostd quotes it from its own records. id: a criterion's.
 export interface Quote {
-  from: 'review' | 'builder' | 'role' | 'human' | 'line'
+  from: 'review' | 'builder' | 'role' | 'human' | 'line' | 'ticket'
   round?: number
   id?: string
   text: string
 }
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),
-// or of the answer to its question.
+// of the answer to its question, or of what the ticket's author must clarify.
 // amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
 // advice answers in answer. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
@@ -48,17 +52,19 @@ export interface Advice {
 }
 // The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
 // advice is asked; advise, the default. The other decisions of the line have no level: they are never the foreman's.
-export const FOREMAN_KINDS = ['question', 'dispute', 'review', 'hold'] as const
+export const FOREMAN_KINDS = ['gate', 'question', 'dispute', 'review', 'hold'] as const
 export type ForemanKind = (typeof FOREMAN_KINDS)[number]
-// The kind that a wait of the human's is: review, a park after a failed review; hold, any other park. Null: none of its.
+// The kind that a wait of the human's is: gate, a ticket's go; review, a park after a failed review; hold, any other park. Null: none of its.
 export const foremanKind = (n: Need | undefined): ForemanKind | null =>
   n?.kind === 'hold'
     ? isReviewFail(n.why)
       ? 'review'
       : 'hold'
-    : n?.kind === 'question' || n?.kind === 'dispute'
-      ? n.kind
-      : null
+    : n?.kind === 'go'
+      ? 'gate'
+      : n?.kind === 'question' || n?.kind === 'dispute'
+        ? n.kind
+        : null
 export const FOREMAN_LEVELS = ['human', 'advise'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
 export const FOREMAN_LEVEL: ForemanLevel = 'advise'

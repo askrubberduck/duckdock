@@ -763,7 +763,7 @@ describe('lessons', () => {
   }, 30_000)
 
   // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
-  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it", async () => {
+  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it; a ticket at the gate read too", async () => {
     const answers = [
       { do: 'rework', reason: 'x', facts: [99] },
       { do: 'rework', reason: `The redirect drops the query (${SECRET}).`, facts: [], note: 'Keep the query.' },
@@ -889,6 +889,22 @@ describe('lessons', () => {
       { criterion: 'c1', from: amend.from, to: amend.to },
       { criterion: 'c1', from: amend.to, to: amend.from },
     ])
+    // a ticket at the gate: its own paragraphs and the open tasks are the facts; the draft goes with the human's clarify
+    await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { foreman: { maxUsd: 1 } } } })
+    says = () => JSON.stringify({ do: 'clarify', reason: 'It names no store.', facts: [1], note: 'Which store?' })
+    await l.c.call('factory.propose', { token: l.a.tokens[0], title: 'Move the store', prompt: 'Move it out.' })
+    const gate = await until(
+      async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('FP-1'), 'go')?.advice),
+      10_000,
+      'the advice at the gate',
+    )
+    expect(gate).toMatchObject({ act: 'clarify', note: 'Which store?', quotes: [{ from: 'ticket' }] })
+    expect(bodies.at(-1)!.text).toContain('open task: ')
+    await act(l.c, l.p.id, 'FP-1', { do: 'clarify', note: gate.note! })
+    expect(waitOf(await l.item('FP-1'), 'go')!.advice).toBeUndefined() // its author's turn: no second advice on this text
+    const calls = bodies.length
+    await aTick()
+    expect(bodies).toHaveLength(calls)
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
