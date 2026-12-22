@@ -577,9 +577,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // tracker, cleared); open, a stale unreadable reason and its wait gone. A listing cannot say it: it holds open
   // tickets only. One in an unreadable wait: left to it; one queued again after it started (its worktree, chat, maybe
   // a PR): the human's (a parked item's acts), never dropped behind them.
-  async function sync(r: ItemRow) {
+  async function sync(r: ItemRow, read: typeof ticketOf) {
     if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
-    const v = await ticketOf(r.project, r.key).catch(() => null),
+    const v = await read(r.project, r.key).catch(() => null),
       now = get(r.project, r.key)
     if (cx.down || !v || !now || now.run !== r.run || !notStarted(placeOf(now))) return
     if (blockerCleared(v.ticket))
