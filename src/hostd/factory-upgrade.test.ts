@@ -260,7 +260,7 @@ test("a 0.11 database's open product matters become the human's; its settled one
   put('ENG-2', { asked: 'role:qa', asking: '{"to":"human","question":"q?","product":true}' })
   put('ENG-3', { dispute: '{"criterion":"c1","product":true}' })
   put('ENG-4', { asking: '{"to":"human","question":"q?","by":"product:pm"}', answer: 'yes' }) // not told yet
-  put('ENG-5', { line: '[{"id":"accept","ask":"product"}]' })
+  put('ENG-5', { acceptor: 'role:pm', line: '[{"id":"accept","ask":"product"}]' })
   for (const [outcome, pending] of [
     ['asked', 0],
     ['watching', 0],
@@ -274,17 +274,17 @@ test("a 0.11 database's open product matters become the human's; its settled one
       )
       .run(outcome, pending)
   const now = () => [
-    raw.query('SELECT asked, asking, dispute, answer, line FROM factory_items ORDER BY key').values(),
+    raw.query('SELECT asked, asking, dispute, answer, line, acceptor FROM factory_items ORDER BY key').values(),
     raw.query('SELECT outcome, pending FROM factory_decisions ORDER BY id').values(),
   ]
   createFactoryStore(raw)
   const want = [
     [
-      ['human', null, null, null, null],
-      ['role:qa', '{"to":"human","question":"q?"}', null, null, null],
-      [null, null, '{"criterion":"c1"}', null, null],
-      [null, '{"to":"human","question":"q?"}', null, null, null],
-      [null, null, null, null, '[{"id":"accept","ask":"human"}]'],
+      ['human', null, null, null, null, 'human'],
+      ['role:qa', '{"to":"human","question":"q?"}', null, null, null, 'human'],
+      [null, null, '{"criterion":"c1"}', null, null, 'human'],
+      [null, '{"to":"human","question":"q?"}', null, null, null, 'human'],
+      [null, null, null, null, '[{"id":"accept","ask":"human"}]', 'human'],
     ],
     [
       ['void', 0],

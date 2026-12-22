@@ -35,6 +35,7 @@ import {
   reworkOf,
   runsOf,
   shownNeed,
+  stagesBy,
   stagesOf,
 } from './lane.ts'
 
@@ -367,6 +368,13 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
     ['duplicate', 0.93],
   ])
   expect(stagesOf([], i)).toEqual([])
+  // settled only by an answer in effect: a doubt and a drop leave the matter to the human
+  const settled = (o: Partial<FactoryDecision>) => stagesBy(stagesOf([d(o)], i)).settled
+  expect([
+    settled({ question: 'one_task', outcome: 'unsure' }),
+    settled({ question: 'keep', verdict: 'drop' }),
+  ]).toEqual(['', ''])
+  expect(settled({ question: 'keep', verdict: 'keep' })).toStartWith('keep')
 })
 
 test("a direct enqueue of a key on another host's line warns which host", () => {

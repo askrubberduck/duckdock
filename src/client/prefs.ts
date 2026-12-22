@@ -9,7 +9,15 @@ import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
 import { steersOn } from '../protocol/turn.ts'
-import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
+import {
+  dropRetired,
+  dockSettings,
+  type DockSettings,
+  isObj,
+  parse,
+  trackersFile,
+  type Trackers,
+} from '../settings-schema.ts'
 import type { BoardMarks, MarksStore } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
 import { LABS, sharedLabs, type Lab } from './labs.ts'
@@ -291,8 +299,10 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
   try {
     const text = readFileSync(file, 'utf8')
     if (!text.trim()) return refuse ? {} : undefined
-    const dropped: string[] = []
-    const c = parse(dockSettings, JSON.parse(text), file, dropped)
+    const dropped: string[] = [],
+      raw: unknown = JSON.parse(text)
+    dropRetired(raw, file) // before 0.12.0, as hostd reads it: what the product had goes to the human
+    const c = parse(dockSettings, raw, file, dropped)
     // a rule dropped alone could be a deny: the hosts keep the copy they have till it is fixed
     // and without the shared variables, whole as they are, every chat would start without them
     const rules = dropped.filter((x) => /\.permissions\b/.test(x) || x.startsWith(`${file}.env`))

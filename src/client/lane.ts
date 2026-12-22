@@ -879,7 +879,7 @@ export type Stages = ReturnType<typeof stagesOf>
 // is; '' with none in effect (the matter is the human's).
 export const stagesBy = (s: Stages) => {
   const who = [...new Set(s.map((x) => byText(x.by, null)))].join(' · ')
-  const on = s.filter((x) => x.outcome === 'applied')
+  const on = s.filter((x) => x.outcome === 'applied' && !(x.question === 'keep' && x.verdict === 'drop')) // a drop is the human's
   return {
     who,
     settled: on.length ? [on.find((x) => answerWord(x.verdict))?.verdict, who].filter(Boolean).join(' · ') : '',

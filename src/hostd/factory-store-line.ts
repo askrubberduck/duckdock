@@ -134,7 +134,14 @@ export function productGone(raw: StoreCtx['raw']) {
     // an answer of its own not told to the builder yet: the human answers instead
     raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.by') IS NOT NULL")
     raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.product', '$.by') WHERE asking IS NOT NULL")
-    // the steps that a run began with
+    // the steps that a run began with, and the acceptor of a document that waits at one
+    raw.run(`
+      UPDATE factory_items SET acceptor = 'human'
+      WHERE EXISTS (
+        SELECT 1 FROM json_each(line) s
+        WHERE json_extract(s.value, '$.id') = 'accept' AND json_extract(s.value, '$.ask') = 'product'
+      )
+    `)
     raw.run(`UPDATE factory_items SET line = replace(line, '"ask":"product"', '"ask":"human"') WHERE line IS NOT NULL`)
     raw.run("UPDATE factory_items SET dispute = json_remove(dispute, '$.product') WHERE dispute IS NOT NULL")
     raw.run('DROP TABLE factory_product')
