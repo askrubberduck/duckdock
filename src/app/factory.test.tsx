@@ -13,6 +13,7 @@ import { because, type ActId, type Result, waitIdOf, placeOf } from '../protocol
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
+import { ForemanCard } from './factory-foreman.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import type { FactoryCounts } from './factory.tsx'
@@ -217,14 +218,21 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(counts.at(-1)!.needs).toBe(now.length)
       yous = now
     }
-    // a waiting item (a failed review): its Limits; Queue again
+    // a waiting item (a failed review): its Limits; the foreman's advice as the one main button, its draft sent
     await step('a waiting item', async () => {
       await m.open('ENG-161')
       expect(card()).toContain('cost $3.1 of $10 · turns 12 of 30')
-      await m.press('Queue again', m.drawer())
-      expect(m.stateOf('ENG-161')).toBe('queued')
+      expect(card()).toContain('The foreman advises: Rework')
+      expect(card()).toContain('timed 1.8 s on the fixture')
+      expect(card()).not.toContain('Queue again') // under Other
+      await act(async () => m.find((e) => e.type === ForemanCard, m.drawer())!.props.go('rework')) // its main button's
+      await m.settle()
+      expect(sent('factory.act').at(-1)).toMatchObject({
+        advice: 1,
+        act: { do: 'rework', note: 'Read the rows in one query, then time the export on the 10k fixture.' },
+      })
+      expect(m.stateOf('ENG-161')).toBe('build')
       await gone('ENG-161')
-      expect(await m.menu('ENG-161')).not.toContain('Stop')
     })
 
     // a builder's question in its chat (session.answer): no Queue again, it only waits; answered, it runs on, then Stop

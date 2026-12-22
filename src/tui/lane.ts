@@ -1,4 +1,5 @@
 import type { Ruling } from '../client/factory-act.ts'
+import { advisedFirst, foremanOf } from '../client/foreman.ts'
 import {
   askText,
   blockersOf,
@@ -11,7 +12,6 @@ import {
   PIP_GLYPH,
   PIP_ROLE,
   railOf,
-  resolveActs,
   resolveLabel,
   type ResolveAct,
   reviewLine,
@@ -248,7 +248,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                       : ''
     const keys =
       need.kind === 'hold'
-        ? resolveKeys(i, resolveActs(i))
+        ? resolveKeys(i, advisedFirst(i))
         : need.kind === 'step'
           ? keyWords(stepKeys(need))
           : hasActs(need)
@@ -269,6 +269,15 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     ])
     if (need.kind === 'question')
       head.push(...(need.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
+    const f = need.kind === 'hold' && foremanOf(i)
+    if (f)
+      head.push(
+        [[`  ${f.head}`, f.tone || 'warn']],
+        ...[f.reason, f.missing, f.does]
+          .filter((x) => !!x)
+          .flatMap((x) => Bun.wrapAnsi(x!, Math.max(20, cols - 6), { hard: true }).split('\n'))
+          .map((l): Line => [[`    ${l}`, 'muted']]),
+      )
     // what a product suggests, whole, its keys beside its first line
     const s = suggestionOf(i, d.ruling)
     if (s)

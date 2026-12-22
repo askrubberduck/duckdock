@@ -3,6 +3,7 @@ import type { Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
+  type AdviceRow,
   type DefectRow,
   type WatchEvalRow,
   type ProductRow,
@@ -500,6 +501,46 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             + (SELECT coalesce(sum(usd), 0) FROM factory_defects WHERE project = ?1 AND ts >= ?2) AS n
         `)
         .get(project, since)!.n,
+
+    // factory_advice: the foreman's, one row an answer; the run's latest.
+    adviceOn: (r: Run) =>
+      raw
+        .query<AdviceRow, Bind>(
+          'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(r.project, r.key, r.run),
+    putAdvice: (r: Run, wait: string) =>
+      raw
+        .query<{ id: number }, Bind>(`
+          INSERT INTO factory_advice (project, key, run, ts, wait, state) VALUES (?, ?, ?, ?, ?, 'asked')
+          RETURNING id
+        `)
+        .get(r.project, r.key, r.run, Date.now(), wait)!.id,
+    setAdvice: (id: number, f: Partial<Omit<AdviceRow, 'id'>>) =>
+      raw
+        .query(
+          `UPDATE factory_advice SET ${Object.keys(f)
+            .map((k) => `${k} = ?`)
+            .join(', ')} WHERE id = ?`,
+        )
+        .run(...Object.values(f), id),
+    adviceUsd: (project: string, since: number) =>
+      raw
+        .query<{ n: number }, Bind>(
+          'SELECT coalesce(sum(usd), 0) AS n FROM factory_advice WHERE project = ? AND ts >= ?',
+        )
+        .get(project, since)!.n,
+    // The last n that the human acted on, oldest first.
+    adviceTaken: (project: string, n: number) =>
+      raw
+        .query<{ act: string | null; did: string }, Bind>(`
+          SELECT act, did FROM factory_advice
+          WHERE project = ? AND state = 'ready' AND did IS NOT NULL
+          ORDER BY id DESC
+          LIMIT ?
+        `)
+        .all(project, n)
+        .reverse(),
 
     // factory_defects, factory_late: later commits that may repair a run's landed work, oldest first.
     defectsOn: (r: Run) =>

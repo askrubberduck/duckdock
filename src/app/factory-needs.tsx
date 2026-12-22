@@ -4,6 +4,7 @@
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
 import { doAct } from '../client/factory-act.ts'
+import { foremanOf } from '../client/foreman.ts'
 import {
   chainOf,
   askText,
@@ -38,6 +39,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
+import { ForemanCard } from './factory-foreman.tsx'
 import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
 
@@ -192,6 +194,27 @@ export const inboxOf = (
         parked = resolveActs(i),
         rework = parked.includes('rework'),
         noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),
+        advised = n?.kind === 'hold' ? foremanOf(i) : null,
+        words = notes[k] ?? advised?.note ?? '', // the foreman's draft, till the human writes
+        reworks = () => sendNoted(p.host, k, i, { do: 'rework', ...(words.trim() && { note: words }) }),
+        noteProps = {
+          'aria-label': t('factory.reworkNote'),
+          placeholder: t('factory.reworkNote'),
+          ...note(k, waitIdOf(i, 'rework')),
+          value: words,
+        },
+        // the foreman's draft is read before it goes: whole
+        noteField = advised?.act ? (
+          <textarea
+            className="input"
+            {...noteProps}
+          />
+        ) : (
+          <input
+            className="input grow"
+            {...noteProps}
+          />
+        ),
         dk = `${k}/dispute` // a parked run shows this form and the rework's at one time
       return (
         <>
@@ -312,6 +335,15 @@ export const inboxOf = (
               }}
             />
           )}
+          {advised && (
+            <ForemanCard
+              f={advised}
+              i={i}
+              prim={prim}
+              note={noteField}
+              go={(a) => (a === 'rework' ? reworks() : resolve(p.host, k, i, a))}
+            />
+          )}
           {i.verdict && (
             <ItemVerdict
               v={i.verdict}
@@ -339,19 +371,15 @@ export const inboxOf = (
               <span className="muted">{t('page.need.push')}</span>
             ) : (
               // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
-              parked.length > 0 && (
+              !advised?.act
+              && parked.length > 0 && (
                 <>
                   {rework && (
                     <>
-                      <input
-                        className="input grow"
-                        aria-label={t('factory.reworkNote')}
-                        placeholder={t('factory.reworkNote')}
-                        {...note(k, waitIdOf(i, 'rework'))}
-                      />
+                      {noteField}
                       <button
                         className="btn sm solid"
-                        onClick={prim(() => sendNoted(p.host, k, i, { do: 'rework', ...noted(k) }))}
+                        onClick={prim(reworks)}
                       >
                         {t('factory.rework')}
                       </button>

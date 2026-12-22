@@ -531,6 +531,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         'factory_log',
         'factory_verdicts',
         'factory_talk',
+        'factory_advice',
         'factory_results',
         'factory_decisions',
         'factory_chats',

@@ -1,6 +1,7 @@
 // What a factory item waits for, and who holds it. Free of zod and node imports: the app bundles it.
 import type { AskOption, SessionId } from '../params-schema.ts'
 import type { AgentKind } from './base.ts'
+import type { Advice } from './factory-foreman.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { Question, UsageLimit } from './session.ts'
 
@@ -21,7 +22,7 @@ interface WaitData {
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }
   report: object // accepted by a role+report acceptor, not yet seen by the human
-  hold: { why: FactoryWhy | null } // parked at its step
+  hold: { why: FactoryWhy | null; advice?: Advice } // parked at its step; advice: the foreman's on this very park
   go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.

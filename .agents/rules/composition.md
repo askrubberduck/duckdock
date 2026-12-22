@@ -13,7 +13,7 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes twenty-six: `factory-machine.ts` (the only writer of an item's
+- `createFactory` (`src/hostd/factory.ts`) composes twenty-seven: `factory-machine.ts` (the only writer of an item's
   state and `ver`: `transition`, `hold`, `patch`, the compare-and-set on `ver` before an act after an await (`apply`), the log, and the
   listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
   scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
@@ -31,7 +31,7 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-line.ts` (the line's steps and a ticket's way on them, the readiness card; `factory-path.ts` is its pure part),
   `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-hooks.ts` (a project's command on an event), `factory-product.ts` (product, watch),
   `factory-decide.ts` (the decide model's fast answers and evals), `factory-release.ts` (PR, status comment, held windows), `factory-late.ts` (late defects: a later commit that repairs landed work), `factory-cut.ts` (`[factory.release]`'s cut, sign-off, settle), `factory-merge.ts` (`[factory.merge]`'s facts,
-  the merge queue, the merge), `factory-lessons.ts`,
+  the merge queue, the merge), `factory-lessons.ts`, `factory-foreman.ts` (the advice on a parked item),
   `factory-metrics.ts`.
   `factory.ts` keeps config, the machine's own listeners (status, chat rows, board wakes) and the startup. The
   machine is part of `Deps`; a module registers its own listener (`on`) as it is created. So are the bindings

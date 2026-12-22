@@ -902,7 +902,8 @@ export async function line(
   tune({ retries, stallTurns, classes, watch })
   await c.call('settings.setLocal', {
     project: p.id,
-    patch: { factory: { ...own, ...(model !== undefined && { watch: { model } }) } },
+    // the foreman off: its model is a real claude's, a test of it fakes that
+    patch: { factory: { foreman: { model: false }, ...own, ...(model !== undefined && { watch: { model } }) } },
   })
   const list = async () => {
     const r = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })

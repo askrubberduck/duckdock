@@ -213,6 +213,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue
       if (late(r)) continue
+      if (r.hold) mods().foreman(r)
       mods().watch(r)
       const act = tickOf(r, () => owed(r), Date.now())
       if (act === 'step') void serial(r, () => step(r))

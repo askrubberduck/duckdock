@@ -250,6 +250,11 @@ const tasks = z.record(
   TABLE,
 )
 const gateModel = z.union([z.literal(false), gateConfig])
+// The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice.
+const foremanModel = z.union([
+  z.literal(false),
+  agentConfig.extend({ agent: rule<'claude'>('"claude"', (v) => v === 'claude', 'set') }),
+])
 // Every host's (dock.json) and each host's own over it (protocol.ts permissionsOf): the rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
 // none or false: auto chats ask the human (a host's false: over every host's model). Never a repo's: its file would pick who allows its own agent's calls.
 // review.agentRounds: the review rounds a chat's agent may start (session.review), the human's own uncounted;
@@ -350,6 +355,8 @@ const acceptor = rule<FactoryAcceptor>(
 // decide.model: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (GateConfig; a provider
 // all in one call), before the product or the human: a proposal at the gate no rule let go (one_task, clear, fits,
 // injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
+// foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
+// model: unset, claude's default; maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice.
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
@@ -520,6 +527,7 @@ const factorySettings = table({
       }
     }),
   decide: table({ model: gateModel }),
+  foreman: table({ model: foremanModel, maxUsd: limitUsd }),
   intake: z.strictObject(
     { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },
     TABLE,

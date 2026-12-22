@@ -1,11 +1,11 @@
 import { doAct } from '../../client/factory-act.ts'
+import { advisedFirst, foremanOf, type Foreman } from '../../client/foreman.ts'
 import {
   askText,
   dropAsk,
   failedReview,
   needText,
   suggestionOf,
-  resolveActs,
   titleOf,
   type ResolveAct,
   whyLine,
@@ -75,12 +75,16 @@ export function laneAnswer(
       })
     else type(n)
   } else if (n.kind === 'hold') {
-    const acts = resolveActs(i)
+    const acts = advisedFirst(i),
+      f = foremanOf(i)
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      ...(failedReview(i) && { verdict: i.verdict }), // the failed criteria and their evidence
+      // the failed criteria and their evidence; the foreman's advice quotes what it rests on
+      ...(f?.reason
+        ? { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }
+        : failedReview(i) && { verdict: i.verdict }),
       hint: resolveKeys(i, acts),
       opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
     })
@@ -161,6 +165,16 @@ export const needOpts = (i: FactoryItem, acts: NeedAct[], { host, setPop, call, 
       ]
     }),
   )
+// The foreman's advice whole, what it rests on quoted.
+export const foremanDoc = (f: Foreman) =>
+  [
+    f.reason,
+    f.missing,
+    f.note && `${t('foreman.draft')}:\n${f.note}`,
+    ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 // A waiting item's answers (resolveActs) on their keys (RESOLVE_KEYS): did runs each call; rework asks for its note
 // first, then after.
 export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, call, did, after }: OptCx) {
@@ -170,7 +184,7 @@ export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, 
       setPop({
         k: 'rename',
         text: `${i.key}: ${t('factory.reworkNote')}`,
-        q: '',
+        q: foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? '', // the foreman's draft, as the one-line field holds it
         save: (note) => doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(after),
       }),
     rerun: to('rerun'),

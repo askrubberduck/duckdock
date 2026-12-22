@@ -10,6 +10,7 @@ import {
   type AdapterFactory,
   AGENT_METHODS,
   isAgentMethod,
+  waitOf,
   type FactoryItem,
   type FactoryLesson,
   type FactoryMetrics,
@@ -683,7 +684,7 @@ describe('lessons', () => {
         ...real,
         oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
           bodies.push(o),
-          { text: JSON.stringify({ text: says() }), usd: 0.003 }
+          { text: o.system.includes('foreman') ? says() : JSON.stringify({ text: says() }), usd: 0.003 }
         ),
       })),
   )
@@ -758,6 +759,54 @@ describe('lessons', () => {
       '#1 duplicate of #1: Before committing a router change, run the login e2e test; never skip it.',
     ])
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
+  }, 30_000)
+
+  // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
+  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; past its dollars, none", async () => {
+    const answers = [
+      { do: 'rework', reason: 'x', facts: [99] },
+      { do: 'rework', reason: `The redirect drops the query (${SECRET}).`, facts: [], note: 'Keep the query.' },
+    ]
+    says = () => {
+      const a = answers.shift()!,
+        n = Number(/^F(\d+) \(review, round 1, c1\)/m.exec(bodies.at(-1)!.text)![1])
+      // the secret escaped, as JSON may: only its parsed words show it
+      const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
+      return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
+    }
+    const l = await failing({ foreman: { model: GATE, maxUsd: 0.005 }, retries: 0 })
+    const advised = async (state: string) =>
+      until(
+        async () => ((a) => (a?.state === state ? a : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
+        10_000,
+        `advice ${state}`,
+      )
+    const a = await advised('ready')
+    expect(a).toMatchObject({
+      act: 'rework',
+      note: 'Keep the query.',
+      quotes: [{ from: 'review', round: 1, id: 'c1' }],
+    })
+    expect(a.quotes[0]!.text).toStartWith('the redirect test fails, token ')
+    expect(JSON.stringify(a) + bodies.map((b) => b.text).join('')).not.toContain(SECRET)
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]!.text).toContain('it names a fact that does not exist')
+    const wait = waitOf(await l.item('ENG-1'), 'hold')!.id,
+      rework = (advice: number) =>
+        l.c.call('factory.act', {
+          project: l.p.id,
+          key: 'ENG-1',
+          wait,
+          advice,
+          act: { do: 'rework', note: a.note },
+        })
+    await expect(rework(a.id + 1)).rejects.toThrow('closed or has changed')
+    await rework(a.id)
+    await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
+    expect(l.a.sends.at(-1)).toContain("The human's note: Keep the query.")
+    await verdict(l, l.i, 'c1', 'the redirect test still fails')
+    expect(await advised('none')).toMatchObject({ why: 'limit', act: null })
+    expect(bodies).toHaveLength(2)
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
