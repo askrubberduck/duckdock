@@ -37,7 +37,7 @@ import type { Ticket, TicketView } from '../tickets.ts'
 
 // A why as hostd's text (null: none), as the item's reason and the log say it.
 const said = (w: FactoryWhy | null) => w && whyText(w)
-import { closestLesson, lessonModel } from './factory-lessons.ts'
+import { closestLesson } from './factory-lessons.ts'
 import { pathView } from './factory-path.ts'
 import {
   blockerWhy,
@@ -1382,25 +1382,6 @@ describe('acceptor', () => {
 })
 
 describe('lessons', () => {
-  test("the model that words one: the watch's on claude, else the product role's on claude, else claude under any watch; neither, none", () => {
-    let reads = 0
-    const roles = () => (
-      reads++,
-      { pm: { agent: 'claude' as const, model: 'opus-pm', effort: 'high' }, ux: { agent: 'claude' as const } }
-    )
-    const sonnet = { agent: 'claude', model: 'sonnet', fast: true } as const
-    expect(lessonModel(sonnet, 'pm', roles)).toBe(sonnet)
-    expect(reads).toBe(0) // the watch's: the roles are not read
-    // free text is claude's
-    expect(lessonModel({ agent: 'typesafe' }, 'pm', roles)).toEqual({
-      agent: 'claude',
-      model: 'opus-pm',
-      effort: 'high',
-    })
-    expect(lessonModel(undefined, 'ux', roles)).toEqual({ agent: 'claude' })
-    expect(lessonModel(undefined, undefined, roles)).toBeNull()
-    expect(lessonModel({ agent: 'typesafe' }, undefined, roles)).toEqual({ agent: 'claude' })
-  })
   test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
     const one = { id: 1, text: 'Use Bun, not npm.' },
       two = { id: 2, text: 'Run the login e2e test before you commit a router change; never skip it.' }

@@ -686,7 +686,7 @@ export function createFactory({
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
   const { acts: lateActs, ...lt } = createLate(deps, mods)
   const mg = createMerge(deps, mods)
-  const { api: lessons, ...ls } = createLessons(deps, mods)
+  const { api: lessons, ...ls } = createLessons(deps)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const hk = createHooks(deps)
   const { api: foreman, ...fm } = createForeman(deps, mods)

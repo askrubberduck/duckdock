@@ -19,6 +19,7 @@ import {
 import { backendOf } from './decide.ts'
 import {
   FOREMAN_SYSTEM,
+  foremanModel,
   foremanCase,
   foremanFacts,
   foremanSays,
@@ -83,9 +84,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // Asks on r's wait, once each, and once a word of the human's. The halted line asks nothing.
   function look(r: ItemRow) {
     const c = config(r.project),
-      model = c?.foreman?.model || { agent: 'claude' as const }
+      model = foremanModel(c?.foreman)
     if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed') || mods().thinks(r)) return
-    if (!c || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
+    if (!c || !model || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
     const stop = stopOf(r)
     if (!stop || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,

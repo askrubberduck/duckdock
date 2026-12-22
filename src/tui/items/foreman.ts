@@ -24,6 +24,7 @@ export function foremanItems(
   const still = (left: string, word: string): Item => ({ left, right: word, fg: C.dim, keep: true })
   return [
     ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
+    ...(tab.noModel ? [note(t('foreman.noModel'))] : []),
     ...tab.levels.map((k): Item => {
       const next = FOREMAN_LEVELS[k.own === undefined ? 0 : FOREMAN_LEVELS.indexOf(k.own) + 1] ?? null
       return {

@@ -3677,7 +3677,7 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.kind.reviewHint': 'Мастер разбирает остановку и советует, что нажать. Действует только ваша кнопка.',
   'foreman.kind.hold': 'Прочие остановки',
   'foreman.kind.holdHint': 'Мастер разбирает, почему билет остановился, и советует, что нажать.',
-  'foreman.noModel': 'У мастера нет модели: советов не будет.',
+  'foreman.noModel': 'У мастера нет модели: он не даёт советов и не предлагает новых уроков.',
   'foreman.fixed.merge': 'Слияние',
   'foreman.fixed.mergeHint': 'Код попадёт в основную ветку.',
   'foreman.fixed.criterion': 'Изменить или снять критерий',
