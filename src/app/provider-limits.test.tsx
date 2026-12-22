@@ -50,14 +50,14 @@ test("the dock shows this host's limits alone in host mode, every host's in all 
     const pop = rail.find((e) => e.type === Popover)[0]
     return pop ? html(pop.props.children) : ''
   }
-  const hover = () =>
+  const press = () =>
     act(() => {
       trigger().props.ref.current = { getBoundingClientRect: () => ({}) }
-      rail.find((e) => e.props.className === 'rail-limits')[0]!.props.onPointerEnter({ pointerType: 'mouse' })
+      trigger().props.onClick()
     })
   try {
     expect(scales()).toHaveLength(0)
-    await hover()
+    await press()
     await act(() => until(() => tip().includes(t('agents.status.missing'))))
     expect(statusHosts).toEqual(['local'])
     expect(tip()).not.toContain(claude!)

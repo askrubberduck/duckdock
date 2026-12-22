@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { accountsOf, type Reading } from '../client/accounts.ts'
 import { useSlowTick } from '../client/clock.ts'
@@ -189,7 +189,6 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
   )
   const [at, setAt] = useState<DOMRect | null>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const id = useId()
   const shown = at !== null
   useSlowTick(hosts.length > 0)
   const readStatus = useEffectEvent(() => {
@@ -213,40 +212,20 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
   })
   const close = () => setAt(null)
   const show = () => {
-    if (at || !button.current) return
+    if (!button.current) return
     setAt(button.current.getBoundingClientRect())
     read()
   }
   return (
-    <div
-      className="rail-limits"
-      onPointerEnter={(e) => {
-        if (e.pointerType === 'mouse') show()
-      }}
-      onPointerLeave={() => {
-        if (!button.current?.matches(':focus-visible')) close()
-      }}
-    >
+    <div className="rail-limits">
       <button
         ref={button}
         type="button"
         className="limits-bar"
-        aria-label={t('usage.tab.accounts')}
-        aria-describedby={at ? id : undefined}
-        onFocus={(e) => {
-          if (e.currentTarget.matches(':focus-visible')) show()
-        }}
-        onBlur={close}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && at) {
-            e.stopPropagation()
-            close()
-          }
-        }}
-        onClick={() => {
-          close()
-          open()
-        }}
+        aria-label={t('ctx.limitsShort')}
+        aria-haspopup="dialog"
+        aria-expanded={shown}
+        onClick={shown ? close : show}
       >
         {rows.length
           ? rows.map(({ key, agent, cells }) => (
@@ -276,12 +255,11 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
       </button>
       {at && (
         <Popover
-          id={id}
-          role="tooltip"
+          role="dialog"
+          aria-label={t('ctx.limitsShort')}
           className="limits-tip"
           anchor={at}
           side="up"
-          focus={false}
           close={close}
         >
           <div className="ctx-row">
@@ -316,6 +294,18 @@ export function RailLimits({ host, call, open }: { host: string; call: Client['c
               {offline.length ? t('accounts.offline', { hosts: offline.join(', ') }) : t('empty.noHosts')}
             </span>
           )}
+          <div className="ctx-foot">
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                close()
+                open()
+              }}
+            >
+              {t('usage.tab.accounts')}
+            </button>
+          </div>
         </Popover>
       )}
     </div>
