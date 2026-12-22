@@ -21,7 +21,7 @@ import {
   actsFor,
   backlogOf,
   type CardAct,
-  type ResolveAct,
+  type PlainAct,
   CLASS_NAMES,
   dropAsk,
   GATE_KEYS,
@@ -218,7 +218,7 @@ export function Factory({
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
   const [going, setGoing] = useState('')
   const send = (host: string, i: FactoryItem, a: FactoryAct) => act(host, doAct(client.call, host, i, a))
-  const resolve = (host: string, k: string, i: FactoryItem, a: ResolveAct) => {
+  const resolve = (host: string, k: string, i: FactoryItem, a: PlainAct) => {
     const go = () => {
       if (a === 'toPr') setGoing(k)
       return send(host, i, { do: a }).finally(() => setGoing((g) => (g === k ? '' : g)))
@@ -408,6 +408,7 @@ export function Factory({
       skip: () => [{ label: t('factory.skip'), act: () => resolve(p.host, x.k, i, 'skip') }],
       already: () => [{ label: t('factory.doneAlready'), act: () => resolve(p.host, x.k, i, 'already') }],
       reviewAgain: () => [{ label: t('factory.reviewAgain'), act: () => resolve(p.host, x.k, i, 'reviewAgain') }],
+      amend: () => (own ? [] : [{ label: t('factory.amend'), title: t('factory.amendTip'), act: card }]),
       requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, i, 'requeue') }],
       toPr: () => [
         {

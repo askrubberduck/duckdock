@@ -44,7 +44,15 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const was = a.ask ? store.adviceBefore(a) : null
     store.setAdvice(a.id, {
       ...(was
-        ? { act: was.act, reason: was.reason, missing: was.missing, note: was.note, quotes: was.quotes, state: 'ready' }
+        ? {
+            act: was.act,
+            reason: was.reason,
+            missing: was.missing,
+            note: was.note,
+            amend: was.amend,
+            quotes: was.quotes,
+            state: 'ready',
+          }
         : { state: 'none' }),
       why,
       usd,
@@ -59,7 +67,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const { i, id: wait } = holdOf(r),
       last = store.adviceOn(r)
     if (!wait || (last?.wait === wait && last.state !== 'asked')) return
-    const open = ADVISED.filter((a) => actsOf(i, Date.now()).includes(a))
+    const open = ADVISED.filter((a) => actsOf(i, Date.now()).includes(a)),
+      own = waitOf(i, 'hold')?.criteria ?? []
     if (last?.wait !== wait) store.putAdvice(r, wait)
     const a = store.adviceOn(r)!
     if (spent(r.project)) {
@@ -67,7 +76,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return bindings.shown(r)
     }
     flying.add(r.project)
-    void ask({ ...r }, a, model, open)
+    void ask({ ...r }, a, model, open, own)
       .catch(() => !cx.down && none(a, 'failed'))
       .finally(() => {
         flying.delete(r.project)
@@ -81,7 +90,13 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const now = get(r.project, r.key)
     return !!now && !halted(r.project) && holdOf(now).id === wait
   }
-  async function ask(r: ItemRow, a: AdviceRow, model: Parameters<typeof backendOf>[0], open: AdvisedAct[]) {
+  async function ask(
+    r: ItemRow,
+    a: AdviceRow,
+    model: Parameters<typeof backendOf>[0],
+    open: AdvisedAct[],
+    own: { id: string; text: string }[],
+  ) {
     const clean = cleaner(r),
       was = store.adviceBefore(a),
       vs = store.verdictsAfter(r, 0),
@@ -101,6 +116,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       why: clean(whyText(whyOf(r.why)!)),
       spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${r.max_usd ?? c.maxUsd}` : ''}.`,
       open,
+      own,
       earlier: store.adviceTaken(r.project, EARLIER),
       talk: thread.flatMap((x) =>
         x.kind === 'foreman' && x.advice !== a.id ? [{ by: x.by, text: clean(x.text) }] : [],
@@ -117,15 +133,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         .catch(() => null)
       if (cx.down) return
       usd += out?.usd ?? 0
-      const said = out ? foremanSays(out.text, facts, open, clean, !!a.ask) : { bad: 'no answer' }
+      const said = out ? foremanSays(out.text, facts, open, own, clean, !!a.ask) : { bad: 'no answer' }
       if ('ok' in said) {
-        const { act, reason, missing, note, quotes, answer } = said.ok
+        const { act, reason, missing, note, amend, quotes, answer } = said.ok
         return void store.setAdvice(a.id, {
           state: 'ready',
           act,
           reason,
           missing: missing ?? null,
           note: note ?? null,
+          amend: amend ? JSON.stringify(amend) : null,
           quotes: JSON.stringify(quotes),
           ...(answer && { answer, answered: Date.now() }),
           usd,

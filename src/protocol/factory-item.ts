@@ -74,6 +74,7 @@ export interface FactoryItem extends Standing {
   blockedBy: string[]
   acceptor: FactoryAcceptor
   acceptedBy: string | null
+  amended?: { id: string; from: string; to: string }[] // the ticket's criteria that the human changed for the run
   maxUsd: number | null
   maxTurns: number | null
   class: string | null

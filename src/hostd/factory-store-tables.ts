@@ -20,7 +20,8 @@ export function factoryTables(raw: Database) {
   // a JSON list; blocked: blocked. asking: Asking, JSON; answer: its answer in, not yet sent to the builder
   // (redacted); asks: questions asked in the attempt asks_attempt (attempts then).
   // dispute: Dispute, JSON, with the human's verdict on it (verdict, note) till the builder is told; disputes: the
-  // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
+  // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
+  // order, from: its words till then). lowered: enqueued with acceptor human.
   // acceptor: the delivered document's (acceptorOf then); accepted_by: FactoryItem's acceptedBy; report: the human
   // has yet to see it.
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn). rules: its project's
@@ -120,6 +121,7 @@ export function factoryTables(raw: Database) {
       dispute TEXT,
       disputes INTEGER NOT NULL DEFAULT 0,
       dropped_criteria TEXT,
+      amended TEXT,
       lowered INTEGER NOT NULL DEFAULT 0,
       accepted_by TEXT,
       report INTEGER NOT NULL DEFAULT 0,
@@ -494,6 +496,7 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       missing TEXT,
       note TEXT,
+      amend TEXT,
       ask TEXT,
       answer TEXT,
       answered INTEGER,

@@ -65,7 +65,7 @@ import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { askKey, askOpt, draftOf, foremanDoc } from './lane-answer.ts'
+import { amendOpt, askKey, askOpt, draftOf, foremanDoc } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -592,6 +592,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     skip: () => ['s', t('factory.skip'), send({ do: 'skip' })],
     already: () => ['a', t('factory.doneAlready'), send({ do: 'already' })],
     reviewAgain: () => ['R', t('factory.reviewAgain'), send({ do: 'reviewAgain' })],
+    amend: () => ['E', t('factory.amend'), () => amendOpt(i, { host, setPop, call, after: reload(a, host) })],
     requeue: () => ['q', t('factory.requeue'), send({ do: 'requeue' })],
     toPr: () => [
       'p',

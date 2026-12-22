@@ -19,8 +19,15 @@ import {
   taskPick,
   type SessionId,
 } from '../protocol.ts'
-import { acceptanceOf } from '../tickets.ts'
-import { checkCriteria, divergeOf, failedRounds, repeatOf, settleOf, criteriaOf } from './factory-policy-verdict.ts'
+import {
+  checkCriteria,
+  divergeOf,
+  failedRounds,
+  repeatOf,
+  settleOf,
+  criteriaOf,
+  ownOf,
+} from './factory-policy-verdict.ts'
 import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
@@ -360,7 +367,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const at = bindings.bindingOf(id)
     return at?.b.role === 'reviewer' && at.r && inRound(at.r) ? at.r : null
   }
-  const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
   return {
     api: {
       // The reviewer's answer: only its own item's, while reviewing, once a round. Checked whole before it is

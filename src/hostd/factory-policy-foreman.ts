@@ -7,7 +7,8 @@ import { data } from './factory-policy.ts'
 const FACTS = 80, // the newest of a run
   FACT_CHARS = 2000,
   QUOTE_CHARS = 600,
-  TICKET_CHARS = 20_000
+  TICKET_CHARS = 20_000,
+  AMEND_CHARS = 1000 // the act's own limit
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const who = (by: string): Quote['from'] => (by === 'human' || by === 'the human' ? 'human' : 'role')
 
@@ -36,6 +37,8 @@ export const foremanFacts = (thread: Talk[]): Quote[] =>
           return [{ from: 'builder', id: x.criterion, text: x.why }]
         case 'ruling':
           return [{ from: who(x.by), id: x.criterion, text: [x.verdict, x.note].filter(Boolean).join(': ') }]
+        case 'amend':
+          return [{ from: 'human', id: x.criterion, text: `changed the criterion from: ${x.from}\nto: ${x.to}` }]
         case 'done':
           return [{ from: 'builder', text: x.text }]
         case 'said':
@@ -57,6 +60,8 @@ const DOES: Record<AdvisedAct, string> = {
     'the same builder agent gets the failed criteria with their evidence and your note, and must make a new commit. Right when a finding is a real defect that an agent can fix in its environment.',
   reviewAgain:
     'reviewers judge the same commit once more. Right only when a review itself went wrong: it misread the work, or its own environment failed.',
+  amend:
+    'the human changes one criterion of the task, and reviewers judge the same commit by the new words. Right when a criterion asks what no agent can check here, contradicts the task, or is wrong. Never to pass a real defect. Give the new text in full; keep all that an agent can check; say in "missing" what the human must then check on their own.',
   toPr: 'the human accepts the work over the review, and a pull request opens. Right when what failed is outside this task, or no agent can check it here, and the rest of the work passes.',
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
@@ -76,9 +81,10 @@ export function foremanCase(o: {
   why: string
   spent: string
   open: readonly AdvisedAct[]
+  own: { id: string; text: string }[] // the criteria that may change
   earlier: { act: string | null; did: string }[] // its advice before, and what the human did
   talk: { by: 'human' | 'foreman'; text: string }[] // the human and it in this run, oldest first
-  now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note'> | null // the advice that they see
+  now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend'> | null // the advice that they see
   ask: string | null // the human's last word to it, which it answers now
 }) {
   const fact = (q: Quote, n: number) =>
@@ -102,27 +108,28 @@ export function foremanCase(o: {
             : []),
           ...(o.now
             ? [
-                `Your advice that they see now:\n${data([`${o.now.act ?? 'none'}: ${o.now.reason}`, o.now.missing && `missing: ${o.now.missing}`, o.now.note && `note to the builder: ${o.now.note}`].filter(Boolean).join('\n'))}`,
+                `Your advice that they see now:\n${data([`${o.now.act ?? 'none'}: ${o.now.reason}`, o.now.missing && `missing: ${o.now.missing}`, o.now.note && `note to the builder: ${o.now.note}`, o.now.amend && `new text of ${o.now.amend.id}: ${o.now.amend.to}`].filter(Boolean).join('\n'))}`,
               ]
             : []),
           `The human who runs the factory now says to you:\n${o.ask}\n\nAnswer them in "answer", and advise again. A question alone does not change your advice, unless it shows a mistake in it. If they want something else, advise the open act that does it, with their words as a fact. If no open act does it, say so.`,
         ]
       : []),
-    `The acts open now:\n${o.open.map((a) => `- ${a}: ${DOES[a]}`).join('\n')}\n- none: no act fits, because a fact is missing or a criterion itself must change. Say in "missing" what the human must settle.`,
+    `The acts open now:\n${o.open.map((a) => `- ${a}: ${DOES[a]}${a === 'amend' ? ` Only these may change: ${o.own.map((x) => x.id).join(', ')}.` : ''}`).join('\n')}\n- none: no act fits, because a fact is missing${o.open.includes('amend') ? '' : ' or a criterion itself must change'}. Say in "missing" what the human must settle.`,
     'Rules: a repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
       + 'Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. "note" is for the builder: what exactly to change, in English. '
       + 'Answer with one JSON object and nothing else: '
-      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for rework only", "missing": "for none only"${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you"' : ''}}.`,
+      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for rework only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none and amend only"' : '"missing": "for none only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you"' : ''}}.`,
   ].join('\n\n')
 }
 
-type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'quotes' | 'answer'>
+type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'amend' | 'quotes' | 'answer'>
 // Its answer checked: an act that is open, facts that exist. clean: the redaction, of the parsed words (JSON may escape
 // a secret). bad: what is wrong with it, for its second try.
 export function foremanSays(
   text: string,
   facts: readonly Quote[],
   open: readonly AdvisedAct[],
+  own: readonly { id: string; text: string }[], // the criteria that may change, as the human sees them
   clean: <T>(v: T) => T,
   asked: boolean, // the human said something: it owes them an answer
 ): { ok: Answer } | { bad: string } {
@@ -142,13 +149,19 @@ export function foremanSays(
   if (asked && !a.answer?.trim()) return { bad: 'answer is empty' }
   if (quotes.includes(undefined)) return { bad: 'it names a fact that does not exist' }
   if (act && !quotes.length) return { bad: 'it names no fact' }
+  const was = own.find((x) => x.id === a.criterion),
+    to = a.text?.trim().replace(/\s+/g, ' ')
+  if (act === 'amend' && !was) return { bad: 'criterion is not one that may change' }
+  if (act === 'amend' && (!to || to.length > AMEND_CHARS)) return { bad: `text must be 1 to ${AMEND_CHARS} characters` }
+  if (act === 'amend' && own.some((x) => x.text === to)) return { bad: 'text is a criterion that the task has already' }
   if (!act && !a.missing?.trim()) return { bad: 'missing is empty' }
   return {
     ok: {
       act,
       reason: cut(a.reason.trim(), 600),
       ...(asked && { answer: cut(a.answer!.trim(), 1200) }),
-      ...(!act && { missing: cut(a.missing!.trim(), 600) }),
+      ...((!act || act === 'amend') && a.missing?.trim() && { missing: cut(a.missing.trim(), 600) }),
+      ...(act === 'amend' && { amend: { id: was!.id, from: was!.text, to: to! } }),
       ...(act === 'rework' && a.note?.trim() && { note: cut(a.note.trim(), 2000) }),
       quotes: quotes.slice(0, 3).map((q) => ({ ...q!, text: cut(q!.text.trim(), QUOTE_CHARS) })),
     },

@@ -450,8 +450,9 @@ interface Crit {
   evidence?: string
 }
 const clean = (s: string) => s.replace(/^\[[ xX]\]\s*/, '').trim()
-export function critsOf(body: string, v?: FactoryVerdict): Crit[] {
-  const own = acceptanceOf(body).map(clean),
+// amended: the human's new words for the run (FactoryItem.amended), in place of the ticket's.
+export function critsOf(body: string, v?: FactoryVerdict, amended: FactoryItem['amended'] = []): Crit[] {
+  const own = acceptanceOf(body).map((x) => clean(amended.find((a) => a.from === x)?.to ?? x)),
     vs = v?.criteria ?? []
   const of = (c: FactoryVerdict['criteria'][number]): Crit => ({
     id: c.id,
@@ -623,6 +624,7 @@ const CARD = [
   'rework',
   'already',
   'reviewAgain',
+  'amend',
   'requeue',
   'toPr',
   'drop',
@@ -656,8 +658,10 @@ export const outcomeText = (o: string) => (Object.hasOwn(OUTCOME, o) ? t(OUTCOME
 // A held item's answers.
 export type ResolveAct = Extract<
   CardAct,
-  'rerun' | 'skip' | 'rework' | 'already' | 'reviewAgain' | 'requeue' | 'toPr' | 'drop'
+  'rerun' | 'skip' | 'rework' | 'already' | 'reviewAgain' | 'amend' | 'requeue' | 'toPr' | 'drop'
 >
+// Those that a button sends with nothing more to say.
+export type PlainAct = Exclude<ResolveAct, 'amend'>
 const isResolve = (a: ActId): a is ResolveAct => ACTS[a].on === 'hold'
 export const resolveActs = (i: FactoryItem) => (waitOf(i, 'hold') ? actsOf(i, Date.now()).filter(isResolve) : [])
 export const resolveLabel = (i: FactoryItem, a: ResolveAct) =>

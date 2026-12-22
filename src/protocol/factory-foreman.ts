@@ -3,7 +3,7 @@
 import type { ActId } from './factory-acts.ts'
 
 // What it may advise: never the item's end, which has no way back.
-export const ADVISED = ['rework', 'reviewAgain', 'toPr', 'requeue'] as const satisfies readonly ActId[]
+export const ADVISED = ['rework', 'reviewAgain', 'amend', 'toPr', 'requeue'] as const satisfies readonly ActId[]
 export type AdvisedAct = (typeof ADVISED)[number]
 
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
@@ -14,8 +14,9 @@ export interface Quote {
   id?: string
   text: string
 }
-// state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits, missing says
-// what it lacks. note: its draft of the words to the builder (rework's). ask: what the human said to it, which this
+// state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits. missing: what
+// the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's).
+// amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
 // advice answers in answer. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
   id: number
@@ -25,6 +26,7 @@ export interface Advice {
   reason: string
   missing?: string
   note?: string
+  amend?: { id: string; from: string; to: string }
   ask?: string
   answer?: string
   quotes: Quote[]

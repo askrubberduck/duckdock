@@ -137,6 +137,7 @@ export const RESOLVE_KEYS: Record<ResolveAct, string> = {
   rework: 'r',
   already: 'a',
   reviewAgain: 'R',
+  amend: 'E',
   requeue: 'q',
   toPr: 'p',
   drop: 'd',
@@ -196,7 +197,7 @@ const NEED_KEYS: Record<Exclude<Shown['kind'], Acted>, [string, string][]> = {
 export function laneLines(d: LaneData, cols: number): Line[] {
   const { v, c, i, log } = d,
     x = v.ticket
-  const crits = critsOf(v.body || i?.prompt || '', i?.verdict),
+  const crits = critsOf(v.body || i?.prompt || '', i?.verdict, i?.amended),
     passed = crits.filter((y) => y.mark === 'pass').length
   const bl = blockersOf(v, i),
     rail = railOf(c, i, log, d.reviews),

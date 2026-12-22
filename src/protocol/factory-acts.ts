@@ -70,6 +70,12 @@ export const ACTS: Record<ActId, ActRow> = {
   // in its workspace: its document handed in, or its branch's commits (sha: its last claim's); a done-already claim's
   // sha is the base's
   reviewAgain: { ...parked, offer: (i) => !!i.workspace && !!(i.doc ? i.result : i.sha) && !isDone(i) },
+  // a criterion of the task's own after a failed review: the same work judged by the new words
+  amend: {
+    ...parked,
+    when: (i) => parked.when(i) && !!waitOf(i, 'hold')?.criteria?.length,
+    offer: (i) => !!i.workspace && !!i.sha,
+  },
   requeue: parked,
   toPr: { ...parked, offer: (i) => !!i.workspace && !i.doc && !isDone(i) },
   // hasPr: its PR taken over outside the line. Not offered during a dispute (the human, 2026-12-07).
@@ -118,6 +124,7 @@ export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefi
   // a queued item out of the order waits on its blockers
   if (when && !when(i)) return on ? stale() : { kind: 'refused', text: `${i.key} is blocked: ${only}` }
   if (advice !== undefined && adviceFor(i, act.do) !== advice) return stale()
+  if (act.do === 'amend' && !waitOf(i, 'hold')!.criteria!.some((x) => x.id === act.criterion)) return stale()
   if (act.do === 'choose' && !waitOf(i, 'step')!.outcomes.includes(act.outcome))
     return { kind: 'refused', text: `outcome must be one of ${waitOf(i, 'step')!.outcomes.join(', ')}` }
   return null

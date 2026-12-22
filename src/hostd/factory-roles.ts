@@ -33,7 +33,7 @@ import type { Tally } from './factory-bindings.ts'
 import { overOf } from './factory-policy-rules.ts'
 import { fixedCriterion, tableOf } from './factory-policy-verdict.ts'
 import { acceptorFor, agentText, byOf, chargeOf, gist, isDoc, paid, roleAcceptor } from './factory-policy.ts'
-import { READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
+import { amendNote, READ_ONLY, REMIND_STEP } from './factory-prompt.ts'
 import { STEP_MIN } from './factory-steps.ts'
 import { askingOf, droppedOf, answeredAs, type Dispute, type ItemRow, type RunRow } from './factory-store.ts'
 import { asksOf } from './factory-waits.ts'
@@ -307,7 +307,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const doc = isDoc(r) && resultOf(r)
     return (
       `${at.question ?? at.title ?? nameOf(at.id)}\n\nOutcomes: ${wordsIn(at).join(', ')} (${wordsIn(at)[0]} lets the work go on)`
-      + `${r.sha && !doc ? `\n\nThe work is at commit ${r.sha}` : ''}\n\nThe task:\n${r.prompt}${doc ? `\n\nThe document that the builder handed in:\n${doc}` : ''}`
+      + `${r.sha && !doc ? `\n\nThe work is at commit ${r.sha}` : ''}\n\nThe task:\n${r.prompt}${amendNote(r)}${doc ? `\n\nThe document that the builder handed in:\n${doc}` : ''}`
     )
   }
   // The document, its criteria and the reviewer's verdict: agents' text, framed as data.
@@ -389,7 +389,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         : ''
     const v = verdictOf(r)
     return (
-      `duckdock factory: you are this project's ${name} on its factory line. ${role.brief.trim()}\n\nA builder agent works in this worktree on ${r.key}, on this task:\n\n---\n${r.prompt}\n---\n\n`
+      `duckdock factory: you are this project's ${name} on its factory line. ${role.brief.trim()}\n\nA builder agent works in this worktree on ${r.key}, on this task:\n\n---\n${r.prompt}\n---${amendNote(r)}\n\n`
       + `What duckdock sees of the work: branch ${st.branch ?? '?'}, ${st.ahead ?? 0} commit(s) ahead of ${st.baseBranch ?? 'the base branch'}${stat ? ` (${stat})` : ''}, ${st.dirty ?? 0} uncommitted change(s)`
       + `${
         v

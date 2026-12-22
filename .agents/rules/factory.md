@@ -49,6 +49,11 @@ paths:
 - The human talks to the foreman through `factory.foreman_ask` (theirs alone, never an agent's), on the wait they saw.
   Each word is a new `factory_advice` row (`ask`), and its answer comes with a whole new advice. No answer leaves the
   advice before it. The thread reads these rows (`talkOf`): the line writes no copy into `factory_talk`.
+- The human changes a criterion of a code item parked by a failed review (the act `amend`, 2026-12-22). hostd judges the
+  same commit whole again by the new words. The change holds for the run (`factory_items.amended`): the ticket keeps its
+  text, and `amendNote` tells each agent both wordings. Only the task's own criteria change (`ownAsked`): never the two
+  fixed ones, nor the kind's. Read the criteria through `ownOf`, and those asked no more through `goneOf`. The foreman may
+  advise a change (`Advice.amend`). Then `missing` names what the human must check on their own.
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other".
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is

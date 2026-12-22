@@ -18,6 +18,7 @@ import {
   type WaitOf,
   placeOf,
   isJudging,
+  isReviewFail,
   landed,
   type Standing,
   hasPr,
@@ -58,6 +59,7 @@ export interface WaitFacts extends Pick<
   keyof Standing | 'why' | 'sha' | 'signed' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
+  own: { id: string; text: string }[] | null // a parked code item's criteria that the human may change (ownAsked)
   advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
   asks: Asks | null
@@ -130,13 +132,15 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   hold: (f, ver) => {
     if (!f.hold) return null
     const id = f.sha ? `${ver}-${f.sha}` : ver,
-      { wait, ...advice } = f.advice ?? {}
+      { wait, ...advice } = f.advice ?? {},
+      why = f.holdWhy ?? f.why
     return {
       kind: 'hold',
       by: 'human',
       id,
-      why: f.holdWhy ?? f.why,
+      why,
       ...(wait === id && { advice: advice as Advice }),
+      ...(isReviewFail(why) && f.own?.length && { criteria: f.own }),
     }
   },
   go: (f, ver) => {
