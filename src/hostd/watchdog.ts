@@ -62,7 +62,7 @@ self.onmessage = ({ data: { mem, tickMs, dumps } }) => {
     if (++silent === 1) (cpu = process.cpuUsage()), (since = performance.now());
     if (silent === 10) {
       const c = process.cpuUsage(cpu), share = (c.user + c.system) / 10 / (performance.now() - since);
-      say("hangs: CPU " + Math.round(share) + "%, RSS " + (process.memoryUsage.rss() >> 20) + " MB, last: " + marks());
+      say("hangs: CPU " + Math.round(share) + "%, RSS " + Math.round(process.memoryUsage.rss() / 1048576) + " MB, last: " + marks());
       if (dumps) try { sample(); } catch (e) { say("no stack sample: " + e.message); }
     }
     if (silent === 60) {
