@@ -3,17 +3,19 @@ import { afterEach, expect, test } from 'bun:test'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { readFactory } from '../client/factory-reads.ts'
+import { foremanOf } from '../client/foreman.ts'
 import { bindHosts } from '../client/host-domain.ts'
 import { factoryItem, lineProject, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { because, type ActId, type Result, waitIdOf, placeOf } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../protocol.ts'
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
+import { QuestionForm } from './factory-feed.tsx'
 import { ForemanCard } from './factory-foreman.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
 import { Lessons } from './factory-lessons.tsx'
@@ -970,7 +972,13 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
     sent: any[] = []
   const ask = (key: string, ts: number) =>
     factoryItem(p1, key, 'build', ts, { asking: { to: 'human', question: `${key}?`, ts } })
-  let items = [ask('DD-1', 5), ask('DD-2', 6)]
+  const others = ['DD-7', 'DD-8'].map((k) => factoryItem(p1, k, 'window', 1, { prompt: `${k} done` }))
+  let items = [
+    ask('DD-1', 5),
+    ask('DD-2', 6),
+    factoryItem(p1, 'DD-6', 'build', 1, { prompt: 'DD-6 goes on' }),
+    ...others,
+  ]
   const row = (key: string, o: object) => ({ project: p1, key, run: 1, ts: 1, from: 'build', to: 'check', ...o })
   const call = (async (h: string, m: string, a: any) => {
     if (m === 'factory.act') return void sent.push(a)
@@ -981,10 +989,8 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
       ...(h === 'local' ? { items } : { items: [] }),
       projects: h === 'local' ? { [p1]: lineProject() } : {},
       log: [
-        row('DD-7', { by: null, reason: null }),
-        row('DD-8', { by: 'the human', reason: null }),
-        row('DD-9', { by: null, reason: 'stuck', to: 'hold' }),
-        row('DD-10', { by: null, code: 'M6', from: 'pr', to: 'pr' }),
+        row('DD-7', { from: 'merge', to: 'window', ts: Date.now() }),
+        row('DD-8', { from: 'merge', to: 'window' }), // long ago
       ],
       events: [],
       lessons: [],
@@ -1003,7 +1009,11 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   const card = (k: string) => m.find((e) => e.props['data-you'] === k)
   const feed = html(m.find((e) => 'data-feed' in e.props))
   expect(feed).toContain('Waiting for you · 2')
-  expect(['DD-7', 'DD-8', 'DD-9', 'DD-10'].filter((k) => feed.includes(k))).toEqual(['DD-7'])
+  // what goes on without the human, and what got done today alone
+  expect(['DD-6 goes on', 'DD-7 done', 'DD-8 done'].filter((k) => feed.includes(k))).toEqual([
+    'DD-6 goes on',
+    'DD-7 done',
+  ])
   expect(forms()).toEqual(['DD-1?'])
   // an older one comes first; the open card stays the one the human reads
   items = [ask('DD-0', 1), ...items]
@@ -1030,6 +1040,61 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   items = items.filter((i) => i.key !== 'DD-2')
   await again()
   expect(forms()).toEqual(['DD-0?'])
+  // the foreman's question: its answers alone, each with what it does; a press sends the act with the words shown
+  const park = {
+    why: because('reviewFailed', { ids: 'c1' }),
+    session: asSessionId('s1'),
+    workspace: asWorkspaceId('w1'),
+  }
+  items = [
+    factoryItem(p1, 'DD-4', 'hold', 9, {
+      ...park,
+      advice: {
+        id: 7,
+        wait: needOf(factoryItem(p1, 'DD-4', 'hold', 9, park))!.id,
+        state: 'ready',
+        act: 'toPr',
+        reason: 'The page is lost after a login.',
+        quotes: [],
+        say: {
+          question: 'May the login lose the page?',
+          label: 'Yes, accept it',
+          other: { act: 'rework', label: 'No, keep it', note: 'Keep the page.' },
+        },
+      },
+    }),
+  ]
+  await again()
+  sent.length = 0
+  expect(html(card('DD-4'))).toMatch(
+    /<h3>May the login lose the page\?<.*Yes, accept it.*You accept the work over the review.*No, keep it.*Keep the page\./,
+  )
+  const { plain, send } = all(card('DD-4')).find((e) => e.type === QuestionForm)!.props
+  await act(async () => send(plain.answers[1]))
+  expect(sent).toMatchObject([{ key: 'DD-4', act: { do: 'rework', note: 'Keep the page.' } }])
+  // protected files: hostd names them over the model's words, and a note of another builder's goes with its press
+  const paths = { ...park, why: because('protected', { paths: '.github/ci.yml' }) }
+  const advised = (at: typeof park | typeof paths, act: 'toPr' | 'swap') =>
+    factoryItem(p1, 'DD-4', 'hold', 9, {
+      ...at,
+      advice: {
+        id: 8,
+        wait: needOf(factoryItem(p1, 'DD-4', 'hold', 9, at))!.id,
+        state: 'ready',
+        act,
+        reason: 'The build is faster.',
+        quotes: [],
+        note: 'Use one query.',
+        say: { question: 'Is the faster build ready?', label: 'Yes' },
+      },
+    })
+  expect(foremanOf(advised(paths, 'toPr'))).toMatchObject({
+    guard: expect.stringContaining('.github/ci.yml'),
+    plain: { answers: [{ does: expect.stringContaining('protected files'), send: { do: 'toPr' } }] },
+  })
+  expect(foremanOf(advised(park, 'swap'))!.plain!.answers).toMatchObject([
+    { words: 'Use one query.', send: { do: 'swap', note: 'Use one query.' } },
+  ])
   // a verdict's key acts on the open card from the page, never from another control (the enqueue form)
   items = [factoryItem(p1, 'DD-5', 'proposed', 9)]
   await again()

@@ -95,7 +95,7 @@ export function seedFactory(
         wait: '1-9e1c2b7a',
         state: 'ready',
         act: 'rework',
-        reason: 'The export reads each row on its own. The second round changed only the header, so c2 failed again.',
+        reason: 'The export of a large list takes almost two seconds. The task asks for one.',
         note: 'Read the rows in one query, then time the export on the 10k fixture.',
         say: {
           question: 'Is a slow export good enough for now?',

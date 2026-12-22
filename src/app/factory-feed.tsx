@@ -1,16 +1,18 @@
 /** @jsxImportSource react */
 // The foreman's feed (the Factory screen's first view): a card per thing that waits for the human, one of them open
-// with its answer form, and under them what the line did without the human.
+// with its answer form, and under them what goes on and got done without the human.
 import type { ReactNode } from 'react'
 
-import { unattended } from '../client/factory-log.ts'
-import { adviceLine, type Foreman } from '../client/foreman.ts'
-import { fmtTime } from '../client/look.ts'
+import { doneToday, goingOn, type FeedRow } from '../client/feed.ts'
+import type { Foreman, Plain, PlainAnswer } from '../client/foreman.ts'
+import { whyLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryProject } from './factory-parts.tsx'
+import { isReviewFail, needOf, type FactoryItem } from '../protocol.ts'
+import type { Tok } from './factory-floor.tsx'
+import { AskForeman } from './factory-foreman.tsx'
 import { Icon } from './ui/icons.tsx'
 
-// title: what it is; q: what it asks; advice: the foreman's; open: its whole card, where it has one.
+// title: what it is; q: what it asks, in the foreman's words where it has them; open: its whole card, where it has one.
 export type FeedCard = {
   k: string
   key: string
@@ -18,104 +20,224 @@ export type FeedCard = {
   where?: string
   title?: string
   q: string
-  advice: Foreman | null
+  plain?: Plain
   open?: () => void
 }
+
+// The foreman's question: its answers as buttons that say what each does, and the human's own words. A ticket at the
+// gate has its text to read too: an agent may have written it.
+export function QuestionForm({
+  f,
+  plain,
+  i,
+  send,
+  prim,
+  ask,
+}: {
+  f: Foreman
+  plain: Plain
+  i: FactoryItem
+  send: (a: PlainAnswer) => unknown
+  prim: (f: () => unknown) => () => unknown
+  ask: (text: string) => Promise<unknown> // the human's own words
+}) {
+  const n = needOf(i),
+    toBuilder = n?.kind === 'question',
+    builder = t('foreman.from.builder'),
+    before = [
+      ...(n?.kind === 'question'
+        ? [
+            {
+              by: builder,
+              text: [
+                n.text,
+                ...(n.options ?? []).map((o) => `– ${[o.label, o.description].filter(Boolean).join(': ')}`),
+              ].join('\n'),
+            },
+          ]
+        : n?.kind === 'dispute'
+          ? [
+              { by: builder, text: `${n.text}\n${n.why}` },
+              ...(n.evidence ? [{ by: t('foreman.from.review'), text: n.evidence }] : []),
+            ]
+          : n?.kind === 'hold' && !f.guard && !isReviewFail(n.why)
+            ? [{ by: t('foreman.from.line'), text: whyLine(n.why) }]
+            : []),
+      ...f.quotes,
+    ]
+  return (
+    <div
+      className="fac-q"
+      data-question
+    >
+      {f.guard && (
+        <p>
+          <b>{f.guard}</b>
+        </p>
+      )}
+      {f.reason && <p>{f.reason}</p>}
+      {f.missing && <p>{f.missing}</p>}
+      {f.talk.map((x, n) => (
+        <div
+          key={n}
+          className="fac-said"
+        >
+          <span className="xs muted">{x.who}</span>
+          <div>{x.text}</div>
+        </div>
+      ))}
+      {plain.answers.map((a, n) => (
+        <button
+          key={n}
+          className="fac-opt"
+          data-best={a.best || undefined}
+          onClick={a.best ? prim(() => send(a)) : () => send(a)}
+        >
+          <span className="spread">
+            <b>{a.label}</b>
+            {a.best && <span className="accent">{t('factory.feed.best')}</span>}
+          </span>
+          <span className="muted">{a.does}</span>
+          {a.words && <span className="muted">«{a.words}»</span>}
+        </button>
+      ))}
+      {f.asks && (
+        <AskForeman
+          i={i}
+          ask={ask}
+          label={t(toBuilder ? 'factory.feed.ownAnswer' : 'factory.feed.own')}
+          draft={toBuilder ? 'answer' : 'ask'}
+        />
+      )}
+      {before.length > 0 && (
+        <details>
+          <summary>
+            <span className="chev">›</span>
+            {t('factory.feed.before')}
+          </summary>
+          {before.map((q, n) => (
+            <blockquote key={n}>
+              <span className="xs muted">{q.by}</span>
+              <div>{q.text}</div>
+            </blockquote>
+          ))}
+        </details>
+      )}
+      {i.prompt && plain.answers.some((a) => a.send.do === 'go') && (
+        <details>
+          <summary>
+            <span className="chev">›</span>
+            {t('factory.feed.ticket')}
+          </summary>
+          <div className="meta warn">{t('factory.untrusted')}</div>
+          <pre>{i.prompt}</pre>
+        </details>
+      )}
+    </div>
+  )
+}
+
+const rowsOf = (title: string, rows: FeedRow[], open: (k: string) => void) =>
+  rows.length > 0 && (
+    <section>
+      <h3 className="title">{title}</h3>
+      <ul className="fac-rows">
+        {rows.map((r) => (
+          <li key={r.x.k}>
+            <button
+              className="link"
+              onClick={() => open(r.x.k)}
+            >
+              {r.title}
+            </button>
+            <span className="mono muted">{r.cost}</span>
+            <span className="muted">{r.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 
 export const feedView = ({
   cards,
   picked,
   pick,
   form,
-  projects,
+  toks,
+  open,
+  now,
 }: {
   cards: FeedCard[]
   picked?: string // the open card's k
   pick: (k: string) => void
   form: (k: string) => ReactNode // the open card's
-  projects: FactoryProject[]
-}) => {
-  const alone = unattended(projects)
-  return (
-    <div
-      className="fac-feed"
-      data-feed
-    >
-      <h2 className="title">{cards.length ? t('factory.feed.waits', { n: cards.length }) : t('factory.feed.none')}</h2>
-      {cards.map((c) => {
-        const on = c.k === picked
-        return (
-          <article
-            key={c.k}
-            className="card"
-            data-you={c.key}
-            data-on={on || undefined}
-          >
-            <div className="spread">
-              <span className="hstack gap-2">
-                {c.pc && (
-                  <i
-                    className="pc"
-                    style={{ ['--pc' as string]: c.pc }}
-                  />
-                )}
-                {c.open ? (
-                  <button
-                    className="link mono"
-                    onClick={c.open}
-                  >
-                    {c.key}
-                  </button>
-                ) : (
-                  <b className="mono">{c.key}</b>
-                )}
-                {c.where && <span className="meta">{c.where}</span>}
-              </span>
-              {!on && <Icon name="chevronRight" />}
-            </div>
-            {on ? (
-              <>
-                <b>{c.title ?? c.q}</b>
-                {form(c.k)}
-              </>
-            ) : (
-              <button
-                className="fac-feed-more"
-                aria-expanded={false}
-                onClick={() => pick(c.k)}
-              >
-                <b>{c.title ?? c.q}</b>
-                {c.title && <span>{c.q}</span>}
-                {c.advice && <span className="muted">{adviceLine(c.advice)}</span>}
-              </button>
-            )}
-          </article>
-        )
-      })}
-      {alone.length > 0 && (
-        <section>
-          <h3 className="title">{t('factory.feed.alone')}</h3>
-          <ul className="fac-alone">
-            {alone.map((l) => (
-              <li key={l.id}>
-                <span className="mono muted">{fmtTime(l.at)}</span>
-                <span>
-                  {l.key && <b className="mono">{l.key} </b>}
-                  {l.segs.map(([text, role], n) => (
-                    <span
-                      key={n}
-                      className={role === 'text' ? undefined : role}
-                    >
-                      {text}
-                    </span>
-                  ))}
-                  {projects.length > 1 && <span className="muted"> · {l.p.name}</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  )
-}
+  toks: readonly Tok[]
+  open: (k: string) => void // a ticket's whole card
+  now: number
+}) => (
+  <div
+    className="fac-feed"
+    data-feed
+  >
+    <h2 className="title">
+      {cards.length === 0
+        ? t('factory.feed.none')
+        : cards.length === 1
+          ? t('factory.feed.one')
+          : t('factory.feed.waits', { n: cards.length })}
+    </h2>
+    {!cards.length && <p className="muted">{t('factory.feed.noneHint')}</p>}
+    {cards.map((c) => {
+      const on = c.k === picked,
+        name = c.title ?? c.key
+      return (
+        <article
+          key={c.k}
+          className="card"
+          data-you={c.key}
+          data-on={on || undefined}
+        >
+          <div className="spread">
+            <span className="hstack gap-2">
+              {c.pc && (
+                <i
+                  className="pc"
+                  style={{ ['--pc' as string]: c.pc }}
+                />
+              )}
+              {c.where && <span className="meta">{c.where}</span>}
+              {c.open ? (
+                <button
+                  className="link"
+                  title={c.key}
+                  onClick={c.open}
+                >
+                  {name}
+                </button>
+              ) : (
+                <span title={c.key}>{name}</span>
+              )}
+            </span>
+            {!on && <Icon name="chevronRight" />}
+          </div>
+          {on ? (
+            <>
+              <h3>{c.plain?.question ?? c.q}</h3>
+              {form(c.k)}
+            </>
+          ) : (
+            <button
+              className="fac-feed-more"
+              aria-expanded={false}
+              onClick={() => pick(c.k)}
+            >
+              <b>{c.plain?.question ?? c.q}</b>
+            </button>
+          )}
+        </article>
+      )
+    })}
+    {rowsOf(t('factory.feed.leads'), goingOn(toks), open)}
+    {rowsOf(t('factory.feed.done'), doneToday(toks, now), open)}
+  </div>
+)

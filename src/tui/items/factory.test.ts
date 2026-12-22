@@ -178,6 +178,27 @@ test("the card's answer: a typed one, to the question that the card shows, not o
     { project: p1, key: 'DD-1', wait: '0', act: { do: 'answer', text: 'keep them' } },
   ])
 })
+test("the foreman's answers on 1 and 2: a dispute's; none on a builder's question, whose own options have the numbers", async () => {
+  const advice = (act: 'answer' | 'dropCriterion', other: 'answer' | 'keep') => ({
+    id: 1,
+    wait: '0',
+    state: 'ready' as const,
+    act,
+    reason: 'r',
+    note: 'JSON',
+    quotes: [],
+    say: { question: 'Which?', label: 'first', other: { act: other, label: 'second', note: 'CSV' } },
+  })
+  const dispute = { criterion: 'c2', text: 'fast', why: 'another ticket', evidence: '', ts: 0 }
+  const d = card(factoryItem(p1, 'DD-1', 'build', 0, { dispute, advice: advice('dropCriterion', 'keep') }))
+  expect(d.c.doc).toContain('1 first')
+  await pick(d.c, '1')
+  await pick(d.c, '2')
+  expect(d.calls.map((x) => (x[2] as { act: unknown }).act)).toEqual([{ do: 'dropCriterion' }, { do: 'keep' }])
+  const q = card(factoryItem(p1, 'DD-1', 'build', 0, { ...asking('Which?'), advice: advice('answer', 'answer') }))
+  expect(q.c.doc).toContain('– first')
+  expect(Object.keys(q.c.opts).filter((k) => /\d/.test(k))).toEqual([])
+})
 test("the card's document: accept or reject", async () => {
   const { c, calls } = card(factoryItem(p1, 'DD-1', 'accept', 0, { kind: 'research', result: '# doc' }))
   expect(c.doc).toBe('# doc')

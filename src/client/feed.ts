@@ -1,0 +1,109 @@
+// The foreman's feed under its questions, for the app and the TUI: the tickets that go on without the human, in plain
+// words, and those that got done today. No codes, no keys.
+import { t } from '../i18n/index.ts'
+import { baseOf, isReviewFail, needOf, needsHuman, perKind, placeOf, waitOf, type FactoryItem } from '../protocol.ts'
+import type { ScreenOther, ScreenTok } from './factory-screen.ts'
+import { foremanOf } from './foreman.ts'
+import { titleOf, trimDollars } from './lane.ts'
+
+// What an entry asks, in plain words: the foreman's question, else what its wait asks without the codes that its form
+// has. release: its tag; a text of the human's own (a builder's question, a document's) stands as it is.
+export function feedQuestion(i: FactoryItem): string {
+  const n = needOf(i)
+  return (
+    foremanOf(i)?.plain?.question
+    ?? (n
+      ? perKind(
+          {
+            question: (n) => n.text,
+            dispute: (n) => t('factory.feed.q.dispute', { text: n.text }),
+            approval: (n) => n.questions[0]?.text ?? t('factory.feed.q.approval'),
+            step: (n) => n.question ?? t('factory.feed.q.step'),
+            report: () => t('factory.feed.q.report'),
+            hold: ({ why }) =>
+              t(
+                isReviewFail(why)
+                  ? 'factory.feed.q.review'
+                  : why?.code === 'protected'
+                    ? 'factory.feed.q.paths'
+                    : 'factory.feed.q.hold',
+              ),
+            go: () => t('factory.feed.q.go'),
+            watch: (n) => n.note,
+            defect: (n) => t('factory.feed.q.defect', { subject: n.subject }),
+            merge: () => t('factory.feed.q.merge'),
+          },
+          n,
+        )
+      : titleOf(i))
+  )
+}
+export const signoffQuestion = (tag: string) => t('factory.feed.q.signoff', { tag })
+export const otherQuestion = (e: Pick<ScreenOther, 'what' | 'q'>) =>
+  e.what === 'lesson' ? t('factory.feed.q.lesson') : e.what === 'approval' ? t('factory.feed.q.approval') : e.q
+
+export type FeedRow = { x: ScreenTok; title: string; text: string; cost: string }
+
+const WORK = ['BUILD', 'CHECK', 'INSPECT', 'REVIEW', 'MERGE'] as const satisfies readonly ScreenTok['f']['phase'][]
+type Work = (typeof WORK)[number]
+const failed = (i: FactoryItem) => i.attempts > 0 || i.verdict?.pass === false
+
+function goesOn({ p, i }: ScreenTok, phase: Work) {
+  if (p.halted) return t('factory.feed.on.halted')
+  if (placeOf(i) === 'hold') return t('factory.feed.on.led')
+  if (waitOf(i, 'outage')) return t('factory.feed.on.outage')
+  if (waitOf(i, 'question')) return t('factory.feed.on.role')
+  switch (phase) {
+    case 'BUILD':
+      return t(failed(i) ? 'factory.feed.on.fix' : 'factory.feed.on.build')
+    case 'CHECK':
+      return t('factory.feed.on.check')
+    case 'INSPECT':
+      return t('factory.feed.on.review')
+    case 'REVIEW':
+      return t(placeOf(i) === 'pr' ? 'factory.feed.on.merge' : 'factory.feed.on.accept')
+    case 'MERGE':
+      return t('factory.feed.on.merge')
+  }
+}
+export const goingOn = (toks: readonly ScreenTok[]): FeedRow[] =>
+  toks.flatMap((x) => {
+    const phase = WORK.find((w) => w === x.f.phase)
+    return phase && !needsHuman(x.i)
+      ? [
+          {
+            x,
+            title: titleOf(x.i),
+            text: goesOn(x, phase),
+            cost: t('factory.feed.cost', { usd: trimDollars(x.i.costUsd), max: trimDollars(x.i.limits.maxUsd) }),
+          },
+        ]
+      : []
+  })
+
+// How a run got done, by the place that it entered.
+const DONE = {
+  window: 'factory.feed.done.merged',
+  accepted: 'factory.feed.done.accepted',
+  applied: 'factory.feed.done.applied',
+  already: 'factory.feed.done.already',
+} as const
+const doneAt = (to: string) => Object.entries(DONE).find(([k]) => k === to)?.[1]
+export function doneToday(toks: readonly ScreenTok[], now: number): FeedRow[] {
+  const day = new Date(now).setHours(0, 0, 0, 0)
+  return toks.flatMap((x) => {
+    const { p, i } = x,
+      rows = p.log.filter((l) => l.key === i.key && l.run === i.run && l.ts >= day),
+      as = rows.flatMap((l) => (l.from !== l.to && doneAt(baseOf(l.to))) || [])[0],
+      out = !!i.release && rows.some((l) => l.code === 'released')
+    if ((!as && !out) || placeOf(i) === 'escaped' || needsHuman(i)) return []
+    return [
+      {
+        x,
+        title: titleOf(i),
+        text: i.release ? t('factory.feed.done.released', { tag: i.release }) : t(as!),
+        cost: trimDollars(i.costUsd),
+      },
+    ]
+  })
+}

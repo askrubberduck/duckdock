@@ -63,7 +63,7 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('rerun') }),
     z.strictObject({ do: z.literal('skip') }),
     z.strictObject({ do: z.literal('rework'), note: filled.optional() }), // note: to the builder
-    z.strictObject({ do: z.literal('swap') }),
+    z.strictObject({ do: z.literal('swap'), note: filled.optional() }),
     z.strictObject({ do: z.literal('already') }),
     z.strictObject({ do: z.literal('reviewAgain') }),
     z.strictObject({ do: z.literal('amend'), criterion: filled, to: chars(1, 1000) }), // criterion: its id

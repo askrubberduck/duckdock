@@ -15,8 +15,18 @@ import { MenuButton, Select } from './ui/menu.tsx'
 const draftKey = (i: FactoryItem, what: string) => `foreman/${i.project}/${i.key}/${needOf(i)?.id}/${what}`
 
 // The human's word to the foreman: a question, or what to do otherwise. Refused: the text stays.
-function AskForeman({ i, ask }: { i: FactoryItem; ask: (text: string) => Promise<unknown> }) {
-  const k = draftKey(i, 'ask')
+export function AskForeman({
+  i,
+  ask,
+  label = t('foreman.ask'),
+  draft = 'ask',
+}: {
+  i: FactoryItem
+  ask: (text: string) => Promise<unknown>
+  label?: string
+  draft?: string // whose words they are: a draft to one never goes to another
+}) {
+  const k = draftKey(i, draft)
   const [text, setText] = useState(() => keptAnswer(k)?.typed[0] ?? ''),
     [busy, setBusy] = useState(false)
   useKeepAnswer(k, () => (text ? { i: 0, picked: [], typed: [text] } : null))
@@ -37,8 +47,8 @@ function AskForeman({ i, ask }: { i: FactoryItem; ask: (text: string) => Promise
     >
       <input
         className="input grow"
-        aria-label={t('foreman.ask')}
-        placeholder={t('foreman.ask')}
+        aria-label={label}
+        placeholder={label}
         maxLength={4000}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -232,6 +242,7 @@ export function ForemanCard({
         </>
       }
     >
+      {f.guard && <b>{f.guard}</b>}
       {f.reason && <div>{f.reason}</div>}
       {f.missing && <div>{f.missing}</div>}
       {f.quotes.length > 0 && (

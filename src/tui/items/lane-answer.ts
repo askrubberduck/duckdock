@@ -102,10 +102,11 @@ export function laneAnswer(
       text: `${i.key}: ${needText(n)}`,
       // the failed criteria and their evidence; the foreman's advice quotes what it rests on
       ...(f?.reason || f?.talk.length
-        ? { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }
+        ? { card: headOf(f), note: f.does ?? '', doc: foremanDoc(f) }
         : failedReview(i) && { verdict: i.verdict }),
-      hint: [resolveKeys(i, acts), askKey(i)].filter(Boolean).join(' · '),
+      hint: [answerKeys(f), resolveKeys(i, acts), askKey(i)].filter(Boolean).join(' · '),
       opts: {
+        ...answerOpts(f, send),
         ...resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
         // asked: this choice shows the state from before
         ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
@@ -120,9 +121,10 @@ export function laneAnswer(
       // the evidence may be long: what is advised stands over it
       text: [`${i.key}: ${needText(n)}`, f?.head].filter(Boolean).join('\n'),
       dispute: n, // /factory's block, its evidence too
-      ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
-      hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
+      ...((f?.reason || f?.talk.length) && { card: headOf(f), note: f.does ?? '', doc: foremanDoc(f) }),
+      hint: `↑↓ ${t('factory.scroll')}${answerKeys(f) && ` · ${answerKeys(f)}`} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
       opts: {
+        ...answerOpts(f, send),
         k: send({ do: 'keep' }),
         d: send({ do: 'dropCriterion' }),
         ...(f?.asks && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
@@ -140,9 +142,10 @@ export function laneAnswer(
       at: now,
       text: `${i.key}: ${[needText(n), why].filter(Boolean).join(' · ')}`,
       card: titleOf(i),
-      ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
-      hint: [keyWords(acts), askKey(i)].filter(Boolean).join(' · '),
+      ...((f?.reason || f?.talk.length) && { card: headOf(f), note: f.does ?? '', doc: foremanDoc(f) }),
+      hint: [answerKeys(f), keyWords(acts), askKey(i)].filter(Boolean).join(' · '),
       opts: {
+        ...answerOpts(f, send),
         ...needOpts(i, acts, { host, setPop, call, did, after: laneBump }),
         ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
       },
@@ -239,9 +242,30 @@ export function amendOpt(
 }
 // The foreman's draft as a one-line field holds it.
 export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? ''
+// The foreman's question as its card's head, and its answers on 1 and 2. A builder's question has none: a number there
+// is one of the builder's own options, and a types the answer, the foreman's draft in it.
+export const headOf = (f: Foreman) => f.plain?.question ?? f.head
+export const answersOf = (f: Foreman | null) =>
+  (f?.plain?.answers ?? []).flatMap((a, n): [string, string, FactoryAct][] =>
+    a.send.do === 'answer' ? [] : [[String(n + 1), a.label, a.send]],
+  )
+const answerKeys = (f: Foreman | null) => keyWordsOf(answersOf(f))
+const keyWordsOf = (xs: [string, string, FactoryAct][]) => xs.map(([k, label]) => `${k} ${label}`).join(' · ')
+const answerOpts = (f: Foreman | null, send: (x: FactoryAct) => () => unknown) =>
+  Object.fromEntries(answersOf(f).map(([k, , x]) => [k, send(x)]))
 // The foreman's advice whole, what it rests on quoted.
 export const foremanDoc = (f: Foreman) =>
   [
+    f.guard,
+    ...(f.plain?.answers ?? []).map((a, n) =>
+      [
+        `${a.send.do === 'answer' ? '–' : n + 1} ${a.label}${a.best ? ` · ${t('factory.feed.best')}` : ''}`,
+        a.does,
+        a.words && `«${a.words}»`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
     f.reason,
     f.missing,
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
