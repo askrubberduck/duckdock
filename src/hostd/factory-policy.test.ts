@@ -69,7 +69,6 @@ import {
   seatsOf,
   RISK,
   risksOf,
-  raceOf,
   goUsd,
   overWeek,
 } from './factory-policy-rules.ts'
@@ -149,48 +148,6 @@ test("the line's times stop at the merge: a step after it, its hold and the wind
   ])
   // merged before the period: it is none of it
   expect([leadOf([run], 31 * 60_000), staysOf([run], 31 * 60_000)]).toEqual([null, []])
-})
-
-describe('race', () => {
-  test('A10: a sampled light or standard code item races the first fitting entry of another family, inside the week cap', () => {
-    // ENG-8 is in the sampled share, ENG-1 is not (a hash of the key)
-    const row = [
-      { agent: 'claude' as const, model: 'opus' },
-      { agent: 'claude' as const, model: 'sonnet' },
-      { agent: 'codex' as const, model: 'x-m' },
-      { agent: 'opencode' as const },
-    ]
-    const no: Parameters<typeof raceOf>[0] = {
-      key: 'ENG-8',
-      cls: 'standard',
-      doc: false,
-      seats: 2,
-      first: 'claude',
-      row,
-      fit: (e) => e,
-      week: { cap: 20, spent: () => 5, usd: 10 },
-    }
-    const codex = { agent: 'codex' as const, model: 'x-m' }
-    const races: [Partial<typeof no>, ReturnType<typeof raceOf>][] = [
-      [{}, codex],
-      [{ cls: null }, codex], // the default class, standard
-      [{ cls: 'light' }, codex],
-      [{ cls: 'deep' }, null],
-      [{ doc: true }, null],
-      [{ seats: 0 }, null], // unreviewed: its claim goes to its PR, no pass to race to
-      [{ key: 'ENG-1' }, null],
-      [{ first: 'codex' }, { agent: 'claude', model: 'opus' }],
-      [{ row: row.slice(0, 2) }, null], // one family
-      [{ row: [] }, null], // no row: any agent, no rival named
-      [{ row: null }, null],
-      [{ fit: (e) => (e.agent === 'codex' ? null : e) }, { agent: 'opencode' }], // out, off or out of bounds: the next
-      [{ fit: (e) => (e.model === 'x-m' ? { ...e, model: 'x-s' } : e) }, { agent: 'codex', model: 'x-s' }], // the bounds' form
-      [{ week: { cap: 20, spent: () => 10, usd: 10 } }, codex],
-      [{ week: { cap: 20, spent: () => 10.01, usd: 10 } }, null],
-      [{ week: { cap: false, spent: () => 1e9, usd: 10 } }, codex],
-    ]
-    expect(races.map(([x]) => raceOf({ ...no, ...x }))).toEqual(races.map(([, out]) => out))
-  })
 })
 
 describe('limits', () => {
@@ -422,7 +379,7 @@ describe('wip room', () => {
       ),
     ).toEqual(['B'])
   })
-  test("the places left, one rule for a start and a race's twin", () => {
+  test('the places left for a start', () => {
     const items = [
       at('A', 'build'),
       at('B', 'queued'),

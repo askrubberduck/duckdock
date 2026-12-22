@@ -1,5 +1,5 @@
 // The factory line from enqueue to a PR and its end (factory.ts, factory-engine.ts, factory-stage-*.ts): a working chat and its limits, the
-// claim, the PR, merged, closed or merged outside, the key free again; the host's places, the class, races, a lost
+// claim, the PR, merged, closed or merged outside, the key free again; the host's places, the class, a lost
 // workspace. Scripted agents, a fake gh, the tracker as a relaying client has it (hostd-harness tracker).
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

@@ -38,7 +38,7 @@ export interface FactoryItem extends Standing {
   costUsd: number
   workspace: WorkspaceId | null
   chats: ItemChat[] // this run's, each once a chat or an agent is known: builderOf, reviewerOf
-  pick?: AgentKind // the builder set before the run: the human's at enqueue, or a won race's rival (agentOf); absent: none
+  pick?: AgentKind // the builder set before the run: the human's at enqueue (agentOf); absent: none
   verdict?: FactoryVerdict // this run's latest
   // The round under way, at its review: its number, the seats passed (one reviewer at a time, the next once one
   // passes) and how many it has. Absent: none open.

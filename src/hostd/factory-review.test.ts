@@ -8,18 +8,14 @@ import { basename, dirname, join } from 'node:path'
 
 import {
   type Result,
-  agentOf,
   type AdapterFactory,
   AGENT_METHODS,
   type BoardChat,
   type FactoryItem,
-  type FactoryRoute,
   type Post,
-  type ProjectId,
   type Session,
   type SessionEvent,
   type SessionId,
-  type Talk,
   type Workspace,
   placeOf,
   waitOf,
@@ -29,7 +25,7 @@ import { accountProbe, resetAccounts } from './accounts.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-policy-verdict.ts'
-import { createFactoryStore, type ChatRole } from './factory-store.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   putAt,
@@ -537,141 +533,6 @@ describe("a reviewer's verdict", () => {
       resetAccounts()
     }
   }, 40_000)
-
-  test("A10: a sampled item races a builder of the other family; the first pass wins its PR, the loser drops; the item's stop ends a race, which counts for no model", async () => {
-    ghReset()
-    const { home, c, p, a, reach, item, list, enqueue } = await line('commit', {
-      ...ON,
-      wip: 2, // the twin takes a place of its own
-      tasks: {
-        code: [
-          { agent: 'claude', model: 'c-m' },
-          { agent: 'codex', model: 'x-m' },
-        ],
-      },
-    })
-    // a twin is no item of the human's list: read from the store
-    const twin = (key: string, ok: (t: ReturnType<ReturnType<typeof createFactoryStore>['get']>) => unknown) =>
-      until(
-        () => ((t) => (ok(t) ? t! : null))(createFactoryStore(openDb(home).raw).get(p.id, key)),
-        10_000,
-        `${key} as wanted`,
-      )
-    // a twin's chat by its binding (factory_chats)
-    const bound = (t: { project: ProjectId; key: string; run: number; seat: number } | null, role: ChatRole) =>
-      (t && createFactoryStore(openDb(home).raw).chatOf(t, role, role === 'reviewer' ? t.seat : 0)?.session) ?? null
-    await enqueue('ENG-8', BODY) // ENG-8, ENG-17: in raceOf's sampled share
-    const o = await reviewing(item, 'ENG-8'),
-      t = await twin('ENG-8-RACE1', (x) => x?.step === 'review' && bound(x, 'reviewer')),
-      tBuilder = bound(t, 'builder'),
-      tReviewer = bound(t, 'reviewer')
-    expect((await list()).items.map((x) => x.key)).toEqual(['ENG-8'])
-    const chats = await c.call<Session[]>('session.list'),
-      of = (id: string | null) => chats.find((x) => x.id === id)!
-    expect([agentOf(o), t.builder_agent, o.workspace === t.workspace]).toEqual(['claude', 'codex', false])
-    expect([of(tBuilder).factoryKey, of(tBuilder).workspace.ticket?.key]).toEqual(['ENG-8', 'ENG-8']) // its item's ticket
-    createFactoryStore(openDb(home).raw).talk(o, 'answer', { by: 'the human', text: 'Keep v1.' })
-    // the twin's reviewer passes first: its build goes on as ENG-8's
-    const i = await until(
-      () => a.revs.find((x) => x.cwd === of(tReviewer).workspace.dir && x.sends.length) ?? null,
-      10_000,
-      "the twin's reviewer",
-    )
-    await answer(c, i)
-    end(i)
-    const won = await reach('ENG-8', 'pr'),
-      lost = await twin('ENG-8-RACE1', (x) => x?.end === 'dropped')
-    expect([agentOf(won), won.workspace, won.session, won.verdict?.pass]).toEqual([
-      'codex',
-      t.workspace,
-      tBuilder,
-      true,
-    ])
-    expect([lost.builder_agent, lost.workspace, lost.reason]).toEqual([
-      'claude',
-      o.workspace,
-      'lost the race to codex x-m',
-    ])
-    // its thread: the twin's build and verdict, and still what the human said to it
-    const thread = await c.call<Talk[]>('factory.talk', { project: p.id, key: 'ENG-8' })
-    expect(
-      thread.flatMap((x) => (x.kind === 'move' ? [] : [x.kind === 'done' ? `done ${x.agent}` : x.kind])).sort(),
-    ).toEqual(['answer', 'done codex', 'verdict'])
-    await until(() => (prs().length ? true : null), 10_000, 'the PR')
-    expect(prs()[0]).toBe('pr create --draft --fill --head duckdock/eng-8-race1')
-    await until(
-      async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === o.session)?.archivedAt ? true : null),
-      10_000,
-      "the loser's chat archived",
-    )
-    expect(
-      (await list()).log.filter((l) => l.reason?.includes('race')).map((l) => [l.key, l.from, l.to, l.reason]),
-    ).toEqual([
-      ['ENG-8-RACE1', null, 'queued', 'race of ENG-8: codex x-m against claude c-m'],
-      ['ENG-8', 'build', 'build', 'race: claude c-m against codex x-m in ENG-8-RACE1'],
-      ['ENG-8', 'review', 'review', 'race won by codex x-m in ENG-8-RACE1: its build goes on here'],
-      ['ENG-8-RACE1', 'review', 'dropped', 'lost the race to codex x-m'],
-    ])
-    // the human's stop of a racing item ends its race: the twin drops, never moved on, never the human's
-    await enqueue('ENG-17', BODY)
-    await reach('ENG-17', 'build')
-    await twin('ENG-17-RACE1', (x) => bound(x, 'builder'))
-    await act(c, p.id, 'ENG-17', { do: 'stop' })
-    const off = await twin('ENG-17-RACE1', (x) => x?.end === 'dropped')
-    expect([off.builder_agent, off.reason]).toEqual(['codex', 'race over: ENG-17 is at hold'])
-    // the router's data: the loser's run kept nothing; a twin whose race ended is no run
-    const [r] = await c.call<FactoryRoute[]>('factory.route', { project: p.id })
-    expect(r!.kinds[0]!.models.map((m) => [m.agent, m.model, m.k, m.n])).toEqual([['claude', 'c-m', 0, 1]])
-  }, 30_000)
-
-  // The engine's stuck rule (factory-engine.ts unstick) on a twin that nobody works on: it waits for its item.
-  test("A10: a twin that passed waits for its item's check, longer than an idle item may; then its build wins", async () => {
-    const go = join(await temp(), 'go')
-    const { home, c, p, a, reach, enqueue } = await line('commit', {
-      ...ON,
-      wip: 2,
-      check: ['b'],
-      tasks: {
-        code: [
-          { agent: 'claude', model: 'c-m' },
-          { agent: 'codex', model: 'x-m' },
-        ],
-      },
-    })
-    const command = `case "$(git branch --show-current)" in *-race*) ;; *) while [ ! -f ${go} ]; do sleep 0.05; done ;; esac`
-    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { b: { command } } } } })
-    const at = (key: string) => placeOf(createFactoryStore(openDb(home).raw).get(p.id, key)!)
-    await enqueue('ENG-8', BODY)
-    const i = await until(() => a.revs.find((x) => x.sends.length) ?? null, 10_000, "the twin's reviewer")
-    await answer(c, i)
-    end(i)
-    for (const _ of [1, 2, 3]) await aTick()
-    expect([at('ENG-8'), at('ENG-8-RACE1')]).toEqual(['check', 'review'])
-    writeFileSync(go, '')
-    expect(agentOf(await reach('ENG-8', 'pr'))).toBe('codex')
-    expect(at('ENG-8-RACE1')).toBe('dropped')
-  }, 30_000)
-
-  // Two builds and no verdict to choose between them: each would open a pull request.
-  test('A10: a review that the diff may put off starts no race', async () => {
-    ghReset()
-    const { a, reach, enqueue, list } = await line('commit', {
-      ...ON,
-      wip: 2,
-      steps: { review: { when: { not: { paths: '*.txt' } } } },
-      tasks: {
-        code: [
-          { agent: 'claude', model: 'c-m' },
-          { agent: 'codex', model: 'x-m' },
-        ],
-      },
-    })
-    await enqueue('ENG-8', BODY)
-    await reach('ENG-8', 'pr')
-    expect([a.sends.length, a.revs.length]).toEqual([1, 0])
-    expect((await list()).log.filter((l) => l.key !== 'ENG-8')).toEqual([])
-    expect(ghCalls().filter((x) => x.startsWith('pr create'))).toHaveLength(1)
-  }, 30_000)
 
   test("a reviewer chat open in the human's own TUI: its item is not stuck", async () => {
     const { c, a, item, enqueue } = await line('commit', ON)

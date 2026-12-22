@@ -23,7 +23,7 @@ hostd's factory and sessions are context modules that a root composes:
   each one `read → decide → apply` with its decide in `factory-steps.ts` (pure, not a
   composed module), `factory-views.ts` (an item's views and
   preview builds), `factory-chats.ts` (the turn router: a line chat's event to its binding's role, a turn's charge,
-  outages, a removed chat, the watchdog, a limit's resume), `factory-race.ts` (the twin, the race's win and loser),
+  outages, a removed chat, the watchdog, a limit's resume),
   `factory-plan.ts` (the plan stage: a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
   seats, a seat's review entry), `factory-human.ts` (the human's resolve, stop, rank, halt, the To PR calls under way),
   `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,

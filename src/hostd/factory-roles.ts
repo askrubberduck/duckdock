@@ -241,7 +241,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     (placeOf(r) === 'build' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
   const askedNow = (r: ItemRow) => asksOf(r, cx.stepsIn(r))
   // A step's question put: to the human (its wait shows it) or to its role's chat. A project's step first notes whom it
-  // asks; the role's time for it (minutes) runs out as its turns do. A race's twin never asks the human: it drops.
+  // asks; the role's time for it (minutes) runs out as its turns do.
   async function askStep(r: ItemRow, at: StepRow) {
     const own = isOwn(at.id)
     if (own && !r.asked) {
@@ -252,7 +252,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const over = standsFast(at.id) || !own ? overOf(r, config(r.project)) : null, // the engine holds one before its PR
       minutes = at.minutes ?? STEP_MIN
     const name = accepting(r)
-    if (!name) return void (r.race && hold(r, because('other', { text: 'its line asks the human' })))
+    if (!name) return
     if (over) return acceptToHuman(r, whyText(over))
     const s = roleOf(r, name)
     if (own) {
@@ -308,7 +308,6 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const name = accepting(r)
     if (!name) return
     const at = placeOf(r)
-    if (r.race) return hold(r, because('other', { text: why }))
     log(r, at, at, { code: 'forHuman', text: `${isOwn(at) ? nameOf(at) : 'acceptance'} to human: ${why}` })
     patch(r, isOwn(at) ? { asked: 'human' } : { acceptor: 'human' })
     fresh(r, name)
@@ -566,7 +565,6 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = mods().bySession(id)
         if (!r) throw new Error('factory_ask: this chat builds no item now')
-        if (r.race) return (mods().lose(r, because('raceOff', { text: 'its builder asked' })), {}) // never the human's
         if (r.asking) throw new Error('factory_ask: a question is open already: end your turn, its answer comes next')
         const n = r.asks_attempt === r.attempts ? r.asks : 0,
           to = p.to.trim(),
@@ -631,7 +629,6 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token),
           r = mods().bySession(id)
         if (!r) throw new Error('factory_dispute: this chat builds no item now')
-        if (r.race) return (mods().lose(r, because('raceOff', { text: 'its builder disputed' })), {})
         if (r.dispute)
           throw new Error("factory_dispute: a dispute is open already: end your turn, the human's verdict comes next")
         if (r.disputes >= DISPUTES)

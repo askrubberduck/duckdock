@@ -171,7 +171,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         c = config(project)
       if (
         !r
-        || r.race // a race's twin: the ticket is its item's
         || !c
         || c.tracker === false
         || (placeOf(r) === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)

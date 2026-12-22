@@ -86,7 +86,6 @@ import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
-import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
 import { createSeats } from './factory-seats.ts'
@@ -193,7 +192,6 @@ export type Ctx = Deps & {
   again(r: ItemRow): void
   soon(r: ItemRow, f: () => Promise<unknown>): void // in its lock, once the caller has let go of it
   held(): Record<ProjectId, number>
-  wipLeft(): { project(p: ProjectId): number; host: number }
   next(): FactoryNext
   midChats(r: ItemRow): Session[]
   // factory-stage-build.ts: a run's start, its builder's turns judged, its provider's wait.
@@ -238,11 +236,6 @@ export type Ctx = Deps & {
   bgWaits(id: SessionId): boolean
   watch(r: ItemRow): void
   workChat(r: ItemRow): Session | null // the one that works on it where it stands
-  // factory-race.ts: an item's twin, the race's win and its loser.
-  race(r: ItemRow, c: FactoryConfig, b: AgentConfig, out: ReadonlySet<AgentKind>): void
-  raced(r: ItemRow): ItemRow | null
-  raceTick(r: ItemRow): boolean
-  lose(r: ItemRow, why: FactoryWhy): void // a race's loser, or a twin whose race is over, dropped
   // factory-plan.ts: a deep item's planning stage.
   plannerOf(r: ItemRow): Session | null
   byPlanner(id: SessionId, planning?: boolean): ItemRow | null
@@ -651,7 +644,6 @@ export function createFactory({
   const { api: review, ...rv } = createReview(deps, mods)
   const { api: viewApi, gateViews, ...vw } = createViews(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
-  const rc = createRace(deps, mods)
   const { api: plans, ...pl } = createPlan(deps, mods)
   const st = createSeats(deps, mods)
   const { api: human, acts: humanActs, ...hu } = createHuman(deps, mods)
@@ -687,7 +679,6 @@ export function createFactory({
     ...rv,
     ...vw,
     ...ch,
-    ...rc,
     ...pl,
     ...st,
     ...hu,

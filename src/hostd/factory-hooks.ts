@@ -22,7 +22,7 @@ import { runNamed } from './scripts.ts'
 
 // An item as an event found it, or an earlier run of its key, with the item's class.
 type At = Pick<ItemRow, 'project' | 'key' | 'run' | 'class' | 'reason' | 'pr_base'>
-  & Partial<Pick<ItemRow, 'race' | 'sha' | 'base'>>
+  & Partial<Pick<ItemRow, 'sha' | 'base'>>
 // The landed SHA: the reason of merged work, till its end.
 const landedOf = (r: Pick<ItemRow, 'reason'>) => (GIT_SHA.test(r.reason ?? '') ? r.reason : null)
 
@@ -58,7 +58,7 @@ export function createHooks(cx: Deps) {
   }
   const fire = (r: At, events: string[], step: StepId | null, at: Place, why = '', landed = landedOf(r)) => {
     // a line with an error runs none: half of what the human wrote is not what they wrote
-    if (cx.down || r.race || halted(r.project) || lineOf(r.project).error) return
+    if (cx.down || halted(r.project) || lineOf(r.project).error) return
     for (const h of effectiveOr(r.project, (s) => s.factory?.hooks, undefined) ?? []) {
       const event = h.on.find((x) => events.includes(x))
       if (!event) continue

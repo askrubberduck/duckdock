@@ -864,14 +864,16 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     id = asProjectId('p1')
   const src = await repo({
     '.duckdock/settings.toml':
-      '[factory]\nwip = 1\nretries = 5\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n',
+      '[factory]\nwip = 1\nretries = 5\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n',
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
   db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
   db.setSettings('dock', { factory: { classes: { light: { reviewers: 0 } }, builder: { agent: 'codex' } } })
   db.setSettings(`local:${id}`, { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { votes: 3 } } })
   db.insertProject({ id: asProjectId('p2'), path: join(home, 'p2'), name: 'q', git: true, createdAt: 1 })
-  db.setSettings('local:p2', { factory: { steps: { look: { ask: 'product' } } } } as never) // the role in another layer
+  db.setSettings('local:p2', {
+    factory: { steps: { look: { ask: 'product' }, review: { skip: ['race'], minutes: 9 } } },
+  } as never) // the role in another layer
   const s = createSettings(db, home, () => {})
   s.setTrust({ project: id, mode: 'trusted' })
   expect([db.settings('host'), db.settings('dock'), db.settings(`local:${id}`)]).toEqual([
@@ -879,11 +881,11 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     { factory: {} },
     { factory: { kinds: { code: {} }, decide: {} } },
   ])
-  expect(db.settings('local:p2')).toEqual({ factory: { steps: { look: { ask: 'human' } } } })
+  expect(db.settings('local:p2')).toEqual({ factory: { steps: { look: { ask: 'human' }, review: { minutes: 9 } } } })
   const v = s.get({ project: id })
   expect([v.file, v.warning]).toEqual([
-    // before 0.12.0: the product's goal is the project's, and its step asks the human
-    { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' } } } },
+    // before 0.12.0: the product's goal is the project's, its step asks the human, and no item races
+    { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' }, review: { skip: ['diverge'] } } } },
     'ignored project.factory.retries (retired); project.factory.product (retired)',
   ])
   expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')

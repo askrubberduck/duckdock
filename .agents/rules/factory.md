@@ -74,7 +74,7 @@ paths:
   decide model settles what the human admitted it to, a role answers its step, and the rest is the human's. The journal
   keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
 - A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
-  before the build), `race` (a share of its items races) and `rows.build: 'routine'` (`light` builds from the routine
+  before the build) and `rows.build: 'routine'` (`light` builds from the routine
   row; others `code`). Code reads the row, never a class's name.
 - A `deep` item plans before it is built (the human, 2026-12-16): the step `plan` before `build`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
@@ -91,20 +91,12 @@ paths:
   `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
-- A share of items races (the human, 2026-12-17): `raceOf` samples `RACE.share` of the reviewed light and standard code
-  items by a hash of the key, inside the week cap (open twins' class limits count as spent), with a second wip place
-  free. At the item's first start a twin `<key>-RACE<run>` (`race`: the item's key) builds with the row's first fitting
-  model of the other family, in its own worktree, with the same check and seats. The first to pass review wins
-  (`raced`): a twin's win hands its build's columns, verdicts and flakes to the item. The loser drops (`raceLost`), its
-  chats stopped and its builder archived; the router counts it as a run that kept nothing. A twin is never work of the
-  human's: factory.list, counts, metrics and the hub leave it out, and it never writes the tracker. Whatever would give
-  it to the human (a park, a question, a dispute, a stop) or its item leaving the steps before the PR drops it
-  (`raceOff`), which the router does not count. The twin's wip place is counted by the start's own rule (`roomOf`,
-  as `picks`), never by a count of its own.
+- One item, one build (the human, 2026-12-22): the line races no twin. The column `race` marks the old twins, which the
+  history and the metrics leave out.
 - A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
-  else `picked`). The run's start, the planner and the race read `picked`; the review and risk seats, the diverge's
+  else `picked`). The run's start and the planner read `picked`; the review and risk seats, the diverge's
   chain read `wrote`. The wire's `chats` gives each chat's agent
   (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
   only shows the item; no stage reads it.
@@ -153,7 +145,6 @@ paths:
   `skip`.
 - A client draws a project's step from its title, its question and its outcomes, as plain text. It has no code for one
   step.
-- A race needs a review that the work cannot put off (`readsWork`). A twin never acts at a step after the review.
 - Past the PR, `reason` is the PR's URL, and after the merge it is the landed sha. A step there never writes its own why
   into it.
 - An answer to a step counts only after that step's question or brief went to that chat in the present stay.
@@ -173,7 +164,6 @@ paths:
 - What an item's agents and the human say is one thread, `factory.talk` (the human, 2026-12-22). hostd writes each word
   into `factory_talk` as it is said (`store.talk`, in the act's transaction when it has one). The thread adds the
   verdicts and the moves of `talkMove` from their own tables. The human's message in any chat of the item counts too.
-  A race's winner brings its words to the item, and the loser's build takes its own away.
 - The thread decides nothing. A message to a chat never settles a wait: only the act of that wait does.
 - Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`): the ticket's page in the app, `h` on it in the
   TUI. The wait that is the human's stands as its last card, so its own row is left out there.

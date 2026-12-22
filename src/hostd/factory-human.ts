@@ -236,7 +236,6 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       },
       // Parked first: the interrupted turns' ends find no working item to judge.
       async stop(r) {
-        if (r.race) return mods().lose(r, because('raceOff', { text: 'stopped by the human' }))
         const chats = mods().midChats(r)
         transition(r, 'hold', because('stopped', {}), { wait_until: null }, BY)
         for (const s of chats) await sessions.interrupt({ session: s.id })

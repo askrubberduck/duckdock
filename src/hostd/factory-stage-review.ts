@@ -156,7 +156,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         e = await mods().seat(r, c)
       if (!e || !apply(r)) return
       const n = await bindings.make(r.workspace!, e, {
-        factoryKey: r.race ?? r.key,
+        factoryKey: r.key,
         reviewer: true,
         ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
       })
@@ -216,10 +216,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
       if (!apply(r)) return
       if (hit) return hold(r, hit)
-      const w = mods().raced(r)
-      if (w && w !== r)
-        return void mods().serial(w, async () => (alreadyOf(w) ? mods().doneAlready(w) : await mods().onward(w, v)))
-      if (!w) return
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o

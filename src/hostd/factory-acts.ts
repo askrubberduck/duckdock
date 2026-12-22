@@ -25,7 +25,6 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
     act(p: Params<'factory.act'>): FactoryItem | Promise<FactoryItem> {
       const r = cx.must(p.project, p.key.toUpperCase()),
         now = () => mods().view(cx.must(r.project, r.key))
-      if (r.race && ACTS[p.act.do].on === 'hold') throw new Error(`${r.key} races ${r.race}: it is never resolved`)
       const going = p.act.do === 'toPr' ? mods().prGoing(r) : undefined // a repeat To PR joins the one under way
       if (going) return going.then(now)
       // what the human did on the wait that the foreman advised on: its later advice reads it

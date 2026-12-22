@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { codesFromReasons, productGone, standingFromState } from './factory-store-line.ts'
+import { codesFromReasons, productGone, racesOver, standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -61,7 +61,7 @@ export function factoryTables(raw: Database) {
   // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
   // split: 1 on an item a plan's split made (it may plan, never split again).
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
-  // race: a race's twin (raceOf): the key of the item it races, the same run; its own key <key>-RACE<run>.
+  // race: a race's twin, before 0.12.0: the key of the item it raced, the same run; its own key <key>-RACE<run>.
   // ver: its transitions so far, on across its runs (factory-machine.ts): a decision made on a row of another ver is
   // dropped (apply, transition).
   table(
@@ -363,6 +363,7 @@ export function factoryTables(raw: Database) {
   `,
   )
   productGone(raw)
+  racesOver(raw)
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one. factory_lesson_log: append-only, each change, and each lesson not made as a duplicate.
   table(

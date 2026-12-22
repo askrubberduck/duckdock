@@ -572,30 +572,6 @@ describe('a command', () => {
     expect(l.runs().map((r) => r.step)).toEqual(['gate', 'deploy'])
     prIs(null)
   })
-
-  test("a race's twin runs no step after the review (Z6)", async () => {
-    const l = await rig(
-      { deploy: 'true' },
-      { deploy: { after: 'review', run: ['deploy'] } },
-      {
-        ...seats(1),
-        wip: 2,
-        tasks: {
-          code: [
-            { agent: 'claude', model: 'c-m' },
-            { agent: 'codex', model: 'x-m' },
-          ],
-        },
-      },
-    )
-    await l.enqueue('ENG-8')
-    await until(async () => (l.a.revs.length >= 2 ? true : null), 15_000, 'both reviewed')
-    await judge(l, 0)
-    await judge(l, 1).catch(() => {})
-    await l.reach('ENG-8', 'pr')
-    await aTick()
-    expect(l.runs().map((r) => [r.step, r.key])).toEqual([['deploy', 'ENG-8']])
-  })
 })
 
 // A project's command on the line's events ([[factory.hooks]]): each run adds a line to a file outside the project.
@@ -702,23 +678,14 @@ describe('a hook', () => {
     }
   }, 60_000)
 
-  test("a halted line runs none, and makes up for none; a race's twin has none", async () => {
-    const l = await rig([{ on: ['queued', 'started'], run: ['tell'] }], {
-      ...seats(1),
-      wip: 2,
-      tasks: {
-        code: [
-          { agent: 'claude', model: 'c-m' },
-          { agent: 'codex', model: 'x-m' },
-        ],
-      },
-    })
+  test('a halted line runs none, and makes up for none', async () => {
+    const l = await rig([{ on: ['queued', 'started'], run: ['tell'] }], seats(1))
     await l.c.call('factory.halt', { project: l.p.id, on: true })
-    await l.enqueue('ENG-8')
+    await l.enqueue('ENG-1')
     await aTick()
     await l.c.call('factory.halt', { project: l.p.id, on: false })
-    await until(() => (l.a.revs.length >= 2 ? true : null), 15_000, 'both reviewed')
-    expect(l.told().map((x) => x.slice(0, 2))).toEqual([['started', 'ENG-8']])
+    await until(() => (l.a.revs.length ? true : null), 15_000, 'its review')
+    expect(l.told().map((x) => x.slice(0, 2))).toEqual([['started', 'ENG-1']])
   }, 60_000)
 })
 
@@ -882,30 +849,6 @@ describe('a question', () => {
     expect(ways![0]!.steps.find((s) => s.id === 'check/design')).toMatchObject({ mark: 'done', outcome: 'ok' }) // the same commit
     const answers = (await l.list()).log.filter((x) => x.reason?.startsWith('design: '))
     expect([answers.length, l.a.sends.length]).toEqual([1, 1]) // asked once, its builder told nothing
-  })
-
-  test("a race's twin never asks the human: it drops, its item asks", async () => {
-    const l = await rig(
-      { ask: 'human' },
-      {
-        ...seats(1),
-        wip: 2,
-        tasks: {
-          code: [
-            { agent: 'claude', model: 'c-m' },
-            { agent: 'codex', model: 'x-m' },
-          ],
-        },
-      },
-    )
-    await l.enqueue('ENG-8')
-    await l.reach('ENG-8', 'check/design' as never)
-    await until(
-      async () => ((await l.list()).log.some((x) => x.reason?.includes('its line asks the human')) ? true : null),
-      15_000,
-      'the twin dropped',
-    )
-    expect(asked(await l.item('ENG-8'))?.by).toBe('human')
   })
 })
 
@@ -1128,36 +1071,6 @@ describe('an agent', () => {
     await l.reach('ENG-1', 'pr')
     expect(l.a.roles).toHaveLength(1)
   }, 30_000)
-
-  test("a race's twin has an agent of its own at the step; its win takes what that agent said along", async () => {
-    const l = await line('commit', {
-      ...seats(1),
-      wip: 2,
-      tasks: {
-        code: [
-          { agent: 'claude', model: 'c-m' },
-          { agent: 'codex', model: 'x-m' },
-        ],
-      },
-    })
-    await set(l, { steps: { docs: { ...docs, outcomes: ['ok', 'fine'], on: { fine: 'review' } } } })
-    await l.enqueue('ENG-8')
-    const two = [await step(l, 0), await step(l, 1)],
-      own = (await l.c.call<Session[]>('session.list')).find((s) => s.title === 'ENG-8 docs')!.workspace.dir
-    expect(new Set(two.map((x) => x.cwd)).size).toBe(2)
-    for (const x of two) {
-      await say(l.c, x.token, x.cwd === own ? 'ok' : 'fine')
-      end(x)
-    }
-    await until(() => (l.a.revs.length >= 2 ? true : null), 15_000, 'both reviewed')
-    await judge(
-      l,
-      l.a.revs.findIndex((x) => x.cwd !== own),
-    )
-    const done = await l.reach('ENG-8', 'pr')
-    expect(done.steps.find((s) => s.id === 'check/docs')?.outcome).toBe('fine')
-    await expect(say(l.c, two[0]!.token, 'ok')).rejects.toThrow()
-  }, 60_000)
 })
 
 test("[factory.steps.accept] says who accepts a document, with the project's question", async () => {

@@ -63,7 +63,7 @@ const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, token
 const PLACE = placeSql()
 // A journal's move that landed its work: into the window, or into the first step after the merge.
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
-// What the week cap counts: a go that is not the human's, and an item that the product or a race put on.
+// What the week cap counts: a go that is not the human's, and before 0.12.0 an item that the product or a race put on.
 const GONE = sqlIn(['goByRule', 'goBy', 'goByNote'] satisfies FactoryLogCode[])
 const PUT_ON = sqlIn(['productResearch', 'race'] satisfies FactoryLogCode[])
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
@@ -146,6 +146,19 @@ export function productGone(raw: StoreCtx['raw']) {
     raw.run("UPDATE factory_items SET dispute = json_remove(dispute, '$.product') WHERE dispute IS NOT NULL")
     raw.run('DROP TABLE factory_product')
   })()
+}
+
+// The twins of the races that the line held before 0.12.0: one still under way ends, and its item builds on alone.
+export function racesOver(raw: StoreCtx['raw']) {
+  const why: FactoryWhy = { code: 'raceOff', args: { text: 'duckdock races no builders any more' } }
+  raw
+    .query(`
+      UPDATE factory_items SET
+        phase = 'ended', step = NULL, end = 'dropped', hold = 0, ver = ver + 1, wait_until = NULL, asking = NULL,
+        dispute = NULL, ask = NULL, watch = NULL, why = ?, reason = ?
+      WHERE race IS NOT NULL AND phase != 'ended'
+    `)
+    .run(JSON.stringify(why), whyText(why))
 }
 
 // The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
@@ -467,48 +480,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .run(project, key, prompt, url, run, source, spawned, now, ...Object.values(f))
     },
-    // A race's twin of r (raceOf), queued: its ticket's columns as r's, its builder pick (agent, model) its own.
-    putTwin: (r: Run, key: string, agent: string, model: string | null, now: number) =>
-      raw
-        .query(`
-          INSERT INTO factory_items (
-            project, key, phase, prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, reviewers, kind, done,
-            class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, amended, rank,
-            ticket_tracker, labels, priority, line, rules, created_at, updated_at, race, pick_agent, pick_model
-          )
-          SELECT
-            project, ?1, 'queued', prompt, url, run, source, spawned_from, acceptor, max_usd, max_turns, reviewers, kind, done,
-            class, class_by, acceptance, ticket_at, spec, desc, parent, parent_title, dropped_criteria, amended, rank,
-            ticket_tracker, labels, priority, line, rules, created_at, ?2, key, ?3, ?4
-          FROM factory_items
-          WHERE project = ?5 AND key = ?6
-        `)
-        .run(key, now, agent, model, r.project, r.key),
-    // A twin won its race: the run's verdicts, flakes and chats of the two keys trade places, as its build's columns do.
-    // factory_chats' key is in its primary key, checked row by row: its rows trade through a key no item has.
-    swapRun: (r: Run, other: string) => {
-      for (const t of ['factory_verdicts', 'factory_flakes'])
-        raw
-          .query(
-            `UPDATE ${t} SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END WHERE project = ?3 AND run = ?4 AND key IN (?1, ?2)`,
-          )
-          .run(r.key, other, r.project, r.run)
-      // Its item (r) takes the twin's words and keeps its own but its builder's: those go with that build.
-      raw
-        .query(`
-          UPDATE factory_talk SET key = CASE key WHEN ?1 THEN ?2 ELSE ?1 END
-          WHERE project = ?3 AND run = ?4 AND (key = ?2 OR (key = ?1 AND kind = 'done'))
-        `)
-        .run(r.key, other, r.project, r.run)
-      for (const [from, to] of [
-        [r.key, '\n'],
-        [other, r.key],
-        ['\n', other],
-      ])
-        raw
-          .query('UPDATE factory_chats SET key = ? WHERE project = ? AND run = ? AND key = ?')
-          .run(to!, r.project, r.run, from!)
-    },
     putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
       raw
         .query(`
@@ -589,9 +560,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(project, key),
+    // Without the races' twins (before 0.12.0).
     listItems: (project: string | undefined) => {
       const w = whereOf(project)
-      return raw.query<ItemRow, Bind>(`SELECT * FROM factory_items ${w[0]} ORDER BY rank, created_at`).all(...w[1])
+      return raw
+        .query<ItemRow, Bind>(
+          `SELECT * FROM factory_items ${w[0] ? `${w[0]} AND` : 'WHERE'} race IS NULL ORDER BY rank, created_at`,
+        )
+        .all(...w[1])
     },
 
     // factory_runs: a key's earlier runs, kept as it was enqueued again.
@@ -770,7 +746,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         `)
         .get(r.project, r.key, r.run, ts),
     // The week cap's runs: those a rule, the product or the decide model let go since, the research the product made and
-    // the races' twins.
+    // the races' twins (before 0.12.0).
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
     goesSince: (project: string, since: number) =>
       raw
