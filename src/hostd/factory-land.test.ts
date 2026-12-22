@@ -285,6 +285,7 @@ describe('the merge facts', () => {
   test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({})
     // A second PR before it: ENG-0 ranks first; its CI never ends, it holds ENG-1
+    view({ statusCheckRollup: [] }, 8) // before its row: a poll must not read the default green view for it
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
     db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
       JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
@@ -294,7 +295,6 @@ describe('the merge facts', () => {
       "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, 'ENG-0', run, round, sha, pass, criteria, ts FROM factory_verdicts",
     )
     await fresh()
-    view({ statusCheckRollup: [] }, 8)
     view()
     const wait = 'waits for ENG-0 (merge queue)'
     await until(

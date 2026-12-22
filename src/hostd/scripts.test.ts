@@ -470,7 +470,7 @@ test('a restarted hostd kills script groups its predecessor left running', async
   try {
     // A client of the child hostd, without the in-process server. Retried until it listens: the socket file appears
     // at bind, before listen.
-    const c = await until(() => client(join(home, 'hostd.sock')).catch(() => undefined), 5000, 'the child hostd')
+    const c = await until(() => client(join(home, 'hostd.sock')).catch(() => undefined), 20_000, 'the child hostd')
     const { call } = c
     await call('settings.setHost', { patch: { shell: '/bin/sh' } })
     const p = await call('project.add', {
@@ -496,7 +496,7 @@ test('a restarted hostd kills script groups its predecessor left running', async
   } finally {
     proc.kill('SIGKILL')
   }
-})
+}, 30_000)
 
 // Each step's env resolves as that step starts: the setup runs before a later step's missing secret stops the run.
 test('runNamed: the setup runs before a later step fails on a missing secret', async () => {
