@@ -13,6 +13,7 @@ import {
   kindOfBody,
   patchTrackers,
   runOp,
+  trackerPace,
   type Trackers,
 } from './tickets.ts'
 
@@ -533,6 +534,59 @@ describe('both trackers', () => {
     expect(e).toContain('jira: refused')
     expect(e).not.toContain(JT)
     expect(await tickets({}).list()).toMatchObject({ tickets: [], unset: true })
+  })
+
+  test('a poll of many tickets goes a few requests at a time; a 429 pauses each, and the reads go again', async () => {
+    let now = 0,
+      most = 0,
+      refused = 0
+    const t = createTickets(
+      () => ({ jira: JIRA }),
+      async (url) => {
+        most = Math.max(most, ++now)
+        await Bun.sleep(1)
+        now--
+        if (refused < 3) return (refused++, new Response('{}', { status: 429, headers: { 'Retry-After': '0' } }))
+        const key = /issue\/([^?]+)/.exec(url)?.[1]
+        return Response.json(key ? { key, fields: { summary: key } } : { issues: [] })
+      },
+    )
+    const got = await Promise.all(Array.from({ length: 30 }, (_, i) => t.view(`API-${i}`, undefined, true, 'jira')))
+    expect(got.map((v) => v.ticket.title)).toEqual(got.map((_, i) => `API-${i}`))
+    expect([refused, most]).toEqual([3, trackerPace.atOnce])
+    // a longer pause: said at once, no request until it is over
+    let asked = 0
+    const far = createTickets(
+      () => ({ jira: JIRA }),
+      async () => (asked++, new Response('{}', { status: 429, headers: { 'Retry-After': '90' } })),
+    )
+    const e = await far.view('API-1', undefined, true, 'jira').catch((x: Error) => x.message)
+    expect(e).toMatch(/^jira: 429 rate-limited: again in (90|89) s$/)
+    expect(asked).toBeLessThanOrEqual(2) // the view's two requests, sent together
+    await far.view('API-2', undefined, true, 'jira').catch(() => {})
+    expect(asked).toBeLessThanOrEqual(2)
+    // every place taken: a comment goes before the reads that wait, or not at all once its time is over
+    const sent: string[] = [],
+      stuck = Promise.withResolvers<void>()
+    const full = createTickets(
+      () => ({ jira: JIRA }),
+      async (url, init) => {
+        sent.push(init?.method ?? 'GET')
+        await stuck.promise
+        return Response.json(init?.method ? { id: '1' } : { key: 'API-1', fields: { summary: 'x' } })
+      },
+    )
+    const reads = Array.from({ length: 5 }, (_, i) => full.view(`API-${i}`, undefined, true, 'jira').catch(() => {}))
+    const say = () => full.comment('API-1', 'hi', undefined, undefined, 'jira')
+    const { writeMs } = trackerPace
+    trackerPace.writeMs = 5
+    await expect(say()).rejects.toThrow('jira: too many requests wait')
+    trackerPace.writeMs = writeMs
+    const said = say()
+    stuck.resolve()
+    await Promise.all([said, ...reads])
+    expect(sent.filter((x) => x !== 'GET')).toHaveLength(1)
+    expect(sent[trackerPace.atOnce]).toBe('POST')
   })
 
   test("a response not of the expected shape fails as the tracker's error, naming the field", async () => {

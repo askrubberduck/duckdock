@@ -325,7 +325,7 @@ export type Ctx = Deps & {
   ): Pick<ItemRow, 'key' | 'prompt' | keyof Standing | 'hold'> | undefined
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
-  sync(r: ItemRow): Promise<void>
+  sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
   splitPlan(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null
   subtasksWhy(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null

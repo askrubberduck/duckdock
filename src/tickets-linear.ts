@@ -43,9 +43,12 @@ const none = (key: string) => Object.assign(new Error(`linear: no issue ${key}`)
 export function linearTracker(req: Req): TrackerPort {
   // data: the query's own schema.
   const gql = <S extends z.ZodType>(data: S, query: string, variables: object) =>
-    req(LINEAR, LIN.data(data), { method: 'POST', body: JSON.stringify({ query, variables }) }).then(
-      (j) => (j as { data: z.output<S> }).data,
-    ) // checked: tsc can't see it through the generic
+    req(
+      LINEAR,
+      LIN.data(data),
+      { method: 'POST', body: JSON.stringify({ query, variables }) },
+      !query.startsWith('mutation'),
+    ).then((j) => (j as { data: z.output<S> }).data) // checked: tsc can't see it through the generic
   // A mutation answering { <name>: { success } }; fail: what failed, for its refusal.
   const lmut = async (query: string, variables: object, fail: string) => {
     const r = await gql(linearOk, query, variables)

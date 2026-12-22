@@ -520,7 +520,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
   // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
   // poll looks again.
-  async function blocks(r: ItemRow, heads: Map<string, Promise<string>>, fetched: Fetched) {
+  async function blocks(r: ItemRow, heads: Map<string, Promise<string>>, fetched: Fetched, read: typeof ticketOf) {
     const dir = db.project(r.project)?.path,
       why = new Map<string, string>()
     const h = settings.hostEnv(),
@@ -530,7 +530,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     let keys: string[] = keysOf(r.gate_by ?? r.blocked_by),
       links: Map<string, Ticket> | null = null
     if (!FP.test(r.key)) {
-      const v = await ticketOf(r.project, r.key).catch((e) => err(e))
+      const v = await read(r.project, r.key).catch((e) => err(e))
       if (!v || typeof v === 'string') {
         const now = get(r.project, r.key),
           why = because('unreadable', { text: v ?? "not in the repo's mapped tracker here" })
@@ -548,7 +548,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const l = links?.get(k)
       return l
         ? cat(l)
-        : await ticketOf(r.project, k).then(
+        : await read(r.project, k).then(
             (v) => (!v ? 'not in the tracker' : cat(v.ticket)),
             (e) => `tracker: ${err(e)}`,
           )
@@ -695,6 +695,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   function prPoll() {
     if (cx.down) return
+    // A ticket read once a poll, for its own state (sync) and as a blocked item's or its blocker's (blocks).
+    const reads = new Map<string, ReturnType<typeof ticketOf>>()
+    const seen: typeof ticketOf = (project, key) => {
+      const k = `${project}\n${key}`,
+        v = reads.get(k) ?? ticketOf(project, key)
+      reads.set(k, v)
+      return v
+    }
     for (const x of db.projects()) {
       const st = x.git && !cx.member.hubbed() && config(x.id)?.intake?.status // a hub's member: the hub places
       if (st) once(`intake\n${x.id}`, () => mods().intakePoll(x.id, st)) // a tracker outage: nothing enters
@@ -703,13 +711,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     for (const x of db.projects())
       if (x.git && config(x.id))
         for (const r of store.itemsIn(x.id))
-          if (notStarted(placeOf(r))) once(`sync\n${runKey(r)}`, () => mods().sync(r))
+          if (notStarted(placeOf(r))) once(`sync\n${runKey(r)}`, () => mods().sync(r, seen))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>(), // a project's origin, once a poll
       logs: Reverts = new Map(),
       tags: Tags = new Map() // a project's tags, once a poll
     for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
-      once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
+      once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched, seen))
     // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
     store.reholdAll(heldDaysOf)
     for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs, tags))

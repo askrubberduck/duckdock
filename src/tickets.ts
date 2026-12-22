@@ -44,8 +44,13 @@ const grouped = (rs: Rel[]) => {
   }
 }
 
-// One tracker's request: req's, its tracker and config bound.
-export type Req = <S extends z.ZodType>(url: string, schema: S, init?: RequestInit) => Promise<z.output<S>>
+// One tracker's request: req's, its tracker and config bound. read: it changes nothing, whatever its method (a GET does not).
+export type Req = <S extends z.ZodType>(
+  url: string,
+  schema: S,
+  init?: RequestInit,
+  read?: boolean,
+) => Promise<z.output<S>>
 // One tracker's side of each op, on one config (tickets-linear.ts, tickets-jira.ts); createTickets does the rest.
 // tenant: comment ids' prefix, "linear" or the Jira site. statuses: where key can go, issue the id setStatus takes.
 // want: the status type move('started' | 'done') picks; lacks: the refusal when there is none. relations: key's, id
@@ -132,6 +137,56 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
   return out
 }
 
+// Requests to a tracker at once, and what a request may wait in all before it goes: its turn and the pauses of a 429.
+// Jira refuses a burst (25 reads a second on its free plan), and the factory's poll reads each ticket that waits. Past
+// readMs or writeMs it fails unsent: whoever asked gives up at 30 s (trackerLimits.askMs), and a write must not run then.
+// mutable for tests
+export const trackerPace = { atOnce: 4, readMs: 20_000, writeMs: 8000, retries: 2, unsaidMs: 2000 }
+const limited = (ms: number) => new Error(`429 rate-limited: again in ${Math.ceil(ms / 1000)} s`)
+function pace() {
+  let busy = 0,
+    until = 0 // no request before it: the tracker's own word (Retry-After)
+  const line: { go: () => void; read: boolean }[] = []
+  // A place for a request till by; a write goes before the reads.
+  const enter = (read: boolean, by: number) =>
+    new Promise<void>((go, no) => {
+      const x = { go: () => (clearTimeout(late), go()), read },
+        late = setTimeout(
+          () => {
+            line.splice(line.indexOf(x), 1)
+            no(new Error('too many requests wait: try again'))
+          },
+          Math.max(0, by - Date.now()),
+        ),
+        at = read ? -1 : line.findIndex((y) => y.read)
+      line.splice(at < 0 ? line.length : at, 0, x)
+    })
+  return {
+    async run<V>(read: boolean, by: number, f: () => Promise<V>): Promise<V> {
+      if (busy >= trackerPace.atOnce) await enter(read, by)
+      else busy++
+      try {
+        return await f()
+      } finally {
+        const next = line.shift()
+        if (next) next.go()
+        else busy--
+      }
+    },
+    // Waits the pause out; one that ends past by: said at once.
+    async clear(by: number) {
+      for (let now = Date.now(); now < until; now = Date.now()) {
+        if (until > by) throw limited(until - now)
+        await Bun.sleep(until - now)
+      }
+    },
+    refused(after: string | null) {
+      const s = after === null || !after.trim() ? NaN : Number(after)
+      until = Math.max(until, Date.now() + (s >= 0 ? s * 1000 : trackerPace.unsaidMs))
+    },
+  }
+}
+
 // read: the saved config, read on every call (Settings edits it; hostd's trackers.ts keeps one client while it holds).
 // Listings and views are cached 60 s (refresh skips that), one request per key at a time. f: the global fetch as it is
 // at each call, not at creation (a test stubs it for its file while one hostd serves several).
@@ -140,6 +195,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
     views = ttlCache<Promise<TicketView>>(60_000, 500)
   const clear = () => (lists.clear(), views.clear())
+  const paces = { linear: pace(), jira: pace() } satisfies Record<Tracker, unknown>
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
@@ -149,14 +205,25 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     url: string,
     schema: S,
     init: RequestInit = {},
+    read = (init.method ?? 'GET') === 'GET',
   ): Promise<z.output<S>> {
-    const secrets = trackerSecrets(c)
-    try {
+    const secrets = trackerSecrets(c),
+      own = paces[p.name],
+      by = Date.now() + (read ? trackerPace.readMs : trackerPace.writeMs)
+    // A read that a 429 refused goes again after the pause; a write's refusal is its caller's.
+    const send = async (left: number): Promise<Response> => {
+      await own.clear(by)
       const r = await f(url, {
         ...init,
         headers: { Authorization: p.auth(c, secrets), Accept: 'application/json', 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20_000),
       })
+      if (r.status !== 429) return r
+      own.refused(r.headers.get('retry-after'))
+      return left && read ? send(left - 1) : r
+    }
+    try {
+      const r = await own.run(read, by, () => send(trackerPace.retries))
       const j: unknown = await r.json().catch(() => ({}))
       const e = trackerError.safeParse(j).data ?? {} // an answer not of this shape carries no error text
       const why =
@@ -176,7 +243,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   }
 
   const port = (c: Trackers, x: Tracker): TrackerPort => {
-    const r: Req = (url, schema, init) => req(c, p, url, schema, init)
+    const r: Req = (url, schema, init, read) => req(c, p, url, schema, init, read)
     const p = x === 'linear' ? linearTracker(r) : jiraTracker(c, r)
     return p
   }
