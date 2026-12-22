@@ -12,7 +12,7 @@ import {
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
-  FOREMAN_LEVELS,
+  levelsOf,
   FORGE_KINDS,
   LAYOUTS,
   MAX_KIND_CRITERIA,
@@ -253,7 +253,7 @@ const tasks = z.record(
 )
 const gateModel = z.union([z.literal(false), gateConfig])
 // The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice and no lessons.
-const foremanLevel = oneOf([...FOREMAN_LEVELS])
+const foremanLevel = (k: ForemanKind) => oneOf(levelsOf(k))
 const foremanModel = z.union([
   z.literal(false),
   agentConfig.extend({ agent: rule<'claude'>('"claude"', (v) => v === 'claude', 'set') }),
@@ -339,7 +339,7 @@ const acceptor = rule<FactoryAcceptor>(
 // injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
 // model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
-// levels: by kind of decision, whether it advises (FOREMAN_LEVELS). The human's layers alone: a repo's file sets none of it
+// levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
 // (checkProject).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
@@ -515,11 +515,11 @@ const factorySettings = table({
     model: foremanModel,
     maxUsd: limitUsd,
     levels: table({
-      gate: foremanLevel,
-      question: foremanLevel,
-      dispute: foremanLevel,
-      review: foremanLevel,
-      hold: foremanLevel,
+      gate: foremanLevel('gate'),
+      question: foremanLevel('question'),
+      dispute: foremanLevel('dispute'),
+      review: foremanLevel('review'),
+      hold: foremanLevel('hold'),
     } satisfies Record<ForemanKind, unknown>),
   }),
   intake: z.strictObject(

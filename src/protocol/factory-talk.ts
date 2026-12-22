@@ -2,6 +2,7 @@
 // the app bundles it.
 import type { AskOption } from '../params-schema.ts'
 import type { AgentKind } from './base.ts'
+import { FOREMAN_BY } from './factory-foreman.ts'
 import type { FactoryLog, FactoryVerdict, ItemChat } from './factory-item.ts'
 import { hasPr, isEnd } from './factory-steps.ts'
 
@@ -31,6 +32,6 @@ export type Talk<K extends TalkKind = TalkKind> = {
 // What the line writes down as it is said; a verdict, a move and the talk with the foreman are its own records already.
 export type TalkSaid = Exclude<TalkKind, 'verdict' | 'move' | 'foreman'>
 export type TalkBody<K extends TalkSaid> = TalkData[K]
-// The moves that the thread shows: the human's, a stop, and from the PR on. The rest are the journal's.
+// The moves that the thread shows: the human's, a rule's of the foreman, a stop, and from the PR on. The rest are the journal's.
 export const talkMove = (l: Pick<FactoryLog, 'from' | 'to' | 'by'>) =>
-  l.from !== l.to && (l.by === 'the human' || l.to === 'hold' || isEnd(l.to) || hasPr(l.to))
+  l.from !== l.to && (l.by === 'the human' || l.by === FOREMAN_BY || l.to === 'hold' || isEnd(l.to) || hasPr(l.to))

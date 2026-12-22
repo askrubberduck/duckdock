@@ -261,6 +261,7 @@ export type Ctx = Deps & {
   seat(r: ItemRow, c: FactoryConfig): Promise<(LineModel & { fallback: AgentKind | null }) | null>
   // factory-human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
+  reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>

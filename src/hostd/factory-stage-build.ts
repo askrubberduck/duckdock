@@ -258,7 +258,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (act === 'waitBg') return void mods().waitBg(now.id)
     if (act === 'claim') {
       if (!diff) return void hold(r, because('unlisted', {}))
-      // The human's rework that changed nothing: no review judges the same commit by the same criteria again.
+      // A rework of a parked item that changed nothing: no review judges the same commit by the same criteria again.
       const same =
         !isDoc(at) && st.ahead && store.sentBack(at)
           ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))

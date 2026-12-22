@@ -3,6 +3,7 @@ import type { Database } from 'bun:sqlite'
 // The factory line's rows (factory-store.ts): their types and the decoders of their JSON columns.
 import {
   type Advice,
+  type RuledKind,
   type ItemChat,
   type AgentKind,
   type AskOption,
@@ -359,6 +360,20 @@ export type DefectRow = {
   usd: number
   ts: number
   ruled_at: number | null
+}
+// An act that hostd took by the human's level rule (RULED). about: the criterion's text that a dispute kept.
+// result: whether it helped, once its work was judged (done); none: what came next says nothing of it; failed: the act itself did, and
+// spent nothing.
+export type RuledRow = {
+  id: number
+  project: ProjectId
+  key: string
+  run: number
+  kind: RuledKind
+  about: string | null
+  ts: number
+  result: 'good' | 'bad' | 'none' | 'failed' | null
+  done: number | null
 }
 // The foreman's advice on one wait of a run. quotes: Quote[], JSON; did: the act that the human took on that wait.
 export type AdviceRow = {

@@ -20,6 +20,7 @@ import {
   type FactoryLogCode,
   type FactoryLogWhy,
   type FactoryWhy,
+  FOREMAN_BY,
   type FactoryWrite,
   type ViewState,
   type ProjectId,
@@ -536,6 +537,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
         'factory_verdicts',
         'factory_talk',
         'factory_advice',
+        'factory_ruled',
         'factory_results',
         'factory_decisions',
         'factory_chats',
@@ -681,7 +683,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
-    // Whether the run is at its build because the human sent it back there from a park.
+    // Whether the run is at its build because the human, or the foreman's rule, sent it back there from a park.
     sentBack: (r: Run) => {
       const m = raw
         .query<Pick<LogRow, 'by' | 'from_state'>, Bind>(`
@@ -692,7 +694,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run)
-      return m?.by === 'the human' && m.from_state === 'hold'
+      return m?.from_state === 'hold' && (m.by === 'the human' || m.by === FOREMAN_BY)
     },
     // The run's first move to its work (isBegun): when it started (null: never).
     runStart: (r: Run) =>
@@ -759,8 +761,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
               (from_state IN (${inPlaces((p) => atGate(p) || p === 'dropped')}) AND code IN (${GONE}))
               OR (from_state IS NULL AND code IN (${PUT_ON}))
             )
+          UNION
+          SELECT key, run FROM factory_ruled WHERE project = ? AND ts >= ? AND kind = 'review' AND result IS NOT 'failed'
         `)
-        .all(project, since),
+        .all(project, since, project, since),
     // The project's merges (reason: the landed SHA; from pr, or a run's work landed outside the line), a later run's merge or the human's settle of a run, escapes since.
     merges: (project: string) =>
       raw

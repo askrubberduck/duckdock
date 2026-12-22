@@ -8,6 +8,7 @@ import {
   FOREMAN_LEVEL,
   type ForemanKind,
   type ForemanLevel,
+  isRuled,
   LINE,
   lineModels,
   type LineTask,
@@ -152,9 +153,18 @@ export function foremanTab(
     ],
   }
 }
-// The levels a row offers; a foreman without a model leaves each decision to the human.
+// The levels a row offers; a foreman without a model leaves each decision to the human, a rule's own aside.
 export const levelWord = (tab: ForemanTab, l: ForemanLevel) =>
-  t(tab.noModel || l === 'human' ? 'foreman.level.human' : 'foreman.level.advise')
+  t(`foreman.level.${tab.noModel && l === 'advise' ? 'human' : l}`)
+// What the level of a kind means.
+export const levelHint = (tab: ForemanTab, kind: ForemanKind, l: ForemanLevel) =>
+  t(
+    l === 'rule' && isRuled(kind)
+      ? `foreman.rule.${kind}`
+      : tab.noModel
+        ? 'foreman.noModel'
+        : `foreman.kind.${kind}Hint`,
+  )
 export const limitWord = (x: number | false) => (x === false ? t('spawn.noLimit') : trimDollars(x))
 // Who takes a decision that has no level, and why it has none.
 export const fixedWord = (x: Fixed) =>

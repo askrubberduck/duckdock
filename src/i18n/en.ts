@@ -3645,6 +3645,11 @@ export const en = {
   'foreman.deciders': 'Who decides',
   'foreman.level.human': 'I decide',
   'foreman.level.advise': 'It advises, I confirm',
+  'foreman.level.rule': 'It acts by a rule',
+  'foreman.rule.dispute':
+    "The foreman settles a run's first dispute itself: the criterion stays. You decide the next ones. After two failures in a row, you decide for a week.",
+  'foreman.rule.review':
+    'The foreman sends the work back to the builder itself, once a run. If a criterion fails again, you decide. After two failures in a row, you decide for a week.',
   'foreman.kind.gate': 'Tickets at the gate',
   'foreman.kind.gateHint': 'The foreman reads the ticket and advises: go, clarify, defer or research first.',
   'foreman.kind.question': "Builder's questions",
@@ -3671,7 +3676,7 @@ export const en = {
   'foreman.limit.maxUsd': 'Per ticket, $',
   'foreman.limit.maxUsdHint': 'The limit of one attempt. Past it the ticket waits for you.',
   'foreman.limit.weekUsd': 'Per week, $',
-  'foreman.limit.weekUsdHint': 'What the tickets that a rule let in without you may spend.',
+  'foreman.limit.weekUsdHint': 'What the tickets that a rule let in or sent back without you may spend.',
   'foreman.limit.none': 'No limit',
   'foreman.limit.weekAsk': 'Per week, $ ("-" removes the limit)',
   'foreman.facts': 'Already in effect',
