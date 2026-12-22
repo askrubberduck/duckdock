@@ -20,6 +20,7 @@ import {
   type HostLoad,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
+import { missesOf } from './decisions.ts'
 import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './lane.ts'
 import { useHostsLoad } from './scope.ts'
@@ -278,23 +279,27 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     },
   ])
   const auto = rows((x, k) => [count(`${k}/decide`, 'decide', x.by.decide, 10), count(`${k}/you`, 'you', x.by.you, 7)])
-  // decide's shadow answers over the projects, then each decide model's admission by question (a shadow one dims)
+  // decide's shadow answers over the projects, then each decide model and a line for each question evaluated (a shadow one dims)
   const shadow = sum((m) => m.decisions.shadow)
   const autoNotes: MetFact[][] = [
     [{ ...count('shadow', 'shadow', shadow, 0), ...(tot && { x: t('factory.met.allProjects') }) }],
     ...ps.flatMap((p) =>
       p.m.decide
         ? [
-            [
-              { k: `${p.key}/model`, name: 'model', value: p.m.decide.model, ...(tot && { x: p.label }) },
-              ...p.m.decide.questions.map((x) => ({
-                k: `${p.key}/${x.q}`,
-                name: x.q,
-                value: `${x.k}/${x.n}`,
-                x: [`· ${interval(x.k, x.n)}`, ...(x.admitted ? [] : ['· shadow'])].join(' '),
-                ...(!x.admitted && { tone: 'zero' as const }),
-              })),
-            ],
+            [{ k: `${p.key}/model`, name: 'model', value: p.m.decide.model, ...(tot && { x: p.label }) }],
+            ...p.m.decide.questions
+              .filter((x) => x.n)
+              .map((x) => [
+                {
+                  k: `${p.key}/${x.q}`,
+                  name: x.q,
+                  value: `${x.k}/${x.n}`,
+                  x: [interval(x.k, x.n), ...missesOf(x.q, x), ...(x.admitted ? [] : ['shadow'])]
+                    .map((w) => `· ${w}`)
+                    .join(' '),
+                  ...(!x.admitted && { tone: 'zero' as const }),
+                },
+              ]),
           ]
         : [],
     ),

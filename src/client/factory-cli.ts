@@ -23,7 +23,7 @@ import {
 } from '../protocol.ts'
 import { HIDDEN } from '../settings-schema.ts'
 import { termText } from './board.ts'
-import { decisionLine } from './decisions.ts'
+import { decisionLine, missesOf } from './decisions.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
@@ -304,7 +304,7 @@ export async function main(argv: string[]) {
   } else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
   else if (cmd === 'decide-eval' && !rest.length)
     for (const e of await call('factory.decide_eval', { project: pid(project) }))
-      console.log(`${e.question}\t${e.model}\t${e.agree}/${e.n} agree`)
+      console.log(`${e.question}\t${e.model}\t${[`${e.agree}/${e.n} agree`, ...missesOf(e.question, e)].join('\t')}`)
   else if (cmd === 'lessons' && !rest.length)
     for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
   else if (

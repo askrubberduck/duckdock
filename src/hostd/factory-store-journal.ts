@@ -1,5 +1,5 @@
 import { isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
-import type { RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
+import type { FactoryEval, FactoryMisses, RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
@@ -514,9 +514,13 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .run(project, model, Date.now(), weekly ? 1 : 0, q).lastInsertRowid,
     addEvalUsd: (row: number | bigint, usd: number) =>
       raw.query('UPDATE factory_watch_evals SET watch_usd = watch_usd + ? WHERE rowid = ?').run(usd, row),
-    evalDone: (row: number | bigint, n: number, agree: number, at: number) =>
+    evalDone: (row: number | bigint, e: Pick<FactoryEval, 'n' | 'agree' | 'at' | keyof FactoryMisses>) =>
       raw
-        .query('UPDATE factory_watch_evals SET n = ?, agree = ?, at = ?, done = 1 WHERE rowid = ?')
-        .run(n, agree, at, row),
+        .query(`
+          UPDATE factory_watch_evals
+          SET n = ?, agree = ?, at = ?, stops = ?, allow = ?, refuse = ?, undecided = ?, done = 1
+          WHERE rowid = ?
+        `)
+        .run(e.n, e.agree, e.at, e.stops, e.allow, e.refuse, e.undecided, row),
   }
 }

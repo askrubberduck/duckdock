@@ -60,6 +60,16 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
             shadow: fast.filter((d) => d.outcome === 'shadow').length,
             usd: fast.reduce((t, d) => t + d.watchUsd, 0),
           },
+          // made up too
+          ...(fast.length && {
+            decide: {
+              model: fast[0]!.by.replace(/^decide:/, ''),
+              questions: [
+                { q: 'one_task', k: 19, n: 20, admitted: true, stops: 3, allow: 0, refuse: 0, undecided: 1 },
+                { q: 'clear', k: 18, n: 20, admitted: false, stops: 4, allow: 1, refuse: 1, undecided: 0 },
+              ],
+            },
+          }),
         }
       }),
     // From the items ended now, by kind and builder agent (the default model): the demo has no history.

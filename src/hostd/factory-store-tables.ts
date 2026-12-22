@@ -345,7 +345,8 @@ export function factoryTables(raw: Database) {
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
   // Each run of the decide model over a question's recorded set (FactoryEval, decideEval), made as it starts, its dollars
-  // added as they come; done: run through. The latest done is the admission's, and the weekly's last time.
+  // added as they come; stops, allow, refuse, undecided: its FactoryMisses (NULL: an eval before they were counted, no admission);
+  // done: run through. The latest done is the admission's, and the weekly's last time.
   table(
     raw,
     `
@@ -358,7 +359,11 @@ export function factoryTables(raw: Database) {
       weekly INTEGER NOT NULL DEFAULT 0,
       watch_usd REAL NOT NULL DEFAULT 0,
       done INTEGER NOT NULL DEFAULT 0,
-      question TEXT NOT NULL DEFAULT ''
+      question TEXT NOT NULL DEFAULT '',
+      stops INTEGER,
+      allow INTEGER,
+      refuse INTEGER,
+      undecided INTEGER
     )
   `,
   )

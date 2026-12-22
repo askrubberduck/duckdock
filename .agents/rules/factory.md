@@ -89,6 +89,10 @@ paths:
 - No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone. The
   decide model settles what the human admitted it to, a role answers its step, and the rest is the human's. The journal
   keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
+- An eval of the decide model counts its misses apart (`FactoryMisses`): `allow` passes what the human stopped, `refuse`
+  stops what the human let go, `undecided` settles nothing. One `allow` keeps the question in shadow, at
+  any share of agreement. So do fewer than `admitStops` stops of the human's, where an answer can pass one (the human,
+  2026-12-23). An eval without these counts admits nothing.
 - A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
   before the build) and `rows.build: 'routine'` (`light` builds from the routine
   row; others `code`). Code reads the row, never a class's name.

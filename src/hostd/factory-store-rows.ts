@@ -316,6 +316,10 @@ export type EvalRow = {
   watch_usd: number
   done: number
   question: DecideQuestion | ''
+  stops: number | null
+  allow: number | null
+  refuse: number | null
+  undecided: number | null
 }
 export type LessonRow = {
   id: number
