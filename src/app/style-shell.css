@@ -32,6 +32,15 @@
   overflow: auto;
   padding: var(--sp-3);
 }
+/* the link to the page stays in view under a long list */
+.limits-tip > .ctx-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-3));
+  margin: var(--sp-3) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3));
+  padding: var(--sp-3);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
 .limits-tip-provider {
   display: grid;
   gap: var(--sp-2);

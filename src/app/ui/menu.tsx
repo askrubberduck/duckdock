@@ -83,9 +83,10 @@ export function place(a: Box, w: number, h: number, f: Frame, side = 'down') {
 // entrance moves from (ui-overlay.css).
 export function placePop(el: HTMLElement, a: Box, side: string, w: Window) {
   el.style.maxHeight = ''
-  const r = el.getBoundingClientRect(),
-    p = place(a, r.width, r.height, frameOf(w), side)
-  if (r.height > p.room) el.style.maxHeight = `${p.room}px`
+  // the layout size, not the box on screen: the entrance scales that one
+  const h = el.offsetHeight,
+    p = place(a, el.offsetWidth, h, frameOf(w), side)
+  if (h > p.room) el.style.maxHeight = `${p.room}px`
   Object.assign(el.style, { left: `${p.left}px`, top: `${p.top}px` })
   el.dataset.side = p.side
 }
