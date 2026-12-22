@@ -42,6 +42,8 @@ export const foremanFacts = (thread: Talk[]): Quote[] =>
           return [{ from: 'human', text: x.text }]
         case 'move':
           return x.log.reason ? [{ from: 'line', text: `${x.log.to}: ${x.log.reason}` }] : []
+        case 'foreman':
+          return x.by === 'human' ? [{ from: 'human', text: x.text }] : [] // its own words prove nothing
         case 'plan':
           return []
       }
@@ -75,6 +77,9 @@ export function foremanCase(o: {
   spent: string
   open: readonly AdvisedAct[]
   earlier: { act: string | null; did: string }[] // its advice before, and what the human did
+  talk: { by: 'human' | 'foreman'; text: string }[] // the human and it in this run, oldest first
+  now: Pick<Advice, 'act' | 'reason' | 'missing' | 'note'> | null // the advice that they see
+  ask: string | null // the human's last word to it, which it answers now
 }) {
   const fact = (q: Quote, n: number) =>
     `F${n + 1} (${[q.from, q.round && `round ${q.round}`, q.id].filter(Boolean).join(', ')}):\n${data(cut(q.text, FACT_CHARS))}`
@@ -88,15 +93,30 @@ export function foremanCase(o: {
           `Your last advice in this project, and what the human did: ${o.earlier.map((x) => `${x.act ?? 'none'}, then ${x.did}`).join('; ')}.`,
         ]
       : []),
+    ...(o.ask
+      ? [
+          ...(o.talk.length
+            ? [
+                `Your talk with the human so far:\n${data(o.talk.map((x) => `${x.by === 'human' ? 'Human' : 'You'}: ${x.text}`).join('\n'))}`,
+              ]
+            : []),
+          ...(o.now
+            ? [
+                `Your advice that they see now:\n${data([`${o.now.act ?? 'none'}: ${o.now.reason}`, o.now.missing && `missing: ${o.now.missing}`, o.now.note && `note to the builder: ${o.now.note}`].filter(Boolean).join('\n'))}`,
+              ]
+            : []),
+          `The human who runs the factory now says to you:\n${o.ask}\n\nAnswer them in "answer", and advise again. A question alone does not change your advice, unless it shows a mistake in it. If they want something else, advise the open act that does it, with their words as a fact. If no open act does it, say so.`,
+        ]
+      : []),
     `The acts open now:\n${o.open.map((a) => `- ${a}: ${DOES[a]}`).join('\n')}\n- none: no act fits, because a fact is missing or a criterion itself must change. Say in "missing" what the human must settle.`,
     'Rules: a repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
       + 'Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. "note" is for the builder: what exactly to change, in English. '
       + 'Answer with one JSON object and nothing else: '
-      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for rework only", "missing": "for none only"}.`,
+      + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for rework only", "missing": "for none only"${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you"' : ''}}.`,
   ].join('\n\n')
 }
 
-type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'quotes'>
+type Answer = Pick<Advice, 'act' | 'reason' | 'missing' | 'note' | 'quotes' | 'answer'>
 // Its answer checked: an act that is open, facts that exist. clean: the redaction, of the parsed words (JSON may escape
 // a secret). bad: what is wrong with it, for its second try.
 export function foremanSays(
@@ -104,6 +124,7 @@ export function foremanSays(
   facts: readonly Quote[],
   open: readonly AdvisedAct[],
   clean: <T>(v: T) => T,
+  asked: boolean, // the human said something: it owes them an answer
 ): { ok: Answer } | { bad: string } {
   let raw: unknown
   try {
@@ -118,6 +139,7 @@ export function foremanSays(
     quotes = [...new Set(a.facts)].map((n) => facts[n - 1])
   if (act && !open.includes(act)) return { bad: `${act} is not open` }
   if (!a.reason.trim()) return { bad: 'reason is empty' }
+  if (asked && !a.answer?.trim()) return { bad: 'answer is empty' }
   if (quotes.includes(undefined)) return { bad: 'it names a fact that does not exist' }
   if (act && !quotes.length) return { bad: 'it names no fact' }
   if (!act && !a.missing?.trim()) return { bad: 'missing is empty' }
@@ -125,6 +147,7 @@ export function foremanSays(
     ok: {
       act,
       reason: cut(a.reason.trim(), 600),
+      ...(asked && { answer: cut(a.answer!.trim(), 1200) }),
       ...(!act && { missing: cut(a.missing!.trim(), 600) }),
       ...(act === 'rework' && a.note?.trim() && { note: cut(a.note.trim(), 2000) }),
       quotes: quotes.slice(0, 3).map((q) => ({ ...q!, text: cut(q!.text.trim(), QUOTE_CHARS) })),

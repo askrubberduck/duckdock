@@ -152,7 +152,7 @@ export function useTickets(m: TicketsModel) {
     if (ls.length === shown.current.length && ls.every((x, n) => x.r === shown.current[n]!.r)) return
     shown.current = ls
     let live = true
-    void pop.relist(ls).then((p) => live && setPop((m) => (m === pop ? p : m)))
+    void pop.relist(ls).then((p) => live && setPop((m) => (m === pop ? { ...p, up: p.up ?? pop.up } : m)))
     return () => void (live = false)
   }, [lists])
   // Its own branch (Linear's) or <branchPrefix>eng-123-title (ticketParams); then the new-chat form with the ticket as

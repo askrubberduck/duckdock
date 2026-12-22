@@ -352,3 +352,11 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* the human's word to the foreman, under its buttons */
+.fac-foreman .decision-actions > form {
+  flex: 1 0 100%;
+}
+.fac-said > div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

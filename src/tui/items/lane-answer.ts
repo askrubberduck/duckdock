@@ -1,5 +1,5 @@
 import { doAct } from '../../client/factory-act.ts'
-import { advisedFirst, foremanOf, type Foreman } from '../../client/foreman.ts'
+import { advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
 import {
   askText,
   dropAsk,
@@ -82,11 +82,15 @@ export function laneAnswer(
       at: now,
       text: `${i.key}: ${needText(n)}`,
       // the failed criteria and their evidence; the foreman's advice quotes what it rests on
-      ...(f?.reason
+      ...(f?.reason || f?.talk.length
         ? { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }
         : failedReview(i) && { verdict: i.verdict }),
-      hint: resolveKeys(i, acts),
-      opts: resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
+      hint: [resolveKeys(i, acts), askKey(i)].filter(Boolean).join(' · '),
+      opts: {
+        ...resolveOpts(i, acts, { host, setPop, call, did, after: laneBump }),
+        // asked: this choice shows the state from before
+        ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
+      },
     })
   } else if (n.kind === 'dispute') {
     const stop = actsOf(i, now).includes('stop')
@@ -165,11 +169,26 @@ export const needOpts = (i: FactoryItem, acts: NeedAct[], { host, setPop, call, 
       ]
     }),
   )
+// The human's word to the foreman, typed in a line: w, beside the acts. none: it takes no word now.
+export const askKey = (i: FactoryItem) => (foremanOf(i)?.asks ? `w ${t('foreman.ask')}` : '')
+export const askOpt = (
+  i: FactoryItem,
+  { host, setPop, call, after }: Pick<OptCx, 'host' | 'setPop' | 'call' | 'after'>,
+) =>
+  setPop({
+    k: 'rename',
+    text: `${i.key}: ${t('foreman.ask')}`,
+    q: '',
+    save: (text) => (text.trim() ? askForeman(call, host, i, text).then(after) : Promise.resolve()),
+  })
+// The foreman's draft as a one-line field holds it.
+export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? ''
 // The foreman's advice whole, what it rests on quoted.
 export const foremanDoc = (f: Foreman) =>
   [
     f.reason,
     f.missing,
+    ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note && `${t('foreman.draft')}:\n${f.note}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),
   ]
@@ -184,7 +203,7 @@ export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, 
       setPop({
         k: 'rename',
         text: `${i.key}: ${t('factory.reworkNote')}`,
-        q: foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? '', // the foreman's draft, as the one-line field holds it
+        q: draftOf(i),
         save: (note) => doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(after),
       }),
     rerun: to('rerun'),
@@ -198,5 +217,8 @@ export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, 
       sure(setPop, d.text, d.act)
     },
   }
-  return Object.fromEntries(acts.map((a) => [RESOLVE_KEYS[a], go[a]]))
+  return {
+    ...Object.fromEntries(acts.map((a) => [RESOLVE_KEYS[a], go[a]])),
+    ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after }) }),
+  }
 }

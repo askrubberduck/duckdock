@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import * as claude from '../adapters/claude-oneshot.ts'
 import {
+  type Talk,
   type EndId,
   type AdapterFactory,
   AGENT_METHODS,
@@ -762,10 +763,13 @@ describe('lessons', () => {
   }, 30_000)
 
   // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
-  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; past its dollars, none", async () => {
+  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none", async () => {
     const answers = [
       { do: 'rework', reason: 'x', facts: [99] },
       { do: 'rework', reason: `The redirect drops the query (${SECRET}).`, facts: [], note: 'Keep the query.' },
+      { do: 'reviewAgain', reason: 'You want a second look.', facts: [], answer: 'The reviewers judge it again.' },
+      { do: 'toPr', reason: 'x', facts: [] },
+      { do: 'toPr', reason: 'x', facts: [] },
     ]
     says = () => {
       const a = answers.shift()!,
@@ -774,7 +778,7 @@ describe('lessons', () => {
       const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
       return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
     }
-    const l = await failing({ foreman: { model: GATE, maxUsd: 0.005 }, retries: 0 })
+    const l = await failing({ foreman: { model: GATE, maxUsd: 0.014 }, retries: 0 })
     const advised = async (state: string) =>
       until(
         async () => ((a) => (a?.state === state ? a : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
@@ -801,12 +805,38 @@ describe('lessons', () => {
           act: { do: 'rework', note: a.note },
         })
     await expect(rework(a.id + 1)).rejects.toThrow('closed or has changed')
-    await rework(a.id)
+    const say = (text: string, on = wait) =>
+      l.c.call('factory.foreman_ask', { project: l.p.id, key: 'ENG-1', wait: on, text })
+    await expect(say('Why?', 'gone')).rejects.toThrow('closed or has changed')
+    await say(`Judge it again, ${SECRET} is fine.`)
+    const b = await until(
+      async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
+      10_000,
+      'the answer',
+    )
+    expect(b).toMatchObject({ act: 'reviewAgain', answer: 'The reviewers judge it again.' })
+    expect(bodies[2]!.text).toContain('rework: The redirect drops the query') // the advice that it asks about
+    expect(bodies[2]!.text).toContain('now says to you:\nJudge it again')
+    await expect(rework(a.id)).rejects.toThrow('closed or has changed') // the advice before it
+    await say('Why?') // answered twice without an answer: the advice stands
+    const again = await until(
+      async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('ENG-1'), 'hold')?.advice),
+      10_000,
+      'no answer',
+    )
+    expect(again).toMatchObject({ act: 'reviewAgain', why: 'failed', ask: 'Why?' })
+    expect(bodies[4]!.text).toContain('answer is empty')
+    const said = (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter(
+      (x) => x.kind === 'foreman',
+    )
+    expect(said.map((x) => x.by)).toEqual(['human', 'foreman', 'human'])
+    expect(JSON.stringify(said) + bodies.map((x) => x.text).join('')).not.toContain(SECRET)
+    await act(l.c, l.p.id, 'ENG-1', { do: 'rework', note: a.note! })
     await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
     expect(l.a.sends.at(-1)).toContain("The human's note: Keep the query.")
     await verdict(l, l.i, 'c1', 'the redirect test still fails')
     expect(await advised('none')).toMatchObject({ why: 'limit', act: null })
-    expect(bodies).toHaveLength(2)
+    expect(bodies).toHaveLength(5)
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {

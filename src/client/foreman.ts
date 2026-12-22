@@ -2,11 +2,14 @@
 // are untrusted: plain text.
 import { t } from '../i18n/index.ts'
 import { waitOf, type AdvisedAct, type FactoryItem, type Quote } from '../protocol.ts'
+import { orStale } from './factory-act.ts'
 import { resolveActs, resolveLabel, trimDollars, type ResolveAct } from './lane.ts'
+import type { Client } from './types.ts'
 
 // head: its line; reason, missing: the model's words. act: the main button's, does: what pressing it does, hostd's own
-// words. rest: the other acts.
+// words. rest: the other acts. talk: the human's last word to it and its answer; asks: it may be asked now.
 export interface Foreman {
+  id: number // the advice's: what the human began on it (a note, another act) goes with it
   head: string
   tone: '' | 'muted'
   reason?: string
@@ -16,6 +19,8 @@ export interface Foreman {
   note?: string
   quotes: { who: string; text: string }[]
   rest: ResolveAct[]
+  talk: { who: string; text: string }[]
+  asks: boolean
 }
 // The acts of a parked item with the advised one first: a screen without a main button offers them so.
 export const advisedFirst = (i: FactoryItem) => {
@@ -28,15 +33,34 @@ export function foremanOf(i: FactoryItem): Foreman | null {
   const a = waitOf(i, 'hold')?.advice,
     acts = resolveActs(i)
   if (!a) return null
+  const talk = [
+    ...(a.ask ? [{ who: t('foreman.from.human'), text: a.ask }] : []),
+    ...(a.answer ? [{ who: t('foreman.name'), text: a.answer }] : []),
+    ...(a.state === 'ready' && a.why
+      ? [{ who: t('foreman.name'), text: t(a.why === 'limit' ? 'foreman.noAnswer.limit' : 'foreman.noAnswer.failed') }]
+      : []),
+  ]
   if (a.state !== 'ready')
     return {
-      head: t(a.state === 'asked' ? 'foreman.asked' : a.why === 'limit' ? 'foreman.limit' : 'foreman.failed'),
+      head: t(
+        a.state === 'asked'
+          ? a.ask
+            ? 'foreman.answers'
+            : 'foreman.asked'
+          : a.why === 'limit'
+            ? 'foreman.limit'
+            : 'foreman.failed',
+      ),
+      id: a.id,
       tone: 'muted',
       quotes: [],
       rest: acts,
+      talk,
+      asks: a.state !== 'asked',
     }
   const act = a.act && acts.includes(a.act) ? a.act : undefined
   return {
+    id: a.id,
     head: act ? t('foreman.advises', { act: resolveLabel(i, act) }) : t('foreman.unsure'),
     tone: '',
     reason: a.reason,
@@ -45,5 +69,20 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     ...(a.note && { note: a.note }),
     quotes: a.quotes.map((q) => ({ who: quoteWho(q), text: q.text })),
     rest: acts.filter((x) => x !== act),
+    talk,
+    asks: true,
   }
 }
+// The human's word to the foreman, on the stop that the item was drawn with.
+export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string) =>
+  orStale(
+    call,
+    host,
+    i,
+    call(host, 'factory.foreman_ask', {
+      project: i.project,
+      key: i.key,
+      wait: waitOf(i, 'hold')?.id ?? '',
+      text: text.trim(),
+    }),
+  )

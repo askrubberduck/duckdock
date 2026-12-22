@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { act, type ReactElement, type ReactNode } from 'react'
 
+import { readFactory } from '../client/factory-reads.ts'
 import { bindHosts } from '../client/host-domain.ts'
 import { decision, factoryItem, lineProject, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
@@ -225,10 +226,20 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(card()).toContain('The foreman advises: Rework')
       expect(card()).toContain('timed 1.8 s on the fixture')
       expect(card()).not.toContain('Queue again') // under Other
-      await act(async () => m.find((e) => e.type === ForemanCard, m.drawer())!.props.go('rework')) // its main button's
+      // its word to the foreman: another act advised, and the draft gone with it
+      const foreman = () => m.find((e) => e.type === ForemanCard, m.drawer())!.props
+      await act(async () => foreman().ask('Why not accept it?'))
+      await m.settle()
+      expect(card()).toContain('The foreman is answering')
+      await Bun.sleep(700) // the mock's answer; its push, read here by hand
+      await act(async () => void (await readFactory(call as never, 'local')))
+      await m.settle()
+      expect(card()).toContain('does not touch the query')
+      expect(card()).toContain('The foreman advises: Rework')
+      await act(async () => foreman().go('rework')) // its main button's
       await m.settle()
       expect(sent('factory.act').at(-1)).toMatchObject({
-        advice: 1,
+        advice: 2,
         act: { do: 'rework', note: 'Read the rows in one query, then time the export on the 10k fixture.' },
       })
       expect(m.stateOf('ENG-161')).toBe('build')

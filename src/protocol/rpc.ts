@@ -117,6 +117,7 @@ export const ONCE: readonly Method[] = [
   'workspace.git',
   'factory.enqueue',
   'factory.act',
+  'factory.foreman_ask',
   'factory.decide',
   'factory.confirm',
   'factory.revise',

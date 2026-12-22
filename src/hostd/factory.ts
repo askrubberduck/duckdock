@@ -688,7 +688,7 @@ export function createFactory({
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const hk = createHooks(deps)
-  const fm = createForeman(deps, mods)
+  const { api: foreman, ...fm } = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
     ...stepActs,
@@ -798,6 +798,7 @@ export function createFactory({
     ...release,
     ...cut,
     ...lessons,
+    ...foreman,
     ...metrics,
     // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.
     rev: store.rev,
