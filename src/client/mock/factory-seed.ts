@@ -86,7 +86,21 @@ export function seedFactory(
       turns: 12,
       costUsd: 3.1,
       attempts: 2,
-      why: because('defect', { text: 'no commits on the branch' }),
+      why: because('reviewRepeat', { ids: 'c2', id: 'c2', n: 2 }),
+      sha: '9e1c2b7a',
+      session: asSessionId('b161'), // its builder's, not listed here
+      advice: {
+        id: 1,
+        wait: '1-9e1c2b7a',
+        state: 'ready',
+        act: 'rework',
+        reason: 'The export reads each row on its own. The second round changed only the header, so c2 failed again.',
+        note: 'Read the rows in one query, then time the export on the 10k fixture.',
+        quotes: [
+          { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
+          { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
+        ],
+      },
       reviewer: asSessionId('b004'),
       reviewerAgent: 'codex',
       verdict: verdict(2, false),

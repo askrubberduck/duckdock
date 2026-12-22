@@ -15,6 +15,7 @@ import {
   signoffText,
 } from '../../client/factory-screen.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
+import { foremanOf } from '../../client/foreman.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
   actsFor,
@@ -64,6 +65,7 @@ import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
+import { foremanDoc } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -511,11 +513,15 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
   const need = needOf(i)
   if (need?.kind === 'defect') card = defectText(need)
+  const f = need?.kind === 'hold' ? foremanOf(i) : null // the foreman's advice
+  if (f?.reason) ((card = f.head), (doc = foremanDoc(f)))
   if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
-  const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
-    setPop({ k: 'rename', text: `${i.key}: ${text}`, q: '', save })
+  const asked =
+    (text: string, save: (s: string) => Promise<unknown>, draft = '') =>
+    () =>
+      setPop({ k: 'rename', text: `${i.key}: ${text}`, q: draft, save })
   const names = CLASS_NAMES
   // each act (lane.ts actsFor), its key, label and call
   const ACT: Record<Exclude<CardAct, 'choose'>, () => [string, string, () => unknown]> = {
@@ -575,8 +581,11 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     rework: () => [
       'r',
       t('factory.rework'),
-      asked(t('factory.reworkNote'), (note) =>
-        doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
+      asked(
+        t('factory.reworkNote'),
+        (note) =>
+          doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
+        f?.note,
       ),
     ],
     rerun: () => ['r', t('factory.rerun'), send({ do: 'rerun' })],

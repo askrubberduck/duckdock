@@ -477,6 +477,30 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_talk_key ON factory_talk (project, key)')
+  // The foreman's advice (factory-foreman.ts): AdviceRow.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_advice (
+      id INTEGER PRIMARY KEY,
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      ts INTEGER NOT NULL,
+      wait TEXT NOT NULL,
+      state TEXT NOT NULL,
+      why TEXT,
+      act TEXT,
+      reason TEXT,
+      missing TEXT,
+      note TEXT,
+      quotes TEXT,
+      usd REAL NOT NULL DEFAULT 0,
+      did TEXT
+    )
+  `,
+  )
+  raw.run('CREATE INDEX IF NOT EXISTS factory_advice_key ON factory_advice (project, key, run)')
   // Late defects (factory-late.ts): DefectRow; and the base's commit up to which a run's later commits were read.
   table(
     raw,

@@ -24,6 +24,7 @@ import { lineFacts, limitsOf } from './factory-policy-rules.ts'
 import { inRound, askShown, isDoc } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
+  adviceOf,
   askingOf,
   askOf,
   toItem,
@@ -243,12 +244,14 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       const s = limit && id ? db.get(id) : null
       return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
     })[0]
-    const suspect = suspectOf(late)
+    const suspect = suspectOf(late),
+      advice = r.hold ? store.adviceOn(r) : null
     return {
       ...i,
       waits: waitsOf({
         ...i,
         hold: r.hold,
+        advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),
         asks: asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role),
         ver: r.ver,

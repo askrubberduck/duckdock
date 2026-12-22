@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 
 // The factory line's rows (factory-store.ts): their types and the decoders of their JSON columns.
 import {
+  type Advice,
   type ItemChat,
   type AgentKind,
   type AskOption,
@@ -364,6 +365,35 @@ export type DefectRow = {
   ts: number
   ruled_at: number | null
 }
+// The foreman's advice on one wait of a run. quotes: Quote[], JSON; did: the act that the human took on that wait.
+export type AdviceRow = {
+  id: number
+  project: ProjectId
+  key: string
+  run: number
+  ts: number
+  wait: string
+  state: Advice['state']
+  why: Advice['why'] | null
+  act: Advice['act']
+  reason: string | null
+  missing: string | null
+  note: string | null
+  quotes: string | null
+  usd: number
+  did: string | null
+}
+export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
+  id: a.id,
+  wait: a.wait,
+  state: a.state,
+  act: a.act,
+  reason: a.reason ?? '',
+  quotes: JSON.parse(a.quotes ?? '[]'),
+  ...(a.why && { why: a.why }),
+  ...(a.missing && { missing: a.missing }),
+  ...(a.note && { note: a.note }),
+})
 export type SeqRow = { project: ProjectId; n: number }
 // A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads).
 export type Out = ProviderOut & { project: ProjectId }

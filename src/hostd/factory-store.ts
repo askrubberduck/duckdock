@@ -12,6 +12,7 @@ import type { Bind } from './schema.ts'
 // decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
 // -journal (search, tickets, lessons, product, decisions, watch evals). Own data: rows are typed, never checked.
 export {
+  adviceOf,
   alreadyOf,
   askOf,
   askingOf,
@@ -40,6 +41,7 @@ export {
   type ChatRole,
   type ChatRow,
   type DecisionRow,
+  type AdviceRow,
   type DefectRow,
   type Dispute,
   type ItemPatch,

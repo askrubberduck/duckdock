@@ -11,6 +11,7 @@ import {
   type UsageLimit,
   type FactoryWhy,
   type AgentKind,
+  type Advice,
   type Wait,
   type WaitBy,
   type WaitKind,
@@ -57,6 +58,7 @@ export interface WaitFacts extends Pick<
   keyof Standing | 'why' | 'sha' | 'signed' | 'blockedBy' | 'chats' | 'pick' | 'review' | 'writes'
 > {
   hold: number // 1: parked
+  advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
   asks: Asks | null
   ver: number
@@ -125,8 +127,18 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
-  hold: (f, id) =>
-    !!f.hold && { kind: 'hold', by: 'human', id: f.sha ? `${id}-${f.sha}` : id, why: f.holdWhy ?? f.why },
+  hold: (f, ver) => {
+    if (!f.hold) return null
+    const id = f.sha ? `${ver}-${f.sha}` : ver,
+      { wait, ...advice } = f.advice ?? {}
+    return {
+      kind: 'hold',
+      by: 'human',
+      id,
+      why: f.holdWhy ?? f.why,
+      ...(wait === id && { advice: advice as Advice }),
+    }
+  },
   go: (f, ver) => {
     // a write batch grows with no move of its own: its go is on the rows shown
     const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver

@@ -800,7 +800,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const key = p.key.toUpperCase(),
         i = fItems.find((x) => x.project === p.project && x.key === key)
       if (!i) throw new Error(`no factory item ${key} in project ${p.project}`)
-      const no = refusalOf(shown(i), p.act, p.wait)
+      const no = refusalOf(shown(i), p.act, p.wait, p.advice)
       if (no) throw new HostError(no.kind, no.text)
       run(host, i, p.act, p.act.do)
       return shown(i)

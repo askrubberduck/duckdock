@@ -339,3 +339,16 @@
 .chat-row .name {
   flex: 1;
 }
+/* the foreman's draft for the builder: whole, on lines of its own over the buttons */
+.fac-foreman .decision-actions > textarea.input {
+  flex: 1 0 100%;
+  height: auto;
+  font: inherit;
+  max-height: 200px;
+  resize: none;
+  field-sizing: content;
+}
+.fac-foreman blockquote {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

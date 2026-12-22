@@ -16,6 +16,7 @@ import { doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
+import { foremanOf } from '../client/foreman.ts'
 import {
   actsFor,
   backlogOf,
@@ -26,6 +27,7 @@ import {
   GATE_KEYS,
   gateVerdicts,
   refine,
+  resolveActs,
   failedReview,
   short,
   PUSH,
@@ -272,7 +274,7 @@ export function Factory({
     act(
       host,
       doAct(client.call, host, i, a, notes[k]?.trim() ? notedFor.current[k] : undefined)
-        .then(() => setNotes((n) => ({ ...n, [k]: '' })))
+        .then(() => setNotes(({ [k]: _, ...n }) => n)) // gone, not empty: the next hold's draft shows
         .finally(() => delete notedFor.current[k]),
     )
   const where = (p: FactoryProject) => `${p.name} · ${p.host}`
@@ -447,6 +449,8 @@ export function Factory({
       { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
       Date.now(),
     )
+      // the foreman's card below has them
+      .filter((k) => !own || !foremanOf(i)?.act || !resolveActs(i).some((a) => a === k))
       .flatMap((k) => ACT[k]())
       // one primary: the first
       .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y))

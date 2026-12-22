@@ -481,6 +481,7 @@ export function popupView(m: PopupViewModel) {
         ) : (
           <input
             focused
+            maxLength={4000}
             value={pop.q}
             onInput={(v: string) => setPop((m) => (m?.k === 'rename' ? { ...m, q: v } : m))}
           />

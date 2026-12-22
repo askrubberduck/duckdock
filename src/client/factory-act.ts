@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts'
-import { type FactoryAct, type FactoryItem, HostError, isKind, type Session, waitIdOf } from '../protocol.ts'
+import { adviceFor, type FactoryAct, type FactoryItem, HostError, isKind, type Session, waitIdOf } from '../protocol.ts'
 import { readFactory } from './factory-reads.ts'
 import type { Client } from './types.ts'
 
@@ -18,10 +18,12 @@ export function doAct(
   if (act.do === 'confirm')
     return call(host, 'factory.confirm', { project: at.project, decision: act.decision, ok: act.ok })
   const wait = draft ?? ('waits' in at ? waitIdOf(at, act.do) : at.id)
+  const advice = 'waits' in at ? adviceFor(at, act.do) : undefined
   return call(host, 'factory.act', {
     project: at.project,
     key: at.key,
     ...(wait !== undefined && { wait }),
+    ...(advice !== undefined && { advice }),
     act,
   }).catch((e: unknown) => {
     if (!isKind(e, 'stale')) throw e

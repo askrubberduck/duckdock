@@ -77,6 +77,7 @@ import { createChats } from './factory-chats.ts'
 import { createCut } from './factory-cut.ts'
 import { createDecide } from './factory-decide.ts'
 import { createEngine } from './factory-engine.ts'
+import { createForeman } from './factory-foreman.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
@@ -412,6 +413,8 @@ export type Ctx = Deps & {
   ): Promise<void>
   credit(r: ItemRow | RunRow, k: 'helped' | 'harmed', back?: boolean): void
   lessonOf(l: LessonRow): FactoryLesson
+  // factory-foreman.ts: the advice on a parked item.
+  foreman(r: ItemRow): void
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
   routeOf(project: ProjectId): Omit<FactoryRoute, 'reviewers'>
 }
@@ -685,6 +688,7 @@ export function createFactory({
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
   const hk = createHooks(deps)
+  const fm = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
     ...stepActs,
@@ -719,6 +723,7 @@ export function createFactory({
     ...ls,
     ...m,
     ...hk,
+    ...fm,
   }
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the

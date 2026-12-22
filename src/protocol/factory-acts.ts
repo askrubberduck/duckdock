@@ -94,10 +94,16 @@ export const waitIdOf = (i: FactoryItem, act: ActId) => {
   const on = ACTS[act].on
   return on && waitOf(i, on)?.id
 }
+// The id of the foreman's advice that the act carries out on this item, if it advises it.
+export const adviceFor = (i: FactoryItem, act: ActId) => {
+  const a = waitOf(i, 'hold')?.advice
+  return a?.state === 'ready' && a.act === act ? a.id : undefined
+}
 type Refusal = { kind: Extract<ErrorKind, 'stale' | 'refused'>; text: string }
 // Why the item as it is now does not take the act, wait the id that its call carries; null: it does. stale: what the
 // human saw is closed, or another one is open in its place.
-export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefined): Refusal | null {
+// advice: the foreman's one that the human's button carries out: still the one shown, for this very act.
+export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefined, advice?: number): Refusal | null {
   const { on, from, only, when } = ACTS[act.do],
     open = waitIdOf(i, act.do)
   const stale = (): Refusal => ({
@@ -111,6 +117,7 @@ export function refusalOf(i: FactoryItem, act: FactoryAct, wait: string | undefi
     return { kind: 'refused', text: `${i.key} is at ${placeOf(i)}: ${only}` }
   // a queued item out of the order waits on its blockers
   if (when && !when(i)) return on ? stale() : { kind: 'refused', text: `${i.key} is blocked: ${only}` }
+  if (advice !== undefined && adviceFor(i, act.do) !== advice) return stale()
   if (act.do === 'choose' && !waitOf(i, 'step')!.outcomes.includes(act.outcome))
     return { kind: 'refused', text: `outcome must be one of ${waitOf(i, 'step')!.outcomes.join(', ')}` }
   return null

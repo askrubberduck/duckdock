@@ -18,7 +18,7 @@ export type Effects = {
 }
 
 // The human's acts on an item (factory.act): one check (refusalOf), one effect an act.
-export function createActs(cx: Pick<Deps, 'must'>, mods: () => Ctx, effects: Effects) {
+export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, effects: Effects) {
   const run = <K extends ActId>(r: ItemRow, a: Extract<FactoryAct, { do: K }>, id: K) => effects[id](r, a)
   return {
     // A sync effect answers sync: once.ts then keeps its result with its writes.
@@ -28,10 +28,16 @@ export function createActs(cx: Pick<Deps, 'must'>, mods: () => Ctx, effects: Eff
       if (r.race && ACTS[p.act.do].on === 'hold') throw new Error(`${r.key} races ${r.race}: it is never resolved`)
       const going = p.act.do === 'toPr' ? mods().prGoing(r) : undefined // a repeat To PR joins the one under way
       if (going) return going.then(now)
-      const no = refusalOf(mods().view(r), p.act, p.wait)
+      // what the human did on the park that the foreman advised on: its later advice reads it
+      const advised = r.hold && ACTS[p.act.do].on === 'hold' ? cx.store.adviceOn(r) : null,
+        shown = () => {
+          if (advised && advised.wait === p.wait) cx.store.setAdvice(advised.id, { did: p.act.do })
+          return now()
+        }
+      const no = refusalOf(mods().view(r), p.act, p.wait, p.advice)
       if (no) throw new HostError(no.kind, no.text)
       const done = run(r, p.act, p.act.do)
-      return done ? done.then(now) : now()
+      return done ? done.then(shown) : shown()
     },
   }
 }
