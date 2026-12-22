@@ -73,8 +73,8 @@ No alias yet? Give the ssh URL: `duckdock host add ssh://me@buildbox:2222`. duck
 
 The host popup (`H`) in the TUI shows what is missing there and installs it: claude, codex, opencode, antigravity,
 grok, gh, glab, git and tmux among them. Log in from the same popup. In the app, use the host's settings and
-Settings › Agents. The browser opens on your machine; the traffic goes through the host, so the login
-belongs to the host. opencode must be v2.
+Settings › Agents; the GitHub and GitLab logins are in Settings › Git. The browser opens on your machine; the
+traffic goes through the host, so the login belongs to the host. opencode must be v2.
 
 Then, in the TUI: `a` adds a project, `n` makes a workspace and opens the new-chat form, pick the agent,
 the model and the permission mode, type, `enter`.

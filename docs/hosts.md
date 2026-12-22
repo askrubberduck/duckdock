@@ -67,16 +67,15 @@ scripts; chats resume afterwards.
 
 ### Installing tools on a host
 
-Settings › Advanced › tools lists what hostd finds on the host. A missing tool has an **Install** button, and so
-does an agent that shows "not installed" in Settings › Agents. In the TUI, the host popup (**H**) has a row for
+The host's settings (Overview and system) list the tools that hostd finds on the host. A missing tool has an
+**Install** button, and so does an agent that shows "not installed" in Settings › Agents. In the TUI, the host popup (**H**) has a row for
 each missing tool: select it and press enter.
 
-Install opens a terminal tab on the host (or runs in the TUI's terminal), so you see the output and can answer a
-sudo password prompt. When it succeeds, hostd reads your login shell's PATH again and finds the tool without a
-restart. A chat whose agent is already running keeps the PATH it started with: to use a tool installed since from
+Install runs in the background. If sudo needs a password, duckdock offers a terminal, where you can type it. When it
+succeeds, hostd reads your login shell's PATH again and finds the tool without a restart. A chat whose agent is already running keeps the PATH it started with: to use a tool installed since from
 inside it (say gh from claude), stop the chat's agent and send again, or restart hostd.
 
-With Homebrew on the host, brew installs gh and glab, and on macOS every agent but opencode. Without it, this runs:
+With Homebrew on the host, brew installs gh and glab, and on macOS every agent but opencode. Otherwise, this runs:
 
 | Tool | Method | sudo | Lands in |
 |---|---|---|---|
