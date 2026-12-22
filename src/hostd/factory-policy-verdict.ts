@@ -10,10 +10,11 @@ import {
   type Params,
   type FactoryCriterion,
 } from '../protocol.ts'
+import { acceptanceOf } from '../tickets.ts'
 import { seatsOf } from './factory-policy-rules.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import type { VerdictRow } from './factory-store-rows.ts'
-import { type ItemRow, whyOf, wentOf } from './factory-store.ts'
+import { amendedOf, droppedOf, type ItemRow, whyOf, wentOf } from './factory-store.ts'
 
 // A working item's claim of done, as its worktree has it (st): null when it is the candidate (a document handed in;
 // commits ahead and a clean tree), else the defect it is sent back with.
@@ -217,6 +218,29 @@ export const criteriaOf = (
           "it answers the task's question, and nothing outside the task",
         ]),
   ].map((text, i) => ({ id: `c${i + 1}`, text }))
+// The task's own criteria as its ticket has them (an FP-<n>'s: its own text's), and as the human changed them for the run.
+type Asked = Pick<ItemRow, 'acceptance' | 'prompt' | 'amended' | 'dropped_criteria'>
+const writtenOf = (r: Asked): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt))
+const idOf = (n: number) => `c${n + 1}`
+export const ownOf = (r: Asked) => {
+  const xs = amendedOf(r.amended)
+  return writtenOf(r).map((text, n) => xs.findLast((x) => x.id === idOf(n))?.to ?? text)
+}
+// Those a review still asks, with their ids there (criteriaOf): what the human may change.
+export const ownAsked = (r: Asked) =>
+  ownOf(r)
+    .map((text, n) => ({ id: idOf(n), text }))
+    .filter((x) => !droppedOf(r.dropped_criteria).includes(x.text))
+// Where the two differ.
+export const amendsOf = (r: Asked) => {
+  const now = ownOf(r)
+  return writtenOf(r).flatMap((from, n) => (now[n] === from ? [] : [{ id: idOf(n), from, to: now[n]! }]))
+}
+// The texts that a review asked in the run and asks no more: dropped, or changed.
+export const goneOf = (r: Asked) => {
+  const now = ownAsked(r).map((x) => x.text)
+  return [...droppedOf(r.dropped_criteria), ...amendedOf(r.amended).map((x) => x.from)].filter((x) => !now.includes(x))
+}
 // One of the two criteria that always hold for the item's done: never disputed, never dropped (6b).
 export const fixedCriterion = (r: Pick<ItemRow, 'kind' | 'done'>, text: string) =>
   criteriaOf([], r.kind, [], isDoc(r))

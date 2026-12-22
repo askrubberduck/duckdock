@@ -49,6 +49,7 @@ import {
 import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
+import { AmendAct } from './factory-foreman.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { useAsk } from './hooks/use-ask.ts'
@@ -583,6 +584,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     <>
       {n.kind === 'hold'
         && acts.map((x) => {
+          if (x === 'amend')
+            return (
+              <AmendAct
+                key={`${x}/${n.id}`}
+                i={i}
+                send={fire}
+              />
+            )
           const primary =
             x === 'already'
             || x === 'rerun'

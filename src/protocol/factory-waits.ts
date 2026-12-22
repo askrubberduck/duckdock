@@ -22,7 +22,9 @@ interface WaitData {
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }
   report: object // accepted by a role+report acceptor, not yet seen by the human
-  hold: { why: FactoryWhy | null; advice?: Advice } // parked at its step; advice: the foreman's on this very park
+  // parked at its step. advice: the foreman's on this very park. criteria: after a failed review, the task's own that the
+  // human may change (the act amend)
+  hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
   go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.

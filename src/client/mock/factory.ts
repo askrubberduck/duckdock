@@ -232,6 +232,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         origin: { kind: 'factory', note: 'answer', ticket: i.key, dispute: { criterion: d.criterion, verdict }, body },
       })
     }
+    if (verdict === 'drop' && i.own) i.own = i.own.filter((x) => x.id !== d.criterion)
     Object.assign(i, { dispute: null, updatedAt: Date.now() })
   }
   // The gate's fields that go with a verdict.
@@ -373,6 +374,22 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (to === 'pr') return openPr(i)
       fMove(i, to, HUMAN, 'the human')
       if (to === 'review') i.review = { round: (i.verdict?.round ?? 0) + 1, seat: 0, seats: 1 }
+    },
+    amend: (host, i, a) => {
+      const to = a.to.trim().replace(/\s+/g, ' '),
+        own = i.own!,
+        { id, text: from } = own.find((x) => x.id === a.criterion)!,
+        was = i.amended?.find((x) => x.id === id)
+      const kinds = (i.verdict?.criteria ?? []).filter((x) => !own.some((y) => y.id === x.id))
+      if ([...own, ...kinds].some((x) => x.text === to)) throw new Error(`${i.key} has this criterion already`)
+      effects.reviewAgain(host, i, { do: 'reviewAgain' })
+      i.own = own.map((x) => (x.id === id ? { id, text: to } : x))
+      i.amended = [
+        ...(i.amended ?? []).filter((x) => x !== was),
+        ...(was?.from === to ? [] : [{ id, from: was?.from ?? from, to }]),
+      ]
+      said(i, `criterion ${id} changed: ${to}`)
+      talk(i, 'amend', { criterion: id, from, to })
     },
     requeue: (_, i) => fMove(i, 'queued', HUMAN, 'the human'),
     toPr: (_, i) => {

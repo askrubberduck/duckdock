@@ -763,11 +763,19 @@ describe('lessons', () => {
   }, 30_000)
 
   // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
-  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none", async () => {
+  test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it", async () => {
     const answers = [
       { do: 'rework', reason: 'x', facts: [99] },
       { do: 'rework', reason: `The redirect drops the query (${SECRET}).`, facts: [], note: 'Keep the query.' },
-      { do: 'reviewAgain', reason: 'You want a second look.', facts: [], answer: 'The reviewers judge it again.' },
+      {
+        do: 'amend',
+        criterion: 'c1',
+        text: 'the login page opens',
+        missing: 'Check the redirect on your own.',
+        reason: 'No agent can log in here.',
+        facts: [],
+        answer: 'I would change c1.',
+      },
       { do: 'toPr', reason: 'x', facts: [] },
       { do: 'toPr', reason: 'x', facts: [] },
     ]
@@ -814,7 +822,8 @@ describe('lessons', () => {
       10_000,
       'the answer',
     )
-    expect(b).toMatchObject({ act: 'reviewAgain', answer: 'The reviewers judge it again.' })
+    const amend = { id: 'c1', from: 'the login works', to: 'the login page opens' }
+    expect(b).toMatchObject({ act: 'amend', amend, missing: 'Check the redirect on your own.' })
     expect(bodies[2]!.text).toContain('rework: The redirect drops the query') // the advice that it asks about
     expect(bodies[2]!.text).toContain('now says to you:\nJudge it again')
     await expect(rework(a.id)).rejects.toThrow('closed or has changed') // the advice before it
@@ -824,7 +833,7 @@ describe('lessons', () => {
       10_000,
       'no answer',
     )
-    expect(again).toMatchObject({ act: 'reviewAgain', why: 'failed', ask: 'Why?' })
+    expect(again).toMatchObject({ act: 'amend', amend, why: 'failed', ask: 'Why?' })
     expect(bodies[4]!.text).toContain('answer is empty')
     const said = (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter(
       (x) => x.kind === 'foreman',
@@ -837,6 +846,37 @@ describe('lessons', () => {
     await verdict(l, l.i, 'c1', 'the redirect test still fails')
     expect(await advised('none')).toMatchObject({ why: 'limit', act: null })
     expect(bodies).toHaveLength(5)
+    // the human changes the criterion: the same commit is judged by the new words, the two fixed ones never change
+    const change = (criterion: string, to: string) => act(l.c, l.p.id, 'ENG-1', { do: 'amend', criterion, to })
+    const fixed = (await l.item('ENG-1')).verdict!.criteria.at(-1)!.id
+    await expect(change(fixed, 'anything goes')).rejects.toThrow('closed or has changed')
+    await expect(change('c1', 'a test covers it')).rejects.toThrow('has this criterion already')
+    const { sha } = await l.item('ENG-1')
+    await change('c1', ` ${amend.to}\n`)
+    await until(() => (l.i.sends.length > 2 ? true : null), 10_000, 'the third round')
+    expect(l.i.sends.at(-1)).toContain(`- c1: ${amend.to}\n- c2: a test covers it\n`)
+    expect(l.i.sends.at(-1)).toContain(`- c1 was: ${amend.from}\n  c1 is now: ${amend.to}`)
+    expect(await l.item('ENG-1')).toMatchObject({ sha, amended: [amend] })
+    await verdict(l, l.i, 'c1', 'the page is blank')
+    const now = await until(
+      async () => ((w) => (w?.criteria ? w : null))(waitOf(await l.item('ENG-1'), 'hold')),
+      10_000,
+      'the stop by the new words',
+    )
+    expect(now.criteria![0]).toEqual({ id: 'c1', text: amend.to }) // what a next change starts from
+    // again, to the ticket's words: nothing differs from it now
+    await change('c1', amend.from)
+    await until(() => (l.i.sends.length > 3 ? true : null), 10_000, 'the fourth round')
+    expect(l.i.sends.at(-1)).toContain(`- c1: ${amend.from}\n`)
+    expect(l.i.sends.at(-1)).not.toContain('c1 is now')
+    expect((await l.item('ENG-1')).amended).toBeUndefined()
+    await verdict(l, l.i, 'c1', 'the redirect test fails')
+    expect(
+      (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter((x) => x.kind === 'amend'),
+    ).toMatchObject([
+      { criterion: 'c1', from: amend.from, to: amend.to },
+      { criterion: 'c1', from: amend.to, to: amend.from },
+    ])
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {

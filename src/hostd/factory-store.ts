@@ -20,6 +20,7 @@ export {
   chainOf,
   diffOf,
   disputeVerdictOf,
+  amendedOf,
   droppedOf,
   gateVerdictOf,
   keysOf,

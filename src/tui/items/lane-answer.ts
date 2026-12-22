@@ -7,6 +7,7 @@ import {
   needText,
   suggestionOf,
   titleOf,
+  type PlainAct,
   type ResolveAct,
   whyLine,
   defectText,
@@ -15,7 +16,7 @@ import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { actsOf, type FactoryAct, type FactoryItem, type WaitOf } from '../../protocol.ts'
+import { actsOf, type FactoryAct, type FactoryItem, waitOf, type WaitOf } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
@@ -181,6 +182,40 @@ export const askOpt = (
     q: '',
     save: (text) => (text.trim() ? askForeman(call, host, i, text).then(after) : Promise.resolve()),
   })
+// A criterion's new words in a line that has the old ones: the one that the foreman would change with its draft, else
+// the only one, else picked by its number first.
+export function amendOpt(
+  i: FactoryItem,
+  { host, setPop, call, after }: Pick<OptCx, 'host' | 'setPop' | 'call' | 'after'>,
+) {
+  const xs = waitOf(i, 'hold')?.criteria ?? [],
+    draft = foremanOf(i)?.amend
+  // picked: the pick closes too, it shows the old words
+  const write = (from: string, id: string, { q = from, picked = false } = {}) =>
+    setPop({
+      k: 'rename',
+      text: `${i.key}: ${t('factory.amendTo', { id })}`,
+      q,
+      save: (to) =>
+        to.trim() && to.trim() !== from
+          ? doAct(call, host, i, { do: 'amend', criterion: id, to: to.trim() }).then(() => {
+              if (picked) setPop(closeBoth)
+              return after()
+            })
+          : Promise.reject(new Error(t('factory.amendSame'))),
+    })
+  if (draft) return write(draft.from, draft.id, { q: draft.to })
+  if (xs.length === 1) return write(xs[0]!.text, xs[0]!.id)
+  setPop({
+    k: 'choose',
+    at: Date.now(),
+    text: `${i.key}: ${t('factory.amend')}`,
+    note: t('factory.amendTip'),
+    doc: xs.map((x, n) => `${n + 1}. ${x.text}`).join('\n'),
+    hint: xs.map((x, n) => `${n + 1} ${x.id}`).join(' · '),
+    opts: Object.fromEntries(xs.map((x, n) => [String(n + 1), () => write(x.text, x.id, { picked: true })])),
+  })
+}
 // The foreman's draft as a one-line field holds it.
 export const draftOf = (i: FactoryItem) => foremanOf(i)?.note?.replace(/\s+/g, ' ') ?? ''
 // The foreman's advice whole, what it rests on quoted.
@@ -190,6 +225,8 @@ export const foremanDoc = (f: Foreman) =>
     f.missing,
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
     f.note && `${t('foreman.draft')}:\n${f.note}`,
+    f.amend
+      && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),
   ]
     .filter(Boolean)
@@ -197,7 +234,7 @@ export const foremanDoc = (f: Foreman) =>
 // A waiting item's answers (resolveActs) on their keys (RESOLVE_KEYS): did runs each call; rework asks for its note
 // first, then after.
 export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, call, did, after }: OptCx) {
-  const to = (a: Exclude<ResolveAct, 'rework'>) => () => did(doAct(call, host, i, { do: a }))
+  const to = (a: Exclude<PlainAct, 'rework'>) => () => did(doAct(call, host, i, { do: a }))
   const go: Record<ResolveAct, () => unknown> = {
     rework: () =>
       setPop({
@@ -210,6 +247,7 @@ export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, 
     skip: to('skip'),
     already: to('already'),
     reviewAgain: to('reviewAgain'),
+    amend: () => amendOpt(i, { host, setPop, call, after }),
     requeue: to('requeue'),
     toPr: () => (notify(`${i.key}: ${t('lane.need.push')}`), to('toPr')()),
     drop: () => {

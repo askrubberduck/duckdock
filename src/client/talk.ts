@@ -76,6 +76,12 @@ function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Om
       return { who: arrow(byName(x.by), builder), text: x.text }
     case 'dispute':
       return { who: builder, mark: [disputeMark(x)], text: [x.text, x.why].join('\n') }
+    case 'amend':
+      return {
+        who: you(),
+        mark: [[t('talk.amended', { id: x.criterion }), 'text']],
+        text: `${x.to}\n${t('factory.amendWas', { text: x.from })}`,
+      }
     case 'ruling':
       return { who: byName(x.by), mark: [rulingMark(x)], ...(x.note && { text: x.note }) }
     case 'said': {

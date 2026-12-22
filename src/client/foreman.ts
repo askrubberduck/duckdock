@@ -1,7 +1,7 @@
 // The foreman's advice on a parked item (protocol/factory-foreman.ts), as every screen says it. Its text and its quotes
 // are untrusted: plain text.
 import { t } from '../i18n/index.ts'
-import { waitOf, type AdvisedAct, type FactoryItem, type Quote } from '../protocol.ts'
+import { waitOf, type Advice, type AdvisedAct, type FactoryItem, type Quote } from '../protocol.ts'
 import { orStale } from './factory-act.ts'
 import { resolveActs, resolveLabel, trimDollars, type ResolveAct } from './lane.ts'
 import type { Client } from './types.ts'
@@ -17,6 +17,7 @@ export interface Foreman {
   act?: AdvisedAct
   does?: string
   note?: string
+  amend?: Advice['amend'] // the criterion's new words, a draft
   quotes: { who: string; text: string }[]
   rest: ResolveAct[]
   talk: { who: string; text: string }[]
@@ -29,6 +30,8 @@ export const advisedFirst = (i: FactoryItem) => {
 }
 const quoteWho = (q: Quote) =>
   [t(`foreman.from.${q.from}`), q.round && t('foreman.round', { n: q.round }), q.id].filter(Boolean).join(' · ')
+// What pressing an act does.
+export const doesOf = (i: FactoryItem, a: AdvisedAct) => t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 export function foremanOf(i: FactoryItem): Foreman | null {
   const a = waitOf(i, 'hold')?.advice,
     acts = resolveActs(i)
@@ -65,8 +68,9 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     tone: '',
     reason: a.reason,
     ...(a.missing && { missing: a.missing }),
-    ...(act && { act, does: t(`foreman.does.${act}`, { usd: trimDollars(i.limits.maxUsd) }) }),
+    ...(act && { act, does: doesOf(i, act) }),
     ...(a.note && { note: a.note }),
+    ...(act === 'amend' && { amend: a.amend }),
     quotes: a.quotes.map((q) => ({ who: quoteWho(q), text: q.text })),
     rest: acts.filter((x) => x !== act),
     talk,

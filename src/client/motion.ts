@@ -30,7 +30,7 @@ const scaleOf = (i: FactoryItem): string[] => {
   const merge = waitOf(i, 'merge'),
     release = placeOf(i) === 'window' && waitOf(i, 'release')
   return placeOf(i) === 'review'
-    ? critsOf(i.prompt, i.verdict).map((c) => c.mark)
+    ? critsOf(i.prompt, i.verdict, i.amended).map((c) => c.mark)
     : merge?.why
       ? factsOf(merge.why, MERGE_FACTS).map((f) => f.mark)
       : release

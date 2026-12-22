@@ -40,7 +40,7 @@ import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, p
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
-import { ForemanNeed } from './factory-foreman.tsx'
+import { AmendAct, ForemanNeed } from './factory-foreman.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { classTag, Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
@@ -138,7 +138,7 @@ export function Item({
   const chatOf = (id: string | undefined) => state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
   const log = f?.log ?? []
   const pips = pagePips(i, c.ticket ?? v?.ticket)
-  const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict),
+  const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict, i?.amended),
     passed = crits.filter((x) => x.mark === 'pass').length
   const reviews = useReviews(client, host, i, hasPr(i, log))?.v
   const bl = blockersOf(v ?? undefined, i),
@@ -472,6 +472,14 @@ export function Item({
                             {need.kind === 'hold'
                               && !foreman?.act
                               && resolveActs(i).map((x, k) => {
+                                if (x === 'amend')
+                                  return (
+                                    <AmendAct
+                                      key={`${x}/${need.id}`}
+                                      i={i}
+                                      send={(a) => act(doAct(client.call, host, i, a))}
+                                    />
+                                  )
                                 const go = () => act(doAct(client.call, host, i, { do: x }))
                                 return (
                                   <button

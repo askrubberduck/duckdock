@@ -149,6 +149,7 @@ export const shownItem = (
   const {
     hold: _o,
     advice: _z,
+    own: _n,
     holdWhy: _y,
     asked: _q,
     ver: _v,
@@ -219,6 +220,7 @@ export const lineItem = (
   key,
   ...stand(place),
   advice: null,
+  own: null,
   holdWhy: null,
   asked: null,
   kind: 'code',

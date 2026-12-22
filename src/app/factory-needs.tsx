@@ -14,7 +14,7 @@ import {
   refinable,
   refine,
   failedReview,
-  type ResolveAct,
+  type PlainAct,
   resolveActs,
   type Shown,
   titleOf,
@@ -39,7 +39,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
-import { ForemanCard } from './factory-foreman.tsx'
+import { AmendAct, ForemanCard } from './factory-foreman.tsx'
 import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
 
@@ -71,7 +71,7 @@ type NeedsActions = {
   act: (host: string | null, p: Promise<unknown>) => Promise<void>
   send: (host: string, i: FactoryItem, a: FactoryAct) => Promise<void>
   sendNoted: (host: string, k: string, i: FactoryItem, a: FactoryAct) => Promise<void>
-  resolve: (host: string, k: string, i: FactoryItem, a: ResolveAct) => unknown
+  resolve: (host: string, k: string, i: FactoryItem, a: PlainAct) => unknown
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   note: (k: string, wait: string | undefined) => { value: string; onChange: (e: { target: { value: string } }) => void }
@@ -342,6 +342,7 @@ export const inboxOf = (
               i={i}
               prim={prim}
               note={noteField}
+              amend={(a) => send(p.host, i, a)}
               go={(a) => (a === 'rework' ? reworks() : resolve(p.host, k, i, a))}
               ask={(text) => {
                 // the field's the call itself (refused: its text stays), the error shown aside
@@ -399,6 +400,12 @@ export const inboxOf = (
                     >
                       {t('factory.reviewAgain')}
                     </button>
+                  )}
+                  {parked.includes('amend') && (
+                    <AmendAct
+                      i={i}
+                      send={(a) => send(p.host, i, a)}
+                    />
                   )}
                   {(['rerun', 'skip'] as const)
                     .filter((x) => parked.includes(x))

@@ -121,6 +121,7 @@ export type ItemRow = {
   dispute: string | null
   disputes: number
   dropped_criteria: string | null
+  amended: string | null
   lowered: number
   accepted_by: string | null
   report: number
@@ -379,6 +380,7 @@ export type AdviceRow = {
   reason: string | null
   missing: string | null
   note: string | null
+  amend: string | null // Advice['amend'], JSON
   ask: string | null
   answer: string | null
   answered: number | null // when
@@ -396,6 +398,7 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   ...(a.why && { why: a.why }),
   ...(a.missing && { missing: a.missing }),
   ...(a.note && { note: a.note }),
+  ...(a.amend && { amend: JSON.parse(a.amend) }),
   ...(a.ask && { ask: a.ask }),
   ...(a.answer && { answer: a.answer }),
 })
@@ -485,6 +488,8 @@ export const subtasksOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
+export const amendedOf = (s: string | null | undefined) =>
+  JSON.parse(s ?? '[]') as { id: string; from: string; to: string }[] // amended
 // The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
 // The round after which the human last queued the run or asked for its review: a step with no why (a divergence has one).

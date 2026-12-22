@@ -2,13 +2,13 @@
 // The foreman's advice on a parked item: what it advises and why, one main button, the other acts in a menu.
 import { useState, type ReactNode } from 'react'
 
-import type { Foreman } from '../client/foreman.ts'
-import { resolveLabel, type ResolveAct } from '../client/lane.ts'
+import { doesOf, type Foreman } from '../client/foreman.ts'
+import { resolveLabel, type PlainAct } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryAct, FactoryItem } from '../protocol.ts'
+import { type FactoryAct, type FactoryItem, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { MenuButton, Select } from './ui/menu.tsx'
 
 // The human's word to the foreman: a question, or what to do otherwise. Refused: the text stays.
 function AskForeman({ ask }: { ask: (text: string) => Promise<unknown> }) {
@@ -47,25 +47,106 @@ function AskForeman({ ask }: { ask: (text: string) => Promise<unknown> }) {
   )
 }
 
-// go: an act pressed; note: the field for the builder's note, shown with rework; ask: the human's word to it.
+type SendAmend = (a: Extract<FactoryAct, { do: 'amend' }>) => unknown
+// A criterion of the task's own in new words. draft: the foreman's.
+function AmendForm({
+  i,
+  draft,
+  send,
+  prim = (f) => f,
+}: {
+  i: FactoryItem
+  draft?: Foreman['amend']
+  send: SendAmend
+  prim?: (f: () => unknown) => () => unknown
+}) {
+  const xs = waitOf(i, 'hold')?.criteria ?? [],
+    failed = (i.verdict?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text),
+    [id, setId] = useState(draft?.id ?? (xs.find((x) => failed.includes(x.text)) ?? xs[0])?.id ?? ''),
+    from = xs.find((x) => x.id === id)?.text ?? '',
+    [text, setText] = useState(draft?.to ?? from),
+    [busy, setBusy] = useState(false),
+    to = text.trim(),
+    off = busy || !to || to === from
+  const go = async () => {
+    if (off) return
+    setBusy(true)
+    try {
+      await send({ do: 'amend', criterion: id, to })
+    } catch {
+      // said by the caller; the text stays
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="fac-amend">
+      {xs.length > 1 && (
+        <Select
+          label={t('factory.criterion')}
+          value={id}
+          options={xs.map((x) => ({ value: x.id, label: `${x.id}: ${x.text}` }))}
+          onChange={(x) => (setId(x), setText(x === draft?.id ? draft.to : (xs.find((y) => y.id === x)?.text ?? '')))}
+        />
+      )}
+      <textarea
+        className="input"
+        aria-label={t('factory.amendTo', { id })}
+        maxLength={1000}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {to !== from && <div className="xs muted">{t('factory.amendWas', { text: from })}</div>}
+      <button
+        className="btn sm solid"
+        disabled={off}
+        onClick={prim(go)}
+      >
+        {t('factory.amendGo')}
+      </button>
+    </div>
+  )
+}
+// The act's button among others, its form in its place once pressed.
+export function AmendAct({ i, send }: { i: FactoryItem; send: SendAmend }) {
+  const [open, setOpen] = useState(false)
+  return open ? (
+    <AmendForm
+      i={i}
+      send={send}
+    />
+  ) : (
+    <button
+      className="btn sm"
+      title={t('factory.amendTip')}
+      onClick={() => setOpen(true)}
+    >
+      {t('factory.amend')}
+    </button>
+  )
+}
+
+// go: an act pressed; amend: a criterion's new words sent; note: the field for the builder's note, shown with rework; ask: the human's word to it.
 export function ForemanCard({
   f,
   i,
   go,
+  amend,
   prim,
   note,
   ask,
 }: {
   f: Foreman
   i: FactoryItem
-  go: (a: ResolveAct) => unknown
+  go: (a: PlainAct) => unknown
+  amend: SendAmend
   prim: (f: () => unknown) => () => unknown
   note: ReactNode
   ask: (text: string) => Promise<unknown>
 }) {
   const { act } = f,
-    [writing, setWriting] = useState(false), // rework picked over the advice: its note first
-    main = writing ? 'rework' : act // the shortcut's too
+    [writing, setWriting] = useState<'rework' | 'amend' | null>(null), // picked over the advice: its words first
+    main = writing ?? act // the shortcut's too
   const field = f.asks && <AskForeman ask={ask} />
   if (f.tone === 'muted' && !f.talk.length)
     return (
@@ -89,16 +170,25 @@ export function ForemanCard({
           {act && main && (
             <>
               {main === 'rework' && note}
-              <button
-                className="btn sm solid"
-                onClick={prim(() => go(main))}
-              >
-                {resolveLabel(i, main)}
-              </button>
+              {main === 'amend' ? (
+                <AmendForm
+                  i={i}
+                  draft={f.amend}
+                  send={amend}
+                  prim={prim}
+                />
+              ) : (
+                <button
+                  className="btn sm solid"
+                  onClick={prim(() => go(main))}
+                >
+                  {resolveLabel(i, main)}
+                </button>
+              )}
               {main !== act && (
                 <button
                   className="btn sm"
-                  onClick={() => go(act)}
+                  onClick={() => (act === 'amend' ? setWriting(null) : go(act))}
                 >
                   {resolveLabel(i, act)}
                 </button>
@@ -110,7 +200,7 @@ export function ForemanCard({
                     f.rest.map((a) => ({
                       label: resolveLabel(i, a),
                       danger: a === 'drop',
-                      act: () => (a === 'rework' ? setWriting(true) : void go(a)),
+                      act: () => (a === 'rework' || a === 'amend' ? setWriting(a) : void go(a)),
                     }))
                   }
                 >
@@ -149,7 +239,7 @@ export function ForemanCard({
           <div>{x.text}</div>
         </div>
       ))}
-      {f.does && <div className="xs muted">{f.does}</div>}
+      {main && <div className="xs muted">{doesOf(i, main)}</div>}
     </AskCard>
   )
 }
@@ -163,7 +253,7 @@ export function ForemanNeed({
   ask,
 }: Pick<Parameters<typeof ForemanCard>[0], 'f' | 'i' | 'ask'> & {
   send: (a: FactoryAct) => unknown
-  resolve: (a: Exclude<ResolveAct, 'rework'>) => unknown
+  resolve: (a: Exclude<PlainAct, 'rework'>) => unknown
 }) {
   const [note, setNote] = useState(f.note ?? '')
   return (
@@ -171,6 +261,7 @@ export function ForemanNeed({
       f={f}
       i={i}
       ask={ask}
+      amend={send}
       prim={(go) => go}
       go={(a) => (a === 'rework' ? send({ do: a, ...(note.trim() && { note: note.trim() }) }) : resolve(a))}
       note={

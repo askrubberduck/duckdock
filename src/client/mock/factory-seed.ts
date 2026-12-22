@@ -88,6 +88,9 @@ export function seedFactory(
       attempts: 2,
       why: because('reviewRepeat', { ids: 'c2', id: 'c2', n: 2 }),
       sha: '9e1c2b7a',
+      own: verdict(2, false)
+        .criteria.slice(0, 3)
+        .map(({ id, text }) => ({ id, text })), // the last two always hold
       session: asSessionId('b161'), // its builder's, not listed here
       advice: {
         id: 1,

@@ -11,9 +11,10 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
+import { goneOf, ownAsked, ownOf } from './factory-policy-verdict.ts'
 import { isDoc } from './factory-policy.ts'
-import { createPrompt } from './factory-prompt.ts'
-import { alreadyOf, chainOf, droppedOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
+import { amendNote, createPrompt } from './factory-prompt.ts'
+import { alreadyOf, amendedOf, chainOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const BY = { by: 'the human' },
@@ -91,6 +92,46 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         (e) => void (!cx.down && logHere(at, `tracker: ${(e as Error)?.message ?? e}`)),
       )
   }
+  // A parked item's work judged again as it stands, on its HEAD, so a claim's checks (openRound) hold for it; a new
+  // round, its builder chat not told. more: what the act writes with the move; told: its journal, once it moved.
+  async function judgeAgain(r: ItemRow, more: Partial<ItemRow> = {}, told: (now: ItemRow) => void = () => {}) {
+    const c = config(r.project)
+    if (!c) throw new Error(`${r.key}'s project has no factory settings`)
+    if (isDoc(r) && !r.doc) throw new Error(`${r.key} has no document handed in: queue it again`)
+    const w = r.workspace ? db.workspace(r.workspace) : null
+    if (!w || !(await sessions.workspaceRevive(w.id))) throw new Error(`${r.key}'s workspace is gone: queue it again`)
+    const st = await sessions.workspaceStatus({ id: w.id })
+    if (!isDoc(r) && !st.ahead)
+      throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
+    const diff = await mods().diffAt(r, st, st.head?.sha)
+    if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
+    const now = parked(r)
+    patch(now, diff)
+    mods().raise(now)
+    const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
+      f = {
+        sha: st.head?.sha ?? null,
+        criteria: null,
+        check_out: null,
+        turns: 0,
+        cost_usd: 0,
+        wait_until: null,
+        stall: 0,
+        chain: chainMark(now),
+        ...more,
+      }
+    if (isJudging(to)) {
+      if (transition(now, to, HUMAN, f, BY)) (told(now), mods().again(now))
+      return
+    }
+    // No step of its line judges it: its PR, unless its claim is the human's.
+    if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
+    patch(now, f)
+    told(now)
+    await going(now, async () => {
+      if (await mods().unreviewed(now, c, false, true)) await mods().onward(now)
+    })
+  }
   return {
     api: {
       // The items going to PR now (the push wait), held in memory: server.ts factorySeen's gate.
@@ -146,44 +187,25 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
         })
       },
-      // The human's review again of a parked item's work as it stands: judged again on its HEAD, so a claim's
-      // checks (openRound) hold for it; a new round, its builder chat not told.
-      async reviewAgain(r) {
+      reviewAgain: (r) => judgeAgain(r),
+      // The human's new words for a criterion of the task's own, for this run (the ticket keeps its text): the work as it
+      // stands is judged by them, whole.
+      async amend(r, a) {
+        const x = ownAsked(r).find((y) => y.id === a.criterion)!, // refusalOf found it open
+          to = settings.redact(a.to).trim().replace(/\s+/g, ' ')
+        const asked = (JSON.parse(r.criteria ?? '[]') as { text: string }[]).map((y) => y.text)
+        if ([...asked, ...ownOf(r)].includes(to)) throw new Error(`${r.key} has this criterion already`)
         const c = config(r.project)
-        if (!c) throw new Error(`${r.key}'s project has no factory settings`)
-        if (isDoc(r) && !r.doc) throw new Error(`${r.key} has no document handed in: queue it again`)
-        const w = r.workspace ? db.workspace(r.workspace) : null
-        if (!w || !(await sessions.workspaceRevive(w.id)))
-          throw new Error(`${r.key}'s workspace is gone: queue it again`)
-        const st = await sessions.workspaceStatus({ id: w.id })
-        if (!isDoc(r) && !st.ahead)
-          throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
-        const diff = await mods().diffAt(r, st, st.head?.sha)
-        if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
-        const now = parked(r)
-        patch(now, diff)
-        mods().raise(now)
-        const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
-          f = {
-            sha: st.head?.sha ?? null,
-            criteria: null,
-            check_out: null,
-            turns: 0,
-            cost_usd: 0,
-            wait_until: null,
-            stall: 0,
-            chain: chainMark(now),
-          }
-        if (isJudging(to)) {
-          if (transition(now, to, HUMAN, f, BY)) mods().again(now)
-          return
-        }
-        // No step of its line judges it: its PR, unless its claim is the human's.
-        if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
-        patch(now, f)
-        await going(now, async () => {
-          if (await mods().unreviewed(now, c, false, true)) await mods().onward(now)
-        })
+        if (c && !mods().seatsNow(r, c))
+          throw new Error(`${r.key} has no reviewer now: nobody would judge the new words`)
+        await judgeAgain(
+          r,
+          { amended: JSON.stringify([...amendedOf(r.amended), { id: x.id, from: x.text, to }]) },
+          (now) => {
+            logHere(now, `criterion ${x.id} changed: ${to}`, BY)
+            store.talk(now, 'amend', { criterion: x.id, from: settings.redactStored(x.text), to })
+          },
+        )
       },
       // The human's one more attempt on a parked item: the same chat gets what failed (a failed review's park) or the
       // human's note alone, no queue, attempts as they are.
@@ -199,13 +221,13 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const now = parked(r),
           s = live(now)
         if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
-        const dropped = droppedOf(now.dropped_criteria),
-          left = failed?.criteria.filter((x) => !x.pass && !dropped.includes(x.text)) ?? []
+        const gone = goneOf(now),
+          left = failed?.criteria.filter((x) => !x.pass && !gone.includes(x.text)) ?? []
         transition(now, 'build', HUMAN, { stall: 0, turns: 0, cost_usd: 0 }, BY)
         const text =
           failed && left.length
             ? reworkText(now, left, failed.notes, note)
-            : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
+            : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}${amendNote(now)}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
         // not delivered: parked again as it was, so the human can rework again
         await send(now, s.id, text, 'rework').catch((e) => {
           if (placeOf(must(r.project, r.key)) === 'build') hold(now, why)

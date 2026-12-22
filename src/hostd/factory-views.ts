@@ -21,6 +21,7 @@ import {
 } from '../protocol.ts'
 import { suspectOf } from './factory-policy-release.ts'
 import { lineFacts, limitsOf } from './factory-policy-rules.ts'
+import { amendsOf, ownAsked } from './factory-policy-verdict.ts'
 import { inRound, askShown, isDoc } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
 import {
@@ -246,11 +247,14 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     })[0]
     const suspect = suspectOf(late),
       advice = r.hold ? store.adviceOn(r) : null
+    const amended = settings.redactStored(amendsOf(r))
     return {
       ...i,
+      ...(amended.length && { amended }),
       waits: waitsOf({
         ...i,
         hold: r.hold,
+        own: r.hold && !isDoc(r) ? settings.redactStored(ownAsked(r)) : null,
         advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),
         asks: asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role),
