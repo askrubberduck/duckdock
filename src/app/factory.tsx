@@ -407,6 +407,7 @@ export function Factory({
       rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
       rerun: () => [{ label: t('factory.rerun'), act: () => resolve(p.host, x.k, i, 'rerun'), primary: true }],
       skip: () => [{ label: t('factory.skip'), act: () => resolve(p.host, x.k, i, 'skip') }],
+      swap: () => [{ label: t('factory.swap'), act: () => resolve(p.host, x.k, i, 'swap') }],
       already: () => [{ label: t('factory.doneAlready'), act: () => resolve(p.host, x.k, i, 'already') }],
       reviewAgain: () => [{ label: t('factory.reviewAgain'), act: () => resolve(p.host, x.k, i, 'reviewAgain') }],
       amend: () => (own ? [] : [{ label: t('factory.amend'), title: t('factory.amendTip'), act: card }]),

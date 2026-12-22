@@ -14,6 +14,7 @@ import {
   takesWip,
 } from './factory-steps.ts'
 import { waitOf, type WaitBy, type WaitKind } from './factory-waits.ts'
+import { isReviewFail } from './factory-why.ts'
 import type { ErrorKind, Params } from './rpc.ts'
 
 export type FactoryAct = Params<'factory.act'>['act']
@@ -66,6 +67,8 @@ export const ACTS: Record<ActId, ActRow> = {
     ...parked,
     offer: (i) => !!builderOf(i)?.session && !(i.why?.code === 'chat' && i.why.args.status === 'error'),
   },
+  // after a failed review: another builder goes on, on the same branch
+  swap: { ...parked, when: (i) => parked.when(i) && isReviewFail(i.why), offer: (i) => !!i.workspace },
   already: { ...parked, offer: isDone }, // its builder's claim that no reviewer judged
   // in its workspace: its document handed in, or its branch's commits (sha: its last claim's); a done-already claim's
   // sha is the base's

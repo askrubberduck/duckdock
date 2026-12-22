@@ -890,8 +890,8 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
     // The run's verdicts of the rounds after from, in round order (divergeOf).
     verdictsAfter: (r: Run, from: number) =>
       raw
-        .query<Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent' | 'criteria'>, Bind>(`
-          SELECT round, seat, sha, agent, criteria FROM factory_verdicts
+        .query<Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent' | 'criteria' | 'ts'>, Bind>(`
+          SELECT round, seat, sha, agent, criteria, ts FROM factory_verdicts
           WHERE project = ? AND key = ? AND run = ? AND round > ?
           ORDER BY round, rowid
         `)

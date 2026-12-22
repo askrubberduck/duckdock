@@ -64,13 +64,19 @@ paths:
   text, and `amendNote` tells each agent both wordings. Only the task's own criteria change (`ownAsked`): never the two
   fixed ones, nor the kind's. Read the criteria through `ownOf`, and those asked no more through `goneOf`. The foreman may
   advise a change (`Advice.amend`). Then `missing` names what the human must check on their own.
+- An advice puts its matter as one question in plain words (`Advice.say`): no criterion ids, rounds or codes. It labels
+  the main answer and the next best one (`other`). hostd's own words (`doesOf`) say what an answer does, never the model's.
 - `FOREMAN_KINDS` lists the kinds of decision that the foreman may advise on. The human sets a level for each one
   (`factory.foreman.levels`: `human`, `advise`, `rule`), and hostd and the mock read it through `advisesOn`. A new kind goes into
   that list only with the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a
   criterion and the foreman's own rights have no level.
-- The level `rule` (the human, 2026-12-22): hostd takes the kind's one act of `RULED` by itself, from its own facts, never
-  from a model's words (`mayRule`). A failed review goes back once a run, when its code is `reviewFailed` and the week cap
-  has room. A run's first dispute keeps its criterion. `factory_ruled` has each act and its result. Two bad results in a
+- The level `rule` (the human, 2026-12-22): hostd takes an act of `RULED` by itself, and `mayRule` says when, from hostd's
+  own facts. A run's first dispute keeps its criterion. After any failed review the foreman leads: its model picks
+  `rework` (its note goes to the builder) or `swap` (a builder of another model on the same branch), and hostd does it.
+  Never at the limit of rounds, never past the week cap, never an act that accepts work or changes a criterion. After
+  the same commit again (`sameWork`) only `swap`: no round is counted, so more words would never end (`leadsBy`). While it
+  reads or acts, the hold is the line's (`led`): the human owes nothing, and no push goes out. It leaves the ticket to
+  the human only for what the product must do, or a known defect or risk to accept. `factory_ruled` has each act and its result. Two bad results in a
   row rest the rule for `RULE_REST.days`. All else is advised on. A ticket's go has no such level: `[[factory.rules]]`
   owns it. The journal's `by` is `foreman`.
 - A project's Factory tab in the app and its rows in the TUI's project popup draw `foremanTab`

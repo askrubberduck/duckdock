@@ -21,7 +21,7 @@ interface WaitData {
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }
   report: object // accepted by a role+report acceptor, not yet seen by the human
-  // parked at its step. criteria: after a failed review, the task's own that the
+  // parked at its step. by line: the foreman reads its failed review, or sends the work on. criteria: after a failed review, the task's own that the
   // human may change (the act amend)
   hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
   go: { advice?: Advice } // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state

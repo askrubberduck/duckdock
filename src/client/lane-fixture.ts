@@ -149,6 +149,7 @@ export const shownItem = (
   const {
     hold: _o,
     advice: _z,
+    led: _led,
     own: _n,
     holdWhy: _y,
     asked: _q,
@@ -218,6 +219,7 @@ export const lineItem = (
   project,
   key,
   ...stand(place),
+  led: false,
   advice: null,
   own: null,
   holdWhy: null,

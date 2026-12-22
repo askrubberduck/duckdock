@@ -3542,6 +3542,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.lane.deferred': 'отложена на гейте',
   'factory.lane.pr': 'PR открыт, ждёт мёржа',
   'factory.lane.held': 'удерживается · осталось {left} из {days} дн.',
+  'factory.lane.led': 'Мастер разбирает неудачное ревью',
   'factory.lane.kept': 'удержана ✓',
   'factory.lane.escaped': 'откачена: {why}',
   'factory.lane.week': '{usd} из {cap} за неделю',
@@ -3656,6 +3657,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.amendGo': 'Изменить и проверить заново',
   'factory.amendSame': 'Напишите критерий иначе',
   'factory.criterion': 'Критерий',
+  'factory.swap': 'Другой сборщик',
   'factory.toPr': 'В PR',
   'factory.toPrAnyway': 'В PR несмотря на ревью',
   'foreman.deciders': 'Кто принимает решение',
@@ -3665,7 +3667,7 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.rule.dispute':
     'Первый спор за запуск мастер решает сам: критерий остаётся. Следующие решаете вы. Две неудачи подряд: неделю решаете вы.',
   'foreman.rule.review':
-    'Мастер сам вернёт работу сборщику, один раз за запуск билета. Если критерий провален повторно, решаете вы. Две неудачи подряд: неделю решаете вы.',
+    'Мастер сам вернёт работу с точным указанием или сменит сборщика. Вы решаете, что должен делать продукт и какой риск принять. Две неудачи подряд: неделю решаете вы.',
   'foreman.kind.gate': 'Приём билетов',
   'foreman.kind.gateHint': 'Мастер читает билет и советует: в работу, уточнить, отложить или сначала разобрать.',
   'foreman.kind.question': 'Вопросы сборщика',
@@ -3729,6 +3731,7 @@ export const ru: Record<keyof typeof en, string> = {
   'foreman.does.defer': 'Билет уйдёт с приёма. Вернуть его можно позже.',
   'foreman.does.research': 'Агент изучит вопрос и напишет документ. Кода не будет.',
   'foreman.does.rework': 'Тот же агент получит находки и вашу заметку. Новый коммит пойдёт на ревью. До {usd}.',
+  'foreman.does.swap': 'Агент другой модели продолжит ту же ветку с находками ревью. До {usd}.',
   'foreman.does.reviewAgain': 'Ревьюеры ещё раз проверят тот же коммит. Сборщик ничего не получит.',
   'foreman.does.amend': 'Ревьюеры проверят тот же коммит по новому тексту. Билет не изменится.',
   'foreman.does.toPr': 'Вы примете работу вопреки ревью. Откроется PR.',

@@ -321,14 +321,17 @@ export const inboxOf = (
                       </button>
                     </>
                   )}
-                  {parked.includes('reviewAgain') && (
-                    <button
-                      className="btn sm"
-                      onClick={() => resolve(p.host, k, i, 'reviewAgain')}
-                    >
-                      {t('factory.reviewAgain')}
-                    </button>
-                  )}
+                  {(['swap', 'reviewAgain'] as const)
+                    .filter((x) => parked.includes(x))
+                    .map((x) => (
+                      <button
+                        key={x}
+                        className="btn sm"
+                        onClick={() => resolve(p.host, k, i, x)}
+                      >
+                        {t(`factory.${x}`)}
+                      </button>
+                    ))}
                   {parked.includes('amend') && (
                     <AmendAct
                       i={i}

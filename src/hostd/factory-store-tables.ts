@@ -489,6 +489,7 @@ export function factoryTables(raw: Database) {
       ask TEXT,
       answer TEXT,
       answered INTEGER,
+      say TEXT,
       quotes TEXT,
       usd REAL NOT NULL DEFAULT 0,
       did TEXT

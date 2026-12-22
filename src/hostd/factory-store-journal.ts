@@ -408,7 +408,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .all(project, n)
         .reverse(),
 
-    // factory_ruled: what a rule did, once a kind in a run; ruledDone: how it went.
+    // factory_ruled: what a rule did; ruledDone: how it went.
     ruledOn: (r: Run) =>
       raw
         .query<RuledRow, Bind>('SELECT * FROM factory_ruled WHERE project = ? AND key = ? AND run = ?')
@@ -430,12 +430,16 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             AND outcome = 'applied' AND verdict = 'drop'
         `)
         .get(r.project, r.key, r.run, at),
-    // The last n judged acts of a kind in the project, newest first.
+    // The last n runs with a judged act of a kind in the project, newest first: each by its last one.
     ruledLast: (project: string, kind: RuledKind, n: number) =>
       raw
         .query<Pick<RuledRow, 'result' | 'done'>, Bind>(`
           SELECT result, done FROM factory_ruled
-          WHERE project = ? AND kind = ? AND result IN ('good', 'bad')
+          WHERE id IN (
+            SELECT MAX(id) FROM factory_ruled
+            WHERE project = ? AND kind = ? AND result IN ('good', 'bad')
+            GROUP BY key, run
+          )
           ORDER BY done DESC, id DESC
           LIMIT ?
         `)

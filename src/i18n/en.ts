@@ -3527,6 +3527,7 @@ export const en = {
   'factory.lane.deferred': 'deferred at the gate',
   'factory.lane.pr': 'PR open, waits for its merge',
   'factory.lane.held': 'held · {left} left of {days}d',
+  'factory.lane.led': 'The foreman reads the failed review',
   'factory.lane.kept': 'held ✓',
   'factory.lane.escaped': 'escaped: {why}',
   'factory.lane.week': '{usd} of {cap} this week',
@@ -3640,6 +3641,7 @@ export const en = {
   'factory.amendGo': 'Change and review again',
   'factory.amendSame': 'Write other words for the criterion',
   'factory.criterion': 'Criterion',
+  'factory.swap': 'Another builder',
   'factory.toPr': 'To PR',
   'factory.toPrAnyway': 'To PR anyway',
   'foreman.deciders': 'Who decides',
@@ -3649,7 +3651,7 @@ export const en = {
   'foreman.rule.dispute':
     "The foreman settles a run's first dispute itself: the criterion stays. You decide the next ones. After two failures in a row, you decide for a week.",
   'foreman.rule.review':
-    'The foreman sends the work back to the builder itself, once a run. If a criterion fails again, you decide. After two failures in a row, you decide for a week.',
+    'The foreman sends the work back with exact words, or changes the builder. You decide what the product must do and which risk to accept. After two failures in a row, you decide for a week.',
   'foreman.kind.gate': 'Tickets at the gate',
   'foreman.kind.gateHint': 'The foreman reads the ticket and advises: go, clarify, defer or research first.',
   'foreman.kind.question': "Builder's questions",
@@ -3713,6 +3715,7 @@ export const en = {
   'foreman.does.defer': 'The ticket leaves the gate. You can bring it back later.',
   'foreman.does.research': 'An agent studies the question and writes a document. No code.',
   'foreman.does.rework': 'The same agent gets the findings and your note. Its new commit goes to review. Up to {usd}.',
+  'foreman.does.swap': 'An agent of another model goes on from the same branch with the findings. Up to {usd}.',
   'foreman.does.reviewAgain': 'Reviewers judge the same commit once more. The builder gets no message.',
   'foreman.does.amend': 'Reviewers judge the same commit by the new words. The ticket keeps its text.',
   'foreman.does.toPr': 'You accept the work over the review. A pull request opens.',

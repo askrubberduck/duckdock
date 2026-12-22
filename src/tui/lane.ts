@@ -127,6 +127,7 @@ export const RESOLVE_KEYS: Record<ResolveAct, string> = {
   rerun: 'r', // only where the rest but drop are not
   skip: 's',
   rework: 'r',
+  swap: 'b',
   already: 'a',
   reviewAgain: 'R',
   amend: 'E',

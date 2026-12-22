@@ -93,7 +93,8 @@ export interface FactoryMethods {
   //   since its proposal refuses the go (marked changed).
   //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M1, M5, M6); nothing moves.
   //   A held item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
-  //   chat, with what failed and the note. reviewAgain: a new round on its work as it stands. amend: the same,
+  //   chat, with what failed and the note. swap: after a failed review, a new builder of another model on the same
+  //   branch, told what failed. reviewAgain: a new round on its work as it stands. amend: the same,
   //   by the human's new words for a criterion of the task's own, in this run alone. already: its builder's
   //   claim taken. toPr: a code item only, its branch with commits ahead and a clean tree, the line not halted: its HEAD
   //   pushed and a draft PR opened as the line does, over the reviewer's verdict; a repeat joins the one under way. drop:

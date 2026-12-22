@@ -1,5 +1,5 @@
 // The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
-// why; only the human's button acts. Free of zod and node imports: the app bundles it.
+// why. The human's button acts, or hostd itself where a rule lets it (RULED). Free of zod and node imports: the app bundles it.
 import type { FactorySettings } from '../settings-schema.ts'
 import type { ActId } from './factory-acts.ts'
 import type { Need } from './factory-waits.ts'
@@ -8,6 +8,7 @@ import { isReviewFail } from './factory-why.ts'
 // What it may advise: never the item's end (kill, drop), which has no way back.
 export const ADVISED = [
   'rework',
+  'swap',
   'reviewAgain',
   'amend',
   'toPr',
@@ -36,7 +37,8 @@ export interface Quote {
 // the human must settle first, or check on their own (amend's). note: its draft of the words to the builder (rework's),
 // of the answer to its question, or of what the ticket's author must clarify.
 // amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
-// advice answers in answer. ready with a why: it gave no answer, and the advice is the one before.
+// advice answers in answer. say: the same as one plain question to the human, with the main button's words (label) and the
+// next best act (other; note: as note); none: an advice before 0.12.0, or a model that left it out. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
   id: number
   state: 'asked' | 'ready' | 'none'
@@ -48,6 +50,7 @@ export interface Advice {
   amend?: { id: string; from: string; to: string }
   ask?: string
   answer?: string
+  say?: { question: string; label?: string; other?: { act: AdvisedAct; label: string; note?: string } }
   quotes: Quote[]
 }
 // The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
@@ -69,9 +72,13 @@ export const foremanKind = (n: Need | undefined): ForemanKind | null =>
 export const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
 export const FOREMAN_LEVEL: ForemanLevel = 'advise'
-// The one act that a rule takes on a kind: it goes on with the same work under the same criteria. A kind without one has
-// no such level: a ticket's go has its own rules ([[factory.rules]]), and the rest changes what the human asked for.
-export const RULED = { dispute: 'keep', review: 'rework' } as const satisfies Partial<Record<ForemanKind, AdvisedAct>>
+// The acts that a rule may take on a kind: each goes on with the same work under the same criteria. A dispute's is
+// hostd's own; a failed review's is the one that the foreman's model picks of them (rework: its note goes with it). A kind
+// without one has no such level: a ticket's go has its own rules ([[factory.rules]]), and the rest changes what the human
+// asked for.
+export const RULED = { dispute: ['keep'], review: ['rework', 'swap'] } as const satisfies Partial<
+  Record<ForemanKind, readonly AdvisedAct[]>
+>
 export type RuledKind = keyof typeof RULED
 // Who a rule's act is by, in the journal and the thread.
 export const FOREMAN_BY = 'foreman'

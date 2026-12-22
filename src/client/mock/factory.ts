@@ -355,6 +355,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       fMove(i, 'build', HUMAN, 'the human')
     },
+    swap: (_, i) => fMove(i, 'build', HUMAN, 'the human'),
     already: (_, i) => {
       if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
       fMove(i, 'already', HUMAN, 'the human')
@@ -836,7 +837,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       i.advice = { id, wait: was.wait, state: 'asked', act: null, reason: '', quotes: [], ask }
       setTimeout(() => {
         if (i.advice?.id !== id) return
-        const { answer: _, ...kept } = was
+        const { answer: _, say: put, ...kept } = was
         const keeps = ask.endsWith('?') || need?.kind !== 'hold'
         const answer = keeps
           ? 'The review measured 1.8 s after the last commit. That commit does not touch the query.'
@@ -846,7 +847,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           id,
           ask,
           answer,
-          ...(!keeps && { act: 'toPr', reason: 'You take the slow export on yourself.' }),
+          ...(keeps
+            ? put && { say: put }
+            : {
+                act: 'toPr',
+                reason: 'You take the slow export on yourself.',
+                say: { question: 'Ship the slow export?', label: 'Yes, ship it slow' },
+              }),
         }
         say('foreman', answer)
         cx.emit({ type: 'factory', host, project: i.project })

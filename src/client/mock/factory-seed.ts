@@ -97,6 +97,11 @@ export function seedFactory(
         act: 'rework',
         reason: 'The export reads each row on its own. The second round changed only the header, so c2 failed again.',
         note: 'Read the rows in one query, then time the export on the 10k fixture.',
+        say: {
+          question: 'Is a slow export good enough for now?',
+          label: 'No, make it fast',
+          other: { act: 'toPr', label: 'Yes, ship it slow' },
+        },
         quotes: [
           { from: 'review', round: 2, id: 'c2', text: 'timed 1.8 s on the fixture' },
           { from: 'builder', text: 'The header is fixed. I did not measure the time.' },
@@ -158,6 +163,7 @@ export function seedFactory(
         act: 'clarify',
         reason: 'The ticket does not say where the store goes. An agent would have to guess.',
         note: 'Which module owns the session store after the change?',
+        say: { question: 'Where does the session store go?', label: 'Ask the author' },
         quotes: [{ from: 'ticket', text: 'The /login fix needs the session store out of the router first.' }],
       },
       prompt:
@@ -198,6 +204,7 @@ export function seedFactory(
         act: 'answer',
         reason: 'The ticket says that old importers must read the file.',
         note: 'Keep the v1 columns. Put `legacy_id` last.',
+        say: { question: 'Must old importers still read the export?', label: 'Yes, keep the old columns' },
         quotes: [{ from: 'builder', text: 'Two importers still read legacy_id.' }],
       },
     }),
@@ -226,6 +233,11 @@ export function seedFactory(
         state: 'ready',
         act: 'dropCriterion',
         reason: 'The task asks for the CSV columns alone. ENG-150 covers the speed of the export.',
+        say: {
+          question: 'Must this task make the export fast too?',
+          label: 'No, only the columns',
+          other: { act: 'keep', label: 'Yes, here' },
+        },
         quotes: [{ from: 'review', round: 1, id: 'c2', text: 'timed 1.8 s on the fixture' }],
       },
     }),

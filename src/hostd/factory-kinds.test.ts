@@ -11,6 +11,7 @@ import {
   type AdapterFactory,
   AGENT_METHODS,
   isAgentMethod,
+  needOf,
   waitOf,
   type FactoryItem,
   type FactoryLesson,
@@ -813,6 +814,90 @@ describe('lessons', () => {
     await week(false)
     await until(async () => (await byRule('ENG-3')).length || null, 10_000, 'sent back once the week has room')
   }, 60_000)
+
+  test('the foreman leads after a failed review: its exact note to the builder, then another builder, the human owes nothing meanwhile; a question of the product is theirs, and their word goes ahead; the same commit again is theirs', async () => {
+    const say = (o: object) => JSON.stringify({ reason: 'The login loses the page.', facts: [1], ...o })
+    const answers = [
+      say({ do: 'rework', note: 'Keep the query in the redirect.' }),
+      say({ do: 'swap', note: 'Start from the router.' }),
+      say({
+        do: 'toPr',
+        question: 'May the login lose the page the user came from?',
+        label: 'Yes, accept it',
+        other: { do: 'rework', label: 'No, keep it', note: 'Keep the page.' },
+      }),
+      say({ do: 'rework', note: 'Keep the page after the login.', answer: 'I send it back.', told: true }),
+    ]
+    advises = () => answers.shift() ?? ''
+    const l = await failing({
+      foreman: { model: GATE, levels: { review: 'rule' } },
+      retries: 0,
+      weekUsd: false,
+      tasks: { code: [{ agent: 'claude' }, { agent: 'claude', model: 'other-m' }] },
+    })
+    const brief = (n: number) => until(() => l.a.revs.flatMap((x) => x.sends).length >= n || null, 10_000, `brief ${n}`)
+    const told = (x: string) => until(() => l.a.sends.find((y) => y.includes(x)) ?? null, 10_000, x)
+    expect(await told("The foreman's note: Keep the query in the redirect.")).toContain('the redirect test fails')
+    await brief(2)
+    await verdict(l, l.a.revs.at(-1)!, 'c1', 'the redirect still fails')
+    // a new builder, told what failed and the note
+    const moved = await told('Start from the router.')
+    expect(moved).toContain('another agent worked on this task')
+    expect(moved).toContain('the redirect still fails')
+    const byForeman = async () => (await l.list()).log.filter((x) => x.by === 'foreman' && x.from === 'hold')
+    expect(await byForeman()).toHaveLength(2)
+    await brief(3)
+    await verdict(l, l.a.revs.at(-1)!, 'c1', 'the page is lost')
+    const need = await until(
+      async () =>
+        ((n) => (n?.kind === 'hold' && n.advice?.state === 'ready' ? n : null))(needOf(await l.item('ENG-1'))),
+      10_000,
+      'the question',
+    )
+    expect(need.advice!.say).toEqual({
+      question: 'May the login lose the page the user came from?',
+      label: 'Yes, accept it',
+      other: { act: 'rework', label: 'No, keep it', note: 'Keep the page.' },
+    })
+    await aTick()
+    expect(await byForeman()).toHaveLength(2) // to PR over the review is the human's
+    l.a.does('noop') // the builder changes nothing: no round is counted, so more words would never end
+    answers.push(say({ do: 'rework', note: 'Try again.' }))
+    await l.c.call('factory.foreman_ask', { project: l.p.id, key: 'ENG-1', wait: need.id, text: 'No, keep it.' })
+    await told("The foreman's note: Keep the page after the login.")
+    await until(
+      async () =>
+        ((n) => n?.kind === 'hold' && n.why?.code === 'sameWork' && n.advice?.state === 'ready')(
+          needOf(await l.item('ENG-1')),
+        ) || null,
+      10_000,
+      'the same work is the human’s',
+    )
+    await aTick()
+    expect(await byForeman()).toHaveLength(3)
+  }, 60_000)
+
+  test('a foreman whose act cannot reach the builder tries once, then the ticket is the human’s', async () => {
+    let calls = 0
+    advises = () => (calls++, JSON.stringify({ do: 'rework', reason: 'It fails.', facts: [1], note: 'Fix it.' }))
+    const l = await line('commit', {
+      ...seats(1),
+      retries: 0,
+      weekUsd: false,
+      foreman: { model: GATE, levels: { review: 'rule' } },
+    })
+    await l.enqueueText('ENG-1', PROMPT)
+    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
+    // the builder's chat is open in its own CLI
+    await l.c.call('session.release', { session: (await l.item('ENG-1')).session! })
+    await verdict(l, i, 'c1', 'the redirect test fails')
+    const owed = async () => ((n) => n?.kind === 'hold' && n.advice?.state === 'ready')(needOf(await l.item('ENG-1')))
+    await until(async () => (await owed()) || null, 10_000, 'the human’s')
+    await aTick()
+    await aTick()
+    expect(await owed()).toBe(true)
+    expect(calls).toBeLessThanOrEqual(2)
+  }, 30_000)
 
   // The same failure, read by the foreman: a model that may name facts that do not exist, and acts for no one.
   test("the foreman's advice on a failed review: a false fact asked again, its quote hostd's own; the button sends its draft; a stale advice refused; the human's word answered with a new advice, a bad answer leaves it; past its dollars, none; a criterion changed, the same commit judged by it; a ticket at the gate read too", async () => {

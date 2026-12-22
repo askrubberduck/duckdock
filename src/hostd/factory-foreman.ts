@@ -12,10 +12,10 @@ import {
   actsOf,
   type AdvisedAct,
   type FactoryItem,
+  type ForemanKind,
   HostError,
   isOffLine,
   RULE_REST,
-  RULED,
   type Params,
   type ProjectId,
   type Need,
@@ -28,6 +28,7 @@ import {
   foremanFacts,
   foremanSays,
   gateFacts,
+  leadsBy,
   mayRule,
   restsOf,
   ruledWent,
@@ -37,14 +38,14 @@ import { goUsd, overWeek } from './factory-policy-rules.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY } from './factory-policy.ts'
 import { adviceOf, whyOf, type AdviceRow, type Dispute, type ItemRow } from './factory-store.ts'
-import { clarifying } from './factory-waits.ts'
+import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const EARLIER = 5
 
 // The foreman: a model without tools that advises on an item that waits for the human: a ticket at the gate, a park, a builder's question, a
-// dispute. The model moves nothing: the human's button acts, or hostd itself where the human's level for the kind is
-// rule (RULED), from its own facts alone. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
+// dispute. The human's button acts, or hostd itself where the human's level for the kind is
+// rule: only RULED's acts, only while its own facts allow it (mayRule). The model picks the act and words the note. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 export function createForeman(cx: Deps, mods: () => Ctx) {
   const { bindings, config, get, halted, logHere, must, on, sessions, settings, store, verdictOf } = cx
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
@@ -53,7 +54,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
     const i = mods().lightView(r),
-      n = needOf(i),
+      n = needOf(i) ?? (r.hold ? (waitOf(i, 'hold') as Need | undefined) : undefined), // one that it leads is not the human's
       kind = foremanKind(n)
     // a write batch is no ticket: its rows are the human's to read
     return kind && n && !(kind === 'gate' && (r.writes || clarifying(whyOf(r.why)))) ? { i, n, id: n.id, kind } : null
@@ -82,6 +83,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
             missing: was.missing,
             note: was.note,
             amend: was.amend,
+            say: was.say,
             quotes: was.quotes,
             state: 'ready',
           }
@@ -93,33 +95,62 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   const disputeOf = (r: ItemRow) => (r.dispute ? (JSON.parse(r.dispute) as Dispute) : null)
   // The items that a rule acts on now.
   const acting = new Set<string>()
-  // Takes the kind's one act on r's stop by itself, where the human's level and hostd's facts allow it; else false, and
-  // the stop is advised on as any.
+  // The advices whose human said what to do (told): the act goes ahead as they said.
+  const told = new Set<number>()
+  // The foreman's model leads r after a failed review: it picks the act that a rule takes.
+  const leadsOn = (project: ProjectId) => {
+    const f = config(project)?.foreman
+    return actsOn(f, 'review') && !!foremanModel(f)
+  }
+  // Whether r's failed review is with the foreman now: it reads the case, or its act goes ahead. The human owes nothing
+  // meanwhile.
+  function leading(r: ItemRow): boolean {
+    const why = whyOf(r.why)
+    if (!r.hold || !leadsBy(why).length || !leadsOn(r.project) || halted(r.project)) return false
+    if (acting.has(`${r.project}/${r.key}`)) return true
+    if (restsOf(store.ruledLast(r.project, 'review', RULE_REST.bad), Date.now())) return false
+    const a = store.adviceOn(r)
+    // the wait's id, as waitsOf makes a park's
+    return a?.wait !== holdId(r) || (a.state === 'asked' && !a.ask)
+  }
+  // Takes one of the kind's acts on r's stop by itself, where the human's level and hostd's facts allow it; else false,
+  // and the stop is advised on as any.
   function rules(r: ItemRow, stop: NonNullable<ReturnType<typeof stopOf>>): boolean {
     const id = `${r.project}/${r.key}`,
       { kind } = stop
     if (acting.has(id)) return true
-    if (!actsOn(config(r.project)?.foreman, kind) || store.adviceOn(r)?.wait === stop.id) return false
+    if (!actsOn(config(r.project)?.foreman, kind)) return false
+    const last = store.adviceOn(r),
+      a = last?.wait === stop.id ? last : null
+    // a dispute: before any advice. A review: once the model has answered, or gave none. The human who spoke to the
+    // foreman on this stop decides, unless they said what to do
+    if (kind === 'dispute' ? a : leadsOn(r.project) && (!a || a.state === 'asked')) return false
+    if (a?.ask && !told.has(a.id)) return false
+    // an act that failed is not tried again on this review's findings, however many stops it makes: only a new verdict or
+    // the human's word lets the next one go
+    const since = a && told.has(a.id) ? a.ts : (store.verdictsAfter(r, 0).at(-1)?.ts ?? 0)
+    if (store.ruledOn(r).some((x) => x.kind === kind && x.result === 'failed' && x.ts >= since)) return false
+    const pick = kind === 'review' && a?.state === 'ready' ? a.act : undefined
     // read anew at each call: the level, the halt and the week may have changed
     const may = (x: ItemRow, i: FactoryItem) => {
       const c = config(x.project)
-      return (
-        !!c
-        && !cx.down
-        && !halted(x.project)
-        && actsOn(c.foreman, kind)
-        && mayRule(
-          x,
-          kind,
-          store.ruledOn(x).map((y) => y.kind),
-          store.ruledLast(x.project, kind, RULE_REST.bad),
-          Date.now(),
-        )
-        && actsOf(i, Date.now()).includes(RULED[kind])
+      if (!c || cx.down || halted(x.project) || !actsOn(c.foreman, kind)) return null
+      const act = mayRule(
+        x,
+        kind,
+        store.ruledOn(x).map((y) => y.kind),
+        store.ruledLast(x.project, kind, RULE_REST.bad),
+        Date.now(),
+        pick,
+        !!a && told.has(a.id),
+      )
+      return act
+        && actsOf(i, Date.now()).includes(act)
         && (kind === 'review'
           ? overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: goUsd(x, c) }) === null
           : !store.dropSaid(x, disputeOf(x)!.ts)) // the decide model would drop it: the human's
-      )
+        ? act
+        : null
     }
     if (!may(r, stop.i)) return false
     acting.add(id)
@@ -130,14 +161,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           .serial(r, async () => {
             const now = get(r.project, r.key),
               open = now && stopOf(now)
-            if (!now || open?.id !== stop.id || !may(now, open.i)) return
+            const act = now && open?.id === stop.id ? may(now, open.i) : null
+            if (!now || !act || (a && store.adviceOn(now)?.id !== a.id)) return
             const about = kind === 'dispute' ? disputeOf(now)!.text : null
             let row: number | undefined
             const put = () => (row ??= store.putRuled(now, kind, about))
             try {
               if (kind === 'review') {
                 // on record right before the move: a stop of hostd after it takes no second turn
-                await mods().reworkBy(now, undefined, FOREMAN_BY, () => may(now, open.i) && !!put())
+                const by = act === 'swap' ? mods().swapBy : mods().reworkBy
+                await by(now, (pick && a?.note) || undefined, FOREMAN_BY, () => may(now, open!.i) === act && !!put())
               } else {
                 put()
                 mods().disputeBy({ project: now.project, key: now.key, verdict: 'keep' }, FOREMAN_BY)
@@ -145,13 +178,14 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
               done = row !== undefined
             } catch (e) {
               if (cx.down) return
-              store.ruledDone(put(), 'failed') // not tried again in this run
+              store.ruledDone(put(), 'failed')
               done = true
               logHere(now, `the foreman's rule failed: ${(e as Error)?.message ?? e}`)
             }
           })
           .finally(() => {
             acting.delete(id)
+            if (a) told.delete(a.id)
             const now = done && !cx.down && get(r.project, r.key)
             if (now) look(now) // failed: advised on
           }),
@@ -183,12 +217,14 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return bindings.shown(r)
     }
     flying.add(r.project)
-    void ask({ ...r }, a, model, n, open, own)
+    void ask({ ...r }, a, model, n, open, own, stop.kind)
       .catch(() => !cx.down && none(a, 'failed'))
       .finally(() => {
         flying.delete(r.project)
         const now = !cx.down && get(r.project, r.key)
-        if (now) bindings.shown(now)
+        if (!now) return
+        look(now) // what a rule may do at once
+        bindings.shown(now)
       })
     bindings.shown(r)
   }
@@ -202,8 +238,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     a: AdviceRow,
     model: Parameters<typeof backendOf>[0],
     n: Need,
-    open: AdvisedAct[],
+    all: AdvisedAct[],
     own: { id: string; text: string }[],
+    kind: ForemanKind,
   ) {
     const clean = cleaner(r),
       was = store.adviceBefore(a),
@@ -225,7 +262,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         ...q,
         text: clean(q.text),
       })),
-      c = config(r.project)
+      c = config(r.project),
+      open = all.includes('swap') && !(c && (await mods().canSwap(r, c))) ? all.filter((x) => x !== 'swap') : all,
+      leads = kind === 'review' && leadsOn(r.project) ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
     const text = foremanCase({
       key: r.key,
       ticket: clean(r.prompt),
@@ -236,6 +275,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       stop: clean(stopText(n, whyOf(r.why))),
       spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${r.max_usd ?? c.maxUsd}` : ''}.`,
       open,
+      leads,
       own,
       earlier: store.adviceTaken(r.project, EARLIER),
       talk: thread.flatMap((x) =>
@@ -255,7 +295,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       usd += out?.usd ?? 0
       const said = out ? foremanSays(out.text, facts, open, own, clean, !!a.ask) : { bad: 'no answer' }
       if ('ok' in said) {
-        const { act, reason, missing, note, amend, quotes, answer } = said.ok
+        const { act, reason, missing, note, amend, quotes, answer, say } = said.ok
+        if (said.ok.told && kind === 'review' && leadsOn(r.project)) told.add(a.id)
         return void store.setAdvice(a.id, {
           state: 'ready',
           act,
@@ -263,6 +304,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
           missing: missing ?? null,
           note: note ?? null,
           amend: amend ? JSON.stringify(amend) : null,
+          say: say ? JSON.stringify(say) : null,
           quotes: JSON.stringify(quotes),
           ...(answer && { answer, answered: Date.now() }),
           usd,
@@ -279,7 +321,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       failed = (verdictOf(r)?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text)
     // an act under way whose send failed parks the item again: its own catch settles it
     for (const x of acting.has(`${r.project}/${r.key}`) ? [] : store.ruledOn(r)) {
-      const went = x.result ? null : ruledWent(x, to, why, failed)
+      const went = x.result ? null : ruledWent(x, to, why, failed, leadsOn(r.project))
       if (!went) continue
       store.ruledDone(x.id, went)
       if (went === 'bad' && restsOf(store.ruledLast(r.project, x.kind, RULE_REST.bad), Date.now()))
@@ -298,6 +340,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   return {
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
     foreman: look,
+    leading,
     api: {
       // The human's word to it: a new row, which it answers with a new advice.
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem {
