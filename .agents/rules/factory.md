@@ -68,12 +68,8 @@ paths:
   read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
   (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
-- A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
-  opinion model, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
-  never an agent with tools), of another family than the builder's when the row says `other`. None: the step is
-  skipped silently. `opinionOf` picks one through `taskPick`, in the human's bounds, not out. It asks the same question
-  through `fast`, journaled `opinion:<spec>`, with no admission: the human picked the model. A sure keep keeps the
-  criterion; all else is the human's. The screens name the asker by the row's `by` (`stagesBy`).
+- A dispute asks `decide.model`, then it is the human's (the human, 2026-12-22): the row `opinion` picks a diverged run's
+  next builder alone. An admitted sure keep keeps the criterion. A sure drop is the human's alone.
 - No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone. The
   decide model settles what the human admitted it to, a role answers its step, and the rest is the human's. The journal
   keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
@@ -109,7 +105,7 @@ paths:
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
   else `picked`). The run's start, the planner and the race read `picked`; the review and risk seats, the diverge's
-  chain and a dispute's opinion read `wrote`. The wire's `chats` gives each chat's agent
+  chain read `wrote`. The wire's `chats` gives each chat's agent
   (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
   only shows the item; no stage reads it.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
