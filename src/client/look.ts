@@ -672,9 +672,9 @@ const WAY_HINT = {
 export const wayHint = (w: WayId) => t(WAY_HINT[w])
 // A panel before 0.12.0 has the tailnet alone, and its cause is the status's own.
 export const waysOf = (st: RemoteStatus): Way[] =>
-  st.ways
-    ?.filter((w) => w.on || w.way !== 'proxy') // off, it shows once the screens can set its address
-    .toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [{ way: 'tailscale', on: true, origin: st.origin }]
+  st.ways?.toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [
+    { way: 'tailscale', on: true, origin: st.origin },
+  ]
 // A device's way that is off: it stays paired and can't connect. Not before the status is known.
 export const wayOff = (st: RemoteStatus | null, w: WayId) => !!st && !waysOf(st).some((x) => x.way === w && x.on)
 // Why the panel serves nobody whatever the way: its own cause, or no way is on.
@@ -687,21 +687,49 @@ export const panelDown = (st: RemoteStatus): Down | undefined =>
 export const wayDown = (st: RemoteStatus, w: Way): Down | undefined =>
   !st.on || panelDown(st) || !w.on
     ? undefined
-    : w.way === 'rtc' && w.cause?.kind === 'stopped'
-      ? { ...downOf(st, w)!, text: t('devices.cause.rtcStopped') }
+    : w.way !== 'tailscale' && w.cause?.kind === 'stopped'
+      ? { ...downOf(st, w)!, text: t(w.way === 'rtc' ? 'devices.cause.rtcStopped' : 'devices.cause.proxyStopped') }
       : downOf(st, w)
+// What the panel could not make sure of about a way that serves (front.ts doubt): a device pairs by it all the same.
+export function wayDoubt(st: RemoteStatus, w: Way): Omit<Down, 'act'> | undefined {
+  const d = w.doubt
+  if (!d || d.kind === 'checking' || !st.on || !w.on || panelDown(st)) return
+  const host = w.origin?.replace(/^https:\/\//, '') ?? ''
+  return d.kind === 'silent'
+    ? { text: t('devices.doubt.silent', { host }), note: t('devices.doubt.silentHint') }
+    : { text: t('devices.doubt.other', { host }), note: t('devices.doubt.otherHint'), detail: d.text }
+}
+// A way's state in a word, while it and the panel are on.
+export function wayBadge(st: RemoteStatus, w: Way): { text: string; tone: '' | 'ok' | 'warn' | 'err' } | undefined {
+  if (!st.on || !w.on || panelDown(st)) return
+  if (w.cause?.kind === 'address') return { text: t('devices.way.noAddress'), tone: 'warn' }
+  if (wayDown(st, w)) return { text: t('devices.state.down'), tone: 'err' }
+  if (w.doubt?.kind === 'checking') return { text: t('devices.way.checking'), tone: '' }
+  return w.doubt ? { text: t('devices.way.doubt'), tone: 'warn' } : { text: t('devices.way.up'), tone: 'ok' }
+}
+// Where the human's own proxy must lead: a port of the machine the panel runs on.
+export const proxyTarget = (w: Way) => `http://127.0.0.1:${w.port}`
+// What to do with it, before the address itself: on another machine it says which.
+export const proxyTo = (st: RemoteStatus) =>
+  st.at && st.at !== 'local' ? t('devices.proxy.toHost', { host: st.at }) : t('devices.proxy.to')
 // The ways a device can pair by now.
 export const servingWays = (st: RemoteStatus): Way[] =>
   st.on && !panelDown(st) ? waysOf(st).filter((w) => w.on && !wayDown(st, w)) : []
-// On, and not yet as it should be: the panel or a way of it. Asked again until it is (remote-access.ts).
-export const notServing = (st: RemoteStatus) => !!panelDown(st) || waysOf(st).some((w) => wayDown(st, w))
+// On, and not yet as it should be: the panel or a way of it, or a way in doubt. Asked again until it is (remote-access.ts).
+export const notServing = (st: RemoteStatus) =>
+  !!panelDown(st) || waysOf(st).some((w) => wayDown(st, w) || (st.on && w.on && w.doubt))
+// It serves nobody only because the human has not set the own address yet: no failure.
+const waitsAddress = (st: RemoteStatus) =>
+  !panelDown(st) && waysOf(st).every((w) => !w.on || w.cause?.kind === 'address')
+export const accessTone = (st: RemoteStatus) =>
+  !st.on ? '' : servingWays(st).length ? 'ok' : waitsAddress(st) ? 'warn' : 'err'
 // Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
 // badge, whose Runs on line says where).
 export const accessBadge = (st: RemoteStatus, short = false) =>
   !st.on
     ? t('devices.state.off')
     : !servingWays(st).length
-      ? t('devices.state.down')
+      ? t(waitsAddress(st) ? 'devices.way.noAddress' : 'devices.state.down')
       : short
         ? t('devices.state.onShort')
         : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
