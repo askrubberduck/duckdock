@@ -122,6 +122,9 @@ paths:
   wait comes from that one wait, through a table by its kind (`perKind`), never from the item's step or other fields.
 - Needs you is one list, `owedOf` (`src/client/lane.ts`; the human, 2026-12-19): its length is the count, its entries are
   the YOU strip. A new thing that waits for the human goes into it, so the number and the strip agree.
+- The foreman's feed is the Factory's first view, in the app and the TUI (the human, 2026-12-22). It has a card for each
+  entry of `owedOf` and draws no YOU strip. One form of a wait shows at a time: the feed's open card or the ticket card.
+  `unattended` (`src/client/factory-log.ts`) gives what the line did without the human.
 - A release's sign-off is its project's (`LineProject.signoff`): one YOU entry and one count a project. Its tickets wait
   on the line.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,

@@ -1,8 +1,10 @@
 import { doAct } from '../../client/factory-act.ts'
+import { unattended } from '../../client/factory-log.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
-// strip (its first YOU_N entries, +N: enter unfolds); then the Floor (the stations as columns from FLOOR_WIDE, else a
+// strip (its first YOU_N entries, +N: enter unfolds); then the view: the foreman's feed (every YOU entry with its
+// advice, so no strip, and what the line did without the human), the Floor (the stations as columns from FLOOR_WIDE, else a
 // list by station, the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import {
@@ -15,7 +17,7 @@ import {
   signoffText,
 } from '../../client/factory-screen.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
-import { foremanOf } from '../../client/foreman.ts'
+import { adviceLine, foremanOf } from '../../client/foreman.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
   actsFor,
@@ -69,7 +71,9 @@ import { amendOpt, askKey, askOpt, draftOf, foremanDoc } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
-export type FactoryView = 'floor' | 'board'
+const VIEWS = ['feed', 'floor', 'board'] as const
+export type FactoryView = (typeof VIEWS)[number]
+export const nextView = (v: FactoryView = 'feed') => VIEWS[(VIEWS.indexOf(v) + 1) % VIEWS.length]!
 const FLOOR_WIDE = 140
 const KEY_W = 10
 
@@ -174,7 +178,7 @@ export type FactoryModel = {
 }
 // The screen's rows inside its frame (cols − 4 wide, lines − 4 high, its keys under them) and its tickets in j/k's order.
 export function factoryLayout(m: FactoryModel, hosts: Hosts) {
-  const { cols, lines, fv = 'floor' } = m
+  const { cols, lines, fv = 'feed' } = m
   const w = cols - 4,
     h = lines - 4
   const o = screenOf(m.fac, hosts, m.now)
@@ -215,16 +219,50 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const tallest = Math.max(YOU_N + 1, h - 14),
     sel = you.findIndex((c) => c.id === m.sel),
     top = Math.max(0, Math.min(you.length - tallest, sel - Math.floor(tallest / 2)))
-  order.push(...you)
-  rows.push(...you.slice(top, top + tallest).map((c) => [c]))
+  if (fv !== 'feed') {
+    order.push(...you)
+    rows.push(...you.slice(top, top + tallest).map((c) => [c]))
+  }
   const tab = (v: FactoryView): Cell =>
     v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
-  rows.push([], [tab('floor'), [' ', C.dim], tab('board')])
-  for (const b of o.broken)
+  rows.push(
+    [],
+    VIEWS.flatMap((v, n): Seg[] => [...(n ? [[' ', C.dim] satisfies Cell] : []), tab(v)]),
+  )
+  // on the feed its entry says it
+  const said = (b: { host: string; id: string }) =>
+    fv === 'feed' && o.others.some((e) => e.what === 'settings' && e.host === b.host && e.project === b.id)
+  for (const b of o.broken.filter((b) => !said(b)))
     rows.push([[`! ${b.name} · ${t('factory.settingsBroken', { error: b.error.replace(/\s+/g, ' ') })}`, C.err]])
-  if (!o.projects.length) {
+  if (!o.projects.length && !(fv === 'feed' && total)) {
     if (!o.none) rows.push([], [[t('common.loading'), C.dim]])
     else rows.push([], [[t('factory.empty'), C.text, 'b']], [[t('factory.emptyHow'), C.dim]])
+    return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
+  }
+  if (fv === 'feed') {
+    const cards = [...on, ...releases, ...others]
+    order.push(...cards)
+    const waits = cards.flatMap((c): Seg[][] => {
+      const f = c.x && foremanOf(c.x.i)
+      return [[c], ...(f ? [[[`     ${adviceLine(f)}`, C.dim]] satisfies Seg[]] : [])]
+    })
+    const alone = unattended(o.projects).map((l): Seg[] => [
+      [`${fmtTime(l.at, m.now)}  `, C.dim],
+      ...(l.key ? [[`${l.key} `, C.text, 'b'] satisfies Cell] : []),
+      ...l.segs.map(([text, role]): Cell => [text.replace(/\s+/g, ' '), C[role]]),
+      ...(o.projects.length > 1 ? [[` · ${l.p.name}`, C.dim] satisfies Cell] : []),
+    ])
+    const body: Seg[][] = [
+      [[cards.length ? t('factory.feed.waits', { n: cards.length }) : t('factory.feed.none'), C.text, 'b']],
+      ...waits,
+      ...(alone.length ? [[], [[t('factory.feed.alone'), C.text, 'b'] satisfies Cell], ...alone] : []),
+    ]
+    const tall = Math.max(4, h - rows.length - 1),
+      at = body.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
+      // the last entry's window goes on to what is under it: no key moves there
+      last = cards.length > 0 && cards.at(-1)!.id === m.sel,
+      from = Math.max(0, Math.min(body.length - tall, last ? at : at - Math.floor(tall / 2)))
+    rows.push([], ...body.slice(from, from + tall))
     return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
   }
   const room = Math.max(4, h - rows.length - 1)

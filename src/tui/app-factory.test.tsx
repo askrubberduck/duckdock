@@ -14,7 +14,9 @@ async function line() {
   await h.type('factory')
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
-  await h.until('the line', (s) => /LINE RUN · WORK \d/.test(s) && s.includes('ENG-16'))
+  await h.until('the feed', (s) => /LINE RUN · WORK \d/.test(s) && s.includes('ENG-16') && s.includes('Without you'))
+  await h.keys('Tab')
+  await h.until('the line', (s) => /QUEUE \d/.test(s))
   return h
 }
 // j down to the ticket the pattern finds selected (›), then its card.

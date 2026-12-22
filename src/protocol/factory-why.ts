@@ -148,6 +148,7 @@ export type FactoryLogCode =
   | 'questionOver'
   | 'questionDropped'
   | 'toHuman'
+  | 'stepToHuman'
   | 'humanAnswered'
   | 'askClosed'
   | 'race'

@@ -3378,6 +3378,7 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.artifacts.note':
     'Документы, которые агенты делают для вас: вкладка «Артефакты» в панели, карточка в чате, список в TUI. Выключено: ни один чат не получает инструмент для их публикации.',
   'factory.title': 'Фабрика',
+  'factory.tab.feed': 'Мастер',
   'factory.tab.floor': 'Цех',
   'factory.tab.board': 'Доска',
   'factory.tab.lessons': 'Уроки',
@@ -3478,6 +3479,9 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.you.title': 'Ждёт тебя',
   'factory.you.less': 'свернуть ‹',
   'factory.you.open': 'Ответить',
+  'factory.feed.waits': 'Ждут вас · {n}',
+  'factory.feed.none': 'Ничего не ждёт вашего решения',
+  'factory.feed.alone': 'Без вашего участия',
   'factory.q.gate': 'Поставить «{title}» на линию?',
   'factory.q.merge': 'Принять мёрж на {sha}: {wait}',
   'factory.q.defect': 'Коммит {sha} исправил ошибку этой задачи? Изменено её строк: {n}. {subject}',

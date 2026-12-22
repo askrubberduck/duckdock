@@ -15,6 +15,7 @@ import { rowId, type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
+import { nextView } from './items/factory.ts'
 import { NEW_WS_SRC, type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
 import { parentOf, connectedHosts, scrolls } from './nav.ts'
@@ -159,7 +160,7 @@ export function popKeys(m: PopKeysModel) {
       else if (fac && k.sequence === 'R') resumeProviders()
       else if (LETTERS.has(pop.kind) && it?.keys?.[id]) it.keys[id]!()
       else if (fac && (id === 'tab' || k.sequence === 'v'))
-        setPop({ ...pop, fv: pop.fv === 'board' ? 'floor' : 'board', idx: 0, sel: undefined })
+        setPop({ ...pop, fv: nextView(pop.fv), idx: 0, sel: undefined })
       else if (fac && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
       else if (fac && k.sequence === 'm') setPop({ ...pop, metrics: pop.metrics ? undefined : true, legend: undefined })
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)

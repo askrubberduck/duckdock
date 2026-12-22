@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 // The Factory screen (overlay "factory", design-factory-floor §2–§5): every connected host's line (factory.list, polled
 // while open, again when hostd says it changed) as one screen. On top the board's cells (fmt.ts board: LINE, WORK,
-// YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views [Floor]
-// [Board] and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
+// YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views (the
+// foreman's feed first, factory-feed.tsx) and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory-metrics.tsx; M too). Then
-// the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
+// the YOU strip, on each view but the feed, whose cards say the same: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
 // merge's accept M5/M6, a project's release to sign off, a decision, a lesson, a lost admission), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
@@ -34,6 +34,7 @@ import {
   stagesOf,
   whyLine,
   outcomeText,
+  titleOf,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
@@ -62,6 +63,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
+import { feedView } from './factory-feed.tsx'
 import {
   board as boardView,
   BOARD_UI,
@@ -98,7 +100,7 @@ export type Lists = Record<string, Result<'factory.list'>> // by host
 
 export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
-export type FactoryView = 'floor' | 'board' | 'lessons' | 'line'
+export type FactoryView = 'feed' | 'floor' | 'board' | 'lessons' | 'line'
 // What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
 export interface FactoryCounts {
   needs: number
@@ -127,7 +129,7 @@ export function Factory({
   client,
   pre,
   item,
-  fv = 'floor',
+  fv = 'feed',
   go,
   close,
   nav,
@@ -166,7 +168,9 @@ export function Factory({
   const [escaping, setEscaping] = useState({ k: '', why: '' }) // a held run's escaped defect being told
   const [toast, setToast] = useState({ text: '', at: 0 })
   const [floorUi, setFloorUi] = useState({ all: false }) // the Floor's queue stack opened
-  const lining = fv === 'line'
+  const lining = fv === 'line',
+    feeding = fv === 'feed'
+  const [picked, setPicked] = useState('') // the feed's open card, kept as others come
   const [boardUi, setBoardUi] = useState<BoardUi>(BOARD_UI) // the Board's folds, opened cells, phone column, drag
   const [more, setMore] = useState(false) // the open card's details
   const [tab, setTab] = useState<CardTab>('log') // the open card's tab
@@ -649,6 +653,27 @@ export function Factory({
 
   const rank = (host: string, i: FactoryItem, before: string | null) => send(host, i, { do: 'rank', before })
 
+  // the feed's open card: the picked one while it waits, else the first
+  const top = feeding ? (yous.find((y) => y.k === picked) ?? yous[0])?.k : undefined
+  useEffect(() => void (top && top !== picked && setPicked(top)), [top])
+  const front = open || (rel ? '' : top) // whose form shows: the drawer's, else the feed's
+  const feedForm = (k: string): ReactNode => {
+    const x = byK.get(k),
+      y = yous.find((y) => y.k === k)!
+    return (
+      (x ? formOf(x) : inbox.find((e) => e.k === k)?.body()) ?? (
+        <div className="decision-actions">
+          <button
+            className="btn sm solid"
+            onClick={prim(y.btn.act)}
+          >
+            {y.btn.label}
+          </button>
+        </div>
+      )
+    )
+  }
+
   // The board's cells, the providers out, the broken settings, the counts: the screen's.
   const { cells, outs, stopped, counts } = s,
     failed = s.failed.map(withPc)
@@ -661,8 +686,8 @@ export function Factory({
   const none = s.none,
     unset = every.filter((p) => !p.config && p.items.some((i) => !isOffLine(placeOf(i))))
   useEffect(() => void onCounts?.(counts), [counts.needs, counts.gate, firstK])
-  // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
-  // typing.
+  // ? the vocabulary; M the numbers; G the enqueue form; Y, F, B the views; ⌘↵ the open card's primary act; never while
+  // typing. The feed's card acts on a key from the page itself or from its own form, not from another control.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -672,19 +697,21 @@ export function Factory({
         || (el?.closest && el.tagName !== 'BODY' && !el.closest('.factory, .ff-drawer'))
       )
         return
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') return primary && (e.preventDefault(), void primary())
+      const aside = feeding && !open && !!el?.closest && el.tagName !== 'BODY' && !el.closest('[data-on]')
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.repeat)
+        return primary && !aside && (e.preventDefault(), void primary())
       if (e.key === 'Escape' && met) return (e.preventDefault(), setMet(false))
       if (e.key === 'Escape' && open) return (e.preventDefault(), setOpen(''))
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e),
-        cur = toks.find((x) => x.k === open)
+        cur = aside ? undefined : toks.find((x) => x.k === front) // the feed's open card shows the gate's keys too
       if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
-      else if (k === 'm' && !open) setMet((v) => !v)
-      else if (k === 'g' && !open) setForm((f) => !f)
-      else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
       else if (cur && atGate(placeOf(cur.i)) && k && GATE_KEYS[k] && gateVerdicts(cur.i).includes(GATE_KEYS[k]))
         void verdict(cur, GATE_KEYS[k])
+      else if (k === 'm' && !open) setMet((v) => !v)
+      else if (k === 'g' && !open) setForm((f) => !f)
+      else if ((k === 'y' || k === 'f' || k === 'b') && !open) go(k === 'y' ? 'feed' : k === 'f' ? 'floor' : 'board')
       else return
       e.preventDefault()
     }
@@ -771,7 +798,7 @@ export function Factory({
             className="bare"
             style={{ marginLeft: 'var(--sp-2)' }}
           >
-            {(['floor', 'board', 'lessons', 'line'] as const).map((v) => (
+            {(['feed', 'floor', 'board', 'lessons', 'line'] as const).map((v) => (
               <button
                 key={v}
                 role="tab"
@@ -846,8 +873,9 @@ export function Factory({
       <div className="ff-body">
         <div className="floor-wrap">
           {broken.map((b) =>
-            // the line's own error is in its view
-            lining && b.host === lineP?.host && b.id === lineP.id ? null : (
+            // the line's own error is in its view, the feed's in its card
+            (lining && b.host === lineP?.host && b.id === lineP.id)
+            || (feeding && yous.some((y) => y.k === `${b.host}/${b.id}/settings`)) ? null : (
               <div
                 key={`${b.host}/${b.id}`}
                 className="banner err"
@@ -873,7 +901,7 @@ export function Factory({
               </div>
             ),
           )}
-          {yous.length > 0 && (
+          {!feeding && yous.length > 0 && (
             <div
               className="vstack"
               role="region"
@@ -956,7 +984,7 @@ export function Factory({
               </button>
             </div>
           )}
-          {none ? (
+          {none && !(feeding && yous.length) ? (
             // hostd's lists are in: no project has the factory on, nor anything on a line
             <div className="vstack items-start">
               <b>{t('factory.empty')}</b>
@@ -968,6 +996,22 @@ export function Factory({
                 {t('factory.settings')}
               </button>
             </div>
+          ) : feeding ? (
+            feedView({
+              cards: yous.map((y) => {
+                const x = byK.get(y.k)
+                return {
+                  ...y,
+                  title: x && titleOf(x.i),
+                  advice: x ? foremanOf(x.i) : null,
+                  open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
+                }
+              }),
+              picked: open || rel ? undefined : top, // the drawer has the one form of the screen
+              pick: (k) => (setOpen(''), setRel(''), setPicked(k)),
+              form: feedForm,
+              projects,
+            })
           ) : fv === 'floor' ? (
             floor({
               ui: floorUi,

@@ -3363,6 +3363,7 @@ export const en = {
   'labs.artifacts.note':
     'The documents agents make for you: the Artifacts tab in the panel, a card in the chat, the list in the TUI. Off: no chat gets the tool to publish one.',
   'factory.title': 'Factory',
+  'factory.tab.feed': 'Foreman',
   'factory.tab.floor': 'Floor',
   'factory.tab.board': 'Board',
   'factory.tab.lessons': 'Lessons',
@@ -3463,6 +3464,9 @@ export const en = {
   'factory.you.title': 'Waits for you',
   'factory.you.less': 'fewer ‹',
   'factory.you.open': 'Answer',
+  'factory.feed.waits': 'Waiting for you · {n}',
+  'factory.feed.none': 'Nothing waits for your decision',
+  'factory.feed.alone': 'Without you',
   'factory.q.gate': 'Put “{title}” on the line?',
   'factory.q.merge': 'Accept the merge at {sha}: {wait}',
   'factory.q.defect': 'Did commit {sha} repair a mistake of this task? It changed {n} of its lines: {subject}',

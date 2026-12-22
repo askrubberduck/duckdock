@@ -1,9 +1,9 @@
 // A factory journal row (FactoryLog) in words, the same in the app's log and the TUI's log box: its time, its key (#run
 // past the first), then segments, each its text and role ('text': the plain colour). The words read hostd's reasons
 // (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who. A project's
-// events (FactoryEvent: halt, release, provider) read the same, no key; journal merges both by time for either client.
+// events (FactoryEvent: halt, release, provider) read the same, no key; unattended merges both for the foreman's feed.
 import { t } from '../i18n/index.ts'
-import { type FactoryEvent, type FactoryLog, hasPr, baseOf } from '../protocol.ts'
+import { type FactoryEvent, type FactoryLog, type FactoryLogCode, hasPr, baseOf } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
 import {
   CRITERION_LOOK,
@@ -146,9 +146,21 @@ function eventLine(e: FactoryEvent): Line {
 // A journal row's and an event's own id (a key: what changed between two reads, motion.ts).
 export const logId = (l: FactoryLog) => `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}`
 export const eventId = (e: FactoryEvent) => `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}`
-// A journal's rows and events as lines, oldest first (the app and the TUI both read it so); id: the row's own, a key.
-export const journal = (log: FactoryLog[], events: FactoryEvent[]): (Line & { id: string })[] =>
-  [
-    ...log.map((l) => ({ ...logLine(l), id: logId(l) })),
-    ...events.map((e) => ({ ...eventLine(e), id: eventId(e) })),
-  ].sort((a, b) => a.at - b.at)
+// What the line did without the human, newest first: no act of the human's, and no stop that asks for one (the feed has
+// it above). id: the row's own, a key; p: its project.
+const UNATTENDED = 8
+const TO_HUMAN: readonly unknown[] = ['questionAsked', 'toHuman', 'stepToHuman'] satisfies FactoryLogCode[]
+export const unattended = <P extends { host: string; log: FactoryLog[]; events: FactoryEvent[] }>(
+  projects: readonly P[],
+): (Line & { id: string; p: P })[] =>
+  projects
+    .flatMap((p) => [
+      ...p.log
+        .filter((l) => l.by !== 'the human' && l.to !== 'hold' && !TO_HUMAN.includes(l.code))
+        .map((l) => ({ ...logLine(l), id: `${p.host}/${l.project}/${logId(l)}`, p })),
+      ...p.events
+        .filter((e) => e.by !== 'the human' && !(e.what === 'wait' && e.text?.startsWith('waits for R5')))
+        .map((e) => ({ ...eventLine(e), id: `${p.host}/${eventId(e)}`, p })),
+    ])
+    .toSorted((a, b) => b.at - a.at)
+    .slice(0, UNATTENDED)

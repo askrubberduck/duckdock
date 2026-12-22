@@ -985,6 +985,91 @@ test("the strip's button answers what it shows: a project's step after the PR si
   m.done()
 })
 
+test("the foreman's feed: one card open with its form, kept as another comes; the ticket card takes the form; the next once answered", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const p1 = asProjectId('p1'),
+    sent: any[] = []
+  const ask = (key: string, ts: number) =>
+    factoryItem(p1, key, 'build', ts, { asking: { to: 'human', question: `${key}?`, ts } })
+  let items = [ask('DD-1', 5), ask('DD-2', 6)]
+  const row = (key: string, o: object) => ({ project: p1, key, run: 1, ts: 1, from: 'build', to: 'check', ...o })
+  const call = (async (h: string, m: string, a: any) => {
+    if (m === 'factory.act') return void sent.push(a)
+    const r = await mock.call(h as never, m as never, a as never)
+    if (m !== 'factory.list') return r
+    return {
+      ...(r as Result<'factory.list'>),
+      ...(h === 'local' ? { items } : { items: [] }),
+      projects: h === 'local' ? { [p1]: lineProject() } : {},
+      log: [
+        row('DD-7', { by: null, reason: null }),
+        row('DD-8', { by: 'the human', reason: null }),
+        row('DD-9', { by: null, reason: 'stuck', to: 'hold' }),
+      ],
+      events: [],
+      lessons: [],
+      decisions: [],
+    }
+  }) as never
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'feed' })
+  const again = async () => {
+    await act(async () => void (await readFactory(call, 'local')))
+    await m.settle()
+  }
+  const forms = () =>
+    all(m.v.el)
+      .filter((e) => e.type === LineQuestion)
+      .map((e) => e.props.question)
+  const card = (k: string) => m.find((e) => e.props['data-you'] === k)
+  const feed = html(m.find((e) => 'data-feed' in e.props))
+  expect(feed).toContain('Waiting for you · 2')
+  expect(['DD-7', 'DD-8', 'DD-9'].filter((k) => feed.includes(k))).toEqual(['DD-7'])
+  expect(forms()).toEqual(['DD-1?'])
+  // an older one comes first; the open card stays the one the human reads
+  items = [ask('DD-0', 1), ...items]
+  await again()
+  expect(forms()).toEqual(['DD-1?'])
+  // the ticket card has the one form of the screen
+  await m.open('DD-2')
+  expect(forms()).toEqual(['DD-2?'])
+  expect(m.drawer()).toBeDefined()
+  await act(async () =>
+    all(card('DD-2'))
+      .find((e) => e.props['aria-expanded'] === false)!
+      .props.onClick(),
+  )
+  await m.settle()
+  expect(m.drawer()).toBeUndefined()
+  expect(forms()).toEqual(['DD-2?'])
+  await act(async () =>
+    all(card('DD-2'))
+      .find((e) => e.type === LineQuestion)!
+      .props.answer('yes'),
+  )
+  expect(sent).toEqual([{ project: p1, key: 'DD-2', wait: expect.any(String), act: { do: 'answer', text: 'yes' } }])
+  items = items.filter((i) => i.key !== 'DD-2')
+  await again()
+  expect(forms()).toEqual(['DD-0?'])
+  // a verdict's key acts on the open card from the page, never from another control (the enqueue form)
+  items = [factoryItem(p1, 'DD-5', 'proposed', 9)]
+  await again()
+  sent.length = 0
+  const control = {
+    tagName: 'BUTTON',
+    closest: (q: string) => (q.includes('.factory') ? {} : null),
+    matches: () => false,
+  }
+  await act(async () => {
+    const e = Object.assign(new Event('keydown'), { key: 'd', code: 'KeyD' })
+    dispatchEvent(Object.defineProperty(e, 'target', { value: control }))
+  })
+  expect(sent).toEqual([])
+  await key('d')
+  expect(sent).toMatchObject([{ key: 'DD-5', act: { do: 'defer' } }])
+  m.done()
+})
+
 test('the strip: an approval opens its chat, broken settings open their project', async () => {
   const mock = createMockClient()
   const p1 = asProjectId('p1')
