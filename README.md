@@ -71,9 +71,10 @@ duckdock
 
 No alias yet? Give the ssh URL: `duckdock host add ssh://me@buildbox:2222`. duckdock writes the Host block itself.
 
-The host popup (`H` in the TUI, the host's menu in the app) shows what is missing there and installs it:
-claude, codex, opencode, antigravity, grok, gh, glab, git, tmux. Log in from the same popup. The browser opens on your machine;
-the traffic goes through the host, so the login belongs to the host. opencode must be v2.
+The host popup (`H`) in the TUI shows what is missing there and installs it: claude, codex, opencode, antigravity,
+grok, gh, glab, git and tmux among them. Log in from the same popup. In the app, use the host's settings and
+Settings › Agents. The browser opens on your machine; the traffic goes through the host, so the login
+belongs to the host. opencode must be v2.
 
 Then, in the TUI: `a` adds a project, `n` makes a workspace and opens the new-chat form, pick the agent,
 the model and the permission mode, type, `enter`.
@@ -125,7 +126,7 @@ beside the user's own. It talks to hostd over `hostd.sock` with a token valid wh
 | `session_list` | the host's other chats: id, title, workspace, branch, status | no |
 | `session_start` | a subchat of any agent that your settings allow; its answer comes back to the chat | only with Start set to Ask |
 | `session_send` | one more message to a subchat it started | only with Start set to Ask |
-| `session_read` | the state and the last answer of another chat | no |
+| `session_read` | the state and the last answer of another chat of the same project | no |
 | `ticket_get` | a Linear or Jira ticket: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |
 | `ticket_comment` | a plain-text comment on a ticket | yes |
