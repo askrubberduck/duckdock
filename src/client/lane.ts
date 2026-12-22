@@ -878,12 +878,10 @@ export type Stages = ReturnType<typeof stagesOf>
 // Who gave them (their models' byText, decide or second opinion), and what those in effect settled: the first word an answer
 // is; '' with none in effect (the matter is the human's).
 export const stagesBy = (s: Stages) => {
-  const who = [...new Set(s.map((x) => byText(x.by, null)))].join(' · ')
+  const whoOf = (xs: Stages) => [...new Set(xs.map((x) => byText(x.by, null)))].join(' · ')
   const on = s.filter((x) => x.outcome === 'applied' && !(x.question === 'keep' && x.verdict === 'drop')) // a drop is the human's
-  return {
-    who,
-    settled: on.length ? [on.find((x) => answerWord(x.verdict))?.verdict, who].filter(Boolean).join(' · ') : '',
-  }
+  const settled = [on.find((x) => answerWord(x.verdict))?.verdict, whoOf(on)].filter(Boolean).join(' · ')
+  return { who: whoOf(s), settled }
 }
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')

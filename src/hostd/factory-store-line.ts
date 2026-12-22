@@ -137,7 +137,7 @@ export function productGone(raw: StoreCtx['raw']) {
     // the steps that a run began with, and the acceptor of a document that waits at one
     raw.run(`
       UPDATE factory_items SET acceptor = 'human'
-      WHERE EXISTS (
+      WHERE accepted_by IS NULL AND EXISTS (
         SELECT 1 FROM json_each(line) s
         WHERE json_extract(s.value, '$.id') = 'accept' AND json_extract(s.value, '$.ask') = 'product'
       )
