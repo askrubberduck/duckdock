@@ -19,5 +19,5 @@ docker run --rm --cpus 3 --memory 3g -v "$PWD:/src:ro" -v "$PWD/dist/linux:/out"
     mkdir -p desktop/src-tauri/binaries
     bun build --compile --minify --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
     bun run app:build
-    cd desktop && bunx @tauri-apps/cli@2.12.2 build
+    cd desktop && bunx @tauri-apps/cli@2.13.1 build
     cp /cache/target/release/bundle/deb/*.deb /out/'
