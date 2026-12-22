@@ -7,6 +7,7 @@ import {
   type RuledRow,
   type DefectRow,
   type EvalRow,
+  type SpecRow,
   type LessonRow,
   type TicketRow,
   type SearchRow,
@@ -390,12 +391,24 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
             .join(', ')} WHERE id = ?`,
         )
         .run(...Object.values(f), id),
+    // The foreman's dollars: its advice and what it wrote for tickets.
     adviceUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(
-          'SELECT coalesce(sum(usd), 0) AS n FROM factory_advice WHERE project = ? AND ts >= ?',
+          `SELECT (SELECT coalesce(sum(usd), 0) FROM factory_advice WHERE project = ?1 AND ts >= ?2)
+            + (SELECT coalesce(sum(usd), 0) FROM factory_specs WHERE project = ?1 AND ts >= ?2) AS n`,
         )
         .get(project, since)!.n,
+    specOn: (project: string, key: string, desc: string) =>
+      raw
+        .query<SpecRow, Bind>('SELECT * FROM factory_specs WHERE project = ? AND key = ? AND desc = ?')
+        .get(project, key, desc),
+    putSpec: (x: SpecRow) =>
+      raw
+        .query(
+          'INSERT OR REPLACE INTO factory_specs (project, key, desc, kind, criteria, usd, ts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(x.project, x.key, x.desc, x.kind, x.criteria, x.usd, x.ts),
     // The last n that the human acted on, oldest first.
     adviceTaken: (project: string, n: number) =>
       raw

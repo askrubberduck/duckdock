@@ -1174,14 +1174,6 @@ describe('the gate read', () => {
       'epic',
       'ENG-1 is an epic: go puts its open tickets on, each on its own',
     ])
-    expect(fact(() => readOf(kinds, view('no kind\n\n## Acceptance criteria\n- one')))).toEqual([
-      'kind',
-      'ENG-1 has no "Kind: <name>" line in its description: add one',
-    ])
-    expect(fact(() => readOf(kinds, view('Kind: poem\n\n## Acceptance criteria\n- one')))).toEqual([
-      'kind',
-      "ENG-1's Kind must be one of code, research",
-    ])
     expect(fact(() => readOf(kinds, view('Kind: code\n\nno list')))).toEqual([
       'criteria',
       'ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',

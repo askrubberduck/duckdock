@@ -12,10 +12,10 @@ import {
   hasPr,
   isOwn,
 } from '../protocol.ts'
-import { acceptanceOf, kindOfBody, type Ticket } from '../tickets.ts'
+import { acceptanceOf, type Ticket } from '../tickets.ts'
 import { mergeBlockers, mergeFirstWait, mergeStepOf, shownWait, waitCode } from './factory-policy-merge.ts'
 import { lastSeat } from './factory-policy-verdict.ts'
-import { specOf, FP } from './factory-policy.ts'
+import { kindFrom, specOf, FP } from './factory-policy.ts'
 import type { Fetched } from './factory-release.ts'
 import { keysOf, stepOf, whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -38,7 +38,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     must,
     settings,
     store,
-    ticketOf,
+    kindsOf,
     verdictOf,
     walks,
   } = cx
@@ -78,9 +78,11 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     let links: Ticket[] = []
     if (!FP.test(r.key)) {
       // an FP-<n> has no ticket: its run's text is all there is
-      const t = await ticketOf(r.project, r.key).catch((e) => `${(e as Error)?.message ?? e}`)
+      const t = await mods()
+        .specTicket(r.project, r.key)
+        .catch((e) => `${(e as Error)?.message ?? e}`)
       if (!t || typeof t === 'string') return because('M7', { text: t ?? "not in the repo's mapped tracker here" })
-      if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec) return because('M7changed', {})
+      if (specOf(kindFrom(kindsOf(r.project), t.body), acceptanceOf(t.body)) !== r.spec) return because('M7changed', {})
       if (t.ticket.category === 'canceled') return because('M8', {})
       links = t.blockedBy ?? []
     }

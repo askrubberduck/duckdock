@@ -1,3 +1,4 @@
+import { flights } from '../cache.ts'
 import {
   ACTS,
   actsOn,
@@ -20,6 +21,7 @@ import {
   type ProjectId,
   type Need,
 } from '../protocol.ts'
+import { draftOf, ticketOpen, type TicketView } from '../tickets.ts'
 import { backendOf } from './decide.ts'
 import {
   FOREMAN_SYSTEM,
@@ -27,6 +29,11 @@ import {
   foremanCase,
   foremanFacts,
   foremanSays,
+  specAsk,
+  specBody,
+  specLacks,
+  specSays,
+  SPEC_SYSTEM,
   gateFacts,
   leadsBy,
   mayRule,
@@ -36,7 +43,7 @@ import {
 } from './factory-policy-foreman.ts'
 import { goUsd, overWeek } from './factory-policy-rules.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
-import { DAY } from './factory-policy.ts'
+import { DAY, descOf } from './factory-policy.ts'
 import { adviceOf, whyOf, type AdviceRow, type Dispute, type ItemRow } from './factory-store.ts'
 import { clarifying, holdId } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -337,7 +344,30 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         if (now) look(now)
       })
   })
+  // A ticket with its kind and criteria, those it lacks as the foreman wrote them for this very text; fill: written now,
+  // when it can go on the line. No model, no answer or the day's dollars spent: the ticket as it is.
+  const writing = flights<void>()
+  async function specTicket(project: ProjectId, key: string, fill = false): Promise<TicketView | null> {
+    const v = await cx.ticketOf(project, key)
+    if (!v) return v
+    const ks = cx.kindsOf(project),
+      lacks = specLacks(ks, v.body),
+      at = [project, v.ticket.key.toUpperCase(), descOf(v)] as const,
+      model = foremanModel(config(project)?.foreman)
+    if (!lacks.kind && !lacks.criteria) return v
+    if (fill && model && ticketOpen(v.ticket) && !v.children?.length && !store.specOn(...at) && !spent(project))
+      await writing.run(at.join('\n'), async () => {
+        const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman'))
+          .call(SPEC_SYSTEM, specAsk(settings.redact(draftOf(v)), ks), [])
+          .catch(() => null)
+        const x = out && specSays(settings.redact(out.text), ks)
+        if (x && !cx.down) store.putSpec({ project, key: at[1], desc: at[2], ...x, usd: out.usd, ts: Date.now() })
+      })
+    const x = !cx.down && store.specOn(...at)
+    return x ? { ...v, body: specBody(v.body, lacks, x) } : v
+  }
   return {
+    specTicket,
     // An item parked before a start, a halt or a setting: no move of this process told of it (tick).
     foreman: look,
     leading,

@@ -339,7 +339,7 @@ describe("an item's views", () => {
       project: p.id,
       patch: { views: { map: { at: ['gate'], serve: SERVE, prompt: '{stage}[{range}]' } } },
     })
-    expect((await enqueue('ENG-2', 'x', { kind: null })).state).toBe('proposed') // not ready: it waits at the gate
+    expect((await enqueue('ENG-2', 'x', { criteria: null })).state).toBe('proposed') // not ready: it waits at the gate
     await until(
       async () => ((await item('ENG-2')).views?.[0]?.state === 'ready' ? true : null),
       10_000,
@@ -363,7 +363,7 @@ describe("an item's views", () => {
         views: { a: { at: ['gate'], serve: SERVE, prompt: 'a' }, b: { at: ['gate'], serve: SERVE, prompt: 'b' } },
       },
     })
-    await enqueue('ENG-3', 'x', { kind: null })
+    await enqueue('ENG-3', 'x', { criteria: null })
     const click = c.call('view.run', { project: p.id, key: 'ENG-3', name: 'a' })
     await until(
       async () => ((await item('ENG-3')).views?.filter((v) => v.state === 'ready').length === 2 ? true : null),
@@ -407,7 +407,7 @@ describe("an item's views", () => {
         views: { a: { at: ['gate'], serve: SERVE, prompt: 'hold' }, b: { at: ['gate'], serve: SERVE, prompt: 'b' } },
       },
     })
-    await enqueue('ENG-5', 'x', { kind: null })
+    await enqueue('ENG-5', 'x', { criteria: null })
     await until(() => (held.length ? true : null), 10_000, "a's build holding the gate")
     expect((await item('ENG-5')).views?.find((v) => v.name === 'b')?.state).toBe('building') // queued behind it
     const click = c.call('view.run', { project: p.id, key: 'ENG-5', name: 'a' }) // joins a's build

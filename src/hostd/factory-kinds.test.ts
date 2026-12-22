@@ -769,6 +769,28 @@ describe('lessons', () => {
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
   }, 30_000)
 
+  test('a ticket without a kind and criteria: the foreman writes them once for its text; no rule lets them go, the human does, and the builder gets them', async () => {
+    advises = () => JSON.stringify({ kind: 'code', criteria: ['the login works', `no ${SECRET} in the log`] })
+    const l = await line('held', {
+      foreman: LESSONS,
+      intake: { status: 'Todo' },
+      rules: [{ when: { source: 'tracker' }, go: true }],
+    })
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    const none = { kind: null, criteria: null }
+    const drafted = (key: string) =>
+      until(async () => ((await l.item(key))?.why?.code === 'drafted' ? l.item(key) : null), 10_000, `${key} drafted`)
+    l.tk.put('ENG-2', 'Fix the logout.', none)
+    expect((await drafted('ENG-2')).prompt).toContain('- the login works') // the intake's, past the rule
+    const i = await l.enqueue('ENG-1', 'Fix the login.', none)
+    expect([i.state, i.why?.code]).toEqual(['proposed', 'drafted']) // the human's own enqueue: they have not seen them
+    expect(i.prompt).not.toContain(SECRET)
+    const asked = bodies.length
+    await act(l.c, l.p.id, 'ENG-1', { do: 'go' })
+    expect(await first(l, 'Fix the login.')).toContain('- the login works')
+    expect(bodies).toHaveLength(asked) // the start reads the ticket again: the same text, no second call
+  }, 30_000)
+
   // The human's level rule: hostd acts by its own facts, with no model.
   test("a failed review goes back by the rule once a run; a second failure is the human's, and two that did not help rest the rule", async () => {
     const l = await failing({ foreman: { model: false, levels: { review: 'rule' } }, retries: 0, wip: 3 })

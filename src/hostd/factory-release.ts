@@ -179,7 +179,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return
       // Its own comments move the ticket's updatedAt too: only a changed title or description is an edit. A failed read
       // keeps what the last one found.
-      const v = r.ticket_at ? await ticketOf(project, key).catch(() => null) : null,
+      const v = r.ticket_at
+          ? await mods()
+              .specTicket(project, key)
+              .catch(() => null)
+          : null,
         run = `${k}\n${r.run}` // started: its run's own read
       if (v) edits.set(run, descOf(v) !== r.desc)
       const edited = edits.get(run) ?? false

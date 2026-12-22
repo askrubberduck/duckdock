@@ -452,12 +452,11 @@ describe('the intake', () => {
     const { c, p, tk, why, list } = await rig({ intake: { status: 'Ready' }, rules: [goRule('agent')] })
     await c.call('factory.halt', { project: p.id, on: true }) // queued stays queued: the test reads it there
     tk.put('ENG-1', 'No criteria.', { ...READY, criteria: null })
-    tk.put('ENG-2', 'No kind.', { ...READY, kind: null })
+    tk.put('ENG-2', 'None here too.', { ...READY, criteria: null })
     await why(
       'ENG-1',
       'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
     )
-    await why('ENG-2', 'not ready: kind: ENG-2 has no "Kind: <name>" line in its description: add one')
     tk.put('ENG-1', 'Now with criteria.', READY) // updatedAt moves
     expect(await why('ENG-1', 'no rule lets it go')).toMatchObject({
       state: 'proposed',
@@ -470,7 +469,7 @@ describe('the intake', () => {
     })
     expect(worded(r.items[0]!)).toMatchObject({
       state: 'proposed',
-      reason: expect.stringMatching(/^not ready: kind: ENG-2 has no "Kind: <name>" line/),
+      reason: expect.stringMatching(/^not ready: criteria: ENG-2 has no list/),
     })
     tk.put('ENG-2', 'Kind: code\n\nFixed.', READY)
     expect(await why('ENG-2', null as never)).toMatchObject({ state: 'queued', source: 'tracker:Ready' }) // its source kept; the go the human's

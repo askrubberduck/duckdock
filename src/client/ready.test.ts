@@ -37,13 +37,13 @@ const row = (
   }
 }
 
-test('what to fix in a ticket: its failed facts, a closed ticket alone; an open blocker is waited for, not a fix', () => {
+test('what to fix in a ticket: its failed facts, a closed ticket alone; an open blocker is waited for, and the foreman writes the criteria', () => {
   const red = row('ENG-2', {
     criteria: [false, '0'],
     blockers: [false, 'ENG-7 In Progress'],
     line: [false, 'build'],
   })
-  expect(fixesOf(red)).toBe('add an “Acceptance criteria” list to the description; on the line: building')
+  expect(fixesOf(red)).toBe('on the line: building')
   expect(fixesOf(row('ENG-4', { open: [false, 'Done'], epic: [false, '2'] }))).toBe(
     'the ticket is Done: only an open ticket goes on the line',
   )

@@ -254,7 +254,7 @@ describe('the ticket read at each start', () => {
   test("an epic's key puts each open child on; one not ready waits proposed; one refused (absent, an epic itself) is skipped with why; the epic is no item", async () => {
     const { c, p, tk, item } = await rig()
     tk.put('ENG-11', 'first part')
-    tk.put('ENG-13', 'Kind: nonsense\n\nthird part')
+    tk.put('ENG-13', 'third part', { criteria: null })
     tk.put('ENG-15', 'a sub-epic', { children: ['ENG-16'] })
     tk.put('ENG-10', 'the epic', {
       children: ['ENG-11', { key: 'ENG-12', category: 'done' }, 'ENG-13', 'ENG-14', 'ENG-15'],
@@ -264,7 +264,7 @@ describe('the ticket read at each start', () => {
       ['ENG-11', 'queued'],
       ['ENG-13', 'proposed'],
     ])
-    expect(worded(r.items[1]!).reason).toStartWith("not ready: kind: ENG-13's Kind must be one of code, research")
+    expect(worded(r.items[1]!).reason).toStartWith('not ready: criteria: ENG-13 has no list')
     expect(r.skipped.map((x) => x.key)).toEqual(['ENG-14', 'ENG-15'])
     expect(r.skipped[0]!.reason).toStartWith("ENG-14 is no ticket of this repo's mapped tracker")
     expect(r.skipped[1]!.reason).toBe('ENG-15 is an epic itself: enqueue it on its own')
@@ -275,16 +275,12 @@ describe('the ticket read at each start', () => {
     )
   }, 30_000)
 
-  test('at enqueue: the same key on the line, not in the tracker refused; no Kind line, no criteria, not open: proposed, not ready, with why; the same text under another key goes on', async () => {
+  test('at enqueue: the same key on the line, not in the tracker refused; no criteria, not open: proposed, not ready, with why; the same text under another key goes on', async () => {
     const { c, p, enqueue } = await rig()
     await enqueue('ENG-1', 'same text')
     await expect(enqueue('ENG-1', 'same text')).rejects.toThrow('ENG-1 is already on the line')
     expect((await enqueue('ENG-2', 'same text')).state).toBe('queued')
-    expect(await enqueue('ENG-3', 'x', { kind: null })).toMatchObject({
-      state: 'proposed',
-      source: 'human',
-      reason: 'not ready: kind: ENG-3 has no "Kind: <name>" line in its description: add one',
-    })
+    expect(await enqueue('ENG-3', 'x', { kind: null })).toMatchObject({ kind: 'code' }) // no Kind line, no foreman: code
     expect(await enqueue('ENG-4', 'x', { criteria: null })).toMatchObject({
       state: 'proposed',
       reason:
@@ -370,7 +366,7 @@ describe('the readiness card', () => {
     expect(epic).toMatchObject({ key: 'ENG-10', title: 'epic', epic: true })
     expect(epic.rows.map((r) => [r.key, r.ready])).toEqual([
       ['ENG-3', true],
-      ['ENG-2', false],
+      ['ENG-2', true], // the foreman writes what it lacks
     ])
     expect(facts(epic.rows[1]!).criteria).toEqual([false, '0'])
     // E1: a row of its own, the card still there
@@ -459,7 +455,7 @@ describe('a ticket done outside', () => {
     await until(async () => ((await item('ENG-0')).state === 'build' ? true : null), 10_000, 'ENG-0 build')
     await enqueue('ENG-1')
     await enqueue('ENG-2', 'x', { blockedBy: ['ENG-1'] })
-    await enqueue('ENG-3', 'No kind.', { kind: null }) // not ready: proposed
+    await enqueue('ENG-3', 'No criteria.', { criteria: null }) // not ready: proposed
     expect([
       (await item('ENG-1')).state,
       !!waitOf(await item('ENG-2'), 'blockers'),
@@ -467,7 +463,7 @@ describe('a ticket done outside', () => {
     ]).toEqual(['queued', true, 'proposed'])
     tk.put('ENG-1', 'x', { category: 'done', state: 'Done' })
     tk.put('ENG-2', 'x', { blockedBy: [{ key: 'ENG-1', state: 'Done', category: 'done' }] })
-    tk.put('ENG-3', 'No kind.', { kind: null, category: 'canceled', state: 'Canceled' })
+    tk.put('ENG-3', 'No criteria.', { criteria: null, category: 'canceled', state: 'Canceled' })
     const left = (key: string, reason: string) =>
       until(
         async () => ((await item(key)).state === 'dropped' && (await item(key)).reason === reason ? true : null),
@@ -489,9 +485,9 @@ describe('a ticket done outside', () => {
     await c.call('factory.halt', { project: p.id, on: true }) // queued again stays queued
     await act(c, p.id, 'ENG-1', { do: 'requeue' })
     tk.put('ENG-1', 'x', { category: 'done', state: 'Done' })
-    await enqueue('ENG-2', 'No kind.', { kind: null }) // proposed
+    await enqueue('ENG-2', 'No criteria.', { criteria: null }) // proposed
     await act(c, p.id, 'ENG-2', { do: 'defer' })
-    tk.put('ENG-2', 'No kind.', { kind: null, category: 'done', state: 'Done' })
+    tk.put('ENG-2', 'No criteria.', { criteria: null, category: 'done', state: 'Done' })
     await until(
       async () => ((await item('ENG-2')).reason === 'done outside' ? true : null),
       10_000,
