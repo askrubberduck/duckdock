@@ -1,17 +1,16 @@
 import type { InspectRow, InspectSection } from '../../client/inspect.ts'
-import { AGENT_NAME, CRITERION_LOOK, fmtTime } from '../../client/look.ts'
+import { AGENT_NAME, CRITERION_LOOK } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import { cutCells, FACT_FG, segW, stageLines } from './factory-term.ts'
 import type { Cell } from './pop.ts'
 
-// What the TUI's panel adds to the inspector's sections: the project's goal, where it runs (project · host), when it
-// came in, where it stands (doing) and whether that waits for the human (the ` ! ` footer).
-type InspectHead = { goal?: string; where?: string; came?: number; doing?: string; needs?: boolean }
+// What the TUI's panel adds to the inspector's sections: the project's goal and where it runs (project · host).
+type InspectHead = { goal?: string; where?: string }
 // The inspector (client/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
 // one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only); the
-// path's matter under its steps (stageLines); with head, the goal, project · host and when it came in, and ` ! doing` at its foot.
+// path's matter under its steps (stageLines); with head, the goal and project · host.
 const LW = 11
 export function inspectLines(x: InspectSection[], w: number, head: InspectHead = {}): Cell[][] {
   const fg = (r: InspectRow) => (r.tone ? C[r.tone] : C.text)
@@ -51,7 +50,7 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
   const matter = (st: NonNullable<InspectSection['stages']>): Cell[][] => stageLines(st.s).map((r) => cutCells(r, room))
   const label = (id: InspectSection['id']): Cell => [cut(t(`factory.insp.${id}`), LW - 1).padEnd(LW), C.dim]
   const pad: Cell = [' '.repeat(LW), C.dim]
-  const body = x.flatMap((s) => {
+  return x.flatMap((s) => {
     const rows =
       s.id === 'why' && head.goal
         ? [...s.rows.slice(0, 1), { text: t('factory.insp.goal', { goal: head.goal }) }, ...s.rows.slice(1)]
@@ -70,27 +69,10 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
                 ...(r.text ? [[`  ${r.text}`, fg(r)] satisfies Cell] : []),
               ])
             : s.id === 'kind'
-              ? [
-                  ...(head.where ? [[[head.where, C.text]] satisfies Cell[]] : []),
-                  // its source's row: when it came in
-                  ...rows.map((r) =>
-                    row(r.id === 'source' && head.came ? { ...r, text: `${r.text} · ${fmtTime(head.came)}` } : r, room),
-                  ),
-                ]
+              ? [...(head.where ? [[[head.where, C.text]] satisfies Cell[]] : []), ...rows.map((r) => row(r, room))]
               : rows.map((r) => row(r, room))),
       ...(s.stages ? matter(s.stages) : []),
     ]
     return lines.map((l, n) => [n ? pad : label(s.id), ...l])
   })
-  const foot: Cell[][] =
-    head.needs && head.doing
-      ? [
-          [],
-          [
-            [' ! ', C.accent, 'rev'],
-            [`  ${cut(head.doing, w - 5)}`, C.accentText],
-          ],
-        ]
-      : []
-  return [...body, ...foot]
 }

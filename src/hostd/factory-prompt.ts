@@ -1,4 +1,3 @@
-import { sha256 } from '../kit.ts'
 import { MAX_SUBTASKS, nameOf, wordsIn, type FactoryVerdict, type StepRow } from '../protocol.ts'
 import { amendsOf, sinceOwn } from './factory-policy-verdict.ts'
 import { isDoc, agentText, gist } from './factory-policy.ts'
@@ -55,10 +54,6 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     why: whyBlock(r),
     similar: mods().similarOf(r),
   })
-  // A run's prompt version: a hash of the parts of its first prompt that are the line's, not the task's (instruction,
-  // kind, lessons). The brief is the reviewer's and the task's own: out of it.
-  const promptVer = (b: ReturnType<typeof blocksOf>) =>
-    sha256(JSON.stringify([b.instruction, b.kind, b.lessons])).slice(0, 12)
   const briefOf = (r: ItemRow) => {
     const range = `${r.base ?? 'the base branch'}...${r.sha ?? 'HEAD'}`
     const doc = isDoc(r) ? (resultOf(r) ?? '') : null,
@@ -86,13 +81,13 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
               : 'Judge whether each of these findings is fixed. Fail a criterion for a new finding only if a reader who follows the document would decide wrongly or build the wrong thing: name that decision or that thing in the evidence. A missing detail, an inexact word or an incomplete list goes into the notes and fails no criterion.'
           }\n\n`
         : '')
-      + `Read only: change no file, and do not commit, stash, reset or check out. ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${already ? '' : " A criterion that asks for a run of the full test suite passes when these pass: the PR's CI runs the suite before the merge. Say in the evidence what you did not run. This holds for the test suite alone, not for a benchmark or another measurement."}${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
+      + `${READ_ONLY} ${doc !== null ? 'Check its sources and data where you can.' : checked ? `The check ran: ${config(r.project)?.check?.join(', ')}. Do not run that again; run only the tests of the changed code.${already ? '' : " A criterion that asks for a run of the full test suite passes when these pass: the PR's CI runs the suite before the merge. Say in the evidence what you did not run. This holds for the test suite alone, not for a benchmark or another measurement."}${flaky.length ? ' A flaky file passed alone; if your change can affect it, run it with the suite.' : ''}` : 'Run the tests and checks.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
     )
   }
   // A deep run's planner: the task, read only, its plan by factory_plan.
   const planBrief = (r: ItemRow) =>
     `duckdock factory: plan the work on ${r.key} in this worktree, before another agent builds it. The task:\n\n---\n${r.prompt}\n---\n\n`
-    + `Read only: change no file, and do not commit, stash, reset or check out. Read the code the task touches. Then hand in your plan with the factory_plan tool: the approach, the files and steps, the risks, and the tests to add or change. ${r.split ? 'This task came from a split: give no subtasks.' : `If the task is too big for one PR, also give subtasks: 2 to ${MAX_SUBTASKS} smaller tasks in build order, each with its acceptance criteria. Each subtask then goes to the gate as a new task, and nobody builds this one.`} Do not exit plan mode: factory_plan is how the plan goes in. Then stop.`
+    + `${READ_ONLY} Read the code the task touches. Then hand in your plan with the factory_plan tool: the approach, the files and steps, the risks, and the tests to add or change. ${r.split ? 'This task came from a split: give no subtasks.' : `If the task is too big for one PR, also give subtasks: 2 to ${MAX_SUBTASKS} smaller tasks in build order, each with its acceptance criteria. Each subtask then goes to the gate as a new task, and nobody builds this one.`} Do not exit plan mode: factory_plan is how the plan goes in. Then stop.`
   // The agent of a project's step: the human's instruction, then the task and the work as data. stat: git's, of the work.
   const agentBrief = (r: ItemRow, at: StepRow, stat: string) => {
     const doc = isDoc(r) && resultOf(r),
@@ -122,5 +117,5 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
     by: 'human' | 'foreman' = 'human',
   ) =>
     `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${note?.trim() ? `\n\nThe ${by}'s note: ${note.trim()}` : ''}${amendNote(r)}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
-  return { agentBrief, blocksOf, briefOf, planBlock, planBrief, promptVer, reworkText }
+  return { agentBrief, blocksOf, briefOf, planBlock, planBrief, reworkText }
 }

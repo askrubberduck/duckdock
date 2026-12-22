@@ -146,8 +146,6 @@ const modelName = (m: Pick<FactoryRouteModel, 'agent' | 'model'>) => `${m.agent}
 export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[] {
   const tot = ps.length > 1
   const sum = (f: (m: FactoryMetrics) => number) => ps.reduce((n, p) => n + f(p.m), 0)
-  // the dollars of the runs that ended in the period, each project's whether it kept any or not ($/result's)
-  const spent = (m: FactoryMetrics) => m.daily.reduce((t, d) => t + d.usd, 0)
   // a row a project, then all's: f of its label and its numbers (all's summed by sum)
   type Num = {
     kept: number
@@ -170,7 +168,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     escaped: p.m.closed.escaped,
     closed: p.m.closed.closed,
     released: p.m.released,
-    usd: spent(p.m),
+    usd: p.m.usd,
     week: p.week,
     cap: p.cap ?? FACTORY_DEFAULTS.weekUsd,
     decideUsd: p.m.decisions.usd,
@@ -185,7 +183,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     escaped: sum((m) => m.closed.escaped),
     closed: sum((m) => m.closed.closed),
     released: sum((m) => m.released),
-    usd: sum(spent),
+    usd: sum((m) => m.usd), // a project's that kept nothing too
     week: ps.reduce((n, p) => n + p.week, 0),
     cap: ps.map(numOf).every((x) => x.cap !== false) ? ps.reduce((n, p) => n + (numOf(p).cap as number), 0) : false, // a project without a cap: all's has none
     decideUsd: sum((m) => m.decisions.usd),

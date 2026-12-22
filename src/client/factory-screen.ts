@@ -216,7 +216,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     stopped,
     outs,
     broken,
-    queue: at('QUEUE'),
     kept: at('KEPT').length,
     failed: at('FAILED'),
     // every connected host answered and no project is on a line

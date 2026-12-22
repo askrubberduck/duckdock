@@ -10,7 +10,6 @@ import { cpuParts, procNames, procRows } from '../client/procs.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostLoad as HostLoadData } from '../protocol.ts'
-import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
@@ -36,17 +35,7 @@ const Fact = ({ f }: { f: MetFact }) => (
   </span>
 )
 
-function HostMetricCard({
-  host,
-  hist,
-  hot,
-  call,
-}: {
-  host: string
-  hist: HostLoadData[]
-  hot?: string
-  call?: WsClient['call']
-}) {
+function HostMetricCard({ host, hist, hot }: { host: string; hist: HostLoadData[]; hot?: string }) {
   const [open, setOpen] = useState(false)
   const { p: procs } = useHostProcs(host, open)
   const h = state.hosts.find((x) => x.name === host)
@@ -58,16 +47,14 @@ function HostMetricCard({
         {hot && <span className="badge warn line">HOT</span>}
         {hot && <span className="meta">{hot}</span>}
         <span className="grow" />
-        {call && (
-          <button
-            type="button"
-            className="btn ghost sm"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {t('procs.list')} {open ? '▾' : '▸'}
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn ghost sm"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {t('procs.list')} {open ? '▾' : '▸'}
+        </button>
       </div>
       <HostLoad hist={hist} />
       {open && top.length > 0 && (
@@ -104,11 +91,10 @@ interface MetricsModel {
   title: string
   pc?: string // the one project picked: its colour
   checks: Record<string, string | undefined> // by host, a check running on it
-  call?: WsClient['call']
-  settings?: () => void
+  settings: () => void
   close: () => void
 }
-export function metricsPanel({ data, projects, title, pc, checks, call, settings, close }: MetricsModel) {
+export function metricsPanel({ data, projects, title, pc, checks, settings, close }: MetricsModel) {
   const { metrics, routes, loads, at } = data
   const hosts = [...new Set(projects.map((p) => p.host))]
   const ps: MetProject[] = projects.flatMap((p) => {
@@ -176,7 +162,6 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
                           host={r.label}
                           hist={r.hist}
                           hot={r.hot}
-                          call={call}
                         />
                       ) : null,
                     )}
@@ -222,21 +207,19 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
               </section>
             ),
         )}
-        {settings && (
-          <section
-            className="vstack gap-1 items-start"
-            aria-label={t('factory.met.set')}
+        <section
+          className="vstack gap-1 items-start"
+          aria-label={t('factory.met.set')}
+        >
+          <div className="section-label">{t('factory.met.set')}</div>
+          <button
+            className="btn sm"
+            data-met-settings
+            onClick={settings}
           >
-            <div className="section-label">{t('factory.met.set')}</div>
-            <button
-              className="btn sm"
-              data-met-settings
-              onClick={settings}
-            >
-              {t('factory.settings')}
-            </button>
-          </section>
-        )}
+            {t('factory.settings')}
+          </button>
+        </section>
       </div>
     </div>
   )

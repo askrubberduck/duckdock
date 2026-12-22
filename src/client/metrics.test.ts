@@ -9,6 +9,7 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   days: 7,
   closed: { kept: 0, escaped: 0, closed: 0, dropped: 0 },
   held: null,
+  usd: 0,
   usdPerKept: null,
   fpy: { k: 0, n: 0 },
   defects: { k: 0, n: 0 },
@@ -17,7 +18,6 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   limited: { k: 0, n: 0 },
   humanMin: 0,
   inWindow: 0,
-  daily: [],
   released: 0,
   reinspects: 0,
   rounds: { prs: 0, n: 0 },
@@ -33,7 +33,6 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
 })
 
 test('a row a project, all summed over them; a project with no cap leaves the sum without one; the router pooled', () => {
-  const day = (usd: number) => ({ kept: 0, usd, fpy: { k: 0, n: 0 }, humanMin: 0 })
   const ss = metricsSections(
     [
       {
@@ -51,7 +50,7 @@ test('a row a project, all summed over them; a project with no cap leaves the su
             { place: 'queued', n: 3, median: 30, p90: 120 },
             { place: 'build', n: 3, median: 5.7, p90: 10 },
           ],
-          daily: [day(6)],
+          usd: 6,
         }),
         route: route(1, 2, 3),
       },
@@ -64,7 +63,7 @@ test('a row a project, all summed over them; a project with no cap leaves the su
           closed: { kept: 2, escaped: 0, closed: 0, dropped: 0 },
           held: { k: 2, n: 2, lo: 0, hi: 1 },
           usdPerKept: 2.5,
-          daily: [day(5)],
+          usd: 5,
         }),
         route: route(2, 4, 2),
       },
@@ -74,7 +73,7 @@ test('a row a project, all summed over them; a project with no cap leaves the su
         label: 'c',
         week: 0,
         cap: 20,
-        m: m({ closed: { kept: 0, escaped: 0, closed: 1, dropped: 0 }, daily: [day(4)] }),
+        m: m({ closed: { kept: 0, escaped: 0, closed: 1, dropped: 0 }, usd: 4 }),
       },
     ],
     [],

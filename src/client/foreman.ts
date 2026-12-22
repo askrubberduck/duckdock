@@ -36,12 +36,11 @@ export interface Foreman {
   asks: boolean
   plain?: Plain
 }
-// The matter as one question in plain words, and what the human may press: the advised answer first. busy: the foreman
-// reads or answers, nothing to press yet.
+// The matter as one question in plain words, and what the human may press: the advised answer first. None: the
+// foreman reads or answers, nothing to press yet.
 export interface Plain {
   question: string
   answers: PlainAnswer[]
-  busy?: true
 }
 // does: what pressing it does, hostd's own words; words: what goes to an agent, or into the criterion, in the human's
 // name; send: the act whole.
@@ -137,7 +136,7 @@ export function foremanOf(i: FactoryItem): Foreman | null {
       talk,
       asks: a.state !== 'asked',
       // a park says nothing by itself; another wait has its own question to show meanwhile
-      ...(a.state === 'asked' && n.kind === 'hold' && { plain: { question: head, answers: [], busy: true } }),
+      ...(a.state === 'asked' && n.kind === 'hold' && { plain: { question: head, answers: [] } }),
     }
   }
   const act = acts.find((x): x is AdvisedAct & ResolveAct => x === a.act),

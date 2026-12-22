@@ -1,7 +1,6 @@
 import { isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
 import type { FactoryEval, FactoryMisses, RuledKind, Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
-  type ItemRow,
   type DecisionRow,
   type AdviceRow,
   type RuledRow,
@@ -154,10 +153,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     },
     setLessonText: (id: number, text: string) =>
       raw.query('UPDATE factory_lessons_fts SET text = ? WHERE rowid = ?').run(text, id),
-    lessonLog: (l: Pick<LessonRow, 'project' | 'id'>, r: Pick<ItemRow, 'key' | 'run'> | null, what: string) =>
-      raw
-        .query('INSERT INTO factory_lesson_log (project, lesson, key, run, ts, what) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(l.project, l.id, r?.key ?? null, r?.run ?? null, Date.now(), what),
     listLessons: (project: string | undefined) => {
       const w = whereOf(project)
       return raw

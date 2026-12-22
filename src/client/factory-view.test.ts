@@ -25,9 +25,10 @@ test('the factory screen: the queue, the needs count, the cap, empty and broken 
   const keys = (xs: { i: { key: string } }[]) => xs.map((x) => x.i.key)
 
   // the queue in hostd's order (queueIn), a queued one it does not start (blocked) after
+  const queue = s.toks.filter((x) => x.f.phase === 'QUEUE')
   const q = queueIn(r.items, p1).map((i) => i.key)
-  expect(keys(s.queue).slice(0, q.length)).toEqual(q)
-  expect(s.queue.length).toBeGreaterThan(q.length)
+  expect(keys(queue).slice(0, q.length)).toEqual(q)
+  expect(queue.length).toBeGreaterThan(q.length)
   expect(s.counts.needs).toBe(needsYou(r, []))
 
   // WIP: a host's cap once, however many of its projects show

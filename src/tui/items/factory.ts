@@ -24,7 +24,6 @@ import {
   type CardAct,
   CLASS_NAMES,
   classTip,
-  dropAsk,
   GATE_KEY,
   itemWorkspace,
   limitsOf,
@@ -36,11 +35,11 @@ import {
   titleOf,
   whoOf,
   refine,
-  failedReview,
+  resolveLabel,
+  type ResolveAct,
   defectText,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
-import { notify } from '../../client/notices.ts'
 import { key, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
@@ -61,11 +60,11 @@ import {
   foremanKind,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { keyWords, writesDoc, stepKeys } from '../lane.ts'
+import { keyWords, RESOLVE_KEYS, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { amendOpt, askKey, askOpt, draftOf, foremanDoc, answersOf, headOf } from './lane-answer.ts'
+import { answersOf, askKey, askOpt, draftOf, foremanDoc, headOf, needOpts, resolveOpts } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -566,8 +565,16 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     () =>
       setPop({ k: 'rename', text: `${i.key}: ${text}`, q: draft, save })
   const names = CLASS_NAMES
-  // each act (lane.ts actsFor), its key, label and call
-  const ACT: Record<Exclude<CardAct, 'choose'>, () => [string, string, () => unknown]> = {
+  // the acts that ^a gives too, as it gives them (lane-answer.ts)
+  const cx = { host, setPop, call, did: run, after: reload(a, host) }
+  const gate = (v: 'kill' | 'clarify'): [string, string, () => unknown] => {
+    const k = GATE_KEY[v]!,
+      label = t(`factory.${v}`)
+    return [k, label, needOpts(i, [[k, label, { do: v }]], cx)[k]!]
+  }
+  const isResolve = (k: CardAct): k is ResolveAct => k in RESOLVE_KEYS
+  // each other act (lane.ts actsFor), its key, label and call
+  const ACT: Record<Exclude<CardAct, 'choose' | ResolveAct>, () => [string, string, () => unknown]> = {
     answer: () => [
       'a',
       t('factory.answer'),
@@ -595,57 +602,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       }),
     ],
     goAll: () => ['G', t('factory.writes.goAll'), send({ do: 'go', rows: (i.writes ?? []).map((_, n) => n) })],
-    // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
-    kill: () => [
-      GATE_KEY.kill!,
-      t('factory.kill'),
-      () => sure(setPop, t('factory.killAsk', { key: i.key }), send({ do: 'kill' })),
-    ],
+    kill: () => gate('kill'),
+    clarify: () => gate('clarify'),
     defer: () => [GATE_KEY.defer!, t('factory.defer'), send({ do: 'defer' })],
     research: () => [GATE_KEY.research!, t('factory.research'), send({ do: 'research' })],
-    clarify: () => [
-      GATE_KEY.clarify!,
-      t('factory.clarify'),
-      asked(
-        t('factory.clarifyNote'),
-        (note) => doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(reload(a, host)),
-        draftOf(i),
-      ),
-    ],
     sign: () => ['a', t('factory.accept.sha', { sha: short(i.sha!) }), send({ do: 'sign' })],
     signoff: () => ['l', t('factory.signoff', { sha: short(so!) }), () => signOff(x.p, a)],
     refine: () => ['f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id))))],
-    // rework: the failed review's builder chat again at once, the human's note with it
-    rework: () => [
-      'r',
-      t('factory.rework'),
-      asked(
-        t('factory.reworkNote'),
-        (note) =>
-          doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
-        draftOf(i),
-      ),
-    ],
-    rerun: () => ['r', t('factory.rerun'), send({ do: 'rerun' })],
-    skip: () => ['s', t('factory.skip'), send({ do: 'skip' })],
-    swap: () => ['b', t('factory.swap'), send({ do: 'swap' })],
-    already: () => ['a', t('factory.doneAlready'), send({ do: 'already' })],
-    reviewAgain: () => ['R', t('factory.reviewAgain'), send({ do: 'reviewAgain' })],
-    amend: () => ['E', t('factory.amend'), () => amendOpt(i, { host, setPop, call, after: reload(a, host) })],
-    requeue: () => ['q', t('factory.requeue'), send({ do: 'requeue' })],
-    toPr: () => [
-      'p',
-      t(failedReview(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-      () => (notify(`${i.key}: ${t('lane.need.push')}`), send({ do: 'toPr' })()),
-    ],
-    drop: () => [
-      'd',
-      t('factory.drop'),
-      () => {
-        const d = dropAsk(i.key, send({ do: 'drop' }))
-        sure(setPop, d.text, d.act)
-      },
-    ],
     stop: () => [
       'x',
       t('factory.stop'),
@@ -679,7 +642,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const own = actsFor(i, { signoff: x.f.phase === 'RELEASE' && !!so }, now),
     pick = need?.kind === 'go' ? f?.pick : undefined
   for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
-    if (k !== 'choose') act(...ACT[k]())
+    if (isResolve(k)) act(RESOLVE_KEYS[k], resolveLabel(i, k), resolveOpts(i, [k], cx)[RESOLVE_KEYS[k]]!)
+    else if (k !== 'choose') act(...ACT[k]())
     else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
   // the word to the foreman, second (a dispute's two answers go first): the hint is cut at its end
   if (askKey(i))

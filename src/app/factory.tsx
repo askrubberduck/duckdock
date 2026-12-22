@@ -1074,7 +1074,6 @@ export function Factory({
                       project={p.id}
                       tick={lists[p.host]?.lessons?.length ?? 0}
                       act={(x) => act(p.host, x)}
-                      shown
                     />
                   </section>
                 ))}
@@ -1155,7 +1154,6 @@ export function Factory({
               .filter(([h]) => up.includes(h))
               .map(([h, r]) => [h, r.items.find((i) => placeOf(i) === 'check')?.key]),
           ),
-          call: client.call,
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}

@@ -43,8 +43,8 @@ const reviewed = {
   ],
 }
 
-// DD-142: the criteria inline; ◆ decide's answers; what waits for the human at its foot.
-test("the inspector's panel: the criteria with their results, decide's answers, what waits for the human", () => {
+// DD-142: the criteria inline; ◆ decide's answers.
+test("the inspector's panel: the criteria with their results, decide's answers", () => {
   const [i] = reviewed.items
   const decision: FactoryDecision = {
     id: 1,
@@ -68,9 +68,8 @@ test("the inspector's panel: the criteria with their results, decide's answers, 
   const ls = inspectLines(
     inspectOf(i!, { items: reviewed.items, log: reviewed.log, decisions: [decision], now: 0 }),
     110,
-    { goal: 'ship v2', where: 'duckdock · mini-1', came: Date.now(), doing: 'needs you: accept', needs: true },
+    { goal: 'ship v2', where: 'duckdock · mini-1' },
   ).map(txt)
   expect(ls.some((l) => /✓ one\s+✕ two\s+· three/.test(l))).toBe(true)
   expect(ls.join('\n')).toMatch(/one_task .*\.96/)
-  expect(ls.at(-1)).toContain('needs you: accept')
 })

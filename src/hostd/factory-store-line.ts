@@ -35,7 +35,6 @@ import {
   type RunRow,
   type LogRow,
   type By,
-  type Charge,
   type VerdictRow,
   type ResultRow,
   type Out,
@@ -57,9 +56,6 @@ import { type Bind, sqlIn } from './schema.ts'
 // An item's builder binding's chat (factory_chats), the item aliased i.
 const BUILDER = `SELECT session FROM factory_chats c
   WHERE c.project = i.project AND c.key = i.key AND c.run = i.run AND c.role = 'builder'`
-// A charge's columns, its binds ?1-?4 (Charge's usd, in, out, cacheRead).
-const CHARGE = `spent = spent + ?1, tokens_in = IFNULL(tokens_in, 0) + ?2, tokens_out = IFNULL(tokens_out, 0) + ?3,
-  cache_read = IFNULL(cache_read, 0) + ?4`
 
 const PLACE = placeSql()
 // A journal's move that landed its work: into the window, or into the first step after the merge.
@@ -209,6 +205,11 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           `SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`,
         )
         .all(),
+    // updated_at alone: the item's first prompt goes now.
+    touch: (r: Pick<ItemRow, 'project' | 'key'>) =>
+      raw
+        .query('UPDATE factory_items SET updated_at = ? WHERE project = ? AND key = ?')
+        .run(Date.now(), r.project, r.key),
     // The columns set without updated_at: the item did not move.
     setViews: (project: string, key: string, vs: ViewState[]) =>
       raw
@@ -321,12 +322,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ?1 AND key = ?2 AND run = ?3
         `)
         .get(project, key, run)?.spent,
-    spawnTree: (project: string) =>
-      raw
-        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd'> & Stood, Bind>(
-          `SELECT key, spawned_from, max_usd, ${STANDING} FROM factory_items WHERE project = ?`,
-        )
-        .all(project),
     // The project's other items, newest first (the gate's open tasks).
     othersOf: (project: string, key: string) =>
       raw
@@ -593,10 +588,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(project, key),
-    chargeRunOf: (r: Run, c: Charge) =>
+    chargeRunOf: (r: Run, usd: number) =>
       raw
-        .query(`UPDATE factory_runs SET ${CHARGE} WHERE project = ?5 AND key = ?6 AND run = ?7`)
-        .run(c.usd, c.in, c.out, c.cacheRead, r.project, r.key, r.run),
+        .query('UPDATE factory_runs SET spent = spent + ? WHERE project = ? AND key = ? AND run = ?')
+        .run(usd, r.project, r.key, r.run),
     setRunModel: (r: Run, model: string) =>
       raw
         .query('UPDATE factory_runs SET builder_model = ? WHERE project = ? AND key = ? AND run = ?')
@@ -617,9 +612,9 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           INSERT INTO factory_runs (
             project, key, run, phase, step, end, spent, ts, reason, workspace, pr_base, merged_at, held_until, kind,
             accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec,
-            held_days, prompt_ver, tokens_in, tokens_out, cache_read
+            held_days
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -646,10 +641,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           old.ticket_at,
           old.spec,
           old.held_days,
-          old.prompt_ver,
-          old.tokens_in,
-          old.tokens_out,
-          old.cache_read,
         ),
 
     // factory_log: each move and note of an item's run.

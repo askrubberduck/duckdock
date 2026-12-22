@@ -23,7 +23,6 @@ import {
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
-  type GateVerdict,
   isOwn,
   LINE,
   nameOf,
@@ -154,10 +153,6 @@ export type ItemRow = {
   class_by: FactoryClassBy | null
   rank: number
   already: string | null
-  prompt_ver: string | null
-  tokens_in: number | null
-  tokens_out: number | null
-  cache_read: number | null
   chain: string | null
   plan: string | null
   subtasks: string | null
@@ -199,8 +194,6 @@ export type ChatRow = {
 // once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
 // why: the summary of the failures that moved the run to it.
 export type ChainStep = { round: number; agent?: AgentKind; model?: string | null; why?: string }
-// A turn's charge on its run: its dollars and tokens (factory-policy.ts chargeOf).
-export type Charge = { usd: number; in: number; out: number; cacheRead: number }
 export type RunRow = Pick<
   ItemRow,
   | 'project'
@@ -223,10 +216,6 @@ export type RunRow = Pick<
   | 'ticket_at'
   | 'spec'
   | 'held_days'
-  | 'prompt_ver'
-  | 'tokens_in'
-  | 'tokens_out'
-  | 'cache_read'
 > & { ts: number; prompt: string | null; writes?: undefined; ask?: undefined; asking?: undefined } // read off either row: a run has none
 export type LogRow = {
   project: ProjectId
@@ -487,9 +476,6 @@ export type MergeStep = {
 }
 export const stepOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as MergeStep) : null)
 export const said = (w: FactoryWhy | null) => ({ reason: w && whyText(w), why: w && JSON.stringify(w) })
-// A decision's verdict as its subject journals it (gateBy's, disputeBy's).
-export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as GateVerdict
-export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as 'keep' | 'drop'
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const diffOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as { paths: string[]; lines: number }) : null

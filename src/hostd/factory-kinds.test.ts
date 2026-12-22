@@ -713,13 +713,11 @@ describe('lessons', () => {
     i.emits.at(-1)!({ type: 'turn_complete' })
   }
   const lessons = (l: Line) => l.c.call<FactoryLesson[]>('factory.lessons', { project: l.p.id })
-  const lessonLog = (l: Line) =>
-    (
-      openDb(l.home).raw.query('SELECT lesson, what FROM factory_lesson_log ORDER BY rowid').all() as {
-        lesson: number
-        what: string
-      }[]
-    ).map((x) => `#${x.lesson} ${x.what}`)
+  // The model worded a second lesson, and the line had time to keep it.
+  const wordedTwice = async () => {
+    await until(() => (bodies.length === 2 ? true : null), 10_000, 'the second lesson worded')
+    await aTick()
+  }
   const seed = (l: Line, id: number, state: string, text: string) =>
     openDb(l.home).raw.run(
       "INSERT INTO factory_lessons (id, project, text, state, key, run, ts, updated_at) VALUES (?, ?, ?, ?, 'ENG-0', 1, 0, 0)",
@@ -761,11 +759,7 @@ describe('lessons', () => {
     says = () => 'Before committing a router change, run the login e2e test; never skip it.'
     await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
     await verdict(l, l.i, 'c1', 'the redirect test still fails')
-    await until(() => (lessonLog(l).length > 1 ? true : null), 10_000, "the duplicate's log row")
-    expect(lessonLog(l)).toEqual([
-      '#1 proposed from review failed: c1',
-      '#1 duplicate of #1: Before committing a router change, run the login e2e test; never skip it.',
-    ])
+    await wordedTwice()
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
   }, 30_000)
 
@@ -1148,7 +1142,6 @@ describe('lessons', () => {
     expect(m).toContain('Name the ones you used on a line "lessons: L1, L2"')
     expect(m).not.toContain('Mock the session store')
     expect(m).not.toContain('L2:')
-    expect(lessonLog(l)).toEqual(['#1 approved by the human (edited)', '#2 rejected by the human'])
   }, 20_000)
 
   // A held item through to merged: its builder's one turn commits with msg.
@@ -1197,16 +1190,8 @@ describe('lessons', () => {
     expect(await counts(l)).toEqual({ L13: 'proposed +0 -0', L12: 'active +1 -0', L1: 'active +0 -1' }) // harmed once: kept on
     await merged(l, 'ENG-3', 'fix 3\n\nlessons: L1')
     await act(l.c, l.p.id, 'ENG-3', { do: 'escape', reason: 'broke logins again' })
-    await until(() => (lessonLog(l).length === 6 ? true : null), 10_000, "the second escape's duplicate")
+    await wordedTwice()
     expect(await counts(l)).toEqual({ L13: 'proposed +0 -0', L12: 'active +1 -0', L1: 'retired +0 -2' })
-    expect(lessonLog(l)).toEqual([
-      '#12 helped',
-      '#1 harmed',
-      '#13 proposed from escaped',
-      '#1 harmed',
-      '#1 retired: harmed 2 > helped 0',
-      '#13 duplicate of #13: Run the login e2e suite before a router change.',
-    ])
     await l.enqueue('ENG-4', 'x', { title: 'more' })
     const m = await first(l, 'ENG-4: more')
     expect(m).toContain('- L12: Keep old routes as 301s.')

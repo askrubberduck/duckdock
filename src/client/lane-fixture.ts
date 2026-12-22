@@ -332,9 +332,6 @@ export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => (
   updatedAt: 0,
   ...o,
 })
-// Decide's unsure answer on the gate's class: the go is the human's (DD-165).
-export const unsureClass = (o: Partial<FactoryDecision> = {}) =>
-  decision({ by: 'decide:typesafe', outcome: 'unsure', question: 'class', verdict: 'standard', p: 0.65, ...o })
 
 // The line chats' kind lines (DD-173), of DD-29 (item) in project p1, from base (any chat): its builder b1 in review
 // round 2 with a seat of 3 passed, asking the architect; its reviewer 2 (r2); the architect's role chat (a1); a review's

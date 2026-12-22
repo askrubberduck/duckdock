@@ -44,11 +44,8 @@ import { ItemVerdict, ViewButtons, type FactoryProject } from './factory-parts.t
 export type NeedEntry = {
   k: string
   item?: FactoryItem
-  row: string
   key: string
-  kind?: string
   where: string
-  ts?: number
   why: string
   attr: Record<string, string | number>
   body: () => ReactNode
@@ -85,10 +82,8 @@ export const inboxOf = (
 ): NeedEntry[] => [
   ...proposed.map(({ p, l }) => ({
     k: `${p.host}/L${l.id}`,
-    row: `lesson:${l.id}`,
     key: `L${l.id}`,
     where: where(p),
-    ts: l.ts,
     attr: { 'data-lesson': l.id },
     why: t('factory.lessonFrom', { key: l.source.key }),
     body: () =>
@@ -105,11 +100,8 @@ export const inboxOf = (
   ...needs.map(({ p, i, k, n: need }) => ({
     k,
     item: i,
-    row: `need:${i.key}`,
     key: i.key,
-    kind: i.kind,
     where: where(p),
-    ts: i.updatedAt,
     attr: { 'data-need': i.key },
     why: needText(need),
     body: () => {

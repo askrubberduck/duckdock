@@ -12,19 +12,8 @@ import {
 } from '../protocol.ts'
 import { human } from './approval-review.ts'
 import { overOf } from './factory-policy-rules.ts'
-import {
-  inRound,
-  actAfter,
-  backoff,
-  chargeOf,
-  isDoc,
-  NONE,
-  paid,
-  watchLog,
-  watchNote,
-  type Act,
-} from './factory-policy.ts'
-import { askOf, said, whyOf, type Charge, type ChatRow, type ItemRow } from './factory-store.ts'
+import { inRound, actAfter, backoff, chargeOf, isDoc, paid, watchLog, watchNote, type Act } from './factory-policy.ts'
+import { askOf, said, whyOf, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
@@ -38,11 +27,11 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
   // Past its PR the item's limit stops no work: the spend counts for the week alone.
   const overNow = (r: ItemRow) => (standsFast(placeOf(r)) ? null : overOf(r, config(r.project)))
-  // The provider's error that ended this turn (cost: its charge) or the chat (error status, NONE), if that is what
+  // The provider's error that ended this turn (cost: its charge) or the chat (error status, 0), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
   // rewind: what a turn of a chat that owes an answer (answers) undoes so it is sent again.
-  const outage = (r: ItemRow, id: SessionId, cost: Charge, rewind?: () => void) => {
+  const outage = (r: ItemRow, id: SessionId, cost: number, rewind?: () => void) => {
     const limit = sessions.limitOf(id)
     if (limit?.uncertain) {
       patch(r, paid(r, cost))
@@ -105,16 +94,16 @@ export function createChats(cx: Deps, mods: () => Ctx) {
 
   // A turn's dollars go to the run whose chat it is, whatever it does now (stopped, dropped, enqueued again over); only
   // a working item's turn counts beyond them.
-  const charge = (at: At | null, c: Charge) => {
-    if (at?.r) patch(at.r, paid(at.r, c))
-    else if (at) store.chargeRunOf(at.b, c)
+  const charge = (at: At | null, usd: number) => {
+    if (at?.r) patch(at.r, paid(at.r, usd))
+    else if (at) store.chargeRunOf(at.b, usd)
   }
 
   function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>, at: At | null) {
-    const c = chargeOf(e),
+    const usd = chargeOf(e),
       r = at?.r
-    if (!at || !r || (at.b.role === 'builder' && placeOf(r) !== 'build')) return charge(at, c)
-    patch(r, paid(r, c))
+    if (!at || !r || (at.b.role === 'builder' && placeOf(r) !== 'build')) return charge(at, usd)
+    patch(r, paid(r, usd))
     const over = overNow(r)
     if (over) return hold(r, over)
     if (answers(at.b)) return mods().again(r)
@@ -237,7 +226,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (s.status !== 'error' && s.status !== 'needs-approval') return
     // Its failed chat shows again (a rename, a diff read late): the outage it waits out already, not a new one.
     const known = w?.wait_until && !sessions.limitOf(s.id) && whyOf(w.why)?.code === 'outage'
-    if (w && (s.status === 'error' ? !known && !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
+    if (w && (s.status === 'error' ? !known && !outage(w, s.id, 0) : pending.some(([, qs]) => !qs)))
       hold(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     // One that owes an answer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
@@ -246,7 +235,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       b = at?.b
     if (!q || !b || !answers(b) || !standsAt(q, b)) return
     if (isOwn(b.role) && s.status === 'error' && !owes(q, b)) return mods().again(q) // a step's outcome stands
-    if (!(s.status === 'error' && owes(q, b) && (q.wait_until || outage(q, s.id, NONE, rewound(q, b)))))
+    if (!(s.status === 'error' && owes(q, b) && (q.wait_until || outage(q, s.id, 0, rewound(q, b)))))
       hold(
         q,
         b.role === 'reviewer' || b.role === 'planner'

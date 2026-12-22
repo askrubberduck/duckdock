@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   because,
@@ -19,7 +18,6 @@ import {
   backlogOf,
   blockersOf,
   critsOf,
-  elsewhere,
   factoryCounts,
   needsYou,
   factsOf,
@@ -375,13 +373,6 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
     settled({ question: 'keep', verdict: 'drop' }),
   ]).toEqual(['', ''])
   expect(settled({ question: 'keep', verdict: 'keep' })).toStartWith('keep')
-})
-
-test("a direct enqueue of a key on another host's line warns which host", () => {
-  const p = asProjectId('p1'),
-    lines = { a: [factoryItem(p, 'ENG-1', 'queued', 0)], b: [factoryItem(p, 'ENG-2', 'window', 0)] }
-  expect(elsewhere('eng-1', 'b', lines)).toBe(t('factory.elsewhere', { key: 'ENG-1', host: 'a' }))
-  expect([elsewhere('ENG-1', 'a', lines), elsewhere('ENG-2', 'a', lines)]).toEqual([null, null]) // here; off the line
 })
 
 // One rule for a key's item over the hosts' lists (the Work page, the TUI's ticket page): its card's own project beats a

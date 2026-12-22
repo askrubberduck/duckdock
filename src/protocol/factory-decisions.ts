@@ -35,16 +35,9 @@ export const providerOf = (d: HostSettings['decision'], name: string): DecisionP
 }
 // ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
 export const TYPESAFE_CREDIT_USD = 0.001
-export const DECIDE_QUESTIONS = [
-  'one_task',
-  'clear',
-  'fits',
-  'injected',
-  'duplicate',
-  'class',
-  'keep',
-  'route',
-] as const
+// The gate's judgments on a ticket (FactoryJudgment), J1 to J5 in this order.
+export const FACTORY_JUDGMENTS = ['one_task', 'clear', 'fits', 'injected', 'duplicate'] as const
+export const DECIDE_QUESTIONS = [...FACTORY_JUDGMENTS, 'class', 'keep', 'route'] as const
 export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
 // The decide model's numbers: pass, the probability an answer needs to take effect (unclear, a failure or less is
 // the human's); admit, admitN: it decides alone only once its question's latest eval

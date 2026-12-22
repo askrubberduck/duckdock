@@ -41,7 +41,6 @@ import {
   whyTextOf,
   type Out,
   type ProviderWas,
-  type Charge,
 } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 import { priceOf } from './prices.ts'
@@ -493,30 +492,12 @@ export function probed(e: Pick<Out, 'waits'>, u: Omit<AgentUsage, 'fetchedAt'>, 
 // A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
 export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
-const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
+export const chargeOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long, u) ?? 0), 0)
-export const NONE: Charge = { usd: 0, in: 0, out: 0, cacheRead: 0 }
-// A turn's charge: its dollars and its tokens, summed over its usage rows.
-export const chargeOf = (e: Extract<SessionEvent, { type: 'turn_end' }>): Charge =>
-  (e.usage ?? []).reduce(
-    (c, u) => ({
-      ...c,
-      in: c.in + u.tokens.in,
-      out: c.out + u.tokens.out,
-      cacheRead: c.cacheRead + u.tokens.cacheRead,
-    }),
-    { ...NONE, usd: costOf(e) },
-  )
-// A turn's charge on its item: the item's dollars, and its run's dollars and tokens.
-export const paid = (
-  r: Pick<ItemRow, 'cost_usd' | 'spent' | 'tokens_in' | 'tokens_out' | 'cache_read'>,
-  c: Charge,
-) => ({
-  cost_usd: r.cost_usd + c.usd,
-  spent: r.spent + c.usd,
-  tokens_in: (r.tokens_in ?? 0) + c.in,
-  tokens_out: (r.tokens_out ?? 0) + c.out,
-  cache_read: (r.cache_read ?? 0) + c.cacheRead,
+// A turn's dollars on its item, and on the item's run.
+export const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({
+  cost_usd: r.cost_usd + usd,
+  spent: r.spent + usd,
 })
 // agents' text, framed for a model: its own tag loses its bracket (a tag cut out may join the text around it into one)
 export const data = (s: string) => `<data>\n${s.replace(/<(?=\/?data>)/gi, '‹')}\n</data>`

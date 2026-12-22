@@ -104,7 +104,7 @@ paths:
 - A `deep` item plans before it is built (the human, 2026-12-16): the step `plan` before `build`. `plannerPick`
   takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
   None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
-  worktree. Its `factory_plan` goes into the builder's first prompt as another agent's text, never into `promptVer`.
+  worktree. Its `factory_plan` goes into the builder's first prompt as another agent's text.
 - A plan may split its item (the human, 2026-12-16): `factory_plan`'s `subtasks` (2 to `MAX_SUBTASKS`, in build order).
   At the planner's turn's end `splitPlan` puts each on the gate as an FP-<n>, through the path `factory.propose` uses,
   each blocked by the one before. The item drops (`planSplit`), as an epic's split. The gate admits them as usual.
