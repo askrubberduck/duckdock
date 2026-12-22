@@ -1,5 +1,4 @@
 import { doAct } from '../../client/factory-act.ts'
-import { unattended } from '../../client/factory-log.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -16,6 +15,7 @@ import {
   type ScreenTok,
   signoffText,
 } from '../../client/factory-screen.ts'
+import { doneToday, feedQuestion, goingOn, otherQuestion, signoffQuestion, type FeedRow } from '../../client/feed.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { adviceLine, foremanOf } from '../../client/foreman.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
@@ -65,7 +65,7 @@ import { keyWords, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { amendOpt, askKey, askOpt, draftOf, foremanDoc } from './lane-answer.ts'
+import { amendOpt, askKey, askOpt, draftOf, foremanDoc, answersOf, headOf } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -192,14 +192,22 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const releases = o.signoffs.map((p): Chip => ({
     id: `you/${p.host}/${p.id}/signoff`,
     release: p,
-    cells: youCells(p.releases?.next ?? p.name, 'sign off', signoffText(p)),
+    cells: youCells(
+      p.releases?.next ?? p.name,
+      'sign off',
+      fv === 'feed' ? signoffQuestion(p.releases?.next ?? p.name) : signoffText(p),
+    ),
   }))
   const others = o.others.map((e): Chip => ({
     id: `you/${e.k}`,
     other: e,
-    cells: youCells(e.key, e.what, e.q.replace(/\s+/g, ' ')),
+    cells: youCells(e.key, e.what, (fv === 'feed' ? otherQuestion(e) : e.q).replace(/\s+/g, ' ')),
   }))
-  const on = o.yous.map((x): Chip => ({ id: `you/${x.k}`, x, cells: youCells(x.i.key, x.f.detail, questionOf(x)) }))
+  const on = o.yous.map((x): Chip => ({
+    id: `you/${x.k}`,
+    x,
+    cells: youCells(x.i.key, x.f.detail, fv === 'feed' ? feedQuestion(x.i) : questionOf(x)),
+  }))
   // folded, YOU_N of them, releases before items: no other row of this screen says one. The +N under them unfolds the
   // rest; a window of them keeps the selected one in view where the screen has no room for all
   const total = on.length + releases.length + others.length
@@ -241,19 +249,38 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     const cards = [...on, ...releases, ...others]
     order.push(...cards)
     const waits = cards.flatMap((c): Seg[][] => {
-      const f = c.x && foremanOf(c.x.i)
-      return [[c], ...(f ? [[[`     ${adviceLine(f)}`, C.dim]] satisfies Seg[]] : [])]
+      const f = c.x && foremanOf(c.x.i),
+        best = f?.plain?.answers.find((a) => a.best),
+        line = f && (f.plain ? best && `${t('factory.feed.best')}: ${best.label}` : adviceLine(f))
+      return [[c], ...(line ? [[[`     ${line}`, C.dim]] satisfies Seg[]] : [])]
     })
-    const alone = unattended(o.projects).map((l): Seg[] => [
-      [`${fmtTime(l.at, m.now)}  `, C.dim],
-      ...(l.key ? [[`${l.key} `, C.text, 'b'] satisfies Cell] : []),
-      ...l.segs.map(([text, role]): Cell => [text.replace(/\s+/g, ' '), C[role]]),
-      ...(o.projects.length > 1 ? [[` · ${l.p.name}`, C.dim] satisfies Cell] : []),
-    ])
+    const under = (title: string, xs: FeedRow[]): Seg[][] =>
+      xs.length
+        ? [
+            [],
+            [[title, C.text, 'b']],
+            ...xs.map((r): Seg[] => [
+              [r.title.replace(/\s+/g, ' '), C.text],
+              [` · ${r.text}`, C.dim],
+              [` · ${r.cost}`, C.dim],
+            ]),
+          ]
+        : []
     const body: Seg[][] = [
-      [[cards.length ? t('factory.feed.waits', { n: cards.length }) : t('factory.feed.none'), C.text, 'b']],
+      [
+        [
+          cards.length === 1
+            ? t('factory.feed.one')
+            : cards.length
+              ? t('factory.feed.waits', { n: cards.length })
+              : t('factory.feed.none'),
+          C.text,
+          'b',
+        ],
+      ],
       ...waits,
-      ...(alone.length ? [[], [[t('factory.feed.alone'), C.text, 'b'] satisfies Cell], ...alone] : []),
+      ...under(t('factory.feed.leads'), goingOn(o.toks)),
+      ...under(t('factory.feed.done'), doneToday(o.toks, m.now)),
     ]
     const tall = Math.max(4, h - rows.length - 1),
       at = body.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
@@ -531,7 +558,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const need = needOf(i)
   if (need?.kind === 'defect') card = defectText(need)
   const f = foremanOf(i) // the foreman's advice
-  if (f?.reason || f?.talk.length) ((card = f.head), (doc = foremanDoc(f)))
+  if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked =
@@ -767,6 +794,10 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       },
     }),
     hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
-    opts: Object.fromEntries(acts.map(([k, , f]) => [k, f])),
+    opts: {
+      ...Object.fromEntries(acts.map(([k, , f]) => [k, f])),
+      // the foreman's answers: its text above numbers them, the line of keys has no room for them
+      ...Object.fromEntries(answersOf(f).map(([k, , x]) => [k, send(x)])),
+    },
   }
 }

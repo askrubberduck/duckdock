@@ -240,7 +240,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         )
       },
       rework: (r, { note }) => reworkBy(r, note, BY.by),
-      swap: (r) => mods().swapBy(r, undefined, BY.by),
+      swap: (r, { note }) => mods().swapBy(r, note, BY.by),
       // Parked first: the interrupted turns' ends find no working item to judge.
       async stop(r) {
         const chats = mods().midChats(r)

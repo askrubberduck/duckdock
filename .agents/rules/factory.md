@@ -136,7 +136,11 @@ paths:
   the YOU strip. A new thing that waits for the human goes into it, so the number and the strip agree.
 - The foreman's feed is the Factory's first view, in the app and the TUI (the human, 2026-12-22). It has a card for each
   entry of `owedOf` and draws no YOU strip. One form of a wait shows at a time: the feed's open card or the ticket card.
-  `unattended` (`src/client/factory-log.ts`) gives what the line did without the human.
+  Its texts have no codes: no ticket key, criterion id, round or commit. `src/client/feed.ts` owns them: `feedQuestion`,
+  and under the cards what goes on without the human (`goingOn`) and what got done today (`doneToday`).
+- An advice with a question (`Foreman.plain`) shows in the feed as `QuestionForm`: two answers at most, each with what it
+  does and the words that go out in the human's name, and a field for the human's own words. The ticket card keeps every
+  act. An advice without a question keeps the old form.
 - A release's sign-off is its project's (`LineProject.signoff`): one YOU entry and one count a project. Its tickets wait
   on the line.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act` schema,

@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
+import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
 import { PHASES, CONDS } from '../client/fmt.ts'
 import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
@@ -61,7 +62,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
-import { feedView } from './factory-feed.tsx'
+import { feedView, QuestionForm } from './factory-feed.tsx'
 import {
   board as boardView,
   BOARD_UI,
@@ -652,7 +653,29 @@ export function Factory({
   const front = open || (rel ? '' : top) // whose form shows: the drawer's, else the feed's
   const feedForm = (k: string): ReactNode => {
     const x = byK.get(k),
-      y = yous.find((y) => y.k === k)!
+      y = yous.find((y) => y.k === k)!,
+      f = x && going !== k ? foremanOf(x.i) : null
+    if (x && f?.plain)
+      return (
+        <QuestionForm
+          key={f.id}
+          f={f}
+          plain={f.plain}
+          i={x.i}
+          prim={prim}
+          send={(a) => (a.send.do === 'toPr' ? resolve(x.p.host, k, x.i, 'toPr') : send(x.p.host, x.i, a.send))}
+          ask={(text) => {
+            // to the builder who asked, else to the foreman; the field's the call itself (refused: its text stays), the
+            // error shown aside
+            const a =
+              needOf(x.i)?.kind === 'question'
+                ? doAct(client.call, x.p.host, x.i, { do: 'answer', text })
+                : askForeman(client.call, x.p.host, x.i, text)
+            void act(x.p.host, a)
+            return a
+          }}
+        />
+      )
     return (
       (x
         ? formOf(x, false) // the release has its own card
@@ -705,6 +728,7 @@ export function Factory({
       else if (
         cur
         && atGate(placeOf(cur.i))
+        && (open || !feeding || !foremanOf(cur.i)?.plain) // its verdicts are not on the feed's question
         && k
         && !e.repeat
         && GATE_KEYS[k]
@@ -1001,18 +1025,22 @@ export function Factory({
           ) : feeding ? (
             feedView({
               cards: yous.map((y) => {
-                const x = byK.get(y.k)
+                const x = byK.get(y.k),
+                  e = s.others.find((e) => e.k === y.k)
                 return {
                   ...y,
+                  q: x ? feedQuestion(x.i) : e ? otherQuestion(e) : signoffQuestion(y.key),
                   title: x && titleOf(x.i),
-                  advice: x ? foremanOf(x.i) : null,
+                  plain: (x && foremanOf(x.i)?.plain) || undefined,
                   open: x ? () => setOpen(x.k) : y.k.endsWith('/signoff') ? y.open : undefined,
                 }
               }),
               picked: open || rel ? undefined : top, // the drawer has the one form of the screen
               pick: (k) => (setOpen(''), setRel(''), setPicked(k)),
               form: feedForm,
-              projects,
+              toks,
+              open: setOpen,
+              now: Date.now(),
             })
           ) : fv === 'floor' ? (
             floor({
