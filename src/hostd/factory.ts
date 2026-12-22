@@ -265,7 +265,7 @@ export type Ctx = Deps & {
   swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
   leading(r: ItemRow): boolean // factory-foreman.ts
   // a ticket with the kind and the criteria that the foreman wrote for its text; fill: it writes what is missing now
-  specTicket(project: ProjectId, key: string, fill?: boolean): Promise<TicketView | null>
+  specTicket(project: ProjectId, key: string, fill?: boolean): Promise<(TicketView & { desc: string }) | null>
   canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
   parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined

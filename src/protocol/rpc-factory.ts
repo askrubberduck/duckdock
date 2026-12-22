@@ -23,7 +23,8 @@ export interface FactoryMethods {
   // delivered, a push, a gh call) finishes. act: the human's act on an item (below). metrics: by project, days default 7, from the line's own tables.
   // The ticket says what and when it is done, the line how and by whom: hostd reads key's ticket through the repo's
   // mapped tracker (none, or unreadable: refused): its text the prompt, its kind the description's "Kind: <name>" line (a
-  // kind of the project's, else refused), its criteria the list under the description's "Acceptance criteria" heading,
+  // kind of the project's), its criteria the list under the description's "Acceptance criteria" heading (what it lacks
+  // the foreman writes, and the human confirms the criteria),
   // its blockers its blocked-by links (read again at each check; no cycle through the line's items). Each run's first
   // start reads it again (protocol.ts FactoryItem.prompt); unreadable then, the item stays queued with the reason. An
   // epic's key (a ticket with children) puts each open child on instead, each as its own enqueue; skipped: the children

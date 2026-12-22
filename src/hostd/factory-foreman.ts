@@ -345,26 +345,33 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       })
   })
   // A ticket with its kind and criteria, those it lacks as the foreman wrote them for this very text; fill: written now,
-  // when it can go on the line. No model, no answer or the day's dollars spent: the ticket as it is.
+  // when it can go on the line. No model, no answer or the day's dollars spent: the ticket as it is. An answer that does
+  // not parse is kept as one without criteria: the same text never pays again. desc: the hash of the tracker's own text.
   const writing = flights<void>()
-  async function specTicket(project: ProjectId, key: string, fill = false): Promise<TicketView | null> {
+  async function specTicket(
+    project: ProjectId,
+    key: string,
+    fill = false,
+  ): Promise<(TicketView & { desc: string }) | null> {
     const v = await cx.ticketOf(project, key)
-    if (!v) return v
+    if (!v) return null
     const ks = cx.kindsOf(project),
       lacks = specLacks(ks, v.body),
-      at = [project, v.ticket.key.toUpperCase(), descOf(v)] as const,
+      desc = descOf(v),
+      at = [project, v.ticket.key.toUpperCase(), desc] as const,
       model = foremanModel(config(project)?.foreman)
-    if (!lacks.kind && !lacks.criteria) return v
+    if (!lacks.kind && !lacks.criteria) return { ...v, desc }
     if (fill && model && ticketOpen(v.ticket) && !v.children?.length && !store.specOn(...at) && !spent(project))
       await writing.run(at.join('\n'), async () => {
         const out = await backendOf(model, mods().modelEnv(project, 'factory: foreman'))
           .call(SPEC_SYSTEM, specAsk(settings.redact(draftOf(v)), ks), [])
           .catch(() => null)
-        const x = out && specSays(settings.redact(out.text), ks)
-        if (x && !cx.down) store.putSpec({ project, key: at[1], desc: at[2], ...x, usd: out.usd, ts: Date.now() })
+        if (!out || cx.down) return
+        const x = specSays(settings.redact(out.text), ks) ?? { kind: 'code', criteria: '[]' }
+        store.putSpec({ project, key: at[1], desc, ...x, usd: out.usd, ts: Date.now() })
       })
     const x = !cx.down && store.specOn(...at)
-    return x ? { ...v, body: specBody(v.body, lacks, x) } : v
+    return { ...v, desc, ...(x && { body: specBody(v.body, lacks, x) }) }
   }
   return {
     specTicket,

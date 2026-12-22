@@ -43,7 +43,9 @@ test('what to fix in a ticket: its failed facts, a closed ticket alone; an open 
     blockers: [false, 'ENG-7 In Progress'],
     line: [false, 'build'],
   })
-  expect(fixesOf(red)).toBe('on the line: building')
+  expect(fixesOf(red)).toBe('add an “Acceptance criteria” list to the description; on the line: building') // no foreman
+  const wrote = { ...red, facts: red.facts.map((f) => (f.id === 'criteria' ? { ...f, writes: true as const } : f)) }
+  expect(fixesOf(wrote)).toBe('on the line: building')
   expect(fixesOf(row('ENG-4', { open: [false, 'Done'], epic: [false, '2'] }))).toBe(
     'the ticket is Done: only an open ticket goes on the line',
   )

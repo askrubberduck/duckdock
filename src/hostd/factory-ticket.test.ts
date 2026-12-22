@@ -366,7 +366,7 @@ describe('the readiness card', () => {
     expect(epic).toMatchObject({ key: 'ENG-10', title: 'epic', epic: true })
     expect(epic.rows.map((r) => [r.key, r.ready])).toEqual([
       ['ENG-3', true],
-      ['ENG-2', true], // the foreman writes what it lacks
+      ['ENG-2', false], // no criteria, and this line's foreman has no model to write them
     ])
     expect(facts(epic.rows[1]!).criteria).toEqual([false, '0'])
     // E1: a row of its own, the card still there

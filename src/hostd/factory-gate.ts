@@ -42,7 +42,6 @@ import {
   byOf,
   classIn,
   cycleIn,
-  descOf,
   kindIn,
   gist,
   isDrafted,
@@ -50,6 +49,7 @@ import {
   readOf,
   ticketCols,
   unready,
+  unseen,
   unreadUntil,
   FP,
 } from './factory-policy.ts'
@@ -319,12 +319,13 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       )
     }
     if (!t || !v) return (hold(now, because('unfit', { text: unfit ?? '' })), false)
-    if (v && (t.kind !== now.kind || t.done !== now.done)) {
+    const drafted = unseen(now.prompt, t.prompt) // written since its go: the human has not seen them
+    if (t.kind !== now.kind || t.done !== now.done || drafted) {
       const human = now.class_by === 'human'
       transition(
         now,
         'proposed',
-        because('kindChanged', { from: now.kind, to: t.kind }),
+        drafted ? because('drafted', {}) : because('kindChanged', { from: now.kind, to: t.kind }),
         human ? {} : { class: null, class_by: null },
       )
       mods().status(now.project, now.key)
@@ -368,6 +369,20 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     Object.assign(r, now)
     return true
   }
+  // The criteria that the foreman wrote since the human last saw the item: shown first, their next go confirms them.
+  const show = (r: ItemRow) => {
+    const why = because('drafted', {})
+    if (placeOf(r) === 'deferred') transition(r, 'proposed', why)
+    else (logHere(r, why), patch(r, said(why)))
+    mods().status(r.project, r.key)
+    return mods().view(must(r.project, r.key))
+  }
+  // A key on the line already is no enqueue's: refused before the foreman writes for its text, and again at put.
+  const free = (project: ProjectId, key: string) => {
+    const old = get(project, key)
+    if (old && !isOffLine(placeOf(old)) && (FP.test(key) || !atGate(placeOf(old))))
+      throw new Error(`${key} is already on the line (${placeOf(old)})`)
+  }
   // A human's enqueue of one ticket: proposed, a new run of its key (the earlier one's row in factory_runs), its facts
   // checked as any source's; ready, at once the human's go (J1–J5 asked as advice), else it waits with why till its
   // ticket changes (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
@@ -386,7 +401,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       }
     const gated = !!old && !FP.test(key) && atGate(placeOf(old)) // an FP-<n> has no ticket: the gate's
     if (!gated) {
-      if (old && !isOffLine(placeOf(old))) throw new Error(`${key} is already on the line (${placeOf(old)})`)
+      free(project, key)
       if (old?.report)
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
@@ -404,13 +419,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         ...(old?.class && { class: old.class, class_by: old.class_by }), // one class an item, across its runs
       })
     }
-    const r = must(project, key)
+    const r = must(project, key),
+      shown = gated ? r.prompt : ''
     if (gated) patch(r, mine)
     const why = regate(r, v)
-    if (!why && !gated && isDrafted(must(project, key).prompt)) {
-      patch(r, { ...mine, ...said(because('drafted', {})) }) // the human has not seen them yet
-      return mods().view(must(project, key))
-    }
+    if (!why && unseen(shown, must(project, key).prompt)) return show(must(project, key))
     if (why || gated)
       store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now())
     if (why) {
@@ -462,6 +475,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         `${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`,
       ),
     )
+  const readFree = async (project: ProjectId, k: string) => (free(project, k), readTicket(project, k, true))
   // An epic, the human's enqueue or go: each open child, one by one, as if enqueued alone.
   async function split(
     project: ProjectId,
@@ -474,11 +488,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       items: FactoryItem[] = [],
       skipped: { key: string; reason: string }[] = []
     if (!open.length) throw new Error(`${key} is an epic with no open tickets`)
+    // read at once: the foreman may write for each, and the human waits
+    const reads = new Map(open.map((x) => [x.key, readFree(project, x.key.toUpperCase())]))
+    for (const x of reads.values()) x.catch(() => {}) // told below
     for (const x of open) {
       const k = x.key.toUpperCase()
       try {
         await claimed(project, k, undefined, async (fence) => {
-          const c = await readTicket(project, k, true)
+          const c = (await reads.get(x.key))!
           if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
           fence()
           items.push(put(project, k, c, p, pick))
@@ -607,7 +624,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       now = get(r.project, r.key)
     if (cx.down || !v || !now || now.run !== r.run || !unready(now, whyOf(now.why))) return
     if (v.ticket.updatedAt === now.seen_at) return
-    if (!notReady(whyOf(now.why)) && descOf(v) === now.desc) return void patch(now, { seen_at: v.ticket.updatedAt })
+    if (!notReady(whyOf(now.why)) && v.desc === now.desc) return void patch(now, { seen_at: v.ticket.updatedAt })
     if (regate(now, v)) return
     const human = store.humanGate(now)
     if (human?.verdict === 'go' && !isDrafted(now.prompt))
@@ -705,6 +722,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       }
       const why = placeOf(must(r.project, r.key)) === placeOf(r) ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
+      if (unseen(at.prompt, must(r.project, r.key).prompt)) return show(must(r.project, r.key))
     }
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
@@ -799,7 +817,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const out = await claimed(proj.id, key, p.hub !== undefined ? p.rid : undefined, async (fence) => {
-          const v = await readTicket(proj.id, key, true)
+          const v = await readFree(proj.id, key)
           return v.children?.length
             ? split(proj.id, v, p, pick)
             : (fence(), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
@@ -862,15 +880,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!config(project))
           throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`)
         const key = p.key.toUpperCase()
-        await claimed(project, key, undefined, async (fence) => {
-          const v = await mods().specTicket(project, key, true)
-          if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
-          if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
+        const never = () => {
           const old = get(project, key)
           if (old)
             throw new Error(
               `factory_enqueue: ${key} has been on the line (${placeOf(old)}); the human enqueues it again`,
             )
+        }
+        await claimed(project, key, undefined, async (fence) => {
+          never() // before the foreman writes for its text
+          const v = await mods().specTicket(project, key, true)
+          if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
+          if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
+          never()
           fence()
           const r = toGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
           if (!regate(r, v)) autopass(r)

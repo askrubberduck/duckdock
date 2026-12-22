@@ -72,6 +72,9 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 // The line under criteria that the foreman wrote: no run starts on them before the human's go.
 export const DRAFTED = '(Written by the foreman: the ticket had none.)'
 export const isDrafted = (prompt: string) => prompt.includes(DRAFTED)
+// The foreman's criteria in a text (now) that the item did not show in the one before (was): no go covers them.
+export const unseen = (was: string, now: string) =>
+  isDrafted(now) && JSON.stringify(acceptanceOf(was)) !== JSON.stringify(acceptanceOf(now))
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
 export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>
   isJudging(placeOf(r)) && r.criteria !== null
@@ -244,10 +247,20 @@ export const kindFrom = (ks: Kinds, body: string) => {
   const name = kindOfBody(body)
   return name && Object.hasOwn(ks, name) ? name : 'code'
 }
+// The spec of a run's ticket as its text (body) says it now; what the text leaves out is the run's own, as the foreman
+// wrote it and the human confirmed it.
+export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: string) => {
+  const own = acceptanceOf(body),
+    kind = kindOfBody(body)
+  return specOf(
+    kind && Object.hasOwn(ks, kind) ? kind : r.kind,
+    own.length || !isDrafted(r.prompt) ? own : acceptanceOf(r.prompt),
+  )
+}
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
 // is not open, an epic, or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).
-export const readOf = (ks: Kinds, v: TicketView) => {
+export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
   const key = v.ticket.key,
     kind = kindFrom(ks, v.body),
     own = acceptanceOf(v.body)
@@ -272,7 +285,7 @@ export const readOf = (ks: Kinds, v: TicketView) => {
     parent: v.parent?.toUpperCase() ?? null,
     parent_title: (v.parent && v.parentTitle) || null,
     at: v.ticket.updatedAt,
-    desc: descOf(v),
+    desc: v.desc ?? descOf(v), // the tracker's own text, not what the foreman added (specTicket)
     labels: JSON.stringify(v.labels ?? []),
     priority: v.priority ?? null,
     spec: specOf(kind, own),

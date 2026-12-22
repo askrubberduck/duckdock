@@ -92,7 +92,8 @@ paths:
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
   way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
   answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
-  gate for the human: no rule and no model confirms them.
+  gate for the human: no rule and no model confirms them. A go covers the criteria that the item showed. Others,
+  written since (`unseen`: an edit, a filed proposal), bring it back to the gate.
 - An eval of the decide model counts its misses apart (`FactoryMisses`): `allow` passes what the human stopped, `refuse`
   stops what the human let go, `undecided` settles nothing. One `allow` keeps the question in shadow, at
   any share of agreement. So do fewer than `admitStops` stops of the human's, where an answer can pass one (the human,

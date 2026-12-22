@@ -136,8 +136,8 @@ export interface FactoryWrite {
   done?: string
 }
 // What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
-// which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
-// proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
+// which by its done. A ticket's is its description's "Kind: <name>" line, else what the foreman reads in its text, else code; an FP-<n>
+// proposal's is suggested by it and set by the human at the gate. An FP-<n>'s kind neither built in nor configured is refused.
 export type FactoryKind = string
 export const FACTORY_KINDS = ['code', 'research', 'analytics', 'experiment', 'plan'] as const // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000 // a document's characters
