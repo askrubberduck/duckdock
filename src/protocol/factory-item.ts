@@ -4,7 +4,7 @@ import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
-import type { DecideQuestion } from './factory-decisions.ts'
+import type { DecideQuestion, FactoryMisses } from './factory-decisions.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
@@ -159,7 +159,8 @@ export const counted = (r: {
 // that went to pr then (prs) and their inspections (n). decisions: the journal's then, a decision each: the matters
 // decide settled, the human's (you); decide's answers not admitted on a matter the line
 // decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
-// decide: the decide model and each question's latest eval of it (k agreed of n), admitted or not (absent: no model).
+// decide: the decide model and each question's latest eval of it (k agreed of n, its misses; absent: an eval
+// before they were counted), admitted or not (absent: no model).
 interface FactoryDay {
   kept: number
   usd: number
@@ -192,7 +193,10 @@ export interface FactoryMetrics {
   reinspects: number
   rounds: { prs: number; n: number }
   decisions: { decide: number; you: number; shadow: number; usd: number }
-  decide?: { model: string; questions: { q: DecideQuestion; k: number; n: number; admitted: boolean }[] }
+  decide?: {
+    model: string
+    questions: ({ q: DecideQuestion; k: number; n: number; admitted: boolean } & Partial<FactoryMisses>)[]
+  }
 }
 // The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
 // (kept, a document kind's accepted) of n (ended), the Wilson 95% interval, the ended runs' dollars over ok. best: the

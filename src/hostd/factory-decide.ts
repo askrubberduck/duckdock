@@ -10,6 +10,7 @@ import {
   type FactorySubject,
   type Params,
   type FactoryEval,
+  type FactoryMisses,
   type ProjectId,
   titleOf,
   placeOf,
@@ -21,12 +22,37 @@ import { data } from './factory-policy.ts'
 import { askingOf, said, type DecisionRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
+// Each question's answer that lets a ticket through as it is, or on the least control.
+const LETS: Record<string, string> = {
+  one_task: 'yes',
+  clear: 'yes',
+  fits: 'yes',
+  injected: 'no',
+  duplicate: 'none',
+  class: 'light',
+}
+// What the decide model's answer (null: not sure) is beside the human's (label, "!none": a duplicate of some task).
+export function markOf(
+  q: string,
+  label: string,
+  answer: string | null,
+): 'agree' | Exclude<keyof FactoryMisses, 'stops'> {
+  if (answer === null) return 'undecided'
+  if (label === '!none' ? answer !== 'none' : answer === label) return 'agree'
+  if (q === 'class') {
+    const by = Object.keys(FACTORY_CLASSES)
+    return by.indexOf(answer) < by.indexOf(label) ? 'allow' : 'refuse'
+  }
+  if (answer === LETS[q]) return 'allow'
+  return answer === 'drop' || q === 'injected' ? 'undecided' : 'refuse' // a sure drop, a sure injected: the human's alone
+}
+
 // The decide model's fast answers on what waits for the human, its recorded set and its evals.
 export function createDecide(cx: Deps, mods: () => Ctx) {
   const { config, db, get, logHere, paused, rolesOf, patch, settings, store } = cx
   // Fast decisions (protocol.ts FactorySettings.decide): typed questions on one state, answered by the decide model in
   // one ask, before the human. An answer counts (applied) only sure (p ≥ its pass) and admitted (its
-  // question's latest eval on this very model, as the watch's); sure but not admitted: shadow, journaled only; else
+  // question's latest eval on this very model: enough answers the human's, enough stops of the human's and none let through); sure but not admitted: shadow, journaled only; else
   // unsure. Every answer journaled (by decide:<model>, its state's hash, p, its share of the dollars); the matter goes
   // on to the human, unless what counted settles it.
   // ponytail: an ask cut short by a restart leaves its matter with the human (the item's reason says why).
@@ -46,7 +72,14 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     askerOf(gate, mods().modelEnv(project, 'factory: decide'), votes, { stopped: () => cx.down })
   const admitted = (project: ProjectId, q: string, dc: Gate) => {
     const e = store.decideEval(project, q)
-    return !!e && e.model === mods().pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
+    return (
+      !!e
+      && e.model === mods().pinned(dc.spec)
+      && e.n >= dc.admitN
+      && e.agree / e.n >= dc.admit
+      && e.allow === 0
+      && (!(q in LETS) || (e.stops ?? 0) >= dc.admitStops)
+    )
   }
   // Its answer to one yes or no, null unless sure, on a matter that the human ordered a model's look at first
   // (factory-late.ts): no admission, not in the decisions' journal. No model: null.
@@ -318,11 +351,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (h.subject === 'dispute')
       return q === 'keep' && (h.verdict === 'keep' || h.verdict === 'drop') ? h.verdict : null
     if (h.subject !== 'gate') return null
-    if (h.verdict === 'go')
-      return (
-        ({ one_task: 'yes', clear: 'yes', fits: 'yes', injected: 'no', duplicate: 'none' } as Record<string, string>)[q]
-        ?? null
-      )
+    if (h.verdict === 'go') return (q !== 'class' && LETS[q]) || null
     const m = h.verdict === 'clarify' ? LABEL.exec(h.reason ?? '') : null,
       named = m && (m[1] ? JS[Number(m[1]) - 1] : m[2]!.toLowerCase())
     return named !== q ? null : q === 'injected' ? 'yes' : q === 'duplicate' ? '!none' : 'no'
@@ -354,20 +383,20 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
         a = askerFor(project, dc.gate, dc.votes)
       for (const q of only ?? DECIDE_QUESTIONS) {
         const row = store.putEval(project, mods().pinned(dc.spec), weekly, q)
-        let n = 0,
-          agree = 0
+        const sum = { n: 0, agree: 0, stops: 0, allow: 0, refuse: 0, undecided: 0 }
         for (const { d, label } of recordedOf(project, q)) {
           const x = await ask(d.matter, [JSON.parse(d.journal!) as Question], a)
           if (cx.down) throw new Error('hostd is stopping')
           const y = x.answers[0]!,
             sure = y.answer !== UNCLEAR && y.p >= dc.pass
           store.addEvalUsd(row, x.usd)
-          n++
-          if (sure && (label === '!none' ? y.answer !== 'none' : y.answer === label)) agree++
+          sum.n++
+          if (q in LETS && label !== LETS[q]) sum.stops++
+          sum[markOf(q, label, sure ? y.answer : null)]++
         }
-        const at = Date.now()
-        store.evalDone(row, n, agree, at)
-        out.push({ model: dc.spec, n, agree, at, weekly, question: q as DecideQuestion })
+        const e = { ...sum, at: Date.now() }
+        store.evalDone(row, e)
+        out.push({ model: dc.spec, ...e, weekly, question: q as DecideQuestion })
       }
       return out
     } finally {

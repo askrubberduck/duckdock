@@ -20,6 +20,7 @@ import {
   type GateVerdict,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
+import { markOf } from './factory-decide.ts'
 import { git } from './git.ts'
 import { act, aTick, cleanup, commit, fakeFetch, fakeGh, line, type Mode, tune, until, seats } from './hostd-harness.ts'
 
@@ -77,7 +78,7 @@ describe('fast decisions', () => {
     class: { choice: 'deep', p: 0.95 },
   }
 
-  // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now).
+  // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now, 3 stops).
   async function fastLine(admit: string[] = [], factory: object = {}) {
     const l = await line('held', { decide: { model: GATE }, ...factory })
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ROLES } })
@@ -86,7 +87,7 @@ describe('fast decisions', () => {
     const db = openDb(l.home).raw
     for (const q of admit)
       db.run(
-        'INSERT INTO factory_watch_evals (project, model, n, agree, at, done, question) VALUES (?, ?, 10, 10, ?, 1, ?)',
+        'INSERT INTO factory_watch_evals (project, model, n, agree, stops, allow, at, done, question) VALUES (?, ?, 10, 10, 3, 0, ?, 1, ?)',
         [l.p.id, PINNED, Date.now(), q],
       )
     await l.enqueue('ENG-1', 'x', { title: 'fix the login redirect' })
@@ -548,8 +549,8 @@ describe('fast decisions', () => {
     expect(waitOf(await item('ENG-1'), 'question')?.by).toBe('human')
   }, 30_000)
 
-  test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per question; a failed call agrees with nothing", async () => {
-    const { c, p, propose, fast } = await fastLine()
+  test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per question, its misses apart; a wrong pass, or under three stops to test it, no admission", async () => {
+    const { c, p, db, propose, fast } = await fastLine()
     answers = () => OK
     await propose('a')
     await fast(6)
@@ -578,7 +579,45 @@ describe('fast decisions', () => {
     expect((await c.call<FactoryEval[]>('factory.decide_eval', { project: p.id }))[1]).toMatchObject({
       n: 1,
       agree: 0,
+      undecided: 1, // a failed call agrees with nothing
     })
+    await propose('b')
+    await fast(12)
+    await act(c, p.id, 'FP-2', { do: 'go' })
+    answers = () => ({ ...OK, one_task: { noul: 0.04 }, injected: { noul: 0.96 } })
+    const misses = await c.call<FactoryEval[]>('factory.decide_eval', { project: p.id })
+    expect(misses.slice(0, 4).map((x) => [x.question, x.n, x.agree, x.allow, x.stops, x.refuse, x.undecided])).toEqual([
+      ['one_task', 1, 0, 0, 0, 1, 0],
+      ['clear', 2, 1, 1, 1, 0, 0],
+      ['fits', 1, 1, 0, 0, 0, 0],
+      ['injected', 1, 0, 0, 0, 0, 1],
+    ])
+    const marks: [q: string, human: string, answer: string | null, mark: string][] = [
+      ['class', 'deep', 'standard', 'allow'],
+      ['class', 'light', 'deep', 'refuse'],
+      ['class', 'deep', null, 'undecided'],
+      ['duplicate', '!none', 'none', 'allow'],
+      ['duplicate', '!none', 'FP-9', 'agree'],
+      ['duplicate', 'none', 'FP-9', 'refuse'],
+      ['keep', 'drop', 'keep', 'refuse'],
+      ['keep', 'keep', 'drop', 'undecided'],
+      ['injected', 'yes', 'no', 'allow'],
+    ]
+    expect(marks.map(([q, human, answer]) => [q, human, answer, markOf(q, human, answer)])).toEqual(marks)
+    // the same share of the human's answers, one of them a wrong pass, or too few stops: not admitted; a keep has no stops
+    for (const [q, stops, allow] of [
+      ['fits', 3, 0],
+      ['clear', 3, 1],
+      ['one_task', 2, 0],
+      ['keep', 0, 0],
+    ] as const)
+      db.run('UPDATE factory_watch_evals SET n = 10, agree = 9, stops = ?, allow = ? WHERE question = ?', [
+        stops,
+        allow,
+        q,
+      ])
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    expect(x!.decide!.questions.filter((q) => q.admitted).map((q) => q.q)).toEqual(['fits', 'keep'])
   }, 30_000)
 
   test("the status comment shows each fast decision of the run: question, answer, p, in effect or shadow, the model, the state's hash, $", async () => {

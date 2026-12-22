@@ -49,8 +49,9 @@ export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
 // The decide model's numbers: pass, the probability an answer needs to take effect (unclear, a failure or less is
 // the human's); admit, admitN: it decides alone only once its question's latest eval
 // (factory.decide_eval) on this very model, of at least admitN decisions, agrees with the human on at least admit of
-// them (else shadow: journaled only); votes: runs whose share of answers is the probability.
-export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 }
+// them and let nothing through that the human stopped (FactoryMisses.allow), of at least admitStops stops where its
+// answer can let through (else shadow: journaled only); votes: runs whose share of answers is the probability.
+export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, admitStops: 3, votes: 5 }
 // What a decision is on: a proposal at the gate, a builder's dispute or question, a project's step that asks.
 export type FactorySubject = 'gate' | 'dispute' | 'question' | 'step'
 // What the human gives the gate.
@@ -86,11 +87,21 @@ export interface FactoryDecision {
   p?: number
   revises?: number
 }
+// What the answers that were not the human's would have done: allow, a sure one lets through what the human stopped
+// (a class lighter than the human's too), of the stops it could; refuse, a sure one stops what the human let go (a
+// heavier class, a keep of a criterion the human dropped); undecided, not sure, or sure of what only the human may do:
+// the matter comes to the human, but a class, which takes the line's default (FACTORY_CLASS).
+export interface FactoryMisses {
+  stops: number
+  allow: number
+  refuse: number
+  undecided: number
+}
 // One run of the decide model on a question's recorded set (factory.decide_eval): its fast decisions the human then
 // answered in kind (the gate's go a yes to all, a clarify whose note starts with J1–J5 or a question's name that one's
-// no; a dispute's keep or drop), each asked again on its state; agree: a sure answer the human's. weekly: hostd's own
+// no; a dispute's keep or drop), each asked again on its state; agree: a sure answer the human's; the rest are misses. weekly: hostd's own
 // run, once a week for an admitted question (a fall below the bar takes its admission).
-export interface FactoryEval {
+export interface FactoryEval extends FactoryMisses {
   model: string
   n: number
   agree: number

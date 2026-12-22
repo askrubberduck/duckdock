@@ -336,7 +336,20 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 model: dc.spec,
                 questions: DECIDE_QUESTIONS.flatMap((q) => {
                   const e = store.decideEval(project, q)
-                  return e ? [{ q, k: e.agree, n: e.n, admitted: mods().admitted(project, q, dc) }] : []
+                  if (!e) return []
+                  const { stops, allow, refuse, undecided } = e
+                  return [
+                    {
+                      q,
+                      k: e.agree,
+                      n: e.n,
+                      admitted: mods().admitted(project, q, dc),
+                      ...(stops !== null
+                        && allow !== null
+                        && refuse !== null
+                        && undecided !== null && { stops, allow, refuse, undecided }),
+                    },
+                  ]
                 }),
               },
             }),
