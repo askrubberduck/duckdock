@@ -31,7 +31,6 @@ import {
   FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
-  listed,
   reviewerPool,
   linePick,
   noBuilder,
@@ -42,8 +41,6 @@ import {
   originKey,
   counted,
   rankable,
-  rulingOf,
-  toConfirm,
   waitOf,
   needOf,
   foremanKind,
@@ -64,7 +61,6 @@ import type {
   ActId,
   FactoryAct,
   FactoryWhy,
-  FactoryAdmission,
   FactoryCounted,
   FactoryDecision,
   FactoryEvent,
@@ -107,7 +103,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
-    fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = [],
     fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
@@ -165,15 +160,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       merges,
       check,
       line: stepsIn(i),
-      decision:
-        rulingOf(
-          fDecisions
-            .filter((d) => listed(d) && !d.question && d.project === i.project && d.key === i.key && d.run === i.run)
-            .sort((a, b) => b.id - a.id),
-        ) ?? null,
     })
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons, fTalk)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fLessons, fTalk)
 
   const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
     fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
@@ -457,12 +446,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         decisions: fDecisions.filter(
           (d) =>
             ids.includes(d.project)
-            && listed(d)
+            && !!d.question
             // decide's answers of a gate matter still open (hostd's openOf)
-            && (!d.question
-              || fItems.some(
-                (i) => i.project === d.project && i.key === d.key && i.run === d.run && atGate(placeOf(i)),
-              )),
+            && fItems.some((i) => i.project === d.project && i.key === d.key && i.run === d.run && atGate(placeOf(i))),
         ),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
@@ -482,7 +468,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
                 week: weekOf(id),
                 // hostd's mergeQueue: with a [factory.merge] rule
                 mergeQueue: (e.factory?.merge && mergeQueueOf(its, (x) => x.createdAt)[id]) || [],
-                ...(fAdmission[id] && { admission: fAdmission[id] }),
                 ...release.of(id),
               },
             ]
@@ -602,7 +587,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
           wip: f.wip ?? FACTORY_DEFAULTS.wip,
           queued: fItems.filter((i) => i.project === p.project && placeOf(i) === 'queued').length,
-          gate: f.product?.role ?? null,
           halted: fHalted.has(p.project),
           protected: f.protected ?? FACTORY_PROTECTED,
         },
@@ -937,21 +921,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.outcome': () => {
       throw new Error('no line agents in the demo')
     },
-    'factory.decide': () => {
-      throw new Error('no line agents in the demo')
-    },
-    'factory.confirm': (host, p) => {
-      const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && toConfirm(x))
-      if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`)
-      const i = fItems.find((x) => x.project === d.project && x.key === d.key)
-      if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && atGate(placeOf(i)))
-        fMove(i, 'queued', because('byNote', { by: `the human (${d.by})`, note: d.reason ?? '' }), 'the human')
-      if (p.ok && i?.asking && d.subject === 'question')
-        void effects.answer(host, i, { do: 'answer', text: d.text ?? '' })
-      if (p.ok && i?.dispute && d.subject === 'dispute')
-        void ruled(host, i, d.verdict === 'drop' ? 'drop' : 'keep', d.reason ?? undefined)
-      return Object.assign(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: false, updatedAt: Date.now() })
-    },
     'factory.decisions': (host, p) => {
       const q = p.query?.trim().toLowerCase() ?? '',
         ids = H(host).projects.map((x) => x.id)
@@ -971,16 +940,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (n < 0) throw new Error(`no provider ${p.key.slice(0, 100)} out`) // as hostd: none of that key is
       mockOut.splice(n, 1)
       return {}
-    },
-    'factory.revise': () => {
-      throw new Error('no line agents in the demo')
-    },
-    'factory.watch_eval': (host, p) => {
-      const a = fAdmission[p.project]
-      if (!a) throw new Error(`project ${p.project} has no watch ([factory.watch] model)`)
-      a.eval = { model: a.model, n: 10, agree: 9, at: Date.now(), weekly: false }
-      Object.assign(a, { admitted: true, lost: false })
-      return a.eval
     },
     'factory.decide_eval': () => [],
     'factory.lessons': (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),

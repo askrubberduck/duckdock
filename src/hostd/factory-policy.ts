@@ -15,9 +15,6 @@ import {
   queueOf,
   type FactoryNext,
   type SessionEvent,
-  type FactoryAdmission,
-  isOffLine,
-  FACTORY_REVISE,
   type FactoryWhy,
   because,
   FACTORY_KINDS,
@@ -38,7 +35,6 @@ import {
   type Asking,
   type By,
   type ItemRow,
-  type WatchEvalRow,
   type ChatRow,
   type DecisionRow,
   type RunRow,
@@ -194,45 +190,6 @@ export const actAfter = (a: Pick<Act, 'call' | 'n'>, e: SessionEvent, now: numbe
 export const watchLog = (note: string | null, was: string | null) => {
   const kind = (x: string | null) => x?.split(' ')[0]
   return { set: note !== was, log: note !== was && note && kind(note) !== kind(was) ? `watch: ${note}` : null }
-}
-
-// The watch's admission (protocol.ts FactoryAdmission) from its latest two evals, of the project's watch model (spec);
-// pinned: the spec as its evals name it.
-export const admissionFrom = (
-  spec: string,
-  pinned: string,
-  w: { admitN: number; admit: number },
-  e: WatchEvalRow | undefined,
-  before: WatchEvalRow | undefined,
-): FactoryAdmission => {
-  const ok = (x?: WatchEvalRow) => !!x && x.model === pinned && x.n >= w.admitN && x.agree / x.n >= w.admit
-  return {
-    model: spec,
-    eval: e ? { model: e.model, n: e.n, agree: e.agree, at: e.at, weekly: !!e.weekly } : null,
-    admitted: ok(e),
-    lost: !!e?.weekly && !ok(e) && ok(before),
-  }
-}
-
-// A revision's weight (FactorySettings.product.revise): its item and those spawned from it at any depth (through
-// ended ones too, all: the project's) still on the line, their maxUsd summed (an item's own under the project's).
-export const zoneOf = (
-  r: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>,
-  all: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>[],
-  c: FactoryConfig,
-) => {
-  const tree: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | keyof Standing | 'hold'>[] = [r]
-  for (let i = 0; i < tree.length; i++)
-    tree.push(...all.filter((x) => x.spawned_from === tree[i]!.key && !tree.some((h) => h.key === x.key)))
-  const hit = tree.filter((x, i) => !i || !isOffLine(placeOf(x)))
-  const v = { ...FACTORY_REVISE, ...c.product?.revise },
-    n = hit.length,
-    usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0)
-  return {
-    n,
-    usd,
-    zone: n > v.maxItems || usd > v.maxUsd ? 'complex' : n <= v.maxItems / 2 && usd <= v.maxUsd / 2 ? 'simple' : 'grey',
-  }
 }
 
 // A bound chat's next on its settled chat (factory-bindings.ts ask; v: the answer it owes is in: a verdict, a plan). A

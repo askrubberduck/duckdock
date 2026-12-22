@@ -119,7 +119,6 @@ export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Re
 export function sessionTicket(
   s: Pick<Session, 'workspace' | 'factoryKey'> & Partial<Pick<Session, 'kind' | 'reviewOf'>>,
 ) {
-  if (s.kind === 'product') return undefined
   return (
     s.factoryKey
     ?? (s.kind === 'role' || s.kind === 'builder' || (s.kind === 'reviewer' && !s.reviewOf)
@@ -130,7 +129,7 @@ export function sessionTicket(
 
 export function sessionTracker(s: Parameters<typeof sessionTicket>[0], key = sessionTicket(s)) {
   const link = s.workspace.ticket
-  return s.kind !== 'product' && !s.factoryKey && link && link.key === key?.toUpperCase() ? link.tracker : undefined
+  return !s.factoryKey && link && link.key === key?.toUpperCase() ? link.tracker : undefined
 }
 
 // The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.

@@ -41,7 +41,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
     )
   // The runs (key, run) whose landed work a later commit repaired, by the human's word (factory-late.ts).
   const repairedIn = (project: ProjectId) => new Set(store.defectsSince(project, 0).map((d) => `${d.key}\n${d.run}`))
-  // factory.list's and factory.counts': the open matters' decisions.
+  // factory.list's: the open matters' decisions.
   const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
   // A project whose settings do not read (a broken trusted file): its error as it leaves hostd. The line runs without
   // them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
@@ -54,13 +54,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
     }
   }
   // Each project's facts that factory.counts reads too (CountedProject); signoff: the release candidate waiting for the human's (R5).
-  const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'admission' | 'signoff'> => {
+  const owedIn = (id: ProjectId): Pick<LineProject, 'settingsError' | 'signoff'> => {
     const settingsError = settingsErrorOf(id),
-      admission = mods().admissionOf(id),
       signoff = mods().signoffOf(id)
     return {
       ...(settingsError !== undefined && { settingsError }),
-      ...(admission && { admission }),
       ...(signoff && { signoff }),
     }
   }
@@ -143,7 +141,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         const decisions = decisionsOf(p.project)
         const items = mods().listView(
           store.listItems(p.project).filter((r) => !r.race), // a race's twin is no work of the human's: its item's log tells the race
-          decisions,
           p.project,
         )
         // a question's or answer's gist: an agent's
@@ -165,20 +162,16 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       talk: (p: Params<'factory.talk'>): Result<'factory.talk'> =>
         settings.redactStored(store.talkOf(p.project, p.key.toUpperCase())),
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
-      counts: (): FactoryCounted => {
-        const decisions = decisionsOf()
-        return counted({
+      counts: (): FactoryCounted =>
+        counted({
           items: mods().listView(
             store.listItems(undefined).filter((r) => !r.race),
-            decisions,
             undefined,
             true,
           ),
-          decisions,
           lessons: store.listLessons(undefined),
           projects: byProject(owedIn),
-        })
-      },
+        }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
         const days = p.days ?? 7

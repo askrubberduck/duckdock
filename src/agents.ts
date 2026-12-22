@@ -21,7 +21,7 @@ export interface AgentTraits {
   anthropic: boolean
   // It has a plan mode: it reads and plans, and changes nothing until it ends.
   plan: boolean
-  // Its chat can be a factory role's or the product's: read-only by its plan mode and denied tools (settings refuse
+  // Its chat can be a factory role's: read-only by its plan mode and denied tools (settings refuse
   // any other).
   roles: boolean
   // A factory decision (watch, decide: a claude GateConfig) runs on its models: one turn, no tools.

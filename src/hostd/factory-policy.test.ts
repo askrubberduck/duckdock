@@ -88,7 +88,6 @@ import {
 import {
   acceptorFor,
   actAfter,
-  admissionFrom,
   covers,
   maybeOut,
   probed,
@@ -101,12 +100,11 @@ import {
   picks,
   roomOf,
   watchNote,
-  zoneOf,
   type FactoryConfig,
   type Kinds,
 } from './factory-policy.ts'
 import { placeSql } from './factory-store-rows.ts'
-import type { ItemRow, MergeStep, Out, WatchEvalRow } from './factory-store.ts'
+import type { ItemRow, MergeStep, Out } from './factory-store.ts'
 
 const DAY = 86_400_000
 const c: FactoryConfig = { ...FACTORY_DEFAULTS }
@@ -568,7 +566,7 @@ describe('wip room', () => {
     const deep = { ...ruled(), rules: [...ruled().rules!, { set: { class: 'deep' } }] }
     expect(pass(autopassOf(go({}), deep, false, spent(0)))).toBe('week cap ($0 of $20)')
   })
-  // the decide model's and the product's go count the same dollars (goUsd): the item's class's, not the project's
+  // a rule's and the decide model's go count the same dollars (goUsd): the item's class's, not the project's
   test.each([
     ['light', 17, null],
     ['light', 17.5, 17.5],
@@ -689,61 +687,6 @@ describe('watchdog', () => {
       asked: new Map(),
     })
     expect(actAfter(a, { type: 'turn_end', ...E, turn: 1 }, 5)).toEqual({ at: 5 })
-  })
-})
-
-describe('watch admission', () => {
-  const ev = (n: number, agree: number, weekly = 0, model = 'claude:m'): WatchEvalRow => ({
-    project: asProjectId('p'),
-    model,
-    n,
-    agree,
-    at: 5,
-    weekly,
-    watch_usd: 0,
-    done: 1,
-    question: '',
-  })
-  test('admitted on enough agreement with the pinned model; lost by a weekly run', () => {
-    expect(admissionFrom('claude:m', 'claude:m', w(), undefined, undefined)).toEqual({
-      model: 'claude:m',
-      eval: null,
-      admitted: false,
-      lost: false,
-    })
-    expect(admissionFrom('claude:m', 'claude:m', w(), ev(10, 9), undefined)).toMatchObject({ admitted: true })
-    expect(admissionFrom('claude:m', 'claude:m', w(), ev(9, 9), undefined)).toMatchObject({ admitted: false })
-    expect(admissionFrom('claude:m', 'claude:x', w(), ev(10, 10), undefined)).toMatchObject({ admitted: false })
-    expect(admissionFrom('claude:m', 'claude:m', w(), ev(10, 8, 1), ev(10, 10))).toEqual({
-      model: 'claude:m',
-      eval: { model: 'claude:m', n: 10, agree: 8, at: 5, weekly: true },
-      admitted: false,
-      lost: true,
-    })
-  })
-  function w() {
-    return FACTORY_WATCH
-  }
-})
-
-describe('revise zone', () => {
-  const x = (key: string, spawned_from: string | null, state: Place = 'build', max_usd: number | null = null) => ({
-    key,
-    spawned_from,
-    ...stand(state),
-    max_usd,
-  })
-  test('the spawn tree on the line, by count and dollars', () => {
-    const r = x('A', null, 'window', 1)
-    expect(zoneOf(r, [r], c)).toEqual({ n: 1, usd: 1, zone: 'simple' })
-    expect(zoneOf(r, [r, x('B', 'A', 'build', 1)], c)).toEqual({ n: 2, usd: 2, zone: 'grey' })
-    // ended ones carry the tree on, but do not count
-    expect(zoneOf(r, [r, x('B', 'A', 'dropped'), x('C', 'B', 'queued', 1), x('D', 'C')], c)).toEqual({
-      n: 3,
-      usd: 12,
-      zone: 'complex',
-    })
-    expect(zoneOf(x('A', null), [], c).zone).toBe('complex') // the project's $10 alone is over $5
   })
 })
 

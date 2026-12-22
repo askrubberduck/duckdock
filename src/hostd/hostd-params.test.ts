@@ -53,8 +53,6 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'factory.plan': [{ token, plan: '' }, 'plan must be 1 to 100000 characters'],
   'factory.dispute_open': [{ token, criterion: 'c1', why: '' }, 'why must be 1 to 4000 characters'],
   'factory.outcome': [{ token, note: 'n'.repeat(4001) }, 'note must be up to 4000 characters'],
-  'factory.decide': [{ token, subject: 'FP-1', verdict: 'go', reason: '' }, 'reason must be 1 to 4000 characters'],
-  'factory.revise': [{ token, decision: '1', verdict: 'go', why: 'w' }, 'decision must be a number'],
 }
 
 test('every agent method refuses malformed params by path, before its handler; an extra key passes', async () => {

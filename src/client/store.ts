@@ -398,7 +398,7 @@ export function marksOf(on: readonly { host: string; sessions: readonly Session[
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
 const unreadOf = (k: Key, s?: Session) => !!s?.pending || (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
 export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
-// A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
+// A factory builder's open question to the human (Session.asking, not answered yet) asks as
 // an approval does.
 export const asksHuman = (s: Session) => s.asking?.by === 'human'
 // Waiting for the human (chatMark's input): an approval or question of its own, or its factory item's need of the human

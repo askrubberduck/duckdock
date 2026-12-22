@@ -43,7 +43,7 @@ export interface StepRow {
   // between two runs of one that says not yet. Its ask: who answers, and the question it puts (a built-in accept's too).
   run?: readonly string[]
   every?: number
-  ask?: string
+  ask?: 'human' | `role:${string}`
   question?: string
   // Its agent: the model, or the matrix row it comes from (stepPick; the review's row too), and the human's instruction.
   // It only reads, unless write: then its commit is the item's, and goes back to the first step that judged the one
@@ -129,8 +129,8 @@ export const LINE: readonly (StepRow & { id: BuiltIn })[] = [
 ]
 
 // How a run ended. dead: none of its code is kept. kept, escaped: the window over, or a revert of its landed sha in it
-// (the act escape too; a document's, after a role accepted it). closed: its PR, unmerged. dropped: by the human, the
-// product, a split or a lost race. already: its task was done on the base (factory.already), no PR. applied: a batch of
+// (the act escape too; a document's, after a role accepted it). closed: its PR, unmerged. dropped: by the human,
+// a split or a lost race. already: its task was done on the base (factory.already), no PR. applied: a batch of
 // tracker writes (FactoryItem.writes) let go, never run on the line.
 const ENDS = {
   kept: {},
@@ -220,9 +220,8 @@ export const placesWhere = (f: (p: Place) => boolean) => PLACES.filter(f)
 const MOVES: Partial<Record<Place, readonly Place[]>> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['build', 'plan', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
+  queued: ['build', 'plan', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed: its kind changed at its start
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
-  dropped: ['queued'], // a product's kill revised to go (factory.revise)
   accepted: ['escaped'], // a role's acceptance, in its held window
 }
 // hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a race's twin that
@@ -417,8 +416,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
   }
   const built = (name: string) => LINE.find((s) => s.id === name)
   const asks = (name: string, ask: string) => {
-    if (ask !== 'human' && !(ask === 'product' && f?.product) && !roles.includes(ask.slice(5)))
-      bad(name, 'ask', ask === 'product' ? '"human" or a role: [factory.product] is not set' : 'a role of [roles]')
+    if (ask !== 'human' && !roles.includes(ask.slice(5))) bad(name, 'ask', 'a role of [roles]')
   }
   try {
     const own = Object.keys(steps).filter((k) => !built(k)),

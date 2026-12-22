@@ -242,6 +242,62 @@ test("a 0.10.0 database's chat columns move to factory_chats; a second start cha
   expect(chats()).toEqual(want)
 })
 
+// Before 0.12.0: what the product still had to answer or to have confirmed is the human's, once.
+test("a 0.11 database's open product matters become the human's; its settled ones stay", async () => {
+  const raw = openDb(await temp()).raw
+  createFactoryStore(raw)
+  raw.run('CREATE TABLE factory_product (project TEXT PRIMARY KEY, session TEXT)')
+  const put = (key: string, o: Record<string, string>) =>
+    raw
+      .query(
+        `INSERT INTO factory_items (project, key, prompt, created_at, updated_at, ${Object.keys(o).join(', ')})
+        VALUES ('p', ?, 'x', 0, 0, ${Object.keys(o)
+          .map(() => '?')
+          .join(', ')})`,
+      )
+      .run(key, ...Object.values(o))
+  put('ENG-1', { asked: 'product:pm' })
+  put('ENG-2', { asked: 'role:qa', asking: '{"to":"human","question":"q?","product":true}' })
+  put('ENG-3', { dispute: '{"criterion":"c1","product":true}' })
+  put('ENG-4', { asking: '{"to":"human","question":"q?","by":"product:pm"}', answer: 'yes' }) // not told yet
+  put('ENG-5', { line: '[{"id":"accept","ask":"product"}]' })
+  for (const [outcome, pending] of [
+    ['asked', 0],
+    ['watching', 0],
+    ['confirm', 1],
+    ['applied', 0],
+  ] as const)
+    raw
+      .query(
+        `INSERT INTO factory_decisions (project, key, run, subject, matter, by, outcome, pending, at, ts, updated_at)
+        VALUES ('p', 'ENG-1', 1, 'gate', '', 'product:pm', ?, ?, 0, 0, 0)`,
+      )
+      .run(outcome, pending)
+  const now = () => [
+    raw.query('SELECT asked, asking, dispute, answer, line FROM factory_items ORDER BY key').values(),
+    raw.query('SELECT outcome, pending FROM factory_decisions ORDER BY id').values(),
+  ]
+  createFactoryStore(raw)
+  const want = [
+    [
+      ['human', null, null, null, null],
+      ['role:qa', '{"to":"human","question":"q?"}', null, null, null],
+      [null, null, '{"criterion":"c1"}', null, null],
+      [null, '{"to":"human","question":"q?"}', null, null, null],
+      [null, null, null, null, '[{"id":"accept","ask":"human"}]'],
+    ],
+    [
+      ['void', 0],
+      ['void', 0],
+      ['confirm', 0],
+      ['applied', 0],
+    ],
+  ]
+  expect(now()).toEqual(want)
+  createFactoryStore(raw)
+  expect(now()).toEqual(want)
+})
+
 test('an upgrade start judges a 0.10.0 builder chat cut mid-turn exactly once', async () => {
   const one = await line('held', { retries: 5 })
   await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-12' })

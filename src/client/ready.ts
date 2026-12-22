@@ -84,13 +84,12 @@ export const fixesOf = (r: FactoryReadyRow) => {
 }
 export const fixLine = (r: FactoryReadyRow) =>
   stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) })
-const judgment = (r: FactoryReady) => t('factory.ready.gateDecides', { who: r.line.gate ?? t('factory.ready.you') })
 // A judgment's label, and its model's advice (shadow: not admitted) or who decides it.
-export const judgmentText = (r: FactoryReady, j: FactoryJudgment) => ({
+export const judgmentText = (j: FactoryJudgment) => ({
   label: t(`factory.ready.j.${j.id}`),
   text:
     j.answer === null
-      ? judgment(r)
+      ? t('factory.ready.gateDecides')
       : t(j.shadow ? 'factory.ready.shadow' : 'factory.ready.advice', { answer: j.answer }),
 })
 // where: the project and host; protected: the line's globs, whose paths a change touches need the human's accept.
@@ -144,7 +143,7 @@ export function readyDoc(r: FactoryReady, where: string): string {
           ]),
         ]),
     ...r.judgments.map((j) => {
-      const w = judgmentText(r, j)
+      const w = judgmentText(j)
       return `- ? ${w.label} — ${w.text}`
     }),
     '',

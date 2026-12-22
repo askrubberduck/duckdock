@@ -156,7 +156,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             maxUsd: c.maxUsd,
             wip: c.wip,
             queued,
-            gate: c.product && c.product.gate !== false ? c.product.role : null,
             halted: halted(proj.id),
             protected: c.protected ?? FACTORY_PROTECTED,
           },

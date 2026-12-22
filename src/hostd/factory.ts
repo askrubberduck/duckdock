@@ -9,12 +9,8 @@ import type { Changes } from 'bun:sqlite'
 // reviewer, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute). A document's acceptor may be a role: the same read-only role chat, its verdict
-// factory_outcome. The project's product (a role, in one read-only chat of the project) decides first what
-// waits for the human (a proposal no rule let go, a dispute, a question to the human): its factory_decide is journaled
-// (factory_decisions) and takes effect through the human's own paths only once the watch (decide.ts) finds it in order.
-// Its factory_revise of a decision in effect goes the same way, as heavy as the revise rule lets it; the watch decides
-// alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
-// Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
+// factory_outcome.
+// Before the human, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
 import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { lifetime } from '../lifetime.ts'
@@ -33,7 +29,6 @@ import {
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
-  type FactoryAdmission,
   type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
@@ -81,6 +76,7 @@ import { createForeman } from './factory-foreman.ts'
 import { createGate, type GateCall } from './factory-gate.ts'
 import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
+import { createJournal } from './factory-journal.ts'
 import { createLate } from './factory-late.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
@@ -90,7 +86,6 @@ import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
-import { createProduct } from './factory-product.ts'
 import { createRace } from './factory-race.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
@@ -235,9 +230,9 @@ export type Ctx = Deps & {
   byReviewer(id: SessionId): ItemRow | null
   // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.
   view(r: ItemRow): FactoryItem
-  // view for its waits: no verdict, no document's result. ruled: with the run's product decision (needOf reads it)
-  lightView(r: ItemRow, ruled?: boolean): FactoryItem
-  listView(rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read; ds: the list's decisions
+  // view for its waits: no verdict, no document's result.
+  lightView(r: ItemRow): FactoryItem
+  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
@@ -313,17 +308,14 @@ export type Ctx = Deps & {
   accepting(r: ItemRow): string | null
   roleOwes(r: ItemRow, name: string): boolean
   acceptorOf(r: ItemRow): FactoryAcceptor
-  answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem
-  stepBy(r: ItemRow, outcome: string, note: string | null, by: string): Promise<void>
   disputeBy(
     p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
     by: string,
-    revise?: { criterion: string; text: string },
     conf?: number | null,
   ): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
-  gateBy(p: GateCall, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
+  gateBy(p: GateCall, by: string, conf?: number | null): Promise<FactoryItem>
   readTicket(project: ProjectId, k: string): Promise<TicketView> // refused: no ticket of the mapped tracker here
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
@@ -346,22 +338,10 @@ export type Ctx = Deps & {
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
-  // factory-product.ts: the product's decisions and its journal, the watch on them.
-  productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
-  wants(project: ProjectId, subject: Exclude<FactorySubject, 'step'>): boolean
-  askProduct(r: ItemRow, step: string, matter: string, minutes: number, over: string | null): void
+  // factory-journal.ts: the journal, the week cap's count.
   weekSpent(project: ProjectId): number
-  openOf(
-    d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>
-      & Partial<Pick<DecisionRow, 'revises' | 'verdict'>>,
-  ): ItemRow | null
+  openOf(d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>): ItemRow | null
   decisionOf(d: DecisionRow): FactoryDecision
-  byProduct(id: SessionId): ProjectId | null
-  onProductTurn(project: ProjectId, e: TurnEnd): void
-  onProductSession(s: Session): void
-  admissionOf(project: ProjectId): FactoryAdmission | null
-  productTick(): void
-  toProduct(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
   modelEnv(project: ProjectId, title: string): ReturnType<typeof gateEnv>
   pinned(spec: string): string // an eval's model
   // factory-decide.ts: the decide model's fast answers, its admission and evals.
@@ -680,7 +660,7 @@ export function createFactory({
   const { api: gate, acts: gateActs, ...g } = createGate(deps, mods)
   const { api: line } = createLine(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
-  const { api: product, ...pd } = createProduct(deps, mods)
+  const { api: journal, ...jn } = createJournal(deps)
   const { api: decide, ...dc } = createDecide(deps, mods)
   const { api: release, acts: releaseActs, ...rl } = createRelease(deps, mods)
   const { api: cut, acts: cutActs, ...ct } = createCut(deps, mods)
@@ -715,7 +695,7 @@ export function createFactory({
     ...o,
     ...g,
     ...wr,
-    ...pd,
+    ...jn,
     ...dc,
     ...rl,
     ...ct,
@@ -774,7 +754,7 @@ export function createFactory({
   sessions.onLimit(chats.limitCanResume)
   sessions.onItem((id) => {
     const at = bindings.bindingOf(id),
-      i = at?.b.role === 'builder' && at.r ? cx.lightView(at.r, true) : null,
+      i = at?.b.role === 'builder' && at.r ? cx.lightView(at.r) : null,
       asking = i && waitOf(i, 'question')
     return {
       ...(asking && { asking: { ...asking, project: i.project, key: i.key } }),
@@ -794,7 +774,7 @@ export function createFactory({
     ...gate,
     ...line,
     ...writes,
-    ...product,
+    ...journal,
     ...decide,
     ...release,
     ...cut,

@@ -305,7 +305,7 @@ export type DecisionRow = {
   p: number | null
   hash: string | null
 }
-export type WatchEvalRow = {
+export type EvalRow = {
   project: ProjectId
   model: string
   n: number
@@ -315,12 +315,6 @@ export type WatchEvalRow = {
   watch_usd: number
   done: number
   question: DecideQuestion | ''
-}
-export type ProductRow = {
-  project: ProjectId
-  workspace: WorkspaceId | null
-  session: SessionId | null
-  decision: number | null
 }
 export type LessonRow = {
   id: number
@@ -418,14 +412,13 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
   until: until!,
 })
 // factory_items' asking and dispute as written; dispute with the human's verdict on it (the acts keep, dropCriterion).
-// asking's to: a role's name or 'human'; unanswered: the role that gave no answer; product: with the product first.
+// asking's to: a role's name or 'human'; unanswered: the role that gave no answer.
 export type Asking = {
   to: string
   question: string
   options?: AskOption[]
   ts: number
   unanswered?: string
-  product?: boolean
   by?: string
 }
 export type Dispute = {
@@ -434,7 +427,6 @@ export type Dispute = {
   why: string
   evidence: string
   ts: number
-  product?: boolean
   verdict?: 'keep' | 'drop'
   note?: string
   by?: string

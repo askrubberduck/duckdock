@@ -775,7 +775,7 @@ describe('the held window', () => {
       released: 1,
       reinspects: 1,
       rounds: { prs: 4, n: 5 },
-      decisions: { decide: 0, product: 0, you: 0, shadow: 0, usd: 0 },
+      decisions: { decide: 0, you: 0, shadow: 0, usd: 0 },
     })
     expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3)
     await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')
@@ -800,7 +800,7 @@ describe('the held window', () => {
       "INSERT INTO factory_watch_evals (project, model, n, agree, at, watch_usd, done, question) VALUES (?, 'x', 10, 9, ?, 0.5, 1, 'clear')",
     ).run(p.id, now)
     const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect(x!.decisions).toEqual({ decide: 1, product: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
+    expect(x!.decisions).toEqual({ decide: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
   })
 
   test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {

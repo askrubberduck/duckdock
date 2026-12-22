@@ -10,7 +10,6 @@ import {
   agentOf,
   builderOf,
   reviewerOf,
-  ANSWERED,
   because,
   factOf,
   type AgentKind,
@@ -34,14 +33,12 @@ import {
   landed,
   type Need,
   needOf,
-  rulingOf,
   needsHuman,
   perKind,
   type ProjectId,
   type PullRequest,
   queueOf,
   rankable,
-  type CountedItem,
   type CountedProject,
   type FactoryCounted,
   type GateVerdict,
@@ -123,10 +120,9 @@ export const titleOf = (i: FactoryItem) => {
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
 export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
-// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Lost admissions, proposed
-// lessons, pending decisions of no item, items the human owes (needsHuman), a project's release to sign off, its chats
-// waiting for an approval, and a project whose settings do not read once (settingsError). A waiting item's own chats
-// and decisions are that item's one entry.
+// TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Proposed
+// lessons, items the human owes (needsHuman), a project's release to sign off, its chats waiting for an approval, and a
+// project whose settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 'status'>>(
   r: R,
   sessions: readonly S[] = [],
@@ -134,17 +130,12 @@ export function owedOf<R extends FactoryCounted, S extends Pick<Session, 'id' | 
   const ids = (f: (p: CountedProject) => unknown) =>
     Object.entries(r.projects).flatMap(([id, p]) => (f(p) ? [asProjectId(id)] : []))
   const items: R['items'] = r.items.filter(needsHuman)
-  // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
-  // and its chats
-  const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
-  const inItem = (d: FactoryDecision) => !d.question && items.some((i) => of(d, i)),
-    theirs = new Set(items.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
+  // the chats an owed item's one entry stands for
+  const theirs = new Set(items.flatMap((i) => [builderOf(i)?.session, reviewerOf(i)?.session].filter(Boolean)))
   return {
     items,
     signoffs: ids((p) => p.signoff),
-    admissions: ids((p) => p.admission?.lost),
     lessons: r.lessons as R['lessons'],
-    decisions: r.decisions.filter((d) => d.pending && !inItem(d)),
     chats: sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)),
     settings: ids((p) => p.settingsError !== undefined),
   }
@@ -310,7 +301,6 @@ export const needText = (n: Shown): string =>
       question: () => t('lane.need.question'),
       dispute: (n) => t('lane.need.dispute', { id: n.criterion }),
       approval: () => t('lane.need.approval'),
-      ruling: () => t('lane.need.ruling'),
       step: (n) => n.question ?? t('lane.need.step'),
       report: () => t('lane.need.report'),
       hold: ({ why }) =>
@@ -327,33 +317,6 @@ export const needText = (n: Shown): string =>
 // What a late defect asks: the commit that may have repaired the item's work.
 export const defectText = (n: WaitOf<'defect'>) =>
   t('factory.q.defect', { sha: short(n.fix), n: n.lines, subject: n.subject })
-// A product's answer (d, its decision) to the question or the dispute that the human owes, when it waits for the human's
-// confirm: each form of the two shows it with Confirm and No beside its own answer (the human, 2026-12-19). A decision on
-// another matter, or one that takes an old verdict back, is no answer to it.
-export const suggestionOf = (i: FactoryItem, d: FactoryDecision | undefined) => {
-  const kind = needOf(i)?.kind,
-    w = waitOf(i, 'ruling')
-  return d
-    && (kind === 'question' || kind === 'dispute')
-    && d.subject === kind
-    && !d.revises
-    && w?.by === 'human'
-    && w.decision === d.id
-    ? { wait: w, d }
-    : undefined
-}
-// A product's decision put to the human, in a line.
-export const askText = (d: FactoryDecision) =>
-  [
-    t(`factory.ask.${d.outcome as 'confirm' | 'blocked' | 'unsure' | 'escalated'}`, {
-      verdict: d.verdict ?? '',
-      role: d.by.replace(/^product:/, ''),
-    }),
-    d.revises && t('factory.revises', { id: d.revises }),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
 // A merged run's window: what is left of it (ms) and how long it is (days); null without one.
 export const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
   i.heldUntil ? { left: Math.max(0, i.heldUntil - now), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays } : null
@@ -599,7 +562,7 @@ export const gateVerdicts = (i: FactoryItem) => {
 
 // A factory card's acts, in order, the same on each screen (the human, 2026-11-29): the item's own (actsOf), choose as
 // a button for each outcome of its step (outcomeText), a write batch's go as go (its unchanged rows) and goAll (its changed ones too); and those on
-// no item: its run's product decision to confirm (ruling), its release's sign-off (signoff), a chat to refine its ticket.
+// no item: its release's sign-off (signoff), a chat to refine its ticket.
 const CARD = [
   'answer',
   'keep',
@@ -608,8 +571,6 @@ const CARD = [
   'seen',
   'defect',
   'notDefect',
-  'confirm',
-  'rejectDecision',
   'go',
   'goAll',
   'kill',
@@ -634,15 +595,10 @@ const CARD = [
   'class',
 ] as const
 export type CardAct = (typeof CARD)[number]
-export function actsFor(
-  i: FactoryItem,
-  { ruling, signoff }: { ruling?: boolean; signoff?: boolean },
-  now: number,
-): CardAct[] {
+export function actsFor(i: FactoryItem, { signoff }: { signoff?: boolean }, now: number): CardAct[] {
   const on = new Set<string>(
     actsOf(i, now).flatMap((a) => (a === 'go' && i.writes ? i.writes.map((w) => (w.changed ? 'goAll' : 'go')) : [a])),
   )
-  if (ruling) on.add('confirm').add('rejectDecision')
   if (signoff) on.add('signoff')
   if (refinable(i)) on.add('refine')
   return CARD.filter((a) => on.has(a))
@@ -887,8 +843,7 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
 // A journal move's by as the screens say it: the human → you, decide:<spec> → decide, opinion:<spec> → second
-// opinion, product:<role> → product + watch (a product's decision takes effect only past its watch), role:<name> →
-// the name, a rule as is; then its p (.96). null, the line's own move: ''.
+// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, a rule as is; then its p (.96). null, the line's own move: ''.
 export const fp = (p: number) => {
   const n = Math.round(p * 100)
   return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
@@ -911,61 +866,30 @@ export function byText(by: string | null, p: number | null): string {
   return p == null ? who : `${who} ${fp(p)}`
 }
 
-// A matter's rungs on an item's run (factory.list's decisions): decide's answers, the latest a question, in
-// DECIDE_QUESTIONS order; the product's latest decision (its watch's answer on it).
-export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'project' | 'key' | 'run'>) {
-  const mine = ds
+// Decide's answers on an item's run (factory.list's decisions): the latest a question, in DECIDE_QUESTIONS order.
+export const stagesOf = (ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>
+  ds
+    .filter((d): d is FactoryDecision & { question: DecideQuestion } => !!d.question)
     .filter((d) => d.project === i.project && d.key === i.key && d.run === i.run)
     .sort((a, b) => b.id - a.id)
-  const fast = mine
-    .filter((d): d is FactoryDecision & { question: DecideQuestion } => !!d.question)
     .filter((d, n, xs) => xs.findIndex((x) => x.question === d.question) === n)
     .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
-  return { fast, product: rulingOf(mine.filter((d) => !d.question)) }
-}
-// Who decides a matter now (stagesOf): you (the product's decision pending the human), the product (asked of it), the
-// watch (on the product's decision); null: no one of them. Decide's answers are in by the time they show: an unsure one
-// asks the product in the same step (a product decision), else the matter is the human's, as the item's need says.
-export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | null => {
-  const d = s.product
-  return d?.pending ? 'you' : d?.outcome === 'asked' ? 'product' : d?.outcome === 'watching' ? 'watch' : null
-}
-// A matter's rungs in order (stagesOf), the same in both clients: the fast answers (who: their models' byText, decide
-// or second opinion); the product's decision (now: it
-// decides); the watch's answer on it (now: it watches, an answer in already or not); the human's (now: it waits for them, else their answer); else
-// settled, its verdict and who.
-export type Rung =
-  | { kind: 'decide'; who: string }
-  | { kind: 'product' | 'human'; d: FactoryDecision; now: boolean }
-  | { kind: 'watch'; d: FactoryDecision; w: FactoryDecision['watch']; now: boolean }
-  | { kind: 'settled'; what: string }
-export function rungsOf(s: ReturnType<typeof stagesOf>): Rung[] {
-  const d = s.product,
-    who = decidingOf(s),
-    fast = [...new Set(s.fast.map((x) => byText(x.by, null)))].join(' · ') || t('factory.by.decide')
-  if (!d)
-    return [
-      ...(s.fast.length > 0 ? [{ kind: 'decide', who: fast } as const] : []),
-      {
-        kind: 'settled',
-        what: [s.fast.find((x) => answerWord(x.verdict))?.verdict, fast].filter(Boolean).join(' · '),
-      },
-    ]
-  const rungs: (Rung | false)[] = [
-    s.fast.length > 0 && { kind: 'decide', who: fast },
-    { kind: 'product', d, now: who === 'product' },
-    (who === 'watch' || !!d.watch) && { kind: 'watch', d, w: d.watch, now: who === 'watch' },
-    who === 'you' || ANSWERED.includes(d.outcome)
-      ? { kind: 'human', d, now: who === 'you' }
-      : !who && { kind: 'settled', what: [d.verdict, byText(d.by, null)].filter(Boolean).join(' · ') },
-  ]
-  return rungs.filter((r): r is Rung => !!r)
+export type Stages = ReturnType<typeof stagesOf>
+// Who gave them (their models' byText, decide or second opinion), and what those in effect settled: the first word an answer
+// is; '' with none in effect (the matter is the human's).
+export const stagesBy = (s: Stages) => {
+  const who = [...new Set(s.map((x) => byText(x.by, null)))].join(' · ')
+  const on = s.filter((x) => x.outcome === 'applied')
+  return {
+    who,
+    settled: on.length ? [on.find((x) => answerWord(x.verdict))?.verdict, who].filter(Boolean).join(' · ') : '',
+  }
 }
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')
 
-// The gate's verdict a journal row says (hostd's gateBy): a move out of the gate; a product's revision (a go of a
-// dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
+// The gate's verdict a journal row says (hostd's gateBy): a move out of the gate; a revision by the product before 0.12.0
+// (a go of a dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
 // (it stays proposed); an epic's go (it leaves, split into its tickets).
 const VERDICT: Partial<Record<Place, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
 export function verdictOf(r: FactoryLog): GateVerdict | undefined {

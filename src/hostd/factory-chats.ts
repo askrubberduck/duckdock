@@ -175,10 +175,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
     // waited on its chat's turn goes on as after any.
     if (sessions.boardTurn(e.session)) return boardTurnEnd(e, at)
-    if (!at) {
-      const pp = mods().byProduct(e.session)
-      return pp ? mods().onProductTurn(pp, e) : undefined
-    }
+    if (!at) return
     const r = at.r
     if (!r) return charge(at, chargeOf(e)) // an earlier run's chat (its key enqueued again over), or a seat's before
     if (answers(at.b)) return onAnswerTurn(r, at.b, e)
@@ -243,7 +240,6 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (w && (s.status === 'error' ? !known && !outage(w, s.id, NONE) : pending.some(([, qs]) => !qs)))
       hold(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
-    mods().onProductSession(s)
     // One that owes an answer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
     const at = bindings.bindingOf(s.id),
       q = at?.r,
@@ -266,7 +262,6 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     acts.delete(id)
     marks.delete(id) // its id may come back as another chat
     bgWait.delete(id)
-    store.dropProductChat(id)
     const at = bindings.bindingOf(id, false)
     store.unbind(id)
     const r = at?.r
@@ -324,8 +319,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
           if (answers(b)) return owes(r, b)
           return mods().roleOwes(r, b.role.slice('role:'.length))
         }
-        const project = mods().byProduct(s.id)
-        return !!project && store.decision(store.product(project)?.decision ?? 0)?.outcome === 'asked'
+        return false
       },
     },
     // A chat's judgment held for its background tasks (judgeNow): onSession judges a builder's once they end, the tick

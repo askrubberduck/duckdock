@@ -4,7 +4,6 @@
 // the sidebar's counts. The frontends only render it.
 import { t } from '../i18n/index.ts'
 import {
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
   type Project,
@@ -20,7 +19,6 @@ import {
 } from '../protocol.ts'
 import { board, fmt, type Fmt, type FmtCtx } from './fmt.ts'
 import {
-  askText,
   factoryCounts,
   lineProjects,
   owedOf,
@@ -65,7 +63,6 @@ export type ScreenTok = { p: ScreenProject; i: FactoryItem; f: Fmt; k: string }
 const ctxOf = (p: ScreenProject, now: number): FmtCtx => ({
   items: p.items,
   config: p.config,
-  decisions: p.decisions,
   halted: !!p.halted,
   mergeQueue: p.mergeQueue,
   providers: p.r.providers,
@@ -78,7 +75,7 @@ export const failing = (i: FactoryItem) =>
   (!!i.verdict && !i.verdict.pass) || ['dispute', 'hold'].includes(needOf(i)?.kind ?? '')
 
 // The question a YOU entry asks, in a line: its need's.
-export function questionOf({ p, i }: ScreenTok) {
+export function questionOf({ i }: Pick<ScreenTok, 'i'>) {
   const n = needOf(i)
   if (!n) return titleOf(i)
   return perKind(
@@ -86,10 +83,6 @@ export function questionOf({ p, i }: ScreenTok) {
       question: (n) => n.text,
       dispute: (n) => `${n.criterion}: ${n.text}`,
       approval: (n) => n.questions[0]?.text ?? needText(n),
-      ruling: (n) => {
-        const d = p.decisions.find((d) => d.id === n.decision)
-        return d ? askText(d) : needText(n)
-      },
       step: (n) => n.question ?? t('factory.q.accept', { title: titleOf(i) }),
       report: needText,
       hold: needText,
@@ -108,16 +101,14 @@ export const signoffText = (p: Pick<ScreenProject, 'releases' | 'signoff'>) =>
 // What waits for you on no item and no release (lane.ts owedOf), an entry of the YOU strip; what: its word there; key:
 // its name; q: its question.
 export type ScreenOther = { k: string; host: string; project: ProjectId; name: string; key: string; q: string } & (
-  | { what: 'admission' | 'settings' }
+  | { what: 'settings' }
   | { what: 'lesson'; lesson: FactoryLesson }
-  | { what: 'decision'; decision: FactoryDecision }
   | { what: 'approval'; chat: ScreenChat }
 )
 
 // A host's list cut to one project, as owedOf takes it.
 const cut = (r: Result<'factory.list'>, id: ProjectId) => ({
   items: r.items.filter((i) => i.project === id),
-  decisions: r.decisions.filter((d) => d.project === id),
   lessons: r.lessons.filter((l) => l.project === id),
   projects: r.projects[id] ? { [id]: r.projects[id] } : {},
 })
@@ -128,7 +119,7 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
   const every = shown.flatMap(([host, r]) => lineProjects(r).map((id) => projectOf(host, r, id, h))),
     projects = every.filter((p) => !o.project || `${p.host}/${p.id}` === o.project)
   // Every ticket on the line (a dropped one off it, but one sent back to its author and
-  // one that waits for you: a kill that the product takes back), with its words; a project's
+  // one that waits for you), with its words; a project's
   // queue in its order (queueIn), as hostd starts it.
   const toks: ScreenTok[] = projects.flatMap((p) => {
     const x = ctxOf(p, now),
@@ -174,14 +165,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
       return { host, project, name, key: name }
     }
     return [
-      ...x.admissions.map((id): ScreenOther => {
-        const { eval: e, model } = r.projects[id]!.admission!
-        const q = t('factory.admissionLost', { agree: e?.agree ?? 0, n: e?.n ?? 0, model })
-        return { ...at(id), what: 'admission', k: `${host}/${id}/admission`, q }
-      }),
-      ...x.decisions.map((d): ScreenOther => {
-        return { ...at(d.project), what: 'decision', k: `${host}/${d.id}`, key: d.key, q: askText(d), decision: d }
-      }),
       ...x.chats.map((c): ScreenOther => {
         const id = c.workspace.projectId
         return { ...at(id), what: 'approval', k: `${host}/${id}/chat/${c.id}`, q: c.title, chat: c }

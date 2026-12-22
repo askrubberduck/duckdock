@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { codesFromReasons, standingFromState } from './factory-store-line.ts'
+import { codesFromReasons, productGone, standingFromState } from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -30,7 +30,7 @@ export function factoryTables(raw: Database) {
   // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
   // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
   // item stands at it or before it again. poll_at: not before it does its step's command run again (it said not yet).
-  // asked: who the project's step that asks was put to (human, role:<name>, product:<role>), null: not put yet.
+  // asked: who the project's step that asks was put to (human, role:<name>), null: not put yet.
   // outcome: what the agent of the project's step answered (StepOutcome, JSON), till its turn's end.
   // hold_why: why the human has it at a step past the PR, where why stays its PR's or its merge's (standsFast).
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
@@ -54,7 +54,7 @@ export function factoryTables(raw: Database) {
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
   // the base, a pass ends the item already.
   // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
-  // cache_read: its chats' turns' tokens (builder, reviewers, roles, the product's on its matters), charged with its dollars.
+  // cache_read: its chats' turns' tokens (builder, reviewers, roles), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
   // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's;
@@ -302,10 +302,10 @@ export function factoryTables(raw: Database) {
   )
   // FP-<n>'s last n: a key renamed by its ticket is never given again.
   table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)')
-  // The journal (FactoryDecision): the product's decisions and the human's verdicts on the same matters. at: the
-  // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; sent,
-  // turns: as a role binding's (factory_chats), for the product's open matter.
-  // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
+  // The journal (FactoryDecision): the decisions on the items' matters, the human's too. at: the
+  // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; pending,
+  // sent, turns: the product's, before 0.12.0.
+  // journal: the journal as the watch saw it when the decision was made, before 0.12.0.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so);
   // advice: asked on the human's own go, journaled only.
@@ -344,9 +344,8 @@ export function factoryTables(raw: Database) {
   )
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
-  // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
-  // done: run through. The latest done is the admission's, and the weekly's last time.
-  // question: a decide model's run on it (decideEval), "" the watch's.
+  // Each run of the decide model over a question's recorded set (FactoryEval, decideEval), made as it starts, its dollars
+  // added as they come; done: run through. The latest done is the admission's, and the weekly's last time.
   table(
     raw,
     `
@@ -363,18 +362,7 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
-  // The project's product chat and its workspace; decision: the one last put to it (its turns' dollars go to its item).
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_product (
-      project TEXT PRIMARY KEY,
-      workspace TEXT,
-      session TEXT,
-      decision INTEGER
-    )
-  `,
-  )
+  productGone(raw)
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one. factory_lesson_log: append-only, each change, and each lesson not made as a duplicate.
   table(

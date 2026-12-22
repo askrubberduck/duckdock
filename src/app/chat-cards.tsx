@@ -224,7 +224,6 @@ export function LineQuestion({
   question,
   options = [],
   unanswered,
-  product,
   live,
   answer,
   sent,
@@ -239,7 +238,6 @@ export function LineQuestion({
   question: string
   options?: AskOption[]
   unanswered?: string
-  product?: boolean
   live?: boolean
   answer?: (text: string) => unknown
   sent?: boolean
@@ -284,7 +282,7 @@ export function LineQuestion({
   latest.current = send
   if (answer) prim?.(fire)
   const Field = draft && of < 0 ? 'textarea' : 'input' // a draft is read before it goes: whole
-  const who = product ? t('factory.theProduct') : to === 'human' ? t('factory.human') : to
+  const who = to === 'human' ? t('factory.human') : to
   return (
     <AskCard
       className="q-card line-q"

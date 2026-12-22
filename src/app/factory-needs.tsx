@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Factory's answer forms: one entry per lost admission, proposed lesson, pending decision and waiting item, its body the
+// Factory's answer forms: one entry per proposed lesson and waiting item, its body the
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
@@ -7,7 +7,6 @@ import { doAct } from '../client/factory-act.ts'
 import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
   chainOf,
-  askText,
   needText,
   defectText,
   PUSH,
@@ -24,13 +23,11 @@ import { t } from '../i18n/index.ts'
 import {
   builderOf,
   reviewerOf,
-  toConfirm,
   needOf,
   waitIdOf,
   waitOf,
   type WaitKind,
   type FactoryAct,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
   type Session,
@@ -41,7 +38,7 @@ import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { AmendAct, ForemanCard } from './factory-foreman.tsx'
 import { lessonActs } from './factory-lessons.tsx'
-import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
+import { ItemVerdict, ViewButtons, type FactoryProject } from './factory-parts.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {
@@ -61,8 +58,6 @@ type NeedsModel = {
   notes: Record<string, string>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string; n: Shown }[] // n: its formNeed
-  ruling: { p: FactoryProject; d: FactoryDecision }[]
-  lost: FactoryProject[]
   proposed: { p: FactoryProject; l: FactoryLesson }[]
 }
 type NeedsActions = {
@@ -78,47 +73,16 @@ type NeedsActions = {
   where: (p: FactoryProject) => string
 }
 
-// The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, its
-// decision's entry, the merge's), or its To PR under way.
-const OWN_FORM: readonly WaitKind[] = ['go', 'ruling', 'merge']
+// The need whose form is here: the first but those with a form of their own on the Factory screen (the gate's, the
+// merge's), or its To PR under way.
+const OWN_FORM: readonly WaitKind[] = ['go', 'merge']
 export const formNeed = (i: FactoryItem): Shown | undefined =>
   waitOf(i, 'push') ?? needOf({ waits: i.waits.filter((w) => !OWN_FORM.includes(w.kind)) })
 
-// What a product's decision rests on: its reason, its text, the watch's answer.
-export const rulingBody = (d: FactoryDecision) => (
-  <>
-    <div>{d.reason}</div>
-    {d.text && <pre>{d.text}</pre>}
-    {d.watch && <div className="muted">{watchLine(d)}</div>}
-  </>
-)
-
 export const inboxOf = (
-  { client, notes, going, needs, ruling, lost, proposed }: NeedsModel,
+  { client, notes, going, needs, proposed }: NeedsModel,
   { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where }: NeedsActions,
 ): NeedEntry[] => [
-  ...lost.map((p) => ({
-    k: `${p.host}/${p.id}/admission`,
-    row: `admission:${p.id}`,
-    key: p.name,
-    where: p.host,
-    attr: { 'data-admission': p.id },
-    why: t('factory.admissionLost', {
-      agree: p.admission!.eval?.agree ?? 0,
-      n: p.admission!.eval?.n ?? 0,
-      model: p.admission!.model,
-    }),
-    body: () => (
-      <div className="hrow flex-wrap gap-1">
-        <button
-          className="btn sm solid"
-          onClick={prim(() => act(p.host, client.call(p.host, 'factory.watch_eval', { project: p.id })))}
-        >
-          {t('factory.evalAgain')}
-        </button>
-      </div>
-    ),
-  })),
   ...proposed.map(({ p, l }) => ({
     k: `${p.host}/L${l.id}`,
     row: `lesson:${l.id}`,
@@ -137,45 +101,6 @@ export const inboxOf = (
         (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })),
         prim,
       ),
-  })),
-  ...ruling.map(({ p, d }) => ({
-    k: `${p.host}/${d.id}`,
-    row: `decision:${d.id}`,
-    key: d.key,
-    where: where(p),
-    ts: d.ts,
-    attr: { 'data-decision': d.id },
-    why: askText(d),
-    body: () => (
-      <AskCard
-        head={d.matter}
-        done={!toConfirm(d)}
-        foot={
-          toConfirm(d) && (
-            <>
-              <button
-                className="btn sm solid"
-                onClick={prim(() =>
-                  act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
-                )}
-              >
-                {t('factory.confirm')}
-              </button>
-              <button
-                className="btn sm"
-                onClick={() =>
-                  act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: false }))
-                }
-              >
-                {t('factory.rejectDecision')}
-              </button>
-            </>
-          )
-        }
-      >
-        {rulingBody(d)}
-      </AskCard>
-    ),
   })),
   ...needs.map(({ p, i, k, n: need }) => ({
     k,
@@ -223,7 +148,7 @@ export const inboxOf = (
             className="muted"
             data-chain
           >
-            {t('factory.chain', { chain: chainOf(i, p.config?.product?.goal) })}
+            {t('factory.chain', { chain: chainOf(i, p.config?.goal) })}
           </div>
           {n?.kind === 'step' && (
             <DocCard
@@ -484,13 +409,3 @@ export const inboxOf = (
     },
   })),
 ]
-
-// The watch's answer on a decision, in a line.
-const watchLine = (d: FactoryDecision) =>
-  d.watch
-  && t('factory.watchSaid', {
-    answer: d.watch.answer,
-    p: pct(d.watch.p),
-    point: t(`factory.point.${d.watch.point as 'journal' | 'goal' | 'limits' | 'loop'}`),
-    reason: d.watch.reason,
-  })

@@ -1,13 +1,12 @@
 // The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume, autopass,
-// the Watch and Decide models, its settings).
+// the Decide model, its settings).
 import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
 import { configLabel } from '../../client/models.ts'
 import { t } from '../../i18n/index.ts'
 import { rankable, type FactoryItem, type GateConfig } from '../../protocol.ts'
-import { sameFamily, type FactoryProject } from '../factory-parts.tsx'
+import { type FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-type ModelKind = 'watch' | 'decide'
 type LineMenuModel = {
   projects: FactoryProject[]
   form: boolean // the enqueue form open under the bar
@@ -18,30 +17,22 @@ export type LineMenuActions = {
   resumeAuto: (p: FactoryProject) => void
   setUp: (host: string, id: string) => void
   // a project's model picker: its options (the current one first known), the one set, and setting one
-  models: (p: FactoryProject, k: ModelKind) => { value: GateConfig | null; label: string }[]
-  setModel: (p: FactoryProject, k: ModelKind, model: GateConfig | null) => void
+  models: (p: FactoryProject) => { value: GateConfig | null; label: string }[]
+  setModel: (p: FactoryProject, model: GateConfig | null) => void
 }
-// The watch's admission (admitted k/n, else shadow) and whether it is of the product's family, its badges' words.
-const watchNotes = (p: FactoryProject) => [
-  p.admission
-    && (p.admission.admitted
-      ? t('factory.admitted', { agree: p.admission.eval!.agree, n: p.admission.eval!.n })
-      : t('factory.shadow')),
-  sameFamily(p.config) && t('factory.sameFamily'),
-]
 
 export const lineMenu = (
   { projects, form }: LineMenuModel,
   { toggleForm, halt, resumeAuto, setUp, models, setModel }: LineMenuActions,
 ): MenuItems => {
-  const model = (p: FactoryProject, k: ModelKind) => {
-    const opts = models(p, k),
-      cur = configLabel(p.config?.[k]?.model), // as a key: the host's TypeSafe model left out on both sides
+  const model = (p: FactoryProject) => {
+    const opts = models(p),
+      cur = configLabel(p.config?.decide?.model), // as a key: the host's TypeSafe model left out on both sides
       is = (o: { value: GateConfig | null }) => configLabel(o.value) === cur
     return {
-      label: t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel'),
-      hint: [opts.find(is)?.label, ...(k === 'watch' ? watchNotes(p) : [])].filter(Boolean).join(' · '),
-      sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, k, o.value) })),
+      label: t('factory.decideModel'),
+      hint: opts.find(is)?.label,
+      sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, o.value) })),
     }
   }
   return [
@@ -56,7 +47,7 @@ export const lineMenu = (
             ? { label: t('factory.resume'), hint: haltText(p.halted), act: () => halt([p], false) }
             : { label: t('factory.halt'), act: () => halt([p], true) },
           ...(p.paused ? [{ label: t('factory.resumeAuto'), act: () => resumeAuto(p) }] : []),
-          ...(p.config ? [model(p, 'watch'), model(p, 'decide')] : [{ label: t('factory.notSetUp'), disabled: true }]),
+          ...(p.config ? [model(p)] : [{ label: t('factory.notSetUp'), disabled: true }]),
           null,
           { label: t('factory.settings'), act: () => setUp(p.host, p.id) },
         ],

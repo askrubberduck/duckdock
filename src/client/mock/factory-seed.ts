@@ -1,8 +1,7 @@
-// The demo factory line's seed (p1): its items, journal, events, decisions, lessons and admission as it starts.
+// The demo factory line's seed (p1): its items, journal, events, decisions and lessons as it starts.
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, loggedAs, atGate, hasPr, placeOf } from '../../protocol.ts'
 import type {
-  FactoryAdmission,
   FactoryDecision,
   FactoryEvent,
   FactoryLesson,
@@ -19,7 +18,6 @@ export function seedFactory(
   fLog: FactoryLog[],
   fEvents: FactoryEvent[],
   fDecisions: FactoryDecision[],
-  fAdmission: Record<string, FactoryAdmission>,
   fLessons: FactoryLesson[],
   fTalk: Map<string, Talk[]>,
 ) {
@@ -245,17 +243,15 @@ export function seedFactory(
       prompt: 'ENG-168: plan the v2 export',
       result: '## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release.',
     }),
-    // the product's go, no watch: the human confirms it; its go on a duplicate, blocked by the watch
+    // two proposals that wait for the human's go
     item('FP-2', 'proposed', {
       source: 'agent',
       spawnedFrom: 'ENG-163',
-      why: because('product', { text: 'suggests go' }),
       prompt: 'Extract the cookie parser\n\nThe store needs it as a module.',
     }),
     item('FP-3', 'proposed', {
       source: 'agent',
       spawnedFrom: 'ENG-166',
-      why: because('product', { text: 'go blocked by the watch (journal): a dupe' }),
       prompt: 'Cache the session lookup\n\nLogins look up the session twice.',
     }),
     // its second review under way; the first one's verdict stands meanwhile
@@ -330,13 +326,11 @@ export function seedFactory(
     verdict: null,
     reason: null,
     text: null,
-    by: 'product:pm',
+    by: 'human',
     watch: null,
-    pending: false,
     watchUsd: 0,
     ts: at,
     updatedAt: at,
-    revises: null,
     ...o,
   })
   fDecisions.push(
@@ -348,61 +342,17 @@ export function seedFactory(
         matter: 'Cache the session lookup',
         verdict: 'kill',
         reason: "the same as ENG-164's recommendation, done there",
-        watch: { point: 'loop', answer: 'ok', p: 0.97, reason: 'all in order', model: 'typesafe' },
-        watchUsd: 0.004,
       }),
       dec({
         key: 'ENG-150',
         subject: 'dispute',
         outcome: 'applied',
-        by: 'human',
         matter: 'c3: the export streams rows',
         verdict: 'keep',
       }),
-      dec({
-        key: 'FP-2',
-        subject: 'gate',
-        outcome: 'confirm',
-        pending: true,
-        matter: 'Extract the cookie parser',
-        verdict: 'go',
-        reason: 'the store needs it; small and in scope of the goal',
-      }),
-      dec({
-        key: 'FP-3',
-        subject: 'gate',
-        outcome: 'blocked',
-        pending: true,
-        matter: 'Cache the session lookup',
-        verdict: 'go',
-        reason: 'logins are slow',
-        watchUsd: 0.006,
-        watch: {
-          point: 'journal',
-          answer: 'no',
-          p: 0.96,
-          reason: 'FP-0, the same task, was killed as done in ENG-164',
-          model: 'typesafe',
-        },
-      }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })),
   )
-  // the product's revision of its kill, rejected by the human
-  fDecisions.push({
-    ...dec({
-      key: 'FP-0',
-      subject: 'gate',
-      outcome: 'rejected',
-      matter: 'Cache the session lookup',
-      verdict: 'go',
-      reason: 'ENG-164 left the cache out after all',
-      revises: 1,
-    }),
-    id: 5,
-    ts: at + 30_000,
-    updatedAt: at + 30_000,
-  })
-  // decide's answers on FP-3 before the product: one in effect, one unsure, one shadow (not admitted)
+  // decide's answers on FP-3: one in effect, one unsure, one shadow (not admitted)
   fDecisions.push(
     ...(
       [
@@ -411,10 +361,9 @@ export function seedFactory(
         ['duplicate', 'yes', 0.93, 'shadow'],
       ] as const
     ).map(([question, verdict, p, outcome], n) =>
-      dec({ id: 6 + n, key: 'FP-3', subject: 'gate', outcome, verdict, question, p, by: 'decide:typesafe' }),
+      dec({ id: 3 + n, key: 'FP-3', subject: 'gate', outcome, verdict, question, p, by: 'decide:typesafe' }),
     ),
   )
-  const model = 'typesafe'
   // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
   const lesson = (id: number, state: FactoryLesson['state'], text: string, helped = 0, harmed = 0): FactoryLesson => ({
     id,
@@ -433,7 +382,6 @@ export function seedFactory(
     lesson(3, 'proposed', 'Keep an old route as a 301 for one release before removing it: clients cache the old URL.'),
     lesson(4, 'proposed', "Never touch the CSV export's columns."),
   )
-  fAdmission.p1 = { model, eval: { model, n: 10, agree: 9, at, weekly: false }, admitted: true, lost: false }
   fLog.push(
     ...[
       'asked architect: Keep the old /login route as a redirect, or drop it?',

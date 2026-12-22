@@ -371,7 +371,7 @@ export async function startServer(
     doc: (id) => !!line?.documents(id),
     role: (id) => chatKind(db.sessionOpts(id)) === 'role' && !line?.plans(id),
     planner: (id) => !!line?.plans(id),
-    product: (id) => chatKind(db.sessionOpts(id)) === 'product',
+
     once,
   })
   const runner = createMcpRunner(

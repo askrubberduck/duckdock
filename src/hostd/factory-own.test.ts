@@ -11,7 +11,6 @@ import {
   type AdapterEvent,
   type FactoryItem,
   type FactoryLineView,
-  type Result,
   type Session,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -802,27 +801,20 @@ describe('a question', () => {
     await until(async () => ((await item()).step === 'pr' ? true : null), 15_000, 'its PR')
   }, 60_000)
 
-  test("to the product, after the merge: its one chat is asked, and its time for it ends (Z8) at the human's", async () => {
-    const l = await rig({ ask: 'product', after: 'merge', minutes: 5 }, { product: { role: 'pm' }, wip: 1 })
+  test("to a role, after the merge: its chat is asked, and its time for it ends (Z8) at the human's", async () => {
+    const l = await rig({ ask: 'role:designer', after: 'merge', minutes: 5 }, { wip: 1 })
     const landed = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
     await l.enqueue('ENG-1')
     await l.reach('ENG-1', 'pr')
     prIs({ state: 'MERGED', mergeCommit: { oid: landed }, baseRefName: 'main' })
-    const r = await until(() => (l.a.products[0]?.sends.length ? l.a.products[0] : null), 10_000, 'the product')
-    expect(asked(await l.item('ENG-1'))).toMatchObject({ by: 'product', who: 'pm' })
+    const r = await role(l.a, 0)
+    expect(asked(await l.item('ENG-1'))).toMatchObject({ by: 'role', who: 'designer' })
     openDb(l.home).raw.run('UPDATE factory_items SET step_at = step_at - 301000')
     await until(async () => (asked(await l.item('ENG-1'))?.by === 'human' ? true : null), 15_000, "the human's")
-    await expect(
-      l.c.call('factory.decide', { token: r.token, subject: 'ENG-1', verdict: 'answer', text: 'ok', reason: 'late' }),
-    ).rejects.toThrow('no matter on ENG-1')
+    await expect(l.c.call('factory.outcome', { token: r.token, outcome: 'ok' })).rejects.toThrow('no step to answer')
     r.emits.at(-1)!({ type: 'turn_complete' })
     // landed work is never built again: the other outcome waits for the human there
     await act(l.c, l.p.id, 'ENG-1', { do: 'choose', outcome: 'redo' })
-    const journal = await l.c.call<Result<'factory.decisions'>>('factory.decisions', { project: l.p.id })
-    expect(journal.map((x) => [x.by, x.text, x.outcome, x.pending])).toEqual([
-      ['human', 'redo', 'applied', false],
-      ['product:pm', null, 'escalated', false],
-    ])
     const held = await l.item('ENG-1')
     expect([held.state, waitOf(held, 'hold')?.why]).toEqual([
       'window/design',
@@ -832,13 +824,13 @@ describe('a question', () => {
     prIs(null)
   }, 60_000)
 
-  test("the human's answer is taken once: in the journal at once, its command and its push run one time, whatever the ticks", async () => {
+  test("the human's answer is taken once: its command and its push run one time, whatever the ticks", async () => {
     const dir = await temp(),
       [ran, pushed, go] = ['ran', 'pushed', 'go'].map((f) => join(dir, f)) as [string, string, string]
     const lines = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').length : 0)
     const slow = (f: string, until: string) =>
       `echo x >> ${f}\nfor i in $(seq 100); do [ -f ${until} ] && exit 0; sleep 0.1; done; exit 1`
-    const l = await rig({ ask: 'product' }, { product: { role: 'pm' } })
+    const l = await rig({ ask: 'human' })
     await l.c.call('settings.setLocal', {
       project: l.p.id,
       patch: { scripts: { run: { deploy: { command: slow(ran, go) } } } },
@@ -848,22 +840,16 @@ describe('a question', () => {
     })
     writeFileSync(join(l.src, '.git/hooks/pre-push'), `#!/bin/sh\n${slow(pushed, `${go}2`)}\n`, { mode: 0o755 })
     await l.enqueue('ENG-1')
-    const r = await until(() => (l.a.products[0]?.sends.length ? l.a.products[0] : null), 10_000, 'the product')
+    await until(async () => asked(await l.item('ENG-1')) ?? null, 10_000, 'the question')
     const choose = (outcome: string) => act(l.c, l.p.id, 'ENG-1', { do: 'choose', outcome })
     const ticks = async () => {
       for (let i = 0; i < 3; i++) await aTick()
     }
     const chosen = choose('ok')
     await until(() => (lines(ran) ? true : null), 10_000, 'the deploy')
-    const journal = await l.c.call<Result<'factory.decisions'>>('factory.decisions', { project: l.p.id })
-    expect(journal.map((x) => [x.by, x.text, x.outcome, x.pending])).toEqual([
-      ['human', 'ok', 'applied', false],
-      ['product:pm', null, 'void', false],
-    ])
     await ticks()
     writeFileSync(go, '')
     await chosen
-    r.emits.at(-1)!({ type: 'turn_complete' })
     await until(async () => asked(await l.item('ENG-1')) ?? null, 10_000, 'the last question')
     const last = choose('pass')
     await until(() => (lines(pushed) ? true : null), 10_000, 'the push')

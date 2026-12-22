@@ -209,7 +209,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       mods().watch(r)
       void serial(r, () => step(r))
     }
-    mods().productTick()
+    for (const x of db.projects()) mods().decideTick(x.id)
     for (const r of store.toAdvise()) mods().foreman(r)
     for (const r of items) {
       if (r.race && mods().raceTick(r)) continue

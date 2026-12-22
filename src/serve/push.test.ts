@@ -68,13 +68,12 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
       },
       { key: 'DD-79', title: 'Running one', ...stand('build'), project: 'p1', chats: [], waits: [] },
     ],
-    decisions: [{ id: 'd1', pending: true, matter: 'Which vendor?' }],
     lessons: [],
     projects: {},
     log: [],
   } as unknown as Result<'factory.list'>
   const n = needsYou(list)
-  expect(n).toBe(3)
+  expect(n).toBe(2)
   let req: { url: string; init: RequestInit } | undefined
   const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en' }
   await sendPush(
@@ -84,7 +83,7 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
     ((url: string, init: RequestInit) => ((req = { url, init }), ok())) as never,
   )
   const text = b.decrypt(Buffer.from(req!.init.body as Uint8Array))
-  expect(JSON.parse(text)).toEqual({ title: 'duckdock: 3 need you', body: '', tag: 'needs', open: '/?needs' })
+  expect(JSON.parse(text)).toEqual({ title: 'duckdock: 2 need you', body: '', tag: 'needs', open: '/?needs' })
   // The VAPID token: the push service's origin and the project's contact, signed by the panel's key.
   const [, jwt, k] = /^vapid t=(\S+), k=(\S+)$/.exec((req!.init.headers as Record<string, string>).Authorization!)!
   const [head, claims, sig] = jwt!.split('.')

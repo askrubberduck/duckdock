@@ -43,8 +43,8 @@ const reviewed = {
   ],
 }
 
-// DD-142: the criteria inline; ◆ the matter's subject · verdict; what waits for the human at its foot.
-test("the inspector's panel: the criteria with their results, the matter, what waits for the human", () => {
+// DD-142: the criteria inline; ◆ decide's answers; what waits for the human at its foot.
+test("the inspector's panel: the criteria with their results, decide's answers, what waits for the human", () => {
   const [i] = reviewed.items
   const decision: FactoryDecision = {
     id: 1,
@@ -56,21 +56,21 @@ test("the inspector's panel: the criteria with their results, the matter, what w
     verdict: 'go',
     reason: 'small',
     text: null,
-    by: 'product:pm',
+    question: 'one_task',
+    p: 0.96,
+    by: 'decide:typesafe',
     watch: null,
-    outcome: 'confirm',
-    pending: true,
+    outcome: 'applied',
     watchUsd: 0,
     ts: 0,
     updatedAt: 0,
-    revises: null,
   }
   const ls = inspectLines(
     inspectOf(i!, { items: reviewed.items, log: reviewed.log, decisions: [decision], now: 0 }),
     110,
-    { goal: 'ship v2', where: 'duckdock · mini-1', came: Date.now(), doing: 'needs you: confirm', needs: true },
+    { goal: 'ship v2', where: 'duckdock · mini-1', came: Date.now(), doing: 'needs you: accept', needs: true },
   ).map(txt)
   expect(ls.some((l) => /✓ one\s+✕ two\s+· three/.test(l))).toBe(true)
-  expect(ls.some((l) => l.includes('gate · go'))).toBe(true)
-  expect(ls.at(-1)).toContain('needs you: confirm')
+  expect(ls.join('\n')).toMatch(/one_task .*\.96/)
+  expect(ls.at(-1)).toContain('needs you: accept')
 })

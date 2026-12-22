@@ -1,11 +1,9 @@
 import { doAct } from '../../client/factory-act.ts'
 import { adviceLine, advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
 import {
-  askText,
   dropAsk,
   failedReview,
   needText,
-  suggestionOf,
   titleOf,
   type PlainAct,
   type ResolveAct,
@@ -28,7 +26,7 @@ import {
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
+import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, stepKeys } from '../lane.ts'
 import { closeBoth, sure, type Cur, type Pop, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
@@ -58,12 +56,6 @@ export function laneAnswer(
   const host = cur.host.name,
     send = (x: FactoryAct) => () => did(doAct(call, host, i, x))
   const did = (x: Promise<unknown>) => run(x.then(laneBump))
-  // the answer a product suggests to the question or the dispute: shown with y and n beside the form's own keys
-  const s = suggestionOf(i, lane.ruling),
-    acts = s ? needActs(i, s.wait) : [],
-    hintOf = (own: string) => [own, keyWords(acts)].filter(Boolean).join(' · '),
-    suggested = s && { card: askText(s.d), doc: rulingDoc(s.d) },
-    ruled = needOpts(i, acts, { host, setPop, call, did, after: laneBump })
   const advised = foremanOf(i)
   // the foreman's advice or its answer comes while the choice is open: it is built again while its wait is the same
   const open = (p: Extract<Pop, { k: 'choose' }>) =>
@@ -76,9 +68,8 @@ export function laneAnswer(
             need = item && needOf(item)
           let next: Pop = p
           if (item && need?.id === n.id) {
-            const ruling = lane.ruling && r?.decisions?.find((d) => d.id === lane.ruling!.id)
             laneAnswer(
-              { cur, lane: { ...lane, item, pin: { ...lane.pin, need }, ruling }, mainW, now },
+              { cur, lane: { ...lane, item, pin: { ...lane.pin, need } }, mainW, now },
               { setPop, call, run, focusOn, laneBump, show: (y) => (next = y) },
             )
           }
@@ -97,24 +88,11 @@ export function laneAnswer(
       ...(advised && { note: cut(adviceLine(advised), 190) }),
       save: (text) =>
         text.trim()
-          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(() => {
-              if (s) setPop(closeBoth)
-              return laneBump()
-            })
+          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(laneBump)
           : Promise.reject(new Error(t('factory.answerField'))),
     })
   if (n.kind === 'question') {
-    if (suggested)
-      open({
-        k: 'choose',
-        at: now,
-        text: `${i.key}: ${needText(n)}`,
-        ask: n,
-        ...suggested,
-        hint: hintOf(`↑↓ ${t('factory.scroll')} · a ${t('factory.answer')}`),
-        opts: { a: () => type(n), ...ruled },
-      })
-    else type(n)
+    type(n)
   } else if (n.kind === 'hold') {
     const acts = advisedFirst(i),
       f = foremanOf(i)
@@ -143,14 +121,10 @@ export function laneAnswer(
       text: [`${i.key}: ${needText(n)}`, f?.head].filter(Boolean).join('\n'),
       dispute: n, // /factory's block, its evidence too
       ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
-      ...suggested,
-      hint: hintOf(
-        `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
-      ),
+      hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
       opts: {
         k: send({ do: 'keep' }),
         d: send({ do: 'dropCriterion' }),
-        ...ruled,
         ...(f?.asks && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
         ...(stop && {
           s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
@@ -159,15 +133,13 @@ export function laneAnswer(
     })
   } else if (hasActs(n)) {
     const acts = needActs(i, n),
-      d = lane.ruling,
       f = foremanOf(i),
       why = n.kind === 'defect' ? defectText(n) : whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
     open({
       k: 'choose',
       at: now,
       text: `${i.key}: ${[needText(n), why].filter(Boolean).join(' · ')}`,
-      card: d?.matter ?? titleOf(i),
-      ...(d && { doc: rulingDoc(d) }),
+      card: titleOf(i),
       ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
       hint: [keyWords(acts), askKey(i)].filter(Boolean).join(' · '),
       opts: {

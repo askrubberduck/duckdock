@@ -4,7 +4,6 @@ import {
   factOf,
   needOf,
   perKind,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryReleases,
   type FactorySettings,
@@ -16,7 +15,7 @@ import {
   type BasePlace,
   baseOf,
 } from '../protocol.ts'
-import { decidingOf, heldWindow, openBlockers, queueIn, roleName, stagesOf } from './lane.ts'
+import { heldWindow, openBlockers, queueIn, roleName } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
 // projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
@@ -44,7 +43,7 @@ type Cond = (typeof CONDS)[number]
 export interface Fmt {
   phase: Phase
   cond?: Cond
-  obj?: string // WAIT's object: an agent, a ticket key, CI, review, PR, merge queue, decide/product/watch, author…
+  obj?: string // WAIT's object: an agent, a ticket key, CI, review, PR, merge queue, a role, author…
   detail: string
 }
 // The floor's stations, left to right; the board's columns and the phases each holds.
@@ -67,7 +66,6 @@ export const columnOf = (p: Phase) => (Object.keys(COLUMNS) as Column[]).find((c
 export interface FmtCtx {
   items?: FactoryItem[]
   config?: FactorySettings
-  decisions?: readonly FactoryDecision[]
   halted?: boolean
   mergeQueue?: readonly string[]
   providers?: readonly ProviderOut[]
@@ -127,7 +125,6 @@ function youOf(i: FactoryItem): string | null {
           question: () => 'answer',
           dispute: (n) => `keep ${n.criterion}?`,
           approval: () => 'answer',
-          ruling: () => 'confirm',
           step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
           report: () => `seen ${i.kind}`,
           hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
@@ -154,17 +151,8 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
       out = x.providers?.find((p) => p.agent === agent)
     return { obj: agent, detail: out ? `probe ${clock(out.until)}` : `retry ${clock(until)}` }
   }
-  const s = stagesOf(x.decisions ?? [], i),
-    deciding = decidingOf(s)
-  if (deciding && deciding !== 'you') {
-    const d = s.product ?? s.fast.at(-1)
-    return { obj: deciding, detail: [d?.subject, d?.question ?? d?.verdict].filter(Boolean).join(' ') || 'matter' }
-  }
-  const q = waitOf(i, 'question'),
-    dispute = waitOf(i, 'dispute')
-  if (q?.by === 'product' || q?.by === 'role')
-    return { obj: q.by === 'product' ? 'product' : (q.who ?? ''), detail: `question ${dur(now - q.since)}` }
-  if (dispute?.by === 'product') return { obj: 'product', detail: `dispute ${dispute.criterion}` }
+  const q = waitOf(i, 'question')
+  if (q?.by === 'role') return { obj: q.who ?? '', detail: `question ${dur(now - q.since)}` }
   if (placeOf(i) === 'queued' && !rankable(i)) {
     const open = openBlockers(i, x.items ?? [])
     return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
@@ -280,7 +268,7 @@ export const YOU_N = 3,
 
 // The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
 // for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
-// (a lesson, an admission, a release to sign off) counted in.
+// (a lesson, a release to sign off) counted in.
 interface Cell {
   id: 'line' | 'work' | 'you' | 'wait' | 'fail' | 'out'
   text: string

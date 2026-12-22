@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat or a step's agent's (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat or a step's agent's (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -15,7 +15,6 @@ import {
   type LibraryKit,
   createdLine,
   proposedText,
-  DECIDE_VERDICTS,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
   MAX_WAIT_SEC,
@@ -42,9 +41,7 @@ const T = trackerArgs.shape,
   rid = PARAMS['tracker.call'].shape.rid
     .unwrap()
     .describe('Your id for this write, 1 to 100 characters: the same when you retry it, a new one for a new write')
-const verdict = PARAMS['factory.verdict'].omit(noToken),
-  revisions = ['go', 'kill', 'keep', 'drop'] as const,
-  decisions = [...new Set(Object.values(DECIDE_VERDICTS).flat())]
+const verdict = PARAMS['factory.verdict'].omit(noToken)
 // A line chat's ticket writes ask no user: an owner's rule applies one at once, else it waits at the factory gate.
 const BUILDER_WRITE =
   " In this factory chat no user is asked: a rule the owner set applies it at once; otherwise it joins this chat's one proposal of tracker writes at the factory gate (FP-<n>), written only on the human's go. Tickets it creates are not put on the line."
@@ -76,7 +73,7 @@ const WAITED = {
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
-type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'planner' | 'product'
+type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'planner'
 function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   name: string
   for: For
@@ -576,38 +573,6 @@ const TOOLS = [
     }),
     text: () => 'Recorded. Stop here.',
   }),
-  // Only in a project's product chat (DUCKDOCK_MCP_PRODUCT): its decision on a matter put to it, as factory.decide; hostd checks the verdict fits the matter.
-  tool({
-    name: 'factory_decide',
-    for: 'product',
-    method: 'factory.decide',
-    description:
-      "Decide the matter you were given, as the project's product: subject is its item's key; verdict one of those the matter names; a reason saying why. A question's answer goes in text, a step's too: one of the outcomes it names. A watch checks it against the journal and the goal before it takes effect. Then stop.",
-    args: PARAMS['factory.decide']
-      .omit(noRid)
-      .extend({ verdict: z.enum(decisions, { error: `one of ${decisions.join(', ')}` }) }),
-    send: (a, token) => ({
-      token,
-      subject: a.subject,
-      verdict: a.verdict,
-      reason: a.reason,
-      ...(a.text !== undefined && { text: a.text }),
-    }),
-    text: () => 'Decision recorded; the watch checks it before it takes effect. Stop here.',
-  }),
-  // Only in a project's product chat: its revision of a decision of its own in effect, as factory.revise.
-  tool({
-    name: 'factory_revise',
-    for: 'product',
-    method: 'factory.revise',
-    description:
-      "Revise a decision of yours in effect, as the project's product: decision is its # in the journal. A gate's kill or defer goes to go, its go to kill before the task starts; a dispute's keep to drop, or drop to keep, before the next review. Say why. A light revision is watched as a decision is; a heavy one waits for the human.",
-    args: PARAMS['factory.revise']
-      .omit(noRid)
-      .extend({ verdict: z.enum(revisions, { error: `one of ${revisions.join(', ')}` }) }),
-    send: (a, token) => ({ token, decision: a.decision, verdict: a.verdict, why: a.why }),
-    text: () => 'Revision recorded; the watch or the human decides it.',
-  }),
 ]
 type ListedFlags = {
   write: boolean
@@ -616,7 +581,6 @@ type ListedFlags = {
   builder?: boolean
   doc?: boolean
   role?: boolean
-  product?: boolean
   board?: boolean // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
   artifacts?: false | { copy?: string } // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
   // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
@@ -631,13 +595,12 @@ export const listed = ({
   builder = false,
   doc = false,
   role = false,
-  product = false,
   board = false,
   artifacts = false,
   subagents = false,
   planner = false,
 }: ListedFlags) => {
-  const line = reviewer || builder || role || product || planner // a line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls)
+  const line = reviewer || builder || role || planner // a line's chat: the board alone (hostd lets a reviewer or role read it only between its calls)
   const on: Record<For, boolean> = {
     ticket: tickets,
     chat: true,
@@ -647,7 +610,6 @@ export const listed = ({
     code: builder && !doc,
     role,
     planner,
-    product,
   }
   return TOOLS.filter(
     (t) =>

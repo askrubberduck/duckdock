@@ -43,7 +43,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   const flying = new Set<ProjectId>()
   // What r waits for the human for, if the foreman may advise on it.
   const stopOf = (r: ItemRow) => {
-    const i = mods().lightView(r, true), // its product's ruling too: what the product has is not the human's
+    const i = mods().lightView(r),
       n = needOf(i),
       kind = foremanKind(n)
     // a write batch is no ticket: its rows are the human's to read

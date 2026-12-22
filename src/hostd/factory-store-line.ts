@@ -124,6 +124,23 @@ export function standingFromState(raw: StoreCtx['raw']) {
   })()
 }
 
+// The matters that the product had (before 0.12.0), one time: each is the human's now, its question as it was.
+export function productGone(raw: StoreCtx['raw']) {
+  if (!raw.query("SELECT 1 FROM sqlite_master WHERE name = 'factory_product'").get()) return
+  raw.transaction(() => {
+    raw.run("UPDATE factory_decisions SET outcome = 'void' WHERE outcome IN ('asked', 'watching')")
+    raw.run('UPDATE factory_decisions SET pending = 0 WHERE pending = 1')
+    raw.run("UPDATE factory_items SET asked = 'human' WHERE asked GLOB 'product:*'")
+    // an answer of its own not told to the builder yet: the human answers instead
+    raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.by') IS NOT NULL")
+    raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.product', '$.by') WHERE asking IS NOT NULL")
+    // the steps that a run began with
+    raw.run(`UPDATE factory_items SET line = replace(line, '"ask":"product"', '"ask":"human"') WHERE line IS NOT NULL`)
+    raw.run("UPDATE factory_items SET dispute = json_remove(dispute, '$.product') WHERE dispute IS NOT NULL")
+    raw.run('DROP TABLE factory_product')
+  })()
+}
+
 // The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
 // reader matched. A row that no reader asked about keeps none.
 const CODE_WAS: [FactoryLogCode, string][] = [

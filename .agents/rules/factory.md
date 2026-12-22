@@ -69,12 +69,14 @@ paths:
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
   (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
-  opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
+  opinion model, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
   never an agent with tools), of another family than the builder's when the row says `other`. None: the step is
   skipped silently. `opinionOf` picks one through `taskPick`, in the human's bounds, not out. It asks the same question
   through `fast`, journaled `opinion:<spec>`, with no admission: the human picked the model. A sure keep keeps the
-  criterion; a sure drop is the human's alone; else `onward` gives it to the product. The screens name the asker by
-  the row's `by` (`rungsOf`).
+  criterion; all else is the human's. The screens name the asker by the row's `by` (`stagesBy`).
+- No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone. The
+  decide model settles what the human admitted it to, a role answers its step, and the rest is the human's. The journal
+  keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
 - A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
   before the build), `race` (a share of its items races) and `rows.build: 'routine'` (`light` builds from the routine
   row; others `code`). Code reads the row, never a class's name.

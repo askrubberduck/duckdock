@@ -202,7 +202,7 @@ const decisionName = (v: unknown): v is string =>
   isStr(v)
   && DECISION_NAME.test(v)
   && !([...AGENTS, 'model', 'builder', 'effort', 'fast'] as readonly string[]).includes(v)
-// A gate's model (watch.model, decide.model): claude or a decision provider by name (typesafe, or the host's
+// A gate's model (decide.model): claude or a decision provider by name (typesafe, or the host's
 // [decision.<name>]; nothing checks it on a write: a name the host lacks answers unclear at the call), never an agent with tools (protocol.ts gateSpec);
 // false turns a lower layer's off.
 const gateConfig = agentConfig.extend({
@@ -266,17 +266,6 @@ const foremanModel = z.union([
 const dockPermissions = table({ rules, review: table({ model: gateModel, agentRounds: turns }) })
 const hostPermissions = dockPermissions.extend({ codexServer: bool.optional() })
 
-const factoryProduct = z.strictObject(
-  {
-    role: rule<string>("a role's name", (v) => isStr(v) && ROLE_NAME.test(v), 'set'),
-    goal: upTo(MAX_ROLE_BRIEF).optional(),
-    gate: bool.optional(),
-    disputes: bool.optional(),
-    questions: bool.optional(),
-    revise: table({ maxItems: turns, maxUsd: limitUsd }).optional(),
-  },
-  TABLE,
-)
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
 // criteria the task's own for the reviewer (before the kind's two fixed ones).
@@ -344,19 +333,9 @@ const acceptor = rule<FactoryAcceptor>(
 // within it, else it waits; false: no cap. A human's go is never capped.
 // accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
 // else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
-// product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
-// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no rule let
-// go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
-// and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
-// (factory.confirm). goal: the project's, in the product's brief and the watch's context.
-// watch.model: the watch, a decision model apart from the product (GateConfig), each point one choice question (ok,
-// no): it sees the decision, the journal and the goal, never a transcript. Its numbers are FACTORY_WATCH's.
-// product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
-// (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
-// maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
-// between: the watch is asked first whether it is safe without the human, a sure "ok" watches it as any decision.
+// goal: the project's, in each builder's task.
 // decide.model: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (GateConfig; a provider
-// all in one call), before the product or the human: a proposal at the gate no rule let go (one_task, clear, fits,
+// all in one call), before the human: a proposal at the gate no rule let go (one_task, clear, fits,
 // injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
 // model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
@@ -461,9 +440,9 @@ const factoryStep = table({
   use: str,
   run: scriptNames,
   every: rule<number>('a number of seconds, 1 or more', (v) => isNum(v) && v >= 1),
-  ask: rule<'human' | 'product' | `role:${string}`>(
-    '"human", "product" or "role:<name>"',
-    (v) => isStr(v) && /^(human|product|role:[a-z][a-z0-9-]{0,39})$/.test(v),
+  ask: rule<'human' | `role:${string}`>(
+    '"human" or "role:<name>"',
+    (v) => isStr(v) && /^(human|role:[a-z][a-z0-9-]{0,39})$/.test(v),
   ),
   question: line1(500),
   outcomes: rule<string[]>(
@@ -506,7 +485,6 @@ const factorySettings = table({
   tracker: bool,
   check: scriptNames,
   tasks: table({ code: lineModels, review: lineModels }),
-  watch: table({ model: gateModel }),
   // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
   // [roles] names one.
   accept: z.record(
@@ -514,7 +492,7 @@ const factorySettings = table({
     acceptor,
     TABLE,
   ),
-  product: factoryProduct,
+  goal: upTo(MAX_ROLE_BRIEF),
   // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
   kinds: z
     .record(
@@ -886,8 +864,18 @@ export const dockInput = z.preprocess((v) => (dropRetired(v, 'dock'), v), dockSe
 // before 0.11.0: a repo's file or a 0.10 client's dock.json that sets one still parses (dropRetired), a patch that sets
 // one is refused (refuseRetired).
 const RETIRED = {
-  factory: ['classes', 'class', 'protectedClass', 'retries', 'stallTurns', 'route', 'builder', 'reviewers'],
-  watch: ['silentMin', 'turnMin', 'repeats', 'pass', 'blocks', 'votes', 'admit', 'admitN'],
+  factory: [
+    'classes',
+    'class',
+    'protectedClass',
+    'retries',
+    'stallTurns',
+    'route',
+    'builder',
+    'reviewers',
+    'product',
+    'watch',
+  ],
   decide: ['pass', 'admit', 'admitN', 'votes'],
   kind: ['class', 'builder'],
 }
@@ -905,15 +893,24 @@ const retiredIn = (v: unknown, at: string) => {
   ]) {
     if (!isObj(f)) continue
     scan(f, p, RETIRED.factory)
-    scan(f.watch, `${p}.watch`, RETIRED.watch)
     scan(f.decide, `${p}.decide`, RETIRED.decide)
     for (const [k, x] of isObj(f.kinds) ? Object.entries(f.kinds) : []) scan(x, `${p}.kinds.${k}`, RETIRED.kind)
   }
   return out
 }
+// [factory.product] before 0.12.0: its goal is factory.goal now, and a step that asked it asks the human.
+const fromProduct = (f: Record<PropertyKey, unknown>) => {
+  const goal = isObj(f.product) && f.product.goal
+  if (goal && f.goal === undefined) f.goal = goal
+  for (const s of isObj(f.steps) ? Object.values(f.steps) : []) if (isObj(s) && s.ask === 'product') s.ask = 'human'
+}
 // Deletes each from v; their paths, said as retired.
-export const dropRetired = (v: unknown, at: string) =>
-  retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
+export const dropRetired = (v: unknown, at: string) => {
+  if (isObj(v))
+    for (const x of [v, ...(isObj(v.repos) ? Object.values(v.repos) : [])])
+      if (isObj(x) && isObj(x.factory)) fromProduct(x.factory)
+  return retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
+}
 // A patch's: one set (not null, which a 0.10 client's clear sends) refuses it.
 export const refuseRetired = (patch: unknown, at: string) => {
   const hit = retiredIn(patch, at).find(([t, k]) => t[k] !== null)

@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
-import { doAct, type Ruling } from '../client/factory-act.ts'
+import { doAct } from '../client/factory-act.ts'
 import { readFactory } from '../client/factory-reads.ts'
 import { adviceLine, foremanOf } from '../client/foreman.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
@@ -16,9 +16,7 @@ import {
   PIP_ROLE,
   pipsTitle,
   reviewLine,
-  askText,
   dropAsk,
-  suggestionOf,
   resolveActs,
   resolveLabel,
   gateVerdicts,
@@ -36,7 +34,6 @@ import { useChatLane } from '../client/use-chat-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
   type FactoryAct,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryReview,
   needOf,
@@ -51,7 +48,6 @@ import { type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { AmendAct } from './factory-foreman.tsx'
-import { rulingBody } from './factory-needs.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { Link } from './markdown.tsx'
@@ -59,7 +55,7 @@ import { Markdown, TicketText } from './markdown.tsx'
 import { Icon } from './ui/icons.tsx'
 import { ConfirmDialog, Fold } from './ui/ui.tsx'
 
-type Act = (a: FactoryAct | Ruling) => Promise<unknown>
+type Act = (a: FactoryAct) => Promise<unknown>
 
 // subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
 export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
@@ -440,8 +436,8 @@ export function EventCard({ c }: { c: Card }) {
   )
 }
 
-// The buttons of a need that the Factory screen has a form of its own for: the gate's verdicts, a decision's confirm, the
-// merge's accept, a late defect's ruling. A write batch goes on only there, where its rows show. ask: a kill, asked first.
+// The buttons of a need that the Factory screen has a form of its own for: the gate's verdicts, the merge's
+// accept, a late defect's ruling. A write batch goes on only there, where its rows show. ask: a kill, asked first.
 export function NeedActs({
   i,
   n,
@@ -450,8 +446,8 @@ export function NeedActs({
   busy,
 }: {
   i: FactoryItem
-  n: WaitOf<'go' | 'ruling' | 'merge' | 'defect'>
-  act: (a: FactoryAct | Ruling) => unknown
+  n: WaitOf<'go' | 'merge' | 'defect'>
+  act: (a: FactoryAct) => unknown
   ask: (a: ReturnType<typeof dropAsk>) => void
   busy?: boolean
 }) {
@@ -478,15 +474,6 @@ export function NeedActs({
         {btn('notDefect', t('factory.notDefect'), () => act({ do: 'notDefect' }))}
       </>
     )
-  if (n.kind === 'ruling') {
-    const rule = (ok: boolean) => () => act({ do: 'confirm', decision: (n as WaitOf<'ruling'>).decision, ok })
-    return (
-      <>
-        {btn('yes', t('factory.confirm'), rule(true), 'btn sm solid')}
-        {btn('no', t('factory.rejectDecision'), rule(false))}
-      </>
-    )
-  }
   const main = f?.pick ?? 'go',
     Field = draft ? 'textarea' : 'input',
     // an untouched draft goes with the act that it is for alone
@@ -519,45 +506,6 @@ export function NeedActs({
           : btn(v, t(`factory.${v}`), go, v === main ? 'btn sm solid' : 'btn sm')
       })}
     </>
-  )
-}
-
-// What a product suggests for the question or the dispute above it (lane.ts suggestionOf), with its Confirm and No.
-export function Suggestion({
-  i,
-  d,
-  act,
-}: {
-  i: FactoryItem
-  d?: FactoryDecision
-  act: (a: Ruling) => Promise<unknown>
-}) {
-  const [busy, setBusy] = useState(false) // one call at a time
-  const s = suggestionOf(i, d)
-  return (
-    s && (
-      <AskCard
-        head={askText(s.d)}
-        foot={
-          <NeedActs
-            key={s.wait.id}
-            i={i}
-            n={s.wait}
-            act={(a) =>
-              a.do === 'confirm'
-              && (setBusy(true),
-              act(a)
-                .catch(() => {}) // said by the caller
-                .finally(() => setBusy(false)))
-            }
-            ask={() => {}}
-            busy={busy}
-          />
-        }
-      >
-        {rulingBody(s.d)}
-      </AskCard>
-    )
   )
 }
 
@@ -632,7 +580,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
             </Fragment>
           )
         })}
-      {(n.kind === 'go' || n.kind === 'ruling' || n.kind === 'merge' || n.kind === 'defect') && (
+      {(n.kind === 'go' || n.kind === 'merge' || n.kind === 'defect') && (
         <NeedActs
           key={n.id}
           i={i}
@@ -729,10 +677,9 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         />
       ) : (
         <AskCard
-          head={(n.kind === 'ruling' && lane.ruling?.matter) || needText(n)}
+          head={needText(n)}
           foot={foot}
         >
-          {n.kind === 'ruling' && lane.ruling && rulingBody(lane.ruling)}
           {n.kind === 'defect' && <div>{defectText(n)}</div>}
           {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
@@ -740,11 +687,6 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         </AskCard>
       )}
       {f && <div className="muted">{adviceLine(f)}</div>}
-      <Suggestion
-        i={i}
-        d={lane.ruling}
-        act={lane.act}
-      />
     </div>
   )
 }
@@ -908,27 +850,19 @@ export function laneFeed(lane: Lane, events: SessionEvent[], heading?: string) {
     ) : undefined,
     cards: [
       ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })),
-      // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one,
-      // only what a product suggests
-      ...(!lane.mine
+      // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one
+      ...(!lane.mine || lane.pin.need?.kind === 'question'
         ? []
         : [
             {
               ts: Infinity,
               key: 'lane-need',
-              node:
-                lane.pin.need?.kind === 'question' ? (
-                  <Suggestion
-                    i={lane.item!}
-                    d={lane.ruling}
-                    act={lane.act}
-                  />
-                ) : (
-                  <NeedCard
-                    key={lane.pin.need?.kind}
-                    lane={lane}
-                  />
-                ),
+              node: (
+                <NeedCard
+                  key={lane.pin.need?.kind}
+                  lane={lane}
+                />
+              ),
             },
           ]),
     ],

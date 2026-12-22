@@ -12,18 +12,7 @@ import {
   type Place,
   type FactoryWhy,
 } from '../protocol.ts'
-import {
-  decision,
-  factoryItem,
-  fmtText,
-  item as pageItem,
-  type LineItem,
-  log,
-  tk,
-  unsureClass,
-  view,
-  stand,
-} from './lane-fixture.ts'
+import { factoryItem, fmtText, item as pageItem, type LineItem, log, tk, view, stand } from './lane-fixture.ts'
 import {
   actsFor,
   type CardAct,
@@ -46,7 +35,6 @@ import {
   reworkOf,
   runsOf,
   shownNeed,
-  decidingOf,
   stagesOf,
 } from './lane.ts'
 
@@ -56,49 +44,27 @@ const item = (key: string, state: Place, o: Partial<LineItem> = {}): FactoryItem
 
 const NOT_READY = because('notReady', { fact: 'criteria', text: 'add them' })
 // The human's rule (2026-11-22), the app's badge and serve's push alike: a proposal counts while it is ready and no
-// product or watch decides it; a chat waiting for an approval counts, unless it is a waiting item's own.
+// one decides it; a chat waiting for an approval counts, unless it is a waiting item's own.
 test('needsYou: one rule for what needs you', () => {
   const p = asProjectId('p1'),
-    gate = (decision: FactoryDecision | null = null) => factoryItem(p, 'DD-1', 'proposed', now, { decision }),
-    g = gate(),
+    g = factoryItem(p, 'DD-1', 'proposed', now),
     w = factoryItem(p, 'DD-2', 'hold', now, { session: 'b2' as never })
-  const n = (items: FactoryItem[], decisions: FactoryDecision[] = [], sessions: object[] = []) =>
-    needsYou(
-      // each item with its run's latest product decision, as hostd lists it
-      {
-        items: items.map((i) => (i === g ? gate(decisions.findLast((d) => !d.question)) : i)),
-        decisions,
-        lessons: [],
-        projects: {},
-      },
-      sessions as never,
-    )
-  expect(n([g])).toBe(1) // ready, no one deciding: the human's go
+  const n = (items: FactoryItem[], sessions: object[] = []) =>
+    needsYou({ items, lessons: [], projects: {} }, sessions as never)
+  expect(n([g])).toBe(1) // ready: the human's go
   expect(n([factoryItem(p, 'DD-1', 'proposed', now, { why: NOT_READY })])).toBe(0) // not ready: its author's
-  expect(n([g], [decision({ outcome: 'asked' })])).toBe(0) // the product decides it
-  // decide was unsure of it (DD-165): the human's go, unless the product took the matter
-  expect([n([g], [unsureClass()]), n([g], [unsureClass(), decision({ outcome: 'asked' })])]).toEqual([1, 0])
-  expect(n([g], [decision({ outcome: 'watching' })])).toBe(0) // the watch decides it
-  expect(n([g], [decision({ outcome: 'confirm', pending: true })])).toBe(1) // the product's decision waits for you: that one entry
   const chats = [
     { id: 'c1', status: 'needs-approval' },
     { id: 'b2', status: 'needs-approval' },
     { id: 'c3', status: 'working' },
   ]
-  expect(n([], [], chats)).toBe(2) // each chat waiting for an approval
-  expect(n([w], [], chats)).toBe(2) // DD-2 and c1: b2 is DD-2's own chat
-  expect(
-    needsYou({
-      items: [],
-      decisions: [],
-      lessons: [{ id: 1 }],
-      projects: { [p]: { admission: { lost: true } }, [asProjectId('p2')]: { admission: { lost: false } } },
-    }),
-  ).toBe(2) // a proposed lesson, a lost admission
+  expect(n([], chats)).toBe(2) // each chat waiting for an approval
+  expect(n([w], chats)).toBe(2) // DD-2 and c1: b2 is DD-2's own chat
+  expect(needsYou({ items: [], lessons: [{ id: 1 }], projects: {} })).toBe(1) // a proposed lesson
   // settings that do not read: each project counts once
   const bad = { [p]: { settingsError: 'x' }, [asProjectId('p2')]: { settingsError: 'y' } }
-  expect(factoryCounts({ items: [g], decisions: [], lessons: [], projects: bad })).toEqual({ needs: 3, gate: 1 })
-  expect(factoryCounts({ items: [g, w], decisions: [], lessons: [], projects: {} }, chats as never)).toEqual({
+  expect(factoryCounts({ items: [g], lessons: [], projects: bad })).toEqual({ needs: 3, gate: 1 })
+  expect(factoryCounts({ items: [g, w], lessons: [], projects: {} }, chats as never)).toEqual({
     needs: 3,
     gate: 1,
   })
@@ -123,31 +89,19 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     factoryItem(project, key, 'window', now, { releaseWhy: because('R5', { sha: 'abc1234' }) })
   const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
   const busy = factoryItem(p, 'DD-5', 'hold', now, { busy: true })
-  const n = (items: FactoryItem[], o: object = {}) =>
-    needsYou({ items, decisions: [], lessons: [], projects: {}, ...o })
+  const n = (items: FactoryItem[], o: object = {}) => needsYou({ items, lessons: [], projects: {}, ...o })
   expect(n([merge])).toBe(1)
   expect(n([signed])).toBe(0) // signed: the rule's
   expect(n(rel, { projects: { [p]: { signoff: 'abc1234' }, [q]: { signoff: 'def5678' } } })).toBe(2) // one a project
   expect(n([r5(p, 'DD-2')])).toBe(0) // no candidate waits for the sign-off
   expect(n([busy])).toBe(0)
   expect(shownNeed(busy)).toMatchObject({ kind: 'push' }) // shown as it is, not counted
-  expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
-  // a decision is the item's one entry only when the item is counted for it: a decide question pending on a working
-  // item counts itself; the item's pending product decision is its "confirm"
-  const work = factoryItem(p, 'DD-6', 'build', now)
-  const on = (o: Partial<FactoryDecision>) =>
-    decision({ project: p, key: 'DD-6', run: work.run, outcome: 'confirm', pending: true, ...o })
-  expect(n([work], { decisions: [on({ question: 'class' })] })).toBe(1)
-  const ruled = factoryItem(p, 'DD-6', 'build', now, { decision: on({}) })
-  expect(n([ruled], { decisions: [on({})] })).toBe(1)
   // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
   const built = (id: string) => [
     { role: 'builder' as const, seat: 0, session: asSessionId(id), agent: 'claude' as const },
   ]
   const chat = [{ id: 'b6', status: 'needs-approval' }] as never
-  expect(needsYou({ items: [{ ...merge, chats: built('b6') }], decisions: [], lessons: [], projects: {} }, chat)).toBe(
-    1,
-  )
+  expect(needsYou({ items: [{ ...merge, chats: built('b6') }], lessons: [], projects: {} }, chat)).toBe(1)
   // ...but a release's sign-off is the project's one entry: its items' chats awaiting approval count each
   const chats2 = [
     { id: 'r2', status: 'needs-approval' },
@@ -158,9 +112,7 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     { ...rel[0]!, chats: built('r2') },
     { ...rel[1]!, chats: built('r3') },
   ]
-  expect(needsYou({ items: relChats, decisions: [], lessons: [], projects }, chats2)).toBe(3)
-  // every pending product decision of an owed item's run is that item's entry, not only the latest
-  expect(n([ruled], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
+  expect(needsYou({ items: relChats, lessons: [], projects }, chats2)).toBe(3)
   const you = (i: FactoryItem) => fmtText(i, { now }).includes('YOU')
   expect([you(merge), you(signed), you(rel[0]!), you(busy)]).toEqual([true, false, false, false])
 })
@@ -380,7 +332,7 @@ test("the backlog: the tracker's todo tickets not on the line (a dropped item's 
   expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
 })
 
-test("stagesOf: the run's decide answers in question order, the latest a question, and the product's latest", () => {
+test("stagesOf: the run's decide answers in question order, the latest a question", () => {
   const p = asProjectId('p1'),
     i = factoryItem(p, 'FP-1', 'proposed', 0, { run: 2 })
   let id = 0
@@ -397,66 +349,24 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
     by: 'decide:typesafe',
     watch: null,
     outcome: 'applied',
-    pending: false,
     watchUsd: 0,
     ts: 0,
     updatedAt: 0,
-    revises: null,
     ...o,
   })
   const ds = [
     d({ question: 'duplicate', p: 0.93, outcome: 'shadow' }),
     d({ question: 'one_task', p: 0.5, outcome: 'unsure' }),
-    d({ by: 'product:pm', verdict: 'go', outcome: 'asked' }),
     d({ question: 'one_task', p: 0.96 }), // asked again: this one stands
-    d({ by: 'product:pm', verdict: 'kill', outcome: 'watching' }),
     d({ question: 'clear', p: 0.8, run: 1 }), // another run's
     d({ question: 'clear', p: 0.8, key: 'FP-2' }), // another item's
   ]
   const s = stagesOf(ds, i)
-  expect(s.fast.map((x) => [x.question, x.p])).toEqual([
+  expect(s.map((x) => [x.question, x.p])).toEqual([
     ['one_task', 0.96],
     ['duplicate', 0.93],
   ])
-  expect(s.product?.verdict).toBe('kill')
-  // one that waits for the human's confirm stands over a newer matter the product has
-  const kept = d({ by: 'product:pm', verdict: 'drop', outcome: 'confirm', pending: true })
-  expect(stagesOf([kept, ...ds, d({ by: 'product:pm', outcome: 'asked' })], i).product).toBe(kept)
-  expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
-})
-
-test("decidingOf: who decides a matter now: you, the product, the watch; none on decide's answers alone or once settled", () => {
-  const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
-    id: 1,
-    project: asProjectId('p'),
-    key: 'K',
-    run: 1,
-    subject: 'gate',
-    matter: 'm',
-    verdict: null,
-    reason: null,
-    text: null,
-    by: 'product:pm',
-    watch: null,
-    outcome: 'applied',
-    pending: false,
-    watchUsd: 0,
-    ts: 0,
-    updatedAt: 0,
-    revises: null,
-    ...o,
-  })
-  const q = (outcome: FactoryDecision['outcome']) => ({ ...d({ outcome, by: 'decide' }), question: 'clear' as const })
-  expect(
-    [
-      { fast: [], product: d({ pending: true }) },
-      { fast: [], product: d({ outcome: 'asked' }) },
-      { fast: [q('unsure')], product: undefined },
-      { fast: [], product: d({ outcome: 'watching' }) },
-      { fast: [q('applied')], product: undefined },
-      { fast: [], product: d({}) },
-    ].map(decidingOf),
-  ).toEqual(['you', 'product', null, 'watch', null, null])
+  expect(stagesOf([], i)).toEqual([])
 })
 
 test("a direct enqueue of a key on another host's line warns which host", () => {
@@ -518,7 +428,6 @@ test("a factory card's acts (actsFor): one row a case", () => {
     ['a PR to accept', i('pr', { sha: 'abc', merges: true }), {}, ['sign', 'drop', 'class']],
     ['a PR, no merge rule', i('pr', { sha: 'abc' }), {}, ['drop', 'class']],
     ['its release to sign', i('kept'), { signoff: true }, ['signoff']],
-    ['a decision to confirm', i('build'), { ruling: true }, ['confirm', 'rejectDecision', 'stop', 'class']],
     [
       'a failed review',
       i('hold', {

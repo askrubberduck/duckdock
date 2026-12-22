@@ -55,7 +55,7 @@ import {
 import { keysOf, said, subtasksOf, whyOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-// A gate's verdict with its fields: the human's act, or a product's and decide's.
+// A gate's verdict with its fields: the human's act, or decide's.
 export type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit<
   Extract<FactoryAct, { do: 'go' }>,
   'do'
@@ -161,7 +161,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         && (r.writes || ruled(r), fixClass(r), setTimeout(mods().tick), true),
     )()
   // The last rule with go that matches lets a proposal go, within the week's cap,
-  // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
+  // unless the autopass is paused; else reason says why it waits.
   const autopass = (r: ItemRow) => {
     unrule(r)
     if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
@@ -406,7 +406,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (gated) patch(r, mine)
     const why = regate(r, v)
     if (why || gated)
-      store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now()) // the product's matter on it, if any, void
+      store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now())
     if (why) {
       if (placeOf(r) === 'deferred') (transition(r, 'proposed', whyOf(r.why)), mods().status(project, key)) // its wait: recheck's
       return mods().view(must(project, key))
@@ -631,9 +631,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
-  // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. revising: a
-  // product's revision (reviseOf): a go of a dropped item, a kill of a queued one. conf: the decide model's p.
-  async function gateBy(p: GateCall, by: string, revising = false, conf: number | null = null): Promise<FactoryItem> {
+  // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. conf: the decide model's p.
+  async function gateBy(p: GateCall, by: string, conf: number | null = null): Promise<FactoryItem> {
     if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase()))
       throw new Error(
         `${p.key}'s kind and blockers are its ticket's (its Kind line and blocked-by links): edit the ticket`,
@@ -661,14 +660,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         : note
           ? because('other', { text: note })
           : because(code, { by: 'the human' })
-    if (!atGate(placeOf(r)) && !(revising && placeOf(r) === (p.verdict === 'go' ? 'dropped' : 'queued')))
+    if (!atGate(placeOf(r)))
       throw new Error(`${r.key} is at ${placeOf(r)}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
     if (p.class !== undefined) classIn(p.class)
     const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
-    if (p.verdict === 'go' && !revising && notReady(whyOf(r.why))) {
+    if (p.verdict === 'go' && notReady(whyOf(r.why))) {
       // a fact failed: the ticket read again first
       const v = await ticketOf(r.project, r.key)
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
@@ -702,7 +701,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       if (p.verdict === 'go') {
         cycleOf(r.project, r.key, blockers)
-        const ruled = /^(product|decide):/.test(by) // go by product or decide: the week cap's, as a rule's
+        const ruled = by.startsWith('decide:') // the week cap's, as a rule's
         go(
           r,
           words ? because(ruled ? 'goByNote' : 'byNote', { by, note: words }) : because(ruled ? 'goBy' : 'by', { by }),
@@ -737,9 +736,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             { project: r.project, key, run: 1 },
             null,
             'queued',
-            by.startsWith('product:')
-              ? { code: 'productResearch', text: `research for ${r.key} by ${by}` }
-              : `research for ${r.key}${agent ? ` by ${by}` : ''}`,
+            `research for ${r.key}${agent ? ` by ${by}` : ''}`,
             w,
           )
           const after = because('after', { key })

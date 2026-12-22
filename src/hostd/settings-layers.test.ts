@@ -773,7 +773,7 @@ A = "b"
   expect((await a.call<SettingsView>('settings.get', { project: pa.id })).repo).toEqual(x)
 })
 
-test("decision providers: the host's checked; watch.model and decide.model take a claude or a provider's config, or false", () => {
+test("decision providers: the host's checked; decide.model takes a claude or a provider's config, or false", () => {
   expect(
     checkHost({ decision: { typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } } }).decision,
   ).toEqual({ typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } })
@@ -795,9 +795,7 @@ test("decision providers: the host's checked; watch.model and decide.model take 
     [{ agent: 'respan', model: 'span-02' }, 'respan:span-02'],
   ] as const
   for (const [model, spec] of ok) {
-    expect(checkProject({ factory: { watch: { model }, decide: { model } } }, 'local').factory?.decide?.model).toEqual(
-      model,
-    )
+    expect(checkProject({ factory: { decide: { model } } }, 'local').factory?.decide?.model).toEqual(model)
     expect(gateSpec(model)).toBe(spec)
   }
   expect(checkProject({ factory: { decide: { model: false } } }, 'local').factory?.decide?.model).toBe(false)
@@ -806,7 +804,6 @@ test("decision providers: the host's checked; watch.model and decide.model take 
     ['claude:sonnet', 'a table'],
     [{ agent: 'claude', x: 1 }, 'unknown setting'],
   ] as const) {
-    expect(() => checkProject({ factory: { watch: { model } } }, 'local')).toThrow(err)
     expect(() => checkProject({ factory: { decide: { model } } }, 'local')).toThrow(err)
   }
 })
@@ -866,12 +863,15 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     db = openDb(home),
     id = asProjectId('p1')
   const src = await repo({
-    '.duckdock/settings.toml': '[factory]\nwip = 1\nretries = 5\n[factory.watch]\npass = 0.6\n',
+    '.duckdock/settings.toml':
+      '[factory]\nwip = 1\nretries = 5\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n',
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
   db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
   db.setSettings('dock', { factory: { classes: { light: { reviewers: 0 } }, builder: { agent: 'codex' } } })
   db.setSettings(`local:${id}`, { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { votes: 3 } } })
+  db.insertProject({ id: asProjectId('p2'), path: join(home, 'p2'), name: 'q', git: true, createdAt: 1 })
+  db.setSettings('local:p2', { factory: { steps: { look: { ask: 'product' } } } } as never) // the role in another layer
   const s = createSettings(db, home, () => {})
   s.setTrust({ project: id, mode: 'trusted' })
   expect([db.settings('host'), db.settings('dock'), db.settings(`local:${id}`)]).toEqual([
@@ -879,14 +879,16 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     { factory: {} },
     { factory: { kinds: { code: {} }, decide: {} } },
   ])
+  expect(db.settings('local:p2')).toEqual({ factory: { steps: { look: { ask: 'human' } } } })
   const v = s.get({ project: id })
   expect([v.file, v.warning]).toEqual([
-    { factory: { wip: 1, watch: {} } },
-    'ignored project.factory.retries (retired); project.factory.watch.pass (retired)',
+    // before 0.12.0: the product's goal is the project's, and its step asks the human
+    { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' } } } },
+    'ignored project.factory.retries (retired); project.factory.product (retired)',
   ])
   expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')
   expect(() => s.setLocal({ project: id, patch: { factory: { watch: { votes: 3 } } } })).toThrow(
-    'local.factory.watch.votes is retired',
+    'local.factory.watch is retired',
   )
   expect(s.setHost({ patch: { factory: { tasks: null, retries: null } } }).factory).toEqual({ maxUsd: 3 }) // a 0.10 clear
   // a 0.10 client's dock.json at settings.dock's door: taken, the key gone
@@ -897,12 +899,12 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
 
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {
   const host = checkHost({
-    factory: { watch: { model: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } },
+    factory: { decide: { model: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } },
   })
-  const project = checkProject({ factory: { watch: { model: { agent: 'typesafe' } } } }, 'local')
-  expect(effective(host, null, project).factory?.watch?.model).toEqual({ agent: 'typesafe' })
+  const project = checkProject({ factory: { decide: { model: { agent: 'typesafe' } } } }, 'local')
+  expect(effective(host, null, project).factory?.decide?.model).toEqual({ agent: 'typesafe' })
   expect(
-    merge(host, { factory: { watch: { model: { agent: 'claude', model: 'sonnet' } } } }).factory?.watch?.model,
+    merge(host, { factory: { decide: { model: { agent: 'claude', model: 'sonnet' } } } }).factory?.decide?.model,
   ).toEqual({
     agent: 'claude',
     model: 'sonnet',

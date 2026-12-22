@@ -3,7 +3,7 @@ import { AGENT_NAME, CRITERION_LOOK, fmtTime } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
-import { cutCells, FACT_FG, segW, stageRungs } from './factory-term.ts'
+import { cutCells, FACT_FG, segW, stageLines } from './factory-term.ts'
 import type { Cell } from './pop.ts'
 
 // What the TUI's panel adds to the inspector's sections: the project's goal, where it runs (project · host), when it
@@ -11,8 +11,7 @@ import type { Cell } from './pop.ts'
 type InspectHead = { goal?: string; where?: string; came?: number; doing?: string; needs?: boolean }
 // The inspector (client/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
 // one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only); the
-// path's matter under its steps: ◆ its subject · verdict «its text», then its rungs, numbered (1 decide, 2 product,
-// 3 watch, 4 you); with head, the goal, project · host and when it came in, and ` ! doing` at its foot.
+// path's matter under its steps (stageLines); with head, the goal, project · host and when it came in, and ` ! doing` at its foot.
 const LW = 11
 export function inspectLines(x: InspectSection[], w: number, head: InspectHead = {}): Cell[][] {
   const fg = (r: InspectRow) => (r.tone ? C[r.tone] : C.text)
@@ -48,32 +47,8 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
     [`${r.mark === CRITERION_LOOK.none.glyph ? '·' : r.mark} `, r.mark === CRITERION_LOOK.none.glyph ? C.faint : fg(r)],
     [cut(r.text, room - 2), r.tone === 'muted' ? C.dim : C.text],
   ]
-  // the matter: ◆ subject · verdict «text», then its rungs a line each, numbered by kind (settled in the human's place),
-  // each in its own room
-  const RUNG = { decide: 1, product: 2, watch: 3, human: 4, settled: 4 } as const
-  const matter = (st: NonNullable<InspectSection['stages']>): Cell[][] => {
-    const d = st.s.product
-    const head: Cell[][] = d
-      ? [
-          [
-            [
-              `◆ ${d.subject} · ${d.verdict ?? t(`factory.outcome.${d.outcome}`)}`,
-              d.pending ? C.accentText : C.ok,
-              'b',
-            ],
-            ...(d.text || d.matter
-              ? [[`  «${cut((d.text ?? d.matter).replace(/\s+/g, ' '), room - 20)}»`, C.dim] satisfies Cell]
-              : []),
-          ],
-        ]
-      : []
-    return [
-      ...head,
-      ...stageRungs(st.s, undefined, true, st.s.fast.length, room - 20).map((r): Cell[] =>
-        cutCells([[`${RUNG[r.kind]} `, C.faint], ...r.cells], room),
-      ),
-    ]
-  }
+  // decide's answers, a line, then what they settled
+  const matter = (st: NonNullable<InspectSection['stages']>): Cell[][] => stageLines(st.s).map((r) => cutCells(r, room))
   const label = (id: InspectSection['id']): Cell => [cut(t(`factory.insp.${id}`), LW - 1).padEnd(LW), C.dim]
   const pad: Cell = [' '.repeat(LW), C.dim]
   const body = x.flatMap((s) => {

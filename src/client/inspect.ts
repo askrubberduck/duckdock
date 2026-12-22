@@ -241,7 +241,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
         tone: STATION_LOOK[s.mark].role,
         ...(s.agent && { agent: s.agent }),
       })),
-      ...((stages.fast.length > 0 || stages.product) && { stages: { s: stages } }),
+      ...(stages.length > 0 && { stages: { s: stages } }),
     },
   ]
   return all.filter((x) => x.rows.length || x.note || x.stages)

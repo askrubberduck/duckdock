@@ -161,7 +161,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     fpy: { k: number; n: number }
     reinspects: number
     rounds: { prs: number; n: number }
-    by: { decide: number; product: number; you: number }
+    by: { decide: number; you: number }
   }
   const numOf = (p: MetProject): Num => ({
     kept: p.m.closed.kept,
@@ -193,7 +193,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     rounds: { prs: sum((m) => m.rounds.prs), n: sum((m) => m.rounds.n) },
     by: {
       decide: sum((m) => m.decisions.decide),
-      product: sum((m) => m.decisions.product),
       you: sum((m) => m.decisions.you),
     },
   }
@@ -278,11 +277,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
       w: 13,
     },
   ])
-  const auto = rows((x, k) => [
-    count(`${k}/decide`, 'decide', x.by.decide, 10),
-    count(`${k}/product`, 'product', x.by.product, 11),
-    count(`${k}/you`, 'you', x.by.you, 7),
-  ])
+  const auto = rows((x, k) => [count(`${k}/decide`, 'decide', x.by.decide, 10), count(`${k}/you`, 'you', x.by.you, 7)])
   // decide's shadow answers over the projects, then each decide model's admission by question (a shadow one dims)
   const shadow = sum((m) => m.decisions.shadow)
   const autoNotes: MetFact[][] = [

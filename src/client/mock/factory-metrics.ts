@@ -1,6 +1,6 @@
 // local's factory metrics on demo: the line's counts and the agents' routes, from the items alone.
 
-import { ANSWERED, FACTORY_ROUTE, rankRoute, placeOf, isEnd, hasPr } from '../../protocol.ts'
+import { FACTORY_ROUTE, rankRoute, placeOf, isEnd, hasPr } from '../../protocol.ts'
 import type { FactoryDecision, Place } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
 import type { LineItem } from '../lane-fixture.ts'
@@ -56,8 +56,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
             decide: new Set(
               fast.filter((d) => d.outcome === 'applied').map((d) => `${d.key} ${d.run} ${d.subject} ${d.matter}`),
             ).size,
-            product: ds.filter((d) => d.by.startsWith('product:') && d.outcome === 'applied').length,
-            you: ds.filter((d) => d.by === 'human' || ANSWERED.includes(d.outcome)).length,
+            you: ds.filter((d) => d.by === 'human').length,
             shadow: fast.filter((d) => d.outcome === 'shadow').length,
             usd: fast.reduce((t, d) => t + d.watchUsd, 0),
           },

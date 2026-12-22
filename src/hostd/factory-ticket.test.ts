@@ -19,7 +19,7 @@ describe("a run's why", () => {
 
   test('a ticket with an epic: its title stored and the builder told the epic and the goal, redacted', async () => {
     const { c, p, a, enqueue, reach, home } = await line('hang', {
-      product: { role: 'pm', goal: `Logins behind ${SECRET}` },
+      goal: `Logins behind ${SECRET}`,
     })
     await c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     expect(await enqueue('ENG-1', 'x', { parent: 'eng-9', parentTitle: `Safe logins ${SECRET}` })).toMatchObject({
@@ -336,7 +336,6 @@ describe('the readiness card', () => {
         maxUsd: 10,
         wip: 1,
         queued: 0,
-        gate: null,
         halted: false,
         protected: ['.github/**', '.duckdock/**'],
       },
