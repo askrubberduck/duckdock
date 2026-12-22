@@ -494,6 +494,9 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       missing TEXT,
       note TEXT,
+      ask TEXT,
+      answer TEXT,
+      answered INTEGER,
       quotes TEXT,
       usd REAL NOT NULL DEFAULT 0,
       did TEXT

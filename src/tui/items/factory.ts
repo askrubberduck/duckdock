@@ -65,7 +65,7 @@ import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
-import { foremanDoc } from './lane-answer.ts'
+import { askKey, askOpt, draftOf, foremanDoc } from './lane-answer.ts'
 import { closeBoth, sure, type Cell, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -514,7 +514,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const need = needOf(i)
   if (need?.kind === 'defect') card = defectText(need)
   const f = need?.kind === 'hold' ? foremanOf(i) : null // the foreman's advice
-  if (f?.reason) ((card = f.head), (doc = foremanDoc(f)))
+  if (f?.reason || f?.talk.length) ((card = f.head), (doc = foremanDoc(f)))
   if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
@@ -585,7 +585,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
         t('factory.reworkNote'),
         (note) =>
           doAct(call, host, i, { do: 'rework', ...(note.trim() && { note: note.trim() }) }).then(reload(a, host)),
-        f?.note,
+        draftOf(i),
       ),
     ],
     rerun: () => ['r', t('factory.rerun'), send({ do: 'rerun' })],
@@ -638,6 +638,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
     if (k !== 'choose') act(...ACT[k]())
     else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
+  // the word to the foreman, second: the hint is cut at its end
+  if (askKey(i))
+    acts.splice(1, 0, ['w', t('foreman.ask'), () => askOpt(i, { host, setPop, call, after: reload(a, host) })])
   // its views: v opens the one, or chooses among several
   const vns = a.viewsOf(host, project),
     vopen = (name: string) => a.openView(host, { ...base, name })
@@ -740,6 +743,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),
     story: lines,
+    // the foreman's answer comes while the card is open
+    ...(f && {
+      relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
+        const all = screenOf(Object.fromEntries(ls.map((l) => [l.h, l.r])), a, Date.now())
+        return cardOf(all.toks.find((y) => y.k === x.k) ?? x, a, now, more)
+      },
+    }),
     hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
     opts: Object.fromEntries(acts.map(([k, , f]) => [k, f])),
   }

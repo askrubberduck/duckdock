@@ -55,7 +55,13 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .map(logOf)
         .filter(talkMove)
         .map((log): Talk => ({ kind: 'move', run: log.run, ts: log.ts, log }))
-      return [...verdicts, ...said, ...moves].sort((a, b) => a.ts - b.ts)
+      const foreman = all<AdviceRow>('factory_advice').flatMap(({ id, run, ts, ask, answer, answered }): Talk[] => [
+        ...(ask ? [{ kind: 'foreman' as const, run, ts, by: 'human' as const, text: ask, advice: id }] : []),
+        ...(answer
+          ? [{ kind: 'foreman' as const, run, ts: answered!, by: 'foreman' as const, text: answer, advice: id }]
+          : []),
+      ])
+      return [...verdicts, ...said, ...foreman, ...moves].sort((a, b) => a.ts - b.ts)
     },
     // factory_search: one row a run that ended, searched for a builder's first message.
     indexRun: (r: Run & { prompt: string | null }, to: string, why: string, more: string) => {
@@ -509,13 +515,23 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           'SELECT * FROM factory_advice WHERE project = ? AND key = ? AND run = ? ORDER BY id DESC LIMIT 1',
         )
         .get(r.project, r.key, r.run),
-    putAdvice: (r: Run, wait: string) =>
+    // The last one that stood on the wait before the row a: what an answer that fails goes back to.
+    adviceBefore: (a: AdviceRow) =>
+      raw
+        .query<AdviceRow, Bind>(`
+          SELECT * FROM factory_advice
+          WHERE project = ? AND key = ? AND run = ? AND wait = ? AND id < ? AND state = 'ready'
+          ORDER BY id DESC
+          LIMIT 1
+        `)
+        .get(a.project, a.key, a.run, a.wait, a.id),
+    putAdvice: (r: Run, wait: string, ask: string | null = null) =>
       raw
         .query<{ id: number }, Bind>(`
-          INSERT INTO factory_advice (project, key, run, ts, wait, state) VALUES (?, ?, ?, ?, ?, 'asked')
+          INSERT INTO factory_advice (project, key, run, ts, wait, ask, state) VALUES (?, ?, ?, ?, ?, ?, 'asked')
           RETURNING id
         `)
-        .get(r.project, r.key, r.run, Date.now(), wait)!.id,
+        .get(r.project, r.key, r.run, Date.now(), wait, ask)!.id,
     setAdvice: (id: number, f: Partial<Omit<AdviceRow, 'id'>>) =>
       raw
         .query(

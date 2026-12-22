@@ -21,13 +21,14 @@ interface TalkData {
     model: string | null
   }
   move: { log: FactoryLog } // talkMove
+  foreman: { by: 'human' | 'foreman'; text: string; advice: number } // the human's word to the foreman, or its answer
 }
 type TalkKind = keyof TalkData
 export type Talk<K extends TalkKind = TalkKind> = {
   [T in K]: { kind: T; run: number; ts: number } & TalkData[T]
 }[K]
-// What the line writes down as it is said; a verdict and a move are its own records already.
-export type TalkSaid = Exclude<TalkKind, 'verdict' | 'move'>
+// What the line writes down as it is said; a verdict, a move and the talk with the foreman are its own records already.
+export type TalkSaid = Exclude<TalkKind, 'verdict' | 'move' | 'foreman'>
 export type TalkBody<K extends TalkSaid> = TalkData[K]
 // The moves that the thread shows: the human's, a stop, and from the PR on. The rest are the journal's.
 export const talkMove = (l: Pick<FactoryLog, 'from' | 'to' | 'by'>) =>

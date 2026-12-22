@@ -4,7 +4,7 @@
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
 import { doAct } from '../client/factory-act.ts'
-import { foremanOf } from '../client/foreman.ts'
+import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
   chainOf,
   askText,
@@ -337,11 +337,18 @@ export const inboxOf = (
           )}
           {advised && (
             <ForemanCard
+              key={advised.id}
               f={advised}
               i={i}
               prim={prim}
               note={noteField}
               go={(a) => (a === 'rework' ? reworks() : resolve(p.host, k, i, a))}
+              ask={(text) => {
+                // the field's the call itself (refused: its text stays), the error shown aside
+                const a = askForeman(client.call, p.host, i, text)
+                void act(p.host, a)
+                return a
+              }}
             />
           )}
           {i.verdict && (

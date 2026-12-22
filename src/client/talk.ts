@@ -89,6 +89,8 @@ function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Om
         ...(x.notes.trim() && { text: x.notes.trim() }),
         ...(!x.pass && { crits: failsOf(x).map(({ id, evidence }) => ({ id, evidence })) }),
       }
+    case 'foreman':
+      return { who: x.by === 'human' ? arrow(you(), t('foreman.name')) : t('foreman.name'), text: x.text }
     case 'move':
       return { who: '', mark: logLine(x.log).segs }
   }
@@ -142,12 +144,13 @@ export function dialogueOf(
   i: Pick<FactoryItem, 'run' | 'chats'>,
   need: ReturnType<typeof shownNeed>,
 ): Dialogue {
-  const said = shownBy(need, talk)
+  const said = shownBy(need, talk),
+    advice = need?.kind === 'hold' ? need.advice?.id : undefined // its card shows the last word and its answer
   const runs = [...new Set(talk.map((x) => x.run))].map((run) => {
     let round = 0
     const rows: Row[] = []
     talk.forEach((x, n) => {
-      if (x.run !== run || x === said) return
+      if (x.run !== run || x === said || (x.kind === 'foreman' && x.advice === advice)) return
       if (x.kind === 'verdict' && x.round > round) rows.push({ id: `${run}/r${(round = x.round)}`, round })
       rows.push({ id: `${run}/${n}`, ts: x.ts, ...entryOf(x, talk, i.chats) })
     })

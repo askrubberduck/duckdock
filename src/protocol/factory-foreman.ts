@@ -15,7 +15,8 @@ export interface Quote {
   text: string
 }
 // state: asked, the model reads the case; ready; none, why says it. act: what it advises, null: none fits, missing says
-// what it lacks. note: its draft of the words to the builder (rework's).
+// what it lacks. note: its draft of the words to the builder (rework's). ask: what the human said to it, which this
+// advice answers in answer. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
   id: number
   state: 'asked' | 'ready' | 'none'
@@ -24,6 +25,8 @@ export interface Advice {
   reason: string
   missing?: string
   note?: string
+  ask?: string
+  answer?: string
   quotes: Quote[]
 }
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.

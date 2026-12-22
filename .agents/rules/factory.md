@@ -46,6 +46,9 @@ paths:
   `foremanSays` refuses the rest, once with a second try. Never advise the item's end.
 - An advice belongs to one wait: `factory_advice.wait` is the `hold` wait's id, and `waitsOf` shows it on that wait alone.
   The act carries the advice's id, and `refusalOf` refuses a stale one. `did` holds what the human did.
+- The human talks to the foreman through `factory.foreman_ask` (theirs alone, never an agent's), on the wait they saw.
+  Each word is a new `factory_advice` row (`ask`), and its answer comes with a whole new advice. No answer leaves the
+  advice before it. The thread reads these rows (`talkOf`): the line writes no copy into `factory_talk`.
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other".
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is

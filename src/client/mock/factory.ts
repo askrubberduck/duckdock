@@ -805,6 +805,42 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       run(host, i, p.act, p.act.do)
       return shown(i)
     },
+    // hostd's foreman_ask; its model's answer is canned: a question keeps the advice, any other word gets To PR.
+    'factory.foreman_ask': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase()),
+        was = i?.advice
+      if (!i) throw new Error(`no factory item ${p.key} in project ${p.project}`)
+      if (!was || was.wait !== p.wait || waitOf(shown(i), 'hold')?.id !== p.wait)
+        throw new HostError('stale', `${i.key} is at ${placeOf(i)}: what this asks about is closed or has changed`)
+      if (was.state === 'asked') throw new HostError('busy', `${i.key}: the foreman still answers`)
+      if (fHalted.has(i.project)) throw new Error('the line is halted: the foreman answers once it runs')
+      const ask = p.text.trim(),
+        id = was.id + 1
+      const say = (by: 'human' | 'foreman', text: string) =>
+        fTalk.set(i.key, [
+          ...(fTalk.get(i.key) ?? []),
+          { kind: 'foreman', run: i.run, ts: Date.now(), by, text, advice: id },
+        ])
+      say('human', ask)
+      i.advice = { id, wait: was.wait, state: 'asked', act: null, reason: '', quotes: [], ask }
+      setTimeout(() => {
+        if (i.advice?.id !== id) return
+        const { answer: _, ...kept } = was
+        const answer = ask.endsWith('?')
+          ? 'The review measured 1.8 s after the last commit. That commit does not touch the query.'
+          : 'I advise to accept this commit. The export stays slow until a later task.'
+        i.advice = {
+          ...kept,
+          id,
+          ask,
+          answer,
+          ...(!ask.endsWith('?') && { act: 'toPr', reason: 'You take the slow export on yourself.' }),
+        }
+        say('foreman', answer)
+        cx.emit({ type: 'factory', host, project: i.project })
+      }, 600)
+      return shown(i)
+    },
     'factory.talk': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       return i ? threadOf(host, i) : []

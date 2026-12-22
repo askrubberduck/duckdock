@@ -25,6 +25,7 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.release': line.release,
     'factory.halt': line.halt,
     'factory.act': line.act,
+    'factory.foreman_ask': line.foreman_ask,
     'factory.release_signoff': line.release_signoff,
     'factory.reviews': line.reviews,
     'factory.talk': line.talk,

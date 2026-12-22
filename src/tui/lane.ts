@@ -248,7 +248,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                       : ''
     const keys =
       need.kind === 'hold'
-        ? resolveKeys(i, advisedFirst(i))
+        ? [resolveKeys(i, advisedFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
         : need.kind === 'step'
           ? keyWords(stepKeys(need))
           : hasActs(need)

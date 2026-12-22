@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { doAct } from '../client/factory-act.ts'
 import { readFactory, useFactoryLists, useReviews } from '../client/factory-reads.ts'
+import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
   blockersOf,
   checklistOf,
@@ -39,6 +40,7 @@ import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, p
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
+import { ForemanNeed } from './factory-foreman.tsx'
 import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
 import { classTag, Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
@@ -142,6 +144,7 @@ export function Item({
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
+    foreman = need?.kind === 'hold' ? foremanOf(i!) : null,
     rules = i && waitOf(i, 'ruling'),
     decision = rules && lists[host]?.decisions.find((d) => d.id === rules.decision),
     ruling = need?.kind === 'ruling' ? decision : undefined,
@@ -467,6 +470,7 @@ export function Item({
                         foot={
                           <>
                             {need.kind === 'hold'
+                              && !foreman?.act
                               && resolveActs(i).map((x, k) => {
                                 const go = () => act(doAct(client.call, host, i, { do: x }))
                                 return (
@@ -524,6 +528,23 @@ export function Item({
                           rulingBody(ruling)
                         ) : null}
                       </AskCard>
+                    )}
+                    {foreman && (
+                      <ForemanNeed
+                        key={`${foreman.id}/${foreman.note ?? ''}`}
+                        f={foreman}
+                        i={i}
+                        send={(x) => act(doAct(client.call, host, i, x))}
+                        resolve={(x) => {
+                          const go = () => act(doAct(client.call, host, i, { do: x }))
+                          return x === 'drop' ? asks.ask(dropAsk(i.key, go)) : go()
+                        }}
+                        ask={(text) => {
+                          const a = askForeman(client.call, host, i, text)
+                          act(a)
+                          return a
+                        }}
+                      />
                     )}
                     <Suggestion
                       i={i}

@@ -104,6 +104,9 @@ export interface FactoryMethods {
   //   not done, its limits from the next check. rank: a queued item's order within its project's queue (rerank): before
   //   another queued key, null: last.
   'factory.act': FactoryItem
+  // The human's word to the foreman on the stop wait, as they saw it: a question, or what to do otherwise. Its answer
+  // comes with a new advice on the item (Advice ask, answer) and in the thread. It moves nothing. Never an agent's.
+  'factory.foreman_ask': FactoryItem
   // [factory.release]: the human's sign-off on the release candidate (its sha, 7 to 40 hex: one that is not the
   // candidate signs nothing).
   'factory.release_signoff': {}
