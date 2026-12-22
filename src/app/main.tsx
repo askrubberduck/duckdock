@@ -916,6 +916,7 @@ function App({ client }: { client: WsClient }) {
     toChat: (k) => {
       const r = rows().find((x) => x.key === k)
       if (r) setWsSel(key(r.host.name, r.session.workspace.id)) // a parent in another workspace than its child's
+      chat.s.resetComposer() // the new chat's form would cover it
       select(k)
       panes.focus(chatPane(k))
     },
