@@ -186,6 +186,8 @@ export function usePanes({
       if (!groupOf(c.tree, v) && !isSide(v)) return void (pend.current = v)
       focusOn(reveal(c, open(c.tree, v, isSide(v) ? undefined : nearOf(c)), v), v)
     },
+    // The new chat's form in a workspace with no chat of its own open (a child alone in its worktree): no pane focused.
+    unfocus: () => commit({ ...cur.current, focus: '' }),
     // Shows a pane in its group, open, the focus kept (a column pane asked for from outside it, a strip's label, a
     // phone's panel).
     show(p: string) {
