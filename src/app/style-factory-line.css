@@ -37,6 +37,47 @@ button.tok {
   padding: var(--sp-4);
   overflow: auto;
 }
+/* the foreman's feed: one readable column; a folded card is one button */
+.fac-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 850px;
+  margin: 0 auto;
+}
+.fac-feed > .card {
+  flex: none;
+  padding: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+.fac-feed-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fac-alone {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+}
+.fac-alone > li {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--t-sm);
+}
+.fac-alone > li > :first-child {
+  flex: none;
+}
 .stations {
   display: grid;
   grid-template-columns: repeat(6, minmax(150px, 1fr));

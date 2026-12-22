@@ -1,25 +1,31 @@
 /** @jsxImportSource react */
 // The foreman's advice on a parked item: what it advises and why, one main button, the other acts in a menu.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { doesOf, type Foreman } from '../client/foreman.ts'
 import { resolveLabel, type PlainAct } from '../client/lane.ts'
+import { dropAnswer, keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Select } from './ui/menu.tsx'
 
+// A form's unsent words, kept by its stop: the feed and the ticket card hand the form to each other.
+const draftKey = (i: FactoryItem, what: string) => `foreman/${i.project}/${i.key}/${waitOf(i, 'hold')?.id}/${what}`
+
 // The human's word to the foreman: a question, or what to do otherwise. Refused: the text stays.
-function AskForeman({ ask }: { ask: (text: string) => Promise<unknown> }) {
-  const [text, setText] = useState(''),
+function AskForeman({ i, ask }: { i: FactoryItem; ask: (text: string) => Promise<unknown> }) {
+  const k = draftKey(i, 'ask')
+  const [text, setText] = useState(() => keptAnswer(k)?.typed[0] ?? ''),
     [busy, setBusy] = useState(false)
+  useKeepAnswer(k, () => (text ? { i: 0, picked: [], typed: [text] } : null))
   const send = () => {
     if (!text.trim() || busy) return
     setBusy(true)
     ask(text)
       .then(
-        () => setText(''),
+        () => (setText(''), dropAnswer(k)),
         () => {},
       )
       .finally(() => setBusy(false))
@@ -62,12 +68,18 @@ function AmendForm({
 }) {
   const xs = waitOf(i, 'hold')?.criteria ?? [],
     failed = (i.verdict?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text),
-    [id, setId] = useState(draft?.id ?? (xs.find((x) => failed.includes(x.text)) ?? xs[0])?.id ?? ''),
+    k = draftKey(i, `amend/${draft?.to ?? ''}`),
+    kept = useRef(keptAnswer(k)?.typed).current,
+    first = draft?.id ?? (xs.find((x) => failed.includes(x.text)) ?? xs[0])?.id ?? '',
+    [id, setId] = useState(kept?.[0] ?? first),
     from = xs.find((x) => x.id === id)?.text ?? '',
-    [text, setText] = useState(draft?.to ?? from),
+    [text, setText] = useState(kept?.[1] ?? draft?.to ?? from),
     [busy, setBusy] = useState(false),
     to = text.trim(),
     off = busy || !to || to === from
+  useKeepAnswer(k, () =>
+    id === first && text === (draft?.to ?? from) ? null : { i: 0, picked: [], typed: [id, text] },
+  )
   const go = async () => {
     if (off) return
     setBusy(true)
@@ -147,7 +159,12 @@ export function ForemanCard({
   const { act } = f,
     [writing, setWriting] = useState<'rework' | 'amend' | null>(null), // picked over the advice: its words first
     main = writing ?? act // the shortcut's too
-  const field = f.asks && <AskForeman ask={ask} />
+  const field = f.asks && (
+    <AskForeman
+      i={i}
+      ask={ask}
+    />
+  )
   if (f.tone === 'muted' && !f.talk.length)
     return (
       <>

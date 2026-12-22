@@ -328,7 +328,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (!name) return
     const at = placeOf(r)
     if (r.race) return hold(r, because('other', { text: why }))
-    log(r, at, at, `${isOwn(at) ? nameOf(at) : 'acceptance'} to human: ${why}`)
+    log(r, at, at, { code: 'forHuman', text: `${isOwn(at) ? nameOf(at) : 'acceptance'} to human: ${why}` })
     patch(r, isOwn(at) ? { asked: 'human' } : { acceptor: 'human' })
     fresh(r, name)
   }
@@ -719,7 +719,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          logHere(r, `dispute ${c.id}: ${gist(why)}`)
+          const said = `dispute ${c.id}: ${gist(why)}`
+          logHere(r, product || mods().decideOf(r.project) ? said : { code: 'forHuman', text: said })
           patch(r, {
             dispute: JSON.stringify({
               criterion: c.id,

@@ -19,6 +19,7 @@ import {
 } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 import { C } from '../views.tsx'
+import type { FactoryView } from './factory.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
 export type Cur = NonNullable<ReturnType<typeof selectedRow>>
@@ -151,7 +152,7 @@ export type Pop = { up?: Pop } & (
       call?: string
       title?: string
       pick?: ConfigPick
-      fv?: 'floor' | 'board' // /factory's view (tab or v)
+      fv?: FactoryView // /factory's view (tab or v)
       unfold?: boolean // its YOU strip unfolded
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen

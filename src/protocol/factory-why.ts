@@ -148,6 +148,7 @@ export type FactoryLogCode =
   | 'questionOver'
   | 'questionDropped'
   | 'toHuman'
+  | 'forHuman' // a wait of the human's that begins with no move
   | 'humanAnswered'
   | 'askClosed'
   | 'race'

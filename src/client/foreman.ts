@@ -77,6 +77,8 @@ export function foremanOf(i: FactoryItem): Foreman | null {
     asks: true,
   }
 }
+// The advice in a line, for a folded entry.
+export const adviceLine = (f: Foreman) => [f.head, f.reason].filter(Boolean).join('. ')
 // The human's word to the foreman, on the stop that the item was drawn with.
 export const askForeman = (call: Client['call'], host: string, i: FactoryItem, text: string) =>
   orStale(

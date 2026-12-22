@@ -25,7 +25,7 @@ export type Overlay =
   | { k: 'host' }
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
+  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default feed); pre: its enqueue form filled in; item: the card open
   | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette

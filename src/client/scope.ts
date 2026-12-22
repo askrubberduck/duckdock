@@ -151,13 +151,25 @@ export function sweepComposers(draftOf: (k: string) => string) {
   if (changed) void scope.emit('composers.set', out).catch(report)
 }
 
-// A question card's unsent answer: the one kept under k as the card mounts; keep: this render's, kept as it unmounts.
+// A question card's unsent answer: the one kept under k as the card mounts; keep: each change as it is made, so that the
+// card which takes this one's place in the same render reads it, and the last as it unmounts.
 export const keptAnswer = (k: string): AnswerDraft | undefined => scope.read('answers').by[k]
 export function useKeepAnswer(k: string, draft: () => AnswerDraft | null) {
   const last = useRef(draft)
   last.current = draft
+  const said = useRef('null')
+  useEffect(() => {
+    const d = draft(),
+      s = JSON.stringify(d)
+    if (s === said.current) return
+    said.current = s
+    void scope.emit('answers.keep', { k, draft: d }).catch(report)
+  })
   useEffect(() => () => void scope.emit('answers.keep', { k, draft: last.current() }).catch(report), [k])
 }
+
+// An answer sent as its card had gone: nothing of it comes back.
+export const dropAnswer = (k: string) => void scope.emit('answers.keep', { k, draft: null }).catch(report)
 
 // The hub's move (client/hub.ts moveHub, by go) to a host; one refused as both sides hold is kept for the Kits banner.
 export const setRefused = (to: string | null) => void scope.emit('hub.refused', to).catch(report)

@@ -15,6 +15,7 @@ import {
   screenOf,
   type FactoryActions,
   type FactoryModel,
+  type FactoryView,
 } from './factory.ts'
 import { laneAnswer } from './lane-answer.ts'
 import type { Cell, Pop } from './pop.ts'
@@ -56,7 +57,7 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   }
 }
 const txt = (l: Cell[]) => l.map((x) => (x === 'spin' ? '⠋' : x[0])).join('')
-const screen = (fac: Record<string, Result<'factory.list'>>, cols = 160, fv?: 'floor' | 'board', sel?: string) => {
+const screen = (fac: Record<string, Result<'factory.list'>>, cols = 160, fv: FactoryView = 'floor', sel?: string) => {
   const l = factoryLayout({ fac, cols, lines: 48, now: 0, fv, sel }, acts([], []))
   return { ...l, text: l.rows.map((r) => txt(paint(r, sel))) }
 }
@@ -104,7 +105,7 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   const o = screenOf(fac, a, 0)
   expect([o.yous.length, o.others.length, o.counts.needs]).toEqual([1, 3, 4])
   expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
-  const m = { fac, cols: 160, lines: 48, now: 0 }
+  const m = { fac, fv: 'floor', cols: 160, lines: 48, now: 0 } satisfies FactoryModel
   const strip = (x: FactoryModel) =>
     factoryLayout(x, a)
       .rows.slice(1, 6)
@@ -117,6 +118,17 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   ]
   expect(strip(m).slice(0, 4)).toEqual([...all.slice(0, 3), t('factory.floor.more', { n: 1 })])
   expect(strip({ ...m, all: true })).toEqual([...all, t('factory.you.less')])
+  // the feed: each entry in place of the strip
+  const feed = factoryLayout({ ...m, fv: 'feed' }, a)
+  expect(feed.order.map((c) => c.id)).toEqual(
+    factoryLayout({ ...m, all: true }, a)
+      .order.slice(0, 4)
+      .map((c) => c.id),
+  )
+  expect(feed.rows.map((r) => txt(paint(r))).join('\n')).toContain(t('factory.feed.waits', { n: 4 }))
+  // settings that do not read, on no line yet: still an entry
+  const unread = { box: list([], { projects: { [p1]: lineProject({ settingsError: 'line 2' }) } }) }
+  expect(screen(unread, 160, 'feed').order.map((c) => c.other?.what)).toEqual(['settings'])
   // a low screen: a window of it, the selected entry in view, each still one of j/k's
   const low = factoryLayout({ ...m, lines: 12, all: true, sel: 'you/more' }, a)
   expect(low.rows.map((r) => txt(paint(r))).join()).toContain(t('factory.you.less'))
@@ -370,7 +382,7 @@ test("the card's dispute: keep or drop the criterion", async () => {
 })
 test("the rows: enter opens a ticket's card, a queued one's shift reranks it", () => {
   const pops: Pop[] = []
-  const items = factoryItems({ fac: { box: line() }, cols: 160, lines: 48, now: 0 }, acts(pops, []))
+  const items = factoryItems({ fac: { box: line() }, fv: 'floor', cols: 160, lines: 48, now: 0 }, acts(pops, []))
   items[0]!.run!()
   expect(pops[0]).toMatchObject({ k: 'choose', title: 'DD-2 · p1 · code' })
   expect(items[0]!.shift).toBeDefined()
