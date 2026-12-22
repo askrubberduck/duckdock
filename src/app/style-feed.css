@@ -21,7 +21,9 @@
   min-height: 0;
   display: flex;
 }
+/* positioned: it clips its posts' absolute parts (a link's .vh), else they stretch the page and the page scrolls */
 .feed-stream {
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow-y: auto;
