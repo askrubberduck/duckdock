@@ -25,7 +25,7 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { hasActs, type LaneData, needActs, stepKeys } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
-import { needOpts, resolveOpts } from './lane-answer.ts'
+import { askKey, askOpt, draftOf, needOpts, resolveOpts } from './lane-answer.ts'
 import { sure, type SetPop, type Run, type Pop } from './pop.ts'
 import { talkPop } from './talk.ts'
 
@@ -126,7 +126,7 @@ export function lanePop(
             setPop({
               k: 'rename',
               text: `${t('factory.question')} ${need.text.replace(/\s+/g, ' ')}${need.options ? ` ${need.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
-              q: '',
+              q: draftOf(i!),
               save: (text) =>
                 text.trim()
                   ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, need.options) }).then(
@@ -146,6 +146,7 @@ export function lanePop(
           && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
         ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
         ...(need.kind === 'hold' && resolveOpts(i!, resolveActs(i!), cx)),
+        ...(askKey(i!) && { w: () => askOpt(i!, cx) }),
         ...(hasActs(need) && needOpts(i!, needActs(i!, need), cx)),
         ...(suggested && needOpts(i!, needActs(i!, suggested.wait), cx)),
       }

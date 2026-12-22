@@ -470,7 +470,7 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     // Factory saves at once, to the layer picked; this copy's own value is said on the repository's.
     await b.tab('factory', false)
     const foreman = () => b.el().find((e) => e.type === ForemanSec)!.props
-    const level = () => foreman().tab.levels[0]
+    const level = () => foreman().tab.levels.find((x: { kind: string }) => x.kind === 'review')
     const put = (x: string | null) => act(async () => void (await foreman().write(keySet(level(), x))))
     const layer = async (x: string) => {
       const seg = b.el().find((e) => e.props.name === 'layer')!

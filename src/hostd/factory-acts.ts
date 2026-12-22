@@ -28,8 +28,8 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
       if (r.race && ACTS[p.act.do].on === 'hold') throw new Error(`${r.key} races ${r.race}: it is never resolved`)
       const going = p.act.do === 'toPr' ? mods().prGoing(r) : undefined // a repeat To PR joins the one under way
       if (going) return going.then(now)
-      // what the human did on the park that the foreman advised on: its later advice reads it
-      const advised = r.hold && ACTS[p.act.do].on === 'hold' ? cx.store.adviceOn(r) : null,
+      // what the human did on the wait that the foreman advised on: its later advice reads it
+      const advised = ACTS[p.act.do].on ? cx.store.adviceOn(r) : null,
         shown = () => {
           if (advised && advised.wait === p.wait) cx.store.setAdvice(advised.id, { did: p.act.do })
           return now()

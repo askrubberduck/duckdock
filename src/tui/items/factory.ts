@@ -551,7 +551,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
   const need = needOf(i)
   if (need?.kind === 'defect') card = defectText(need)
-  const f = need?.kind === 'hold' ? foremanOf(i) : null // the foreman's advice
+  const f = foremanOf(i) // the foreman's advice
   if (f?.reason || f?.talk.length) ((card = f.head), (doc = foremanDoc(f)))
   if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
@@ -566,10 +566,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     answer: () => [
       'a',
       t('factory.answer'),
-      asked(q?.text.replace(/\s+/g, ' ') ?? '', (text) =>
-        text.trim()
-          ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, q?.options) }).then(reload(a, host))
-          : Promise.reject(new Error(t('factory.answerField'))),
+      asked(
+        q?.text.replace(/\s+/g, ' ') ?? '',
+        (text) =>
+          text.trim()
+            ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, q?.options) }).then(reload(a, host))
+            : Promise.reject(new Error(t('factory.answerField'))),
+        draftOf(i),
       ),
     ],
     keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
@@ -677,9 +680,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   for (const k of actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
     if (k !== 'choose') act(...ACT[k]())
     else for (const [n, w, outcome] of stepKeys(waitOf(i, 'step'))) act(n, w, send({ do: 'choose', outcome }))
-  // the word to the foreman, second: the hint is cut at its end
+  // the word to the foreman, second (a dispute's two answers go first): the hint is cut at its end
   if (askKey(i))
-    acts.splice(1, 0, ['w', t('foreman.ask'), () => askOpt(i, { host, setPop, call, after: reload(a, host) })])
+    acts.splice(need?.kind === 'dispute' ? 2 : 1, 0, [
+      'w',
+      t('foreman.ask'),
+      () => askOpt(i, { host, setPop, call, after: reload(a, host) }),
+    ])
   // its views: v opens the one, or chooses among several
   const vns = a.viewsOf(host, project),
     vopen = (name: string) => a.openView(host, { ...base, name })
@@ -770,7 +777,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     k: 'choose',
     at: now,
     title,
-    text: titleOf(i),
+    // a dispute's evidence may be long: what is advised on it stands over it
+    text: [titleOf(i), dispute && f?.head].filter(Boolean).join('\n'),
     fmt: [
       [x.f.phase.padEnd(9), C.text, 'b'],
       ...condCells(x.f),

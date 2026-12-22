@@ -289,9 +289,11 @@ export function LineQuestion({
     </AskBlock>
   )
 }
-// The human's typed answer to a factory_ask: a bare 1–N is that option's label, else the text as typed.
+// The human's typed answer to a factory_ask: an option's own label, a bare 1–N as that option's label, else the text
+// as typed.
 export const askAnswer = (text: string, options?: AskOption[]) =>
-  (/^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label) || text.trim()
+  (!options?.some((o) => o.label === text.trim()) && /^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label)
+  || text.trim()
 // A review's verdict, in the reviewer's chat (its factory_verdict) and in /factory alike, as the app's: its score
 // and reviewer, each criterion (its text when known) with its evidence dim under it, then the notes (agents' text).
 export function Verdict({

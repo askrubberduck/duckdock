@@ -253,6 +253,7 @@ const tasks = z.record(
 )
 const gateModel = z.union([z.literal(false), gateConfig])
 // The foreman's model: its answer is free text, so claude alone, called without tools; false: no advice.
+const foremanLevel = oneOf([...FOREMAN_LEVELS])
 const foremanModel = z.union([
   z.literal(false),
   agentConfig.extend({ agent: rule<'claude'>('"claude"', (v) => v === 'claude', 'set') }),
@@ -535,7 +536,12 @@ const factorySettings = table({
   foreman: table({
     model: foremanModel,
     maxUsd: limitUsd,
-    levels: table({ review: oneOf([...FOREMAN_LEVELS]) } satisfies Record<ForemanKind, unknown>),
+    levels: table({
+      question: foremanLevel,
+      dispute: foremanLevel,
+      review: foremanLevel,
+      hold: foremanLevel,
+    } satisfies Record<ForemanKind, unknown>),
   }),
   intake: z.strictObject(
     { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },

@@ -15,6 +15,7 @@ import { t } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, BgTask, SessionEvent, Wait } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { ChatHistory } from './chat-history.tsx'
 import { LineItem } from './chat-rows-board.tsx'
@@ -347,7 +348,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
 })
 
 // Regression: a path's link in the card opened a file over the chat, and the answer in progress was gone.
-test('a question card off screen keeps its unsent answer; a sent one leaves nothing', async () => {
+test('a question card off screen keeps its unsent answer; a sent one leaves nothing; a draft cleared stays so', async () => {
   let el: ReactNode = null
   const kept = () => !!keptAnswer('s/q-kept')
   const show = async () => {
@@ -387,5 +388,23 @@ test('a question card off screen keeps its unsent answer; a sent one leaves noth
   await until(() => !kept(), 5_000, 'nothing kept')
   gone = await show()
   expect(checked()).toEqual([false, false])
+  gone()
+  // the foreman's draft, cleared by the human: the card drawn again does not bring it back
+  const line = async () => {
+    function Host() {
+      el = LineQuestion({ to: 'human', question: 'Kept?', options: [], live: true, answer: () => {}, draft: 'Yes.' })
+      return <text>card</text>
+    }
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    return () => act(() => r.renderer.destroy())
+  }
+  const field = () => all(el).find((e) => e.type === 'textarea')!.props
+  gone = await line()
+  expect(field().value).toBe('Yes.')
+  await act(() => field().onChange({ target: { value: '' } }))
+  gone()
+  await until(() => !!keptAnswer('human/Kept?'), 5_000, 'the cleared field')
+  gone = await line()
+  expect(field().value).toBe('')
   gone()
 })

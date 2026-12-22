@@ -151,7 +151,7 @@ export function dialogueOf(
   need: ReturnType<typeof shownNeed>,
 ): Dialogue {
   const said = shownBy(need, talk),
-    advice = need?.kind === 'hold' ? need.advice?.id : undefined // its card shows the last word and its answer
+    advice = need && 'advice' in need ? need.advice?.id : undefined // its card shows the last word and its answer
   const runs = [...new Set(talk.map((x) => x.run))].map((run) => {
     let round = 0
     const rows: Row[] = []

@@ -466,23 +466,33 @@ describe('fast decisions', () => {
     expect(pmSent()).toBe(0)
   }, 40_000)
 
-  test("dispute: decide's keep not admitted, the opinion row's model asked next; its sure keep keeps the criterion", async () => {
+  test("dispute: decide's keep not admitted, the opinion row's model asked next; its sure keep keeps the criterion; its drop is the human's, the foreman's advice on it and on a question after them", async () => {
     const real = { ...claude },
-      asked: string[] = []
+      asked: string[] = [],
+      cases: string[] = [] // the foreman's
+    let ruling = 'keep'
     void mock.module('../adapters/claude-oneshot.ts', () => ({
       ...real,
       oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => {
+        if (o.system.startsWith('You are the foreman')) {
+          cases.push(o.text)
+          const does = o.text.includes('- answer:') ? { do: 'answer', note: 'Keep them.' } : { do: 'dropCriterion' }
+          return { text: JSON.stringify({ ...does, reason: 'The proxy does it.', facts: [1] }), usd: 0.001 }
+        }
         // the failed review's lesson is worded at any time, by its own model
         if (o.text.includes('disputes an acceptance criterion')) asked.push(o.model ?? '')
-        return { text: JSON.stringify({ answer: 'keep', reason: 'the ticket asks for it' }), usd: 0.001 }
+        return { text: JSON.stringify({ answer: ruling, reason: 'the ticket asks for it' }), usd: 0.001 }
       },
     }))
     try {
-      const l = await disputed([]),
-        { c, p, token, reasons, pmSent, fast } = l
+      const l = await disputed(['route']),
+        { c, p, token, reasons, pmSent, fast, item, db } = l
       await c.call('settings.setLocal', {
         project: p.id,
-        patch: { tasks: { opinion: { models: [{ agent: 'claude', model: 'o-m' }], other: false } } },
+        patch: {
+          tasks: { opinion: { models: [{ agent: 'claude', model: 'o-m' }], other: false } },
+          factory: { foreman: { model: { agent: 'claude' } } },
+        },
       })
       answers = () => ({ keep: { choice: 'keep', p: 0.96 } })
       await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'done in the proxy' })
@@ -501,6 +511,27 @@ describe('fast decisions', () => {
       expect(await until(() => l.a.sends[2] ?? null, 10_000, 'the builder told')).toContain(
         "the factory's second-opinion model keeps criterion c1: meet it",
       )
+      expect(cases).toEqual([]) // no advice while the models have it
+      const advised = (kind: 'dispute' | 'question') =>
+        until(
+          async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await item('ENG-1'), kind)?.advice),
+          10_000,
+          `the advice on the ${kind}`,
+        )
+      ruling = 'drop'
+      await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'the proxy redirects' })
+      expect(await advised('dispute')).toMatchObject({ act: 'dropCriterion', quotes: [{}] })
+      expect(cases[0]).toContain('the builder disputes criterion c1')
+      expect(cases[0]).toContain('The builder: the proxy redirects')
+      await act(c, p.id, 'ENG-1', { do: 'dropCriterion' })
+      expect(db.query('SELECT act, did FROM factory_advice').all()).toEqual([
+        { act: 'dropCriterion', did: 'dropCriterion' },
+      ])
+      answers = () => ({ route: { choice: 'human', p: 0.95 } })
+      await c.call('factory.ask', { token, to: 'human', question: 'Keep the v1 columns?' })
+      expect(await advised('question')).toMatchObject({ act: 'answer', note: 'Keep them.' })
+      expect(cases[1]).toContain('Keep the v1 columns?')
+      expect(cases).toHaveLength(2)
       expect(pmSent()).toBe(0)
     } finally {
       void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one

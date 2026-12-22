@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The cards a chat, the Factory and the Work page share: an ask, a document, a reviewer's verdict, a dispute, a
 // line agent's question, a state pip, the spend, and an edit's diff lines.
-import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
 import { CRITERION_LOOK, DISPUTE_GLYPH, placeLook, placeWord, type Role } from '../client/look.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
@@ -230,8 +230,12 @@ export function LineQuestion({
   sent,
   reply,
   prim,
+  draft = '',
+  advice,
+  wait,
 }: {
   to: string
+  wait?: string // its wait's id: an unsent answer is kept by it, never shown on another item's same question
   question: string
   options?: AskOption[]
   unanswered?: string
@@ -241,15 +245,24 @@ export function LineQuestion({
   sent?: boolean
   reply?: { by: string; text: string; product?: true }
   prim?: (send: () => unknown) => unknown
+  draft?: string // the foreman's answer, till the human writes: an option's label picks it
+  advice?: string // its line, where no card of its own stands beside
 }) {
   const off = useContext(HostDown)
-  const k = `${to}/${question}`,
-    kept = useRef(keptAnswer(k)).current
-  const [text, setText] = useState(kept?.typed[0] ?? ''),
-    [picked, setPicked] = useState<number | null>(kept?.picked[0]?.[0] ?? null),
-    [busy, setBusy] = useState(false)
+  const k = `${to}/${wait ?? question}`,
+    kept = useRef(keptAnswer(k)).current,
+    of = options.findIndex((o) => o.label === draft)
+  const [text, setText] = useState(kept ? (kept.typed[0] ?? '') : of < 0 ? draft : ''),
+    [picked, setPicked] = useState<number | null>(kept ? (kept.picked[0]?.[0] ?? null) : of < 0 ? null : of),
+    [busy, setBusy] = useState(false),
+    gone = useRef(false) // sent: its empty field is no clearing
   useKeepAnswer(k, () =>
-    answer && !busy && (text || picked != null)
+    // a draft cleared is kept too: it never comes back by itself
+    answer
+    && !busy
+    && !gone.current
+    && (draft || text || picked != null)
+    && !(of < 0 ? picked == null && text === draft : picked === of)
       ? { i: 0, picked: [picked == null ? [] : [picked]], typed: [text] }
       : null,
   )
@@ -260,7 +273,7 @@ export function LineQuestion({
     setBusy(true)
     void Promise.resolve(answer(value))
       .then(
-        () => (setText(''), setPicked(null)),
+        () => ((gone.current = true), setText(''), setPicked(null)),
         () => {},
       )
       .finally(() => setBusy(false))
@@ -270,6 +283,7 @@ export function LineQuestion({
     fire = useRef(() => latest.current()).current // ⌘↵'s: this render's send
   latest.current = send
   if (answer) prim?.(fire)
+  const Field = draft && of < 0 ? 'textarea' : 'input' // a draft is read before it goes: whole
   const who = product ? t('factory.theProduct') : to === 'human' ? t('factory.human') : to
   return (
     <AskCard
@@ -305,7 +319,7 @@ export function LineQuestion({
           role="radiogroup"
           aria-label={question}
           onKeyDown={(e) =>
-            (e.target as HTMLElement).tagName !== 'INPUT'
+            !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)
             && /^[1-9]$/.test(e.key)
             && (e.preventDefault(), pick(+e.key - 1))
           }
@@ -329,20 +343,23 @@ export function LineQuestion({
               aria-checked={options.length > 0 ? !!text.trim() : undefined}
             >
               <span className="q-key">{options.length < 9 && options.length + 1}</span>
-              <input
+              <Field
                 className="input sm grow"
                 aria-label={t('factory.answerField')}
                 placeholder={t('factory.answerField')}
                 value={text}
                 disabled={shut}
                 autoComplete="off"
-                onChange={(e) => (setText(e.target.value), setPicked(null))}
-                onKeyDown={(e) => e.key === 'Enter' && !imeKey(e.nativeEvent) && (e.preventDefault(), send())}
+                onChange={(e: { target: { value: string } }) => (setText(e.target.value), setPicked(null))}
+                onKeyDown={(e: KeyboardEvent<HTMLElement>) =>
+                  e.key === 'Enter' && !e.shiftKey && !imeKey(e.nativeEvent) && (e.preventDefault(), send())
+                }
               />
             </label>
           )}
         </div>
       )}
+      {advice && <div className="muted">{advice}</div>}
       {sent && <span className="muted">{t('factory.answerSent')}</span>}
       {reply && (
         <div>
