@@ -146,9 +146,9 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // The views whose at names the stage, each run by itself. At the gate only for what the owner put on the line (the
   // human's enqueue, a user's chat): the agent builds with bypass on the ticket's text, untrusted till the human's go;
-  // a tracker's or a builder's proposal gets one by the human's click alone (view.run, view.open).
+  // a tracker's or a builder's proposal gets one by the human's click alone (view.run, view.open). None with the lab off.
   const viewsAt = (r: ItemRow, at: 'gate' | 'accept') => {
-    if (cx.down || (at === 'gate' && r.source !== 'human' && r.source !== 'chat')) return
+    if (cx.down || !settings.viewsOn() || (at === 'gate' && r.source !== 'human' && r.source !== 'chat')) return
     for (const [name, v] of Object.entries(viewsOf(r.project)))
       if (v.at?.includes(at)) void viewRun(r, name).catch(() => {})
   }

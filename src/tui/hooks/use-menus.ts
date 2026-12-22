@@ -366,7 +366,7 @@ export function useMenus(d: {
         },
       ),
     modelPick: (m) => modelPickItems({ host: m.host!, project: m.project, q: m.q, pop: m }, { call, run, setPop }),
-    labs: () => labsItems({ on: prefsRead().labs }, { setPop }),
+    labs: () => labsItems({ on: prefsRead().labs, copy: prefsRead().dockCopy }, { setPop }),
     statusline: () =>
       statusLineItems(
         {

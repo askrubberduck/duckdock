@@ -3355,7 +3355,7 @@ export const en = {
     "The project feed: chats read it, post to it and wake each other with tags. Off: no chat gets the feed's tools or rules, and the feed's page is hidden.",
   'labs.views': 'Views',
   'labs.views.note':
-    'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',
+    'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI. Off: the factory builds no views.',
   'labs.artifacts': 'Artifacts',
   'labs.artifacts.note':
     'The documents agents make for you: the Artifacts tab in the panel, a card in the chat, the list in the TUI. Off: no chat gets the tool to publish one.',
