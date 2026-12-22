@@ -269,7 +269,7 @@ describe("an item's views", () => {
             }
           ))({ ...o } as AdapterStart & { text?: string })
 
-  test('accept: views run as the item enters reviewing; a failed one leaves its path as it was', async () => {
+  test('accept: views run as the item enters reviewing, none with their lab off; a failed one leaves its path as it was', async () => {
     const seen: (AdapterStart & { text?: string })[] = []
     const { c, p, a, enqueue, item, list, reach } = await line('commit', { ...seats(1) }, undefined, viewing(seen))
     await c.call('settings.setLocal', {
@@ -322,6 +322,14 @@ describe("an item's views", () => {
     await expect(c.call('view.open', { project: p.id, key: 'ENG-1', name: 'bad' })).rejects.toThrow(
       'bad failed: view died',
     )
+
+    await c.call('settings.labs', { board: true, artifacts: true, views: false })
+    const built = seen.length
+    await enqueue('ENG-2')
+    await reach('ENG-2', 'review')
+    await aTick()
+    expect([seen.length, (await item('ENG-2')).views]).toEqual([built, undefined])
+    expect((await c.call('view.run', { project: p.id, key: 'ENG-2', name: 'map' })).state).toBe('ready')
   })
 
   test("gate: a proposed item's view runs in a detached worktree, gone once the item leaves the gate", async () => {

@@ -281,14 +281,14 @@ test("the hub sends its members the shared settings it has: none keeps the membe
     expect(isKind(await mac((m) => m.call(method, p)).catch((e: Error) => e), 'hub')).toBe(true)
   expect((await there()).app).toEqual({ branchPrefix: 'mac/' })
 
-  await c.call('settings.labs', { board: true, artifacts: false })
+  await c.call('settings.labs', { board: true, artifacts: false, views: false })
   await c.call('settings.dock', {
     dock: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
   })
   await until(async () => ((await there()).app as { branchPrefix?: string }).branchPrefix === 'one/' || null, 20_000)
   expect(await there()).toEqual({
     app: { branchPrefix: 'one/', permissions: { rules: { no: { tool: 'Bash', decision: 'deny' } } } },
-    labs: { board: true, artifacts: false },
+    labs: { board: true, artifacts: false, views: false },
   })
 
   writeFileSync(join(dir, 'm5.home'), '/nonexistent/duckdock-member')

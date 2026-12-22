@@ -552,6 +552,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     boardOn: () => db.settings('labs').board === true,
     // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
     artifactsOn: () => db.settings('labs').artifacts === true,
+    // The Labs' views: off, the factory builds none by itself. On when the client sent none (before 0.12.0).
+    viewsOn: () => db.settings('labs').views !== false,
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {
@@ -663,16 +665,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
-      put('labs', { board: p.board, artifacts: p.artifacts })
+      put('labs', p)
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
     },
     // What a hub's members get from it: each as a client sent it here, absent when none did.
     copy: () => {
-      const { board = false, artifacts = false } = db.settings('labs')
       return {
-        ...(db.hasSettings('labs') && { labs: { board, artifacts } }),
+        ...(db.hasSettings('labs') && { labs: { board: false, artifacts: false, ...db.settings('labs') } }),
         ...(db.hasSettings('dock') && { dock: dock() }),
       }
     },
