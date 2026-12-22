@@ -63,6 +63,8 @@ export const FACTORY_WHY = {
   workspaceGone: [],
   checkFailed: ['how'],
   reviewFailed: ['ids'],
+  reviewRepeat: ['ids', 'id', 'n'], // reviewFailed, the criterion id failed in the last n rounds, one after another
+  sameWork: ['sha', 'ids'], // sent back by the human, claimed again with the commit that failed
   diverge: ['criterion', 'rounds', 'models'],
   rounds: ['n', 'ids'],
   worktreeMoved: [],
@@ -158,6 +160,9 @@ export const because = <C extends FactoryWhyCode>(
   code: C,
   args: Record<(typeof FACTORY_WHY)[C][number], string | number>,
 ): FactoryWhy => ({ code, args })
+// A failed review's park: a rework sends its builder what failed.
+export const isReviewFail = (w: FactoryWhy | null | undefined) =>
+  w?.code === 'reviewFailed' || w?.code === 'reviewRepeat' || w?.code === 'rounds' || w?.code === 'sameWork'
 // The [factory.merge] or [factory.release] fact a why waits for (M1–M9, R2–R5), else undefined.
 export const factOf = (w: FactoryWhy | null | undefined) =>
   w && /^[MR]\d/.test(w.code) ? w.code.slice(0, 2) : undefined
@@ -231,6 +236,8 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   workspaceGone: () => 'the workspace is gone',
   checkFailed: (a) => `check failed: ${a.how}`,
   reviewFailed: (a) => `review failed: ${a.ids}`,
+  reviewRepeat: (a) => `review failed: ${a.ids}; ${a.id} failed ${a.n} rounds in a row`,
+  sameWork: (a) => `the builder changed nothing: ${String(a.sha).slice(0, 12)} failed its review on ${a.ids}`,
   diverge: (a) =>
     `review loop diverged: ${a.criterion} failed ${a.rounds} rounds in a row, new evidence each time; models: ${a.models}`,
   rounds: (a) => `${a.n} review rounds failed, the last on ${a.ids}`,

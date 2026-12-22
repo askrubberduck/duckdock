@@ -78,6 +78,8 @@ import {
   checkCriteria,
   defectOf,
   divergeOf,
+  failedSame,
+  repeatOf,
   failedFiles,
   sinceOwn,
   wentSo,
@@ -966,6 +968,26 @@ describe('claim and review', () => {
       ],
     ]
     for (const [what, vs, want] of cases) expect([what, divergeOf(vs)]).toEqual([what, want])
+    // the repeat that a park names: the criterion with the longest run up to the last round, by its text
+    const runs: [string[][], ReturnType<typeof repeatOf>][] = [
+      [[], null],
+      [[['a']], null],
+      [[['a'], ['b']], null],
+      [[['b'], ['a', 'b'], ['a', 'b']], { id: 'c-b', n: 3 }],
+      [[['a'], [], ['a']], null],
+    ]
+    const fail = (xs: string[], sha = 's') => ({
+      sha,
+      criteria: ['a', 'b'].map((text) => ({ id: `c-${text}`, text, pass: !xs.includes(text) })),
+    })
+    for (const [rs, want] of runs) expect(repeatOf(rs.map((xs, i) => ({ round: i + 1, ...fail(xs) })))).toEqual(want)
+    // the same work again: the commit that failed, by a criterion still asked
+    expect(failedSame([fail([]), fail(['a'])], 's', [])).toEqual(['c-a'])
+    expect([
+      failedSame([fail(['a'])], 't', []),
+      failedSame([fail(['a'])], 's', ['a']),
+      failedSame([fail(['a'], null!)], null, []),
+    ]).toEqual([null, null, null])
   })
   // bun test of 21 files, two failing and one skip (a run of many files repeats them at its end), captured as it was
   const LONG_RUN = `bun test v1.4.5 (a7733435c)

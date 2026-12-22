@@ -20,11 +20,11 @@ import {
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
 import { overOf, retryLeft } from './factory-policy-rules.ts'
-import { defectOf } from './factory-policy-verdict.ts'
+import { defectOf, failedSame } from './factory-policy-verdict.ts'
 import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
-import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
+import { alreadyOf, chainOf, droppedOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
@@ -251,6 +251,19 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     if (act === 'waitBg') return void mods().waitBg(now.id)
     if (act === 'claim') {
       if (!diff) return void hold(r, because('unlisted', {}))
+      // The human's rework that changed nothing: no review judges the same commit by the same criteria again.
+      const same =
+        !isDoc(at) && st.ahead && store.sentBack(at)
+          ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, droppedOf(at.dropped_criteria))
+          : null
+      if (same) {
+        const parked = () => {
+          const ver = must(r.project, r.key).ver
+          hold(r, because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') }))
+          return must(r.project, r.key).ver !== ver
+        }
+        return void (judged ? parked() : judge(r, seq, parked))
+      }
       patch(r, diff)
       mods().raise(r)
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's

@@ -657,7 +657,7 @@ export function fakeGh() {
 // held hands the test its emit, to end the turn or ask. A reviewer chat (its MCP env says so) is always held, apart:
 // revs has one entry per reviewer agent started, in order; roles likewise, per role chat's agent and a project's step's (DUCKDOCK_MCP_ROLE),
 // products per product chat's (DUCKDOCK_MCP_PRODUCT), planners per deep item's planner chat's (DUCKDOCK_MCP_PLANNER).
-// answers, interrupts: what the builder was told.
+// answers, interrupts: what the builder was told. does: its later turns' mode.
 export type Mode = 'commit' | 'dirty' | 'noop' | 'hang' | 'held'
 export type Reviewer = {
   cwd: string
@@ -722,7 +722,8 @@ export function agent(mode: Mode) {
           answer: (id, a) => void answers.push([id, a]),
           stop: async () => {},
         })
-  return { factory, sends, tokens, emits, revs, roles, products, planners, answers, interrupts: () => interrupts }
+  const does = (m: Mode) => void (mode = m)
+  return { factory, sends, tokens, emits, revs, roles, products, planners, answers, does, interrupts: () => interrupts }
 }
 
 // The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its

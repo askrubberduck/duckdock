@@ -702,7 +702,7 @@ describe("a reviewer's verdict", () => {
     )
   }, 20_000)
 
-  test("a fail parked past retries, reworked: the same builder chat gets what failed and the human's note, working again", async () => {
+  test("a fail parked past retries, reworked: the same builder chat gets what failed and the human's note; its same commit comes back unreviewed, a new one is reviewed", async () => {
     const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
     await enqueue('ENG-6', BODY)
     await reviewing(item, 'ENG-6')
@@ -711,6 +711,7 @@ describe("a reviewer's verdict", () => {
     end(i)
     expect((await reach('ENG-6', 'hold')).reason).toBe('review failed: c2')
     const sent = a.sends.length
+    a.does('noop')
     const w = await act(c, p.id, 'ENG-6', { do: 'rework', note: 'mind the edge' })
     expect([w.state, w.attempts]).toEqual(['build', 0])
     await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
@@ -720,7 +721,22 @@ describe("a reviewer's verdict", () => {
     expect(es.findLast((e) => e.type === 'user')).toMatchObject({
       origin: { kind: 'factory', note: 'rework', ticket: 'ENG-6', bad: true },
     }) // a failure's report (DD-167)
-  }, 20_000)
+    // WKS-133: the same commit was reviewed and failed six times
+    const same = await reach('ENG-6', 'hold')
+    expect(same.why).toMatchObject({ code: 'sameWork', args: { ids: 'c2' } })
+    expect([same.verdict?.round, i.sends.length]).toEqual([1, 1])
+    a.does('commit')
+    await act(c, p.id, 'ENG-6', { do: 'rework' })
+    expect((await reviewing(item, 'ENG-6')).review?.round).toBe(2)
+    expect(a.sends.at(-1)).toContain('- c2: a test covers it')
+    await until(() => (i.sends.length > 1 ? true : null), 10_000, 'round 2')
+    await c.call('factory.verdict', {
+      token: i.token,
+      criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== 'c2', evidence: 'seen' })),
+    })
+    end(i)
+    expect((await reach('ENG-6', 'hold')).why).toMatchObject({ code: 'reviewRepeat', args: { id: 'c2', n: 2 } })
+  }, 30_000)
 
   test('a parked item with commits reviewed again: a new round on the same commits; with none, refused, reworked with the note', async () => {
     const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })

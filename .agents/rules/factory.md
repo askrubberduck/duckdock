@@ -37,6 +37,9 @@ paths:
   over every builder, it goes to the human (`rounds`); a rework gives one more round. From the third round a reviewer
   judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
   finding in older code goes to the notes and fails nothing. An agent that never judged at its seat reads the whole work.
+- A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
+  criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
+  document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is
   never an agent with tools), of another family than the builder's when the row says `other`. None: the step is

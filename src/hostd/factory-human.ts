@@ -1,8 +1,19 @@
-import { because, whyText, midTurn, queueOf, rerank, HostError, type Params, placeOf, isJudging } from '../protocol.ts'
+import {
+  because,
+  isReviewFail,
+  whyText,
+  midTurn,
+  queueOf,
+  rerank,
+  HostError,
+  type Params,
+  placeOf,
+  isJudging,
+} from '../protocol.ts'
 import { still, type Effects } from './factory-acts.ts'
 import { isDoc } from './factory-policy.ts'
 import { createPrompt } from './factory-prompt.ts'
-import { alreadyOf, chainOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
+import { alreadyOf, chainOf, droppedOf, whyOf, type By, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 const BY = { by: 'the human' },
@@ -178,7 +189,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       // human's note alone, no queue, attempts as they are.
       async rework(r, { note }) {
         const why = whyOf(r.why),
-          v = why?.code === 'reviewFailed' || why?.code === 'rounds' ? verdictOf(r) : undefined,
+          v = isReviewFail(why) ? verdictOf(r) : undefined,
           failed = v && !v.pass ? v : undefined
         if (!why) throw new Error(`${r.key} is not parked: queue it again`)
         if (!live(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
@@ -188,15 +199,13 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const now = parked(r),
           s = live(now)
         if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+        const dropped = droppedOf(now.dropped_criteria),
+          left = failed?.criteria.filter((x) => !x.pass && !dropped.includes(x.text)) ?? []
         transition(now, 'build', HUMAN, { stall: 0, turns: 0, cost_usd: 0 }, BY)
-        const text = failed
-          ? reworkText(
-              now,
-              failed.criteria.filter((x) => !x.pass),
-              failed.notes,
-              note,
-            )
-          : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
+        const text =
+          failed && left.length
+            ? reworkText(now, left, failed.notes, note)
+            : `duckdock factory: the human sends this task back to you. It stopped on: ${whyText(why)}.${why.code === 'checkFailed' ? ` Run the project's check to see its output: ${config(now.project)?.check?.join(', ')}.` : ''}${note?.trim() ? `\n\nThe human's note: ${note.trim()}` : ''}\n\n${isDoc(now) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
         // not delivered: parked again as it was, so the human can rework again
         await send(now, s.id, text, 'rework').catch((e) => {
           if (placeOf(must(r.project, r.key)) === 'build') hold(now, why)
