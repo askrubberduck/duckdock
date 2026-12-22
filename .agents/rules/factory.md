@@ -36,7 +36,8 @@ paths:
 - A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds since the human queued it,
   over every builder, it goes to the human (`rounds`); a rework gives one more round. From the third round a reviewer
   judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
-  finding in older code goes to the notes and fails nothing. An agent that never judged at its seat reads the whole work.
+  finding in older code goes to the notes and fails nothing. A document has no diff: there a new finding fails a criterion
+  only if a reader would decide wrongly or build the wrong thing by it. An agent that never judged at its seat reads the whole work.
 - A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
   criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
   document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).

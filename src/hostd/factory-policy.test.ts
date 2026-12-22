@@ -790,6 +790,10 @@ describe('claim and review', () => {
     expect(at(3, 1)).toEqual(['a', 'c1 at a', 'c2 at b']) // it never read b: its own finding still stands
     expect(at(3, 1, 'codex', ['c2'])).toEqual(['a', 'c2 at b']) // c1 dropped
     expect([at(3, 0, 'claude'), at(3, 2)]).toEqual([null, null]) // first read: the whole work
+    // a document's commit never moves: code there is not new work, the document is
+    const still = { round: 3, seat: 0, sha: 'b', criteria: '[{"id":"c1"},{"id":"c2"}]' }
+    expect(sinceOwn(vs, still, 'codex')).toBeNull()
+    expect(sinceOwn(vs, still, 'codex', true)?.found.map((y) => y.evidence)).toEqual(['c2 at b'])
   })
   test('a review loop diverges: one criterion failing k rounds in a row, each time with new evidence', () => {
     // each round: its failed criteria, id and evidence; the rest pass
