@@ -86,13 +86,13 @@ export function useTickets(m: TicketsModel) {
       r = await readReady(call, line.host, line.project, k)
     const ready = r.rows.filter((x) => x.ready),
       put = async () => {
-        const unready: string[] = [] // left at the gate by a fact only enqueue checks (a blocker cycle)
+        const unready: string[] = [] // left at the gate: a fact only enqueue checks (a blocker cycle), or the foreman's criteria to check
         for (const x of ready)
           (
             await call(line.host, 'factory.enqueue', { project: line.project, key: x.key }).catch((e: unknown) =>
               Promise.reject(new Error(`${x.key}: ${refusalText(x.key, e)}`)),
             )
-          ).items.forEach((i) => waitOf(i, 'go')?.by === 'ticket' && unready.push(`${i.key}: ${whyLine(i.why)}`))
+          ).items.forEach((i) => waitOf(i, 'go') && unready.push(`${i.key}: ${whyLine(i.why)}`))
         notify(
           unready.length ? unready.join('; ') : `✓ ${ready.map((x) => x.key).join(', ')} · ${t('factory.at.queued')}`,
         )

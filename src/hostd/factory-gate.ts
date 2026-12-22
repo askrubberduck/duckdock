@@ -488,14 +488,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       items: FactoryItem[] = [],
       skipped: { key: string; reason: string }[] = []
     if (!open.length) throw new Error(`${key} is an epic with no open tickets`)
-    // read at once: the foreman may write for each, and the human waits
-    const reads = new Map(open.map((x) => [x.key, readFree(project, x.key.toUpperCase())]))
-    for (const x of reads.values()) x.catch(() => {}) // told below
-    for (const x of open) {
+    // read four at once: the foreman may write for each, and the human waits
+    const reads: ReturnType<typeof readFree>[] = []
+    for (const [n, x] of open.entries()) {
+      if (n === reads.length)
+        for (const y of open.slice(n, n + 4)) {
+          const read = readFree(project, y.key.toUpperCase())
+          read.catch(() => {}) // told below
+          reads.push(read)
+        }
       const k = x.key.toUpperCase()
       try {
         await claimed(project, k, undefined, async (fence) => {
-          const c = (await reads.get(x.key))!
+          const c = await reads[n]!
           if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
           fence()
           items.push(put(project, k, c, p, pick))
@@ -722,7 +727,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       }
       const why = placeOf(must(r.project, r.key)) === placeOf(r) ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
-      if (unseen(at.prompt, must(r.project, r.key).prompt)) return show(must(r.project, r.key))
+      if (unseen(at.prompt, must(r.project, r.key).prompt)) {
+        if (p.class !== undefined) setClass(r, p.class, 'human')
+        return show(must(r.project, r.key))
+      }
     }
     // moved during the reads above (another verdict, a stop): this verdict is refused, not dropped in silence
     if (p.verdict === 'go' && r.writes) await mods().goRows(r, p.rows)
@@ -794,6 +802,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   async function human(r: ItemRow, { do: verdict, ...a }: Extract<FactoryAct, { do: GateVerdict }>) {
     const i = await gateBy({ ...a, project: r.project, key: r.key, verdict }, 'the human')
     const now = must(i.project, i.key)
+    if (verdict === 'go' && atGate(placeOf(now))) return // shown the foreman's criteria first: no go yet
     store.journalHuman(now, 'gate', titleOf(i.prompt), verdict, a.note?.trim() || null, null, '', Date.now())
   }
   return {
