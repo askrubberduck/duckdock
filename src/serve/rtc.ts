@@ -135,9 +135,9 @@ export async function main([panelPort, udpPort]: string[]) {
         tell({ op: 'close', code, reason })
         setTimeout(close, rtcLimits.byeMs)
       }
-      const open = (token: string) => {
+      const open = (token: string, z?: boolean) => {
         socket = panelSocket(
-          { port: panel, origin: APP_ORIGIN, token },
+          { port: panel, origin: APP_ORIGIN, token, z },
           {
             open() {
               p.pending = false
@@ -171,9 +171,9 @@ export async function main([panelPort, udpPort]: string[]) {
   }
 
   // Before the panel's socket: who (GET /pair), pair (POST /pair), open.
-  async function ask(b: Buffer, tell: (m: Told) => void, open: (token: string) => void) {
+  async function ask(b: Buffer, tell: (m: Told) => void, open: (token: string, z?: boolean) => void) {
     const m = rtcAsk.parse(JSON.parse(b.toString()))
-    if (m.op === 'open') return open(m.token)
+    if (m.op === 'open') return open(m.token, m.z)
     const r = await fetch(`http://127.0.0.1:${panel}/pair`, {
       headers: { Origin: APP_ORIGIN, ...(m.op === 'who' && m.token && { Authorization: `Bearer ${m.token}` }) },
       ...(m.op === 'pair' && { method: 'POST', body: JSON.stringify({ code: m.code }) }),

@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { constants, inflateRawSync } from 'node:zlib'
 
 import { RTCPeerConnection } from 'werift'
 
@@ -32,6 +33,7 @@ import {
   readInvite,
   type Told,
   writeInvite,
+  Z,
 } from './rtc-wire.ts'
 import { spawnServe } from './serve-fixture.ts'
 import { REVOKED } from './wire.ts'
@@ -197,6 +199,16 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   let revoked = false,
     ups = 0,
     sock: SocketLike | undefined
+  // The panel's first frames, the large ones compressed, are told in its order.
+  const inflated = spyOn(globalThis, 'DecompressionStream'),
+    raw = rtcSocket(machine, token, () => {}),
+    types: string[] = []
+  raw.onmessage = (e) => types.push(JSON.parse(e.data).type)
+  await until(() => types.includes('loadout'), 5000, 'the first frames')
+  expect(types.slice(0, 4)).toEqual(['state', 'state', 'hosts', 'loadout'])
+  expect(inflated).toHaveBeenCalled()
+  inflated.mockRestore()
+  raw.close()
   const c = createWsClient('', {
     token,
     revoked: () => (revoked = true),
@@ -295,9 +307,10 @@ test('strangers: first packets without a handshake keep no page out, nor does a 
   }
 }, 20_000)
 
-test('panelSocket: a page that falls behind holds the panel back, then gets the message whole', async () => {
+test('panelSocket: a page that falls behind holds the panel back, then gets the message whole, a compressed one as it is', async () => {
   const size = 40 << 20,
-    big = Buffer.alloc(size, 7)
+    big = Buffer.alloc(size, 7),
+    long = Buffer.from(crypto.getRandomValues(new Uint8Array(PIECE * 2))).toString('hex') // over a piece, compressed too
   let held = 0
   using server = Bun.serve({
     port: 0,
@@ -306,9 +319,11 @@ test('panelSocket: a page that falls behind holds the panel back, then gets the 
       s.upgrade(req, { headers: { 'Sec-WebSocket-Protocol': 'duckdock' } }) ? undefined : new Response(),
     websocket: {
       backpressureLimit: 1 << 30,
+      perMessageDeflate: true,
       open(ws) {
         ws.send(big)
         held = ws.getBufferedAmount()
+        ws.send(long, true)
         ws.send('é')
       },
       message() {},
@@ -317,15 +332,17 @@ test('panelSocket: a page that falls behind holds the panel back, then gets the 
   let got = 0,
     text = '',
     whole = 0
+  const packed: Uint8Array[] = []
   const s = panelSocket(
-    { port: server.port!, origin: 'https://x', token: 'a'.repeat(64) },
+    { port: server.port!, origin: 'https://x', token: 'a'.repeat(64), z: true },
     {
       open() {},
       piece(flags, data) {
         if (flags & BIN) {
           if (!got) (s.pause(), setTimeout(s.resume, 300))
           got += data.length
-        } else text += Buffer.from(data).toString()
+        } else if (flags & Z) packed.push(Buffer.from(data))
+        else text += Buffer.from(data).toString()
         if (flags & FIN) whole++
       },
       close() {},
@@ -335,7 +352,8 @@ test('panelSocket: a page that falls behind holds the panel back, then gets the 
   await Bun.sleep(150) // paused for 300 ms
   expect(got).toBeLessThan(size)
   await until(() => text, 5000, 'the message after it')
-  expect({ got, text, whole }).toEqual({ got: size, text: 'é', whole: 2 })
+  expect({ got, text, whole }).toEqual({ got: size, text: 'é', whole: 3 })
+  expect(inflateRawSync(Buffer.concat(packed), { finishFlush: constants.Z_SYNC_FLUSH }).toString()).toBe(long)
   expect(held).toBeGreaterThan(0)
   s.close()
 })

@@ -3,7 +3,7 @@
 // the panel's own limits (handlers.ts BACKPRESSURE, TERM_MAX) count only what it can't write.
 import { connect } from 'node:net'
 
-import { BIN, FIN, PIECE } from './rtc-wire.ts'
+import { BIN, FIN, PIECE, Z } from './rtc-wire.ts'
 import { PROTOCOL } from './wire.ts'
 
 const TEXT = 1,
@@ -25,7 +25,7 @@ function frame(op: number, fin: boolean, data: Uint8Array) {
 }
 
 export function panelSocket(
-  o: { port: number; origin: string; token: string },
+  o: { port: number; origin: string; token: string; z?: boolean }, // z: compressed messages are taken, and given on as they are
   on: { open(): void; piece(flags: number, data: Uint8Array): void; close(code: number, reason: string): void },
 ) {
   const s = connect(o.port, '127.0.0.1')
@@ -43,12 +43,15 @@ export function panelSocket(
   s.write(
     `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${o.port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nOrigin: ${o.origin}\r\n`
       + `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')}\r\n`
+      + (o.z
+        ? 'Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n'
+        : '')
       + `Sec-WebSocket-Protocol: ${PROTOCOL}, ${o.token}\r\n\r\n`,
   )
 
   let left = 0, // of the data frame under way
     fin = false,
-    kind = 0 // BIN or 0 (text), kept over a message's frames
+    kind = 0 // BIN or 0 (text), and Z: a message's first frame says them for all of it
   // One step over buf; false: more bytes are needed.
   function step(): boolean {
     if (!up) {
@@ -82,7 +85,7 @@ export function panelSocket(
       if (op === PING) s.write(frame(PONG, true, data))
       return true
     }
-    if (op) kind = op === BINARY ? BIN : 0
+    if (op) kind = (op === BINARY ? BIN : 0) | (buf[0]! & 0x40 ? Z : 0)
     fin = !!(buf[0]! & 0x80)
     left = n
     buf = buf.subarray(head)
