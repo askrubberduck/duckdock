@@ -124,7 +124,11 @@ export function createLate(cx: Deps, mods: () => Ctx) {
           const no = by?.answer === 'no'
           store.putDefect(now, { ...f, state: no ? 'no' : 'suspect', by: by?.by ?? null, usd: by?.usd ?? 0 })
           const what = `${f.fix.slice(0, 12)} changed ${f.lines} of its lines: ${gist(settings.redactStored(f.subject))}`
-          logHere(now, no ? `no defect: ${what}` : `a defect? ${what}`, by ? { by: by.by, p: by.p } : {})
+          logHere(
+            now,
+            no ? `no defect: ${what}` : { code: 'forHuman', text: `a defect? ${what}` },
+            by ? { by: by.by, p: by.p } : {},
+          )
         }
         store.setLateSeen(now, head)
       })()

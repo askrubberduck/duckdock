@@ -4,7 +4,7 @@
 // events (FactoryEvent: halt, release, provider) read the same, no key; unattended merges both for the foreman's feed.
 import { t } from '../i18n/index.ts'
 import { type FactoryEvent, type FactoryLog, type FactoryLogCode, hasPr, baseOf } from '../protocol.ts'
-import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
+import { byText, HUMAN_FACTS, pathText, reworkOf, verdictOf } from './lane.ts'
 import {
   CRITERION_LOOK,
   FACTORY_LOOK,
@@ -149,14 +149,16 @@ export const eventId = (e: FactoryEvent) => `${e.project}/${e.ts}/${e.what}/${e.
 // What the line did without the human, newest first: no act of the human's, and no stop that asks for one (the feed has
 // it above). id: the row's own, a key; p: its project.
 const UNATTENDED = 8
-const TO_HUMAN: readonly unknown[] = ['questionAsked', 'toHuman', 'stepToHuman'] satisfies FactoryLogCode[]
+const TO_HUMAN: readonly unknown[] = ['questionAsked', 'toHuman', 'forHuman'] satisfies FactoryLogCode[]
+const asksHuman = (l: FactoryLog) =>
+  l.to === 'hold' || TO_HUMAN.includes(l.code) || (!!l.code && HUMAN_FACTS.includes(l.code.slice(0, 2)))
 export const unattended = <P extends { host: string; log: FactoryLog[]; events: FactoryEvent[] }>(
   projects: readonly P[],
 ): (Line & { id: string; p: P })[] =>
   projects
     .flatMap((p) => [
       ...p.log
-        .filter((l) => l.by !== 'the human' && l.to !== 'hold' && !TO_HUMAN.includes(l.code))
+        .filter((l) => l.by !== 'the human' && !asksHuman(l))
         .map((l) => ({ ...logLine(l), id: `${p.host}/${l.project}/${logId(l)}`, p })),
       ...p.events
         .filter((e) => e.by !== 'the human' && !(e.what === 'wait' && e.text?.startsWith('waits for R5')))

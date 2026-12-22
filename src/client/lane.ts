@@ -121,7 +121,7 @@ export const titleOf = (i: FactoryItem) => {
 }
 
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
-const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
+export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // What needs you on a host, each thing once: the app's badge, serve's push, the open Factory, its YOU strip and the
 // TUI's board read this one list (the human's, 2026-11-22, 2026-11-23 and 2026-12-19). Lost admissions, proposed
 // lessons, pending decisions of no item, items the human owes (needsHuman), a project's release to sign off, its chats

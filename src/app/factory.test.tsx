@@ -1006,6 +1006,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
         row('DD-7', { by: null, reason: null }),
         row('DD-8', { by: 'the human', reason: null }),
         row('DD-9', { by: null, reason: 'stuck', to: 'hold' }),
+        row('DD-10', { by: null, code: 'M6', from: 'pr', to: 'pr' }),
       ],
       events: [],
       lessons: [],
@@ -1024,7 +1025,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   const card = (k: string) => m.find((e) => e.props['data-you'] === k)
   const feed = html(m.find((e) => 'data-feed' in e.props))
   expect(feed).toContain('Waiting for you · 2')
-  expect(['DD-7', 'DD-8', 'DD-9'].filter((k) => feed.includes(k))).toEqual(['DD-7'])
+  expect(['DD-7', 'DD-8', 'DD-9', 'DD-10'].filter((k) => feed.includes(k))).toEqual(['DD-7'])
   expect(forms()).toEqual(['DD-1?'])
   // an older one comes first; the open card stays the one the human reads
   items = [ask('DD-0', 1), ...items]
@@ -1064,6 +1065,8 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
     const e = Object.assign(new Event('keydown'), { key: 'd', code: 'KeyD' })
     dispatchEvent(Object.defineProperty(e, 'target', { value: control }))
   })
+  expect(sent).toEqual([])
+  await key('d', { repeat: true }) // held since the last card
   expect(sent).toEqual([])
   await key('d')
   expect(sent).toMatchObject([{ key: 'DD-5', act: { do: 'defer' } }])

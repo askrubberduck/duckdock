@@ -70,13 +70,16 @@ function AmendForm({
     failed = (i.verdict?.criteria ?? []).filter((x) => !x.pass).map((x) => x.text),
     k = draftKey(i, `amend/${draft?.to ?? ''}`),
     kept = useRef(keptAnswer(k)?.typed).current,
-    [id, setId] = useState(kept?.[0] ?? draft?.id ?? (xs.find((x) => failed.includes(x.text)) ?? xs[0])?.id ?? ''),
+    first = draft?.id ?? (xs.find((x) => failed.includes(x.text)) ?? xs[0])?.id ?? '',
+    [id, setId] = useState(kept?.[0] ?? first),
     from = xs.find((x) => x.id === id)?.text ?? '',
     [text, setText] = useState(kept?.[1] ?? draft?.to ?? from),
     [busy, setBusy] = useState(false),
     to = text.trim(),
     off = busy || !to || to === from
-  useKeepAnswer(k, () => (text === (draft?.to ?? from) ? null : { i: 0, picked: [], typed: [id, text] }))
+  useKeepAnswer(k, () =>
+    id === first && text === (draft?.to ?? from) ? null : { i: 0, picked: [], typed: [id, text] },
+  )
   const go = async () => {
     if (off) return
     setBusy(true)

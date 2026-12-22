@@ -495,7 +495,7 @@ export function Factory({
 
   // The answer form an item's card opens with: its gate verdict, its entries' forms, its merge's accept, its release's
   // sign-off, a held run's escape; null: it waits for no one.
-  const formOf = (x: Tok): ReactNode => {
+  const formOf = (x: Tok, release = true): ReactNode => {
     const { p, i } = x,
       parts: ReactNode[] = []
     if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { kinds, classes, off }, gateActs)}</div>)
@@ -525,7 +525,7 @@ export function Factory({
           </button>
         </div>,
       )
-    if (x.f.phase === 'RELEASE' && p.signoff)
+    if (release && x.f.phase === 'RELEASE' && p.signoff)
       parts.push(
         <div
           key="signoff"
@@ -661,7 +661,9 @@ export function Factory({
     const x = byK.get(k),
       y = yous.find((y) => y.k === k)!
     return (
-      (x ? formOf(x) : inbox.find((e) => e.k === k)?.body()) ?? (
+      (x
+        ? formOf(x, false) // the release has its own card
+        : inbox.find((e) => e.k === k)?.body()) ?? (
         <div className="decision-actions">
           <button
             className="btn sm solid"
@@ -707,7 +709,14 @@ export function Factory({
       const k = letter(e),
         cur = aside ? undefined : toks.find((x) => x.k === front) // the feed's open card shows the gate's keys too
       if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
-      else if (cur && atGate(placeOf(cur.i)) && k && GATE_KEYS[k] && gateVerdicts(cur.i).includes(GATE_KEYS[k]))
+      else if (
+        cur
+        && atGate(placeOf(cur.i))
+        && k
+        && !e.repeat
+        && GATE_KEYS[k]
+        && gateVerdicts(cur.i).includes(GATE_KEYS[k])
+      )
         void verdict(cur, GATE_KEYS[k])
       else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
