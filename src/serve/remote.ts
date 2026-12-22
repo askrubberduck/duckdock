@@ -1,6 +1,7 @@
 // `duckdock serve --remote`: the web app for paired devices (a phone). Started by launchd as the user
 // (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on a port
-// for each way that is on (front.ts): `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it), WebRTC.
+// for each way that is on (front.ts): `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it), WebRTC,
+// the human's own proxy.
 // A socket needs the way and the login the device paired with and the device's token (devices.ts), from the way's
 // one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
 // device's are closed, as is one with no pong for ALIVE.deadMs.
@@ -20,7 +21,7 @@ import type { ServerWebSocket } from 'bun'
 
 import { watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
-import { DOCK, followHosts, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
+import { DOCK, followHosts, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
@@ -93,7 +94,6 @@ export async function main() {
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
   const devices = openDevices()
   const store = openState()
-  const { port } = readRemote()
   const files = await appFiles()
   if (!files.size)
     console.error('serve --remote: the web app is not built (bun run app:build): only the manifest is served')
@@ -323,6 +323,7 @@ export async function main() {
               login,
               owner: login === owner,
               paired: !!d && d.way === way.id && d.login === login,
+              panel: here().panel,
             },
             { headers },
           )
@@ -363,10 +364,11 @@ export async function main() {
     }
   }
 
-  const listen = (way: Front) =>
+  const listen = (way: Front): Bun.Server<Sock['data']> =>
     Bun.serve<Sock['data']>({
       hostname: '127.0.0.1',
-      port: way.fixed ? port : 0,
+      port: way.port?.() ?? 0,
+      maxRequestBodySize: 4096, // POST /pair's code: anyone may reach a proxy's door
       development: false, // no error pages with stacks
       ...door(way),
       websocket: {
@@ -449,10 +451,19 @@ export async function main() {
       },
     })
 
-  const live = fronts().map((way) => {
-    const server = listen(way)
-    return { way, server, kept: process.env.DUCKDOCK_MOCK ? undefined : way.keep(server.port!, life) }
-  })
+  type Live = { way: Front; server?: Bun.Server<Sock['data']>; kept?: ReturnType<Front['keep']> }
+  const start = (x: Live) => {
+    try {
+      x.server = listen(x.way)
+    } catch (e) {
+      if (!x.way.taken || !(e instanceof Error && 'code' in e && e.code === 'EADDRINUSE')) throw e
+      return x.way.taken()
+    }
+    if (!process.env.DUCKDOCK_MOCK) x.kept = x.way.keep(x.server.port!, life)
+  }
+  const live = fronts().map((way): Live => ({ way }))
+  live.forEach(start)
+  life.every(5000, () => live.forEach((x) => x.server || start(x)), { unref: true })
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
@@ -460,7 +471,7 @@ export async function main() {
     socks.clear()
     await Promise.all(live.map(async (x) => x.kept?.stop()))
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))
-    for (const x of live) void x.server.stop(true)
+    for (const x of live) void x.server?.stop(true)
     life.stop()
     process.exit(0)
   }
@@ -468,9 +479,9 @@ export async function main() {
   process.on('SIGINT', shutdown)
   console.log(
     JSON.stringify({
-      port: live[0]?.server.port,
+      port: live[0]?.server?.port,
       origin: live[0]?.way.address().origin ?? null,
-      ports: Object.fromEntries(live.map((x) => [x.way.id, x.server.port])),
+      ports: Object.fromEntries(live.map((x) => [x.way.id, x.server?.port])),
     }),
   )
 }

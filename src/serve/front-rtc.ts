@@ -76,7 +76,6 @@ function keep(port: number, life: Lifetime) {
 
 export const rtc: Front = {
   id: 'rtc',
-  fixed: false,
   address: () => ({ origin: APP_ORIGIN, login: '', node: hostname().replace(/\.local$/, '') }),
   link(code) {
     if (!existsSync(IDENTITY())) return // made at its first start

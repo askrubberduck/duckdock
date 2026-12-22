@@ -4,7 +4,8 @@
 // The panel, its devices and its service know no way by name.
 import { readRemote, WAYS, type WayId } from '../client/prefs.ts'
 import type { Lifetime } from '../lifetime.ts'
-import type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
+import type { RemoteCause, RemoteDoubt, RemoteStatus } from '../serve-schema.ts'
+import { proxy } from './front-proxy.ts'
 import { rtc } from './front-rtc.ts'
 import { tailscale } from './front-tailscale.ts'
 
@@ -13,17 +14,20 @@ export type Why = { why: string; cause: RemoteCause }
 
 export interface Front {
   id: WayId
-  // Whether the panel listens for it on the prefs' port, which a proxy outside this process is told; else on any.
-  fixed: boolean
+  // The port the panel listens on for it, when a proxy outside this process is told it; else any.
+  port?(): number
+  // Told that another program has that port: the panel serves its other ways and tries again. Without it, the panel ends.
+  taken?(): void
   // origin: the one page origin let in; login: the one that may pair. Either is absent until known.
-  // node: the machine's name, for the pairing screen.
-  address(): { origin?: string; login?: string; node?: string }
+  // node: the machine's name, for the pairing screen. panel: what GET /pair says it is, for the way's own check.
+  address(): { origin?: string; login?: string; node?: string; panel?: string }
   // What a QR carries: the page with a pairing code. None: not known yet.
   link(code: string): string | undefined
   // Who the request comes from; none: refused. "": a way without logins, the same in address().
   login(req: Request): string | undefined
-  // Of a running panel on this port: why it serves no phone (none: it serves), its sign-in link while it waits for one.
-  status(port: number): Partial<Why> & Pick<RemoteStatus, 'login'>
+  // Of a running panel on this port: why it serves no phone (none: it serves), its sign-in link while it waits for one;
+  // doubt: it serves, but this machine could not make sure that a phone gets here.
+  status(port: number): Partial<Why> & Pick<RemoteStatus, 'login'> & { doubt?: RemoteDoubt }
   // serve --remote's: started, and kept in front of the port until stop.
   keep(port: number, life: Lifetime): { stop(): Promise<void> }
   // What a panel that died left running, stopped.
@@ -39,7 +43,7 @@ export interface Front {
   }
 }
 
-const FRONTS: Record<WayId, Front> = { tailscale, rtc }
+const FRONTS: Record<WayId, Front> = { tailscale, rtc, proxy }
 // Every way, on or not: its keys and its devices are kept while it is off.
 export const allFronts = () => WAYS.map((w) => FRONTS[w])
 // Those on, by the prefs' remoteWays, read each time: the panel, its CLI and the clients are separate processes.

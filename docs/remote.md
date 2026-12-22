@@ -9,6 +9,10 @@ device, a phone. A device reaches it by one of the ways that you turn on, severa
 - **Direct** (`rtc`): WebRTC from the browser to one UDP port of this machine. A request needs the device's token
   alone. The page itself is static, from `app.duckdock.dev`: it never sees your data. For a device outside your
   networks, forward the UDP port on your router and set the external address in Advanced.
+- **Own address** (`proxy`): your own HTTPS proxy or tunnel, for example Caddy, Cloudflare Tunnel or ngrok. Point it at
+  the port on `127.0.0.1` that `duckdock remote status` shows, 7788 by default. **Anyone on the internet who knows the address reaches this way.** They see the page where a
+  device pairs. A request needs the device's token alone, and a new device needs a pairing code. The service that
+  ends TLS, such as Cloudflare or ngrok, can read the traffic.
 
 The panel listens on `127.0.0.1` only, on a port of its own for each way. It knows a request's way by that port, never
 by what the request says. A device's token works only by the way it paired by. Turn a way off, and its
@@ -59,5 +63,5 @@ limits, accepted rather than closed:
   owner's. On a machine that you share with other users, do not run the panel.
 
 What does hold: from the tailnet, a request without a paired device's token and login is refused, and
-a tailnet guest (not the node's owner) cannot pair. A pairing code lives for 5 minutes and pairs one device. A
+a tailnet guest (not the node's owner) cannot pair. By the other ways, a request without a paired device's token is refused. A pairing code lives for 5 minutes and pairs one device. A
 wrong code does not use it up: there are 31^8 codes, too many to guess in that time.

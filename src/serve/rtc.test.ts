@@ -17,6 +17,7 @@ import { createWsClient } from '../client/ws.ts'
 import type { RtcAsk } from '../serve-schema.ts'
 import { until } from '../test-hostd.ts'
 import { openDevices } from './devices.ts'
+import { doubtOf } from './front-proxy.ts'
 import { APP_ORIGIN } from './front-rtc.ts'
 import { panelSocket } from './panel-socket.ts'
 import {
@@ -39,10 +40,18 @@ const home = await mkdtemp(join(tmpdir(), 'dd-rtc-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home
 mkdirSync(conf, { recursive: true })
 const NODE = 'https://mac.example.ts.net',
-  LOGIN = 'me@example.com'
+  LOGIN = 'me@example.com',
+  OWN = 'https://duck.example.com'
 writeFileSync(
   join(conf, 'prefs.json'),
-  JSON.stringify({ remotePort: 0, remoteWays: ['rtc', 'tailscale'], remoteOrigin: NODE, remoteLogin: LOGIN }),
+  JSON.stringify({
+    remotePort: 0,
+    remoteWays: ['rtc', 'tailscale', 'proxy'],
+    remoteOrigin: NODE,
+    remoteLogin: LOGIN,
+    remoteProxy: OWN,
+    remoteProxyPort: 0,
+  }),
 )
 const env = {
   ...process.env,
@@ -127,7 +136,7 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
 }, 30_000)
 
 test('each way has its own door: a device gets in by the one it paired by, whatever its request says', async () => {
-  const { tailscale, rtc: direct } = panel.ports as { tailscale: number; rtc: number }
+  const { tailscale, rtc: direct, proxy } = panel.ports as Record<WayId, number>
   const node = { Origin: NODE, 'Tailscale-User-Login': LOGIN }
   const who = async (port: number, token: string, h: Record<string, string>) =>
     (await fetch(`http://127.0.0.1:${port}/pair`, { headers: { ...h, Authorization: `Bearer ${token}` } })).json()
@@ -148,6 +157,17 @@ test('each way has its own door: a device gets in by the one it paired by, whate
   expect((await pair(tailscale, { ...node, Origin: APP_ORIGIN })).status).toBe(403)
   expect((await pair(direct, { Origin: APP_ORIGIN }, 'tailscale')).status).toBe(403) // a code for the other way
   expect((await pair(tailscale, node, 'rtc')).status).toBe(403)
+  // The human's own proxy: the internet reaches it, so a tailnet login in a request is nothing, and no name is told.
+  const c = (await (await pair(proxy, { Origin: OWN }, 'proxy')).json()) as { token: string }
+  expect((await pair(proxy, node, 'proxy')).status).toBe(403)
+  expect(await who(proxy, a.token, node)).toMatchObject({ node: null, login: '', paired: false })
+  expect(await who(tailscale, c.token, node)).toMatchObject({ paired: false })
+  const own = await who(proxy, c.token, {}),
+    at = `http://127.0.0.1:${proxy}`
+  expect(own).toMatchObject({ paired: true })
+  expect(await doubtOf(at, own.panel)).toBeUndefined()
+  expect(await doubtOf(at, 'another panel')).toEqual({ kind: 'other', text: 'HTTP 200' })
+  expect(await doubtOf('http://127.0.0.1:1')).toEqual({ kind: 'silent' })
   const p = await page()
   await p.opened()
   expect(await p.ask({ op: 'open', token: a.token })).toMatchObject({ op: 'close', code: 1006 })

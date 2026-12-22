@@ -153,7 +153,11 @@ export const remoteHostOk = (v: string) =>
   /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
     ? v.split('.').every((n) => Number(n) <= 255)
     : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
-export const WAYS = ['tailscale', 'rtc'] as const
+// proxy ("remoteProxy"): the address of the human's own HTTPS proxy; proxyPort ("remoteProxyPort"): the panel's port on
+// 127.0.0.1 it leads to, ownProxyPort as set. Never remotePort: what the internet reaches would be Tailscale's door.
+// Not a port that needs root: the panel could not have it.
+export const proxyPortOk = (v: unknown): v is number => remotePortOk(v) && (v === 0 || v >= 1024)
+export const WAYS = ['tailscale', 'rtc', 'proxy'] as const
 export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
@@ -162,6 +166,9 @@ export function readRemote(file = PREFS): {
   login?: string
   at?: string
   host?: string
+  proxy?: string
+  proxyPort: number
+  ownProxyPort?: number
   name: string
   ways: WayId[]
 } {
@@ -177,13 +184,19 @@ export function readRemote(file = PREFS): {
             .replace(/^-+|-+$/g, '')
             .slice(0, 50) || 'panel'
         }`
-  const ownPort = remotePortOk(p.remotePort) ? p.remotePort : undefined
+  const ownPort = remotePortOk(p.remotePort) ? p.remotePort : undefined,
+    port = ownPort ?? 7787,
+    set = p.remoteProxyPort,
+    ownProxyPort = proxyPortOk(set) && (set === 0 || set !== port) ? set : undefined
   return {
-    port: ownPort ?? 7787,
+    port,
     ownPort,
     origin: s(p.remoteOrigin),
     login: s(p.remoteLogin),
     at: s(p.remoteAt),
+    proxy: s(p.remoteProxy),
+    proxyPort: ownProxyPort ?? (port === 7788 ? 7789 : 7788),
+    ownProxyPort,
     host: s(p.remoteHost) && remoteHostOk(p.remoteHost) ? p.remoteHost : undefined,
     name,
     ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['tailscale'],
