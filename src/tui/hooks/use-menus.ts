@@ -309,6 +309,7 @@ export function useMenus(d: {
           trustV: trust.trustV,
           now: Date.now(),
           arts: loadout.artsLab,
+          factory: loadout.factoryLab,
         },
         { call, run, setPop, loadTrust: trust.loadTrust },
       ),

@@ -5,6 +5,7 @@ import { retryLeft } from '../../hostd/factory-policy-rules.ts'
 import { wentSo } from '../../hostd/factory-policy-verdict.ts'
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
+  advisesOn,
   because,
   LINE,
   lineOf,
@@ -830,6 +831,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!was || was.wait !== p.wait || waitOf(shown(i), 'hold')?.id !== p.wait)
         throw new HostError('stale', `${i.key} is at ${placeOf(i)}: what this asks about is closed or has changed`)
       if (was.state === 'asked') throw new HostError('busy', `${i.key}: the foreman still answers`)
+      const c = settingsOf(host, i).factory
+      if (!c || !advisesOn(c.foreman, 'review')) throw new Error('the foreman does not advise on this in this project')
       if (fHalted.has(i.project)) throw new Error('the line is halted: the foreman answers once it runs')
       const ask = p.text.trim(),
         id = was.id + 1

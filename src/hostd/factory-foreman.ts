@@ -1,5 +1,6 @@
 import {
   ADVISED,
+  advisesOn,
   FOREMAN_USD,
   isReviewFail,
   placeOf,
@@ -61,8 +62,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
   // Asks on r's park, once a wait, and once a word of the human's. The halted line asks nothing.
   function look(r: ItemRow) {
     const c = config(r.project),
-      model = c?.foreman?.model ?? { agent: 'claude' as const }
-    if (!c || !model || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
+      model = c?.foreman?.model || { agent: 'claude' as const }
+    if (!c || !advisesOn(c.foreman, 'review') || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
     if (placeOf(r) !== 'hold' || !isReviewFail(whyOf(r.why))) return
     const { i, id: wait } = holdOf(r),
       last = store.adviceOn(r)
@@ -172,7 +173,9 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         if (holdOf(r).id !== p.wait || last?.wait !== p.wait)
           throw new HostError('stale', `${r.key} is at ${placeOf(r)}: what this asks about is closed or has changed`)
         if (last.state === 'asked') throw new HostError('busy', `${r.key}: the foreman still answers`)
-        if (config(r.project)?.foreman?.model === false) throw new Error('the foreman is off in this project')
+        const c = config(r.project)
+        if (!c || !advisesOn(c.foreman, 'review'))
+          throw new Error('the foreman does not advise on this in this project')
         if (halted(r.project)) throw new Error('the line is halted: the foreman answers once it runs')
         if (spent(r.project)) throw new Error("the foreman's daily limit is spent")
         store.putAdvice(r, p.wait, cleaner(r)(p.text.trim()))

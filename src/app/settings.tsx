@@ -288,7 +288,7 @@ export function Settings({
       open={(g, o) => go({ k: 'repo', key: g.key, id: o.p.id, sub: 'chats' }, o.h.name)}
     />
   )
-  const subs = Object.keys(SUBS) as Sub[]
+  const subs = (Object.keys(SUBS) as Sub[]).filter((x) => x !== 'factory' || lab('factory'))
   const sub = page.k === 'repo' && subs.includes(page.sub) ? page.sub : 'overview'
   // Every page, a per-host one of every host, for search; a pick switches the host.
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's

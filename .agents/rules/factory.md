@@ -54,6 +54,13 @@ paths:
   text, and `amendNote` tells each agent both wordings. Only the task's own criteria change (`ownAsked`): never the two
   fixed ones, nor the kind's. Read the criteria through `ownOf`, and those asked no more through `goneOf`. The foreman may
   advise a change (`Advice.amend`). Then `missing` names what the human must check on their own.
+- `FOREMAN_KINDS` lists the kinds of decision that the foreman may advise on. The human sets a level for each one
+  (`factory.foreman.levels`: `human`, `advise`), and hostd and the mock read it through `advisesOn`. A new kind goes into
+  that list only with the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a
+  criterion and the foreman's own rights have no level.
+- A project's Factory tab in the app and its rows in the TUI's project popup draw `foremanTab`
+  (`src/client/foreman-settings.ts`). It names the layer of each value. A key that the trusted project file sets is
+  read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other".
 - A dispute asks the row `opinion` after `decide.model` (the human, 2026-12-17): the chain is `decide.model`, the
   opinion model, the product, the human. `opinionModels` (no I/O) keeps the row's claude entries (a decision model is

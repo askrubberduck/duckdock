@@ -1,3 +1,4 @@
+import { foremanTab } from '../../client/foreman-settings.ts'
 import { projectInherit } from '../../client/look.ts'
 import { notify } from '../../client/notices.ts'
 import { spawnUnder } from '../../client/spawn.ts'
@@ -18,6 +19,7 @@ import {
 } from '../../protocol.ts'
 import { type ProjectTrust } from '../hooks/use-trust.ts'
 import { findProject } from '../nav.ts'
+import { foremanItems } from './foreman.ts'
 import { grouped, type Run, type SetPop, type Item } from './pop.ts'
 import { spawnItems } from './spawn.ts'
 import { taskItems } from './tasks.ts'
@@ -25,6 +27,7 @@ import { taskItems } from './tasks.ts'
 // The project popup's rows, by group: trust, the three modes (trusted and unsafe ask a y first), then approving the exact
 // file; layout (this copy's own setting, settings.setLocal; default: by git), the picked one ✓ with the layer the layout
 // in effect comes from; launch, the bounds of its chats' subchats (spawnItems), then the task matrix; with the Labs'
+// factory (factory), who takes the line's decisions and its limits (foremanItems); with the Labs'
 // artifacts (arts), the Claude Doc copy (enter: as below, on, off) and its folder (the app or the settings file edits it).
 export function trustItems(
   {
@@ -33,7 +36,15 @@ export function trustItems(
     trustV,
     now,
     arts,
-  }: { host: string; project: ProjectId; trustV: ProjectTrust['trustV']; now: number; arts?: boolean },
+    factory,
+  }: {
+    host: string
+    project: ProjectId
+    trustV: ProjectTrust['trustV']
+    now: number
+    arts?: boolean
+    factory?: boolean
+  },
   {
     call,
     run,
@@ -44,6 +55,7 @@ export function trustItems(
   const p = findProject(host, project)
   if (!p) return []
   const tr = trustV?.trust
+  const trusted = p.trustMode !== 'unsafe' && tr?.state === 'trusted'
   const setMode = (m: TrustMode) => () => call(host, 'project.setTrust', { project, mode: m })
   // Reload after: a refusal (file changed since shown) must show the current file, not the stale hash.
   const ask = (text: string, act: () => Promise<unknown>) =>
@@ -146,12 +158,18 @@ export function trustItems(
               trustV?.app?.tasks,
               trustV?.host.tasks,
               trustV?.repoHeld ? undefined : trustV?.repo?.tasks,
-              p.trustMode !== 'unsafe' && tr?.state === 'trusted' ? trustV?.file?.tasks : undefined,
+              trusted ? trustV?.file?.tasks : undefined,
             ]),
           },
           { write, run, setPop },
         ),
       ],
+    ],
+    [
+      t('settings.repo.factory'),
+      factory && trustV
+        ? foremanItems(foremanTab(trustV, { layer: 'local', own: trustV.local, trusted }), { write, run, setPop })
+        : [],
     ],
     [t('settings.page.artifacts'), artRows],
   ])

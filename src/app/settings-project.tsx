@@ -5,6 +5,7 @@
 // host only" picks its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
+import { foremanTab } from '../client/foreman-settings.ts'
 import { projectInherit, TRUST_LOOK } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
@@ -25,6 +26,7 @@ import {
   DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
+import { ForemanSec } from './settings-foreman.tsx'
 import { useLoad, useSave, Sec, Mark, Err, Loading, Row, Ctx } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
@@ -84,6 +86,7 @@ export const SUBS = {
     'spawn',
     'tasks',
   ],
+  factory: ['deciders', 'limits', 'inEffect'],
 } as const
 export type Sub = keyof typeof SUBS
 export const subOf = (sec?: string): Sub =>
@@ -94,6 +97,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream', 'files'],
   scripts: ['scripts', 'env'],
   chats: [...SUBS.chats],
+  factory: ['factory'],
 }
 
 const TRUST_ORDER: TrustMode[] = ['ask', 'trusted', 'unsafe']
@@ -301,8 +305,8 @@ export function ProjectPage({
   // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
     buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notify)
-  // Git, Scripts and Chats: what hostd sends and the layer's own values.
-  const formTab = sub === 'git' || sub === 'scripts' || sub === 'chats',
+  // Every tab but Overview: what hostd sends and the layer's own values.
+  const formTab = sub !== 'overview',
     under = v?.under,
     ready = !!under && (onHost || !!layer)
   const trees = h?.workspaces.some((w) => w.projectId === p.id && w.mode === 'worktree')
@@ -537,6 +541,20 @@ export function ProjectPage({
               onHost && !v.repoHeld ? v.repo?.tasks : undefined,
               onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
             ])}
+            write={write}
+            off={!up}
+          />
+        )}
+        {sub === 'factory' && v && ready && (
+          <ForemanSec
+            key={`foreman${onHost}`}
+            tab={foremanTab(v, {
+              layer: onHost ? 'local' : 'repo',
+              own: ownNow,
+              trusted: p.trustMode !== 'unsafe' && v.trust?.state === 'trusted',
+            })}
+            copy={copy}
+            inherit={projectInherit(onHost, !!repoKey(p.approvedOrigin))}
             write={write}
             off={!up}
           />

@@ -903,7 +903,9 @@ export async function line(
   await c.call('settings.setLocal', {
     project: p.id,
     // the foreman off: its model is a real claude's, a test of it fakes that
-    patch: { factory: { foreman: { model: false }, ...own, ...(model !== undefined && { watch: { model } }) } },
+    patch: {
+      factory: { on: true, foreman: { model: false }, ...own, ...(model !== undefined && { watch: { model } }) },
+    },
   })
   const list = async () => {
     const r = await c.call<Result<'factory.list'>>('factory.list', { project: p.id })

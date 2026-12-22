@@ -731,7 +731,7 @@ describe('an approval', () => {
 })
 
 describe('the permission rules', () => {
-  test("the rules answer an ask chat's request before the human: the call and the rule stay in the log; a repo's allow is ignored", async () => {
+  test("the rules answer an ask chat's request before the human: the call and the rule stay in the log; a repo's allow is ignored, and its word on the foreman", async () => {
     const home = await temp(),
       m = manual(),
       c = await client((await start(home, m.factory)).path),
@@ -739,7 +739,7 @@ describe('the permission rules', () => {
     mkdirSync(join(dir, '.duckdock'))
     writeFileSync(
       join(dir, '.duckdock', 'settings.toml'),
-      '[permissions.rules.curl]\ndecision = "allow"\nprefix = [["curl"]]\n\n[permissions.rules.push]\ndecision = "ask"\nprefix = [["git"], ["push"]]\n',
+      '[permissions.rules.curl]\ndecision = "allow"\nprefix = [["curl"]]\n\n[permissions.rules.push]\ndecision = "ask"\nprefix = [["git"], ["push"]]\n\n[factory.foreman.levels]\nreview = "advise"\n',
     )
     await c.call('settings.setHost', {
       patch: {
@@ -762,6 +762,8 @@ describe('the permission rules', () => {
       'host/ls': { decision: 'allow' },
       'file/push': { decision: 'ask' },
     })
+    expect(v.effective.factory).toBeUndefined() // its foreman alone turns no line on
+    expect(v.warning).toContain("only the human's own settings set the foreman")
     expect(v.warning).toContain("project.permissions.rules.curl: a repo's file may only ask or deny")
     await c.call('session.send', { session: s.id, text: 'go' })
     await until(() => m.seen.starts.length > 0, 5000, 'the agent')

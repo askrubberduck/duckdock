@@ -244,7 +244,7 @@ test('compact is refused while the chat works; unsafe asks before it is set', as
 
 // The project popup's layout rows: this copy's own setting (settings.setLocal), the default cleared with null; ✓ on
 // the one set, with the layer the layout in effect comes from.
-test("the project popup's layout: default ✓ from the default; a pick writes this copy's setting", async () => {
+test("the project popup's layout: default ✓ from the default; a pick writes this copy's setting; the line's level and week limit too", async () => {
   const d = demo()
   const project = state.hosts[0]!.projects[0]!.id
   const trust = trustItems(
@@ -262,6 +262,27 @@ test("the project popup's layout: default ✓ from the default; a pick writes th
   expect(d.calls.at(0)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: 'chats' } }])
   trust[at + 1]!.run!()
   expect(d.calls.at(-1)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: null } }])
+  await d.ran()
+  // the line's own rows with the Labs' factory on: enter steps a level, a limit is typed ("-": the week has none)
+  const v = await d.mock.call('local', 'settings.get', { project })
+  const line = trustItems(
+    { host: 'local', project, trustV: v, now: 0, factory: true },
+    { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
+  )
+  expect(trust.some((r) => r.left === '── Factory ──')).toBe(false)
+  expect(by(line, 'Failed review').right).toBe('It advises, I confirm · default')
+  expect(by(line, 'Change or drop a criterion').run).toBeUndefined()
+  by(line, 'Failed review').run!()
+  expect(d.calls.at(-1)![2]).toEqual({
+    project,
+    patch: { factory: { foreman: { levels: { review: 'human' } } } },
+  })
+  await d.ran()
+  by(line, 'Per week').run!()
+  const ask = d.top()
+  if (ask?.k !== 'rename') throw new Error(`a limit to type, not ${ask?.k}`)
+  await ask.save('-')
+  expect(d.calls.at(-1)![2]).toEqual({ project, patch: { factory: { weekUsd: false } } })
 })
 
 // artifacts.html: the Claude Doc copy (enter: inherit, on, off, this copy's setting) and its folder, with the Labs'

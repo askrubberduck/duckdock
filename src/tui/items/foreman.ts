@@ -1,0 +1,55 @@
+import {
+  factName,
+  fixedName,
+  fixedWord,
+  type ForemanTab,
+  type Key,
+  keySet,
+  levelWord,
+  limitOf,
+  limitWord,
+} from '../../client/foreman-settings.ts'
+import { t } from '../../i18n/index.ts'
+import { FOREMAN_LEVELS } from '../../protocol.ts'
+import { C } from '../views.tsx'
+import { note, type Item, type Run, type SetPop } from './pop.ts'
+
+// The app's Factory tab in the project popup, over this copy's own settings: enter steps a level through its values, then
+// as the layers under it; a limit is typed. A row with nothing to change is dim.
+export function foremanItems(
+  tab: ForemanTab,
+  { write, run, setPop }: { write: (patch: object) => Promise<unknown>; run: Run; setPop: SetPop },
+): Item[] {
+  const right = (word: string, k: Pick<Key<unknown>, 'from'>) => `${word} · ${t(`factorySettings.from.${k.from}`)}`
+  const still = (left: string, word: string): Item => ({ left, right: word, fg: C.dim, keep: true })
+  return [
+    ...(tab.on ? [] : [note(t('foreman.lineOff'))]),
+    ...tab.levels.map((k): Item => {
+      const next = FOREMAN_LEVELS[k.own === undefined ? 0 : FOREMAN_LEVELS.indexOf(k.own) + 1] ?? null
+      return {
+        left: t(`foreman.kind.${k.kind}`),
+        right: right(levelWord(tab, k.value), k),
+        ...(k.byFile ? { fg: C.dim } : { run: () => run(write(keySet(k, next))) }),
+        keep: true,
+      }
+    }),
+    ...tab.fixed.map((x) => still(fixedName(x), x.from ? right(fixedWord(x), { from: x.from }) : fixedWord(x))),
+    ...tab.limits.map((k): Item => ({
+      left: t(`foreman.limit.${k.id}`),
+      right: right(limitWord(k.value), k),
+      ...(k.byFile
+        ? { fg: C.dim }
+        : {
+            run: () =>
+              setPop({
+                k: 'rename',
+                text: `${t(k.id === 'weekUsd' ? 'foreman.limit.weekAsk' : 'foreman.limit.maxUsd')}: `,
+                q: k.own === undefined ? '' : k.own === false ? '-' : String(k.own),
+                save: async (v) => run(write(keySet(k, k.id === 'weekUsd' && v.trim() === '-' ? false : limitOf(v)))),
+              }),
+          }),
+      keep: true,
+    })),
+    ...tab.facts.map((x) => still(factName(x.id), right(x.value, x))),
+  ]
+}
