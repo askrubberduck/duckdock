@@ -111,7 +111,13 @@ async function tests() {
     }
     if (sub === 'export')
       return ok(
-        JSON.stringify({ devices: box.devices, node: box.node, keys: box.bundle?.keys, ways: box.bundle?.ways }),
+        JSON.stringify({
+          devices: box.devices,
+          node: box.node,
+          keys: box.bundle?.keys,
+          ways: box.bundle?.ways,
+          proxy: box.bundle?.proxy,
+        }),
       )
     if (sub.startsWith('take'))
       return (
@@ -160,10 +166,17 @@ async function tests() {
     mkdirSync(nodeDir(), { recursive: true })
     writeFileSync(nodeFile(), 'NODE-KEYS')
     writeFileSync(IDENTITY(), 'DIRECT-KEY')
-    writePrefs({ remoteWays: ['tailscale', 'rtc'] })
+    writePrefs({ remoteWays: ['tailscale', 'rtc'], remoteProxy: 'https://duck.example.com' })
     await setRemote(true)
     expect(existsSync(service())).toBe(true)
     writeFileSync(join(conf, 'dock.json'), '{"branchPrefix":"mine/"}')
+
+    // The internet reaches the proxy's port: never the one Tailscale's door has.
+    writePrefs({ remoteWays: ['tailscale', 'rtc', 'proxy'] })
+    await expect(p.addr({ proxyPort: 7787 })).rejects.toThrow("port 7787 is another way's")
+    await expect(p.addr({ port: 7788 })).rejects.toThrow("port 7788 is another way's")
+    writePrefs({ remoteWays: ['tailscale', 'rtc'] })
+    await expect(p.addr({ port: 7788 })).rejects.toThrow('another way') // off, its proxy leads there still
 
     const there = await p.move('box')
     expect(there).toEqual({
@@ -183,7 +196,7 @@ async function tests() {
     expect(Buffer.from(box.node, 'base64').toString()).toBe('NODE-KEYS') // the same node: the same address
     expect(existsSync(nodeDir())).toBe(false) // and gone here: never two daemons with its keys
     expect(existsSync(IDENTITY())).toBe(false)
-    writePrefs({ remoteWays: null }) // the host's are its own from now on
+    writePrefs({ remoteWays: null, remoteProxy: null }) // the host's are its own from now on
     expect(box.bundle.ssh).toBe(OWN)
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
@@ -200,8 +213,8 @@ async function tests() {
     expect([box.on, box.node]).toEqual([false, ''])
     expect(readFileSync(nodeFile(), 'utf8')).toBe('NODE-KEYS')
     expect(readFileSync(IDENTITY(), 'utf8')).toBe('DIRECT-KEY') // the fingerprint every direct device knows
-    expect(readRemote().ways).toEqual(['tailscale', 'rtc'])
-    writePrefs({ remoteWays: null })
+    expect(readRemote()).toMatchObject({ ways: ['tailscale', 'rtc'], proxy: 'https://duck.example.com' })
+    writePrefs({ remoteWays: null, remoteProxy: null })
     expect(existsSync(service())).toBe(true)
     expect(readRemote().at).toBeUndefined()
     const again = openDevices(conf)

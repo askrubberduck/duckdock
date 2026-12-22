@@ -661,14 +661,20 @@ export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac'
 export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local', ...hosts, at])]
 // The ways a device reaches the panel (serve/front.ts), in the order both frontends show them.
 type Way = NonNullable<RemoteStatus['ways']>[number]
-const WAY_ORDER: Record<WayId, number> = { rtc: 0, tailscale: 1 }
-export const wayName = (w: WayId) => (w === 'rtc' ? t('devices.way.rtc') : 'Tailscale')
-export const wayHint = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtcHint' : 'devices.way.tailscaleHint')
+const WAY_ORDER: Record<WayId, number> = { rtc: 0, tailscale: 1, proxy: 2 }
+export const wayName = (w: WayId) =>
+  w === 'tailscale' ? 'Tailscale' : t(w === 'rtc' ? 'devices.way.rtc' : 'devices.way.proxy')
+const WAY_HINT = {
+  rtc: 'devices.way.rtcHint',
+  tailscale: 'devices.way.tailscaleHint',
+  proxy: 'devices.way.proxyHint',
+} as const
+export const wayHint = (w: WayId) => t(WAY_HINT[w])
 // A panel before 0.12.0 has the tailnet alone, and its cause is the status's own.
 export const waysOf = (st: RemoteStatus): Way[] =>
-  st.ways?.toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [
-    { way: 'tailscale', on: true, origin: st.origin },
-  ]
+  st.ways
+    ?.filter((w) => w.on || w.way !== 'proxy') // off, it shows once the screens can set its address
+    .toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [{ way: 'tailscale', on: true, origin: st.origin }]
 // A device's way that is off: it stays paired and can't connect. Not before the status is known.
 export const wayOff = (st: RemoteStatus | null, w: WayId) => !!st && !waysOf(st).some((x) => x.way === w && x.on)
 // Why the panel serves nobody whatever the way: its own cause, or no way is on.
@@ -749,6 +755,14 @@ function downOf(st: RemoteStatus, x: Pick<Way, 'why' | 'cause' | 'login'>): Down
       }
     case 'udp':
       return { text: t('devices.cause.udp', { port: c.port }), note: t('devices.cause.udpHint'), act: { kind: 'none' } }
+    case 'port':
+      return {
+        text: t('devices.cause.port', { port: c.port }),
+        note: t('devices.cause.udpHint'),
+        act: { kind: 'none' },
+      }
+    case 'address':
+      return { text: t('devices.cause.address'), act: { kind: 'none' } }
   }
 }
 

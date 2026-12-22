@@ -10,7 +10,7 @@ import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
+import { BROWSER_IDS, type Links, remoteHostOk, proxyPortOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Method } from './protocol.ts'
@@ -66,24 +66,26 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remoteOrigin, remotePort and remoteHost (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
+// prefs.json's remoteOrigin, remotePort, remoteHost, remoteProxy and remoteProxyPort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
 // The origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
+const httpsOrigin = rule<string>(
+  'https://host or https://host:port, lowercase, without a path',
+  (v) =>
+    isStr(v)
+    && v.startsWith('https://')
+    && URL.canParse(v)
+    && new URL(v).origin === v.replace(/\/$/, '')
+    && /^([a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(new URL(v).hostname),
+)
+const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
 export const remoteAddr = z.object({
-  origin: rule<string>(
-    'https://host or https://host:port, lowercase, without a path',
-    (v) =>
-      isStr(v)
-      && v.startsWith('https://')
-      && URL.canParse(v)
-      && new URL(v).origin === v.replace(/\/$/, '')
-      && /^([a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(new URL(v).hostname),
-  )
-    .nullable()
-    .optional(),
-  port: rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
-    .nullable()
-    .optional(),
+  origin: httpsOrigin.nullable().optional(),
+  port: panelPort.nullable().optional(),
   host: rule<string>('an IPv4 or IPv6 address', (v) => isStr(v) && remoteHostOk(v))
+    .nullable()
+    .optional(),
+  proxy: httpsOrigin.nullable().optional(),
+  proxyPort: rule<number>('an integer from 1024 to 65535', (v) => proxyPortOk(v) && v > 0)
     .nullable()
     .optional(),
 })
@@ -92,7 +94,6 @@ export type RemoteAddr = z.infer<typeof remoteAddr>
 // Remote access's status (remote-cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
 // names a command to copy. Cause kinds as remote-cli.ts says them. login: any string (a custom login server's too);
 // look.ts downOf decides whether it is a link to offer (tailscale-links.ts).
-const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
 const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), log: str }),
   z.object({ kind: z.literal('login') }),
@@ -101,15 +102,36 @@ const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('https') }),
   z.object({ kind: z.literal('serve'), port: panelPort }),
   z.object({ kind: z.literal('udp'), port: panelPort }),
+  z.object({ kind: z.literal('address') }),
+  z.object({ kind: z.literal('port'), port: panelPort }),
 ])
 export type RemoteCause = z.infer<typeof remoteCause>
+// What the panel could not make sure of about a way that serves, asked from its own machine: a phone may get there still.
+const remoteDoubt = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('checking') }),
+  z.object({ kind: z.literal('silent') }),
+  z.object({ kind: z.literal('other'), text: str }),
+])
+export type RemoteDoubt = z.infer<typeof remoteDoubt>
+// The proxy way's state file (serve/front-proxy.ts).
+export const proxyState = z.object({
+  pid: z.number(),
+  busy: z.literal(true).optional(),
+  doubt: remoteDoubt.optional(),
+})
 const way = z.enum(WAYS)
 export const remoteStatus = z.object({
   on: bool,
   running: bool,
   port: panelPort,
   origin: str.optional(),
-  own: z.object({ origin: str.optional(), port: panelPort.optional(), host: str.optional() }),
+  own: z.object({
+    origin: str.optional(),
+    port: panelPort.optional(),
+    host: str.optional(),
+    proxy: str.optional(),
+    proxyPort: panelPort.optional(),
+  }),
   why: str.optional(),
   cause: remoteCause.optional(),
   login: str.optional(),
@@ -123,7 +145,9 @@ export const remoteStatus = z.object({
         origin: str.optional(),
         why: str.optional(),
         cause: remoteCause.optional(),
+        doubt: remoteDoubt.optional(),
         login: str.optional(),
+        port: panelPort.optional(), // the proxy's: where it leads
       }),
     )
     .optional(),

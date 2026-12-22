@@ -254,8 +254,9 @@ export function panel(
       // Started even when the old one was off: the target shows it runs the panel (its service, its node, HTTPS).
       st = await side(to).take(b, true)
       // Started: running and served (launchd or systemd and the node take a moment). A node never signed in comes up
-      // waiting for its sign-in, as it was.
-      const served = (s: { why?: string; login?: string }) => !s.why || (!out.node && !!s.login)
+      // waiting for its sign-in, as it was; a proxy way without its address, as it was too.
+      const served = (s: Pick<RemoteStatus, 'why' | 'login' | 'cause'>) =>
+        !s.why || (!out.node && !!s.login) || s.cause?.kind === 'address'
       const up = (s: RemoteStatus) => s.running && (s.ways ? s.ways.every(served) : served(s))
       for (const end = Date.now() + startMs; !up(st) && Date.now() < end;)
         (await Bun.sleep(500), (st = await side(to).status()))

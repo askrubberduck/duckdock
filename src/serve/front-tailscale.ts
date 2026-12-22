@@ -177,7 +177,7 @@ function keep(port: number, life: Lifetime) {
 const KEY = 'https://controlplane.tailscale.com/key?v=1'
 export const tailscale: Front = {
   id: 'tailscale',
-  fixed: true,
+  port: () => readRemote().port,
   address() {
     const n = node()
     return { ...n, node: n.origin && new URL(n.origin).hostname.split('.')[0] }
