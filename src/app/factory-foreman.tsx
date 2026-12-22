@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react'
 
 import { doesOf, type Foreman } from '../client/foreman.ts'
 import { resolveLabel, type PlainAct } from '../client/lane.ts'
-import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
+import { dropAnswer, keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { type FactoryAct, type FactoryItem, waitOf } from '../protocol.ts'
 import { AskCard } from './chat-cards.tsx'
@@ -25,7 +25,7 @@ function AskForeman({ i, ask }: { i: FactoryItem; ask: (text: string) => Promise
     setBusy(true)
     ask(text)
       .then(
-        () => setText(''),
+        () => (setText(''), dropAnswer(k)),
         () => {},
       )
       .finally(() => setBusy(false))

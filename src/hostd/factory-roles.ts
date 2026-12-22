@@ -719,7 +719,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
         // as one, as onward (factory-decide.ts)
         raw.transaction(() => {
-          logHere(r, `dispute ${c.id}: ${gist(why)}`)
+          const said = `dispute ${c.id}: ${gist(why)}`
+          logHere(r, product || mods().decideOf(r.project) ? said : { code: 'forHuman', text: said })
           patch(r, {
             dispute: JSON.stringify({
               criterion: c.id,

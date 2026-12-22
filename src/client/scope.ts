@@ -168,6 +168,9 @@ export function useKeepAnswer(k: string, draft: () => AnswerDraft | null) {
   useEffect(() => () => void scope.emit('answers.keep', { k, draft: last.current() }).catch(report), [k])
 }
 
+// An answer sent as its card had gone: nothing of it comes back.
+export const dropAnswer = (k: string) => void scope.emit('answers.keep', { k, draft: null }).catch(report)
+
 // The hub's move (client/hub.ts moveHub, by go) to a host; one refused as both sides hold is kept for the Kits banner.
 export const setRefused = (to: string | null) => void scope.emit('hub.refused', to).catch(report)
 export const hubMove = async (to: string | null, go: () => Promise<unknown>) => {
