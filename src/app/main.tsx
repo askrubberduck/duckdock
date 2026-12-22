@@ -913,7 +913,13 @@ function App({ client }: { client: WsClient }) {
     pin: pinChat,
     detach: (c) => (kids.close(), panes.detach(childPane(c))),
     close: kids.close,
-    toChat: (k) => (select(k), panes.focus(chatPane(k))),
+    toChat: (k) => {
+      const r = rows().find((x) => x.key === k)
+      if (r) setWsSel(key(r.host.name, r.session.workspace.id)) // a parent in another workspace than its child's
+      chat.s.resetComposer() // the new chat's form would cover it
+      select(k)
+      panes.focus(chatPane(k))
+    },
   }
   const mainAreaModel: MainAreaModel = {
     client,
