@@ -3661,7 +3661,7 @@ export const en = {
   'foreman.kind.reviewHint': 'The foreman reads the stop and advises what to press. Only your button acts.',
   'foreman.kind.hold': 'Other stops',
   'foreman.kind.holdHint': 'The foreman reads why the ticket stopped and advises what to press.',
-  'foreman.noModel': 'The foreman has no model: it gives no advice.',
+  'foreman.noModel': 'The foreman has no model: it gives no advice and proposes no new lessons.',
   'foreman.fixed.merge': 'Merge',
   'foreman.fixed.mergeHint': 'The code goes into the main branch.',
   'foreman.fixed.criterion': 'Change or drop a criterion',

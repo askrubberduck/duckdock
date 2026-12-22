@@ -241,7 +241,7 @@ export interface FactoryReviewer {
   passed: number
   missed: number
 }
-// A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
+// A lesson of a project's line (factory.lessons): worded by the foreman's model (factory.foreman.model) from
 // hostd's facts of a review's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
 // once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
 // MAX_LESSON characters, a model's from agents' evidence (the human may edit it): untrusted. helped, harmed: the kept or

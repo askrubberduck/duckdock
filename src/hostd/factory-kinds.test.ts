@@ -666,16 +666,22 @@ describe('the route', () => {
 })
 
 // The line's lessons and its search of past tasks (factory.ts lessonFrom, credit, lessonsBlock, similarOf): a fail or
-// an escape proposes one lesson, worded by the watch's model (claude here, its oneShot faked: no real model); the
+// an escape proposes one lesson, worded by the foreman's model (claude here, its oneShot faked: no real model); the
 // human approves it; the builders name the ones they used; the code counts and retires them. Scripted agents.
 describe('lessons', () => {
   type Line = Awaited<ReturnType<typeof line>>
-  const GATE = { agent: 'claude', model: 'sonnet' } as const // the watch's model
+  const GATE = { agent: 'claude', model: 'sonnet' } as const // the foreman's model
+  // its lessons alone: it advises on nothing
+  const LESSONS = {
+    model: GATE,
+    levels: { gate: 'human', question: 'human', dispute: 'human', review: 'human', hold: 'human' },
+  } as const
   const SECRET = 'tok-s3cr3t-9931'
   const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it'
 
   // The model: says() is its lesson's text; each call's options kept (text: what it was asked).
   let says: () => string = () => '',
+    advises: () => string = () => '', // the foreman's answer
     bodies: Parameters<typeof claude.oneShot>[0][] = []
   const real = { ...claude }
   // in beforeAll: this file's other describes keep the real one
@@ -685,11 +691,11 @@ describe('lessons', () => {
         ...real,
         oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
           bodies.push(o),
-          { text: o.system.includes('foreman') ? says() : JSON.stringify({ text: says() }), usd: 0.003 }
+          { text: o.system.includes('foreman') ? advises() : JSON.stringify({ text: says() }), usd: 0.003 }
         ),
       })),
   )
-  afterEach(() => void ((says = () => ''), (bodies = [])))
+  afterEach(() => void ((says = advises = () => ''), (bodies = [])))
   afterAll(() => void mock.module('../adapters/claude-oneshot.ts', () => real)) // the worker's next file gets the real one
 
   // The reviewer's latest brief answered, fail failing, and its turn ended.
@@ -733,7 +739,7 @@ describe('lessons', () => {
 
   test("1: a review's fail proposes one lesson, proposed and not active, from hostd's facts framed as data; the same cause again is a duplicate, not a new one", async () => {
     says = () => `Run the login e2e test before you commit a router change; never skip it (${SECRET}).`
-    const l = await failing({ watch: { model: GATE }, retries: 1 }) // the second fail parks: no builder at work as the test ends
+    const l = await failing({ foreman: LESSONS, retries: 1 }) // the second fail parks: no builder at work as the test ends
     const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, 'a proposed lesson')
     expect(one).toMatchObject({ id: 1, state: 'proposed', helped: 0, harmed: 0, source: { key: 'ENG-1', run: 1 } })
     expect(one!.text).toStartWith('Run the login e2e test before you commit a router change; never skip it (')
@@ -779,13 +785,14 @@ describe('lessons', () => {
       { do: 'toPr', reason: 'x', facts: [] },
       { do: 'toPr', reason: 'x', facts: [] },
     ]
-    says = () => {
+    advises = () => {
       const a = answers.shift()!,
-        n = Number(/^F(\d+) \(review, round 1, c1\)/m.exec(bodies.at(-1)!.text)![1])
+        n = Number(/^F(\d+) \(review, round 1, c1\)/m.exec(asked().at(-1)!.text)![1])
       // the secret escaped, as JSON may: only its parsed words show it
       const esc = `\\u${SECRET.charCodeAt(0).toString(16).padStart(4, '0')}${SECRET.slice(1)}`
       return JSON.stringify(a.facts.length ? a : { ...a, facts: [n] }).replace(SECRET, () => esc)
     }
+    const asked = () => bodies.filter((x) => x.system.includes('foreman')) // not the lesson's call
     const l = await failing({ foreman: { model: GATE, maxUsd: 0.014 }, retries: 0 })
     const advised = async (state: string) =>
       until(
@@ -800,9 +807,14 @@ describe('lessons', () => {
       quotes: [{ from: 'review', round: 1, id: 'c1' }],
     })
     expect(a.quotes[0]!.text).toStartWith('the redirect test fails, token ')
-    expect(JSON.stringify(a) + bodies.map((b) => b.text).join('')).not.toContain(SECRET)
-    expect(bodies).toHaveLength(2)
-    expect(bodies[1]!.text).toContain('it names a fact that does not exist')
+    expect(
+      JSON.stringify(a)
+        + asked()
+          .map((b) => b.text)
+          .join(''),
+    ).not.toContain(SECRET)
+    expect(asked()).toHaveLength(2)
+    expect(asked()[1]!.text).toContain('it names a fact that does not exist')
     const wait = waitOf(await l.item('ENG-1'), 'hold')!.id,
       rework = (advice: number) =>
         l.c.call('factory.act', {
@@ -824,8 +836,8 @@ describe('lessons', () => {
     )
     const amend = { id: 'c1', from: 'the login works', to: 'the login page opens' }
     expect(b).toMatchObject({ act: 'amend', amend, missing: 'Check the redirect on your own.' })
-    expect(bodies[2]!.text).toContain('rework: The redirect drops the query') // the advice that it asks about
-    expect(bodies[2]!.text).toContain('now says to you:\nJudge it again')
+    expect(asked()[2]!.text).toContain('rework: The redirect drops the query') // the advice that it asks about
+    expect(asked()[2]!.text).toContain('now says to you:\nJudge it again')
     await expect(rework(a.id)).rejects.toThrow('closed or has changed') // the advice before it
     await say('Why?') // answered twice without an answer: the advice stands
     const again = await until(
@@ -834,18 +846,23 @@ describe('lessons', () => {
       'no answer',
     )
     expect(again).toMatchObject({ act: 'amend', amend, why: 'failed', ask: 'Why?' })
-    expect(bodies[4]!.text).toContain('answer is empty')
+    expect(asked()[4]!.text).toContain('answer is empty')
     const said = (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter(
       (x) => x.kind === 'foreman',
     )
     expect(said.map((x) => x.by)).toEqual(['human', 'foreman', 'human'])
-    expect(JSON.stringify(said) + bodies.map((x) => x.text).join('')).not.toContain(SECRET)
+    expect(
+      JSON.stringify(said)
+        + asked()
+          .map((x) => x.text)
+          .join(''),
+    ).not.toContain(SECRET)
     await act(l.c, l.p.id, 'ENG-1', { do: 'rework', note: a.note! })
     await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
     expect(l.a.sends.at(-1)).toContain("The human's note: Keep the query.")
     await verdict(l, l.i, 'c1', 'the redirect test still fails')
     expect(await advised('none')).toMatchObject({ why: 'limit', act: null })
-    expect(bodies).toHaveLength(5)
+    expect(asked()).toHaveLength(5)
     // the human changes the criterion: the same commit is judged by the new words, the two fixed ones never change
     const change = (criterion: string, to: string) => act(l.c, l.p.id, 'ENG-1', { do: 'amend', criterion, to })
     const fixed = (await l.item('ENG-1')).verdict!.criteria.at(-1)!.id
@@ -891,7 +908,7 @@ describe('lessons', () => {
     ])
     // a ticket at the gate: its own paragraphs and the open tasks are the facts; the draft goes with the human's clarify
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { foreman: { maxUsd: 1 } } } })
-    says = () => JSON.stringify({ do: 'clarify', reason: 'It names no store.', facts: [1], note: 'Which store?' })
+    advises = () => JSON.stringify({ do: 'clarify', reason: 'It names no store.', facts: [1], note: 'Which store?' })
     await l.c.call('factory.propose', { token: l.a.tokens[0], title: 'Move the store', prompt: 'Move it out.' })
     const gate = await until(
       async () => ((x) => (x?.state === 'ready' ? x : null))(waitOf(await l.item('FP-1'), 'go')?.advice),
@@ -899,12 +916,12 @@ describe('lessons', () => {
       'the advice at the gate',
     )
     expect(gate).toMatchObject({ act: 'clarify', note: 'Which store?', quotes: [{ from: 'ticket' }] })
-    expect(bodies.at(-1)!.text).toContain('open task: ')
+    expect(asked().at(-1)!.text).toContain('open task: ')
     await act(l.c, l.p.id, 'FP-1', { do: 'clarify', note: gate.note! })
     expect(waitOf(await l.item('FP-1'), 'go')!.advice).toBeUndefined() // its author's turn: no second advice on this text
-    const calls = bodies.length
+    const calls = asked().length
     await aTick()
-    expect(bodies).toHaveLength(calls)
+    expect(asked()).toHaveLength(calls)
   }, 30_000)
 
   test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
@@ -962,7 +979,7 @@ describe('lessons', () => {
       1, 12, 7, 8, 4,
     ])
     says = () => 'Run the login e2e suite before a router change.'
-    const l = await line('held', { watch: { model: GATE } })
+    const l = await line('held', { foreman: LESSONS })
     seed(l, 1, 'active', 'Run the e2e suite.')
     seed(l, 12, 'active', 'Keep old routes as 301s.')
     // what the claim's own write holds (a restart after it loses nothing): the ids, already
@@ -1055,7 +1072,7 @@ describe('lessons', () => {
     says = () => `Run the e2e suite. ${'y'.repeat(475)} ${SECRET}` // the secret from character 495: the cut at 500 halves it
     const title = `ENG-1: fix the login redirect ${'z'.repeat(24)} ${SECRET}` // from character 55: a title's cut at 60 halves it
     const l = await failing(
-      { watch: { model: GATE }, retries: 0, wip: 2 },
+      { foreman: LESSONS, retries: 0, wip: 2 },
       `${title}\n\n## Acceptance criteria\n- the login works`,
     )
     const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, 'a proposed lesson')
@@ -1115,7 +1132,7 @@ describe('lessons', () => {
   test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
     const OLD = 'old-r0tated-7713'
     says = () => `Never print the token ${OLD} in a test.`
-    const l = await line('commit', { ...seats(1), retries: 0, watch: { model: GATE } })
+    const l = await line('commit', { ...seats(1), retries: 0, foreman: LESSONS })
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
     await l.enqueueText('ENG-1', PROMPT)

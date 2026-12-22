@@ -4,6 +4,7 @@ import {
   whyText,
   type Advice,
   type AdvisedAct,
+  type FactorySettings,
   type FactoryWhy,
   type Need,
   type Quote,
@@ -104,6 +105,9 @@ const DOES: Record<AdvisedAct, string> = {
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
 }
+// The foreman's model, claude's default when unset: its advice, and the lessons of failed runs. null: off.
+export const foremanModel = (f: FactorySettings['foreman']) =>
+  f?.model === false ? null : (f?.model ?? { agent: 'claude' as const })
 export const FOREMAN_SYSTEM =
   'You are the foreman of a software factory. Builder agents make a change, reviewer agents judge it against criteria. A task waits for the human who runs the factory, and they ask you what to do. '
   + 'You advise one act and say why. You have no tools: rest on the numbered facts alone. '

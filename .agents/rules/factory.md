@@ -47,6 +47,8 @@ paths:
   `factory.foreman.model`) and it moves nothing: only the human's button acts. hostd builds the case,
   numbers the facts, checks the answer (an open act of `ADVISED`, facts that exist) and quotes the facts itself.
   `foremanSays` refuses the rest, once with a second try. Never advise the item's end.
+- The foreman's model (`foremanModel`) words the lessons of failed runs too, whatever the levels. Only
+  `foreman.model = false` stops them. A lesson is a proposal: the human approves it.
 - An advice belongs to one wait: `factory_advice.wait` is that wait's id, and `waitsOf` shows it on `needOf` alone.
   The act carries the advice's id, and `refusalOf` refuses a stale one. `did` holds what the human did.
 - The human talks to the foreman through `factory.foreman_ask` (theirs alone, never an agent's), on the wait they saw.

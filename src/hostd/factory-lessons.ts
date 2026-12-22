@@ -4,18 +4,17 @@ import { tmpdir } from 'node:os'
 import {
   MAX_LESSON,
   MAX_LESSONS,
-  type AgentConfig,
   type FactoryLesson,
   type FactoryCriterion,
-  type GateConfig,
   type Params,
   type ProjectId,
   titleOf,
 } from '../protocol.ts'
 import { backendOf, word } from './decide.ts'
+import { foremanModel } from './factory-policy-foreman.ts'
 import { data, gist } from './factory-policy.ts'
 import type { ItemRow, LessonRow, RunRow } from './factory-store.ts'
-import type { Ctx, Deps } from './factory.ts'
+import type { Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
 
@@ -74,20 +73,6 @@ export const closestLesson = <L extends { text: string }>(
           .sort((a, b) => b.c - a.c)[0]?.l ?? null))
   )
 }
-// The model that words a failure's lesson: the watch's if claude's (free text is claude's), else the product role's
-// (role; roles: the project's, read only then) on claude, else claude's default if a watch is set (a decision
-// provider's watch, as TypeSafe, still gets lessons; the human, 2026-12-22); neither, none.
-export const lessonModel = (
-  watch: GateConfig | undefined,
-  role: string | undefined,
-  roles: () => Record<string, AgentConfig>,
-): GateConfig | null => {
-  if (watch && watch.agent === 'claude') return watch
-  if (role === undefined) return watch ? { agent: 'claude' } : null
-  const { model, effort, fast } = roles()[role] ?? {}
-  return { agent: 'claude', ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) }
-}
-
 const LESSON_ASK = `Word one lesson for the builder agents of this repo's later tasks, from what happened above: what to do, or not to do, so that it does not happen again. One or two sentences, at most ${MAX_LESSON} characters, about the repo and its work, not about this one task.`
 // "lessons: L3, L7" lines (any case, any separators): the ids, whole (L12 is never L1).
 export const lessonIds = (text: string) => [
@@ -104,8 +89,8 @@ const anyOf = (ws: Set<string>) =>
     .join(' OR ') // an FTS5 query; words: letters and digits only
 
 // Lessons from failed runs, and the search of past tasks.
-export function createLessons(cx: Deps, mods: () => Ctx) {
-  const { config, raw, rolesOf, sessions, settings, store } = cx
+export function createLessons(cx: Deps) {
+  const { config, raw, sessions, settings, store } = cx
   // A run's end in the search of past tasks, once a run: its task, its outcome, why (the end's reason, the criteria its
   // reviews failed: shown), and, searched only, the run's journal reasons and its failed reviews' evidence and notes.
   const indexEnd = (r: ItemRow | RunRow, to: string, reason: string | null) => {
@@ -174,9 +159,10 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
   // The project's active or proposed lesson closest to text, if close (closestLesson).
   const closest = (project: ProjectId, text: string) =>
     closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
-  // A run's failure (its review's fail, its escape) worded as one proposed lesson by the watch's model if
-  // claude's, else the product's, else claude's under any watch (lessonModel); no watch and no product, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
-  // its text redacted too. A close one active or proposed already: none made, the log says so. A failure: none.
+  // A run's failure (its review's fail, its escape, a late defect) worded as one proposed lesson by the foreman's model
+  // (foremanModel); off, none. The model words it from hostd's facts (agents' text among them: framed as data,
+  // redacted); its text redacted too. A close one active or proposed already: none made, the log says so. A failed
+  // call: none.
   // ponytail: a call cut short by a restart proposes nothing; the next failure does.
   async function lessonFrom(
     r: ItemRow | RunRow,
@@ -184,14 +170,14 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
     facts: string,
     stat: { dir?: string; args: string[] } | null,
   ) {
-    const c = config(r.project),
-      pd = mods().productOf(r.project),
-      gate = lessonModel(c?.watch?.model || undefined, pd?.role, () => rolesOf(r.project))
-    if (!gate || cx.down) return
+    if (cx.down) return
     try {
       const diff = stat?.dir
         ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: gitLimits.shortMs })).stdout.trim()
         : ''
+      const c = config(r.project),
+        gate = c && foremanModel(c.foreman)
+      if (!gate || cx.down) return
       const b = backendOf(gate, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
       const sec = store.chatsOf(r).flatMap((b) => (b.session ? [sessions.secrets(b.session)] : []))
