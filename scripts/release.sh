@@ -52,6 +52,7 @@ cd "$top"
 [ -z "$(git status --porcelain)" ] || fail "the tree is not clean"
 git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fail "HEAD is not the latest origin/main"
+sh scripts/mac-sign.sh check || fail "no certificate signs the app (desktop/README.md \"Signature\")"
 
 R=/tmp/duckdock-rel-$ver
 body=$R.notes.md
@@ -77,6 +78,8 @@ run "git commit -q -m 'chore(release): $ver'"
 run "git push origin HEAD:main"
 [ -z "$recipe" ] || run "bun install --os='*' --cpu='*'"
 run "export PATH=/opt/homebrew/opt/rustup/bin:\$HOME/.cargo/bin:\$PATH; bun run desktop:build"
+# An ad-hoc signature has no Authority line.
+run "codesign --verify --deep --strict $bundle/duckdock.app && codesign -dvv $bundle/duckdock.app 2>&1 | grep '^Authority='"
 run "cp dist/duckdock-darwin-arm64 dist/duckdock-linux-x64.gz dist/duckdock-linux-arm64.gz $R/"
 run "cd $bundle && ditto -c -k --keepParent duckdock.app $R/duckdock-macos-arm64.app.zip"
 run "cd $R && shasum -a 256 duckdock-* > SHA256SUMS"

@@ -49,7 +49,7 @@ brew install askrubberduck/tap/duckdock          # Linux: CLI, TUI and hostd, on
 Release assets for doing it by hand: `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`,
 `chmod +x`) and `duckdock-macos-arm64.app.zip`.
 
-The app is unsigned. The cask removes its quarantine flag; a zip you unpacked yourself needs
+The app is not notarized by Apple. The cask removes its quarantine flag; a zip you unpacked yourself needs
 `xattr -dr com.apple.quarantine duckdock.app` before the first launch.
 
 From source:
@@ -180,6 +180,6 @@ stop; the chats resume afterwards.
 
 ## Known limits
 
-- The desktop app is macOS on Apple Silicon only, and unsigned.
+- The desktop app is macOS on Apple Silicon only, and not notarized by Apple.
 - Hosts: Linux x86_64 and aarch64, macOS on Apple Silicon.
 - `host add` needs an alias that works with `BatchMode=yes`: no password prompts, no agent forwarding.

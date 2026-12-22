@@ -49,7 +49,7 @@ brew install askrubberduck/tap/duckdock          # Linux: CLI, TUI и hostd, о�
 Файлы релиза для ручной установки: `duckdock-darwin-arm64`, `duckdock-linux-{x64,arm64}.gz` (`gunzip`,
 `chmod +x`) и `duckdock-macos-arm64.app.zip`.
 
-Приложение не подписано. Cask снимает с него метку карантина; zip, распакованному вручную, перед первым
+Приложение не нотаризовано Apple. Cask снимает с него метку карантина; zip, распакованному вручную, перед первым
 запуском нужна команда `xattr -dr com.apple.quarantine duckdock.app`.
 
 Из исходников:
@@ -150,6 +150,6 @@ brew upgrade askrubberduck/tap/duckdock          # Linux
 
 ## Известные ограничения
 
-- Десктопное приложение только для macOS на Apple Silicon, и оно не подписано.
+- Десктопное приложение только для macOS на Apple Silicon, и оно не нотаризовано Apple.
 - Хосты: Linux x86_64 и aarch64, macOS на Apple Silicon.
 - `host add` нужен алиас, который работает с `BatchMode=yes`: без запроса пароля и без проброса агента.
