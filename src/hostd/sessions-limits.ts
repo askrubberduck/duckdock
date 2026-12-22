@@ -177,7 +177,7 @@ export function createUsageLimits({
             void resumeLimited(id, l.seq, true).catch(() => {})
         }
       },
-      { unref: true },
+      { unref: true, name: 'timer limits' },
     )
   }
 

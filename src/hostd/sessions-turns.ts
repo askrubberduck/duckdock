@@ -62,6 +62,7 @@ import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
 import { createKeepWarm } from './sessions-warm.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { recordUsage, settleAccount } from './usage.ts'
+import { mark } from './watchdog.ts'
 
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
@@ -172,6 +173,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // them); an approval's input to ASK_CAP (fitAsk). An event that moves Session.replySeq or .activeAt sends the row
   // to every client at its tick's end (tick): only the chat's subscribers get the event.
   const append = (id: SessionId, e: AgentEvent) => {
+    mark(`event ${e.type} ${id}`)
     const secrets = lives.get(id)?.secrets,
       cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP)
     const ask = (r: Extract<AgentEvent, { type: 'approval_request' }>) => {
@@ -800,7 +802,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           void stopAdapter(id, 'idle').then(() => deferred && append(id, { type: 'error', message: RESTARTS }))
         }
       },
-      { unref: true },
+      { unref: true, name: 'timer idle chats' },
     )
   }
 

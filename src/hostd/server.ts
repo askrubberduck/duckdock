@@ -104,6 +104,7 @@ import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
 import { createViews } from './views.ts'
+import { lastMark, mark } from './watchdog.ts'
 
 interface Conn {
   dec: TextDecoder
@@ -641,10 +642,9 @@ export async function startServer(
   })
 
   const prs = createPrs({ db, settings, sessions, failure })
-  const life = lifetime()
-  // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the RPC begun last, to find what blocks
-  // (a *Sync call). ponytail: the last RPC only; a timer's work (prune, a factory tick) shows as whatever came before.
-  let lastMethod = ''
+  const life = lifetime(globalThis, mark)
+  // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
+  // blocks (a *Sync call). A loop that never comes back is the watchdog's.
   let tickAt = performance.now()
   life.every(
     100,
@@ -653,7 +653,9 @@ export async function startServer(
         late = now - tickAt - 100
       tickAt = now
       if (late > 250)
-        console.warn(`duckdock hostd: event loop blocked ${Math.round(late)} ms, last RPC ${lastMethod || 'none'}`)
+        console.warn(
+          `${new Date().toISOString()} duckdock hostd: event loop blocked ${Math.round(late)} ms, last: ${lastMark()}`,
+        )
     },
     { unref: true },
   )
@@ -780,9 +782,9 @@ export async function startServer(
     log: folderLog,
   }))
   life.add(centerOf.stop)
-  life.every(limits.folderPassMs, centerOf.tick, { unref: true })
+  life.every(limits.folderPassMs, centerOf.tick, { unref: true, name: 'timer folder sync' })
   // The open folders here, as a machine and as the center: one that vanished loses its stream and its history.
-  life.every(limits.folderCheckMs, () => void centerOf.check(), { unref: true })
+  life.every(limits.folderCheckMs, () => void centerOf.check(), { unref: true, name: 'timer folder check' })
   const failed = (what: string) => (e: unknown) => folderLog(`folders: ${what}: ${(e as Error).message}`)
   keepWatching(life, {
     rewatch: () => {
@@ -825,18 +827,16 @@ export async function startServer(
   life.every(
     limits.checkpointTickMs,
     () => checkpoints.tick().catch((e: Error) => console.error(`duckdock hostd: checkpoints: ${e.message}`)),
-    { unref: true },
+    { unref: true, name: 'timer checkpoints' },
   )
   life.every(
     limits.prPollMs,
     () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),
-    {
-      unref: true,
-    },
+    { unref: true, name: 'timer hub' },
   )
   life.add(runner.stop)
   // autoArchiveOnMerge with no client listing PRs (prs.ts poll).
-  life.every(limits.prPollMs, prs.poll, { unref: true })
+  life.every(limits.prPollMs, prs.poll, { unref: true, name: 'timer PRs' })
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
   // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
@@ -871,16 +871,16 @@ export async function startServer(
     if (moved('', host) && !told.length) told.push(...ps.slice(0, 1))
     for (const { id } of told) broadcast('factory', { project: id })
   }
-  life.every(2000, () => factorySeen(), { unref: true })
-  life.every(limits.usagePollMs, pollUsage, { unref: true })
-  life.every(PRUNE_MS, prune, { unref: true }) // as at the start, on an idle host too
+  life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
+  life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
+  life.every(PRUNE_MS, prune, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
     const to = [...conns].filter((s) => s.data.load),
       load = await sampleHist(to.length > 0)
     if (load) for (const s of to) if (conns.has(s)) send(s, { method: 'load', params: { load } })
   }
-  life.every(LOAD_EVERY_MS, () => void loadTick().catch(() => {}), { unref: true })
+  life.every(LOAD_EVERY_MS, () => void loadTick().catch(() => {}), { unref: true, name: 'timer load' })
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.
@@ -891,7 +891,7 @@ export async function startServer(
       const n = ++pings
       for (const s of conns) send(s, { method: 'ping', params: { n } })
     },
-    { unref: true },
+    { unref: true, name: 'timer ping' },
   )
 
   const updates = createUpdates(() => findTools(settings.get({}).host), tagOf)
@@ -1105,7 +1105,7 @@ export async function startServer(
         error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
       })
     if (req.method !== 'pong') {
-      lastMethod = req.method
+      mark(`rpc ${req.method}`)
       s.data.agent = (isAgentMethod(req.method) || req.method === 'folders.join') && (s.data.agent ?? true)
     }
     // pong: anyone's, an agent's MCP server too; it does nothing.
@@ -1219,6 +1219,7 @@ export async function startServer(
   const server = {
     path,
     folders,
+    onStop: life.add, // runs as a stop begins
     // Idempotent: host.shutdown and a signal may both stop it.
     stop: () =>
       (stopped ??= (async () => {

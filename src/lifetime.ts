@@ -11,8 +11,8 @@ export type Clock = {
 }
 
 export type Lifetime = {
-  // Each returns its cancel: the timer cleared and dropped from the lifetime.
-  every(ms: number, f: () => unknown, opts?: { unref?: boolean }): () => void
+  // Each returns its cancel: the timer cleared and dropped from the lifetime. name: onRun hears it before each run.
+  every(ms: number, f: () => unknown, opts?: { unref?: boolean; name?: string }): () => void
   after(ms: number, f: () => unknown): () => void
   add(dispose: () => unknown): void
   stop(): void
@@ -22,7 +22,7 @@ const noop = () => {}
 // unref: Bun's and node's timers; a browser's are numbers.
 const unref = (h: unknown) => (h as { unref?: () => void } | null)?.unref?.()
 
-export function lifetime(clock: Clock = globalThis): Lifetime {
+export function lifetime(clock: Clock = globalThis, onRun?: (name: string) => void): Lifetime {
   const live = new Set<() => unknown>()
   let stopped = false
   const own = (d: () => unknown) => {
@@ -33,7 +33,8 @@ export function lifetime(clock: Clock = globalThis): Lifetime {
   const self: Lifetime = {
     every(ms, f, opts) {
       if (stopped) return noop
-      const h = clock.setInterval(f, ms)
+      const name = opts?.name
+      const h = clock.setInterval(name && onRun ? () => (onRun(name), f()) : f, ms)
       if (opts?.unref) unref(h)
       const d = () => clock.clearInterval(h)
       own(d)

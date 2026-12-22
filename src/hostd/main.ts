@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { duckdockHome } from './home.ts'
 import { PATH_STALE, reloadPath } from './proc.ts'
 import { startServer } from './server.ts'
+import { watchdog } from './watchdog.ts'
 
 export async function main(args: string[]) {
   if (args.includes('--bridge')) {
@@ -39,6 +40,7 @@ export async function main(args: string[]) {
   // Lets deploy stop an old hostd with plain `kill` (no pkill on minimal hosts).
   writeFileSync(pidfile, String(process.pid))
   console.error(`duckdock hostd listening on ${server.path}`)
+  server.onStop(watchdog({ dumps: home })) // a stop may take its time
   if (process.env[PATH_STALE]) {
     delete process.env[PATH_STALE]
     void reloadPath(console.error) // which() reads process.env.PATH at each lookup: tools show up once it's back

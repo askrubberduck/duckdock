@@ -41,6 +41,7 @@ import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
 import type { openTerms } from './terms.ts'
 import type { createTrackers } from './trackers.ts'
+import { mark } from './watchdog.ts'
 
 type Mcp = {
   spec(
@@ -332,7 +333,7 @@ export function createSessions({
   initQueues() // before any send: a queue opens paused
   if (!held) (redrive(), redriveNews(), boardRedrive())
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
-  const life = lifetime()
+  const life = lifetime(globalThis, mark)
   sweep(life)
   sweepLimits(life, held)
   diffSweep(life)

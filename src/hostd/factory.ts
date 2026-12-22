@@ -119,6 +119,7 @@ import type { Reply } from './sessions-board.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import type { Views } from './views.ts'
+import { mark } from './watchdog.ts'
 
 // Each live line's ticks and PR polls run so far: a test waits for a count of them (hostd-harness.ts aTick, polls),
 // not for a time that a loaded machine may not reach.
@@ -750,16 +751,16 @@ export function createFactory({
   })
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) human.halt({ project: p.id, on: true })
-  const life = lifetime()
+  const life = lifetime(globalThis, mark)
   const pulse = { ticks: 0, polls: 0 }
   pulses.add(pulse)
   life.add(() => pulses.delete(pulse))
   const poll = () => (cx.prPoll(), pulse.polls++)
-  life.every(limits.prPollMs, poll, { unref: true })
+  life.every(limits.prPollMs, poll, { unref: true, name: 'timer factory PRs' })
   life.after(0, poll) // a restart: no wait of a whole interval
 
   const tick = () => (cx.tick(), pulse.ticks++)
-  life.every(limits.factoryTickMs, tick, { unref: true })
+  life.every(limits.factoryTickMs, tick, { unref: true, name: 'timer factory tick' })
   life.after(0, tick)
 
   // A builder chat: its working item's open question, and whether the item it builds waits for the human (needOf), in

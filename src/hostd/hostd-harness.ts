@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -448,17 +449,24 @@ export const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 // An adapter the test drives: it emits what the test says and records what hostd asked of it.
 // A real hostd process in home on fake agents (src/fixtures/fake-hostd.ts), for a test that kills it. c: a client of
 // it; kill(): SIGKILL, nothing of its own cleanup runs; sent(): the texts every such hostd of home gave its agents.
-// hold: its agents never answer a send.
-export async function killable(home: string, o: { hold?: boolean } = {}) {
+// hold: its agents never answer a send. tick: its watchdog's, in ms. exited: its signal, once it ended by itself.
+export async function killable(home: string, o: { hold?: boolean; tick?: number } = {}) {
   const sends = join(home, 'sends.jsonl')
   const p = Bun.spawn([process.execPath, join(import.meta.dir, '../fixtures/fake-hostd.ts')], {
-    env: { ...process.env, DUCKDOCK_HOME: home, DD_SENDS: sends, ...(o.hold && { DD_HOLD: '1' }) },
+    env: {
+      ...process.env,
+      DUCKDOCK_HOME: home,
+      DD_SENDS: sends,
+      ...(o.hold && { DD_HOLD: '1' }),
+      ...(o.tick && { DD_TICK: String(o.tick) }),
+    },
     stdout: 'ignore',
-    stderr: 'ignore',
+    stderr: openSync(join(home, 'hostd.log'), 'a'),
   })
   const c = await until(() => client(join(home, 'hostd.sock')).catch(() => null), 15_000, 'the hostd listening')
   return {
     c,
+    exited: p.exited.then(() => p.signalCode),
     async kill() {
       c.close()
       p.kill('SIGKILL')

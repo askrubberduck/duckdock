@@ -35,6 +35,7 @@ import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
 import type { Settings } from './settings.ts'
+import { mark } from './watchdog.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
@@ -309,7 +310,12 @@ export function createHub(
   }
   // Every hubLeaveMs: the joins of members just connected, the hub.leave of dropped ones back on line.
   const leaveTimer = setInterval(
-    () => (void Promise.all([line.joins(), leaves()]).catch(() => {}), feed.retry(live()), relayAll()),
+    () => (
+      mark('timer hub joins'),
+      void Promise.all([line.joins(), leaves()]).catch(() => {}),
+      feed.retry(live()),
+      relayAll()
+    ),
     limits.hubLeaveMs,
   )
 

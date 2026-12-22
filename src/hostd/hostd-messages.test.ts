@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
@@ -439,14 +439,22 @@ test('a redrive that fails still settles the message as sent, and the chat says 
 
 test("a send killed after the agent's receipt is sent again once at start, and a retry with its rid adds no third", async () => {
   const home = await temp()
-  let h = await killable(home)
+  let h = await killable(home, { tick: 25 })
   const from = await chat(h.c, await temp(), 'folder'),
     to = await chat(h.c, await temp(), 'folder')
   // A send with its rid: done with its user event, so after the kill its retry sends nothing.
   const send = { session: to.id, text: 'plain', rid: 'r-send' }
   await h.c.call('session.send', send)
   await until(() => h.sent().includes('plain') || null, 5000, 'the plain send')
-  await h.kill()
+  // Its loop blocked: the watchdog logs a stall of 10 ticks, and kills it only at 60, which frees its lock.
+  const log = () => readFileSync(join(home, 'hostd.log'), 'utf8')
+  await h.c.call('session.send', { session: to.id, text: 'block 500' })
+  await until(() => / hangs: CPU .*rpc session\.send/.test(log()) || null, 5000, 'the stall logged')
+  await h.c.call('session.list') // it lives on
+  void h.c.call('session.send', { session: to.id, text: 'block 60000' }).catch(() => {})
+  expect(await h.exited).toBe('SIGKILL')
+  expect(log()).toContain('still hangs: killed, last: ')
+  h.c.close()
   const db = openDb(home) // session.start's task, waiting in to
   db.appendEvent(to.id, {
     type: 'message',

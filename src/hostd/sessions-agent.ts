@@ -36,6 +36,7 @@ import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
+import { mark } from './watchdog.ts'
 
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What the agent needs of createTurns' own closure: its live chats, events, turn end and the output's end.
@@ -223,6 +224,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         agentPid,
         emit: (e) => {
           if (l.gen !== gen) return
+          mark(`event ${e.type} ${s.id}`)
           // An agent that resumes lazily (claude) exits saying so.
           if (e.type === 'exit' && e.resume && resumed && !usageLimit(e.message))
             return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message, starts))
