@@ -57,6 +57,7 @@ export function useChildren({
       return select(back.current ?? pk)
     }
     open(pk, { sub: cur.key })
+    typeIn.current = true // picked again too: the slot closed for this render and comes in anew
     select(pk)
   }, [cur?.key, cur && pinned(cur.key)]) // unpinned while open: back to its slot
   // a slot's chat archived or removed: its entry goes, so it never comes back
