@@ -153,6 +153,15 @@ export function seedFactory(
       source: 'agent',
       spawnedFrom: 'ENG-163',
       why: because('noRule', {}),
+      advice: {
+        id: 4,
+        wait: '1',
+        state: 'ready',
+        act: 'clarify',
+        reason: 'The ticket does not say where the store goes. An agent would have to guess.',
+        note: 'Which module owns the session store after the change?',
+        quotes: [{ from: 'ticket', text: 'The /login fix needs the session store out of the router first.' }],
+      },
       prompt:
         'Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies',
     }),

@@ -1,5 +1,6 @@
 import { foremanAnswer } from '../external-foreman-schema.ts'
 import {
+  titleOf,
   whyText,
   type Advice,
   type AdvisedAct,
@@ -62,8 +63,20 @@ export const foremanFacts = (thread: Talk[]): Quote[] =>
     .filter((q) => q.text.trim())
     .slice(-FACTS)
 
-// The acts that take the model's words to the builder.
-const NOTED = ['rework', 'answer'] as const satisfies readonly AdvisedAct[]
+// A ticket at the gate as facts: its own paragraphs, then the line's open tasks, the newest first.
+export const gateFacts = (ticket: string, open: { key: string; prompt: string }[]): Quote[] => [
+  ...ticket
+    .split(/\n\s*\n/)
+    .filter((x) => x.trim())
+    .slice(0, FACTS / 2)
+    .map((text) => ({ from: 'ticket' as const, text })),
+  ...open
+    .slice(0, FACTS / 2)
+    .map((x) => ({ from: 'line' as const, id: x.key, text: `open task: ${titleOf(x.prompt)}` })),
+]
+
+// The acts that take the model's words to the builder, or to the ticket's author.
+const NOTED = ['rework', 'answer', 'clarify'] as const satisfies readonly AdvisedAct[]
 // What each act does, as the model weighs it.
 const DOES: Record<AdvisedAct, string> = {
   rework:
@@ -81,6 +94,13 @@ const DOES: Record<AdvisedAct, string> = {
   keep: 'the criterion stands, and the builder must meet it. Right when the criterion is part of the task and the builder can meet it.',
   dropCriterion:
     'the criterion is asked no more in this run. Right when it contradicts the task, or belongs to another one. Never to pass a real defect.',
+  go: 'the ticket goes on the line, and a builder agent starts it. Right when it is one task, its text alone says what to do, each criterion can be checked, and no open task does the same.',
+  clarify:
+    'the ticket waits at the gate with your "note" until its author changes its text. Right when an agent would have to guess, a criterion cannot be checked, or it is more than one task. Name the exact questions.',
+  defer:
+    'the ticket leaves the gate for later, and the human may bring it back. Right when an open task must land first, or does the same.',
+  research:
+    'an agent first studies the question and writes a document, with no code. Right when the way to do the task is unknown and the repository can tell it.',
   requeue:
     'the task goes to the queue and starts over with fresh limits. Right when the run itself is spoiled, not for one more fix.',
 }
@@ -95,8 +115,10 @@ export function stopText(n: Need, why: FactoryWhy | null): string {
     return `the builder waits for the human's answer to its question:\n${data([n.text, ...(n.options ?? []).map((x) => `- ${x.label}${x.description ? `: ${x.description}` : ''}`)].join('\n'))}`
   if (n.kind === 'dispute')
     return `the builder disputes criterion ${n.criterion}, which a review failed:\n${data(`${n.text}\n\nThe builder: ${n.why}\n\nThe reviewer: ${n.evidence || '(no evidence given)'}`)}`
+  if (n.kind === 'go')
+    return `no work is done yet: the ticket waits at the gate for the human's go${why ? `. Why it waits:\n${data(whyText(why))}` : ''}`
   const w = (n.kind === 'hold' && n.why) || why
-  return `stopped on: ${w ? whyText(w) : 'no reason recorded'}`
+  return `stopped on:\n${w ? data(whyText(w)) : 'no reason recorded'}` // a why may hold an agent's words
 }
 
 export function foremanCase(o: {
@@ -146,7 +168,7 @@ export function foremanCase(o: {
       : []),
     `The acts open now:\n${o.open.map((a) => `- ${a}: ${DOES[a]}${a === 'amend' ? ` Only these may change: ${o.own.map((x) => x.id).join(', ')}.` : ''}`).join('\n')}\n- none: no act fits, because a fact is missing${o.open.includes('amend') ? '' : ' or a criterion itself must change'}. Say in "missing" what the human must settle.`,
     'Rules: a repeated failure of one criterion on the same or a similar commit means that one more rework alone does not help: say what must be different, or advise another act. '
-      + 'Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. "note" is for the builder: what exactly to change, in English, or the answer to its question in the question\'s language. '
+      + "Write to the human in the language they use in the facts, else in the language of the task. Short sentences, active voice, no hedging. \"note\" is for the builder: what exactly to change, in English, or the answer to its question in the question's language; for clarify it is for the ticket's author, in the ticket's language. "
       + 'Answer with one JSON object and nothing else: '
       + `{"do": one of ${[...o.open, 'none'].map((a) => JSON.stringify(a)).join(', ')}, "reason": "one or two sentences", "facts": [the numbers of one to three facts that prove it], "note": "for ${NOTED.filter((a) => o.open.includes(a)).join(' and ') || 'no act here'} only", ${o.open.includes('amend') ? '"criterion": "its id, for amend only", "text": "its new text in the language of the old one, for amend only", "missing": "for none and amend only"' : '"missing": "for none only"'}${o.ask ? ', "answer": "one to three sentences, in the language of their last words to you"' : ''}}.`,
   ].join('\n\n')
@@ -185,6 +207,7 @@ export function foremanSays(
   if (act === 'amend' && (!to || to.length > AMEND_CHARS)) return { bad: `text must be 1 to ${AMEND_CHARS} characters` }
   if (act === 'amend' && own.some((x) => x.text === to)) return { bad: 'text is a criterion that the task has already' }
   if (act === 'answer' && !a.note?.trim()) return { bad: 'note is empty: it is the answer to the builder' }
+  if (act === 'clarify' && !a.note?.trim()) return { bad: 'note is empty: it says what to clarify' }
   if (!act && !a.missing?.trim()) return { bad: 'missing is empty' }
   return {
     ok: {

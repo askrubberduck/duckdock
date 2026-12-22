@@ -343,6 +343,8 @@
 .fac-foreman .decision-actions > textarea.input,
 .q-opt > textarea.input,
 .lane-need .decision-actions > textarea.input,
+.needs .decision-actions > textarea.input,
+[data-gate] > textarea.input,
 .fac-amend > textarea.input {
   flex: 1 0 100%;
   height: auto;
@@ -350,6 +352,9 @@
   max-height: 200px;
   resize: none;
   field-sizing: content;
+}
+[data-gate] > textarea.input {
+  flex: none;
 }
 /* a criterion's new words: a block of its own among the buttons */
 .fac-amend {

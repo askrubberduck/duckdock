@@ -16,11 +16,20 @@ import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { actsOf, type FactoryAct, type FactoryItem, waitOf, type WaitOf } from '../../protocol.ts'
+import {
+  actsOf,
+  type FactoryAct,
+  type FactoryItem,
+  foremanKind,
+  needOf,
+  type Result,
+  waitOf,
+  type WaitOf,
+} from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import { hasActs, keyWords, needActs, type NeedAct, RESOLVE_KEYS, resolveKeys, rulingDoc, stepKeys } from '../lane.ts'
-import { closeBoth, sure, type Cur, type Run, type SetPop } from './pop.ts'
+import { closeBoth, sure, type Cur, type Pop, type Run, type SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
 // composer's already. false: nothing to answer (^a stays the composer's line start).
@@ -32,8 +41,16 @@ export function laneAnswer(
     run,
     focusOn,
     laneBump,
-  }: { setPop: SetPop; call: Client['call']; run: Run; focusOn: (f: 'composer') => void; laneBump: () => unknown },
-) {
+    show = setPop,
+  }: {
+    setPop: SetPop
+    call: Client['call']
+    run: Run
+    focusOn: (f: 'composer') => void
+    laneBump: () => unknown
+    show?: (p: Extract<Pop, { k: 'choose' }>) => void // where the choice itself goes: a page built again
+  },
+): boolean {
   const i = lane?.item,
     n = lane?.pin.need
   if (!cur || !i || !n || n.kind === 'watch' || n.kind === 'push') return false
@@ -48,6 +65,27 @@ export function laneAnswer(
     suggested = s && { card: askText(s.d), doc: rulingDoc(s.d) },
     ruled = needOpts(i, acts, { host, setPop, call, did, after: laneBump })
   const advised = foremanOf(i)
+  // the foreman's advice or its answer comes while the choice is open: it is built again while its wait is the same
+  const open = (p: Extract<Pop, { k: 'choose' }>) =>
+    show({
+      ...p,
+      ...(foremanKind(n) && {
+        relist: async (ls: { h: string; r: Result<'factory.list'> }[]) => {
+          const r = ls.find((l) => l.h === host)?.r,
+            item = r?.items.find((y) => y.project === i.project && y.key === i.key),
+            need = item && needOf(item)
+          let next: Pop = p
+          if (item && need?.id === n.id) {
+            const ruling = lane.ruling && r?.decisions?.find((d) => d.id === lane.ruling!.id)
+            laneAnswer(
+              { cur, lane: { ...lane, item, pin: { ...lane.pin, need }, ruling }, mainW, now },
+              { setPop, call, run, focusOn, laneBump, show: (y) => (next = y) },
+            )
+          }
+          return next
+        },
+      }),
+    })
   const type = (n: WaitOf<'question'>) =>
     setPop({
       k: 'rename',
@@ -67,7 +105,7 @@ export function laneAnswer(
     })
   if (n.kind === 'question') {
     if (suggested)
-      setPop({
+      open({
         k: 'choose',
         at: now,
         text: `${i.key}: ${needText(n)}`,
@@ -80,7 +118,7 @@ export function laneAnswer(
   } else if (n.kind === 'hold') {
     const acts = advisedFirst(i),
       f = foremanOf(i)
-    setPop({
+    open({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
@@ -98,7 +136,7 @@ export function laneAnswer(
   } else if (n.kind === 'dispute') {
     const stop = actsOf(i, now).includes('stop'),
       f = foremanOf(i)
-    setPop({
+    open({
       k: 'choose',
       at: now,
       // the evidence may be long: what is advised stands over it
@@ -122,18 +160,23 @@ export function laneAnswer(
   } else if (hasActs(n)) {
     const acts = needActs(i, n),
       d = lane.ruling,
+      f = foremanOf(i),
       why = n.kind === 'defect' ? defectText(n) : whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
-    setPop({
+    open({
       k: 'choose',
       at: now,
       text: `${i.key}: ${[needText(n), why].filter(Boolean).join(' · ')}`,
       card: d?.matter ?? titleOf(i),
       ...(d && { doc: rulingDoc(d) }),
-      hint: keyWords(acts),
-      opts: needOpts(i, acts, { host, setPop, call, did, after: laneBump }),
+      ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
+      hint: [keyWords(acts), askKey(i)].filter(Boolean).join(' · '),
+      opts: {
+        ...needOpts(i, acts, { host, setPop, call, did, after: laneBump }),
+        ...(askKey(i) && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
+      },
     })
   } else
-    setPop({
+    open({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
@@ -169,7 +212,7 @@ export const needOpts = (i: FactoryItem, acts: NeedAct[], { host, setPop, call, 
                 setPop({
                   k: 'rename',
                   text: `${i.key}: ${t('factory.clarifyNote')}`,
-                  q: '',
+                  q: draftOf(i),
                   save: (note) => doAct(call, host, i, { do: 'clarify', note: note.trim() }).then(after),
                 })
             : go,
@@ -230,7 +273,8 @@ export const foremanDoc = (f: Foreman) =>
     f.reason,
     f.missing,
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
-    f.note && `${t(f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
+    f.note
+      && `${t(f.pick === 'clarify' ? 'foreman.draftClarify' : f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),

@@ -382,7 +382,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     criterion = '',
   ) => {
     if (subject === 'dispute' && disputeAsked(r)) return during(r, disputeFast(r, at, criterion, matter))
-    if (decideOf(r.project)) return subject === 'gate' ? void gateFast(r) : during(r, routeFast(r, at, matter))
+    if (decideOf(r.project)) return during(r, subject === 'gate' ? gateFast(r) : routeFast(r, at, matter))
     if (mods().wants(r.project, subject)) mods().toProduct(r, subject, at, matter, criterion)
   }
   // With a decide model the open dispute or question is the human's (no product flag) till it goes on to the product

@@ -537,6 +537,7 @@ const factorySettings = table({
     model: foremanModel,
     maxUsd: limitUsd,
     levels: table({
+      gate: foremanLevel,
       question: foremanLevel,
       dispute: foremanLevel,
       review: foremanLevel,

@@ -355,6 +355,14 @@ test("^a: the gate's, a decision's and a merge's answers, on /factory's keys", a
     const p = calls[0]![2] as { act?: unknown }
     expect(p.act ?? p).toMatchObject(sent as object)
   }
+  // the foreman's advice comes while the choice is open: its act goes first, and its draft with it
+  const { c } = ask(rows[0]![0]),
+    wait = shownNeed(rows[0]![0])!.id,
+    advice = { id: 1, wait, state: 'ready', act: 'clarify', reason: 'no store', note: 'Which store?', quotes: [] }
+  const items = [factoryItem(p1, 'DD-1', 'proposed', 0, { advice: advice as never })]
+  const next = (await c.relist!([{ h: 'box', r: { items } as never }])) as typeof c
+  expect(Object.keys(next.opts)).toEqual(['c', 'g', 'k', 'd', 'r', 'w'])
+  expect(next.note).toBeTruthy()
 })
 test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
   const { c, calls } = card(factoryItem(p1, 'DD-132', 'hold', 0, { why: because('unfit', { text: 'no criteria' }) }))

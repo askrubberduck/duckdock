@@ -342,6 +342,15 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           ORDER BY rank, created_at
         `)
         .all(),
+    // What may wait for the human's word, for the foreman: the work under way before the gate.
+    toAdvise: () =>
+      raw
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE hold = 1 OR asking IS NOT NULL OR dispute IS NOT NULL OR ${PLACE} = 'proposed'
+          ORDER BY ${PLACE} = 'proposed', rank, created_at
+        `)
+        .all(),
     // At a project's step past the PR, not the human's: no wip place.
     pastPr: () =>
       raw

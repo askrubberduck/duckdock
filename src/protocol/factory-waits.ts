@@ -25,7 +25,7 @@ interface WaitData {
   // parked at its step. criteria: after a failed review, the task's own that the
   // human may change (the act amend)
   hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
-  go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
+  go: { advice?: Advice } // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.
   outage: { agent: AgentKind | null; session?: SessionId; limit?: UsageLimit }

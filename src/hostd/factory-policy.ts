@@ -547,4 +547,5 @@ export const paid = (
   tokens_out: (r.tokens_out ?? 0) + c.out,
   cache_read: (r.cache_read ?? 0) + c.cacheRead,
 })
-export const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>` // agents' text, framed for the watch
+// agents' text, framed for a model: its own tag loses its bracket (a tag cut out may join the text around it into one)
+export const data = (s: string) => `<data>\n${s.replace(/<(?=\/?data>)/gi, '‹')}\n</data>`

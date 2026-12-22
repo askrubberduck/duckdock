@@ -310,6 +310,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!note) throw new Error('clarify needs a note: what to clarify')
       gateKind(i, a)
       i.why = because('clarify', { note })
+      i.advice = null // hostd shows none: it was on the text before
       said(i, i.why)
     },
     research: (_, i) => {

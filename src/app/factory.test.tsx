@@ -292,14 +292,15 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         ),
         await m.settle()
       )
+      const write = async (value: string) => {
+        const field = all(row()).find((e) => e.type === 'textarea')! // the foreman's draft in it
+        await act(async () => field.props.onChange({ target: { value } }))
+        await m.settle()
+      }
+      await write('')
       await gate('Clarify') // no note: refused, shown
       expect(html(m.v.el)).toContain('clarify needs a note')
-      await act(async () =>
-        all(row())
-          .find((e) => e.type === 'input')!
-          .props.onChange({ target: { value: 'which store?' } }),
-      )
-      await m.settle()
+      await write('which store?')
       await gate('Clarify')
       expect(html(m.v.el)).toContain('clarify: which store?') // why it is here
       await gate('Defer')
@@ -310,8 +311,14 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(deep().props['aria-pressed']).toBe(true)
       await gate('Put on the line')
       expect(did('go', 'defer', 'clarify')).toEqual([
-        { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'clarify' } },
-        { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'clarify', note: 'which store?' } },
+        { project: 'p1', key: 'FP-1', wait: expect.any(String), advice: 4, act: { do: 'clarify' } },
+        {
+          project: 'p1',
+          key: 'FP-1',
+          wait: expect.any(String),
+          advice: 4,
+          act: { do: 'clarify', note: 'which store?' },
+        },
         { project: 'p1', key: 'FP-1', wait: expect.any(String), act: { do: 'defer' } },
         { project: 'p1', key: 'FP-1', act: { do: 'go', class: 'deep' } },
       ])
@@ -1131,7 +1138,7 @@ test('a note begun before its item moved is not sent on the new wait: refused on
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
   await m.open('FP-1')
   const row = () => m.find((e) => e.props['data-gate'] === 'FP-1'),
-    note = () => all(row()).find((e) => e.type === 'input')!.props
+    note = () => all(row()).find((e) => e.type === 'textarea' || e.props.className === 'input')!.props
   const go = async () => {
     const b = all(m.find((e) => e.props['data-verdicts'], row())).find((e) => label(e) === 'Put on the line')!
     await act(async () => b.props.onClick({ stopPropagation() {} }))
