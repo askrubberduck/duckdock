@@ -31,8 +31,8 @@ export function createSubagents(cx: Deps, mods: () => Ctx, p: Port) {
   const { db, redact, settings } = cx
   const { runningFor, inBudget, agentsOn, runsOf } = p
   // The agent's own subagent starts (AdapterStart.subagent, session.subagent) are checked with spawn.native "agent" or
-  // "duckdock", in the human's chats alone: a factory chat (builder, reviewer, role,
-  // product) keeps the line's own limits. Asked at the agent's start (codex's hook is set then) and again at each check.
+  // "duckdock", in the human's chats alone: a factory chat (builder, reviewer, role)
+  // keeps the line's own limits. Asked at the agent's start (codex's hook is set then) and again at each check.
   const subagentsChecked = (s: Session) => s.kind === 'chat' && settings.nativeOn(s.workspace.projectId)
   // Why the human's bounds refuse a subagent start, as text for the agent; undefined: it runs, and it is held as running
   // from this very tick (holdSub), so a parallel start counts it (hold false: a check before a route, nothing held). Its

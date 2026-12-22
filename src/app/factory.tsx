@@ -5,7 +5,7 @@
 // foreman's feed first, factory-feed.tsx) and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
 // settings, factory-metrics.tsx; M too). Then
 // the YOU strip, on each view but the feed, whose cards say the same: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
-// merge's accept M5/M6, a project's release to sign off, a decision, a lesson, a lost admission), a line of its question and
+// merge's accept M5/M6, a project's release to sign off, a lesson), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
 // forms are factory-needs.tsx's and factory-gate.tsx's. Each item's words are fmt.ts's: board codes, not translated.
 // Motion is a change of state only (motion.ts); a ticket the line dropped by itself (done or canceled outside) says
@@ -31,7 +31,6 @@ import {
   failedReview,
   short,
   PUSH,
-  stagesOf,
   whyLine,
   outcomeText,
   titleOf,
@@ -54,7 +53,6 @@ import {
   type SessionId,
   needOf,
   perKind,
-  toConfirm,
   waitOf,
   placeOf,
   atGate,
@@ -80,7 +78,7 @@ import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
-import { formNeed, inboxOf, type NeedEntry } from './factory-needs.tsx'
+import { formNeed, inboxOf } from './factory-needs.tsx'
 import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
@@ -261,7 +259,7 @@ export function Factory({
   const chatOf = (host: string, i: FactoryItem, id: SessionId | null | undefined = builderOf(i)?.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
-  // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item. A busy
+  // The forms (factory-needs.tsx): a proposed lesson, a waiting item. A busy
   // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
@@ -291,25 +289,12 @@ export function Factory({
         const n = formNeed(i)
         return n ? [{ p, i, k, n }] : []
       }),
-      ruling: projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d }))),
-      lost: projects.filter((p) => p.admission?.lost),
       proposed: projects.flatMap((p) =>
         (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })),
       ),
     },
     { openChat, setNotes, act, send, sendNoted, resolve, chatOf, prim, note, where },
   )
-  // an entry's item: its project's ticket of that key, in the run that the decision is on
-  const tokOf = (x: NeedEntry) =>
-    x.item
-      ? toks.find((y) => y.i === x.item)
-      : toks.find(
-          (y) =>
-            x.k.startsWith(`${y.p.host}/`)
-            && y.i.key === x.key
-            && y.p.decisions.some((d) => `${y.p.host}/${d.id}` === x.k && d.run === y.i.run),
-        )
-
   // A project's release sign-off, on the candidate it shows.
   const signoff = (p: FactoryProject) => ({
     label: t('factory.signoff', { sha: short(p.signoff!) }),
@@ -373,12 +358,8 @@ export function Factory({
   // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
     const { p, i } = x,
-      chat = chatOf(p.host, i),
-      d = stagesOf(p.decisions, i).product,
-      ruling = d && toConfirm(d) ? d : undefined
-    const card = () => setOpen(x.k),
-      confirm = (ok: boolean) => () =>
-        act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
+      chat = chatOf(p.host, i)
+    const card = () => setOpen(x.k)
     const ACT: Record<CardAct, () => InspectAct[]> = {
       answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
       keep: () => [{ label: t('factory.keep'), act: call(x, { do: 'keep' }) }],
@@ -392,8 +373,6 @@ export function Factory({
       seen: () => [{ label: t('factory.seen'), act: call(x, { do: 'seen' }), primary: true }],
       defect: () => (own ? [] : [{ label: t('factory.defect'), act: call(x, { do: 'defect' }), primary: true }]),
       notDefect: () => (own ? [] : [{ label: t('factory.notDefect'), act: call(x, { do: 'notDefect' }) }]),
-      confirm: () => [{ label: t('factory.confirm'), act: confirm(true), primary: true }],
-      rejectDecision: () => [{ label: t('factory.rejectDecision'), act: confirm(false) }],
       go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
       goAll: () => [
         {
@@ -469,7 +448,7 @@ export function Factory({
     // a To PR under way here is busy before its list says so
     const acts = actsFor(
       going === x.k ? { ...i, waits: [PUSH] } : i,
-      { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
+      { signoff: x.f.phase === 'RELEASE' && !!p.signoff },
       Date.now(),
     )
       // the foreman's card below has them
@@ -517,7 +496,7 @@ export function Factory({
     const { p, i } = x,
       parts: ReactNode[] = []
     if (atGate(placeOf(i))) parts.push(<div key="gate">{gateForm(x, { kinds, classes, off }, gateActs)}</div>)
-    for (const e of inbox.filter((e) => tokOf(e) === x))
+    for (const e of inbox.filter((e) => e.item === i))
       parts.push(
         <div
           key={e.k}
@@ -592,8 +571,8 @@ export function Factory({
     return parts.length ? parts : null
   }
 
-  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a lesson, an
-  // admission, a chat's approval, broken settings…): as many as Needs you counts; a one-click act as its button where it needs no words, else Answer, opening its card.
+  // The YOU strip: an entry per YOU item, a release's sign-off one a project, then the entries on no item (a lesson,
+  // a chat's approval, broken settings…): as many as Needs you counts; a one-click act as its button where it needs no words, else Answer, opening its card.
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
   const mine = s.yous.map((x) => byK.get(x.k)!)
   const yous: You[] = [
@@ -609,10 +588,6 @@ export function Factory({
             question: card,
             dispute: card,
             approval: card,
-            ruling: ({ decision }) => ({
-              label: t('factory.confirm'),
-              act: () => act(p.host, client.call(p.host, 'factory.confirm', { project: p.id, decision, ok: true })),
-            }),
             step: card,
             report: () => ({ label: t('factory.seen'), act: call(x, { do: 'seen' }) }),
             hold: card,
@@ -664,7 +639,6 @@ export function Factory({
         btn,
         open: btn.act,
         ...(e.what === 'lesson' && { ts: e.lesson.ts }),
-        ...(e.what === 'decision' && { ts: e.decision.ts }),
       }
     }),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
@@ -760,13 +734,13 @@ export function Factory({
         halt,
         resumeAuto: (p) => act(p.host, client.call(p.host, 'factory.resume', { project: p.id })),
         setUp,
-        models: (p, k) => gateChoices(loadout(), p.config?.[k]?.model, typesafe[p.host]),
-        setModel: (p, k, model) =>
+        models: (p) => gateChoices(loadout(), p.config?.decide?.model, typesafe[p.host]),
+        setModel: (p, model) =>
           act(
             p.host,
             client.call(p.host, 'settings.setLocal', {
               project: p.id,
-              patch: { factory: { [k]: { model: model ?? false } } },
+              patch: { factory: { decide: { model: model ?? false } } },
             }),
           ),
       },

@@ -115,7 +115,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     ...r,
     items: [run],
     projects: {
-      [id]: lineProject({ paused: true, config: { watch: { model: { agent: 'claude', model: 'm1' } } } as never }),
+      [id]: lineProject({ paused: true, config: { decide: { model: { agent: 'claude', model: 'm1' } } } as never }),
     },
   })
   if (!p) throw new Error('no project')
@@ -128,7 +128,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
       { value: null, label: t('factory.modelOff') },
       { value: { agent: 'claude', model: 'm1' }, label: 'claude m1' },
     ],
-    setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
+    setModel: (x, m) => void did.push(['model', x.name, m]),
   }
   const items = lineMenu({ projects: [p], form: true }, acts)
   expect(labels(items)).toEqual([t('factory.putOnGate'), null, 'demo · local'])
@@ -139,16 +139,15 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   expect(labels(sub)).toEqual([
     t('factory.halt'),
     t('factory.resumeAuto'),
-    t('factory.watchModel'),
     t('factory.decideModel'),
     null,
     t('factory.settings'),
   ])
-  const watch = sub.find((x) => x?.label === t('factory.watchModel'))!
-  expect([watch.hint, watch.sub!.map((x) => x?.checked)]).toEqual(['claude m1', [false, true]])
-  watch.sub![0]!.act!()
+  const decide = sub.find((x) => x?.label === t('factory.decideModel'))!
+  expect([decide.hint, decide.sub!.map((x) => x?.checked)]).toEqual(['claude m1', [false, true]])
+  decide.sub![0]!.act!()
   press(sub, t('factory.settings'))
-  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', 'watch', null], ['setUp', 'local', 'p1']])
+  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', null], ['setUp', 'local', 'p1']])
 })
 
 test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {

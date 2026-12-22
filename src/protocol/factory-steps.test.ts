@@ -69,11 +69,10 @@ test('what each place means, from its position on the line', () => {
   })
 })
 
-test('each place reads back from its fields, and an ended one moves only by the human or a revert', () => {
+test('each place reads back from its fields, and an ended one moves only by a revert', () => {
   for (const p of PLACES) if (p !== 'hold') expect(placeOf(standingAt(p))).toBe(p)
   expect(placeOf({ ...standingAt('review'), hold: 1 })).toBe('hold')
   expect(PLACES.filter(isEnd).flatMap((a) => PLACES.filter((b) => canMove(a, b)).map((b) => `${a} ${b}`))).toEqual([
-    'dropped queued',
     'accepted escaped',
   ])
 })

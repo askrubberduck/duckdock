@@ -231,7 +231,6 @@ export function LineQuestion({
   question,
   options,
   unanswered,
-  product,
   live,
   prompt,
   sent,
@@ -241,13 +240,12 @@ export function LineQuestion({
   question: string
   options?: AskOption[]
   unanswered?: string
-  product?: boolean
   live?: boolean
   prompt?: boolean
   sent?: boolean
   reply?: { by: string; text: string; product?: true }
 }) {
-  const who = product ? t('factory.theProduct') : to === 'human' ? t('factory.human') : to
+  const who = to === 'human' ? t('factory.human') : to
   return (
     <AskBlock
       live={live}

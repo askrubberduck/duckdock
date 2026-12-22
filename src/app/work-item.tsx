@@ -36,14 +36,13 @@ import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
-import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf, waitOf } from '../protocol.ts'
+import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { AmendAct, ForemanNeed } from './factory-foreman.tsx'
-import { rulingBody } from './factory-needs.tsx'
 import { useAsk } from './hooks/use-ask.ts'
-import { classTag, Findings, NeedActs, Pips, Suggestion, TicketNeed } from './lane.tsx'
+import { classTag, Findings, NeedActs, Pips, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
@@ -145,9 +144,6 @@ export function Item({
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
     foreman = need ? foremanOf(i!) : null,
-    rules = i && waitOf(i, 'ruling'),
-    decision = rules && lists[host]?.decisions.find((d) => d.id === rules.decision),
-    ruling = need?.kind === 'ruling' ? decision : undefined,
     asking = asks.live()
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
@@ -468,7 +464,7 @@ export function Item({
                       />
                     ) : (
                       <AskCard
-                        head={ruling?.matter ?? t(`page.need.${need.kind}`)}
+                        head={t(`page.need.${need.kind}`)}
                         foot={
                           <>
                             {need.kind === 'hold'
@@ -493,10 +489,7 @@ export function Item({
                                   </button>
                                 )
                               })}
-                            {(need.kind === 'go'
-                              || need.kind === 'ruling'
-                              || need.kind === 'merge'
-                              || need.kind === 'defect') && (
+                            {(need.kind === 'go' || need.kind === 'merge' || need.kind === 'defect') && (
                               <NeedActs
                                 key={need.id}
                                 i={i}
@@ -534,8 +527,6 @@ export function Item({
                           <span>{whyLine(need.why)}</span>
                         ) : need.kind === 'go' && i.why ? (
                           <span>{whyLine(i.why)}</span>
-                        ) : ruling ? (
-                          rulingBody(ruling)
                         ) : null}
                       </AskCard>
                     )}
@@ -556,15 +547,6 @@ export function Item({
                         }}
                       />
                     )}
-                    <Suggestion
-                      i={i}
-                      d={decision}
-                      act={(x) => {
-                        const a = doAct(client.call, host, i, x)
-                        act(a)
-                        return a
-                      }}
-                    />
                   </div>
                 </div>
               )}

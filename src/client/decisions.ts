@@ -10,7 +10,7 @@ export const decisionLine = (d: FactoryDecision) =>
     d.key,
     d.subject,
     `${d.verdict ?? '…'} by ${d.by}${d.revises ? `, revising #${d.revises}` : ''}`,
-    d.outcome + (d.pending ? ' (yours)' : ''),
+    d.outcome,
     [
       d.reason,
       d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`,

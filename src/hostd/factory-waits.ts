@@ -4,7 +4,6 @@ import {
   agentOf,
   factOf,
   reviewerOf,
-  type FactoryDecision,
   type FactoryItem,
   type Question,
   type SessionId,
@@ -29,7 +28,6 @@ import {
   type StepId,
   type StepRow,
   stepChatOf,
-  toConfirm,
   WAITS,
   wordsIn,
 } from '../protocol.ts'
@@ -41,15 +39,13 @@ type Asks = Pick<WaitOf<'step'>, 'by' | 'who' | 'question' | 'outcomes'>
 export const asksOf = (
   r: { step: StepId | null; acceptor: string; asked?: string | null; hold?: number; went?: string | null },
   line: readonly StepRow[],
-  product?: string,
 ): Asks | null => {
   const at = line.find((s) => s.id === r.step)
   if (at?.type !== 'ask' || r.hold || answeredAs(r)) return null
-  const to =
-      at.id === 'accept' ? r.acceptor : (r.asked ?? (at.ask === 'product' ? `product:${product ?? ''}` : at.ask!)),
-    who = roleAcceptor(to)?.name ?? (/^product:(.+)$/.exec(to)?.[1] || undefined)
+  const to = at.id === 'accept' ? r.acceptor : (r.asked ?? at.ask!),
+    who = roleAcceptor(to)?.name
   return {
-    by: to.startsWith('product:') ? 'product' : who ? 'role' : 'human',
+    by: who ? 'role' : 'human',
     ...(who && { who }),
     ...((at.question || isOwn(at.id)) && { question: at.question ?? at.title ?? nameOf(at.id) }),
     outcomes: wordsIn(at),
@@ -79,7 +75,6 @@ export interface WaitFacts extends Pick<
   merges: boolean // its project has a [factory.merge] rule
   mergeWhy: FactoryWhy | null
   releaseWhy: FactoryWhy | null
-  decision: Pick<FactoryDecision, 'id' | 'ts' | 'pending' | 'outcome'> | null // the run's latest product decision listed
 }
 
 // The merge facts that the human's accept on the sha clears, those the ticket does, those the line does.
@@ -90,14 +85,10 @@ const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (m === 'M7' || m === 'M8') return 'ticket'
   return m === 'M1' || w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
 }
-// A question or a dispute: the product's first (product), else the role's or the human's.
+// A question or a dispute: the role's or the human's.
 const asked = (a: Asking & { answered?: boolean }): { by: WaitBy; who?: string } => {
   const role = a.to !== 'human' && { who: a.to }
-  return a.answered
-    ? { by: 'line', ...role }
-    : a.product
-      ? { by: 'product', ...role }
-      : { by: role ? 'role' : 'human', ...role }
+  return { by: a.answered ? 'line' : role ? 'role' : 'human', ...role }
 }
 
 const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null | false } = {
@@ -111,12 +102,11 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       text: a.question,
       ...(a.options && { options: a.options }),
       ...(a.unanswered && { unanswered: a.unanswered }),
-      ...(a.product && { product: true as const }),
     },
   dispute: ({ dispute: d }) =>
     d && {
       kind: 'dispute',
-      by: d.verdict ? 'line' : d.product ? 'product' : 'human',
+      by: d.verdict ? 'line' : 'human',
       id: String(d.ts),
       since: d.ts,
       criterion: d.criterion,
@@ -126,8 +116,6 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     },
   approval: ({ ask }) =>
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
-  ruling: ({ decision: d }) =>
-    !!d && toConfirm(d) && { kind: 'ruling', by: 'human', id: String(d.id), since: d.ts, decision: d.id },
   step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
   // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
@@ -147,9 +135,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     // a write batch grows with no move of its own: its go is on the rows shown
     const id = f.writes ? `${ver}-${sha256(JSON.stringify(f.writes)).slice(0, 16)}` : ver
     if (notReady(f.why)) return { kind: 'go', by: 'ticket', id }
-    if (placeOf(f) !== 'proposed' || (f.decision && toConfirm(f.decision))) return null
-    const by = f.decision?.outcome === 'asked' ? 'product' : f.decision?.outcome === 'watching' ? 'model' : 'human'
-    return { kind: 'go', by, id }
+    return placeOf(f) === 'proposed' ? { kind: 'go', by: 'human', id } : null
   },
   watch: (f, id) => !!f.watch && { kind: 'watch', by: 'human', id, note: f.watch },
   outage: (f, id) => {

@@ -9,7 +9,6 @@ import {
   isOwn,
   baseOf,
   hasPr as atPr,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -179,11 +178,10 @@ export interface LaneData {
   item?: FactoryItem
   log: FactoryLog[]
   mine: boolean
-  ruling?: FactoryDecision // what its need (ruling) asks to confirm
 }
 export function chatLane(
   s: Pick<Session, 'id' | 'workspace' | 'factoryKey' | 'kind' | 'reviewOf'>,
-  fl: { items: FactoryItem[]; log: FactoryLog[]; decisions?: FactoryDecision[] } | null,
+  fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
   ticket: { title: string; body: string; read: number } | null,
   title = '',
   reviews: FactoryReview[] = [],
@@ -200,7 +198,6 @@ export function chatLane(
     const b = items.find((x) => x.key === k)
     return !b || !landed(placeOf(b), !!b.doc)
   }
-  const ruling = item && waitOf(item, 'ruling')
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {
     pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(key, name, item, log, live)),
@@ -209,7 +206,6 @@ export function chatLane(
     item,
     log,
     mine,
-    ruling: ruling && fl?.decisions?.find((d) => d.id === ruling.decision),
   }
 }
 

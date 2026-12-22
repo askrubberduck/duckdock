@@ -38,9 +38,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
-       duckdock factory [--host H] confirm <project> <decision-id> yes|no
        duckdock factory [--host H] resume <project>
-       duckdock factory [--host H] watch-eval <project>
        duckdock factory [--host H] decide-eval <project>
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
@@ -72,7 +70,7 @@ const report = (name: string, m: FactoryMetrics) =>
     `  on a limit ${share(m.limited)}`,
     `  human      ${m.humanMin} min`,
     `  in window  ${m.inWindow}`,
-    ...(m.watchUsd ? [`  watch      $${m.watchUsd.toFixed(3)}`] : []),
+    ...(m.watchUsd ? [`  decisions  $${m.watchUsd.toFixed(3)}`] : []),
     ...(m.kinds ?? []).map(
       (k) =>
         `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? '-' : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`,
@@ -205,8 +203,8 @@ export async function main(argv: string[]) {
       `$${i.costUsd.toFixed(2)}`,
       ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []),
       [
-        dispute && `disputes ${dispute.criterion}${dispute.by === 'product' ? ' (with the product)' : ''}`,
-        q && `asks ${q.who ?? 'human'}${q.product ? ' (with the product)' : ''}`,
+        dispute && `disputes ${dispute.criterion}`,
+        q && `asks ${q.who ?? 'human'}`,
         waitOf(i, 'report') && `seen? ${i.acceptedBy}`,
         i.why && whyText(i.why),
         ...i.waits
@@ -303,22 +301,8 @@ export async function main(argv: string[]) {
       ...(q.words.length && { query: q.words.join(' ') }),
     }))
       console.log(decisionLine(d))
-  } else if (
-    cmd === 'confirm'
-    && rest.length === 2
-    && /^\d+$/.test(rest[0]!)
-    && (rest[1] === 'yes' || rest[1] === 'no')
-  )
-    console.log(
-      decisionLine(
-        await call('factory.confirm', { project: pid(project), decision: Number(rest[0]), ok: rest[1] === 'yes' }),
-      ),
-    )
-  else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
-  else if (cmd === 'watch-eval' && !rest.length) {
-    const e = await call('factory.watch_eval', { project: pid(project) })
-    console.log(`${e.model}\t${e.agree}/${e.n} agree`)
-  } else if (cmd === 'decide-eval' && !rest.length)
+  } else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
+  else if (cmd === 'decide-eval' && !rest.length)
     for (const e of await call('factory.decide_eval', { project: pid(project) }))
       console.log(`${e.question}\t${e.model}\t${e.agree}/${e.n} agree`)
   else if (cmd === 'lessons' && !rest.length)

@@ -42,15 +42,9 @@ type Row = [name: string, item: FactoryItem, taken: ActId[]]
 const rows: Row[] = [
   ...PLACES.map((s): Row => [s, on(s), bare[s] ?? []]),
   ['a question', on('build', { asking: ask }), ['answer', 'stop', 'class']],
-  ['one the product has', on('build', { asking: { ...ask, product: true } }), ['answer', 'stop', 'class']],
   ["a role's", on('build', { asking: { ...ask, to: 'architect' } }), ['stop', 'class']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
   ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
-  [
-    'one the product has',
-    on('build', { dispute: { ...dispute, product: true } }),
-    ['keep', 'dropCriterion', 'stop', 'class'],
-  ],
   ['one ruled', on('build', { dispute: { ...dispute, verdict: 'keep' } }), ['stop', 'class']],
   ['a report', on('accepted', { report: true }), ['seen']],
   ['a late defect', on('kept', { defect: { fix: 'abc', subject: 'fix: x', lines: 3 } }), ['defect', 'notDefect']],

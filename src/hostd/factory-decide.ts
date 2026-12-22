@@ -11,7 +11,7 @@ import {
   type GateConfig,
   type FactorySubject,
   type Params,
-  type FactoryWatchEval,
+  type FactoryEval,
   type ProjectId,
   taskPick,
   titleOf,
@@ -21,18 +21,18 @@ import {
 import { ask, askerOf, UNCLEAR, type Question } from './decide.ts'
 import { goUsd, overWeek } from './factory-policy-rules.ts'
 import { data } from './factory-policy.ts'
-import { askingOf, said, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
+import { askingOf, said, type DecisionRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The decide model's fast answers on what waits for the human, its recorded set and its evals.
 export function createDecide(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, logHere, paused, raw, rolesOf, patch, settings, store } = cx
+  const { config, db, get, logHere, paused, rolesOf, patch, settings, store } = cx
   // Fast decisions (protocol.ts FactorySettings.decide): typed questions on one state, answered by the decide model in
-  // one ask, before the product or the human. An answer counts (applied) only sure (p ≥ its pass) and admitted (its
+  // one ask, before the human. An answer counts (applied) only sure (p ≥ its pass) and admitted (its
   // question's latest eval on this very model, as the watch's); sure but not admitted: shadow, journaled only; else
   // unsure. Every answer journaled (by decide:<model>, its state's hash, p, its share of the dollars); the matter goes
-  // on to the product, then the human, unless what counted settles it.
-  // ponytail: an ask cut short by a restart leaves its matter with the human (the item's reason says why), not the product.
+  // on to the human, unless what counted settles it.
+  // ponytail: an ask cut short by a restart leaves its matter with the human (the item's reason says why).
   const decideOf = (project: ProjectId) => {
     const c = config(project),
       d = c?.decide
@@ -60,7 +60,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
         && !(row!.other && agent && anthropicRun(e.agent, e.model) === anthropicRun(agent, model ?? undefined)),
     )
   }
-  // Whether a dispute is asked of a model (decide's, the opinion row's) before the product.
+  // Whether a dispute is asked of a model (decide's, the opinion row's) before the human.
   const disputeAsked = (r: ItemRow) => !!decideOf(r.project) || opinionModels(r).length > 0
   // The dispute's second opinion (the human, 2026-12-17): taskPick over opinionModels, in the human's spawn bounds, not
   // out. why: none fits.
@@ -216,7 +216,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     void fast(r, 'gate', 0, '', state, qs, true).catch(() => {}) // a failure: no advice
   }
   // A proposal no rule let go: J1–J5 all in order, a go (under the week cap, the autopass on); a no, a clarify; an
-  // injected yes, the human's alone; else the product's, then the human's.
+  // injected yes, and all else: the human's.
   async function gateFast(r0: ItemRow) {
     const c = config(r0.project),
       dc = decideOf(r0.project)
@@ -258,33 +258,22 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
         && (paused(r.project)
           || !c2
           || overWeek({ cap: c2.weekUsd, spent: () => mods().weekSpent(r.project), usd: goUsd(r, c2) }) !== null)
-    if (
-      verdict
-      && !capped
-      && (await mods()
-        .gateBy(
-          {
-            project: r.project,
-            key: r.key,
-            verdict,
-            ...(verdict === 'clarify' && { note: no ? NOTE[no]! : `duplicate: the same task as ${dup}` }),
-          },
-          by,
-          false,
-          f!.p,
-        )
-        .then(
-          () => true,
-          () => false,
-        ))
-    )
-      return
-    const now = get(r.project, r.key)
-    if (now && placeOf(now) === 'proposed' && now.run === r.run && mods().wants(r.project, 'gate'))
-      mods().toProduct(now, 'gate', 0, now.prompt)
+    if (!verdict || capped) return
+    await mods()
+      .gateBy(
+        {
+          project: r.project,
+          key: r.key,
+          verdict,
+          ...(verdict === 'clarify' && { note: no ? NOTE[no]! : `duplicate: the same task as ${dup}` }),
+        },
+        by,
+        f!.p,
+      )
+      .catch(() => {}) // refused: the human's
   }
   // A dispute's keep, asked of decide's model, then of the opinion row's (opinionOf): a sure one keeps the criterion; a
-  // sure drop is the human's alone (it changes the ticket's done). Neither settles it: the product's, else the human's.
+  // sure drop is the human's alone (it changes the ticket's done). Neither settles it: the human's.
   async function disputeFast(r0: ItemRow, at: number, criterion: string, matter: string) {
     const state = `A builder agent disputes an acceptance criterion its review failed. The ticket:\n${data(r0.prompt)}\n\nThe criterion, the builder's why and the reviewer's evidence:\n${data(matter)}`
     let r = r0
@@ -319,7 +308,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
         took.keep === 'keep'
         && (() => {
           try {
-            return (mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, by, undefined, f!.p), true)
+            return (mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, by, f!.p), true)
           } catch {
             return false
           }
@@ -336,16 +325,15 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
           },
         )
     }
-    onward(r, 'dispute', at, matter, criterion)
   }
-  // A builder's question to the human: who answers it, a role, the product or the human.
+  // A builder's question to the human: who answers it, a role or the human.
   async function routeFast(r0: ItemRow, at: number, question: string) {
     const roles = Object.keys(rolesOf(r0.project)),
-      options = [...new Set([...roles, ...(mods().productOf(r0.project) ? ['product'] : []), 'human'])]
-    if (options.length < 2) return onward(r0, 'question', at, question)
+      options = [...new Set([...roles, 'human'])]
+    if (options.length < 2) return
     const state = `A builder agent of a software factory asks a question it addressed to the human:\n${data(question)}\n\nWho can answer: ${roles
       .map((n) => `the role ${n}`)
-      .concat(mods().productOf(r0.project) ? ["the product (the project's owner agent)"] : [], ['the human'])
+      .concat('the human')
       .join('; ')}.`
     const f = await fast(r0, 'question', at, '', state, [
       { id: 'route', type: 'choice', text: `Who should answer the question? One of ${options.join(', ')}.`, options },
@@ -363,7 +351,6 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       return void mods().soon(r, () => mods().roleStep(r))
     }
     if (to === 'human') return void logHere(r, 'question routed to the human by decide', w)
-    onward(r, 'question', at, question)
   }
   // The items whose dispute or question the decide model still has: nobody else is asked about it meanwhile.
   const thinking = new Set<string>()
@@ -373,7 +360,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     void p.finally(() => thinking.delete(itemId(r)))
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
-  // asked first (a dispute: then the opinion row's), else the product if it wants the matter, else it stays the human's.
+  // asked first (a dispute: then the opinion row's), else it stays the human's.
   const escalate = (
     r: ItemRow,
     subject: Exclude<FactorySubject, 'step'>,
@@ -383,19 +370,6 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
   ) => {
     if (subject === 'dispute' && disputeAsked(r)) return during(r, disputeFast(r, at, criterion, matter))
     if (decideOf(r.project)) return during(r, subject === 'gate' ? gateFast(r) : routeFast(r, at, matter))
-    if (mods().wants(r.project, subject)) mods().toProduct(r, subject, at, matter, criterion)
-  }
-  // With a decide model the open dispute or question is the human's (no product flag) till it goes on to the product
-  // here: a restart or a settings change mid-ask never hides it from the human.
-  const onward = (r: ItemRow, subject: 'dispute' | 'question', at: number, matter: string, criterion = '') => {
-    if (!mods().wants(r.project, subject)) return
-    const k = subject === 'dispute' ? 'dispute' : 'asking'
-    const v = JSON.stringify({ ...(JSON.parse(r[k]!) as Asking | Dispute), product: true })
-    // as one: the product's flag without its decision would hide the matter from the human, with no one to answer it
-    raw.transaction(() => {
-      patch(r, k === 'dispute' ? { dispute: v } : { asking: v })
-      mods().toProduct(r, subject, at, matter, criterion)
-    })()
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
   // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,
@@ -432,13 +406,13 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       )
       .slice(0, 50) // a matter asked again: its latest
   const deciding = new Set<string>()
-  async function decideEval(project: ProjectId, weekly: boolean, only?: string[]): Promise<FactoryWatchEval[]> {
+  async function decideEval(project: ProjectId, weekly: boolean, only?: string[]): Promise<FactoryEval[]> {
     const dc = decideOf(project)
     if (!dc) throw new Error(`project ${project} has no decide model ([factory.decide] model)`)
     if (deciding.has(project)) throw new Error('the decide model of this project is being evaluated already')
     deciding.add(project)
     try {
-      const out: FactoryWatchEval[] = [],
+      const out: FactoryEval[] = [],
         a = askerFor(project, dc.gate, dc.votes)
       for (const q of only ?? DECIDE_QUESTIONS) {
         const row = store.putEval(project, mods().pinned(dc.spec), weekly, q)
@@ -462,7 +436,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       deciding.delete(project)
     }
   }
-  // productTick's share, for one project: the weekly evals of its admitted questions.
+  // The tick's share, for one project: the weekly evals of its admitted questions.
   const decideTick = (project: ProjectId) => {
     const dc = !deciding.has(project) && decideOf(project),
       due = dc

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { because, type FactoryDecision, type FactoryItem, type NeedKind, type Result } from '../protocol.ts'
+import { because, type FactoryItem, type NeedKind, type Result } from '../protocol.ts'
 import { factoryScreen, failing, questionOf, type ScreenHosts, signoffText } from './factory-screen.ts'
 import { factoryItem, type LineItem, lineProject } from './lane-fixture.ts'
 import { needsYou, pipsOf, queueIn, shownNeed, standing } from './lane.ts'
@@ -80,17 +80,6 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       h,
       0,
     )
-  const decision = {
-    id: 9,
-    project: p1,
-    key: 'DD-1',
-    run: 1,
-    ts: 0,
-    by: 'product:pm',
-    verdict: 'drop',
-    pending: true,
-    outcome: 'confirm',
-  } as FactoryDecision
   const asking = { to: 'human', question: 'which?', ts: 0 },
     failed = { run: 1, round: 1, sha: 'a', pass: false, criteria: [], notes: '', ts: 0 }
   // kind, where, its facts, the board's detail, the strip's question, a failure's entry
@@ -106,9 +95,6 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       true,
     ],
     ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'answer', 'ok?', false],
-    ['ruling', 'build', { decision }, 'confirm', 'pm suggests drop: confirm?', false],
-    // the decision is what waits first, not the park (a role's question is not the human's)
-    ['ruling', 'hold', { decision }, 'confirm', 'pm suggests drop: confirm?', false],
     ['step', 'accept', {}, 'accept code', 'Accept the document “fix it”?', false],
     ['report', 'accepted', { report: true }, 'seen code', 'a report to see', false],
     ['hold', 'hold', { why: because('stopped', {}) }, 'resolve', 'stopped by you', true],
@@ -133,7 +119,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
   ]
   for (const [kind, at, o, detail, q, fails] of rows) {
     const i = factoryItem(p1, 'DD-1', at, 0, o),
-      s = screen([i], { decisions: o.decision ? [decision] : [] }),
+      s = screen([i]),
       you = s.yous[0]
     expect([
       shownNeed(i)?.kind,
@@ -145,11 +131,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
     // at the gate no step is begun, past the line none is the current one
     if (at !== 'proposed' && at !== 'accepted') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
   }
-  expect(new Set(rows.map(([k]) => k)).size).toBe(9 + 1)
-  // a kill that the product takes back waits for your confirm on a dropped ticket: an entry too
-  const back = screen([factoryItem(p1, 'DD-1', 'dropped', 0, { decision })], { decisions: [decision] })
-  expect([back.counts.needs, back.yous.length, back.cells.find((c) => c.id === 'you')!.text]).toEqual([1, 1, 'YOU 1'])
-
+  expect(new Set(rows.map(([k]) => k)).size).toBe(9)
   const rel = ['DD-1', 'DD-2'].map((k) =>
     factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),
   )

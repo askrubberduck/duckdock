@@ -4,9 +4,7 @@ import { flights } from '../cache.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   reviewerOf,
-  rulingOf,
   titleOf,
-  type FactoryDecision,
   type FactoryItem,
   type ItemChat,
   type ProjectId,
@@ -35,7 +33,7 @@ import {
   type ItemRow,
   type ShownChat,
 } from './factory-store.ts'
-import { asksOf, waitsOf, type WaitFacts } from './factory-waits.ts'
+import { asksOf, waitsOf } from './factory-waits.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits, tryGit, worktreeDetach } from './git.ts'
 
@@ -185,11 +183,6 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ),
     }
   }
-  // The run's product decision that the list shows (factory.list's decisions): rulingOf.
-  const ruledOf = (r: ItemRow): WaitFacts['decision'] => {
-    const { openOf, decisionOf } = mods()
-    return rulingOf(store.decisionsOn(r).filter(openOf).map(decisionOf)) ?? null
-  }
   // The run's chats as the wire has them, from its bindings: a reviewer's agent is its binding's, the builder's the
   // run's (authorOf), any other the chat's own. A builder whose chat is gone stays, by its agent alone.
   const chatsShown = (r: ItemRow, cs: ShownChat[]): ItemChat[] => {
@@ -203,13 +196,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
   }
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
-  const view = (
-    r: ItemRow,
-    light = false,
-    cs = store.chatsOf(r),
-    decision = ruledOf(r),
-    late = store.defectsOn(r),
-  ): FactoryItem => {
+  const view = (r: ItemRow, light = false, cs = store.chatsOf(r), late = store.defectsOn(r)): FactoryItem => {
     const c = config(r.project) ?? DEFAULTS,
       seats = mods().seatsNow(r, c)
     const shown = toItem(
@@ -233,14 +220,8 @@ export function createViews(cx: Deps, mods: () => Ctx) {
     // the chat at work now: a reviewer's only in its open round
     const at = placeOf(r),
       active = isJudging(at) && !isOwn(at) ? inRound(r) && reviewerOf(i) : at === r.step && stepChatOf(i)
-    const role = q && r.answer == null && !q.product ? q.to : mods().accepting(r)
-    const product = q?.product || d?.product || r.asked?.startsWith('product:') ? store.product(i.project) : null
-    const asked = product && store.decision(product.decision ?? 0)
-    const limit = [
-      active && active.session,
-      role && mods().roleOf(r, role)?.id,
-      asked?.outcome === 'asked' && asked.key === i.key && product?.session,
-    ].flatMap((id) => {
+    const role = q && r.answer == null ? q.to : mods().accepting(r)
+    const limit = [active && active.session, role && mods().roleOf(r, role)?.id].flatMap((id) => {
       const limit = id && sessions.limitOf(id)
       const s = limit && id ? db.get(id) : null
       return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
@@ -259,7 +240,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         own: r.hold && !isDoc(r) ? settings.redactStored(ownAsked(r)) : null,
         advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),
-        asks: asksOf(r, cx.stepsIn(r), config(r.project)?.product?.role),
+        asks: asksOf(r, cx.stepsIn(r)),
         ver: r.ver,
         busy: !!mods().prGoing(r),
         asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },
@@ -273,7 +254,6 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         merges: cx.walks(r, 'merge'),
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),
-        decision,
         defect: suspect ? { ...suspect, subject: settings.redactStored(suspect.subject) } : null,
       }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
@@ -284,10 +264,8 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
     }
   }
-  // A list's items, of one project or all: their bindings and late defects read in one query each, their rulings in ds (the list's decisions).
-  const listView = (rs: ItemRow[], ds: FactoryDecision[], project?: ProjectId, light = false) => {
-    const matters = ds.filter((d) => !d.question).toReversed(), // ds is by id: the newest first
-      ruled = Map.groupBy(matters, (d) => `${d.project}\n${d.key}\n${d.run}`)
+  // A list's items, of one project or all: their bindings and late defects read in one query each.
+  const listView = (rs: ItemRow[], project?: ProjectId, light = false) => {
     const late = Map.groupBy(store.defectsIn(project), (d) => `${d.project}\n${d.key}\n${d.run}`)
     const by = new Map<string, ShownChat[]>()
     for (const b of store.chatsIn(project)) {
@@ -295,13 +273,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       by.set(k, [...(by.get(k) ?? []), b])
     }
     return rs.map((r) =>
-      view(
-        r,
-        light,
-        by.get(`${r.project}\n${r.key}`) ?? [],
-        rulingOf(ruled.get(`${r.project}\n${r.key}\n${r.run}`) ?? []) ?? null,
-        late.get(`${r.project}\n${r.key}\n${r.run}`) ?? [],
-      ),
+      view(r, light, by.get(`${r.project}\n${r.key}`) ?? [], late.get(`${r.project}\n${r.key}\n${r.run}`) ?? []),
     )
   }
   return {
@@ -311,7 +283,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       viewOpen,
     },
     view: (r: ItemRow) => view(r), // one argument: a map's index is no light
-    lightView: (r: ItemRow, ruled = false) => view(r, true, store.chatsOf(r), ruled ? ruledOf(r) : null),
+    lightView: (r: ItemRow) => view(r, true),
     listView,
     viewsAt,
     gateViews,

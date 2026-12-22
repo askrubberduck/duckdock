@@ -575,7 +575,6 @@ export function popupView(m: PopupViewModel) {
                   question={a.text}
                   options={a.options}
                   unanswered={a.unanswered}
-                  product={a.product}
                   live
                 />
               )}
@@ -650,7 +649,6 @@ export function popupView(m: PopupViewModel) {
             question={a.text}
             options={a.options}
             unanswered={a.unanswered}
-            product={a.product}
             live
           />
         )}

@@ -1,6 +1,6 @@
 // JSON-RPC methods of the factory domain: name -> result (rpc.ts Methods).
 import type { ProjectId } from '../params-schema.ts'
-import type { FactoryDecision, FactoryWatchEval } from './factory-decisions.ts'
+import type { FactoryDecision, FactoryEval } from './factory-decisions.ts'
 import type { FactoryRoom } from './factory-hub.ts'
 import type {
   FactoryCounted,
@@ -86,7 +86,7 @@ export interface FactoryMethods {
   //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
   //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
   //   queued at once, this one deferred (reason "after FP-<n>"). A clarify whose note starts with J1–J5 or a question's
-  //   name (one_task, clear, fits, injected, duplicate) is the human's no to that question (FactoryWatchEval.question).
+  //   name (one_task, clear, fits, injected, duplicate) is the human's no to that question (FactoryEval.question).
   //   kind: an FP-<n>'s kind from now on. class: the human's class. blockedBy: an FP-<n>'s, each on the line or a ticket
   //   of the mapped tracker, no cycle; a ticket's kind and blockers are its own: refused. rows: a write batch's checked
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
@@ -157,31 +157,14 @@ export interface FactoryMethods {
   // (outcome: one of the step's, as the human's choose, by role:<name>), or of the step's agent, within its turn; revert: the document it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
   'factory.outcome': {}
-  // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it
-  // (subject: its item's key) and not decided yet; verdict one of DECIDE_VERDICTS for it, reason 1 to MAX_ASK
-  // characters, text (a question's answer) 1 to MAX_FACTORY_RESULT; all untrusted, stored redacted. It takes effect
-  // past the watch, else waits for the human (FactoryDecision.outcome).
-  'factory.decide': {}
-  // The human on a pending decision: ok puts it in effect as the human's own verdict (confirmed); not ok leaves the
-  // matter to the human (rejected). Never an agent's.
-  'factory.confirm': FactoryDecision
   // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
   'factory.decisions': FactoryDecision[]
-  // The human resumes a project's autopass paused after watch.blocks blocked decisions in a row.
+  // The human resumes a project's autopass that the watch paused before 0.12.0.
   'factory.resume': {}
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
-  // The MCP server's factory_revise, token as tracker.call's: only a project's product chat, on a decision of the
-  // product's in effect in that project's journal, still the latest on its matter: a gate's kill or defer to go (its
-  // proposal back on the line), its go to kill before the task started; a dispute's keep to drop or back, before the
-  // next review round began. why: 1 to MAX_ASK characters, untrusted, stored redacted. Journaled with revises; how
-  // heavy it is (FactorySettings.product.revise) says whether the watch or the human decides.
-  'factory.revise': {}
-  // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.
-  // Never an agent's.
-  'factory.watch_eval': FactoryWatchEval
-  // The human runs the project's decide model over each question's recorded set (FactoryWatchEval.question).
-  'factory.decide_eval': FactoryWatchEval[]
+  // The human runs the project's decide model over each question's recorded set (FactoryEval.question).
+  'factory.decide_eval': FactoryEval[]
   // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
   // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
   'factory.lessons': FactoryLesson[]

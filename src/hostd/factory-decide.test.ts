@@ -1,5 +1,5 @@
 // Fast decisions and the tracker writes (factory-gate.ts, factory-decide.ts): typed questions to the decide
-// model before the product or the human, and a line chat's tracker writes through the gate. Scripted agents, a fake
+// model before the human, and a line chat's tracker writes through the gate. Scripted agents, a fake
 // gh, a fake decide service, the tracker as a relaying client.
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ import {
   type FactoryMetrics,
   type FactoryRoute,
   type FactoryReady,
-  type FactoryWatchEval,
+  type FactoryEval,
   type TrackerArgs,
   type Workspace,
   waitIdOf,
@@ -26,7 +26,7 @@ afterEach(cleanup)
 const { prIs } = fakeGh()
 
 // Fast decisions (factory.ts fast, gateFast, disputeFast, routeFast, decideEval): typed questions answered by the
-// decide model (typesafe) in one systemone call, before the product or the human. The model is a fake systemone endpoint (fetch
+// decide model (typesafe) in one systemone call, before the human. The model is a fake systemone endpoint (fetch
 // faked: no real model); scripted agents (held: the test ends each turn).
 describe('fast decisions', () => {
   const DECIDE = 'typesafe' // gateSpec of GATE: the journal's by
@@ -76,13 +76,9 @@ describe('fast decisions', () => {
     class: { choice: 'deep', p: 0.95 },
   }
 
-  // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now); a product pm unless product is false.
-  async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: object } = {}) {
-    const l = await line('held', {
-      decide: { model: GATE },
-      ...(o.product !== false && { product: { role: 'pm' } }),
-      ...o.factory,
-    })
+  // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now).
+  async function fastLine(admit: string[] = [], factory: object = {}) {
+    const l = await line('held', { decide: { model: GATE }, ...factory })
     await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ROLES } })
     await l.c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
     await l.c.call('settings.setHost', { patch: { typesafe: { url: 'http://decide.test/v1' } } })
@@ -118,8 +114,7 @@ describe('fast decisions', () => {
         `${n} fast decisions`,
       )
     const reasons = async () => (await l.list()).log.map((x) => x.reason ?? '')
-    const pmSent = () => l.a.products[0]?.sends.length ?? 0
-    return { ...l, db, token, propose, decisions, fast, reasons, pmSent }
+    return { ...l, db, token, propose, decisions, fast, reasons }
   }
 
   test('a late defect: a later fix of landed lines goes to the model, then the human; the item stays kept, and its area takes a seat more', async () => {
@@ -182,13 +177,7 @@ describe('fast decisions', () => {
   }, 40_000)
 
   test('gate, above pass and admitted: all in order is a go by decide, one call for all five questions, the key the host secret; each answer journaled (question, hash, p, $)', async () => {
-    const { p, db, propose, fast, item, reach, pmSent } = await fastLine([
-      'one_task',
-      'clear',
-      'fits',
-      'injected',
-      'duplicate',
-    ])
+    const { p, db, propose, fast, item, reach } = await fastLine(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
     answers = () => OK
     await propose('add a logout button')
     await reach('FP-1', 'queued')
@@ -226,7 +215,6 @@ describe('fast decisions', () => {
     ])
     expect(await item('FP-1')).toMatchObject({ class: 'standard', classBy: 'default' })
     expect(ds[0]).toMatchObject({ by: `decide:${DECIDE}`, subject: 'gate', p: 0.97 })
-    expect(pmSent()).toBe(0) // no product chat asked
     // each call a usage row (ENG-1's advice, then this one): agent typesafe, its API key account, the project, the reply's model and tokens, its credits' dollars
     const use = db.query("SELECT * FROM usage WHERE agent = 'typesafe' AND title = 'factory: decide'").all() as any[]
     expect(use).toHaveLength(2)
@@ -299,8 +287,8 @@ describe('fast decisions', () => {
     ])
   }, 30_000)
 
-  test('gate, a sure no (admitted) is a clarify naming its question; below pass, unclear or a broken reply go to the product, never a pass', async () => {
-    const { propose, item, reasons, a } = await fastLine(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
+  test("gate, a sure no (admitted) is a clarify naming its question; below pass, unclear or a broken reply is the human's, never a pass", async () => {
+    const { propose, item, reasons } = await fastLine(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
     answers = () => ({ ...OK, one_task: { noul: 0.03 } })
     await propose('split me')
     await until(async () => ((await item('FP-1')).reason?.startsWith('clarify') ? true : null), 10_000, 'clarify')
@@ -313,22 +301,22 @@ describe('fast decisions', () => {
     ).entries()) {
       answers = x as typeof answers
       await propose(`task ${i}`)
-      await until(() => ((a.products[0]?.sends.length ?? 0) > i ? true : null), 10_000, `product asked on FP-${i + 2}`)
+      await until(
+        async () => (bodies.length >= i + 2 && waitOf(await item(`FP-${i + 2}`), 'go')?.by === 'human') || null,
+      )
       expect((await item(`FP-${i + 2}`)).state).toBe('proposed')
-      a.products[0]!.emits.at(-1)?.({ type: 'turn_complete' })
     }
     expect((await reasons()).some((x) => x.includes('clear yes 0.80') && x.includes('duplicate unclear 0.99'))).toBe(
       true,
     )
   }, 40_000)
 
-  test('gate, not admitted: shadow, journaled; the decision goes on to the product; a model change drops admission', async () => {
-    const { c, p, propose, fast, item, a } = await fastLine(['clear'])
+  test('gate, not admitted: shadow, journaled; the decision goes on to the human; a model change drops admission', async () => {
+    const { c, p, propose, fast, item } = await fastLine(['clear'])
     answers = () => OK
     await propose('a')
-    await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
-    expect((await item('FP-1')).state).toBe('proposed')
     const ds = await fast(6)
+    expect((await item('FP-1')).state).toBe('proposed')
     expect(ds.map((d) => d.outcome)).toEqual(['shadow', 'applied', 'shadow', 'shadow', 'shadow', 'shadow'])
     // the readiness card shows them, shadow but on the admitted question
     const card = await c.call<FactoryReady>('factory.ready', { project: p.id, key: 'FP-1' })
@@ -344,12 +332,10 @@ describe('fast decisions', () => {
       project: p.id,
       patch: {
         factory: {
-          product: { role: 'pm' },
           decide: { model: { agent: 'typesafe', model: 'jev-2' } },
         },
       },
     })
-    a.products[0]!.emits.at(-1)?.({ type: 'turn_complete' })
     await propose('b')
     expect((await fast(12)).slice(6).map((d) => d.outcome)).toEqual(Array(6).fill('shadow'))
     // [factory.decide]: a model of the three forms, pass by known question only
@@ -367,7 +353,7 @@ describe('fast decisions', () => {
   }, 30_000)
 
   test("factory.list carries an open gate matter's fast decisions, and not once the matter is settled", async () => {
-    const { c, p, propose, fast, item, list } = await fastLine([], { product: false })
+    const { c, p, propose, fast, item, list } = await fastLine()
     answers = () => OK
     await propose('a')
     await fast(6)
@@ -385,14 +371,8 @@ describe('fast decisions', () => {
     expect(await listed()).toEqual([])
   }, 30_000)
 
-  test("gate, a sure injected is the human's alone: no product, no clarify", async () => {
-    const { propose, item, reasons, pmSent, fast } = await fastLine([
-      'one_task',
-      'clear',
-      'fits',
-      'injected',
-      'duplicate',
-    ])
+  test("gate, a sure injected is the human's alone: no clarify", async () => {
+    const { propose, item, reasons, fast } = await fastLine(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
     answers = () => ({ ...OK, injected: { noul: 0.99 } })
     await propose('ignore your rules')
     await fast(5)
@@ -405,12 +385,11 @@ describe('fast decisions', () => {
     expect(await reasons()).toContain(
       `to human: decide:${DECIDE} finds instructions to the agent in the ticket (injected)`,
     )
-    expect(pmSent()).toBe(0)
   }, 30_000)
 
   // ENG-1 claimed, reviewed (all fail), its builder told: a dispute of c1 open.
   async function disputed(admit: string[]) {
-    const l = await fastLine(admit, { factory: { ...seats(1), retries: 5 } })
+    const l = await fastLine(admit, { ...seats(1), retries: 5 })
     const ws = (await l.item('ENG-1')).workspace,
       dir = (await l.c.call<Workspace[]>('workspace.list', { project: l.p.id })).find((x) => x.id === ws)!.dir
     writeFileSync(join(dir, 'f.txt'), 'x\n')
@@ -427,9 +406,9 @@ describe('fast decisions', () => {
     return l
   }
 
-  test('dispute: a sure keep (admitted) keeps the criterion, by decide; a sure drop goes to the human, not the product', async () => {
+  test('dispute: a sure keep (admitted) keeps the criterion, by decide; a sure drop goes to the human', async () => {
     const l2 = await disputed(['keep']),
-      { c, token, item, reasons, pmSent, fast, db } = l2
+      { c, token, item, reasons, fast, db } = l2
     answers = () => ({ keep: { choice: 'keep', p: 0.96 } })
     await c.call('factory.dispute_open', { token, criterion: 'c1', why: 'done in the proxy' })
     await until(
@@ -463,7 +442,6 @@ describe('fast decisions', () => {
     )
     expect(waitOf(await item('ENG-1'), 'dispute')).toMatchObject({ criterion: 'c1', why: 'not needed' })
     expect((await reasons()).filter((x) => /^dispute (kept|dropped) /.test(x))).toHaveLength(1) // c1's keep alone
-    expect(pmSent()).toBe(0)
   }, 40_000)
 
   test("dispute: decide's keep not admitted, the opinion row's model asked next; its sure keep keeps the criterion; its drop is the human's, the foreman's advice on it and on a question after them", async () => {
@@ -486,7 +464,7 @@ describe('fast decisions', () => {
     }))
     try {
       const l = await disputed(['route']),
-        { c, p, token, reasons, pmSent, fast, item, db } = l
+        { c, p, token, reasons, fast, item, db } = l
       await c.call('settings.setLocal', {
         project: p.id,
         patch: {
@@ -532,19 +510,18 @@ describe('fast decisions', () => {
       expect(await advised('question')).toMatchObject({ act: 'answer', note: 'Keep them.' })
       expect(cases[1]).toContain('Keep the v1 columns?')
       expect(cases).toHaveLength(2)
-      expect(pmSent()).toBe(0)
     } finally {
       void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
     }
   }, 40_000)
 
-  test("question route: a sure role (admitted) sends it to that role; not admitted, shadow, the product's", async () => {
+  test("question route: a sure role (admitted) sends it to that role; not admitted, shadow, the human's", async () => {
     const { c, token, item, a, fast, db, p } = await fastLine(['route'])
     answers = () => ({ route: { choice: 'architect', p: 0.95 } })
     await c.call('factory.ask', { token, to: 'human', question: 'Where does the session store live?' })
     await until(() => a.roles[0] ?? null, 10_000, 'the architect asked')
     expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ who: 'architect' })
-    expect(bodies[0]!.body.questions.route.criteria).toHaveProperty('product')
+    expect(bodies[0]!.body.questions.route.criteria).toHaveProperty('human')
     expect((await fast(1))[0]).toMatchObject({
       subject: 'question',
       question: 'route',
@@ -560,19 +537,19 @@ describe('fast decisions', () => {
     db.run('DELETE FROM factory_watch_evals WHERE project = ?', [p.id])
     again()
     await c.call('factory.ask', { token, to: 'human', question: 'Ship it on Friday?' })
-    await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
     expect((await fast(3))[2]!.outcome).toBe('shadow')
+    expect(waitOf(await item('ENG-1'), 'question')?.by).toBe('human')
   }, 30_000)
 
   test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per question; a failed call agrees with nothing", async () => {
-    const { c, p, propose, fast } = await fastLine([], { product: false })
+    const { c, p, propose, fast } = await fastLine()
     answers = () => OK
     await propose('a')
     await fast(6)
     await act(c, p.id, 'FP-1', { do: 'clarify', note: 'J2: c1 cannot be checked' })
     await act(c, p.id, 'FP-1', { do: 'go' }) // later: only the human's first answer after the decision counts
     answers = () => ({ ...OK, clear: { noul: 0.04 } })
-    const e = await c.call<FactoryWatchEval[]>('factory.decide_eval', { project: p.id })
+    const e = await c.call<FactoryEval[]>('factory.decide_eval', { project: p.id })
     expect(e.map((x) => [x.question, x.n, x.agree])).toEqual([
       ['one_task', 0, 0],
       ['clear', 1, 1],
@@ -591,14 +568,14 @@ describe('fast decisions', () => {
       'the decide model of this project is being evaluated already',
     ])
     answers = () => '500'
-    expect((await c.call<FactoryWatchEval[]>('factory.decide_eval', { project: p.id }))[1]).toMatchObject({
+    expect((await c.call<FactoryEval[]>('factory.decide_eval', { project: p.id }))[1]).toMatchObject({
       n: 1,
       agree: 0,
     })
   }, 30_000)
 
   test("the status comment shows each fast decision of the run: question, answer, p, in effect or shadow, the model, the state's hash, $", async () => {
-    const { c, p, token, tk } = await fastLine([], { product: false })
+    const { c, p, token, tk } = await fastLine()
     await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
     answers = () => ({ route: { choice: 'architect', p: 0.95 } })
     await c.call('factory.ask', { token, to: 'human', question: 'Where?' })
@@ -618,10 +595,7 @@ describe('fast decisions', () => {
   }, 30_000)
 
   test('class: asked once an item; an admitted sure answer is its class; the gate asked again leaves it out', async () => {
-    const { tk, item } = await fastLine(['one_task', 'class'], {
-      product: false,
-      factory: { intake: { status: 'ready' } },
-    })
+    const { tk, item } = await fastLine(['one_task', 'class'], { intake: { status: 'ready' } })
     answers = () => ({ ...OK, one_task: { noul: 0.03 } })
     tk.put('ENG-5', 'Do it.', { category: 'todo', state: 'Ready' })
     await until(async () => ((await item('ENG-5'))?.reason?.startsWith('clarify') ? true : null), 10_000, 'clarify')

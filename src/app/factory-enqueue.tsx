@@ -212,7 +212,7 @@ export function EnqueueForm({
           )}
           <div>
             {card.judgments.map((j) => {
-              const x = judgmentText(card, j)
+              const x = judgmentText(j)
               return (
                 <div
                   key={j.id}

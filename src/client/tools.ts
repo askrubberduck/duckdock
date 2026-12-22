@@ -109,7 +109,7 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   factory_answer: { act: 'say', glyph: '⚡' },
   factory_dispute: { act: 'say', glyph: '⚡' },
   factory_propose: { act: 'say', glyph: '⚡' },
-  factory_revise: { act: 'say', glyph: '⚡' },
+  factory_revise: { act: 'say', glyph: '⚡' }, // before 0.12.0, as factory_decide
   factory_already: { act: 'effect', glyph: '≡' },
   factory_outcome: { act: 'effect', glyph: '✓' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
@@ -375,7 +375,7 @@ export const lineCall = (events: SessionEvent[]) => {
   )
   return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id))
 }
-// Its answer, the line's next message to the builder (UserOrigin's reply): by "human", a role or the product (an
+// Its answer, the line's next message to the builder (UserOrigin's reply): by "human", a role or, before 0.12.0, the product (an
 // agent's text then: untrusted; product: the product's, on a question to the human).
 export const lineReplyOf = (o: UserOrigin | undefined) =>
   o?.kind === 'factory' && o.reply ? { ...o.reply, text: o.body } : undefined

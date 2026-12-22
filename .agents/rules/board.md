@@ -31,7 +31,7 @@ paths:
   2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
 - The agent's own subagents (claude's Agent, Task and Workflow, codex's `spawn_agent`) stay native (the human,
   2026-12-05): fork, the human's own agents and skills work as before. With `spawn.native`
-  `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer, role, product)
+  `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer, role)
   keeps the line's own limits: the check leaves it out. `subagentWhy` (`sessions-peers.ts`) is the one check, and its count
   (`nativeRunning`, `sessions-turns.ts`) is the one place that counts them: the starts it allowed, held from the check
   to their result, the agent tasks that run, one each, and the `session.start` calls under way. `session.start`
@@ -96,9 +96,9 @@ paths:
   `factory_*` call goes on the board as its post.
 - Each chat of the project tags and wakes each other chat, line chats and the human's chats alike (2026-11-17). The
   instructions of each chat carry the board's rules (`boardRules`).
-- A reviewer, role or product chat judges on its own. Before its first call, and while the factory's latest message
+- A reviewer or role chat judges on its own. Before its first call, and while the factory's latest message
   to it has no call of its after it, it reads no board and wakes for none. Between its calls it reads only its
-  ticket's posts. A judge of no ticket, and a product's judge, read none.
+  ticket's posts. A judge of no ticket reads none.
 - A builder's wakes wait while the line judges or lands its commit (`holdsTree`, `boardHold`). Drop a held wake for a
   reviewer whose item left review without its verdict.
 - A turn that a wake started is paid, but it is not a turn of the line's work (`boardTurn`). Line chats that wake

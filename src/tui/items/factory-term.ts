@@ -1,6 +1,6 @@
-import { answerWord, fp, type Rung, rungsOf, type stagesOf } from '../../client/lane.ts'
+import { answerWord, fp, type Stages, stagesBy } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
-import { FACTORY_DECIDE, FACTORY_WATCH } from '../../protocol.ts'
+import { FACTORY_DECIDE } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Cell, FILL_MS } from './pop.ts'
@@ -74,61 +74,25 @@ const answerMark = (q: string, v: string | null): Cell => {
       ? [` ${v}`, C.ok]
       : ['✓', C.ok]
 }
-// The matter's rungs (rungsOf), each its kind: decide's answers, each its question, its bar (decisionBar at its
-// pass), p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n
-// answers, the rest …); the product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p →
-// its outcome (… while it still watches), or … alone; the human's, … while it waits for them, or their answer; else settled · verdict ·
-// who. typeAt: when a decision came (motion.ts decide), the bars fill one after another, 150 ms apart.
-export function stageRungs(
-  s: ReturnType<typeof stagesOf>,
-  typeAt?: number,
-  bars = true,
-  n = s.fast.length,
-  reason = Infinity,
-): { kind: Rung['kind']; cells: Cell[] }[] {
-  const at = (k: number) => (typeAt === undefined ? undefined : typeAt + k * 150)
-  return rungsOf(s).map((r) => ({
-    kind: r.kind,
-    cells:
-      r.kind === 'decide'
-        ? [
-            [`${r.who} `, C.dim],
-            ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
-              const admitted = x.outcome !== 'shadow',
-                p = x.p ?? 0
-              return [
-                [`${k ? '  ' : ''}${x.question}${bars ? ' ' : ''}`, admitted ? C.dim : C.faint],
-                ...(bars ? decisionBar(p, admitted, FACTORY_DECIDE.pass, at(k)) : []),
-                [`${bars ? '' : ' '}${fp(p)}`, admitted ? C.text : C.faint],
-                admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
-              ]
-            }),
-            ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
-          ]
-        : r.kind === 'settled'
-          ? [[t('factory.st.settled', { what: r.what }), C.text, 'b']]
-          : r.kind === 'product'
-            ? r.now
-              ? [[`${t('factory.stage.product')} …`, C.faint]]
-              : [
-                  [`${t('factory.stage.product')} `, C.dim],
-                  [r.d.verdict ? `«${r.d.verdict}»` : t(`factory.outcome.${r.d.outcome}`), C.text, 'b'],
-                  ...(r.d.reason && reason > 3
-                    ? [[` ${cut(r.d.reason.replace(/\s+/g, ' '), reason)}`, C.dim] satisfies Cell]
-                    : []),
-                ]
-            : r.kind === 'watch'
-              ? !r.w
-                ? [[`${t('factory.stage.watch')} …`, C.faint]]
-                : [
-                    [`${t('factory.stage.watch')} `, C.dim],
-                    [`${r.w.answer} `, r.w.answer === 'ok' ? C.ok : C.warn, 'b'],
-                    ...decisionBar(r.w.p, true, FACTORY_WATCH.pass, at(s.fast.length)),
-                    [` ${fp(r.w.p)}`, C.text],
-                    r.now ? [' …', C.faint] : [` → ${t(`factory.outcome.${r.d.outcome}`)}`, C.text],
-                  ]
-              : r.now
-                ? [[`${t('factory.term.st.you')} …`, C.accentText, 'b']]
-                : [[`${t('factory.term.st.you')} «${t(`factory.outcome.${r.d.outcome}`)}»`, C.text, 'b']],
-  }))
+// Decide's answers on a matter (stagesOf) in a line: each its question, its bar (decisionBar at its pass), p and its
+// mark, a shadow one «shadow · not admitted»; then settled · verdict · who. typeAt: when a decision came (motion.ts
+// decide), the bars fill one after another, 150 ms apart.
+export function stageLines(s: Stages, typeAt?: number): Cell[][] {
+  const { who, settled } = stagesBy(s)
+  return [
+    [
+      [`${who} `, C.dim],
+      ...s.flatMap((x, k): Cell[] => {
+        const admitted = x.outcome !== 'shadow',
+          p = x.p ?? 0
+        return [
+          [`${k ? '  ' : ''}${x.question} `, admitted ? C.dim : C.faint],
+          ...decisionBar(p, admitted, FACTORY_DECIDE.pass, typeAt === undefined ? undefined : typeAt + k * 150),
+          [fp(p), admitted ? C.text : C.faint],
+          admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
+        ]
+      }),
+    ],
+    ...(settled ? [[[t('factory.st.settled', { what: settled }), C.text, 'b']] satisfies Cell[]] : []),
+  ]
 }

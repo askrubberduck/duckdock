@@ -5,19 +5,18 @@ import type { Advice } from './factory-foreman.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { Question, UsageLimit } from './session.ts'
 
-// Who holds a wait: the human; a project's role; the product; a decision model (the watch); the ticket's author; a
+// Who holds a wait: the human; a project's role; the ticket's author; a
 // provider; other items; GitHub; the line itself.
-export type WaitBy = 'human' | 'role' | 'product' | 'model' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
+export type WaitBy = 'human' | 'role' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
 // Each kind's own data. Agents' text (a question, a dispute) is untrusted. advice: the foreman's on this very wait.
 interface WaitData {
   push: object // the human's To PR under way (push, gh pr create): the only wait while it runs
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. unanswered: the role that gave no
-  // answer. by line: its answer is in, on its way to the builder. product: the product was asked in the human's place, its answer in or not.
-  question: { since: number; text: string; options?: AskOption[]; unanswered?: string; product?: true; advice?: Advice }
+  // answer. by line: its answer is in, on its way to the builder.
+  question: { since: number; text: string; options?: AskOption[]; unanswered?: string; advice?: Advice }
   // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
   dispute: { since: number; criterion: string; text: string; why: string; evidence: string; advice?: Advice }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
-  ruling: { since: number; decision: number } // a product decision that waits for the human's confirm (toConfirm)
   // A step that asks: who answers it picks one of its outcomes, the first goes on. question: the project's words, or its
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }
@@ -45,7 +44,6 @@ export const WAITS = [
   'question',
   'dispute',
   'approval',
-  'ruling',
   'step',
   'report',
   'hold',

@@ -136,7 +136,7 @@ export const factsIn = (i: LineItem, rules: { check: boolean; merge: boolean }):
     facts: {},
   },
 })
-// It as the wire has it. merges, decision: its project's and its run's, as the list holds them. check: its
+// It as the wire has it. merges: its project's, as the list holds it. check: its
 // project has one; line: its project's.
 export const shownItem = (
   i: LineItem,
@@ -144,7 +144,7 @@ export const shownItem = (
     check = true,
     line = LINE,
     ...o
-  }: Partial<Pick<WaitFacts, 'merges' | 'decision'> & { check: boolean; line: readonly StepRow[] }> = {},
+  }: Partial<Pick<WaitFacts, 'merges'> & { check: boolean; line: readonly StepRow[] }> = {},
 ): FactoryItem => {
   const {
     hold: _o,
@@ -166,7 +166,6 @@ export const shownItem = (
     merges: _h,
     mergeWhy: _g,
     releaseWhy: _e,
-    decision: _c,
     session,
     reviewer,
     agent,
@@ -250,7 +249,6 @@ export const lineItem = (
   merges: false,
   mergeWhy: null,
   releaseWhy: null,
-  decision: null,
   heldUntil: null,
   source: 'human',
   spawnedFrom: null,
@@ -324,17 +322,15 @@ export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => (
   verdict: null,
   reason: null,
   text: null,
-  by: 'product:pm',
+  by: 'human',
   watch: null,
   outcome: 'applied',
-  pending: false,
   watchUsd: 0,
   ts: 0,
   updatedAt: 0,
-  revises: null,
   ...o,
 })
-// Decide's unsure answer on the gate's class: no product asked, the go is the human's (DD-165).
+// Decide's unsure answer on the gate's class: the go is the human's (DD-165).
 export const unsureClass = (o: Partial<FactoryDecision> = {}) =>
   decision({ by: 'decide:typesafe', outcome: 'unsure', question: 'class', verdict: 'standard', p: 0.65, ...o })
 

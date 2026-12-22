@@ -21,7 +21,7 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   released: 0,
   reinspects: 0,
   rounds: { prs: 0, n: 0 },
-  decisions: { decide: 0, product: 0, you: 0, shadow: 0, usd: 0 },
+  decisions: { decide: 0, you: 0, shadow: 0, usd: 0 },
   ...o,
 })
 const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute => ({

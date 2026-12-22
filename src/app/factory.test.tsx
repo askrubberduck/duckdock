@@ -4,7 +4,7 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import { readFactory } from '../client/factory-reads.ts'
 import { bindHosts } from '../client/host-domain.ts'
-import { decision, factoryItem, lineProject, stand } from '../client/lane-fixture.ts'
+import { factoryItem, lineProject, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { connect, loadTickets, resetStore, state } from '../client/store.ts'
@@ -412,20 +412,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await gone('ENG-168')
     })
 
-    // the product: one the watch blocked, No on its card; its decision to confirm, the strip's one button
-    await step("the product's decisions", async () => {
-      await m.open('FP-3')
-      const dec = () => m.find((e) => e.props['data-decision'])!
-      await m.press('No', dec())
-      await m.you('FP-2')
-      expect(sent('factory.confirm')).toEqual([
-        { project: 'p1', decision: 4, ok: false },
-        { project: 'p1', decision: 3, ok: true },
-      ])
-      await gone('FP-2')
-      expect(yous).toContain('FP-3') // the product's go refused: the gate's go is yours now
-    })
-
     // a proposed lesson: ⌘↵ in a field outside the Factory is not its; the text edited, ⌘↵ approves it with the edit;
     // the other rejected; the project's Lessons, read once open, by state
     await step('the lessons', async () => {
@@ -479,14 +465,11 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(m.drawer()).toBeUndefined()
     })
 
-    // where they went: the gate's go and the confirmed proposal queued on hostd's list; on the board, the seen
+    // where they went: the gate's go queued on hostd's list; on the board, the seen
     // document done by its role
     await step('where they went', async () => {
-      const states = async (...ks: string[]) => {
-        const { items } = await mock.call('local', 'factory.list', {})
-        return ks.map((k) => items.filter((i) => i.key === k).map(placeOf)[0])
-      }
-      expect(await states('FP-1', 'FP-2')).toEqual(['queued', 'queued'])
+      const { items } = await mock.call('local', 'factory.list', {})
+      expect(items.filter((i) => i.key === 'FP-1').map(placeOf)).toEqual(['queued'])
       await m.view('board')
       expect(html(m.card('ENG-168'))).toContain('by architect')
     })
@@ -750,7 +733,7 @@ test("a card's Log and Diff, only with its workspace listed (M17)", async () => 
   n.done()
 })
 
-test('Watch and Decide pickers write factory.<k>.model to the local settings', async () => {
+test('the Decide picker writes factory.decide.model to the local settings', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   await mock.call('local', 'settings.setHost', { patch: { typesafe: { model: 'jev-9' } } })
@@ -760,27 +743,24 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
     (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
-  const picker = async (k: 'Watch' | 'Decide') =>
-    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === k)!.sub!
-  const set = async (k: 'Watch' | 'Decide') => (await picker(k)).find((x) => x?.checked)!.label
-  expect((await picker('Watch')).map((x) => x!.label)).toEqual([
+  const picker = async () =>
+    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Decide')!.sub!
+  const set = async () => (await picker()).find((x) => x?.checked)!.label
+  expect((await picker()).map((x) => x!.label)).toEqual([
     'Off',
     'TypeSafe (jev-9)',
     ...['opus', 'sonnet', 'haiku'].map((x) => `Claude Code ${x}`),
   ])
-  await m.lineMenu('demo · local › Decide › TypeSafe (jev-9)')
-  expect(await set('Decide')).toBe('TypeSafe (jev-9)')
-  await m.lineMenu('demo · local › Watch › Claude Code haiku')
-  await m.lineMenu('demo · local › Decide › Off')
-  expect(calls).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],
-    [
+  for (const x of ['TypeSafe (jev-9)', 'Claude Code haiku', 'Off']) {
+    await m.lineMenu(`demo · local › Decide › ${x}`)
+    expect(await set()).toBe(x)
+  }
+  expect(calls).toEqual(
+    [{ agent: 'typesafe' }, { agent: 'claude', model: 'haiku' }, false].map((model) => [
       'settings.setLocal',
-      { project: 'p1', patch: { factory: { watch: { model: { agent: 'claude', model: 'haiku' } } } } },
-    ],
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
-  ])
-  expect([await set('Watch'), await set('Decide')]).toEqual(['Claude Code haiku', 'Off'])
+      { project: 'p1', patch: { factory: { decide: { model } } } },
+    ]),
+  )
   m.done()
 })
 
@@ -904,16 +884,12 @@ test('the board: a queued card drags to a new place (the act rank, before), a ba
   }
 })
 
-test('review fixes: a not-ready proposal offers no go; a To PR under way waits for its PR, its card without acts; a pending decision on a running ticket is confirmed from its card', async () => {
+test('review fixes: a not-ready proposal offers no go; a To PR under way waits for its PR, its card without acts', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const sent: [string, any][] = []
-  const call = (h: string, k: string, p: any) => (
-    k === 'factory.confirm' && sent.push([k, p]),
+  const call = (h: string, k: string, p: any) =>
     (mock.call as any)(h, k, p).then((r: any) => {
       if (k !== 'factory.list' || h !== 'local') return r
-      const fp2 = r.decisions.find((d: any) => d.key === 'FP-2')
-      const run = r.items.find((i: any) => i.key === 'ENG-169').run
       return {
         ...r,
         items: r.items.map((i: any) =>
@@ -925,14 +901,10 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
               }
             : i.key === 'ENG-161'
               ? { ...i, waits: [{ kind: 'push', by: 'line', id: '1' }] }
-              : i.key === 'ENG-169'
-                ? { ...i, waits: [{ kind: 'ruling', by: 'human', id: '1', since: 0, decision: 99 }, ...i.waits] }
-                : i,
+              : i,
         ),
-        decisions: [...r.decisions, { ...fp2, id: 99, key: 'ENG-169', run, subject: 'pass' }],
       }
     })
-  )
   const m = await mount({ tickets: mockTickets(), call } as never)
   const yous = await m.you()
   expect(yous).not.toContain('FP-1')
@@ -946,22 +918,14 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   expect(labels).not.toEqual(expect.arrayContaining(['Queue again']))
   expect(labels.some((l) => l === 'To PR' || l === 'Drop')).toBe(false)
   expect(html(m.drawer())).toContain(t('page.need.push'))
-  // ENG-169 is reviewing: its decision's Confirm on its card
-  expect(yous).toContain('ENG-169')
-  await m.open('ENG-169')
-  const dec = m.find((e) => e.props['data-decision'] === 99)!
-  await m.press('Confirm', dec)
-  expect(sent).toEqual([['factory.confirm', { project: 'p1', decision: 99, ok: true }]])
   m.done()
 })
 
-test("the strip's button answers what it shows: a project's step after the PR signs no commit; a past run's decision is its own entry", async () => {
+test("the strip's button answers what it shows: a project's step after the PR signs no commit", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const p1 = asProjectId('p1'),
     sent: [string, any][] = []
-  const now = decision({ id: 5, key: 'DD-2', run: 2, outcome: 'confirm', pending: true }),
-    past = decision({ id: 4, key: 'DD-2', run: 1, outcome: 'confirm', pending: true })
   // its PR waits for CI, and the human may accept its sha; the project's own step asks first
   const own = factoryItem(p1, 'DD-1', 'pr', 0, {
     sha: 'abc1234',
@@ -973,21 +937,20 @@ test("the strip's button answers what it shows: a project's step after the PR si
     ...own.waits,
   ]
   const call = (async (h: string, m: string, a: any) => {
-    if (m === 'factory.act' || m === 'factory.confirm') return void sent.push([m, a])
+    if (m === 'factory.act') return void sent.push([m, a])
     const r = await mock.call(h as never, m as never, a as never)
     if (m !== 'factory.list' || h !== 'local') return r
     return {
       ...(r as Result<'factory.list'>),
-      items: [own, factoryItem(p1, 'DD-2', 'build', 0, { run: 2, decision: now })],
+      items: [own],
       projects: { [p1]: lineProject() },
       lessons: [],
-      decisions: [past, now],
     }
   }) as never
   const counts: FactoryCounts[] = []
   const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
-  expect((await m.you()).toSorted()).toEqual(['DD-1', 'DD-2', 'DD-2'])
-  expect(counts.at(-1)!.needs).toBe(3)
+  expect(await m.you()).toEqual(['DD-1'])
+  expect(counts.at(-1)!.needs).toBe(1)
   const entries = all(m.v.el).filter((e) => !!e.props['data-you']),
     button = (e: ReactElement<any>) => all(e).find((x) => x.type === 'button' && /btn accent/.test(x.props.className))!
   const step = entries.find((e) => e.props['data-you'] === 'DD-1')!
@@ -996,9 +959,7 @@ test("the strip's button answers what it shows: a project's step after the PR si
   await act(async () => button(step).props.onClick())
   await m.settle()
   expect(html(m.drawer())).not.toContain('Accept the merge at')
-  const item = entries.find((e) => e.props['data-you'] === 'DD-2' && button(e).props.children === 'Confirm')!
-  await act(async () => button(item).props.onClick())
-  expect(sent).toEqual([['factory.confirm', { project: p1, decision: 5, ok: true }]])
+  expect(sent).toEqual([])
   m.done()
 })
 

@@ -81,8 +81,6 @@ export const AGENT_METHODS = [
   'factory.plan',
   'factory.dispute_open',
   'factory.outcome',
-  'factory.decide',
-  'factory.revise',
 ] as const satisfies readonly Method[]
 export type AgentMethod = (typeof AGENT_METHODS)[number]
 const AGENT_SET: ReadonlySet<string> = new Set(AGENT_METHODS)
@@ -92,7 +90,7 @@ export const isAgentMethod = (m: string): m is AgentMethod => AGENT_SET.has(m)
 // that lost the answer sends it again with the same rid (client/conn.ts). A retry gets the first run's result for
 // ONCE_MS, kind done after, and runs again once the row is gone; kind unknown if that run was cut before its end (a
 // hostd restart). The agents' token methods (board.post,
-// session.start, session.review, factory.decide, factory.revise) take it too, though the MCP server sends none: an
+// session.start, session.review) take it too, though the MCP server sends none: an
 // agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers.ts).
 export const ONCE: readonly Method[] = [
   'session.create',
@@ -118,9 +116,6 @@ export const ONCE: readonly Method[] = [
   'factory.enqueue',
   'factory.act',
   'factory.foreman_ask',
-  'factory.decide',
-  'factory.confirm',
-  'factory.revise',
   'factory.release_signoff',
   'factory.release',
 ]

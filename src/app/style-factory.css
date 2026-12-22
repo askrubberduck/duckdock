@@ -138,16 +138,13 @@
   background: var(--ok-soft);
 }
 
-/* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
+/* decide's answers on a matter (factory-parts.tsx Stages) */
 .fac-stages-in {
   display: flex;
   align-items: center;
   gap: var(--sp-1) var(--sp-3);
   flex-wrap: wrap;
   color: var(--fg-muted);
-}
-.fac-stages-in .hu {
-  color: var(--accent-text);
 }
 .fac-stages-in .rg {
   color: var(--fg);
@@ -188,9 +185,6 @@
   bottom: -4px;
   width: 1px;
   background: var(--fg);
-}
-.fac-stage-product {
-  flex: 1 1 12em;
 }
 
 /* a decision just came: its bars grow one after another (PBar's delay) */

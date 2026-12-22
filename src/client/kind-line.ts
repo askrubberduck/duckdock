@@ -73,7 +73,6 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
       by,
     }
   }
-  if (s.kind === 'product') return { glyph: '⚙', label: t('kind.product'), by }
   if (s.kind === 'reviewer') return { glyph: '⚙', label: t('kind.reviewer'), by }
   return by.length ? { by } : null
 }

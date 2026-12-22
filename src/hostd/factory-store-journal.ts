@@ -1,12 +1,11 @@
-import { ANSWERED, TO_CONFIRM, LISTED_OUTCOMES, isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
+import { isOffLine, OPEN_LESSON, talkMove } from '../protocol.ts'
 import type { Talk, TalkBody, TalkSaid } from '../protocol.ts'
 import {
   type ItemRow,
   type DecisionRow,
   type AdviceRow,
   type DefectRow,
-  type WatchEvalRow,
-  type ProductRow,
+  type EvalRow,
   type LessonRow,
   type TicketRow,
   type SearchRow,
@@ -22,7 +21,7 @@ import {
 } from './factory-store-rows.ts'
 import { type Bind, sqlIn } from './schema.ts'
 
-// The line's memory: search, tickets, lessons, the product chat, the decision journal and the watch's evals.
+// The line's memory: search, tickets, lessons, the decision journal and the decide model's evals.
 export function journalStore({ raw, whereOf }: StoreCtx) {
   return {
     // factory_talk: what is said on a run, as it is said.
@@ -168,40 +167,8 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .all(...w[1])
     },
 
-    // factory_product: the project's product chat.
-    product: (project: string) =>
-      raw.query<ProductRow, Bind>('SELECT * FROM factory_product WHERE project = ?').get(project),
-    productOfChat: (id: string) =>
-      raw.query<Pick<ProductRow, 'project'>, Bind>('SELECT project FROM factory_product WHERE session = ?').get(id)
-        ?.project,
-    setProductWorkspace: (project: string, ws: string) =>
-      raw
-        .query(`
-          INSERT INTO factory_product (project, workspace)
-          VALUES (?, ?)
-          ON CONFLICT (project) DO UPDATE
-          SET workspace = excluded.workspace, session = NULL
-        `)
-        .run(project, ws),
-    setProductChat: (project: string, id: string) =>
-      raw.query('UPDATE factory_product SET session = ? WHERE project = ?').run(id, project),
-    setProductDecision: (project: string, id: number) =>
-      raw.query('UPDATE factory_product SET decision = ? WHERE project = ?').run(id, project),
-    dropProductChat: (id: string) => raw.query('UPDATE factory_product SET session = NULL WHERE session = ?').run(id),
-
     // factory_decisions: the journal.
-    decision: (id: number) => raw.query<DecisionRow, Bind>('SELECT * FROM factory_decisions WHERE id = ?').get(id),
-    // A matter journaled as asked of the product.
-    askProduct: (r: Run, subject: string, at: number, matter: string, by: string, criterion: string, now: number) =>
-      raw
-        .query(`
-          INSERT INTO factory_decisions (
-            project, key, run, subject, at, matter, by, outcome, criterion, ts, updated_at
-          )
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?, ?)
-        `)
-        .run(r.project, r.key, r.run, subject, at, matter, by, criterion, now, now),
-    // The human's own verdict on a matter: whatever the product had on it void, then the human's row.
+    // The human's own verdict on a matter.
     journalHuman: (
       r: Run,
       subject: string,
@@ -212,20 +179,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       criterion: string,
       now: number,
     ) => {
-      raw
-        .query(`
-          UPDATE factory_decisions
-          SET pending = 0,
-            outcome = CASE WHEN outcome IN (${sqlIn(LISTED_OUTCOMES)}) THEN 'void' ELSE outcome END,
-            updated_at = ?
-          WHERE project = ?
-            AND key = ?
-            AND run = ?
-            AND subject = ?
-            AND criterion = ?
-            AND (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}))
-        `)
-        .run(now, r.project, r.key, r.run, subject, criterion)
       raw
         .query(`
           INSERT INTO factory_decisions (
@@ -296,45 +249,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           VALUES (?, ?, ?, 'write', 0, ?, 'go', ?, ?, 'applied', '', ?, ?)
         `)
         .run(r.project, r.key, r.run, done, reason, by, t, t),
-    // The product's revision of d0, watching: its id.
-    putRevision: (
-      d0: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at' | 'matter' | 'id' | 'criterion'>,
-      verdict: string,
-      why: string,
-      by: string,
-      journal: string,
-      now: number,
-    ) =>
-      Number(
-        raw
-          .query(`
-            INSERT INTO factory_decisions (
-              project, key, run, subject, at, matter, verdict, reason, by, outcome, revises,
-              journal, criterion, ts, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watching', ?, ?, ?, ?, ?)
-          `)
-          .run(
-            d0.project,
-            d0.key,
-            d0.run,
-            d0.subject,
-            d0.at,
-            d0.matter,
-            verdict,
-            why,
-            by,
-            d0.id,
-            journal,
-            d0.criterion,
-            now,
-            now,
-          ).lastInsertRowid,
-      ),
-    revising: (id: number) =>
-      raw.query("SELECT 1 FROM factory_decisions WHERE revises = ? AND (pending = 1 OR outcome = 'watching')").get(id),
-    addWatchUsd: (id: number, usd: number) =>
-      raw.query('UPDATE factory_decisions SET watch_usd = watch_usd + ? WHERE id = ?').run(usd, id),
     fastOf: (r: Run) =>
       raw
         .query<DecisionRow, Bind>(`
@@ -343,66 +257,6 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           ORDER BY id
         `)
         .all(r.project, r.key, r.run),
-    askedOf: (project: string) =>
-      raw
-        .query<DecisionRow, Bind>("SELECT * FROM factory_decisions WHERE project = ? AND outcome = 'asked' ORDER BY id")
-        .all(project),
-    // The product's and the watch's matters, all projects'.
-    openMatters: () =>
-      raw
-        .query<Pick<DecisionRow, 'id' | 'project' | 'outcome'>, Bind>(`
-          SELECT id, project, outcome FROM factory_decisions
-          WHERE outcome IN (${sqlIn(LISTED_OUTCOMES)})
-        `)
-        .all(),
-    // The journal's last n verdicts but one, oldest first.
-    journal: (project: string, but: number, n: number) =>
-      raw
-        .query<DecisionRow, Bind>(`
-          SELECT * FROM (
-            SELECT * FROM factory_decisions
-            WHERE project = ? AND verdict IS NOT NULL AND question IS NULL AND id != ?
-            ORDER BY id DESC
-            LIMIT ?
-          )
-          ORDER BY id
-        `)
-        .all(project, but, n),
-    // The latest decision in effect on d's matter.
-    inEffect: (d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'criterion'>) =>
-      raw
-        .query<Pick<DecisionRow, 'id'>, Bind>(`
-          SELECT id FROM factory_decisions
-          WHERE project = ?
-            AND key = ?
-            AND run = ?
-            AND subject = ?
-            AND criterion = ?
-            AND question IS NULL
-            AND outcome IN ('applied', 'confirmed')
-          ORDER BY id DESC
-          LIMIT 1
-        `)
-        .get(d.project, d.key, d.run, d.subject, d.criterion),
-    // The watch's recorded set: the product's decisions the human answered, the latest 50 (escalations, and questions and steps
-    // only confirmed or rejected, left out).
-    answered: (project: string) =>
-      raw
-        .query<DecisionRow, Bind>(`
-          SELECT * FROM factory_decisions
-          WHERE project = ?
-            AND by LIKE 'product:%'
-            AND journal IS NOT NULL
-            AND verdict IS NOT NULL
-            AND verdict != 'escalate'
-            AND (
-              outcome IN (${sqlIn(ANSWERED)})
-              OR (outcome IN (${sqlIn(TO_CONFIRM)}) AND pending = 0 AND subject NOT IN ('question', 'step'))
-            )
-          ORDER BY id DESC
-          LIMIT 50
-        `)
-        .all(project),
     // The human's first verdict on d's matter after it.
     humanAfter: (d: DecisionRow) =>
       raw
@@ -460,36 +314,25 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       return raw
         .query<DecisionRow, Bind>(`
           SELECT * FROM factory_decisions
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}) OR (${fastLive}))
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} ${fastLive}
           ORDER BY id
         `)
         .all(...w[1])
     },
-    // The product's decisions on the run that listDecisions gives, the latest first.
-    decisionsOn: (r: Run) =>
-      raw
-        .query<DecisionRow, Bind>(`
-          SELECT * FROM factory_decisions
-          WHERE project = ? AND key = ? AND run = ? AND question IS NULL
-            AND (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}))
-          ORDER BY id DESC
-        `)
-        .all(r.project, r.key, r.run),
     decisionsOf: (project: string | undefined) => {
       const w = whereOf(project)
       return raw.query<DecisionRow, Bind>(`SELECT * FROM factory_decisions ${w[0]} ORDER BY id DESC`).all(...w[1])
     },
     // The journal since (FactoryMetrics decisions), a decision each: the matters decide settled (its answers in effect
-    // on one ask), the product's in effect, the human's (their own, or a confirm or reject of the product's); decide's
+    // on one ask), the human's (their own, or before 0.12.0 a confirm or reject of the product's); decide's
     // answers not admitted on a matter the line decided (shadow; advice on the human's own go is none), and decide's
     // dollars, its evals' too.
     journalSince: (project: string, since: number) =>
       raw
-        .query<{ decide: number; product: number; you: number; shadow: number; usd: number }, Bind>(`
+        .query<{ decide: number; you: number; shadow: number; usd: number }, Bind>(`
           SELECT
             count(DISTINCT CASE WHEN question IS NOT NULL AND outcome = 'applied' THEN ${MATTER} END) AS decide,
-            count(*) FILTER (WHERE by LIKE 'product:%' AND outcome = 'applied') AS product,
-            count(*) FILTER (WHERE by = 'human' OR outcome IN (${sqlIn(ANSWERED)})) AS you,
+            count(*) FILTER (WHERE by = 'human' OR outcome IN ('confirmed', 'rejected')) AS you,
             count(*) FILTER (WHERE question IS NOT NULL AND outcome = 'shadow' AND advice = 0) AS shadow,
             coalesce(sum(watch_usd) FILTER (WHERE question IS NOT NULL), 0)
             + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2 AND question != '') AS usd
@@ -497,7 +340,7 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
           WHERE project = ?1 AND ts >= ?2
         `)
         .get(project, since)!,
-    // The watch's and the decide model's dollars since, a late defect's question too.
+    // The decide model's dollars since (the watch's too, before 0.12.0), a late defect's question too.
     watchUsd: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(`
@@ -613,26 +456,17 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
         .query('INSERT OR REPLACE INTO factory_late (project, key, run, seen) VALUES (?, ?, ?, ?)')
         .run(r.project, r.key, r.run, sha),
 
-    // factory_watch_evals: the watch's and the decide model's runs over their recorded sets.
-    watchEvals: (project: string) =>
-      raw
-        .query<WatchEvalRow, Bind>(`
-          SELECT * FROM factory_watch_evals
-          WHERE project = ? AND question = '' AND done = 1
-          ORDER BY at DESC, rowid DESC
-          LIMIT 2
-        `)
-        .all(project),
+    // factory_watch_evals: the decide model's runs over its recorded sets (question '': the watch's, before 0.12.0).
     decideEval: (project: string, q: string) =>
       raw
-        .query<WatchEvalRow, Bind>(`
+        .query<EvalRow, Bind>(`
           SELECT * FROM factory_watch_evals
           WHERE project = ? AND question = ? AND done = 1
           ORDER BY at DESC, rowid DESC
           LIMIT 1
         `)
         .get(project, q),
-    // An eval made as it starts: its rowid. q: the decide model's question, '' the watch's.
+    // An eval made as it starts: its rowid. q: the decide model's question.
     putEval: (project: string, model: string, weekly: boolean, q: string) =>
       raw
         .query(`

@@ -35,8 +35,8 @@ interface ActRow {
   when?: (i: FactoryItem) => boolean
   offer?: (i: FactoryItem, now: number) => boolean
 }
-// The question or the dispute is the human's, or the product's in the human's place; not a role's, nor one answered.
-const asksHuman = (kind: 'question' | 'dispute') => (i: FactoryItem) => ['human', 'product'].includes(by(i, kind) ?? '')
+// The question or the dispute is the human's; not a role's, nor one answered.
+const asksHuman = (kind: 'question' | 'dispute') => (i: FactoryItem) => by(i, kind) === 'human'
 // A go wait is open in other places too (a ticket's fact failed): only the gate takes a verdict.
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
 const gated = (i: FactoryItem) => atGate(placeOf(i))

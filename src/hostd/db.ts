@@ -958,7 +958,7 @@ type SessionOpts = {
   reviewer?: boolean
   role?: string // a role's name, the planner's mark, or a project's step's word (isOwn): its agent's
   write?: boolean // a step's agent that commits
-  product?: boolean
+
   startedBy?: SessionId
   reviewOf?: SessionId
   itemReviewOf?: SessionId
@@ -974,8 +974,8 @@ type SessionOpts = {
 export const readsOnly = (o: SessionOpts) => !!((o.role && !o.write) || o.reviewOf || o.readOnly)
 // One of them that its agent's own read-only mode holds (AGENT_TRAITS reviews); a role's is held by plan mode.
 export const sandboxed = (o: SessionOpts) => !!(o.reviewOf || o.readOnly || (o.role && isOwn(o.role) && !o.write))
-// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules and the
-// product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
+// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules
+// taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
 // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff); rel: the

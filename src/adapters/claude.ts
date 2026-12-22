@@ -433,17 +433,12 @@ export function claudeOptions(
       const { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath, decisionReason } = askOpts
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback), the writes hostd
       // asks the human itself (MCP_HOSTD_ASKS)
-      // and a factory role's answer and its step's outcome, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
+      // and a factory role's answer and its step's outcome (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
       if (
         opts.mcp
-        && [
-          ...MCP_UNASKED,
-          'factory_answer',
-          'factory_outcome',
-          'factory_plan',
-          'factory_decide',
-          'factory_revise',
-        ].some((t) => tool === `mcp__duckdock__${t}`)
+        && [...MCP_UNASKED, 'factory_answer', 'factory_outcome', 'factory_plan'].some(
+          (t) => tool === `mcp__duckdock__${t}`,
+        )
       )
         return { behavior: 'allow', updatedInput: toolInput }
       const id = toolUseID ?? crypto.randomUUID()
@@ -506,8 +501,8 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
           { once: true },
         )
       })
-      // reason: why the CLI asks (a bypass chat asks rarely), shown as codex's input.reason, unless the tool has its own
-      // (factory_decide's); the tool gets toolInput alone
+      // reason: why the CLI asks (a bypass chat asks rarely), shown as codex's input.reason, unless the tool has its own;
+      // the tool gets toolInput alone
       const input =
         decisionReason && toolInput.reason === undefined ? { ...toolInput, reason: decisionReason } : toolInput
       const prefix = tool === 'Bash' ? bashPrefix(grant) : undefined // none where the CLI forbids an always rule

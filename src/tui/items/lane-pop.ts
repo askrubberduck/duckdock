@@ -1,6 +1,6 @@
 import { doAct } from '../../client/factory-act.ts'
 import { readTalk } from '../../client/factory-reads.ts'
-import { blockersOf, itemOf, shownNeed, resolveActs, suggestionOf } from '../../client/lane.ts'
+import { blockersOf, itemOf, shownNeed, resolveActs } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { notify } from '../../client/notices.ts'
 import { labOn, peekLists } from '../../client/scope.ts'
@@ -17,7 +17,6 @@ import {
   type Result,
   type FactoryReview,
   type ProjectId,
-  waitOf,
 } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
@@ -81,17 +80,13 @@ export function lanePop(
     tHost = host || line?.host, // the ticket's host: its item's, else its line's
     again = () => showTicket(k, origin, start, line, { up }, v.ticket.tracker)
   const toLineKey = line && labOn('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
-  const need = i && shownNeed(i),
-    rules = i && waitOf(i, 'ruling')
+  const need = i && shownNeed(i)
   const lane: LaneData = {
     v,
     c,
     i,
     log: f?.log ?? [],
     reviews,
-    ...(rules && {
-      ruling: lists.find((x) => x.h === host)?.r.decisions.find((d) => d.id === rules.decision),
-    }),
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
     cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
   }
@@ -100,7 +95,6 @@ export function lanePop(
   const go = (p: Promise<unknown>) => p.then(again)
   const send = (x: FactoryAct) => () => go(doAct(call, host, i!, x))
   const cx = { host, setPop, call, did: go, after: () => void setTimeout(again) }
-  const suggested = i && suggestionOf(i, lane.ruling)
   // h: its dialogue, over this page (up); relisted as the page is, and read again after a message
   const talk = async (now: FactoryItem, up: Pop | undefined): Promise<Pop> =>
     talkPop(
@@ -148,7 +142,6 @@ export function lanePop(
         ...(need.kind === 'hold' && resolveOpts(i!, resolveActs(i!), cx)),
         ...(askKey(i!) && { w: () => askOpt(i!, cx) }),
         ...(hasActs(need) && needOpts(i!, needActs(i!, need), cx)),
-        ...(suggested && needOpts(i!, needActs(i!, suggested.wait), cx)),
       }
   // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
   // ticket (title, description, epic: this one unless changed); the page read again after each.

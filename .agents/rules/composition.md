@@ -29,7 +29,7 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
   questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),
   `factory-line.ts` (the line's steps and a ticket's way on them, the readiness card; `factory-path.ts` is its pure part),
-  `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-hooks.ts` (a project's command on an event), `factory-product.ts` (product, watch),
+  `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-hooks.ts` (a project's command on an event), `factory-journal.ts` (the decision journal, the week's autopass cap, the gate's pause),
   `factory-decide.ts` (the decide model's fast answers and evals), `factory-release.ts` (PR, status comment, held windows), `factory-late.ts` (late defects: a later commit that repairs landed work), `factory-cut.ts` (`[factory.release]`'s cut, sign-off, settle), `factory-merge.ts` (`[factory.merge]`'s facts,
   the merge queue, the merge), `factory-lessons.ts`, `factory-foreman.ts` (the advice on a parked item),
   `factory-metrics.ts`.

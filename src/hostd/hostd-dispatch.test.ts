@@ -226,23 +226,6 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
   expect(AGENT_METHODS).not.toContain('factory.enqueue') // the user's own, never an agent's
 }, 40_000)
 
-test("factory_enqueue: the product hears a chat put it at the gate, the chat's title inside the fenced data, redacted", async () => {
-  const { c, p, a, me, token } = await rig({ product: { role: 'pm' } })
-  await c.call('settings.setLocal', {
-    project: p.id,
-    patch: { roles: { pm: { agent: 'claude', brief: 'You own the roadmap.' } } },
-  })
-  await c.call('secret.set', { name: 'API_TOKEN', value: 'tok-s3cr3t-9931' })
-  await c.call('session.rename', { session: me.id, title: 'plan tok-s3cr3t-9931' })
-  await c.call('factory.submit', { token, key: 'ENG-1' })
-  const pm = await until(() => a.products[0]?.sends.find((x) => x.includes('ENG-1')) ?? null, 10_000, 'the gate matter')
-  expect(pm).toContain('A chat put ENG-1 at the gate; no rule the human set let it pass')
-  expect(pm).not.toContain('A builder proposed')
-  expect(pm).not.toContain('tok-s3cr3t-9931')
-  const fenced = pm.split('\n---\n')[1]!
-  expect(fenced).toStartWith('From chat plan ')
-}, 30_000)
-
 test('factory_enqueue: blockers that make a cycle, a failed fact: proposed, not ready, the reason returned', async () => {
   const { c, p, token } = await rig()
   blocks['ENG-7'] = ['ENG-1']
@@ -291,6 +274,8 @@ test('factory_enqueue: only a rule with go for chats lets it go, within the week
     reason: 'autopass paused',
   })
   expect((await paused.item('ENG-1')).reason).toBe('autopass paused')
+  await paused.c.call('factory.resume', { project: paused.p.id })
+  expect(await paused.c.call('factory.submit', { token: paused.token, key: 'ENG-7' })).toMatchObject({ at: 'queued' })
 }, 60_000)
 
 test('the user approves factory_enqueue, in each agent, or declines it; the chat tools hostd itself bounds are not asked', async () => {

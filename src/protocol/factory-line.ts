@@ -2,7 +2,6 @@
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
 import type { FactoryHook, FactoryRule, FactorySettings } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
-import type { FactoryAdmission } from './factory-decisions.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import {
   hasPr,
@@ -185,8 +184,8 @@ export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 // A project's line facts (factory.list projects, each of the host's projects). config: its settings with the defaults,
 // absent: not set up. settingsError: why its settings do not read (a broken trusted file). paused: its autopass
 // (factory.resume). held: its wip places held now. week: the spent of its runs let go without the human in the last 7
-// days (a rule, the product, decide: the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
-// merge order (mergeQueueOf). admission: with a watch model. signoff: the release candidate's sha waiting for the
+// days (a rule, decide: the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
+// merge order (mergeQueueOf). signoff: the release candidate's sha waiting for the
 // human's factory.release_signoff (R5). releases: with a [factory.release] rule.
 export interface LineProject {
   config?: FactorySettings
@@ -196,7 +195,6 @@ export interface LineProject {
   held: number
   week: number
   mergeQueue: string[]
-  admission?: FactoryAdmission
   signoff?: string
   releases?: FactoryReleases
 }

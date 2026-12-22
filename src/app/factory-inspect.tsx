@@ -121,7 +121,7 @@ export function InspectBody({
   const head = inspectHead(i, {
       ...d,
       where: t('factory.insp.where', { project: p.name, host: p.host }),
-      ...(p.config?.product?.goal && { goal: p.config.product.goal }),
+      ...(p.config?.goal && { goal: p.config.goal }),
       model,
     }),
     secs = inspectOf(i, d).filter((s) => !IN_HEAD.has(s.id))

@@ -95,8 +95,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const old = db.settings('host')
   if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
   // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go, silently.
-  const stored = db.settings('dock')
-  if (dropRetired(stored, 'dock').length) db.setSettings('dock', stored)
+  const stored = db.settings('dock'),
+    was = JSON.stringify(stored)
+  dropRetired(stored, 'dock')
+  if (JSON.stringify(stored) !== was) db.setSettings('dock', stored)
   const { repos, ...all } = stored
   for (const [scope, v] of [
     ['dock', all],
@@ -111,11 +113,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     ...db.projects().map((p) => [`local:${p.id}`, projectSettings, 'local'] as const),
   ] as const) {
     const v = db.settings(scope),
+      was = JSON.stringify(v),
       dropped: string[] = [],
       line: string[] = []
+    dropRetired(v, at)
     parse(schema, v, at, dropped, line)
     if (line.length) badLine.set(scope, line[0]!)
-    if (!dropped.length) continue
+    if (JSON.stringify(v) === was) continue
     db.setSettings(scope, v)
     const said = dropped.filter((d) => !unknownKey(d))
     if (!said.length) continue

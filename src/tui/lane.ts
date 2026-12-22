@@ -1,7 +1,5 @@
-import type { Ruling } from '../client/factory-act.ts'
 import { advisedFirst, foremanOf } from '../client/foreman.ts'
 import {
-  askText,
   blockersOf,
   checklistOf,
   critsOf,
@@ -20,7 +18,6 @@ import {
   type Shown,
   short,
   shownNeed,
-  suggestionOf,
   type Pip,
   type Station,
   stationLabel,
@@ -42,7 +39,6 @@ import {
   actsOf,
   type AskOption,
   type FactoryAct,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -76,9 +72,6 @@ export const writesDoc = (ws: FactoryWrite[], off: number[]) =>
     })
     .join('\n\n')
 
-// A product's decision to confirm, as its popup's text: why, then its own text, fenced.
-export const rulingDoc = (d: FactoryDecision) => [d.reason, ...(d.text ? ['', '```', d.text, '```'] : [])].join('\n')
-
 export const optionLine = (o: AskOption, k: number) =>
   `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ''}`
 
@@ -95,7 +88,6 @@ export interface LaneData {
   kids: (key: string) => FactoryItem | undefined
   cost?: number
   reviews?: FactoryReview[]
-  ruling?: FactoryDecision // what its need (ruling) asks to confirm
 }
 export const WIDE = 100
 
@@ -152,13 +144,13 @@ export const stepKeys = (w: WaitOf<'step'> | undefined): [string, string, string
     outcomeText(o),
     o,
   ])
-const ACTED = ['go', 'ruling', 'merge', 'defect'] as const
+const ACTED = ['go', 'merge', 'defect'] as const
 type Acted = (typeof ACTED)[number]
 export const hasActs = (n: Shown): n is { [K in Acted]: WaitOf<K> }[Acted] =>
   (ACTED as readonly string[]).includes(n.kind)
-// The answers of the gate's, a decision's, a merge's and a late defect's need, their keys /factory's: the key, its word, the act. A write
+// The answers of the gate's, a merge's and a late defect's need, their keys /factory's: the key, its word, the act. A write
 // batch goes on only in /factory, where its rows show.
-export type NeedAct = [key: string, word: string, act: FactoryAct | Ruling]
+export type NeedAct = [key: string, word: string, act: FactoryAct]
 export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
   perKind<Acted, NeedAct[]>(
     {
@@ -171,10 +163,6 @@ export const needActs = (i: FactoryItem, n: WaitOf<Acted>): NeedAct[] =>
           ]
         return pick ? acts.toSorted((a, b) => Number(b[2].do === pick) - Number(a[2].do === pick)) : acts
       },
-      ruling: ({ decision }) => [
-        ['y', t('factory.confirm'), { do: 'confirm', decision, ok: true }],
-        ['n', t('factory.rejectDecision'), { do: 'confirm', decision, ok: false }],
-      ],
       merge: ({ id }) => [['a', t('factory.accept.sha', { sha: short(id) }), { do: 'sign' }]],
       defect: () => [
         ['y', t('factory.defect'), { do: 'defect' }],
@@ -249,9 +237,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                   ? whyLine(i.why)
                   : need.kind === 'defect'
                     ? defectText(need)
-                    : d.ruling
-                      ? [askText(d.ruling), d.ruling.matter, d.ruling.reason].join(' · ')
-                      : ''
+                    : ''
     const keys =
       need.kind === 'hold'
         ? [resolveKeys(i, advisedFirst(i)), foremanOf(i)?.asks && `w ${t('foreman.ask')}`].filter(Boolean).join(' · ')
@@ -284,19 +270,6 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           .filter((x) => !!x)
           .flatMap((x) => Bun.wrapAnsi(x!, Math.max(20, cols - 6), { hard: true }).split('\n'))
           .map((l): Line => [[`    ${l}`, 'muted']]),
-      )
-    // what a product suggests, whole, its keys beside its first line
-    const s = suggestionOf(i, d.ruling)
-    if (s)
-      head.push(
-        [
-          [`  ${askText(s.d)}`, 'warn'],
-          [`   ${keyWords(needActs(i, s.wait))}`, 'muted'],
-        ],
-        ...[s.d.text, s.d.reason]
-          .filter((x) => !!x)
-          .flatMap((x) => Bun.wrapAnsi(x!, Math.max(20, cols - 6), { hard: true }).split('\n'))
-          .map((l): Line => [[`    ${l}`, 'warn']]),
       )
   }
   if (bl.list.length)

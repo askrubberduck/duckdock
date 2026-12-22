@@ -4,7 +4,7 @@ import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
-import type { DecideQuestion, FactoryAdmission, FactoryDecision } from './factory-decisions.ts'
+import type { DecideQuestion } from './factory-decisions.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
@@ -103,26 +103,22 @@ export const stepChatOf = (
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
-// What the Factory's counts read while it is closed (factory.counts): factory.list's items, decisions, lessons and
+// What the Factory's counts read while it is closed (factory.counts): factory.list's items, lessons and
 // projects cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
 // is one too.
 export type CountedItem = Pick<
   FactoryItem,
   'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review' | 'workspace' | 'views'
 >
-export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'> & {
-  admission?: Pick<FactoryAdmission, 'lost'>
-}
+export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
 export interface FactoryCounted {
   items: CountedItem[]
-  decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
   items: FactoryItem[]
-  decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
   projects: Record<ProjectId, CountedProject>
 }): FactoryCounted => ({
@@ -139,13 +135,11 @@ export const counted = (r: {
     workspace: i.workspace,
     ...(i.views && { views: i.views }),
   })),
-  decisions: r.decisions,
   lessons: r.lessons.map((l) => ({ id: l.id })),
   projects: Object.fromEntries(
-    Object.entries(r.projects).map(([id, { admission, signoff, settingsError }]) => [
+    Object.entries(r.projects).map(([id, { signoff, settingsError }]) => [
       id,
       {
-        ...(admission && { admission: { lost: admission.lost } }),
         ...(signoff && { signoff }),
         ...(settingsError !== undefined && { settingsError }),
       },
@@ -163,7 +157,7 @@ export const counted = (r: {
 // their dollars, fpy of the runs merged then, humanMin within it.
 // released: the runs released in a tag then; reinspects: the inspections then past each run's first; rounds: the runs
 // that went to pr then (prs) and their inspections (n). decisions: the journal's then, a decision each: the matters
-// decide settled, the product's in effect, the human's (you); decide's answers not admitted on a matter the line
+// decide settled, the human's (you); decide's answers not admitted on a matter the line
 // decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
 // decide: the decide model and each question's latest eval of it (k agreed of n), admitted or not (absent: no model).
 interface FactoryDay {
@@ -193,11 +187,11 @@ export interface FactoryMetrics {
   inWindow: number
   daily: FactoryDay[]
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
-  watchUsd?: number // the watch's dollars on decisions made then (absent: none)
+  watchUsd?: number // the decide model's dollars then (absent: none)
   released: number
   reinspects: number
   rounds: { prs: number; n: number }
-  decisions: { decide: number; product: number; you: number; shadow: number; usd: number }
+  decisions: { decide: number; you: number; shadow: number; usd: number }
   decide?: { model: string; questions: { q: DecideQuestion; k: number; n: number; admitted: boolean }[] }
 }
 // The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
@@ -296,8 +290,8 @@ export interface FactoryFact {
   ok: boolean
   detail: string
 }
-// The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else the
-// product's, then the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
+// The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else
+// the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
 // none asked; shadow: not admitted, advice only.
 export const FACTORY_JUDGMENTS = ['one_task', 'clear', 'fits', 'injected', 'duplicate'] as const
 export interface FactoryJudgment {
@@ -323,9 +317,8 @@ export interface FactoryReadyRow {
   ready: boolean
 }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
-// router's best, picked), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, gate: the product role that decides
-// first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
-// accept). judgments: the gate's on the first row.
+// router's best, picked), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, halted,
+// protected (the globs whose paths a change touches need the human's accept). judgments: the gate's on the first row.
 export interface FactoryReady {
   key: string
   title: string
@@ -341,7 +334,6 @@ export interface FactoryReady {
     maxUsd: number
     wip: number
     queued: number
-    gate: string | null
     halted: boolean
     protected: string[]
   }
@@ -356,7 +348,7 @@ export interface FactoryLog {
   reason: string | null
   code?: FactoryLogCode | null // what the reason is; none: a plain note
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
-  // "rule release": [factory.release]), "decide:<spec>", "opinion:<spec>", "product:<name>", "role:<name>"; null: the line's own.
+  // "rule release": [factory.release]), "decide:<spec>", "opinion:<spec>", "role:<name>", before 0.12.0 "product:<name>"; null: the line's own.
   // p: the decide model's confidence (the lowest of the answers it applied), else null.
   by: string | null
   p: number | null

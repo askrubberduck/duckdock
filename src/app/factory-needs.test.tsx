@@ -92,59 +92,6 @@ test("a paused autopass: its badge in its project's submenu of the menu, and Res
   }
 })
 
-// The mock's watch never loses its admission (a weekly run does on hostd): factory.list's admission is stubbed lost.
-test("the watch's admission on its project (admitted k/n, else shadow); one a weekly run took waits in the YOU strip", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const calls: [string, any][] = []
-  let lost = false
-  const call = (h: string, m: string, p: any) => (
-    calls.push([m, p]),
-    m === 'factory.list' && lost
-      ? mock.call(h, m as never, p as never).then((r: any) => ({
-          ...r,
-          projects:
-            h === 'local'
-              ? {
-                  ...r.projects,
-                  p1: {
-                    ...r.projects.p1,
-                    admission: {
-                      ...r.projects.p1.admission,
-                      admitted: false,
-                      lost: true,
-                      eval: { ...r.projects.p1.admission.eval, agree: 7, weekly: true },
-                    },
-                  },
-                }
-              : r.projects,
-        }))
-      : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
-  )
-  const client = { tickets: mockTickets(), call } as never
-  const m = await mount(client)
-  try {
-    // its badge: on the Watch item of its project's submenu of the Line's menu
-    const watch = async () =>
-      (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Watch')!.hint
-    expect(await watch()).toContain('admitted 9/10')
-    lost = true
-    await m.pause() // any act reads the list again
-    expect(await watch()).toContain('shadow')
-    await m.open('demo')
-    const notice = m.find((e) => e.props['data-admission'] === 'p1')!
-    expect(html(notice)).toContain('the weekly run took the watch&#x27;s admission: 7/10 with you')
-    await act(async () =>
-      all(notice)
-        .find((e) => e.type === 'button')!
-        .props.onClick(),
-    )
-    expect(calls.find(([x]) => x === 'factory.watch_eval')![1]).toEqual({ project: 'p1' })
-  } finally {
-    m.done()
-  }
-})
-
 test('an out provider: its cell CLAUDE OUT, its next probe the tip; a click brings it back (factory.providerResume)', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()

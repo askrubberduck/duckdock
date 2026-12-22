@@ -10,7 +10,7 @@ import type { Bind } from './schema.ts'
 
 // The factory line's tables (factory.ts): the facade. Callers import from here. Its parts: factory-store-rows (types and
 // decoders), -tables (schema), -line (items, runs, log, events, verdicts, results, providers), -chats (chat bindings),
-// -journal (search, tickets, lessons, product, decisions, watch evals). Own data: rows are typed, never checked.
+// -journal (search, tickets, lessons, decisions, watch evals). Own data: rows are typed, never checked.
 export {
   adviceOf,
   alreadyOf,
@@ -55,7 +55,7 @@ export {
   type RunRow,
   type StepOutcome,
   type TicketRow,
-  type WatchEvalRow,
+  type EvalRow,
   whyTextOf,
 } from './factory-store-rows.ts'
 

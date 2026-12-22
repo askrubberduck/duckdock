@@ -79,7 +79,7 @@ protected = [".github/**", ".duckdock/**", "scripts/**"]
 
 ## A question: `ask`
 
-`ask` is `"human"`, `"product"` or `"role:<name>"`. The outcomes become the buttons. The first outcome goes on. Each other
+`ask` is `"human"` or `"role:<name>"`. The outcomes become the buttons. The first outcome goes on. Each other
 one goes back to the build, or to the step that `on` names. Before the build and after the merge, each other one gives the
 task to the human, unless `on` gives another goal.
 
@@ -97,13 +97,10 @@ on = { redo = "build", unclear = "hold" }
 when = { paths = "src/app/**" }
 ```
 
-`"hold"` gives the task to the human. `"end"` drops it. A role and the product have 60 minutes to
+`"hold"` gives the task to the human. `"end"` drops it. A role has 60 minutes to
 answer, unless `minutes` is set. After that the question is the human's. An agent of a step has the same time.
 
-A role answers in a chat of the task. `"product"` is the role that `[factory.product]` names. It answers in its one chat
-for the whole project, one question at a time, and its answer goes into the journal. The watch (`[factory.watch]`) checks
-the answer before it counts. Without a watch, or with one that is not admitted yet, you confirm each answer. The wait
-behind its other questions counts in the product's minutes.
+A role answers in a chat of the task.
 
 After a failed push, use To PR to keep the answers.
 

@@ -15,7 +15,7 @@ import type { Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 // What a matter put to a chat counts (ask): the messages sent for it and the turns counted, read anew each time; and
-// its send. A binding's (side) or the product's decision's (factory-product.ts).
+// its send. A binding's (side).
 export type Tally = {
   sent: () => number
   turns: () => number

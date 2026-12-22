@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { kindLine, type KindLine } from '../client/kind-line.ts'
-import { decision, kindChats, stand } from '../client/lane-fixture.ts'
+import { kindChats, stand } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { chatLane } from '../client/ticket-lane.ts'
@@ -151,52 +151,6 @@ test("a review round card is one line (its findings counted, a click away); its 
   expect(h2).toContain('changed since r1: 2 files')
   expect(h2).toContain('APPROVE')
   expect(h2).not.toContain('class="eb"')
-})
-
-// The human's decision (2026-12-19): what a product suggests stands with the question or the dispute, on its card and in
-// the builder's own chat, where the question has its own card.
-test('a suggested answer beside the question and the dispute: Confirm sends the decision', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
-  const question: Need = { kind: 'question', by: 'human', id: '1', since: 1, text: 'Keep v1?' },
-    dispute: Need = {
-      kind: 'dispute',
-      by: 'human',
-      id: '1',
-      since: 1,
-      criterion: 'c2',
-      text: 'x',
-      why: 'y',
-      evidence: '',
-    },
-    rules = { kind: 'ruling', by: 'human', id: '9', decision: 9 } as Need,
-    ruling = decision({
-      id: 9,
-      pending: true,
-      outcome: 'confirm',
-      verdict: 'answer',
-      text: 'keep them',
-      reason: 'v1 reads',
-    })
-  const sent: unknown[] = []
-  for (const need of [question, dispute]) {
-    const lane = {
-      ...m.v.lane!,
-      mine: true,
-      ruling: { ...ruling, subject: need.kind as 'question' | 'dispute' },
-      act: async (a: unknown) => void sent.push(a),
-      item: { ...m.v.lane!.item!, waits: [need, rules] },
-      pin: { ...m.v.lane!.pin, need },
-    }
-    expect(html(<NeedCard lane={lane} />)).toMatch(/v1 reads<\/div><pre>keep them<\/pre>.*>Confirm<.*>No</)
-    const own = laneFeed(lane, []).cards.filter((c) => c.key === 'lane-need')
-    expect(own).toHaveLength(1)
-    expect(html(own[0]!.node)).toContain('>Confirm<')
-    expect(html(<NeedCard lane={{ ...lane, item: { ...lane.item, waits: [need] } }} />)).not.toContain('>Confirm<')
-  }
-  m.done()
 })
 
 // DD-55: the lane's document to accept is Needs you's DocCard, its document in full.

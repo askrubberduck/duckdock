@@ -24,7 +24,6 @@ import {
   type CardAct,
   CLASS_NAMES,
   classTip,
-  decidingOf,
   dropAsk,
   GATE_KEY,
   itemWorkspace,
@@ -33,7 +32,6 @@ import {
   pathText,
   rankBefore,
   short,
-  stagesOf,
   trailOf,
   titleOf,
   whoOf,
@@ -56,7 +54,6 @@ import {
   type Result,
   type ViewState,
   type WorkspaceId,
-  toConfirm,
   waitOf,
   placeOf,
   atGate,
@@ -64,7 +61,7 @@ import {
   foremanKind,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { keyWords, rulingDoc, writesDoc, stepKeys } from '../lane.ts'
+import { keyWords, writesDoc, stepKeys } from '../lane.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, segW } from './factory-term.ts'
@@ -443,7 +440,7 @@ const releaseOf = (p: ScreenProject, a: FactoryActions, now: number): Pop => ({
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))
-// What waits for you on no item: a chat opens; a decision, a lesson and an admission are answered; broken settings say why.
+// What waits for you on no item: a chat opens; a lesson is answered; broken settings say why.
 function openOther(e: ScreenOther, a: FactoryActions, now: number) {
   if (e.what === 'approval') return (a.setPop(null), a.tabTo(key(e.host, e.chat.id)))
   const project = e.project
@@ -457,19 +454,6 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
       opts: Object.fromEntries(acts.map(([k, , f]) => [k, () => a.run(f().then(reload(a, e.host)))])),
       ...o,
     })
-  if (e.what === 'decision') {
-    const d = e.decision,
-      rule = (ok: boolean) => () => a.call(e.host, 'factory.confirm', { project, decision: d.id, ok })
-    return pop(
-      toConfirm(d)
-        ? [
-            ['y', t('factory.confirm'), rule(true)],
-            ['n', t('factory.rejectDecision'), rule(false)],
-          ]
-        : [],
-      { card: d.matter, doc: rulingDoc(d) },
-    )
-  }
   if (e.what === 'lesson') {
     const l = e.lesson,
       rule = (verdict: 'approve' | 'reject', text?: string) =>
@@ -492,11 +476,7 @@ function openOther(e: ScreenOther, a: FactoryActions, now: number) {
       opts: { y: approve, n: () => a.run(rule('reject')) },
     })
   }
-  pop(
-    e.what === 'admission'
-      ? [['e', t('factory.evalAgain'), () => a.call(e.host, 'factory.watch_eval', { project })]]
-      : [],
-  )
+  pop([])
 }
 const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
 
@@ -543,10 +523,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const open = chat ? () => a.tabTo(key(host, chat.id)) : undefined
   const q = waitOf(i, 'question'),
     dispute = waitOf(i, 'dispute')
-  const d = stagesOf(r.decisions ?? [], i).product, // fmt's: this run's
-    ruling = d && toConfirm(d) ? d : undefined
   let doc: string | undefined, card: string | undefined
-  // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
+  // its document or matter on top: a delivered one's or a report's result, a write batch's rows
   // as the agent wrote them (shown, never rendered)
   if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
@@ -554,7 +532,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (need?.kind === 'defect') card = defectText(need)
   const f = foremanOf(i) // the foreman's advice
   if (f?.reason || f?.talk.length) ((card = f.head), (doc = foremanDoc(f)))
-  if (ruling) ((card = ruling.matter), (doc = rulingDoc(ruling)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
   // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
   const asked =
@@ -581,16 +558,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
     defect: () => ['y', t('factory.defect'), send({ do: 'defect' })],
     notDefect: () => ['n', t('factory.notDefect'), send({ do: 'notDefect' })],
-    confirm: () => [
-      'y',
-      t('factory.confirm'),
-      () => run(call(host, 'factory.confirm', { project, decision: ruling!.id, ok: true })),
-    ],
-    rejectDecision: () => [
-      'n',
-      t('factory.rejectDecision'),
-      () => run(call(host, 'factory.confirm', { project, decision: ruling!.id, ok: false })),
-    ],
     // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
     go: () => [
       'g',
@@ -681,7 +648,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ],
   }
   // the gate's advised act first: the TUI has no main button
-  const own = actsFor(i, { ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now),
+  const own = actsFor(i, { signoff: x.f.phase === 'RELEASE' && !!so }, now),
     pick = need?.kind === 'go' ? f?.pick : undefined
   for (const k of pick ? own.toSorted((a, b) => Number(b === pick) - Number(a === pick)) : own)
     if (k !== 'choose') act(...ACT[k]())
@@ -753,7 +720,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       ),
     )
   act('i', `${t('factory.card.details')} ${more ? '‹' : '›'}`, details)
-  const deciding = decidingOf(stagesOf(r.decisions ?? [], i))
   const lines: Cell[][] = [
     [],
     ...(i.writes
@@ -770,7 +736,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           [],
           [[t('factory.card.details'), C.dim, 'b'] satisfies Cell],
           ...inspectLines(more, 96, {
-            ...(c?.product?.goal && { goal: c.product.goal }),
+            ...(c?.goal && { goal: c.goal }),
             where: t('factory.insp.where', { project: name, host }),
           }),
           [],
@@ -785,11 +751,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     title,
     // a dispute's evidence may be long: what is advised on it stands over it
     text: [titleOf(i), dispute && f?.head].filter(Boolean).join('\n'),
-    fmt: [
-      [x.f.phase.padEnd(9), C.text, 'b'],
-      ...condCells(x.f),
-      ...(deciding ? [[`  ${deciding}`, C.faint] satisfies Cell] : []),
-    ],
+    fmt: [[x.f.phase.padEnd(9), C.text, 'b'], ...condCells(x.f)],
     ...(q && !dispute && { ask: q }),
     ...(dispute && { dispute }),
     ...(i.verdict && { verdict: i.verdict }),

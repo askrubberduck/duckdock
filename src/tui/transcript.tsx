@@ -328,15 +328,14 @@ export const Entry = memo(
       const line = lineAsk(i)
       if (line) {
         const o = i.reply ? undefined : ask,
-          human = !!o && !o.who && !o.product
-        // answered by the product: it was the human's question (the product answers no other), the product on the answer
+          human = !!o && !o.who
+        // answered by the product (before 0.12.0): it was the human's question (the product answers no other), the product on the answer
         return (
           <LineQuestion
             to={o ? (o.who ?? 'human') : i.reply ? (i.reply.product ? 'human' : i.reply.by) : line.to}
             question={line.question}
             options={line.options}
             unanswered={o?.unanswered}
-            product={o?.product}
             live={!!o && o.by !== 'line'}
             prompt={o?.by === 'human'}
             sent={human && o.by === 'line'}
