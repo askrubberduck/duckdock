@@ -17,19 +17,30 @@ import { isDoc, FP } from './factory-policy.ts'
 import type { ItemRow, MergeStep } from './factory-store.ts'
 
 // [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the review's
-// verdict (iv) and GitHub's PR head and checks: the first missing one of M1–M3, else null.
+// verdict (iv), the commit the human accepted over it (signed: to PR, or its sign-off) and GitHub's PR head and checks:
+// the first missing one of M1–M3, else null. The human's accept stands for the review, never for CI.
 export const mergeFirstWait = (
   sha: string | null,
   iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
   head: string | null | undefined,
-  checks: { state: string }[],
+  checks: { state: string; name?: string; unrun?: true }[],
+  signed: string | null = null,
 ): FactoryWhy | null => {
   const at = sha?.slice(0, 12) ?? '?'
-  if (!sha || !reviewPassed(sha, iv)) return because('M1', { sha: at })
+  if (!sha || (signed !== sha && !reviewPassed(sha, iv))) return because('M1', { sha: at })
   if (head !== sha) return because('M2', { head: head?.slice(0, 12) ?? 'unknown', sha: at })
-  const fail = checks.filter((x) => x.state === 'fail').length,
+  const red = checks.filter((x) => x.state === 'fail' && !x.unrun), // the rest is no builder's to fix
+    fail = checks.filter((x) => x.state === 'fail').length,
     pending = checks.filter((x) => x.state === 'pending').length
   if (!checks.length) return because('M3none', { sha: at }) // just pushed: GitHub has not registered them
+  if (red.length && !pending) {
+    const names = [...new Set(red.map((x) => x.name ?? 'a check'))]
+    return because('M3red', {
+      sha: at,
+      failing: red.length,
+      names: `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`.slice(0, 300),
+    })
+  }
   if (fail || pending) return because('M3', { sha: at, failing: fail, pending })
   return null
 }
@@ -83,10 +94,11 @@ export const mergeBlockers = (
     const w = blockerWhy(k, rows.get(k), l ? (blockerCleared(l) ? null : l.state || l.category) : null)
     return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
   })
-// A merge wait that no poll ends by itself: red CI, the human's (M4–M8), a blocker's, or the head's own that no
+// A merge wait that no poll ends by itself: red CI, the human's (M1, M4–M8), a blocker's, or the head's own that no
 // builder takes (no chat or no attempt left: a failed base test, a conflict, behind), or a held head's (headHeld). Its
 // PR yields the head.
 const STUCK = new Set([
+  'M1',
   'M3test',
   'M4',
   'M4changes',
@@ -102,7 +114,7 @@ const STUCK = new Set([
   'behind',
   'headHeld',
 ])
-const stuck = (w: FactoryWhy | null) => !!w && (STUCK.has(w.code) || (w.code === 'M3' && Number(w.args.failing) > 0))
+const stuck = (w: FactoryWhy | null) => !!w && (STUCK.has(w.code) || (factOf(w) === 'M3' && Number(w.args.failing) > 0))
 // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
 export const waitCode = (w: FactoryWhy | null) => w && (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code))
 // The head of a project's merge queue (keys, in mergeQueueOf's order; waitOf: each one's wait at the last poll): the

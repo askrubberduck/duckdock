@@ -32,6 +32,7 @@ export interface PrCheck {
   startedAt?: string // ISO 8601
   completedAt?: string
   url?: string
+  unrun?: true // a fail with no result of its own: cancelled, or it waits for someone's approval
   actions?: true // its forge's own CI job: what the log and rerun caps reach (pr.checkLog, pr.rerun)
 }
 

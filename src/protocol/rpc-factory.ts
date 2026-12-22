@@ -91,7 +91,7 @@ export interface FactoryMethods {
   //   of the mapped tracker, no cycle; a ticket's kind and blockers are its own: refused. rows: a write batch's checked
   //   rows (indexes of writes; default every one), written in order; a checked row whose ticket changed in the tracker
   //   since its proposal refuses the go (marked changed).
-  //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M5, M6); nothing moves.
+  //   sign: under [factory.merge], the human's accept on the pr item's sha (FactoryMerge M1, M5, M6); nothing moves.
   //   A held item's: requeue judges it again, in the same chat, with fresh limits. rework: back to its builder
   //   chat, with what failed and the note. reviewAgain: a new round on its work as it stands. amend: the same,
   //   by the human's new words for a criterion of the task's own, in this run alone. already: its builder's

@@ -40,6 +40,10 @@ paths:
 - A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
   criteria still asked goes back to the human (`sameWork`), with no review. `reviewAgain` still judges that commit. A
   document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
+- The human's accept on a commit (`signed`: to PR, or the sign-off) stands for its review at the merge, never for CI (the
+  human, 2026-12-22). A red CI that is over sends the PR back to its builder with the failed jobs' names (`M3red`), at the
+  queue's head or not. No chat or no attempt left: it stays with that wait. A cancelled check, or one that waits for an
+  approval (`PrCheck.unrun`), goes to no builder. A PR with no pass and no accept on its commit waits for the human (M1).
 - The foreman (`factory-foreman.ts`; the human, 2026-12-22) advises on a park, a builder's question, a dispute and a
   ticket at the gate (`foremanKind`), never on a write batch. `store.toAdvise` lists the rows, the gate's last. It waits
   while the decide model has the matter (`thinks`). Past half of its dollars a day it asks nothing new at the gate

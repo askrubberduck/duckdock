@@ -1120,6 +1120,16 @@ describe('merge facts', () => {
       'waits for M3 (CI: 1 pending on aaaaaaaaaaaa)',
     )
     expect(said(mergeFirstWait(SHA, pass, SHA, ok))).toBeNull()
+    // over: a real failure is the builder's; a cancelled check, or one that waits for an approval, is not
+    const off = { state: 'fail', name: 'deploy', unrun: true as const }
+    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail', name: 'unit' }, off])).toMatchObject({
+      code: 'M3red',
+      args: { failing: 1, names: 'unit' },
+    })
+    expect(mergeFirstWait(SHA, pass, SHA, [off])?.code).toBe('M3')
+    const failed = { pass: false, sha: SHA }
+    expect(mergeFirstWait(SHA, failed, SHA, ok, SHA)).toBeNull() // the human accepted this commit over the review
+    expect(mergeFirstWait(SHA, failed, SHA, ok, SHA2)?.code).toBe('M1') // another one
   })
 })
 

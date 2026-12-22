@@ -603,8 +603,12 @@ export function fakeGh() {
           .split('\n')
           .filter((l) => l.startsWith(`pr view ${url} --json state,mergeCommit,`)).length
       : 0
-  const prIs = (v: object | null) =>
-    v ? writeFileSync(join(bin, 'view'), JSON.stringify(v)) : rmSync(join(bin, 'view'), { force: true })
+  // n: of the PR with this number alone
+  const prIs = (v: object | null, n?: number) => {
+    const f = join(bin, n ? `view-${n}` : 'view')
+    if (v) writeFileSync(f, JSON.stringify(v))
+    else rmSync(f, { force: true })
+  }
   const landedIs = (v: object[] | null, head?: string) => {
     for (const [f, x] of [
       ['list', v && JSON.stringify(v)],
@@ -624,13 +628,20 @@ export function fakeGh() {
     text != null ? writeFileSync(join(bin, f), text) : rmSync(join(bin, f), { force: true })
   afterEach(() => {
     for (const f of GH_FILES) ghFile(f, null)
-    ;(prIs(null), landedIs(null), ghFails('close', false), ghFails('list', false), apiIs(null), createFails(null))
+    ;(prIs(null),
+      prIs(null, 7),
+      prIs(null, 8),
+      landedIs(null),
+      ghFails('close', false),
+      ghFails('list', false),
+      apiIs(null),
+      createFails(null))
   })
   beforeAll(() => {
     bin = mkdtempSync(join(tmpdir(), 'duckdock-gh-'))
     writeFileSync(
       join(bin, 'gh'),
-      `#!/bin/sh\necho "$*" >> "${bin}/calls"\n${repoCmds(bin)}if [ "$1" = pr ] && [ -e "${bin}/fail-$2" ]; then echo "$2 failed" >&2; exit 1; fi\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$2" = list ]; then if [ -e "${bin}/listhead" ] && [ "$4" != "$(cat "${bin}/listhead")" ]; then echo '[]'; else cat "${bin}/list" 2>/dev/null || echo '[]'; fi; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
+      `#!/bin/sh\necho "$*" >> "${bin}/calls"\n${repoCmds(bin)}if [ "$1" = pr ] && [ -e "${bin}/fail-$2" ]; then echo "$2 failed" >&2; exit 1; fi\nif [ "$2" = view ]; then cat "${bin}/view-${'$'}{3##*/}" 2>/dev/null || cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$2" = list ]; then if [ -e "${bin}/listhead" ] && [ "$4" != "$(cat "${bin}/listhead")" ]; then echo '[]'; else cat "${bin}/list" 2>/dev/null || echo '[]'; fi; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
     )
     chmodSync(join(bin, 'gh'), 0o755)
     oldPath = process.env.PATH!

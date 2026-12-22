@@ -4260,6 +4260,7 @@ export const en = {
   'factory.why.M2': 'M2: the PR head is {head}, not {sha}',
   'factory.why.M3none': 'M3: no CI checks on {sha} yet',
   'factory.why.M3': 'M3: CI on {sha}: {failing} failing, {pending} pending',
+  'factory.why.M3red': 'M3: CI failed on {sha}: {names}',
   'factory.why.M3test': 'M3: the test on the base failed at {sha}: {how}',
   'factory.why.M4': 'M4: unresolved review threads: {n}',
   'factory.why.M4changes': 'M4: changes requested on {sha}',

@@ -50,13 +50,24 @@ export async function gh(
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
 const FAILED = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
 
+const UNRUN = new Set(['CANCELLED', 'ACTION_REQUIRED'])
+
 // Links from GitHub go to a browser: http(s) only.
 const web = (u: unknown) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : undefined)
 
 // gh's rollup entries: CheckRun {name, status, conclusion, startedAt, completedAt, detailsUrl}, StatusContext
-// {context, state, startedAt, targetUrl}.
+// {context, state, startedAt, targetUrl}. A cancelled run that ran again is left out: it stays
+// in the rollup beside the new one. No other is: two runs of one name may be of two events, and gh names no event.
 export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
-  return (rollup ?? []).map((c) => {
+  const all = rollup ?? [],
+    redone = (c: GhCheck) =>
+      c.conclusion === 'CANCELLED'
+      && !!c.workflowName
+      && all.some(
+        (x) => x.workflowName === c.workflowName && x.name === c.name && (x.startedAt ?? '') > (c.startedAt ?? ''),
+      )
+  return all.flatMap((c) => {
+    if (redone(c)) return []
     const s = c.state ?? (c.status && c.status !== 'COMPLETED' ? 'PENDING' : (c.conclusion ?? ''))
     const state: PrCheck['state'] = FAILED.has(s)
       ? 'fail'
@@ -69,6 +80,7 @@ export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
     return {
       name: c.name ?? c.context ?? '',
       state,
+      ...(UNRUN.has(s) && { unrun: true as const }),
       ...(c.startedAt && { startedAt: c.startedAt }),
       ...(c.completedAt && !c.completedAt.startsWith('0001') && { completedAt: c.completedAt }),
       ...(url && { url }),

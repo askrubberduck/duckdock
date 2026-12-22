@@ -81,9 +81,9 @@ export interface WaitFacts extends Pick<
 const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (!w) return 'line'
   const m = factOf(w)
-  if (m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
+  if (m === 'M1' || m === 'M5' || m === 'M6') return f.merges && f.sha && f.signed !== f.sha ? 'human' : 'line' // no rule: no sign to give
   if (m === 'M7' || m === 'M8') return 'ticket'
-  return m === 'M1' || w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
+  return w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
 }
 // A question or a dispute: the role's or the human's.
 const asked = (a: Asking & { answered?: boolean }): { by: WaitBy; who?: string } => {
