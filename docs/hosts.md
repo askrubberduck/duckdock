@@ -95,9 +95,9 @@ With Homebrew on the host, brew installs gh and glab, and on macOS every agent b
 - duckdock adds `~/.local/bin` to hostd's PATH when that folder exists, since not every shell has it on PATH.
 - Without Homebrew, gh comes from GitHub, not the distribution: distribution packages are often too old
   (Ubuntu 24.04 ships 2.45; duckdock needs 2.81 or newer).
-- **No sudo:** git and tmux need an admin. The tab then names the exact command to ask for, for example
+- **No sudo:** git and tmux need an admin. The install log or the terminal names the exact command, for example
   `apt-get update && apt-get install -y tmux`. Most servers already have git.
-- **macOS without Homebrew:** the tab says to install Homebrew (it needs an admin account) and then `brew install`
+- **macOS without Homebrew:** the install log says to install Homebrew (it needs an admin account) and then `brew install`
   the tool.
 - **opencode v2 only:** duckdock speaks opencode v2's API. A host with opencode 1.x shows "needs opencode v2" and
   its opencode chats don't start; its Install button upgrades it. The install warns when it replaces a v1: once v2
