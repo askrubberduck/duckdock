@@ -405,7 +405,8 @@ function App({ client }: { client: WsClient }) {
     ...chat.s,
     setWsSel,
     setProjSel,
-    picked: drawers.picked, // a pick: the left drawer shut (and the phone's right pane)
+    // a pick: the left drawer shut (and the phone's right pane), the keys no longer a child's
+    picked: () => (drawers.picked(), kids.setFocus(null)),
     setOverlay,
     setTick,
     call,
@@ -486,7 +487,7 @@ function App({ client }: { client: WsClient }) {
       : here && hereChats
         ? newChatIn(here.h.name, here.p)
         : wsRow
-          ? (setCompose(true), cur ? toChat() : panes.unfocus())
+          ? (setCompose(true), kids.setFocus(null), cur ? toChat() : panes.unfocus())
           : addProject()
   const cmd = (id: string) => cmds.find((c) => c.id === id)!
 
