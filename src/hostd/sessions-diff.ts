@@ -374,7 +374,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       () => {
         for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id, true)
       },
-      { unref: true },
+      { unref: true, name: 'timer diffs' },
     )
 
   const api = {

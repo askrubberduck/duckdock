@@ -13,7 +13,7 @@ export function keepWatching(
   life: Pick<Lifetime, 'every'>,
   o: { rewatch: () => void; recheck: () => void; log: (s: string) => void },
 ) {
-  life.every(RECHECK_MS, o.recheck, { unref: true })
+  life.every(RECHECK_MS, o.recheck, { unref: true, name: 'timer folder recheck' })
   if (process.platform !== 'darwin') return
   let last: string | undefined
   const look = async () => {
@@ -27,5 +27,5 @@ export function keepWatching(
     last = pid
   }
   void look() // now: the engine starts later, and a start of fseventsd before the first look would go unseen
-  life.every(FSEVENTSD_MS, look, { unref: true })
+  life.every(FSEVENTSD_MS, look, { unref: true, name: 'timer fseventsd' })
 }

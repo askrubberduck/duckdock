@@ -11,6 +11,7 @@ import { isAbsolute, join } from 'node:path'
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { lineBuffer } from '../lines.ts'
 import { type AgentKind, usesSecret } from '../protocol.ts'
+import { mark } from './watchdog.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
 export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
@@ -232,6 +233,7 @@ function unwatch(w: Watcher) {
   ticker = undefined
 }
 function tick() {
+  mark('timer child watch')
   let groups: ((pgid: number) => boolean) | undefined
   for (const w of watchers) {
     if (w.group ? (groups ??= groupsNow())(w.pid) : alive(w.pid)) continue
