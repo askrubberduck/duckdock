@@ -19,6 +19,7 @@ paths:
 - outside the main checkout (the first entry of `git worktree list`);
 - on a dirty tree (a dirty tree stamps `-dirty` into the build id);
 - behind `origin/main`;
+- without a certificate that signs the app without a prompt (`desktop/README.md`, "Signature");
 - with only release commits since the last tag;
 - without the notes file;
 - with a linked media file that it cannot find.

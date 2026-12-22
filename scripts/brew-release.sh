@@ -159,7 +159,7 @@ cask "duckdock" do
     "~/Library/WebKit/dev.askrubberduck.duckdock",
   ]
 
-  caveats "duckdock.app is unsigned; its quarantine flag is removed on install."
+  caveats "duckdock.app is not notarized by Apple; its quarantine flag is removed on install."
 end
 EOF
 
