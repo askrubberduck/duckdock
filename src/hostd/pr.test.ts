@@ -619,14 +619,33 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
             startedAt: '2026-10-01T00:00:00Z',
             completedAt: '0001-01-01T00:00:00Z',
           },
+          // cancelled, then run again: left out
           {
             __typename: 'CheckRun',
             name: 'e2e',
+            workflowName: 'CI',
+            status: 'COMPLETED',
+            conclusion: 'CANCELLED',
+            startedAt: '2026-09-30T00:00:00Z',
+          },
+          {
+            __typename: 'CheckRun',
+            name: 'e2e',
+            workflowName: 'CI',
             status: 'COMPLETED',
             conclusion: 'FAILURE',
             startedAt: '2026-10-01T00:00:00Z',
             completedAt: '2026-10-01T00:00:06Z',
             detailsUrl: 'https://github.com/o/r/actions/runs/11/job/22',
+          },
+          // the same job for another event: it hides no failure
+          {
+            __typename: 'CheckRun',
+            name: 'e2e',
+            workflowName: 'CI',
+            status: 'COMPLETED',
+            conclusion: 'SUCCESS',
+            startedAt: '2026-10-01T00:00:01Z',
           },
           { __typename: 'CheckRun', name: 'deploy', status: 'COMPLETED', conclusion: 'SKIPPED' },
           { __typename: 'StatusContext', context: 'ci/legacy', state: 'PENDING', targetUrl: 'https://ci/2' },
@@ -736,6 +755,7 @@ test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Ac
       url: 'https://github.com/o/r/actions/runs/11/job/22',
       actions: true,
     },
+    { name: 'e2e', state: 'pass', startedAt: '2026-10-01T00:00:01Z' },
     { name: 'deploy', state: 'skipped' },
     { name: 'ci/legacy', state: 'pending', url: 'https://ci/2' },
     { name: 'odd', state: 'pass' }, // only http(s) links are kept

@@ -6,6 +6,7 @@ import { bool as b, str as s } from './settings-schema.ts'
 // gh's --json and api graphql output.
 const ghCheck = obj({
   name: s.nullish(),
+  workflowName: s.nullish(),
   context: s.nullish(),
   state: s.nullish(),
   status: s.nullish(),

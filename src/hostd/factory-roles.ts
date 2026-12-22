@@ -722,7 +722,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         logHere(r, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
         patch(r, { report: 0 })
       },
-      // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M5, M6).
+      // Under [factory.merge]: the human's accept on the pr item's sha, a fact of its merge by rule (M1, M5, M6).
       sign(r, a) {
         const note = a.note?.trim()
         patch(r, { signed: r.sha })

@@ -205,7 +205,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
           if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
           if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`)
           still(cx, r)
-          // The human's accept on the sha that the card showed ([factory.merge] M5, M6); a later commit opens unsigned.
+          // The human's accept on the sha that the card showed ([factory.merge] M1, M5, M6); a later commit opens unsigned.
           const head = st.head?.sha ?? null,
             diff = await mods().diffAt(r, st, head)
           still(cx, r)

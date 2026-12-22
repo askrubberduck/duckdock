@@ -71,7 +71,7 @@ const rows: Row[] = [
   ['a provider out', 'queued', { waitUntil: 60 }, 'outage provider 3', ''],
   ['an unread ticket', 'queued', { why: because('unreadable', { text: 'x' }), waitUntil: 60 }, 'outage ticket 3', ''],
   ['blockers', 'queued', { blocked: true, blockedBy: ['DD-2'] }, 'blockers items 3', ''],
-  ["the merge's review", 'pr', merge('M1'), `merge line ${SHA}`, ''],
+  ["the merge's review", 'pr', merge('M1'), `merge human ${SHA}`, 'merge'],
   ["the merge's CI", 'pr', merge('M3none'), `merge forge ${SHA}`, ''],
   ["the merge's accept", 'pr', merge('M6'), `merge human ${SHA}`, 'merge'],
   ['the accept given', 'pr', { ...merge('M6'), signed: SHA }, `merge line ${SHA}`, ''],
