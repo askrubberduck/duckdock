@@ -282,6 +282,63 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
   p.done()
 }, 15_000)
 
+test('Settings › Remote access: the own address: its field where the way is, a wrong one refused here; a doubt holds no pairing back', async () => {
+  const OWN = 'https://duck.example.com'
+  let st: RemoteStatus = {
+    on: true,
+    running: true,
+    port: 7787,
+    own: {},
+    ways: [{ way: 'proxy', on: true, port: 7788, why: 'its address is not set', cause: { kind: 'address' } }],
+  }
+  const sent: object[] = []
+  const api = {
+    list: async () => [],
+    pair: async () => ({
+      code: 'KX7PM3QD',
+      expires: Date.now() + 60_000,
+      origin: OWN,
+      login: '',
+      link: `${OWN}/#pair=K`,
+    }),
+    revoke: async () => {},
+    term: async () => {},
+    status: async () => st,
+    setOn: async () => st,
+    addr: async (a: object) => (
+      sent.push(a),
+      (st = {
+        ...st,
+        own: { proxy: OWN },
+        ways: [{ way: 'proxy', on: true, port: 7788, origin: OWN, doubt: { kind: 'other', text: 'HTTP 502' } }],
+      })
+    ),
+    way: async () => st,
+  }
+  const p = await host(() => DevicesPage({ api, open: () => {} }))
+  const shown = (cls: string) => text(p.find(by(cls)).map((e) => e.props.children))
+  const save = async (v: string) => {
+    await act(async () => p.find((e) => e.props.name === 'remote-proxy')[0]!.props.save(v))
+    await p.settle()
+  }
+  const errs = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e)
+  const add = () => p.find(button(t('devices.add')))[0]!
+  const row = () => p.find((e) => e.props.id === 'way-proxy')[0]!.props.tag.props.children
+  expect([row(), errs(), add().props.disabled]).toEqual([t('devices.way.noAddress'), [], true])
+  expect(p.find(by('badge err'))).toEqual([]) // nor does the page's head call it a failure
+  expect(shown('mono')).toContain('http://127.0.0.1:7788')
+  await save('http://duck.example.com/panel')
+  expect([sent, errs()]).toEqual([[], [t('devices.proxy.bad')]])
+  await save(OWN)
+  expect([sent, errs(), row()]).toEqual([[{ proxy: OWN }], [], t('devices.way.doubt')])
+  expect(shown('muted mono')).toContain('HTTP 502')
+  await act(async () => add().props.onClick())
+  await p.settle()
+  expect(p.find((e) => e.type === Qr)[0]!.props.text).toBe(`${OWN}/#pair=K`)
+  expect(shown('muted')).toContain(t('devices.stepOwn', { origin: OWN }))
+  p.done()
+})
+
 const WHO: Who = { node: 'mac', login: 'me@x', owner: true, paired: false }
 const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h1')[0]?.props.children)
 

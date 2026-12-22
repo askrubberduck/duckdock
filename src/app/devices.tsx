@@ -1,21 +1,27 @@
 /** @jsxImportSource react */
-// Settings › Remote access (beta): the phones that open duckdock over the tailnet or directly (serve --remote, devices.ts), on
+// Settings › Remote access (beta): the phones that open duckdock by a way that is on (serve --remote, devices.ts), on
 // serve's machine, in the order of the human's task. Access: on or off (remote-cli.ts setRemote), where it runs, and
 // while no phone can be served, why (look.ts panelDown). Ways: each on or off, any number at once, with its own state and
-// what to do about it (wayDown). Devices: Add a device makes a one-time code (one device, five minutes) for a way that
+// what to do about it (wayDown, wayDoubt); the own address's fields stand under its row, as it does not work without them. Devices: Add a device makes a one-time code (one device, five minutes) for a way that
 // serves, with a QR of its link, the phone types or scans it (pair.tsx, direct.tsx); the paired ones, each with its way, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
 // first). Advanced, folded: where it runs, this Mac or one connected host (panel.ts move; what the host lacks listed,
 // then nothing moved), and its address and port in the prefs (remote-cli.ts setAddr).
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
+import { isHttpsOrigin } from '../client/https-origin.ts'
 import {
   accessBadge,
+  accessTone,
   devicePlaces,
   deviceWhere,
   type Down,
   panelDown,
+  proxyTarget,
+  proxyTo,
   servingWays,
+  wayBadge,
+  wayDoubt,
   wayDown,
   wayHint,
   wayName,
@@ -172,9 +178,16 @@ export function DevicesPage({
     serving = st ? servingWays(st) : [],
     isOn = (w: WayId) => ways.some((x) => x.way === w && x.on),
     node = isOn('tailscale') ? ways.find((w) => w.way === 'tailscale')?.origin : undefined
+  const px = useSave()
+  const proxyAddr = (x: string) =>
+    x && !isHttpsOrigin(x)
+      ? px.go(() => Promise.reject(new Error(t('devices.proxy.bad'))))
+      : px.go(() => api.addr({ proxy: x || null }).then(setSt)).then((ok) => (setCode(null), ok || stale(), ok))
   const wy = useSave()
-  const setWay = (w: WayId, on: boolean) =>
+  const setWay = (w: WayId, on: boolean) => (
+    px.reset(),
     void wy.go(() => api.way(w, on).then(setSt)).then((ok) => (setCode(null), ok || stale()))
+  )
   // Move to a host: Advanced opens, then its Runs on takes the focus. A move under way or failed, or an address that
   // failed to save, opens it once as it comes; the chevron closes it again.
   const adv = useState(false),
@@ -199,9 +212,7 @@ export function DevicesPage({
         title={t('devices.access')}
         head={
           <>
-            {st && (
-              <span className={`badge${st.on ? (serving.length ? ' ok' : ' err') : ''}`}>{accessBadge(st, true)}</span>
-            )}
+            {st && <span className={`badge ${accessTone(st)}`.trim()}>{accessBadge(st, true)}</span>}
             <span className="grow" />
             <Switch
               name="remote-access"
@@ -239,32 +250,63 @@ export function DevicesPage({
           title={t('devices.ways')}
         >
           {ways.map((w) => {
-            const why = wayDown(st, w)
+            // An address not set yet is no failure: its badge and its field say it.
+            const why = w.cause?.kind === 'address' ? undefined : wayDown(st, w),
+              doubt = wayDoubt(st, w),
+              badge = wayBadge(st, w)
             return (
-              <Row
-                key={w.way}
-                id={`way-${w.way}`}
-                title={wayName(w.way)}
-                desc={wayHint(w.way)}
-                tag={
-                  w.on
-                  && st.on
-                  && !down && (
-                    <span className={`badge ${why ? 'err' : 'ok'}`}>
-                      {t(why ? 'devices.state.down' : 'devices.way.up')}
-                    </span>
-                  )
-                }
-                mark={why && Cause({ down: why, open })}
-              >
-                <Switch
-                  name={`remote-way-${w.way}`}
-                  aria-label={wayName(w.way)}
-                  checked={w.on}
-                  disabled={wy.busy}
-                  onChange={(e) => setWay(w.way, e.target.checked)}
-                />
-              </Row>
+              <Fragment key={w.way}>
+                <Row
+                  id={`way-${w.way}`}
+                  title={wayName(w.way)}
+                  desc={wayHint(w.way)}
+                  tag={badge && <span className={`badge ${badge.tone}`.trim()}>{badge.text}</span>}
+                  mark={why && w.way !== 'proxy' && Cause({ down: why, open })}
+                >
+                  <Switch
+                    name={`remote-way-${w.way}`}
+                    aria-label={wayName(w.way)}
+                    checked={w.on}
+                    disabled={wy.busy}
+                    onChange={(e) => setWay(w.way, e.target.checked)}
+                  />
+                </Row>
+                {w.way === 'proxy' && w.on && (
+                  <div>
+                    <AutoField
+                      label={t('devices.proxy')}
+                      name="remote-proxy"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={st.own.proxy ?? ''}
+                      placeholder="https://duck.example.com"
+                      hint={t(st.own.proxy ? 'devices.proxy.hint' : 'devices.proxy.first')}
+                      save={proxyAddr}
+                      undo={px.reset}
+                    />
+                    <Err e={px.err} />
+                    {why && Cause({ down: why, open })}
+                    {doubt && (
+                      <>
+                        <p className="warn">{doubt.text}</p>
+                        <p>{doubt.note}</p>
+                        {doubt.detail && <p className="muted mono">{doubt.detail}</p>}
+                      </>
+                    )}
+                    <p className="hrow gap-2">
+                      <span className="muted">{proxyTo(st)}</span>
+                      <span className="mono">{proxyTarget(w)}</span>
+                      <IconButton
+                        icon="copy"
+                        label={t('chat.copy')}
+                        onClick={() => void copy(proxyTarget(w))}
+                      />
+                    </p>
+                    <p className="muted">{t('devices.proxy.note')}</p>
+                  </div>
+                )}
+              </Fragment>
             )
           })}
           <Err e={wy.err} />
@@ -306,7 +348,7 @@ export function DevicesPage({
                 {code.way === 'rtc'
                   ? t(link ? 'devices.scan' : 'devices.noDirect')
                   : code.origin
-                    ? t('devices.step', { origin: code.origin })
+                    ? t(code.way === 'proxy' ? 'devices.stepOwn' : 'devices.step', { origin: code.origin })
                     : t('devices.noAddress')}
               </p>
               {code.way === 'rtc' && link && (
@@ -471,6 +513,7 @@ export function DevicesPage({
                   </div>
                 )}
                 <p className="muted">{t('devices.where.note')}</p>
+                {isOn('proxy') && <p className="muted">{t('devices.proxy.move')}</p>}
                 <Err e={mv.err} />
               </div>
             )}
@@ -496,6 +539,21 @@ export function DevicesPage({
                 placeholder="203.0.113.5"
                 hint={t('devices.host.hint')}
                 save={(x) => addr({ host: x || null })}
+              />
+            )}
+            {isOn('proxy') && (
+              <AutoField
+                label={t('devices.proxy.port')}
+                name="remote-proxy-port"
+                inputMode="numeric"
+                value={st.own.proxyPort === undefined ? '' : String(st.own.proxyPort)}
+                placeholder={String(ways.find((w) => w.way === 'proxy')?.port ?? '')}
+                hint={t('devices.proxy.portHint')}
+                save={(x) =>
+                  Number.isNaN(Number(x))
+                    ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
+                    : addr({ proxyPort: x ? Number(x) : null })
+                }
               />
             )}
             {isOn('tailscale') && (

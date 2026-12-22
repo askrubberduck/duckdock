@@ -168,6 +168,7 @@ export function AutoField({
   label,
   value,
   save,
+  undo,
   hint,
   raw,
   className = '',
@@ -176,6 +177,7 @@ export function AutoField({
   label: string
   value: string
   save: (v: string) => Promise<boolean>
+  undo?: () => void // the saved value is back in the field: a refusal's error goes
   hint?: string
   raw?: boolean
 } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -185,7 +187,8 @@ export function AutoField({
   useEffect(() => (setV(value), void (sent.current = null)), [value]) // a reset value takes the same text again
   const commit = () => {
     const x = raw ? v : v.trim()
-    if (x === value || x === sent.current) return
+    if (x === value) return (setBad(false), undo?.())
+    if (x === sent.current) return
     sent.current = x
     void save(x).then((ok) => (setBad(!ok), ok || (sent.current = null)))
   }

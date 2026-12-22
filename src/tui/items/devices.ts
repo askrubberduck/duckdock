@@ -1,10 +1,15 @@
+import { isHttpsOrigin } from '../../client/https-origin.ts'
 import {
   accessBadge,
   devicePlaces,
   deviceWhere,
   type Down,
   panelDown,
+  proxyTarget,
+  proxyTo,
   servingWays,
+  wayBadge,
+  wayDoubt,
   wayDown,
   wayName,
   wayOff,
@@ -42,6 +47,17 @@ type DevicesActions = {
   copyOut: (s: string) => unknown
 }
 
+// A text as rows of the 72-wide menu, broken between words: a row that is longer loses its end.
+function lines(text: string, fg: string, indent = ''): Item[] {
+  const out = ['']
+  for (const w of text.split(' ')) {
+    const l = out.at(-1)!
+    if (l && indent.length + l.length + 1 + w.length > 66) out.push(w)
+    else out[out.length - 1] = l ? `${l} ${w}` : w
+  }
+  return out.map((l) => ({ left: indent + l, right: '', fg }))
+}
+
 export function devicesItems(
   { devList, access, moving, remotePanel, now }: DevicesModel,
   { clock, setPop, setAccess, setMoving, stale, refreshDevices, connectedHosts, openLink, copyOut }: DevicesActions,
@@ -73,7 +89,8 @@ export function devicesItems(
   const toggle = () => void remotePanel.setOn(!st?.on).then(setAccess, (e) => setAccess(msg(e)))
   const setTerm = (d: Device, on: boolean) =>
     remotePanel.setTerm(d.id, on).then(refreshDevices, (e) => setAccess(msg(e)))
-  // The address or the port typed into the prompt; empty: unset. Parsed here: the panel's own side trusts it.
+  // The address or the port typed into the prompt; empty: unset. Parsed here: the panel's own side trusts it. Refused,
+  // the prompt stays with the reason in place of its hint.
   const edit = (text: string, note: string, q: string, a: (v: string) => RemoteAddr) =>
     setPop((m) => ({
       k: 'rename',
@@ -84,7 +101,7 @@ export function devicesItems(
       save: (v) =>
         Promise.resolve()
           .then(() => remotePanel.addr(parse(remoteAddr, a(v.trim()), 'addr')))
-          .then(setAccess, (e) => setAccess(msg(e))),
+          .then(setAccess, (e) => (stale(), setPop((p) => (p?.k === 'rename' ? { ...p, note: msg(e) } : p)))),
     }))
   const move = (to: string) => {
     setMoving({ to })
@@ -126,8 +143,8 @@ export function devicesItems(
     if (!down) return []
     const { act } = down
     return [
-      { left: down.text, right: '', fg: C.err },
-      ...(down.note ? [{ left: down.note, right: '', fg: C.dim }] : []),
+      ...lines(down.text, C.err),
+      ...(down.note ? lines(down.note, C.dim) : []),
       ...(down.detail ? [{ left: `  ${down.detail}`, right: '', fg: C.dim }] : []),
       ...(act.kind === 'link' || act.kind === 'qr'
         ? [
@@ -152,25 +169,53 @@ export function devicesItems(
     ? [
         ...(st.ways ? [heading(t('devices.ways'))] : []),
         ...all.flatMap((w): Item[] => {
-          const why = wayDown(st, w)
+          const why = w.cause?.kind === 'address' ? undefined : wayDown(st, w),
+            doubt = wayDoubt(st, w)
           return [
             ...(st.ways
               ? [
                   {
                     left: wayName(w.way),
-                    right: !w.on
-                      ? t('tui.off')
-                      : why
-                        ? t('devices.state.down')
-                        : st.on && !down
-                          ? t('devices.way.up')
-                          : t('tui.on'),
+                    right: wayBadge(st, w)?.text ?? t(w.on ? 'tui.on' : 'tui.off'),
                     keep: true,
                     run: () => void remotePanel.setWay(w.way, !w.on).then(setAccess, (e) => setAccess(msg(e))),
                   },
                 ]
               : []),
             ...cause(why),
+            ...(doubt
+              ? [
+                  ...lines(doubt.text, C.warn),
+                  ...lines(doubt.note!, C.dim),
+                  ...(doubt.detail ? [{ left: `  ${doubt.detail}`, right: '', fg: C.dim }] : []),
+                ]
+              : []),
+            ...(w.way === 'proxy' && w.on
+              ? [
+                  {
+                    left: `  ${t('devices.proxy')}`,
+                    right: st.own.proxy ?? '',
+                    keep: true,
+                    run: () =>
+                      edit(
+                        t('devices.proxy'),
+                        t(st.own.proxy ? 'devices.proxy.hint' : 'devices.proxy.first'),
+                        st.own.proxy ?? '',
+                        (v) => {
+                          if (v && !isHttpsOrigin(v)) throw new Error(t('devices.proxy.bad'))
+                          return { proxy: v || null }
+                        },
+                      ),
+                  },
+                  {
+                    left: `  ${proxyTo(st)} ${proxyTarget(w)}`,
+                    right: t('chat.copy'),
+                    keep: true,
+                    run: () => copyOut(proxyTarget(w)),
+                  },
+                  ...lines(t('devices.proxy.note'), C.dim, '  '),
+                ]
+              : []),
           ]
         }),
       ]
@@ -273,6 +318,22 @@ export function devicesItems(
                   keep: true,
                   run: () =>
                     edit(t('devices.host'), t('devices.host.hint'), st.own.host ?? '', (v) => ({ host: v || null })),
+                },
+              ]
+            : []),
+          ...(isOn('proxy')
+            ? [
+                {
+                  left: t('devices.proxy.port'),
+                  right: st.own.proxyPort === undefined ? t('devices.auto') : String(st.own.proxyPort),
+                  keep: true,
+                  run: () =>
+                    edit(
+                      t('devices.proxy.port'),
+                      t('devices.proxy.portHint'),
+                      st.own.proxyPort === undefined ? '' : String(st.own.proxyPort),
+                      (v) => ({ proxyPort: v ? Number(v) : null }),
+                    ),
                 },
               ]
             : []),
