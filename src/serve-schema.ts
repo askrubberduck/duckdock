@@ -67,15 +67,14 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remoteOrigin, remotePort, remoteHost, remoteProxy and remoteProxyPort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
-// The origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
+// prefs.json's remotePort, remoteHost, remoteProxy and remoteProxyPort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
+// An origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
 const httpsOrigin = rule<string>(
   'https://host or https://host:port, lowercase, without a path',
   (v) => isStr(v) && isHttpsOrigin(v),
 )
 const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
 export const remoteAddr = z.object({
-  origin: httpsOrigin.nullable().optional(),
   port: panelPort.nullable().optional(),
   host: rule<string>('an IPv4 or IPv6 address', (v) => isStr(v) && remoteHostOk(v))
     .nullable()
@@ -88,15 +87,9 @@ export const remoteAddr = z.object({
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
 // Remote access's status (remote-cli.ts remoteStatus), parsed where it comes from a panel on a host (panel.ts): it
-// names a command to copy. Cause kinds as remote-cli.ts says them. login: any string (a custom login server's too);
-// look.ts downOf decides whether it is a link to offer (tailscale-links.ts).
+// names a path to copy. Cause kinds as remote-cli.ts says them.
 const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), log: str }),
-  z.object({ kind: z.literal('login') }),
-  z.object({ kind: z.literal('approval'), name: str }),
-  z.object({ kind: z.literal('node'), text: str.optional() }),
-  z.object({ kind: z.literal('https') }),
-  z.object({ kind: z.literal('serve'), port: panelPort }),
   z.object({ kind: z.literal('udp'), port: panelPort }),
   z.object({ kind: z.literal('address') }),
   z.object({ kind: z.literal('port'), port: panelPort }),
@@ -109,20 +102,19 @@ const remoteDoubt = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('other'), text: str }),
 ])
 export type RemoteDoubt = z.infer<typeof remoteDoubt>
-// The proxy way's state file (serve/front-proxy.ts).
-export const proxyState = z.object({
+// A way's state file (serve/way-state.ts). busy: another program has its port.
+export const wayState = z.object({
   pid: z.number(),
   busy: z.literal(true).optional(),
   doubt: remoteDoubt.optional(),
 })
+export type WayState = z.infer<typeof wayState>
 const way = z.enum(WAYS)
 export const remoteStatus = z.object({
   on: bool,
   running: bool,
   port: panelPort,
-  origin: str.optional(),
   own: z.object({
-    origin: str.optional(),
     port: panelPort.optional(),
     host: str.optional(),
     proxy: str.optional(),
@@ -130,25 +122,23 @@ export const remoteStatus = z.object({
   }),
   why: str.optional(),
   cause: remoteCause.optional(),
-  login: str.optional(),
   at: str.optional(),
-  // Absent from a panel before 0.12.0.
-  ways: z
-    .array(
-      z.object({
-        way,
-        on: bool,
-        origin: str.optional(),
-        why: str.optional(),
-        cause: remoteCause.optional(),
-        doubt: remoteDoubt.optional(),
-        login: str.optional(),
-        port: panelPort.optional(), // the proxy's: where it leads
-      }),
-    )
-    .optional(),
+  // Every one, on or not. None: a panel before 0.12.0 (remoteStatusOld).
+  ways: z.array(
+    z.object({
+      way,
+      on: bool,
+      origin: str.optional(),
+      why: str.optional(),
+      cause: remoteCause.optional(),
+      doubt: remoteDoubt.optional(),
+      port: panelPort.optional(), // the proxy's: where it leads
+    }),
+  ),
 })
 export type RemoteStatus = z.infer<typeof remoteStatus>
+// A panel before 0.12.0, which had the tailnet alone and causes of its own.
+export const remoteStatusOld = z.object({ on: bool, running: bool, port: panelPort, ways: z.undefined().optional() })
 
 // A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))

@@ -1,7 +1,7 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and how the TUI notifies), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
 import { existsSync, renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
-import { tmpdir, userInfo } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
@@ -140,12 +140,9 @@ export const writeLinks = (v: Links, file = PREFS) => {
   writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }
 
-// serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
-// page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
-// ("remoteLogin"); absent: what the panel's own tailnet node reports (serve/tsnode.ts). at ("remoteAt", the client's):
-// the host alias the panel runs on (serve/panel.ts), absent: this machine. name ("remoteNode"): that node's hostname,
-// the one address phones keep wherever it runs; absent: duckdock-<user>. ownPort: remotePort as set, absent: not set.
-// ways ("remoteWays"): how phones reach it (serve/front.ts), any number at once; absent: tailscale alone.
+// serve --remote (serve/remote.ts). port ("remotePort"): the UDP port of a direct connection (serve/front-rtc.ts),
+// ownPort as set, absent: not set. at ("remoteAt", the client's): the host alias the panel runs on (serve/panel.ts),
+// absent: this machine. ways ("remoteWays"): how phones reach it (serve/front.ts), any number at once; absent: rtc alone.
 // remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes 1 and up (serve-schema.ts remoteAddr).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
 // host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
@@ -154,52 +151,33 @@ export const remoteHostOk = (v: string) =>
     ? v.split('.').every((n) => Number(n) <= 255)
     : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
 // proxy ("remoteProxy"): the address of the human's own HTTPS proxy; proxyPort ("remoteProxyPort"): the panel's port on
-// 127.0.0.1 it leads to, ownProxyPort as set. Never remotePort: what the internet reaches would be Tailscale's door.
-// Not a port that needs root: the panel could not have it.
+// 127.0.0.1 it leads to, ownProxyPort as set. Not a port that needs root: the panel could not have it.
 export const proxyPortOk = (v: unknown): v is number => remotePortOk(v) && (v === 0 || v >= 1024)
-export const WAYS = ['tailscale', 'rtc', 'proxy'] as const
+export const WAYS = ['rtc', 'proxy'] as const
 export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
   ownPort?: number
-  origin?: string
-  login?: string
   at?: string
   host?: string
   proxy?: string
   proxyPort: number
   ownProxyPort?: number
-  name: string
   ways: WayId[]
 } {
   const p = prefs(file),
     s = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-  const name =
-    s(p.remoteNode) && /^[a-z0-9][a-z0-9-]{0,62}$/.test(p.remoteNode)
-      ? p.remoteNode
-      : `duckdock-${
-          userInfo()
-            .username.toLowerCase()
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 50) || 'panel'
-        }`
   const ownPort = remotePortOk(p.remotePort) ? p.remotePort : undefined,
-    port = ownPort ?? 7787,
-    set = p.remoteProxyPort,
-    ownProxyPort = proxyPortOk(set) && (set === 0 || set !== port) ? set : undefined
+    ownProxyPort = proxyPortOk(p.remoteProxyPort) ? p.remoteProxyPort : undefined
   return {
-    port,
+    port: ownPort ?? 7787,
     ownPort,
-    origin: s(p.remoteOrigin),
-    login: s(p.remoteLogin),
     at: s(p.remoteAt),
     proxy: s(p.remoteProxy),
-    proxyPort: ownProxyPort ?? (port === 7788 ? 7789 : 7788),
+    proxyPort: ownProxyPort ?? 7788,
     ownProxyPort,
     host: s(p.remoteHost) && remoteHostOk(p.remoteHost) ? p.remoteHost : undefined,
-    name,
-    ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['tailscale'],
+    ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['rtc'],
   }
 }
 // The keys given; null drops one.

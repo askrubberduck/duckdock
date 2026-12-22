@@ -52,7 +52,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
       </Boundary>,
     )
   }
-  // Served by serve --remote over the tailnet (https; the desktop's webview and dev pages are not): a paired device's
+  // Served by serve --remote at the human's own address (https; the desktop's webview and dev pages are not): a paired device's
   // socket on this origin, else the pairing screen (pair.tsx).
   // The pairing screen keeps the phone's page state as App does (phoneDoc: the keyboard leaves its button in sight).
   function PhonePage({ children }: { children: React.ReactNode }) {

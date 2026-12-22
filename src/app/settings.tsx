@@ -27,7 +27,6 @@ import { AgentsPage, type AgentTab } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { kbd, keyChar } from './keys.ts'
-import { sysOpen } from './menus/overlays.tsx'
 import { lab, Loadout, loadout, offHosts } from './models.tsx'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
@@ -63,7 +62,7 @@ const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
 const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'devices', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices', 'mcp']
+const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'mcp']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
@@ -734,7 +733,6 @@ export function Settings({
             {page.k === 'devices' && shown(['devices']).length > 0 && (
               <DevicesPage
                 api={client.devices}
-                open={(u) => sysOpen(client, u)}
                 hosts={client
                   .hosts()
                   .filter((h) => h.name !== 'local' && h.connected)

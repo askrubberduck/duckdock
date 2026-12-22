@@ -255,12 +255,12 @@ test('the ticket page comments (then esc still goes back to its list), moves, li
 })
 
 // /devices: serve --remote's devices, from remote.db beside this TUI's prefs (PREFS_DIR).
-test("/devices: access off, then on; pair shows the code and the address as text; a device's row revokes it after y", async () => {
+test("/devices: access off, then on; pair shows the code and the link as text; a device's row revokes it after y", async () => {
   const { openDevices } = await import('../serve/devices.ts') // after app-harness.tsx set the mock's dirs
   const db = openDevices(PREFS_DIR)
-  db.pair(db.issue('Old phone'), 'me@example.com', 'tailscale')
+  db.pair(db.issue('Old phone', 'proxy'), 'proxy')
   const h = await appHarness({
-    prefs: { remoteOrigin: 'https://mac.example.ts.net', remoteLogin: 'me@example.com' },
+    prefs: { remoteWays: ['proxy'], remoteProxy: 'https://duck.example.com' },
   })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('C-k')
@@ -272,7 +272,7 @@ test("/devices: access off, then on; pair shows the code and the address as text
     (s) =>
       /›\s*Access\s+off/.test(s) // the cursor opens on the access row, not a heading
       && s.includes('Turn access on to pair a device.')
-      && /── Devices ──[\s\S]*Old phone {2}Tailscale\s+never seen[\s\S]*── Advanced ──/.test(s)
+      && /── Devices ──[\s\S]*Old phone {2}Own address\s+never seen[\s\S]*── Advanced ──/.test(s)
       && /Runs on\s+This Mac/.test(s),
   )
   await h.type('Runs on') // the filter: its row alone
@@ -303,15 +303,15 @@ test("/devices: access off, then on; pair shows the code and the address as text
   const s = await h.until('the code', (s) =>
     /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one device, for 5 minutes\./.test(s),
   )
-  expect(s).toContain('On the device, open https://mac.example.ts.net/.')
+  expect(s).toContain('On the device, open https://duck.example.com/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
-  expect(db.pair(code, 'me@example.com', 'tailscale')!.name).toBe('iPhone') // the one the TUI just issued
+  expect(db.pair(code, 'proxy')!.name).toBe('iPhone') // the one the TUI just issued
 
   await h.keys('Escape')
   await h.keys('C-k')
   await h.type('devices')
   await h.keys('Enter')
-  await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}Tailscale/.test(s))
+  await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}Own address/.test(s))
   await h.type('Old phone')
   await h.keys('Enter')
   await h.until('the question', (s) => s.includes('Revoke Old phone?'))
@@ -322,13 +322,13 @@ test("/devices: access off, then on; pair shows the code and the address as text
   db.close()
 })
 
-// Access turned on returns while the node still starts: the popup polls, so Add comes with no key pressed (it stayed
+// Access turned on returns while the panel still starts: the popup polls, so Add comes with no key pressed (it stayed
 // "pairs once access works" until /devices was opened again).
 test('/devices: not serving, then serving with no key pressed: the Add row comes', async () => {
-  const base = { on: true, running: true, port: 7787, own: {} }
+  const base = { on: true, running: true, port: 7787, own: {}, ways: [{ way: 'rtc' as const, on: true }] }
   let up = false
   const h = await appHarness({
-    remoteStatus: async () => (up ? base : { ...base, cause: { kind: 'serve' as const, port: 7787 } }),
+    remoteStatus: async () => (up ? base : { ...base, cause: { kind: 'stopped' as const, log: '/x/remote.log' } }),
   })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('C-k')
@@ -342,7 +342,8 @@ test('/devices: not serving, then serving with no key pressed: the Add row comes
 // A poll's slow answer that comes after the human turned access off: dropped (it brought "not serving" back, and with
 // it the poll).
 test('/devices: a slow status answer after access went off does not bring "not serving" back', async () => {
-  const down = { on: true, running: true, port: 7787, own: {}, cause: { kind: 'serve' as const, port: 7787 } }
+  const cause = { kind: 'stopped' as const, log: '/x/remote.log' }
+  const down = { on: true, running: true, port: 7787, own: {}, ways: [], cause }
   let calls = 0,
     answer = () => {}
   const h = await appHarness({

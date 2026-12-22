@@ -13,7 +13,6 @@ import {
   wayDown,
   wayName,
   wayOff,
-  waysOf,
 } from '../../client/look.ts'
 import type { WayId } from '../../client/prefs.ts'
 import { ago, msg } from '../../client/store.ts'
@@ -43,7 +42,6 @@ type DevicesActions = {
   stale: () => void // a failed write: an older poll's answer is dropped
   refreshDevices: () => Promise<unknown>
   connectedHosts: () => string[]
-  openLink: (url: string) => unknown
   copyOut: (s: string) => unknown
 }
 
@@ -60,11 +58,11 @@ function lines(text: string, fg: string, indent = ''): Item[] {
 
 export function devicesItems(
   { devList, access, moving, remotePanel, now }: DevicesModel,
-  { clock, setPop, setAccess, setMoving, stale, refreshDevices, connectedHosts, openLink, copyOut }: DevicesActions,
+  { clock, setPop, setAccess, setMoving, stale, refreshDevices, connectedHosts, copyOut }: DevicesActions,
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
-  const pair = (name: string, way?: WayId) =>
+  const pair = (name: string, way: WayId) =>
     remotePanel.pair(name, way).then(
       ({ code, origin, link }) =>
         setPop({
@@ -79,7 +77,7 @@ export function devicesItems(
               ? link
                 ? [t('tui.pairLink'), link]
                 : [t('devices.noDirect')]
-              : [origin ? t('tui.pairAt', { origin }) : t('devices.noAddress')]),
+              : [t('tui.pairAt', { origin: origin ?? '' })]),
           ].join('\n'),
         }),
       (e) => setAccess(msg(e)),
@@ -138,55 +136,39 @@ export function devicesItems(
           })),
       })),
     }))
-  // Why nothing is served, and its act as a row (a link opens, a command or a path copies). No QR here.
-  const cause = (down?: Down): Item[] => {
-    if (!down) return []
-    const { act } = down
-    return [
-      ...lines(down.text, C.err),
-      ...(down.note ? lines(down.note, C.dim) : []),
-      ...(down.detail ? [{ left: `  ${down.detail}`, right: '', fg: C.dim }] : []),
-      ...(act.kind === 'link' || act.kind === 'qr'
-        ? [
-            {
-              left: `  ${act.url}`,
-              right: act.kind === 'link' ? act.label : '',
-              keep: true,
-              run: () => openLink(act.url),
-            },
-          ]
-        : act.kind === 'copy'
-          ? [{ left: `  ${act.text}`, right: act.label, keep: true, run: () => copyOut(act.text) }]
-          : []),
-    ]
-  }
+  // Why nothing is served; a path to look at copies.
+  const cause = (down?: Down): Item[] =>
+    !down
+      ? []
+      : [
+          ...lines(down.text, C.err),
+          ...(down.note ? lines(down.note, C.dim) : []),
+          ...(down.copy
+            ? [{ left: `  ${down.copy}`, right: t('menu.copyPath'), keep: true, run: () => copyOut(down.copy!) }]
+            : []),
+        ]
   const down = st ? panelDown(st) : undefined,
-    all = st ? waysOf(st) : [],
+    all = st?.ways ?? [],
     serving = st ? servingWays(st) : [],
     isOn = (w: WayId) => all.some((x) => x.way === w && x.on)
-  // A panel before 0.12.0 has the tailnet alone: its cause, no switch.
   const ways: Item[] = st
     ? [
-        ...(st.ways ? [heading(t('devices.ways'))] : []),
+        ...(all.length ? [heading(t('devices.ways'))] : []),
         ...all.flatMap((w): Item[] => {
           const why = w.cause?.kind === 'address' ? undefined : wayDown(st, w),
             doubt = wayDoubt(st, w)
           return [
-            ...(st.ways
-              ? [
-                  {
-                    left: wayName(w.way),
-                    right: wayBadge(st, w)?.text ?? t(w.on ? 'tui.on' : 'tui.off'),
-                    keep: true,
-                    run: () => void remotePanel.setWay(w.way, !w.on).then(setAccess, (e) => setAccess(msg(e))),
-                  },
-                ]
-              : []),
+            {
+              left: wayName(w.way),
+              right: wayBadge(st, w)?.text ?? t(w.on ? 'tui.on' : 'tui.off'),
+              keep: true,
+              run: () => void remotePanel.setWay(w.way, !w.on).then(setAccess, (e) => setAccess(msg(e))),
+            },
             ...cause(why),
             ...(doubt
               ? [
                   ...lines(doubt.text, C.warn),
-                  ...lines(doubt.note!, C.dim),
+                  ...lines(doubt.note, C.dim),
                   ...(doubt.detail ? [{ left: `  ${doubt.detail}`, right: '', fg: C.dim }] : []),
                 ]
               : []),
@@ -236,7 +218,7 @@ export function devicesItems(
                 text: t('devices.name'),
                 q: 'iPhone',
                 up: m ?? undefined,
-                save: async (v) => void (await pair(v, st.ways && way)),
+                save: async (v) => void (await pair(v, way)),
               })),
           }))),
     ...(list.length
@@ -298,20 +280,20 @@ export function devicesItems(
       : []),
     ...(st
       ? [
-          {
-            left: t(isOn('rtc') ? 'devices.udp' : 'devices.port'),
-            right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
-            keep: true,
-            run: () =>
-              edit(
-                t(isOn('rtc') ? 'devices.udp' : 'devices.port'),
-                t(isOn('rtc') ? 'devices.udp.hint' : 'devices.port.hint'),
-                st.own.port === undefined ? '' : String(st.own.port),
-                (v) => ({ port: v ? Number(v) : null }),
-              ),
-          },
           ...(isOn('rtc')
             ? [
+                {
+                  left: t('devices.udp'),
+                  right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
+                  keep: true,
+                  run: () =>
+                    edit(
+                      t('devices.udp'),
+                      t('devices.udp.hint'),
+                      st.own.port === undefined ? '' : String(st.own.port),
+                      (v) => ({ port: v ? Number(v) : null }),
+                    ),
+                },
                 {
                   left: t('devices.host'),
                   right: st.own.host ?? '',
@@ -334,19 +316,6 @@ export function devicesItems(
                       st.own.proxyPort === undefined ? '' : String(st.own.proxyPort),
                       (v) => ({ proxyPort: v ? Number(v) : null }),
                     ),
-                },
-              ]
-            : []),
-          ...(isOn('tailscale')
-            ? [
-                {
-                  left: t('devices.addr'),
-                  right: st.own.origin ?? t('devices.auto'),
-                  keep: true,
-                  run: () =>
-                    edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({
-                      origin: v || null,
-                    })),
                 },
               ]
             : []),

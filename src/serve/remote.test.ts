@@ -1,4 +1,4 @@
-// serve --remote (mock hosts) with tailscale serve's header injected by hand: admission, pairing, the allowlist, the
+// serve --remote (mock hosts), asked as the human's own proxy asks it: admission, pairing, the allowlist, the
 // per-device state, revoke mid-connection, the CLI's LaunchAgent.
 import { afterAll, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -7,10 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { item, stand } from '../client/lane-fixture.ts'
-import { panelDown, wayDown } from '../client/look.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
-import { t } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
 import { remoteStatus } from '../serve-schema.ts'
@@ -18,19 +16,18 @@ import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../tmux.ts'
 import { openDevices } from './devices.ts'
-import { nodeWhy, whyNotServed } from './front-tailscale.ts'
-import type { Why } from './front.ts'
 import { needsNow } from './push.ts'
-import type { RemoteCause } from './remote-cli.ts'
 import { MAIN, spawnServe } from './serve-fixture.ts'
 import { errorFrame, Refused, REVOKED } from './wire.ts'
 
 const home = await mkdtemp(join(tmpdir(), 'dd-remote-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home: prefs.json and remote.db
-const ORIGIN = 'https://mac.example.ts.net',
-  LOGIN = 'me@example.com'
+const ORIGIN = 'https://duck.example.com'
 mkdirSync(conf, { recursive: true })
-writeFileSync(join(conf, 'prefs.json'), JSON.stringify({ remotePort: 0, remoteOrigin: ORIGIN, remoteLogin: LOGIN }))
+writeFileSync(
+  join(conf, 'prefs.json'),
+  JSON.stringify({ remoteWays: ['proxy'], remoteProxy: ORIGIN, remoteProxyPort: 0 }),
+)
 const env = {
   ...process.env,
   DUCKDOCK_MOCK: '1',
@@ -51,11 +48,11 @@ const base = `http://127.0.0.1:${port}`
 const pair = (code: string, h: Record<string, string> = {}) =>
   fetch(`${base}/pair`, {
     method: 'POST',
-    headers: { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN, ...h },
+    headers: { Origin: ORIGIN, ...h },
     body: JSON.stringify({ code }),
   })
 async function paired(name = 'phone') {
-  const r = await pair(devices.issue(name))
+  const r = await pair(devices.issue(name, 'proxy'))
   expect(r.status).toBe(200)
   return (await r.json()) as { device: string; token: string }
 }
@@ -77,7 +74,7 @@ async function upgrade(h: Record<string, string | undefined>) {
 type Frame = Record<string, any>
 async function connect(token: string) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
-    headers: { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN },
+    headers: { Origin: ORIGIN },
     protocols: ['duckdock', token],
   } as never)
   sockets.push(ws)
@@ -96,39 +93,27 @@ async function connect(token: string) {
 }
 
 // One device from its code to its revoke: GET /pair says what the screen shows, POST /pair pairs one device per code, the
-// token admits its pages (tailscale login and token both, from the one origin), push follows it, revoke ends it all.
+// token admits its pages (from the one origin), push follows it, revoke ends it all.
 test('pair a device: who may, its admission and push; revoke closes its pages and drops it', async () => {
-  const ask = (h: Record<string, string> = {}) =>
-    fetch(`${base}/pair`, { headers: { 'Tailscale-User-Login': LOGIN, ...h } })
-  expect((await ask({ 'Tailscale-User-Login': '' })).status).toBe(403) // no tailnet login: the screen says so
-  expect(await (await ask()).json()).toEqual({ node: 'mac', login: LOGIN, owner: true, paired: false })
-  expect((await (await ask({ 'Tailscale-User-Login': 'guest@example.com' })).json()).owner).toBe(false)
+  const ask = (h: Record<string, string> = {}) => fetch(`${base}/pair`, { headers: h })
+  expect(await (await ask()).json()).toEqual({ node: null, paired: false, panel: expect.any(String) })
 
-  // POST /pair: the node owner's login only, from the one origin.
-  const guest = devices.issue('pad')
-  expect((await pair(guest, { 'Tailscale-User-Login': 'guest@example.com' })).status).toBe(403) // not the node owner
+  // POST /pair: from the one origin.
   expect((await pair('WRONGONE')).status).toBe(403)
-  const again = devices.issue('pad')
+  const again = devices.issue('pad', 'proxy')
   expect((await pair(again, { Origin: 'https://evil.example' })).status).toBe(403)
-  expect((await pair(devices.issue('pad'), { 'Tailscale-User-Login': '' })).status).toBe(403)
-  const fine = devices.issue('phone')
+  const fine = devices.issue('phone', 'proxy')
   const r = await pair(fine.toLowerCase().replace(/(....)/, '$1-')) // typed loosely
   expect(r.status).toBe(200)
   const { device, token, name } = (await r.json()) as { device: string; token: string; name: string }
   expect(name).toBe('phone') // the paired screen names it
-  expect(devices.list().find((d) => d.id === device)).toMatchObject({ name: 'phone', login: LOGIN })
+  expect(devices.list().find((d) => d.id === device)).toMatchObject({ name: 'phone', way: 'proxy' })
 
-  // Its token still pairs, for its own login only.
+  // Its token still pairs.
   expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(true)
-  expect(
-    (await (await ask({ Authorization: `Bearer ${token}`, 'Tailscale-User-Login': 'guest@example.com' })).json())
-      .paired,
-  ).toBe(false) // another login's
 
-  // Admission: tailscale login and device token both, from the one origin.
-  const ok = { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN, 'Sec-WebSocket-Protocol': `duckdock, ${token}` }
-  expect(await upgrade({ ...ok, 'Tailscale-User-Login': undefined })).toBe(403) // no header: not through tailscale serve
-  expect(await upgrade({ ...ok, 'Tailscale-User-Login': 'eve@example.com' })).toBe(403) // another tailnet login
+  // Admission: the device token, from the one origin.
+  const ok = { Origin: ORIGIN, 'Sec-WebSocket-Protocol': `duckdock, ${token}` }
   expect(await upgrade({ ...ok, 'Sec-WebSocket-Protocol': undefined })).toBe(403) // no token
   expect(await upgrade({ ...ok, 'Sec-WebSocket-Protocol': `duckdock, ${'0'.repeat(64)}` })).toBe(403) // not a device's
   expect(await upgrade({ ...ok, Origin: 'https://evil.example' })).toBe(403)
@@ -173,29 +158,27 @@ test('pair a device: who may, its admission and push; revoke closes its pages an
   expect(devices.subs().some((s) => s.device === device)).toBe(false)
 })
 
-// The page itself: tailnet only, under the CSP; the manifest is always there.
-test('the page: tailnet only, under the CSP; its manifest, icons (DD-50) and service worker', async () => {
-  expect((await fetch(`${base}/manifest.webmanifest`)).status).toBe(403)
-  const m = await fetch(`${base}/manifest.webmanifest`, { headers: { 'Tailscale-User-Login': LOGIN } })
+// The page itself: under the CSP; the manifest is always there.
+test('the page: under the CSP; its manifest, icons (DD-50) and service worker', async () => {
+  const m = await fetch(`${base}/manifest.webmanifest`)
   expect(m.status).toBe(200)
   const man = await m.json()
   expect(man.display).toBe('standalone')
   // Installable (DD-50): every icon it names is served, a PNG of its size
   for (const i of [...man.icons, { src: '/icon-180.png', sizes: '180x180' }]) {
-    const r = await fetch(`${base}${i.src}`, { headers: { 'Tailscale-User-Login': LOGIN } })
+    const r = await fetch(`${base}${i.src}`)
     expect(r.headers.get('content-type')).toBe('image/png')
     const b = new Uint8Array(await r.arrayBuffer()),
       v = new DataView(b.buffer)
     expect(`${v.getUint32(16)}x${v.getUint32(20)}`).toBe(i.sizes) // the IHDR's width and height
   }
-  expect((await fetch(`${base}/icon-192.png`)).status).toBe(403)
   const csp = m.headers.get('content-security-policy')!
   expect(csp).toContain("default-src 'self'")
   expect(csp).toContain("frame-ancestors 'none'")
-  expect(csp).toContain("connect-src 'self' wss://mac.example.ts.net")
+  expect(csp).toContain("connect-src 'self' wss://duck.example.com")
   expect(csp).not.toContain("'unsafe-eval'")
-  expect((await fetch(`${base}/%E0%A4%A`, { headers: { 'Tailscale-User-Login': LOGIN } })).status).toBe(404) // a bad escape
-  const sw = await fetch(`${base}/sw.js`, { headers: { 'Tailscale-User-Login': LOGIN } })
+  expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(404) // a bad escape
+  const sw = await fetch(`${base}/sw.js`)
   expect(sw.headers.get('content-type')).toStartWith('text/javascript')
   expect(await sw.text()).toContain('showNotification')
 })
@@ -434,7 +417,7 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   const f = join(conf, linux ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist')
   const on = run('enable')
   expect(on.exitCode).toBe(0)
-  expect(on.stdout.toString()).toContain('remote access on, port 0\ntailscale: on, https://mac.example.ts.net')
+  expect(on.stdout.toString()).toContain('remote access on\nrtc: off\nproxy: on, https://duck.example.com')
   expect(run('status').stdout.toString()).toContain('remote access on')
   const text = readFileSync(f, 'utf8')
   if (linux) expect(text).toMatch(/^ExecStart=.* "serve" "--remote"\nRestart=always$/m)
@@ -449,66 +432,11 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   expect(existsSync(f)).toBe(false)
 })
 
-test('nodeWhy and whyNotServed: each reason gives its why and its cause from the same input', () => {
-  const ok = (out: unknown) => ({ ok: true, out: typeof out === 'string' ? out : JSON.stringify(out) })
-  const certs = ok({ CertDomains: ['mac.example.ts.net'] })
-  const proxy = (to: string) => ok(`https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:${to}`)
-  const cases: [Why | undefined, string | undefined, RemoteCause | undefined][] = [
-    [nodeWhy('Running', '', 'dd'), undefined, undefined],
-    [nodeWhy('NeedsLogin', '', 'dd'), 'not signed in', { kind: 'login' }],
-    [nodeWhy('NeedsMachineAuth', '', 'dd'), 'approve the device dd', { kind: 'approval', name: 'dd' }],
-    [nodeWhy('Stopped', '', 'dd'), 'node is Stopped', { kind: 'node', text: 'Stopped' }],
-    [nodeWhy(undefined, '', 'dd'), 'does not answer', { kind: 'node' }],
-    [whyNotServed(ok({ CertDomains: null }), ok(''), 7787), 'HTTPS certificates are not enabled', { kind: 'https' }],
-    [
-      whyNotServed({ ok: false, out: 'tailscale not found' }, ok(''), 7787),
-      'tailscale not found',
-      { kind: 'node', text: 'tailscale not found' },
-    ],
-    [whyNotServed(certs, ok('No serve config'), 7787), 'tailscale serve --bg 7787', { kind: 'serve', port: 7787 }],
-    [whyNotServed(certs, proxy('77870'), 7787), 'does not proxy', { kind: 'serve', port: 7787 }],
-    [whyNotServed(certs, proxy('7787'), 7787), undefined, undefined],
-  ]
-  const got: unknown[] = cases.map(([w]) => w)
-  expect(got).toEqual(
-    cases.map(([, why, cause]) => (why === undefined ? undefined : { why: expect.stringContaining(why), cause })),
-  )
-})
-
-test("a host panel's sign-in link that is not Tailscale's: the status still parses, no link or QR; a bad port refuses it", () => {
-  const base = { on: true, running: true, port: 7787, own: {}, why: 'w' }
-  const foreign = [
-    { ...base, cause: { kind: 'login' as const }, login: 'javascript:alert(1)' },
-    { ...base, cause: { kind: 'login' as const }, login: 'file:///etc/passwd' },
-    { ...base, login: 'https://login.tailscale.com.evil.example/a/1' }, // a panel before 0.10.0: why and login alone
-    { ...base, cause: { kind: 'login' as const }, login: 'https://hs.example.com/register/abc' }, // its own login server
-  ]
-  for (const s of foreign) {
-    const st = parse(remoteStatus, s, 'box: status')
-    expect([st.login, panelDown(st)?.act]).toEqual([s.login, { kind: 'none' }])
-    // The same from a panel of 0.12.0, whose way says it.
-    const { on, running, port, own, ...said } = s
-    const now = parse(
-      remoteStatus,
-      { on, running, port, own, ways: [{ way: 'tailscale', on, ...said }] },
-      'box: status',
+test("a host panel's status: a bad port refuses it", () => {
+  for (const port of ['x', 70000])
+    expect(() => parse(remoteStatus, { on: true, running: true, port, own: {}, ways: [] }, 'box: status')).toThrow(
+      /^box: status\b.* must be /,
     )
-    expect([now.ways![0]!.login, wayDown(now, now.ways![0]!)?.act]).toEqual([s.login, { kind: 'none' }])
-  }
-  // Turned off on a host with a custom login server: its answer parses, so the off holds.
-  expect(parse(remoteStatus, { ...foreign[3], on: false, running: false }, 'box: status').on).toBe(false)
-  for (const s of [
-    { ...base, cause: { kind: 'serve', port: '7787; rm -rf ~' } },
-    { ...base, port: 'x' },
-    { ...base, port: 70000 },
-  ])
-    expect(() => parse(remoteStatus, s, 'box: status')).toThrow(/^box: status\b.* must be /)
-  // A panel before 0.10.0 with Tailscale's link: its sign-in QR stays.
-  const old = { ...base, login: 'https://login.tailscale.com/a/1a2b' }
-  expect(panelDown(parse(remoteStatus, old, 'box: status'))).toMatchObject({
-    note: t('devices.access.login'),
-    act: { kind: 'qr', url: old.login },
-  })
 })
 
 test("DD-63: each phone control's method works; what opens on the Mac is refused", async () => {

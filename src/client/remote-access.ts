@@ -1,6 +1,6 @@
 // Remote access's status (serve --remote, panel.ts), one rule for the app's Remote access page and the TUI's /devices.
 // A string is its error. While open, on and not serving (look.ts notServing): the status again 3 s after the last
-// answer, one at a time, so the Add row comes once the node is up. Stopped when the screen closes or access is off or
+// answer, one at a time, so the Add row comes once the panel serves. Stopped when the screen closes or access is off or
 // serving. Each write counts: a poll's answer that comes after a newer write (a toggle, an address, a move) is dropped.
 // stale: a write that failed counts too, as the panel may have applied it.
 import { useEffect, useRef, useState } from 'react'

@@ -455,7 +455,6 @@ export function useMenus(d: {
           stale: devices.stale,
           refreshDevices: devices.refreshDevices,
           connectedHosts,
-          openLink: (u) => links.openLink(u, 'app'),
           copyOut,
         },
       ),

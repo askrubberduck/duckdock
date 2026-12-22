@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The phone's side of pairing (serve --remote, remote.ts; the static page's: direct.tsx): the page has no device token,
-// or its token no longer pairs. GET /pair names the node and the tailnet login the request came with; POST /pair spends the code the Mac
+// or its token no longer pairs. GET /pair names the machine; POST /pair spends the code the Mac
 // shows (Settings › Remote access, devices.tsx) for a token, kept in localStorage. One refusal for a wrong, expired or used
 // code: the server says no more.
 import { type ReactNode, useState } from 'react'
@@ -9,25 +9,22 @@ import { t } from '../i18n/index.ts'
 import { Icon } from './ui/icons.tsx'
 
 export const TOKEN = 'duckdock.device'
-export type Who = { node: string | null; login: string; owner: boolean; paired: boolean }
-// code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; foreign: this login
-// (or none: a guest, a tagged node) may not pair; offline: the Mac does not answer (asleep, serve --remote down).
-type PairState = 'code' | 'done' | 'error' | 'revoked' | 'foreign' | 'offline'
+export type Who = { node: string | null; paired: boolean }
+// code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; offline: the Mac does not answer (asleep, serve --remote down).
+type PairState = 'code' | 'done' | 'error' | 'revoked' | 'offline'
 const ALPHABET = /[^A-HJKMNP-Z2-9]/g // devices.ts's: no 0/O, 1/I/L
 const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
 
-// null: refused (403: no tailnet login came with the request); anything else that fails throws (tailscale serve
-// answers 502 while serve --remote is down).
-async function who(token?: string | null): Promise<Who | null> {
+// What fails throws: the human's proxy answers 502 while serve --remote is down.
+async function who(token?: string | null): Promise<Who> {
   const r = await fetch('/pair', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-  if (r.status === 403) return null
   if (!r.ok) throw new Error(`GET /pair: ${r.status}`)
   return r.json()
 }
 // ws.ts's question after a failed connect: false only when the server says this token no longer pairs here.
 export const stillPairs = (token: string) =>
   who(token).then(
-    (w) => !!w?.paired,
+    (w) => w.paired,
     () => true,
   )
 
@@ -38,7 +35,7 @@ export async function remoteBoot(render: (el: ReactNode) => void, start: (token:
   if (code) history.replaceState(null, '', location.pathname + location.search)
   if (revoked) localStorage.removeItem(TOKEN)
   const token = localStorage.getItem(TOKEN)
-  let w: Who | null
+  let w: Who
   try {
     w = await who(token)
   } catch {
@@ -51,12 +48,12 @@ export async function remoteBoot(render: (el: ReactNode) => void, start: (token:
           />,
         )
   } // the Mac is away: the app says offline
-  if (token && w?.paired) return start(token)
-  if (token && w) localStorage.removeItem(TOKEN)
+  if (token && w.paired) return start(token)
+  if (token) localStorage.removeItem(TOKEN)
   render(
     <Pair
       who={w}
-      init={!w?.owner ? 'foreign' : token || revoked ? 'revoked' : 'code'}
+      init={token || revoked ? 'revoked' : 'code'}
       code={code}
     />,
   )
@@ -109,7 +106,7 @@ export function Pair({
   open?: () => void // done: on to the app
   again?: () => void // offline: try again
   keep?: (token: string) => void
-  direct?: boolean // the static page's (direct.tsx): no login, and it is on the Home Screen already
+  direct?: boolean // the static page's (direct.tsx): it is on the Home Screen already
 }) {
   const [st, setSt] = useState(init)
   const [code, setCode] = useState(typed(initCode))
@@ -185,7 +182,6 @@ export function Pair({
             {Facts({
               rows: [
                 [t('pair.mac'), mac],
-                [t('pair.login'), w?.login && `${w.login} ✓`],
                 [t('direct.how'), direct ? t('direct.directly') : undefined],
               ],
             })}
@@ -198,7 +194,6 @@ export function Pair({
               rows: [
                 [t('pair.device'), name],
                 [t('pair.mac'), mac],
-                [t('pair.login'), w?.login],
               ],
             })}
           </>
@@ -210,7 +205,6 @@ export function Pair({
           </>
         )}
         {st === 'revoked' && hero('key', t('pair.revTitle'), t('pair.revNote'))}
-        {st === 'foreign' && hero('key', t('pair.tailTitle'), t('pair.tailNote'))}
         {st === 'offline' && hero('x', t('pair.offTitle'), t('pair.offNote'))}
       </main>
       <div className="pair-dock">

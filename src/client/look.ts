@@ -54,7 +54,6 @@ import type { GitOp } from './git-ops-domain.ts'
 import type { WayId } from './prefs.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
-import { TAILNET_ADMIN, TAILNET_DNS, tailscaleLogin } from './tailscale-links.ts'
 import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
 
@@ -659,39 +658,26 @@ export const findingNote = (f: ChatReviewFinding) =>
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
 // Where the panel may run: this Mac, the connected hosts, and where it runs now (at), each once.
 export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local', ...hosts, at])]
-// The ways a device reaches the panel (serve/front.ts), in the order both frontends show them.
-type Way = NonNullable<RemoteStatus['ways']>[number]
-const WAY_ORDER: Record<WayId, number> = { rtc: 0, tailscale: 1, proxy: 2 }
-export const wayName = (w: WayId) =>
-  w === 'tailscale' ? 'Tailscale' : t(w === 'rtc' ? 'devices.way.rtc' : 'devices.way.proxy')
-const WAY_HINT = {
-  rtc: 'devices.way.rtcHint',
-  tailscale: 'devices.way.tailscaleHint',
-  proxy: 'devices.way.proxyHint',
-} as const
-export const wayHint = (w: WayId) => t(WAY_HINT[w])
-// A panel before 0.12.0 has the tailnet alone, and its cause is the status's own.
-export const waysOf = (st: RemoteStatus): Way[] =>
-  st.ways?.toSorted((a, b) => WAY_ORDER[a.way] - WAY_ORDER[b.way]) ?? [
-    { way: 'tailscale', on: true, origin: st.origin },
-  ]
-// A device's way that is off: it stays paired and can't connect. Not before the status is known.
-export const wayOff = (st: RemoteStatus | null, w: WayId) => !!st && !waysOf(st).some((x) => x.way === w && x.on)
+// The ways a device reaches the panel (serve/front.ts), as both frontends show them.
+type Way = RemoteStatus['ways'][number]
+export const wayName = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtc' : 'devices.way.proxy')
+export const wayHint = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtcHint' : 'devices.way.proxyHint')
+// A device's way that is off: it stays paired and can't connect. Not before the status is known,
+// nor by a panel before 0.12.0, which names no ways.
+export const wayOff = (st: RemoteStatus | null, w: WayId) =>
+  !!st?.ways.length && !st.ways.some((x) => x.way === w && x.on)
 // Why the panel serves nobody whatever the way: its own cause, or no way is on.
 export const panelDown = (st: RemoteStatus): Down | undefined =>
-  !st.on
-    ? undefined
-    : (downOf(st, st)
-      ?? (waysOf(st).some((w) => w.on) ? undefined : { text: t('devices.cause.noWay'), act: { kind: 'none' } }))
+  !st.on ? undefined : (downOf(st) ?? (st.ways.some((w) => w.on) ? undefined : { text: t('devices.cause.noWay') }))
 // Why one way that is on serves nobody, while the panel itself runs.
 export const wayDown = (st: RemoteStatus, w: Way): Down | undefined =>
   !st.on || panelDown(st) || !w.on
     ? undefined
-    : w.way !== 'tailscale' && w.cause?.kind === 'stopped'
-      ? { ...downOf(st, w)!, text: t(w.way === 'rtc' ? 'devices.cause.rtcStopped' : 'devices.cause.proxyStopped') }
-      : downOf(st, w)
+    : w.cause?.kind === 'stopped'
+      ? { ...downOf(w)!, text: t(w.way === 'rtc' ? 'devices.cause.rtcStopped' : 'devices.cause.proxyStopped') }
+      : downOf(w)
 // What the panel could not make sure of about a way that serves (front.ts doubt): a device pairs by it all the same.
-export function wayDoubt(st: RemoteStatus, w: Way): Omit<Down, 'act'> | undefined {
+export function wayDoubt(st: RemoteStatus, w: Way): { text: string; note: string; detail?: string } | undefined {
   const d = w.doubt
   if (!d || d.kind === 'checking' || !st.on || !w.on || panelDown(st)) return
   const host = w.origin?.replace(/^https:\/\//, '') ?? ''
@@ -714,13 +700,12 @@ export const proxyTo = (st: RemoteStatus) =>
   st.at && st.at !== 'local' ? t('devices.proxy.toHost', { host: st.at }) : t('devices.proxy.to')
 // The ways a device can pair by now.
 export const servingWays = (st: RemoteStatus): Way[] =>
-  st.on && !panelDown(st) ? waysOf(st).filter((w) => w.on && !wayDown(st, w)) : []
+  st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !wayDown(st, w)) : []
 // On, and not yet as it should be: the panel or a way of it, or a way in doubt. Asked again until it is (remote-access.ts).
 export const notServing = (st: RemoteStatus) =>
-  !!panelDown(st) || waysOf(st).some((w) => wayDown(st, w) || (st.on && w.on && w.doubt))
+  !!panelDown(st) || st.ways.some((w) => wayDown(st, w) || (st.on && w.on && w.doubt))
 // It serves nobody only because the human has not set the own address yet: no failure.
-const waitsAddress = (st: RemoteStatus) =>
-  !panelDown(st) && waysOf(st).every((w) => !w.on || w.cause?.kind === 'address')
+const waitsAddress = (st: RemoteStatus) => !panelDown(st) && st.ways.every((w) => !w.on || w.cause?.kind === 'address')
 export const accessTone = (st: RemoteStatus) =>
   !st.on ? '' : servingWays(st).length ? 'ok' : waitsAddress(st) ? 'warn' : 'err'
 // Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
@@ -733,65 +718,20 @@ export const accessBadge = (st: RemoteStatus, short = false) =>
       : short
         ? t('devices.state.onShort')
         : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
-// What a frontend does about a cause: open a link, copy a command or a path, show a QR of the link, or nothing.
-type CauseAct =
-  | { kind: 'link'; url: string; label: string }
-  | { kind: 'copy'; text: string; label: string }
-  | { kind: 'qr'; url: string }
-  | { kind: 'none' }
-// A cause as both frontends show it: text; note, a second sentence; detail, tailscale's own words (plain text); the act.
-// None: it serves. A status with why alone (a panel before 0.10.0) gives its raw why, and its sign-in QR while it has a link.
-export type Down = { text: string; note?: string; detail?: string; act: CauseAct }
-function downOf(st: RemoteStatus, x: Pick<Way, 'why' | 'cause' | 'login'>): Down | undefined {
-  const c = x.cause,
-    login = tailscaleLogin(x.login) ? x.login : undefined
-  const qr: CauseAct = login ? { kind: 'qr', url: login } : { kind: 'none' }
-  if (!c)
-    return x.why
-      ? {
-          text: t('devices.access.why', { why: x.why }),
-          ...(login && { note: t('devices.access.login') }),
-          act: qr,
-        }
-      : undefined
-  switch (c.kind) {
+// A cause as both frontends show it: text; note, a second sentence; copy, a path to look at. None: it serves.
+export type Down = { text: string; note?: string; copy?: string }
+function downOf({ cause: c, why }: Pick<Way, 'why' | 'cause'>): Down | undefined {
+  switch (c?.kind) {
     case 'stopped':
-      return { text: t('devices.cause.stopped'), act: { kind: 'copy', text: c.log, label: t('menu.copyPath') } }
-    case 'login':
-      return { text: t('devices.cause.login'), note: t('devices.access.login'), act: qr }
-    case 'approval':
-      return {
-        text: t('devices.cause.approval', { name: c.name }),
-        act: { kind: 'link', url: TAILNET_ADMIN, label: t('devices.cause.admin') },
-      }
-    case 'node':
-      return {
-        text: t('devices.cause.node', { host: deviceWhere(st.at ?? 'local') }),
-        note: t('devices.cause.nodeHint'),
-        ...(c.text && { detail: c.text }),
-        act: { kind: 'none' },
-      }
-    case 'https':
-      return {
-        text: t('devices.cause.https'),
-        act: { kind: 'link', url: TAILNET_DNS, label: t('devices.cause.httpsOn') },
-      }
-    case 'serve':
-      return {
-        text: t('devices.cause.serve', { port: c.port }),
-        act: { kind: 'copy', text: `tailscale serve --bg ${c.port}`, label: t('host.copyCmd') },
-      }
+      return { text: t('devices.cause.stopped'), copy: c.log }
     case 'udp':
-      return { text: t('devices.cause.udp', { port: c.port }), note: t('devices.cause.udpHint'), act: { kind: 'none' } }
+      return { text: t('devices.cause.udp', { port: c.port }), note: t('devices.cause.udpHint') }
     case 'port':
-      return {
-        text: t('devices.cause.port', { port: c.port }),
-        note: t('devices.cause.udpHint'),
-        act: { kind: 'none' },
-      }
+      return { text: t('devices.cause.port', { port: c.port }), note: t('devices.cause.udpHint') }
     case 'address':
-      return { text: t('devices.cause.address'), act: { kind: 'none' } }
+      return { text: t('devices.cause.address') }
   }
+  return why ? { text: t('devices.access.why', { why }) } : undefined // a panel before 0.12.0 (panel.ts)
 }
 
 // Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can

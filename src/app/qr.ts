@@ -1,7 +1,7 @@
 // A QR code (ISO/IEC 18004) of a short text, for Settings › Remote access: byte mode, error correction L, versions 1–6, after
 // Nayuki's QR Code generator (MIT). No dependency for one picture.
 // ponytail: mask 0 always (any mask is valid; the penalty pick only helps marginal scanners) and version 6 at most
-// (134 bytes, a long tailnet URL fits): a longer text gets no QR (undefined). Versions 7+ need the version blocks.
+// (134 bytes, a direct link fits): a longer text gets no QR (undefined). Versions 7+ need the version blocks.
 const EC = [0, 7, 10, 15, 20, 26, 18] // error correction codewords per block, by version
 const BLOCKS = [0, 1, 1, 1, 1, 1, 2]
 const TOTAL = [0, 26, 44, 70, 100, 134, 172] // all codewords

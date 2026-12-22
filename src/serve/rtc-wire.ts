@@ -11,9 +11,9 @@ export function readUfrag(ufrag: string): { pwd: string; fingerprint: string } |
 }
 
 // A certificate's sha256 fingerprint: unpadded base64 here, colon hex in an SDP.
-export const toColons = (b64: string) =>
+const toColons = (b64: string) =>
   [...atob(b64)].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':')
-export const fromColons = (hex: string) =>
+const fromColons = (hex: string) =>
   btoa(String.fromCharCode(...hex.split(':').map((x) => parseInt(x, 16)))).replace(/=+$/, '')
 
 type Side = { ufrag: string; pwd: string; fingerprint: string }
@@ -74,7 +74,7 @@ export type Told =
 // What a QR carries, as base64url after "#p=": a version byte, the fingerprint, the port, the pairing code, then the
 // addresses, each its kind (4 or 6) and bytes. QR_BYTES: with https://app.duckdock.dev/#p= before it, the most that
 // qr.ts draws; addresses past it are left out.
-export type Invite = { fingerprint: string; port: number; code: string; addrs: string[] }
+type Invite = { fingerprint: string; port: number; code: string; addrs: string[] }
 const QR_BYTES = 79
 const bytesOf = (b64: string) => [...atob(b64)].map((c) => c.charCodeAt(0))
 function v6Bytes(a: string) {

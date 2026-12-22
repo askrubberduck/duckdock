@@ -160,7 +160,7 @@ test("on a rise only, at most one a minute per device; a host's first count is n
 test('a revoked or unsubscribed device gets none; a gone subscription is dropped, a failure a log note', async () => {
   const d = openDevices(dir),
     b = browser()
-  const pair = () => d.pair(d.issue('phone'), 'me@x', 'tailscale')!.device
+  const pair = () => d.pair(d.issue('phone', 'rtc'), 'rtc')!.device
   const one = pair(),
     two = pair(),
     three = pair()

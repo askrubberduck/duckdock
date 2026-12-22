@@ -17,7 +17,7 @@ export const macClipboard = tauri
   : undefined
 // The static page (scripts/page.ts, app.duckdock.dev), which connects to a machine directly (direct.tsx).
 export const isDirect = !tauri && !!g.document?.querySelector('meta[name="duckdock-direct"]')
-// Served to a paired device, by serve --remote (https over the tailnet) or as the static page; the webview and dev
+// Served to a paired device, by serve --remote (https at the human's own address) or as the static page; the webview and dev
 // pages are not. Read at render time (a live binding): phone.test renders the remote surface by asRemote.
 export let isRemote = isDirect || (!tauri && g.location?.protocol === 'https:')
 export const asRemote = (on: boolean) => void (isRemote = on)

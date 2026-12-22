@@ -1,20 +1,17 @@
 // `duckdock serve --remote`: the web app for paired devices (a phone). Started by launchd as the user
 // (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on a port
-// for each way that is on (front.ts): `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it), WebRTC,
-// the human's own proxy.
-// A socket needs the way and the login the device paired with and the device's token (devices.ts), from the way's
-// one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
+// for each way that is on (front.ts): WebRTC, the human's own proxy.
+// A socket needs the way the device paired by and the device's token (devices.ts), from the way's one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
 // device's are closed, as is one with no pong for ALIVE.deadMs.
 // Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
 // Mac's own, takes no dock client's role, reads no secret value. A terminal only with the device's permission, off until
 // the Mac sets it (devices.ts term), and only a known workspace's or host's own: its argv is built here, never the device's.
-// Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
-// local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
-// (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. GET /pair tells another local
-// user whether a login is the owner's.
+// Trust limits, accepted (docs/remote.md): on this machine Origin proves nothing, since any local process can reach
+// 127.0.0.1 and send it. A process of this user, an agent included, can write remote.db (devices.ts) and act as a
+// paired device: the same limit hostd/peer.ts admits.
 import './env.ts' // first: fixes PATH before anything spawns
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
@@ -92,6 +89,7 @@ export async function main() {
   try {
     writeFileSync(BUILT(), VERSION)
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
+  rmSync(join(dirname(process.execPath), 'duckdock-tailscaled'), { force: true }) // beside a host's panel before 0.12.0
   const devices = openDevices()
   const store = openState()
   const files = await appFiles()
@@ -267,44 +265,25 @@ export async function main() {
     throw refused(m.op)
   }
 
-  // One way's requests, which come in by its own port alone: its page's origin, its logins, its devices.
+  // One way's requests, which come in by its own port alone: its page's origin, its devices.
   function door(way: Front) {
-    // Its origin and owner, asked until both are known (launchd may start this before tailscale is up), at most every
-    // 5 s, then kept. Until then every socket and pairing is refused.
-    let me: ReturnType<Front['address']> = {},
-      asked = 0
-    let headers = {
-      'Content-Security-Policy': csp(undefined, index || ''),
+    const { origin, node, panel } = way.address() // a change restarts the panel (remote-cli.ts setAddr)
+    const headers = {
+      'Content-Security-Policy': csp(origin, index || ''),
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store',
     }
-    const here = () => {
-      if ((me.origin && me.login !== undefined) || Date.now() - asked < 5000) return me
-      const first = !asked
-      asked = Date.now()
-      me = way.address()
-      if (me.origin) headers = { ...headers, 'Content-Security-Policy': csp(me.origin, index || '') }
-      if (first && !(me.origin && me.login !== undefined))
-        console.error(
-          `serve --remote: ${way.id} names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does`,
-        )
-      return me
-    }
-    here()
     const deny = () => new Response('forbidden', { status: 403, headers })
     return {
       error: () => new Response('error', { status: 500, headers }),
       async fetch(req: Request, srv: Bun.Server<Sock['data']>) {
-        const url = new URL(req.url),
-          login = way.login(req)
-        if (login === undefined) return deny()
-        const { origin, login: owner } = here()
+        const url = new URL(req.url)
         if (url.pathname === '/ws') {
           if (!origin || req.headers.get('origin') !== origin) return deny()
           const [proto, token] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim())
           const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined
-          if (!d || d.way !== way.id || d.login !== login) return deny()
+          if (!d || d.way !== way.id) return deny()
           return srv.upgrade(req, {
             data: { device: d.id, name: d.name, term: d.term, ptys: new Map() },
             headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
@@ -313,26 +292,16 @@ export async function main() {
             : deny()
         }
         if (url.pathname === '/pair' && req.method === 'GET') {
-          // The pairing screen's question (pair.tsx): this node, who asks, whether that login may pair, and whether the
-          // token it holds (Authorization: Bearer) is still a device of that login's by this way. Readable by this origin only (no CORS).
+          // The pairing screen's question (pair.tsx): this machine, and whether the token it holds
+          // (Authorization: Bearer) is still a device's by this way. Readable by this origin only (no CORS).
           const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1],
             d = token ? devices.byToken(token) : undefined
-          return Response.json(
-            {
-              node: here().node ?? null,
-              login,
-              owner: login === owner,
-              paired: !!d && d.way === way.id && d.login === login,
-              panel: here().panel,
-            },
-            { headers },
-          )
+          return Response.json({ node: node ?? null, paired: d?.way === way.id, panel }, { headers })
         }
         if (url.pathname === '/pair') {
-          // Only the node owner's login tries the code.
-          if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin || login !== owner) return deny()
+          if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin) return deny()
           const body = await req.json().catch(() => null)
-          const r = typeof body?.code === 'string' ? devices.pair(body.code, login, way.id) : undefined
+          const r = typeof body?.code === 'string' ? devices.pair(body.code, way.id) : undefined
           return r ? Response.json(r, { headers }) : deny()
         }
         if (req.method !== 'GET') return deny()
