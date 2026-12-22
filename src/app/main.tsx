@@ -486,7 +486,7 @@ function App({ client }: { client: WsClient }) {
       : here && hereChats
         ? newChatIn(here.h.name, here.p)
         : wsRow
-          ? (setCompose(true), toChat())
+          ? (setCompose(true), cur ? toChat() : panes.unfocus())
           : addProject()
   const cmd = (id: string) => cmds.find((c) => c.id === id)!
 

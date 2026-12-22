@@ -175,19 +175,19 @@ export function usePanes({
     canSplit: !phone && (groupOf(early.tree, early.focus)?.panes.length ?? 0) > 1,
     // Shows v in its group, focused; a pane not in the tree opens in the focused group (a column pane: in its home).
     // "chat": the selected chat's pane, else the chat's focused last, the selection kept (a chat just picked comes in
-    // on the next render); none of them the workspace's own (a child alone in its worktree): no pane (the new chat).
+    // on the next render); none of them: no pane (the new chat).
     setView(a: SetStateAction<string>) {
       const c = cur.current,
         v = typeof a === 'function' ? a(asView(shownOf(c))) : a
       if (v === 'chat') {
-        const p = [state.selected && chatPane(state.selected), c.chat].find(
-          (x) => !!x && tops.has(x) && !!groupOf(c.tree, x),
-        )
+        const p = [state.selected && chatPane(state.selected), c.chat].find((x) => !!x && !!groupOf(c.tree, x))
         return commit(p ? focusIn({ ...c, tree: open(c.tree, p) }, p, true) : { ...c, focus: '' })
       }
       if (!groupOf(c.tree, v) && !isSide(v)) return void (pend.current = v)
       focusOn(reveal(c, open(c.tree, v, isSide(v) ? undefined : nearOf(c)), v), v)
     },
+    // The new chat's form in a workspace with no chat of its own open (a child alone in its worktree): no pane focused.
+    unfocus: () => commit({ ...cur.current, focus: '' }),
     // Shows a pane in its group, open, the focus kept (a column pane asked for from outside it, a strip's label, a
     // phone's panel).
     show(p: string) {
