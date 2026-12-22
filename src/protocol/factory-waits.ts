@@ -8,21 +8,21 @@ import type { Question, UsageLimit } from './session.ts'
 // Who holds a wait: the human; a project's role; the product; a decision model (the watch); the ticket's author; a
 // provider; other items; GitHub; the line itself.
 export type WaitBy = 'human' | 'role' | 'product' | 'model' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
-// Each kind's own data. Agents' text (a question, a dispute) is untrusted.
+// Each kind's own data. Agents' text (a question, a dispute) is untrusted. advice: the foreman's on this very wait.
 interface WaitData {
   push: object // the human's To PR under way (push, gh pr create): the only wait while it runs
   // the builder's open factory_ask: it stays working, its turns not judged meanwhile. unanswered: the role that gave no
   // answer. by line: its answer is in, on its way to the builder. product: the product was asked in the human's place, its answer in or not.
-  question: { since: number; text: string; options?: AskOption[]; unanswered?: string; product?: true }
+  question: { since: number; text: string; options?: AskOption[]; unanswered?: string; product?: true; advice?: Advice }
   // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
-  dispute: { since: number; criterion: string; text: string; why: string; evidence: string }
+  dispute: { since: number; criterion: string; text: string; why: string; evidence: string; advice?: Advice }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
   ruling: { since: number; decision: number } // a product decision that waits for the human's confirm (toConfirm)
   // A step that asks: who answers it picks one of its outcomes, the first goes on. question: the project's words, or its
   // step's title (data); none: a delivered document to accept.
   step: { outcomes: string[]; question?: string }
   report: object // accepted by a role+report acceptor, not yet seen by the human
-  // parked at its step. advice: the foreman's on this very park. criteria: after a failed review, the task's own that the
+  // parked at its step. criteria: after a failed review, the task's own that the
   // human may change (the act amend)
   hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
   go: object // the gate's go; by ticket: a fact of its ticket failed (the item's why: notReady), in any state

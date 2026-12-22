@@ -479,10 +479,6 @@ summary.tool-line:hover {
   margin: 0;
   max-height: 300px;
 }
-/* lane.tsx uses it */
-.q-text {
-  font-weight: 600;
-}
 .decision pre {
   margin: 0;
   white-space: pre-wrap;

@@ -1,7 +1,7 @@
-// The foreman's advice on a parked item (protocol/factory-foreman.ts), as every screen says it. Its text and its quotes
+// The foreman's advice on what an item waits for the human for (protocol/factory-foreman.ts), as every screen says it. Its text and its quotes
 // are untrusted: plain text.
 import { t } from '../i18n/index.ts'
-import { waitOf, type Advice, type AdvisedAct, type FactoryItem, type Quote } from '../protocol.ts'
+import { actsOf, needOf, type Advice, type AdvisedAct, type FactoryItem, type Quote } from '../protocol.ts'
 import { orStale } from './factory-act.ts'
 import { resolveActs, resolveLabel, trimDollars, type ResolveAct } from './lane.ts'
 import type { Client } from './types.ts'
@@ -14,7 +14,8 @@ export interface Foreman {
   tone: '' | 'muted'
   reason?: string
   missing?: string
-  act?: AdvisedAct
+  act?: AdvisedAct & ResolveAct // a park's: its card has the button
+  pick?: AdvisedAct // another wait's: that wait's own form has the button
   does?: string
   note?: string
   amend?: Advice['amend'] // the criterion's new words, a draft
@@ -33,9 +34,10 @@ const quoteWho = (q: Quote) =>
 // What pressing an act does.
 export const doesOf = (i: FactoryItem, a: AdvisedAct) => t(`foreman.does.${a}`, { usd: trimDollars(i.limits.maxUsd) })
 export function foremanOf(i: FactoryItem): Foreman | null {
-  const a = waitOf(i, 'hold')?.advice,
-    acts = resolveActs(i)
-  if (!a) return null
+  const n = needOf(i)
+  if (!n || !('advice' in n) || !n.advice) return null
+  const a = n.advice,
+    acts = n.kind === 'hold' ? resolveActs(i) : []
   const talk = [
     ...(a.ask ? [{ who: t('foreman.from.human'), text: a.ask }] : []),
     ...(a.answer ? [{ who: t('foreman.name'), text: a.answer }] : []),
@@ -61,14 +63,22 @@ export function foremanOf(i: FactoryItem): Foreman | null {
       talk,
       asks: a.state !== 'asked',
     }
-  const act = a.act && acts.includes(a.act) ? a.act : undefined
+  const act = acts.find((x): x is AdvisedAct & ResolveAct => x === a.act),
+    pick = n.kind !== 'hold' && a.act && actsOf(i, Date.now()).includes(a.act) ? a.act : undefined,
+    does = act ?? pick
   return {
     id: a.id,
-    head: act ? t('foreman.advises', { act: resolveLabel(i, act) }) : t('foreman.unsure'),
+    head: act
+      ? t('foreman.advises', { act: resolveLabel(i, act) })
+      : pick
+        ? t('foreman.advises', { act: t(`factory.${pick}`) })
+        : t('foreman.unsure'),
     tone: '',
     reason: a.reason,
     ...(a.missing && { missing: a.missing }),
-    ...(act && { act, does: doesOf(i, act) }),
+    ...(act && { act }),
+    ...(pick && { pick }),
+    ...(does && { does: doesOf(i, does) }),
     ...(a.note && { note: a.note }),
     ...(act === 'amend' && { amend: a.amend }),
     quotes: a.quotes.map((q) => ({ who: quoteWho(q), text: q.text })),
@@ -88,7 +98,7 @@ export const askForeman = (call: Client['call'], host: string, i: FactoryItem, t
     call(host, 'factory.foreman_ask', {
       project: i.project,
       key: i.key,
-      wait: waitOf(i, 'hold')?.id ?? '',
+      wait: needOf(i)?.id ?? '',
       text: text.trim(),
     }),
   )

@@ -5,6 +5,7 @@ import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 import { download } from '../../client/attach.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
 import { doAct } from '../../client/factory-act.ts'
+import { foremanOf } from '../../client/foreman.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
@@ -21,6 +22,7 @@ import {
   type SessionEvent,
   type SessionId,
   type HostStatus,
+  needOf,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
@@ -404,6 +406,9 @@ export const chatBody = (
 ) => {
   // an agent installed and signed in on this computer
   const signedIn = !!localSt && AGENTS.some((a) => localSt.tools[a] && localSt.agents[a]?.auth === 'ok')
+  // the item of its open question, as the lane draws it: the foreman's draft goes with the advice it is from
+  const q = cur?.session?.asking,
+    asked = q && lane?.item && needOf(lane.item)?.id === q.id ? lane.item : undefined
   return (
     <>
       {composing ? (
@@ -527,10 +532,12 @@ export const chatBody = (
                                   hidden={!!overlay && overlay.k !== 'usage'}
                                   beside={beside}
                                   asking={cur.session.asking}
+                                  advised={asked && foremanOf(asked)}
                                   answerAsk={(text) => {
                                     // the card's the call itself (refused: its text stays), the error shown aside
-                                    const a = cur.session.asking
-                                      ? doAct(call, cur.host.name, cur.session.asking, { do: 'answer', text })
+                                    const at = asked ?? cur.session.asking
+                                    const a = at
+                                      ? doAct(call, cur.host.name, at, { do: 'answer', text })
                                       : Promise.reject(new Error(t('factory.answerGone')))
                                     void run(a)
                                     return a

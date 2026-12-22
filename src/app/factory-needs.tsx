@@ -194,7 +194,7 @@ export const inboxOf = (
         parked = resolveActs(i),
         rework = parked.includes('rework'),
         noted = (k: string) => (notes[k]?.trim() ? { note: notes[k] } : {}),
-        advised = n?.kind === 'hold' ? foremanOf(i) : null,
+        advised = n === need ? foremanOf(i) : null, // a To PR under way hides it
         words = notes[k] ?? advised?.note ?? '', // the foreman's draft, till the human writes
         reworks = () => sendNoted(p.host, k, i, { do: 'rework', ...(words.trim() && { note: words }) }),
         noteProps = {
@@ -215,6 +215,7 @@ export const inboxOf = (
             {...noteProps}
           />
         ),
+        first = advised?.pick === 'dropCriterion' ? 'dropCriterion' : 'keep', // a dispute's main button
         dk = `${k}/dispute` // a parked run shows this form and the rework's at one time
       return (
         <>
@@ -307,8 +308,8 @@ export const inboxOf = (
                     return (
                       <button
                         key={v}
-                        className={v === 'keep' ? 'btn sm solid' : 'btn sm'}
-                        onClick={v === 'keep' ? prim(f) : f}
+                        className={v === first ? 'btn sm solid' : 'btn sm'}
+                        onClick={v === first ? prim(f) : f}
                       >
                         {t(`factory.${v}`)}
                       </button>
@@ -320,8 +321,10 @@ export const inboxOf = (
           )}
           {n?.kind === 'question' && (
             <LineQuestion
-              key={`${k}/${n.id}`}
+              key={`${k}/${n.id}/${advised?.note ?? ''}`} // the foreman's draft comes later
+              draft={advised?.note}
               to="human"
+              wait={n.id}
               question={n.text}
               options={n.options}
               unanswered={n.unanswered}

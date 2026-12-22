@@ -1,5 +1,5 @@
 import { doAct } from '../../client/factory-act.ts'
-import { advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
+import { adviceLine, advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
 import {
   askText,
   dropAsk,
@@ -47,6 +47,7 @@ export function laneAnswer(
     hintOf = (own: string) => [own, keyWords(acts)].filter(Boolean).join(' · '),
     suggested = s && { card: askText(s.d), doc: rulingDoc(s.d) },
     ruled = needOpts(i, acts, { host, setPop, call, did, after: laneBump })
+  const advised = foremanOf(i)
   const type = (n: WaitOf<'question'>) =>
     setPop({
       k: 'rename',
@@ -54,7 +55,8 @@ export function laneAnswer(
         `${i.key}: ${n.text.replace(/\s+/g, ' ')}${n.options ? ` ${n.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
         mainW - 8,
       ),
-      q: '',
+      q: draftOf(i),
+      ...(advised && { note: cut(adviceLine(advised), 190) }),
       save: (text) =>
         text.trim()
           ? doAct(call, host, i, { do: 'answer', text: askAnswer(text, n.options) }).then(() => {
@@ -94,20 +96,24 @@ export function laneAnswer(
       },
     })
   } else if (n.kind === 'dispute') {
-    const stop = actsOf(i, now).includes('stop')
+    const stop = actsOf(i, now).includes('stop'),
+      f = foremanOf(i)
     setPop({
       k: 'choose',
       at: now,
-      text: `${i.key}: ${needText(n)}`,
+      // the evidence may be long: what is advised stands over it
+      text: [`${i.key}: ${needText(n)}`, f?.head].filter(Boolean).join('\n'),
       dispute: n, // /factory's block, its evidence too
+      ...((f?.reason || f?.talk.length) && { card: f.head, note: f.does ?? '', doc: foremanDoc(f) }),
       ...suggested,
       hint: hintOf(
-        `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
+        `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}${f?.asks ? ` · ${askKey(i)}` : ''}`,
       ),
       opts: {
         k: send({ do: 'keep' }),
         d: send({ do: 'dropCriterion' }),
         ...ruled,
+        ...(f?.asks && { w: () => askOpt(i, { host, setPop, call, after: () => (setPop(closeBoth), laneBump()) }) }),
         ...(stop && {
           s: () => sure(setPop, t('factory.stopAsk', { key: i.key }), send({ do: 'stop' })),
         }),
@@ -224,7 +230,7 @@ export const foremanDoc = (f: Foreman) =>
     f.reason,
     f.missing,
     ...f.talk.map((x) => `${x.who}:\n${x.text}`),
-    f.note && `${t('foreman.draft')}:\n${f.note}`,
+    f.note && `${t(f.pick ? 'foreman.draftAnswer' : 'foreman.draft')}:\n${f.note}`,
     f.amend
       && `${t('factory.amendTo', { id: f.amend.id })}:\n${f.amend.to}\n${t('factory.amendWas', { text: f.amend.from })}`,
     ...f.quotes.map((q) => `${q.who}:\n${q.text.replace(/^/gm, '> ')}`),

@@ -24,6 +24,8 @@ import {
   hasPr,
   isOwn,
   nameOf,
+  needOf,
+  foremanKind,
   type StepId,
   type StepRow,
   stepChatOf,
@@ -132,14 +134,12 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   hold: (f, ver) => {
     if (!f.hold) return null
     const id = f.sha ? `${ver}-${f.sha}` : ver,
-      { wait, ...advice } = f.advice ?? {},
       why = f.holdWhy ?? f.why
     return {
       kind: 'hold',
       by: 'human',
       id,
       why,
-      ...(wait === id && { advice: advice as Advice }),
       ...(isReviewFail(why) && f.own?.length && { criteria: f.own }),
     }
   },
@@ -202,8 +202,17 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     },
   release: ({ releaseWhy: why }, id) => !!why && { kind: 'release', by: why.code === 'R2' ? 'items' : 'line', id, why },
 }
-export const waitsOf = (f: WaitFacts): Wait[] =>
+const waitsIn = (f: WaitFacts): Wait[] =>
   (f.busy ? (['push'] as const) : WAITS).flatMap((k): Wait[] => {
     const w = BRANCH[k](f, String(f.ver))
     return w ? [w] : []
   })
+// The foreman's advice stands on the wait that it was asked on, while that is what the human is asked.
+export const waitsOf = (f: WaitFacts): Wait[] => {
+  const waits = waitsIn(f),
+    n = needOf({ waits }),
+    { wait, ...advice } = f.advice ?? {}
+  return wait === undefined || n?.id !== wait || !foremanKind(n)
+    ? waits
+    : waits.map((w) => (w === n ? ({ ...w, advice } as Wait) : w))
+}

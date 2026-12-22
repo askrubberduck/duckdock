@@ -4,6 +4,7 @@
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo } from 'react'
 
 import { type PendingSend, sendPct } from '../client/composer-domain.ts'
+import { adviceLine, type Foreman } from '../client/foreman.ts'
 import type { HandoffAt } from '../client/handoff.ts'
 import { stepLook } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
@@ -215,18 +216,26 @@ export function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answere
 
 // The chat's open factory_ask (Session.asking) and how the human answers it (the act answer); last: the chat's latest
 // factory_ask call, the one it is.
-export const LineAsk = createContext<{ asking?: Session['asking']; answer?: (text: string) => unknown; last?: string }>(
-  {},
-)
+export const LineAsk = createContext<{
+  asking?: Session['asking']
+  answer?: (text: string) => unknown
+  last?: string
+  advised?: Foreman | null
+}>({})
 
 export function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAsk>> }) {
-  const { asking, answer, last } = useContext(LineAsk)
+  const { asking, answer, last, advised } = useContext(LineAsk)
   const open = !x.reply && x.id === last ? asking : undefined
-  const human = !!open && !open.who && !open.product
+  const human = !!open && !open.who && !open.product,
+    f = open?.by === 'human' ? advised : null
   // answered by the product: it was the human's question (the product answers no other), the product on the answer
   return (
     <LineQuestion
+      key={`${open?.id ?? ''}/${f?.note ?? ''}`} // the foreman's draft comes later
+      draft={f?.note}
+      advice={f ? adviceLine(f) : undefined}
       to={open ? (open.who ?? 'human') : x.reply ? (x.reply.product ? 'human' : x.reply.by) : q.to}
+      wait={open?.id}
       question={q.question}
       options={q.options}
       unanswered={open?.unanswered}

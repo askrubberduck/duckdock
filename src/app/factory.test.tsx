@@ -352,7 +352,13 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       )
       await m.settle()
       expect(did('answer')).toEqual([
-        { project: 'p1', key: 'ENG-166', wait: expect.any(String), act: { do: 'answer', text: 'Drop legacy_id.' } },
+        {
+          project: 'p1',
+          key: 'ENG-166',
+          wait: expect.any(String),
+          advice: 3,
+          act: { do: 'answer', text: 'Drop legacy_id.' },
+        },
       ])
       expect(need('ENG-166')).toBeUndefined()
       await gone('ENG-166')
@@ -525,7 +531,10 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
         'factory.act',
         { project: 'p1', key: 'ENG-164', wait: expect.any(String), act: { do: 'choose', outcome: 'accept' } },
       ],
-      ['factory.act', { project: 'p1', key: 'ENG-167', wait: expect.any(String), act: { do: 'dropCriterion' } }],
+      [
+        'factory.act',
+        { project: 'p1', key: 'ENG-167', wait: expect.any(String), advice: 2, act: { do: 'dropCriterion' } },
+      ],
     ])
     const { items } = await mock.call('local', 'factory.list', {})
     expect(['ENG-164', 'ENG-167'].map((k) => items.filter((i) => i.key === k).map(placeOf)[0])).toEqual([
@@ -544,6 +553,7 @@ test("the YOU strip's other answers: Accept a document, Drop a criterion, an ans
         items.find((i) => i.key === 'ENG-166')!,
         'answer',
       ),
+      advice: 3, // the foreman's
     }
     await mock.call('local', 'factory.act', { ...asked, act: { do: 'answer', text: 'from the chat' } })
     const stale = t('factory.stale', { key: 'ENG-166' })

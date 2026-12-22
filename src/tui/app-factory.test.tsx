@@ -156,6 +156,8 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
   await h.until('its question', (s) => s.includes('a Answer'))
   await pick(h, 'a', 'a Answer')
   await h.until('the answer line', (s) => s.includes('enter save'))
+  await h.until("the foreman's draft", (s) => s.includes('Put `legacy_id` last.'))
+  await h.keys('C-u')
   await h.type('keep them')
   await h.keys('Enter')
   await h.until('answered', (s) => !s.includes('enter save'))

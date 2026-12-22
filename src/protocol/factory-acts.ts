@@ -102,7 +102,9 @@ export const waitIdOf = (i: FactoryItem, act: ActId) => {
 }
 // The id of the foreman's advice that the act carries out on this item, if it advises it.
 export const adviceFor = (i: FactoryItem, act: ActId) => {
-  const a = waitOf(i, 'hold')?.advice
+  const on = ACTS[act].on,
+    w = on && waitOf(i, on),
+    a = w && 'advice' in w ? w.advice : undefined
   return a?.state === 'ready' && a.act === act ? a.id : undefined
 }
 type Refusal = { kind: Extract<ErrorKind, 'stale' | 'refused'>; text: string }

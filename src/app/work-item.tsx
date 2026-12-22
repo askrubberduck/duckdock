@@ -144,7 +144,7 @@ export function Item({
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
     need = i && shownNeed(i),
-    foreman = need?.kind === 'hold' ? foremanOf(i!) : null,
+    foreman = need ? foremanOf(i!) : null,
     rules = i && waitOf(i, 'ruling'),
     decision = rules && lists[host]?.decisions.find((d) => d.id === rules.decision),
     ruling = need?.kind === 'ruling' ? decision : undefined,
@@ -410,8 +410,10 @@ export function Item({
                   <div className="w">
                     {need.kind === 'question' ? (
                       <LineQuestion
-                        key={need.id}
+                        key={`${need.id}/${foreman?.note ?? ''}`}
+                        draft={foreman?.note}
                         to="human"
+                        wait={need.id}
                         question={need.text}
                         options={need.options}
                         unanswered={need.unanswered}
@@ -432,7 +434,7 @@ export function Item({
                         foot={(['dropCriterion', 'keep'] as const).map((x) => (
                           <button
                             key={x}
-                            className={x === 'keep' ? 'btn sm solid' : 'btn sm'}
+                            className={x === (foreman?.pick ?? 'keep') ? 'btn sm solid' : 'btn sm'}
                             onClick={() => act(doAct(client.call, host, i, { do: x }))}
                           >
                             {t(`factory.${x}`)}

@@ -365,6 +365,13 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (to === 'human') return void logHere(r, 'question routed to the human by decide', w)
     onward(r, 'question', at, question)
   }
+  // The items whose dispute or question the decide model still has: nobody else is asked about it meanwhile.
+  const thinking = new Set<string>()
+  const itemId = (r: ItemRow) => `${r.project}/${r.key}`
+  const during = (r: ItemRow, p: Promise<unknown>) => {
+    thinking.add(itemId(r))
+    void p.finally(() => thinking.delete(itemId(r)))
+  }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
   // asked first (a dispute: then the opinion row's), else the product if it wants the matter, else it stays the human's.
   const escalate = (
@@ -374,8 +381,8 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     matter: string,
     criterion = '',
   ) => {
-    if (subject === 'dispute' && disputeAsked(r)) return void disputeFast(r, at, criterion, matter)
-    if (decideOf(r.project)) return void (subject === 'gate' ? gateFast(r) : routeFast(r, at, matter))
+    if (subject === 'dispute' && disputeAsked(r)) return during(r, disputeFast(r, at, criterion, matter))
+    if (decideOf(r.project)) return subject === 'gate' ? void gateFast(r) : during(r, routeFast(r, at, matter))
     if (mods().wants(r.project, subject)) mods().toProduct(r, subject, at, matter, criterion)
   }
   // With a decide model the open dispute or question is the human's (no product flag) till it goes on to the product
@@ -479,5 +486,6 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     decideTick,
     escalate,
     surely,
+    thinks: (r: ItemRow) => thinking.has(itemId(r)),
   }
 }

@@ -184,6 +184,15 @@ export function seedFactory(
         ts: at + 30 * 60_000,
         unanswered: 'architect',
       },
+      advice: {
+        id: 3,
+        wait: String(at + 30 * 60_000),
+        state: 'ready',
+        act: 'answer',
+        reason: 'The ticket says that old importers must read the file.',
+        note: 'Keep the v1 columns. Put `legacy_id` last.',
+        quotes: [{ from: 'builder', text: 'Two importers still read legacy_id.' }],
+      },
     }),
     // a builder's dispute of a criterion its review failed (factory_dispute), for the human's keep or drop; its
     // builder: chat f00f (the chat's ^a gives /factory's dispute block)
@@ -203,6 +212,14 @@ export function seedFactory(
           'median 1.8 s over 40 runs',
         ].join('\n'),
         ts: at + 35 * 60_000,
+      },
+      advice: {
+        id: 2,
+        wait: String(at + 35 * 60_000),
+        state: 'ready',
+        act: 'dropCriterion',
+        reason: 'The task asks for the CSV columns alone. ENG-150 covers the speed of the export.',
+        quotes: [{ from: 'review', round: 1, id: 'c2', text: 'timed 1.8 s on the fixture' }],
       },
     }),
     // a document a role accepted under role+report: the human sees it

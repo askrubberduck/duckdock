@@ -257,6 +257,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
             : [
                 ...NEED_KEYS[need.kind],
                 ...(need.kind === 'dispute' && actsOf(i, Date.now()).includes('stop') ? [['s', 'factory.stop']] : []),
+                ...(foremanOf(i)?.asks ? [['w', 'foreman.ask']] : []),
               ]
                 .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
                 .join(' · ')
@@ -270,7 +271,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     ])
     if (need.kind === 'question')
       head.push(...(need.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, 'warn']]))
-    const f = need.kind === 'hold' && foremanOf(i)
+    const f = foremanOf(i)
     if (f)
       head.push(
         [[`  ${f.head}`, f.tone || 'warn']],

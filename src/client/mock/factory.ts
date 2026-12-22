@@ -45,6 +45,8 @@ import {
   rulingOf,
   toConfirm,
   waitOf,
+  needOf,
+  foremanKind,
   placeOf,
   atGate,
   notStarted,
@@ -823,16 +825,20 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       run(host, i, p.act, p.act.do)
       return shown(i)
     },
-    // hostd's foreman_ask; its model's answer is canned: a question keeps the advice, any other word gets To PR.
+    // hostd's foreman_ask; its model's answer is canned: a question keeps the advice, and so does any word on
+    // another wait than a park; else To PR.
     'factory.foreman_ask': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase()),
-        was = i?.advice
+        was = i?.advice,
+        need = i && needOf(shown(i)),
+        kind = foremanKind(need)
       if (!i) throw new Error(`no factory item ${p.key} in project ${p.project}`)
-      if (!was || was.wait !== p.wait || waitOf(shown(i), 'hold')?.id !== p.wait)
+      if (!was || was.wait !== p.wait || need?.id !== p.wait)
         throw new HostError('stale', `${i.key} is at ${placeOf(i)}: what this asks about is closed or has changed`)
       if (was.state === 'asked') throw new HostError('busy', `${i.key}: the foreman still answers`)
       const c = settingsOf(host, i).factory
-      if (!c || !advisesOn(c.foreman, 'review')) throw new Error('the foreman does not advise on this in this project')
+      if (!c || !kind || !advisesOn(c.foreman, kind))
+        throw new Error('the foreman does not advise on this in this project')
       if (fHalted.has(i.project)) throw new Error('the line is halted: the foreman answers once it runs')
       const ask = p.text.trim(),
         id = was.id + 1
@@ -846,7 +852,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       setTimeout(() => {
         if (i.advice?.id !== id) return
         const { answer: _, ...kept } = was
-        const answer = ask.endsWith('?')
+        const keeps = ask.endsWith('?') || need?.kind !== 'hold'
+        const answer = keeps
           ? 'The review measured 1.8 s after the last commit. That commit does not touch the query.'
           : 'I advise to accept this commit. The export stays slow until a later task.'
         i.advice = {
@@ -854,7 +861,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           id,
           ask,
           answer,
-          ...(!ask.endsWith('?') && { act: 'toPr', reason: 'You take the slow export on yourself.' }),
+          ...(!keeps && { act: 'toPr', reason: 'You take the slow export on yourself.' }),
         }
         say('foreman', answer)
         cx.emit({ type: 'factory', host, project: i.project })

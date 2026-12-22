@@ -92,8 +92,9 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
       await Bun.sleep(30)
       await q.renderOnce()
     })
-  const field = () => all(qel).find((e) => e.type === 'input')!,
+  const field = () => all(qel).find((e) => e.type === 'textarea')!, // the foreman's draft in it
     button = () => all(qel).find((e) => e.type === 'button')!
+  expect(field().props.value).toBe('Keep the v1 columns. Put `legacy_id` last.')
   await act(async () => field().props.onChange({ target: { value: 'Drop legacy_id.' } }))
   await qsettle()
   await act(async () => button().props.onClick())
@@ -107,7 +108,13 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
     ['refused'],
     [
       'factory.act',
-      { project: 'p1', key: 'ENG-166', wait: expect.any(String), act: { do: 'answer', text: 'Drop legacy_id.' } },
+      {
+        project: 'p1',
+        key: 'ENG-166',
+        wait: expect.any(String),
+        advice: 3,
+        act: { do: 'answer', text: 'Drop legacy_id.' },
+      },
     ],
   ])
   expect(field().props.value).toBe('')

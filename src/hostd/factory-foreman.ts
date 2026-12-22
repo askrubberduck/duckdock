@@ -1,20 +1,22 @@
 import {
+  ACTS,
   ADVISED,
   advisesOn,
   FOREMAN_USD,
-  isReviewFail,
   placeOf,
   waitOf,
-  whyText,
+  needOf,
+  foremanKind,
   actsOf,
   type AdvisedAct,
   type FactoryItem,
   HostError,
   type Params,
   type ProjectId,
+  type Need,
 } from '../protocol.ts'
 import { backendOf } from './decide.ts'
-import { FOREMAN_SYSTEM, foremanCase, foremanFacts, foremanSays } from './factory-policy-foreman.ts'
+import { FOREMAN_SYSTEM, foremanCase, foremanFacts, foremanSays, stopText } from './factory-policy-foreman.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY } from './factory-policy.ts'
 import { adviceOf, whyOf, type AdviceRow, type ItemRow } from './factory-store.ts'
@@ -22,16 +24,19 @@ import type { Ctx, Deps } from './factory.ts'
 
 const EARLIER = 5
 
-// The foreman: a model without tools that advises on an item parked by a failed review. It moves nothing: the human's
-// button acts. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
+// The foreman: a model without tools that advises on an item that waits for the human: a park, a builder's question, a
+// dispute. It moves nothing: the human's button acts. An advice belongs to the wait it was asked on; a wait closed since shows it no more.
 export function createForeman(cx: Deps, mods: () => Ctx) {
   const { bindings, config, get, halted, must, on, sessions, settings, store } = cx
   // The projects with a call under way, one at a time: the next park waits for the tick, and counts what this one cost.
   // A row still asked with no call under way was cut by a restart.
   const flying = new Set<ProjectId>()
-  const holdOf = (r: ItemRow) => {
-    const i = mods().lightView(r)
-    return { i, id: waitOf(i, 'hold')?.id }
+  // What r waits for the human for, if the foreman may advise on it.
+  const stopOf = (r: ItemRow) => {
+    const i = mods().lightView(r),
+      n = needOf(i),
+      kind = foremanKind(n)
+    return kind && n ? { i, n, id: n.id, kind } : null
   }
   // Redacted, its chats' secrets too: a value rotated since they started is still one to them.
   const cleaner = (r: ItemRow) => {
@@ -59,16 +64,19 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       usd,
     })
   }
-  // Asks on r's park, once a wait, and once a word of the human's. The halted line asks nothing.
+  // Asks on r's wait, once each, and once a word of the human's. The halted line asks nothing.
   function look(r: ItemRow) {
     const c = config(r.project),
       model = c?.foreman?.model || { agent: 'claude' as const }
-    if (!c || !advisesOn(c.foreman, 'review') || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
-    if (placeOf(r) !== 'hold' || !isReviewFail(whyOf(r.why))) return
-    const { i, id: wait } = holdOf(r),
+    if (!(r.hold || r.asking || r.dispute) || mods().thinks(r)) return
+    if (!c || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
+    const stop = stopOf(r)
+    if (!stop || !advisesOn(c.foreman, stop.kind)) return
+    const { i, n, id: wait } = stop,
       last = store.adviceOn(r)
-    if (!wait || (last?.wait === wait && last.state !== 'asked')) return
-    const open = ADVISED.filter((a) => actsOf(i, Date.now()).includes(a)),
+    if (last?.wait === wait && last.state !== 'asked') return
+    const acts = actsOf(i, Date.now()),
+      open = ADVISED.filter((a) => ACTS[a].on === n.kind && acts.includes(a)), // a parked item's question: its answer alone
       own = waitOf(i, 'hold')?.criteria ?? []
     if (last?.wait !== wait) store.putAdvice(r, wait)
     const a = store.adviceOn(r)!
@@ -77,7 +85,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return bindings.shown(r)
     }
     flying.add(r.project)
-    void ask({ ...r }, a, model, open, own)
+    void ask({ ...r }, a, model, n, open, own)
       .catch(() => !cx.down && none(a, 'failed'))
       .finally(() => {
         flying.delete(r.project)
@@ -86,15 +94,16 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       })
     bindings.shown(r)
   }
-  // Still its park, on a line that runs: worth a second paid try.
+  // Still its wait, on a line that runs: worth a second paid try.
   const waits = (r: ItemRow, wait: string) => {
     const now = get(r.project, r.key)
-    return !!now && !halted(r.project) && holdOf(now).id === wait
+    return !!now && !halted(r.project) && stopOf(now)?.id === wait
   }
   async function ask(
     r: ItemRow,
     a: AdviceRow,
     model: Parameters<typeof backendOf>[0],
+    n: Need,
     open: AdvisedAct[],
     own: { id: string; text: string }[],
   ) {
@@ -114,7 +123,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       criteria: (vs.at(-1)?.criteria ?? []).map((x) => ({ id: x.id, text: clean(x.text) })),
       shas: [...new Map(vs.map((v) => [v.round, { round: v.round, sha: v.sha }])).values()],
       repeat: repeatOf(vs),
-      why: clean(whyText(whyOf(r.why)!)),
+      stop: clean(stopText(n, whyOf(r.why))),
       spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${r.max_usd ?? c.maxUsd}` : ''}.`,
       open,
       own,
@@ -128,7 +137,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const b = backendOf(model, mods().modelEnv(r.project, 'factory: foreman'))
     let usd = 0,
       bad = ''
-    for (let n = 0; n < 2; n++) {
+    for (let tries = 0; tries < 2; tries++) {
       const out = await b
         .call(FOREMAN_SYSTEM, bad ? `${text}\n\nYour last answer was refused: ${bad}. Answer again.` : text, [])
         .catch(() => null)
@@ -170,11 +179,12 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       foreman_ask(p: Params<'factory.foreman_ask'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase()),
           last = store.adviceOn(r)
-        if (holdOf(r).id !== p.wait || last?.wait !== p.wait)
+        const stop = stopOf(r)
+        if (stop?.id !== p.wait || last?.wait !== p.wait)
           throw new HostError('stale', `${r.key} is at ${placeOf(r)}: what this asks about is closed or has changed`)
         if (last.state === 'asked') throw new HostError('busy', `${r.key}: the foreman still answers`)
         const c = config(r.project)
-        if (!c || !advisesOn(c.foreman, 'review'))
+        if (!c || !stop || !advisesOn(c.foreman, stop.kind))
           throw new Error('the foreman does not advise on this in this project')
         if (halted(r.project)) throw new Error('the line is halted: the foreman answers once it runs')
         if (spent(r.project)) throw new Error("the foreman's daily limit is spent")

@@ -7,6 +7,7 @@ import { Fragment, useEffect, type ReactNode, useState } from 'react'
 
 import { doAct, type Ruling } from '../client/factory-act.ts'
 import { readFactory } from '../client/factory-reads.ts'
+import { adviceLine, foremanOf } from '../client/foreman.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   classTip,
@@ -550,16 +551,18 @@ export function Suggestion({
 
 // The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat-cards.tsx): the
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
-// asking card alone, its head and answer.
+// question's card too, else the asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
-  const [text, setText] = useState(''),
+  const [typed, setText] = useState<string | null>(null), // null: not touched, the foreman's draft stands
     [busy, setBusy] = useState(false),
     asks = useAsk<ReturnType<typeof dropAsk>>(() => lane.item && `${lane.item.key}/${placeOf(lane.item)}`) // its Drop, asked first
   const i = lane.item,
     n = lane.pin.need
   // what was typed for one wait is no answer to the next
-  useEffect(() => setText(''), [n?.kind, n?.id])
+  useEffect(() => setText(null), [n?.kind, n?.id])
   if (!i || !n || n.kind === 'approval' || n.kind === 'watch') return null // approval: the chat's own question card answers it
+  const f = needOf(i) === n ? foremanOf(i) : null, // a To PR under way hides it
+    text = typed ?? f?.note ?? ''
   const note: { note?: string } = text.trim() ? { note: text } : {},
     acts = resolveActs(i),
     asking = asks.live()
@@ -571,13 +574,14 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       .catch(() => {})
       .finally(() => setBusy(false))
   )
+  const Field = f?.note ? 'textarea' : 'input' // a draft is read before it goes: whole
   const field = (label: string) => (
-    <input
+    <Field
       className="input"
       aria-label={label}
       placeholder={label}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e: { target: { value: string } }) => setText(e.target.value)}
     />
   )
   const foot = (
@@ -592,12 +596,13 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
                 send={fire}
               />
             )
-          const primary =
-            x === 'already'
-            || x === 'rerun'
-            || x === 'rework'
-            || (x === 'toPr' && !acts.includes('rework'))
-            || (x === 'requeue' && i.kind !== 'code' && !acts.includes('rework'))
+          const primary = f?.act
+            ? x === f.act
+            : x === 'already'
+              || x === 'rerun'
+              || x === 'rework'
+              || (x === 'toPr' && !acts.includes('rework'))
+              || (x === 'requeue' && i.kind !== 'code' && !acts.includes('rework'))
           return (
             <Fragment key={x}>
               {x === 'rework' && field(t('factory.reworkNote'))}
@@ -633,31 +638,19 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           close={asks.close}
         />
       )}
-      {n.kind === 'question' && compact && (
-        <>
-          {field(t('factory.answerField'))}
-          <button
-            className="btn sm solid"
-            disabled={busy || !text.trim()}
-            onClick={() => fire({ do: 'answer', text })}
-          >
-            {t('factory.answer')}
-          </button>
-        </>
-      )}
       {n.kind === 'dispute' && (
         <>
           {field(t('factory.disputeNote'))}
           <button
             disabled={busy}
-            className="btn sm solid"
+            className={f?.pick === 'dropCriterion' ? 'btn sm' : 'btn sm solid'}
             onClick={() => fire({ do: 'keep', ...note })}
           >
             {t('factory.keep')}
           </button>
           <button
             disabled={busy}
-            className="btn sm"
+            className={f?.pick === 'dropCriterion' ? 'btn sm solid' : 'btn sm'}
             onClick={() => fire({ do: 'dropCriterion', ...note })}
           >
             {t('factory.dropCriterion')}
@@ -695,10 +688,12 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       className={`lane-need${compact ? ' compact' : ''}`}
       data-need={n.kind}
     >
-      {!compact && n.kind === 'question' ? (
+      {n.kind === 'question' ? (
         <LineQuestion
-          key={n.id}
+          key={`${n.id}/${f?.note ?? ''}`}
+          draft={f?.note}
           to="human"
+          wait={n.id}
           question={n.text}
           options={n.options}
           unanswered={n.unanswered}
@@ -730,24 +725,9 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           {(n.kind === 'merge' || n.kind === 'go') && <div>{whyLine(n.kind === 'merge' ? n.why : i.why)}</div>}
           {!compact && n.kind === 'hold' && n.why?.code === 'protected' && <div>{whyLine(n.why)}</div>}
           {!compact && n.kind === 'hold' && i.verdict && !i.verdict.pass && <ItemVerdict v={i.verdict} />}
-          {compact && n.kind === 'question' && (
-            <div>
-              <span className="fac-untrusted">{t('factory.question')}</span>
-              <div className="q-text">{n.text}</div>
-              {n.options?.map((o, k) => (
-                <button
-                  key={k}
-                  className="btn sm"
-                  disabled={busy}
-                  title={o.description}
-                  onClick={() => setText(o.label)}
-                >{`${k + 1}. ${o.label}`}</button>
-              ))}
-              {n.unanswered && <div className="muted">{t('factory.unanswered', { role: n.unanswered })}</div>}
-            </div>
-          )}
         </AskCard>
       )}
+      {f && <div className="muted">{adviceLine(f)}</div>}
       <Suggestion
         i={i}
         d={lane.ruling}

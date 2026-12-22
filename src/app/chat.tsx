@@ -7,6 +7,7 @@ import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
 import { spinFrame, useTick } from '../client/clock.ts'
 import type { PendingSend } from '../client/composer-domain.ts'
+import type { Foreman } from '../client/foreman.ts'
 import type { HandoffAt, PlaceAt } from '../client/handoff.ts'
 import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -418,6 +419,7 @@ export function Chat({
   fork,
   retry,
   asking,
+  advised,
   answerAsk,
   lane,
   quote,
@@ -433,6 +435,7 @@ export function Chat({
   turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
+  advised?: Foreman | null // the foreman's advice on it
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown
   k: Key
@@ -637,7 +640,7 @@ export function Chat({
   return (
     <ChatKey.Provider value={k}>
       <Opens.Provider value={opens}>
-        <LineAsk.Provider value={{ asking, answer: answerAsk, last: last?.id }}>
+        <LineAsk.Provider value={{ asking, answer: answerAsk, last: last?.id, advised }}>
           <div className="chat-wrap">
             <div
               className="chat"

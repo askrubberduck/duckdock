@@ -371,6 +371,7 @@ export type Ctx = Deps & {
     state: string,
   ): Promise<{ by: string; p: number; usd: number; answer: string | null } | null>
   escalate(r: ItemRow, subject: Exclude<FactorySubject, 'step'>, at: number, matter: string, criterion?: string): void
+  thinks(r: ItemRow): boolean // its dispute or question is still with the decide model
   decideOf(project: ProjectId): DecideModel | null
   admitted(project: ProjectId, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
