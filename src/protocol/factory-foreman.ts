@@ -1,5 +1,6 @@
 // The foreman's advice on an item that stopped (hostd's factory-foreman.ts): a model without tools names one act and
 // why; only the human's button acts. Free of zod and node imports: the app bundles it.
+import type { FactorySettings } from '../settings-schema.ts'
 import type { ActId } from './factory-acts.ts'
 
 // What it may advise: never the item's end, which has no way back.
@@ -31,5 +32,15 @@ export interface Advice {
   answer?: string
   quotes: Quote[]
 }
+// The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
+// advice is asked; advise, the default. The other decisions of the line have no level: they are never the foreman's.
+export const FOREMAN_KINDS = ['review'] as const
+export type ForemanKind = (typeof FOREMAN_KINDS)[number]
+export const FOREMAN_LEVELS = ['human', 'advise'] as const
+export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
+export const FOREMAN_LEVEL: ForemanLevel = 'advise'
+// Whether it advises on a kind: a foreman without a model advises on none.
+export const advisesOn = (f: FactorySettings['foreman'], kind: ForemanKind) =>
+  f?.model !== false && (f?.levels?.[kind] ?? FOREMAN_LEVEL) === 'advise'
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

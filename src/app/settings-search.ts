@@ -1,6 +1,6 @@
 // The settings search's terms beyond each page's and tab's title.
 import { t } from '../i18n/index.ts'
-import { AGENTS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../protocol.ts'
+import { AGENTS, FOREMAN_KINDS, FORGE_TOKENS, FORGES, TOKEN_FORGES } from '../protocol.ts'
 import { lab } from './models.tsx'
 import type { HostTab } from './settings-host.tsx'
 import type { Sub } from './settings-project.tsx'
@@ -237,6 +237,14 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.project.runScripts'),
     t('settings.sec.variables'),
     'settings.toml conductor setup teardown run variables env secret',
+  ],
+  factory: () => [
+    t('foreman.deciders'),
+    t('foreman.name'),
+    ...FOREMAN_KINDS.map((k) => t(`foreman.kind.${k}`)),
+    t('foreman.limits'),
+    t('foreman.fact.protected'),
+    'factory foreman decisions limits budget week',
   ],
   chats: () => [
     t('settings.project.prompt'),

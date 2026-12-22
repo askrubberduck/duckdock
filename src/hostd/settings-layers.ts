@@ -107,6 +107,7 @@ export const checkHost = (v: unknown, line?: string[]): HostSettings => {
   }
   return s
 }
+const FILE_FOREMAN = "project.factory.foreman: only the human's own settings set the foreman"
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 // dropped: collects the project file's unknown keys, removed from v, instead of throwing; line: what is wrong with its
 // factory line (parse).
@@ -123,6 +124,13 @@ export const checkProject = (
   }
   if (at === 'project' && usesSecret(JSON.stringify(p)))
     throw new Error('project file may not reference secrets; set it in local settings')
+  if (at === 'project' && p.factory?.foreman) {
+    // an agent may edit the file: it never says what the foreman may do
+    if (!dropped) throw new Error(FILE_FOREMAN)
+    dropped.push(FILE_FOREMAN)
+    delete p.factory.foreman
+    if (!Object.keys(p.factory).length) delete p.factory // it alone turns no line on
+  }
   const rules = p.permissions?.rules ?? {}
   const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
   if (at === 'project' && allows.length) {
@@ -205,6 +213,8 @@ export const repoEnv = (env: Record<string, string> = {}, has: (secret: string) 
   })
   return { env: Object.fromEntries(kept), missing: [...missing].sort() }
 }
+// A project's Factory tab writes these into a copy's local layer: alone they turn no line on.
+const TAB_KEYS = ['maxUsd', 'weekUsd', 'foreman']
 // Layers in order: default < app < host < repo < project (the gated file) < local. The repo layer applies to a trusted
 // copy only (createSettings layers); it turns the line on only by its factory.on, a project's own [factory] does by
 // being there.
@@ -242,7 +252,8 @@ export const effective = (
     ).flatMap(([at, rs]) => Object.entries(rs ?? {}).map(([k, r]) => [`${at}/${k}`, r])),
   )
   if (Object.keys(rules).length) e.permissions = { ...e.permissions, rules }
-  return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
+  const localLine = Object.keys(local?.factory ?? {}).some((k) => !TAB_KEYS.includes(k))
+  return (f.on ?? (!!project?.factory || localLine)) ? { ...e, factory: f } : e
 }
 
 // SettingsView.under, hostd's and the mock's; effective's layers.

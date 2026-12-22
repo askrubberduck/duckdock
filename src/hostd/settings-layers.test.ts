@@ -471,6 +471,8 @@ test("host [factory] without on fills in a project's own and turns no line on; h
   expect(effective(host).factory).toBeUndefined()
   expect(effective(host, {}).factory).toBeUndefined()
   expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 })
+  // A copy's limits and foreman alone turn no line on: the Factory tab writes them.
+  expect(effective(host, null, { factory: { weekUsd: 9, foreman: {} } }).factory).toBeUndefined()
   // The host's wip is its shared places (tick), never a project's.
   expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, maxTurns: 9 })
   // All three layers: local over project over host, key by key.

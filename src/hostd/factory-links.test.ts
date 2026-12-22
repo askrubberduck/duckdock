@@ -217,7 +217,7 @@ describe('blockers and cycles', () => {
     const c = await client(join(home, 'hostd.sock'))
     const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
     tune(seats(0))
-    await c.call('settings.setLocal', { project: p.id, patch: { factory: {} } })
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: { on: true } } })
     const tk = await tracker(c)
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     tk.put('ENG-2', 'do it', { blockedBy: ['ENG-1'] })

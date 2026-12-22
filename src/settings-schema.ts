@@ -12,6 +12,7 @@ import {
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
+  FOREMAN_LEVELS,
   FORGE_KINDS,
   LAYOUTS,
   MAX_KIND_CRITERIA,
@@ -22,6 +23,7 @@ import {
   STYLES,
   VIEW_NAME,
   type AgentKind,
+  type ForemanKind,
   type Style,
 } from './protocol.ts'
 import { selfTest } from './rules.ts'
@@ -356,11 +358,14 @@ const acceptor = rule<FactoryAcceptor>(
 // all in one call), before the product or the human: a proposal at the gate no rule let go (one_task, clear, fits,
 // injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
-// model: unset, claude's default; maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice.
+// model: unset, claude's default; maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
+// levels: by kind of decision, whether it advises (FOREMAN_LEVELS). The human's layers alone: a repo's file sets none of it
+// (checkProject).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
-// on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
+// on: the line runs; unset, it runs where the project's file has [factory], or its local layer more of it than limits and
+// the foreman. The host's true turns
 // it on in every project of the host; a project's false turns it off there.
 const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
   error: 'a list of { agent, model, effort, off }',
@@ -527,7 +532,11 @@ const factorySettings = table({
       }
     }),
   decide: table({ model: gateModel }),
-  foreman: table({ model: foremanModel, maxUsd: limitUsd }),
+  foreman: table({
+    model: foremanModel,
+    maxUsd: limitUsd,
+    levels: table({ review: oneOf([...FOREMAN_LEVELS]) } satisfies Record<ForemanKind, unknown>),
+  }),
   intake: z.strictObject(
     { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },
     TABLE,

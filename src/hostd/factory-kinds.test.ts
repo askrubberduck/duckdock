@@ -870,7 +870,19 @@ describe('lessons', () => {
     expect(l.i.sends.at(-1)).toContain(`- c1: ${amend.from}\n`)
     expect(l.i.sends.at(-1)).not.toContain('c1 is now')
     expect((await l.item('ENG-1')).amended).toBeUndefined()
+    // the human decides on a failed review alone: the next stop asks for no advice, and takes no word to the foreman
+    await l.c.call('settings.setLocal', {
+      project: l.p.id,
+      patch: { factory: { foreman: { levels: { review: 'human' } } } },
+    })
     await verdict(l, l.i, 'c1', 'the redirect test fails')
+    const alone = await until(
+      async () => waitOf(await l.item('ENG-1'), 'hold') ?? null,
+      10_000,
+      'the stop without advice',
+    )
+    await expect(say('Why?', alone.id)).rejects.toThrow('closed or has changed')
+    expect(waitOf(await l.item('ENG-1'), 'hold')!.advice).toBeUndefined()
     expect(
       (await l.c.call<Talk[]>('factory.talk', { project: l.p.id, key: 'ENG-1' })).filter((x) => x.kind === 'amend'),
     ).toMatchObject([

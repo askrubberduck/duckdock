@@ -70,6 +70,6 @@ export function useLoadout(m: LoadoutModel) {
     void run(handOff(call, host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(host, n.id))))
   }
 
-  return { slots, statusFields, setStatusFields, artsLab, modelTarget, slotLabel, setModel }
+  return { slots, statusFields, setStatusFields, artsLab, factoryLab, modelTarget, slotLabel, setModel }
 }
 export type Loadout = ReturnType<typeof useLoadout>

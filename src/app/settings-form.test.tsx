@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
+import { keySet } from '../client/foreman-settings.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
@@ -18,6 +19,7 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { EnvTab } from './settings-env.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
+import { ForemanSec } from './settings-foreman.tsx'
 import { ConnectionPage, OverviewTab } from './settings-host.tsx'
 import { ForgeTokens } from './settings-integrations.tsx'
 import { Ctx, Dirty, KV, Over } from './settings-kit.tsx'
@@ -465,6 +467,33 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     await b.tab('overview', false)
     await b.tab('scripts', false)
     expect(b.form().note).toBe(t('settings.repo.layerNote'))
+    // Factory saves at once, to the layer picked; this copy's own value is said on the repository's.
+    await b.tab('factory', false)
+    const foreman = () => b.el().find((e) => e.type === ForemanSec)!.props
+    const level = () => foreman().tab.levels[0]
+    const put = (x: string | null) => act(async () => void (await foreman().write(keySet(level(), x))))
+    const layer = async (x: string) => {
+      const seg = b.el().find((e) => e.props.name === 'layer')!
+      await act(async () => seg.props.onChange(x))
+      await b.settle()
+    }
+    // the demo's local layer has a [factory]: the tab opens on it
+    expect(b.el().find((e) => e.props.name === 'layer')!.props.value).toBe('here')
+    await put('human')
+    await b.settle()
+    expect(level()).toMatchObject({ own: 'human', under: 'advise', value: 'human', from: 'local' })
+    await layer('')
+    expect(level()).toMatchObject({ under: 'advise', value: 'human', over: 'human' })
+    expect(level().own).toBeUndefined()
+    await put('advise')
+    await b.settle()
+    expect(sent.at(-1)).toEqual({
+      repos: { 'github.com/me/demo': { factory: { foreman: { levels: { review: 'advise' } } } } },
+    })
+    await layer('here')
+    await put(null)
+    await b.settle()
+    expect(level()).toMatchObject({ under: 'advise', value: 'advise', from: 'repo' })
   } finally {
     b.r.renderer.destroy()
     state.hosts = was
