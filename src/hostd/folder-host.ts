@@ -66,6 +66,9 @@ export function createFolderHost(o: {
   const key = (f: Name) => `${f.group}/${f.folder}`
   // Its agent has exited then; another may have started.
   const end = ({ p }: { p: Program }) => (p.kill('SIGKILL'), exitOf(p))
+  const endAll = () => {
+    for (const r of running.values()) void end(r)
+  }
   // Hashed: a disk may take "Src" and "src" for one, and two agents share nothing.
   const dataOf = (f: Name) => join(o.home, 'folders', createHash('sha256').update(key(f)).digest('hex'))
 
@@ -250,9 +253,12 @@ export function createFolderHost(o: {
         ...(error && { error: 'it cannot sync this folder now: duckdock there says why' }),
       }))
     },
+    // The system's change events started again (folder-watch.ts). Each agent ends, and the center connects again to a new
+    // one, which watches anew.
+    rewatch: endAll,
     stop() {
       stopped = true
-      for (const r of running.values()) void end(r)
+      endAll()
     },
   }
 }

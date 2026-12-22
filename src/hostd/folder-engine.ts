@@ -27,6 +27,9 @@ export interface FolderEngine {
   pause(id: PairId): Promise<void>
   resume(id: PairId): Promise<void> // a paused pair, or one to connect again now
   end(id: PairId): Promise<void> // with its history
+  // A watch of the disk can go silent with no error (folder-watch.ts).
+  rewatch(): Promise<void> // the system's change events started again: each pair that runs watches its disk anew
+  recheck(): Promise<void> // each pair that runs looks at all of both sides now, for what its watch missed
   clear(): Promise<void> // ends every pair with its history, and the engine. It starts again only when asked to
   stop(): void
 }

@@ -59,6 +59,7 @@ import { createFolderHost } from './folder-host.ts'
 import { createFolderLink, type FolderEnds } from './folder-link.ts'
 import { createPlaces } from './folder-place.ts'
 import { createFolderSync } from './folder-sync.ts'
+import { keepWatching } from './folder-watch.ts'
 import { ensureHome } from './home.ts'
 import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
@@ -782,6 +783,15 @@ export async function startServer(
   life.every(limits.folderPassMs, centerOf.tick, { unref: true })
   // The open folders here, as a machine and as the center: one that vanished loses its stream and its history.
   life.every(limits.folderCheckMs, () => void centerOf.check(), { unref: true })
+  const failed = (what: string) => (e: unknown) => folderLog(`folders: ${what}: ${(e as Error).message}`)
+  keepWatching(life, {
+    rewatch: () => {
+      folderHost.rewatch()
+      void folderEngine.rewatch().catch(failed('watch anew'))
+    },
+    recheck: () => void folderEngine.recheck().catch(failed('look at all files')),
+    log: folderLog,
+  })
   const kitAgent = createKitAgent({
     library,
     chat: (t) => db.get(sessions.chatCaller(t))!,

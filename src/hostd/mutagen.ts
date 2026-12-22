@@ -200,43 +200,43 @@ exit 1`,
   }
   const one = (verb: string) => (id: PairId) => sync(verb, nameOf(id)).then(() => {})
 
+  async function list() {
+    const all = parse(mutagenSessions, JSON.parse(await sync('list', '--template', '{{json .}}')), 'mutagen sync list')
+    return all.flatMap((s): PairState[] => {
+      if (!s.name?.startsWith('dd-')) return []
+      const status = s.status ?? '',
+        connected = !!s.alpha?.connected && !!s.beta?.connected,
+        halted = status.startsWith('halted-'),
+        error = halted ? (HALTED[status] ?? status) : s.lastError
+      return [
+        {
+          id: s.name.slice(3),
+          paused: !!s.paused,
+          connected,
+          status: halted ? 'halted' : connected && status === 'watching' && s.successfulCycles ? 'ok' : 'busy',
+          ...(error && { error }),
+          problems: [s.alpha, s.beta].reduce(
+            (sum, e) =>
+              sum
+              + (e?.scanProblems?.length ?? 0)
+              + (e?.excludedScanProblems ?? 0)
+              + (e?.transitionProblems?.length ?? 0)
+              + (e?.excludedTransitionProblems ?? 0),
+            0,
+          ),
+          conflicts: (s.conflicts?.length ?? 0) + (s.excludedConflicts ?? 0),
+        },
+      ]
+    })
+  }
+  // The pairs that run: neither paused nor halted (a halted one stays stopped, kits-hub.md).
+  const running = async () => (await list()).filter((s) => !s.paused && s.status !== 'halted')
+
   return {
     version: VERSION,
     used: () => existsSync(data),
     ready,
-    async list() {
-      const all = parse(
-        mutagenSessions,
-        JSON.parse(await sync('list', '--template', '{{json .}}')),
-        'mutagen sync list',
-      )
-      return all.flatMap((s): PairState[] => {
-        if (!s.name?.startsWith('dd-')) return []
-        const status = s.status ?? '',
-          connected = !!s.alpha?.connected && !!s.beta?.connected,
-          halted = status.startsWith('halted-'),
-          error = halted ? (HALTED[status] ?? status) : s.lastError
-        return [
-          {
-            id: s.name.slice(3),
-            paused: !!s.paused,
-            connected,
-            status: halted ? 'halted' : connected && status === 'watching' && s.successfulCycles ? 'ok' : 'busy',
-            ...(error && { error }),
-            problems: [s.alpha, s.beta].reduce(
-              (sum, e) =>
-                sum
-                + (e?.scanProblems?.length ?? 0)
-                + (e?.excludedScanProblems ?? 0)
-                + (e?.transitionProblems?.length ?? 0)
-                + (e?.excludedTransitionProblems ?? 0),
-              0,
-            ),
-            conflicts: (s.conflicts?.length ?? 0) + (s.excludedConflicts ?? 0),
-          },
-        ]
-      })
-    },
+    list,
     async keep({ id, root, ignore }) {
       // Mutagen takes any other text for a URL if it can; a path from / never is one.
       if (!isAbsolute(root)) throw new Error(`${root} is not a path from /`)
@@ -255,6 +255,20 @@ exit 1`,
     pause: one('pause'),
     resume: one('resume'),
     end: one('terminate'),
+    // A resume of a pair that runs does nothing: only a pause and a resume make its watch again.
+    async rewatch() {
+      if (!answers) return
+      for (const { id } of await running()) {
+        await one('pause')(id)
+        await one('resume')(id)
+      }
+    },
+    // A flush scans both sides in full. One that is not connected cannot take it.
+    async recheck() {
+      if (!answers) return
+      const ids = (await running()).filter((s) => s.connected).map((s) => nameOf(s.id))
+      if (ids.length) await sync('flush', '--skip-wait', ...ids)
+    },
     async clear() {
       if (!existsSync(data)) return
       bin = o.files.ready().mutagen // a daemon that a killed hostd left ends by a command alone
