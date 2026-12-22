@@ -17,6 +17,7 @@ import {
   placeOf,
   isAfterMerge,
 } from '../protocol.ts'
+import { stopsReady } from '../tickets-shared.ts'
 import {
   acceptorText,
   blockersOf,
@@ -187,7 +188,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: facts.map((f) => ({
         text: [factText(f).label, factText(f).text].filter(Boolean).join(' — '), // as readyDoc's
         mark: factMark(f),
-        tone: f.ok ? 'ok' : f.id === 'blockers' ? 'warn' : 'err',
+        tone: f.ok ? 'ok' : stopsReady(f) ? 'err' : 'warn',
       })),
     },
     {

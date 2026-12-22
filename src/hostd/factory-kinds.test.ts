@@ -769,6 +769,71 @@ describe('lessons', () => {
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
   }, 30_000)
 
+  test('a ticket without a kind and criteria: the foreman writes them once for its text; no rule lets them go, the human does, and the builder gets them', async () => {
+    advises = () => JSON.stringify({ kind: 'code', criteria: ['the login works', `no ${SECRET} in the log`] })
+    const l = await line('held', {
+      foreman: LESSONS,
+      intake: { status: 'Todo' },
+      rules: [{ when: { source: 'tracker' }, go: true }],
+    })
+    await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
+    const none = { kind: null, criteria: null }
+    const drafted = (key: string) =>
+      until(async () => ((await l.item(key))?.why?.code === 'drafted' ? l.item(key) : null), 10_000, `${key} drafted`)
+    l.tk.put('ENG-2', 'Fix the logout.', none)
+    expect((await drafted('ENG-2')).prompt).toContain('- the login works') // the intake's, past the rule
+    const i = await l.enqueue('ENG-1', 'Fix the login.', none)
+    expect([i.state, i.why?.code]).toEqual(['proposed', 'drafted']) // the human's own enqueue: they have not seen them
+    expect(i.prompt).not.toContain(SECRET)
+    const asked = bodies.length
+    await act(l.c, l.p.id, 'ENG-1', { do: 'go' })
+    expect(await first(l, 'Fix the login.')).toContain('- the login works')
+    expect(bodies).toHaveLength(asked) // the start reads the ticket again: the same text, no second call
+  }, 30_000)
+
+  test("a run starts only on the foreman's criteria that the item showed before the human's go", async () => {
+    let writes = (): string => JSON.stringify({ kind: 'code', criteria: ['version 1'] })
+    advises = () => writes()
+    const l = await line('held', { foreman: LESSONS, wip: 1, rules: [{ when: { source: 'agent' }, go: true }] })
+    const none = { kind: null, criteria: null }
+    const go = (key: string) => act(l.c, l.p.id, key, { do: 'go' })
+    const drafted = (key: string, text: string) =>
+      until(
+        async () => ((i) => (i?.why?.code === 'drafted' && i.prompt.includes(text) ? i : null))(await l.item(key)),
+        10_000,
+        `${key} shows ${text}`,
+      )
+    await l.enqueue('ENG-1', 'Hold the one place.')
+    await l.reach('ENG-1', 'build')
+    // no answer at the enqueue; one during the go: shown first, and the next go is on it
+    writes = () => {
+      throw new Error('no model')
+    }
+    expect((await l.enqueue('ENG-3', 'Fix the login.', none)).why?.code).toBe('notReady')
+    writes = () => JSON.stringify({ kind: 'code', criteria: ['version 1'] })
+    await go('ENG-3')
+    expect((await drafted('ENG-3', '- version 1')).state).toBe('proposed')
+    await go('ENG-3')
+    await l.reach('ENG-3', 'queued')
+    // an edit while it is queued, and a proposal that a rule let go: neither starts on what nobody saw
+    writes = () => JSON.stringify({ kind: 'code', criteria: ['version 2'] })
+    l.tk.put('ENG-3', 'Fix the login now.', none)
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // a proposal's ticket is made in a trusted one
+    l.tk.create = (xs) => (
+      l.tk.put('ENG-9', 'Do more.', { title: xs[0]!.title, ...none }),
+      { created: [{ ref: 'p', key: 'ENG-9', url: 'https://tracker.test/ENG-9' }] }
+    )
+    const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+    await l.c.call('factory.propose', { token, title: 'more', prompt: 'Do more.' })
+    await l.reach('ENG-9', 'queued')
+    await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
+    await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
+    await drafted('ENG-3', '- version 2')
+    await drafted('ENG-9', '- version 2')
+    await go('ENG-3')
+    expect(await first(l, 'Fix the login now.')).toContain('- version 2')
+  }, 30_000)
+
   // The human's level rule: hostd acts by its own facts, with no model.
   test("a failed review goes back by the rule once a run; a second failure is the human's, and two that did not help rest the rule", async () => {
     const l = await failing({ foreman: { model: false, levels: { review: 'rule' } }, retries: 0, wip: 3 })

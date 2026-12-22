@@ -168,7 +168,7 @@ const TOOLS = [
   ticket(
     'edit',
     'ticket_edit',
-    "Change a ticket's title, its description, or both; each one given is the whole new value, so read the ticket with ticket_get first. The description holds its `Kind:` line and its `## Acceptance criteria` list. Asks the user first, showing the change; if the ticket changes in the tracker before they allow it, nothing is written.",
+    "Change a ticket's title, its description, or both; each one given is the whole new value, so read the ticket with ticket_get first. The description holds its `## Acceptance criteria` list and may hold a `Kind:` line. Asks the user first, showing the change; if the ticket changes in the tracker before they allow it, nothing is written.",
     trackerArgs.pick({ key: true, title: true, body: true }),
   ),
   // feed_post: ungated, the receiver gets it framed as untrusted; session_start: hostd keeps it in the human's
@@ -331,7 +331,7 @@ const TOOLS = [
     for: 'chat',
     method: 'factory.submit',
     description:
-      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or by a rule the human set. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the human first.",
+      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or by a rule the human set. The ticket is its spec: its description, with the list under its `Acceptance criteria` heading, and its blocked-by links (edit the ticket to change them). A `Kind: <kind>` line is optional: the factory reads the kind from the text. Asks the human first.",
     args: PARAMS['factory.submit'].omit(noToken),
     send: (a, token) => ({ token, key: a.key }),
     text: (r) =>

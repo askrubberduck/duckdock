@@ -1,8 +1,9 @@
 import { kindName, t } from '../i18n/index.ts'
+import type { FactoryFact, FactoryJudgment, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
 // The readiness card's words (protocol.ts FactoryReady), the app's and the TUI's alike: a fact's label and its detail
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the gate's judgment, the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
-import type { FactoryFact, FactoryJudgment, FactoryReady, FactoryReadyRow, Place } from '../protocol.ts'
+import { stopsReady } from '../tickets-shared.ts'
 import { AGENT_NAME, placeWord } from './look.ts'
 import { configName } from './models.ts'
 
@@ -15,7 +16,9 @@ export function factText(f: FactoryFact): { label: string; text: string } {
   if (f.id === 'criteria')
     return {
       label,
-      text: f.ok ? t('factory.ready.criteriaN', { n: Number(f.detail) }) : t('factory.ready.criteriaFix'),
+      text: f.ok
+        ? t('factory.ready.criteriaN', { n: Number(f.detail) })
+        : t(f.writes ? 'factory.ready.criteriaFix' : 'factory.ready.criteriaAdd'),
     }
   if (f.id === 'kind')
     return {
@@ -47,8 +50,8 @@ export function factText(f: FactoryFact): { label: string; text: string } {
         : t('factory.ready.lineOn', { state: placeWord(f.detail as Place) }),
   }
 }
-// A fact's mark: held, failed, or (open blockers) waited for.
-export const factMark = (f: FactoryFact) => (f.ok ? '✓' : f.id === 'blockers' ? '⧗' : '✕')
+// A fact's mark: held, failed, or (open blockers, what the foreman writes) waited for.
+export const factMark = (f: FactoryFact) => (f.ok ? '✓' : stopsReady(f) ? '✕' : '⧗')
 // The prompt the builder gets, in its order: the factory's blocks, the ticket's brief after instruction, kind and why.
 export const briefParts = (
   r: FactoryReadyRow,
@@ -80,7 +83,7 @@ const stops = (r: FactoryReadyRow) =>
 // What to fix before it can go: its red facts' texts (open blockers are waited for, not fixed).
 export const fixesOf = (r: FactoryReadyRow) => {
   const s = stops(r)
-  return (s.length ? s : r.facts.filter((f) => !f.ok && f.id !== 'blockers')).map((f) => factText(f).text).join('; ')
+  return (s.length ? s : r.facts.filter((f) => !f.ok && stopsReady(f))).map((f) => factText(f).text).join('; ')
 }
 export const fixLine = (r: FactoryReadyRow) =>
   stops(r).length ? fixesOf(r) : t('factory.ready.fix', { what: fixesOf(r) })

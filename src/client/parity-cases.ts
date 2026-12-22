@@ -225,8 +225,8 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     )
   })
 
-  // The human's decision (2026-11-28): a ticket whose Kind the project lacks goes to the gate with why, not refused.
-  // Each fact readOf checks does so; an item at the gate is read again on the human's go.
+  // The human's decision (2026-12-23): a ticket needs no Kind line, and one the project lacks is code where no foreman says.
+  // Each fact readOf checks goes to the gate with why; an item at the gate is read again on the human's go.
   const rows = async (s: Side, project: ProjectId, key: string) =>
     (await s.call('factory.list', { project })).log
       .filter((x) => x.key === key && x.to === 'proposed')
@@ -244,29 +244,29 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     return text(items[0])
   }
 
-  on('enqueue puts a ticket of an unknown Kind or no criteria at the gate, not ready, journaled', async (s) => {
-    const l = await s.line(),
-      project = l.project
-    await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
-    const kind = await gated(s, project, 'ENG-142', /^not ready: kind: ENG-142's Kind must be one of \w/)
-    expect(await rows(s, project, 'ENG-142')).toEqual([null, kind])
-    await l.ticket('API-88', 'Kind: code\n\nNo list.')
-    const none = await gated(s, project, 'API-88', /^not ready: criteria: API-88 has no list under/)
-    expect(await rows(s, project, 'API-88')).toEqual([null, none])
-  })
+  on(
+    'enqueue takes a ticket of an unknown Kind as code, and puts one with no criteria at the gate, not ready, journaled',
+    async (s) => {
+      const l = await s.line(),
+        project = l.project
+      await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
+      const { items } = await s.call('factory.enqueue', { project, key: 'ENG-142' })
+      expect(items.map((x) => [placeOf(x), x.kind])).toEqual([['queued', 'code']])
+      await l.ticket('API-88', 'Kind: code\n\nNo list.')
+      const none = await gated(s, project, 'API-88', /^not ready: criteria: API-88 has no list under/)
+      expect(await rows(s, project, 'API-88')).toEqual([null, none])
+    },
+  )
 
   on(
     're-enqueue reads a gated ticket again: a failed fact keeps it at the gate, journaled once a change',
     async (s) => {
       const l = await s.line(),
         project = l.project
-      await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
-      const kind = await gated(s, project, 'ENG-142', /^not ready: kind: /)
-      expect(await gated(s, project, 'ENG-142', /^not ready: kind: /)).toBe(kind)
-      expect(await rows(s, project, 'ENG-142')).toEqual([null, kind]) // the same why: no row
       await l.ticket('ENG-142', 'Kind: code\n\nNo list.')
       const none = await gated(s, project, 'ENG-142', /^not ready: criteria: /)
-      expect(await rows(s, project, 'ENG-142')).toEqual([null, kind, none])
+      expect(await gated(s, project, 'ENG-142', /^not ready: criteria: /)).toBe(none)
+      expect(await rows(s, project, 'ENG-142')).toEqual([null, none]) // the same why: no row
       await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok')
       const { items } = await s.call('factory.enqueue', { project, key: 'ENG-142' })
       expect(items.map(placeOf)).toEqual(['queued'])

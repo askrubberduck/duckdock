@@ -207,7 +207,7 @@ export const refinable = (i: FactoryItem) =>
 const refinePrompt = (i: FactoryItem) =>
   [
     `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
-    `Read it with ticket_get. Propose a fix of its description to me (its \`Kind:\` line, its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
+    `Read it with ticket_get. Propose a fix of its description to me (its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
     placeOf(i) === 'hold'
       ? 'Then tell me to press Queue again on its card.'
       : 'The gate reads it again once it changes.',

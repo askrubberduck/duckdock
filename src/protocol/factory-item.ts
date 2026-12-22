@@ -288,11 +288,12 @@ export interface FactoryReview {
 // detail: the name, "" none), blockers (E5: each blocked-by link's ticket done or canceled; detail: the open ones, "KEY
 // state" comma-separated; not ready only by these, it is taken in and waits queued, checked again before it starts),
 // line (E6: no item of its key on the line; detail: its state on the line, or "report"), epic (E7: no tickets under it;
-// detail: how many). An unread ticket's row has the first two alone. detail is data: the client words it.
+// detail: how many). writes: red, and the foreman writes them. An unread ticket's row has the first two alone. detail is data: the client words it.
 export interface FactoryFact {
   id: 'tracker' | 'factory' | 'open' | 'criteria' | 'kind' | 'blockers' | 'line' | 'epic'
   ok: boolean
   detail: string
+  writes?: true
 }
 // The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else
 // the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null

@@ -169,8 +169,8 @@ export function acceptanceOf(text: string): string[] {
   return own
 }
 
-// A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code (the line
-// checks the name).
+// A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code. None is needed:
+// the foreman says it (factory-foreman.ts), else it is code.
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1]
 
 // A blocker's ticket no longer holds its dependent back: done or canceled.
@@ -188,13 +188,17 @@ export const onLineOf = (
       ? 'report'
       : ''
 
+// A red fact that keeps a ticket off the line. Blockers are waited for, a kind is found, and the foreman writes criteria.
+export const stopsReady = (f: FactoryFact) => f.id !== 'blockers' && f.id !== 'kind' && !f.writes
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
-// the project's; onLine: its key's place on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
+// the project's; onLine: its key's place on the line, "report", or "" (free); factory: why E8 fails, "" it holds;
+// writes: the project's foreman has a model, which writes the criteria that a ticket lacks.
 export function readyRowOf(
   v: Pick<TicketView, 'ticket' | 'body' | 'comments' | 'blockedBy' | 'blocks' | 'related' | 'children'>,
   kinds: string[],
   onLine: string,
   factory = '',
+  writes = true,
 ): FactoryReadyRow {
   const n = acceptanceOf(v.body).length,
     kind = kindOfBody(v.body) ?? null,
@@ -204,7 +208,7 @@ export function readyRowOf(
     { id: 'tracker', ok: true, detail: v.ticket.tracker },
     { id: 'factory', ok: !factory, detail: factory },
     { id: 'open', ok: open, detail: v.ticket.state || v.ticket.category },
-    { id: 'criteria', ok: n > 0, detail: String(n) },
+    { id: 'criteria', ok: n > 0, detail: String(n), ...(!n && writes && { writes: true as const }) },
     { id: 'kind', ok: !!kind && kinds.includes(kind), detail: kind ?? '' },
     { id: 'blockers', ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(', ') },
     { id: 'line', ok: !onLine, detail: onLine },
@@ -218,7 +222,7 @@ export function readyRowOf(
     brief: draftOf(v),
     blocks: [],
     facts,
-    ready: facts.every((f) => f.ok || f.id === 'blockers'),
+    ready: facts.every((f) => f.ok || !stopsReady(f)),
   }
 }
 
@@ -261,7 +265,6 @@ export function decomposeDraft(v?: Pick<TicketView, 'ticket' | 'body' | 'comment
       '1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.',
       '2. Propose 2-3 approaches with their cost and risk, and recommend one.',
       '3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:',
-      "   a first line `Kind: <kind>` (code, research, analytics, experiment, plan, or a kind of the project's own), then",
       '   Goal / Context / an `## Acceptance criteria` heading with its list of checks / Out of scope.',
       '4. All of this is your plan. Once I approve it, create them with one ticket_create call'
         + (v ? ` (parent ${v.ticket.key})` : ' (the epic first, epic: true)')

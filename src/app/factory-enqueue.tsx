@@ -68,8 +68,8 @@ export function EnqueueForm({
         r = await readReady(client.call, o!.h, o!.p.id, key.trim().toUpperCase())
       if (asked.current === at) setCard(r)
     })
-  // The ready rows, one by one, by key alone; one refused, or left at the gate not ready (a fact only enqueue checks,
-  // a blocker cycle), keeps the card, with why, the rest go.
+  // The ready rows, one by one, by key alone; one refused, or left at the gate (a fact only enqueue checks, a blocker
+  // cycle; the foreman's criteria to check), keeps the card, with why, the rest go.
   const put = () =>
     run(async () => {
       const at = asked.current,
@@ -78,8 +78,7 @@ export function EnqueueForm({
         await client
           .call(o!.h, 'factory.enqueue', { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
           .then(
-            (x) =>
-              x.items.forEach((i) => waitOf(i, 'go')?.by === 'ticket' && failed.push(`${i.key}: ${whyLine(i.why)}`)),
+            (x) => x.items.forEach((i) => waitOf(i, 'go') && failed.push(`${i.key}: ${whyLine(i.why)}`)),
             (e) => failed.push(`${r.key}: ${refusalText(r.key, e)}`),
           )
       if (asked.current === at) await check()

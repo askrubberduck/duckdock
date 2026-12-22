@@ -95,6 +95,8 @@ import {
   statusText,
   chatNext,
   readOf,
+  specNow,
+  DRAFTED,
   holds,
   picks,
   roomOf,
@@ -1174,14 +1176,6 @@ describe('the gate read', () => {
       'epic',
       'ENG-1 is an epic: go puts its open tickets on, each on its own',
     ])
-    expect(fact(() => readOf(kinds, view('no kind\n\n## Acceptance criteria\n- one')))).toEqual([
-      'kind',
-      'ENG-1 has no "Kind: <name>" line in its description: add one',
-    ])
-    expect(fact(() => readOf(kinds, view('Kind: poem\n\n## Acceptance criteria\n- one')))).toEqual([
-      'kind',
-      "ENG-1's Kind must be one of code, research",
-    ])
     expect(fact(() => readOf(kinds, view('Kind: code\n\nno list')))).toEqual([
       'criteria',
       'ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
@@ -1201,6 +1195,14 @@ describe('the gate read', () => {
     expect(t.spec).toBe(readOf(kinds, view(`${body}\n`)).spec) // the same kind and criteria
     expect(t.desc).not.toBe(readOf(kinds, view(`${body}\n`)).desc) // another text
     expect(readOf(kinds, view(body, { parentTitle: 'orphan' })).parent_title).toBeNull()
+    // at the merge: what the foreman wrote holds while the ticket still lacks it; the ticket's own word counts
+    const wrote = readOf(
+      kinds,
+      view(`Kind: code\n\n## Acceptance criteria\n\n${DRAFTED}\n\n- one\n\n## Ticket\n\nthe text`),
+    )
+    expect(specNow(kinds, wrote, 'the text, a typo fixed')).toBe(wrote.spec)
+    expect(specNow(kinds, wrote, '## Acceptance criteria\n- three')).not.toBe(wrote.spec)
+    expect(specNow(kinds, t, 'Kind: code\n\nits own list removed')).not.toBe(t.spec)
   })
   test('blockers open at the start', () => {
     const l = (key: string, category: Ticket['category']) => ticket({ key, category })

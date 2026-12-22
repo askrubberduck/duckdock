@@ -69,6 +69,12 @@ export const specOf = (kind: string | null | undefined, own: string[]) =>
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
   sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
+// The line under criteria that the foreman wrote: no run starts on them before the human's go.
+export const DRAFTED = '(Written by the foreman: the ticket had none.)'
+export const isDrafted = (prompt: string) => prompt.includes(DRAFTED)
+// The foreman's criteria in a text (now) that the item did not show in the one before (was): no go covers them.
+export const unseen = (was: string, now: string) =>
+  isDrafted(now) && JSON.stringify(acceptanceOf(was)) !== JSON.stringify(acceptanceOf(now))
 // Its review round is open (a claim's opens one: factory-stage-review.ts openRound).
 export const inRound = (r: Pick<ItemRow, keyof Standing | 'hold' | 'criteria'>) =>
   isJudging(placeOf(r)) && r.criteria !== null
@@ -236,12 +242,27 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
     throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
   return { kind: v, done: ks[v]!.done }
 }
+// A ticket's kind: its Kind line's, when it is one of the project's (ks); else code.
+export const kindFrom = (ks: Kinds, body: string) => {
+  const name = kindOfBody(body)
+  return name && Object.hasOwn(ks, name) ? name : 'code'
+}
+// The spec of a run's ticket as its text (body) says it now; what the text leaves out is the run's own, as the foreman
+// wrote it and the human confirmed it.
+export const specNow = (ks: Kinds, r: Pick<ItemRow, 'kind' | 'prompt'>, body: string) => {
+  const own = acceptanceOf(body),
+    kind = kindOfBody(body)
+  return specOf(
+    kind && Object.hasOwn(ks, kind) ? kind : r.kind,
+    own.length || !isDrafted(r.prompt) ? own : acceptanceOf(r.prompt),
+  )
+}
 // A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
-// is not open, an epic, its kind none of the project's (ks), or it has no criteria: each with what to fix in the
+// is not open, an epic, or it has no criteria: each with what to fix in the
 // ticket and its fact (FactoryFact's id).
-export const readOf = (ks: Kinds, v: TicketView) => {
+export const readOf = (ks: Kinds, v: TicketView & { desc?: string }) => {
   const key = v.ticket.key,
-    name = kindOfBody(v.body),
+    kind = kindFrom(ks, v.body),
     own = acceptanceOf(v.body)
   const no = (fact: string, why: string) => Object.assign(new Error(why), { fact })
   if (!ticketOpen(v.ticket))
@@ -250,13 +271,6 @@ export const readOf = (ks: Kinds, v: TicketView) => {
       `${key} is ${v.ticket.state || v.ticket.category} in the tracker: only an open ticket goes on the line`,
     )
   if (v.children?.length) throw no('epic', `${key} is an epic: go puts its open tickets on, each on its own`)
-  if (!name) throw no('kind', `${key} has no "Kind: <name>" line in its description: add one`)
-  let k: ReturnType<typeof kindIn>
-  try {
-    k = kindIn(ks, name, `${key}'s Kind`)
-  } catch (e) {
-    throw no('kind', (e as Error).message)
-  }
   if (!own.length)
     throw no(
       'criteria',
@@ -264,17 +278,17 @@ export const readOf = (ks: Kinds, v: TicketView) => {
     )
   return {
     prompt: draftOf(v),
-    kind: k.kind,
-    done: k.done,
+    kind,
+    done: ks[kind]!.done,
     acceptance: JSON.stringify(own),
     url: v.ticket.url,
     parent: v.parent?.toUpperCase() ?? null,
     parent_title: (v.parent && v.parentTitle) || null,
     at: v.ticket.updatedAt,
-    desc: descOf(v),
+    desc: v.desc ?? descOf(v), // the tracker's own text, not what the foreman added (specTicket)
     labels: JSON.stringify(v.labels ?? []),
     priority: v.priority ?? null,
-    spec: specOf(k.kind, own),
+    spec: specOf(kind, own),
     links: v.blockedBy ?? [],
     blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))],
   }

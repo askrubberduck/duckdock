@@ -814,7 +814,7 @@ describe('enqueue to a PR and its end', () => {
     const queued = queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
     expect(queued.at(-1)).toBe('ENG-3')
     // a ticket not ready: it waits at the gate, no place in the queue
-    tk.put('ENG-4', 'no kind here', { kind: null })
+    tk.put('ENG-4', 'no criteria here', { criteria: null })
     const g = await c.call<Result<'factory.enqueue'>>('factory.enqueue', {
       project: p.id,
       key: 'ENG-4',

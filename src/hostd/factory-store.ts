@@ -57,6 +57,7 @@ export {
   type StepOutcome,
   type TicketRow,
   type EvalRow,
+  type SpecRow,
   whyTextOf,
 } from './factory-store-rows.ts'
 

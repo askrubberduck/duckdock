@@ -555,7 +555,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const v = mockView(p.key),
         kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})]
       const rowOf = (key: string) => ({
-        ...readyRowOf(mockView(key), kinds, onLineOf(fItems.find((i) => i.project === p.project && i.key === key)), no),
+        ...readyRowOf(
+          mockView(key),
+          kinds,
+          onLineOf(fItems.find((i) => i.project === p.project && i.key === key)),
+          no,
+          f.foreman?.model !== false,
+        ),
         blocks: [
           {
             id: 'instruction' as const,

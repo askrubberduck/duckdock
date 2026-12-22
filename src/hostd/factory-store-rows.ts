@@ -306,6 +306,15 @@ export type DecisionRow = {
   p: number | null
   hash: string | null
 }
+export type SpecRow = {
+  project: ProjectId
+  key: string
+  desc: string
+  kind: string
+  criteria: string // a JSON list
+  usd: number
+  ts: number
+}
 export type EvalRow = {
   project: ProjectId
   model: string
