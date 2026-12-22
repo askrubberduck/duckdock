@@ -125,7 +125,7 @@ export const ONCE_MS = 30 * 86_400_000
 // The host settings' retentionDays when unset: off, everything kept (the human, 2026-11-23). A number: a ONCE row and an
 // untouched chat's events go after it (hostd/server.ts).
 export const RETENTION_DAYS: number | 'off' = 'off'
-// What a paired device (`duckdock serve --remote`, a phone over the tailnet) may not call; serve refuses it before hostd
+// What a paired device (`duckdock serve --remote`, a phone) may not call; serve refuses it before hostd
 // sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts).
 export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   // The dock client's own roles: the hub, the MCP and tracker relays, kit sync's routes (the Mac's kitSyncClient), the

@@ -534,7 +534,6 @@ export async function main() {
         return remotePanel.setOn(m.on)
       case 'remote.addr':
         return remotePanel.addr({
-          origin: m.origin,
           port: m.port,
           host: m.host,
           proxy: m.proxy,

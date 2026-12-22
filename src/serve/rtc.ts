@@ -14,7 +14,7 @@ import { addresses, APP_ORIGIN, BUSY, fingerprint, IDENTITY } from './front-rtc.
 import { panelSocket } from './panel-socket.ts'
 import { control, CTL, FIN, pageOffer, piece, readUfrag, type Told } from './rtc-wire.ts'
 
-export const rtcLimits = {
+const rtcLimits = {
   loginMs: 10_000, // from the first packet to an open panel socket
   pending: 32, // pages before that, at once: one more takes the place of the oldest with no handshake yet
   perSecond: 50, // new pages: each costs over 1 ms of the one thread, and a browser asks again

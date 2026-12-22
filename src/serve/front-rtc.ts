@@ -1,5 +1,5 @@
 // The panel for a browser that connects to this machine directly (front.ts): `serve --rtc` (rtc.ts) answers it and
-// relays to the panel. No login beside the device's token, so every request's is "".
+// relays to the panel.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname, networkInterfaces } from 'node:os'
@@ -10,6 +10,7 @@ import { self } from '../hostd/bridge.ts'
 import type { Lifetime } from '../lifetime.ts'
 import type { Front } from './front.ts'
 import { writeInvite } from './rtc-wire.ts'
+import { stopped, tell, told, untell } from './way-state.ts'
 
 // The page is static, from here (a browser wants HTTPS); the panel's data never goes through it.
 export const APP_ORIGIN = 'https://app.duckdock.dev'
@@ -23,17 +24,6 @@ const fingerprintOf = (certPem: string) =>
 export const fingerprint = (file = IDENTITY()) => fingerprintOf(JSON.parse(readFileSync(file, 'utf8')).certPem)
 // serve --rtc's exit code when another program has its UDP port.
 export const BUSY = 3
-// What the other processes that ask see of it (remote-cli.ts remoteStatus): its pid while it serves, "busy", or no file.
-const STATE = () => join(dirname(PREFS), 'rtc.state')
-function state(): 'up' | 'busy' | 'down' {
-  try {
-    const s = readFileSync(STATE(), 'utf8')
-    return s === 'busy' ? s : process.kill(Number(s), 0) ? 'up' : 'down'
-  } catch {
-    return 'down' // no file, or no such process
-  }
-}
-
 // This machine's addresses a phone may reach: the forwarded one, then IPv4 (home network, VPN, public). Two IPv6 at most: a machine has
 // several for one network. No <name>.local: browsers do not resolve it here.
 export function addresses(all = networkInterfaces()) {
@@ -46,8 +36,8 @@ export function addresses(all = networkInterfaces()) {
 }
 
 function keep(port: number, life: Lifetime) {
-  let stopped = false
-  rmSync(STATE(), { force: true })
+  let over = false
+  untell('rtc')
   const start = () => {
     // stdin: its end tells the child that this process is gone, however it ended.
     const child = Bun.spawn([...self(), 'serve', '--rtc', String(port), String(readRemote().port)], {
@@ -58,40 +48,37 @@ function keep(port: number, life: Lifetime) {
     void child.stdout
       .getReader()
       .read()
-      .then((r) => !r.done && !stopped && writeFileSync(STATE(), String(child.pid)))
-    void child.exited.then((code) => code === BUSY && !stopped && writeFileSync(STATE(), 'busy'))
+      .then((r) => !r.done && !over && tell('rtc', { pid: child.pid }))
+    void child.exited.then((code) => code === BUSY && !over && tell('rtc', { busy: true }))
     return child
   }
   let p = start()
   life.every(5000, () => void ((p.exitCode !== null || p.signalCode !== null) && (p = start())), { unref: true })
   return {
     async stop() {
-      stopped = true
+      over = true
       p.kill()
       await p.exited
-      rmSync(STATE(), { force: true })
+      untell('rtc')
     },
   }
 }
 
 export const rtc: Front = {
   id: 'rtc',
-  address: () => ({ origin: APP_ORIGIN, login: '', node: hostname().replace(/\.local$/, '') }),
+  address: () => ({ origin: APP_ORIGIN, node: hostname().replace(/\.local$/, '') }),
   link(code) {
     if (!existsSync(IDENTITY())) return // made at its first start
     const v = { fingerprint: fingerprint(), port: readRemote().port, code, addrs: addresses() }
     return v.addrs.length ? `${APP_ORIGIN}/#p=${writeInvite(v)}` : undefined
   },
-  login: () => '',
-  status(port) {
-    const now = state()
-    if (now === 'up') return {}
-    if (now === 'busy') return { why: `another program has UDP port ${port}`, cause: { kind: 'udp', port } }
-    const log = join(dirname(PREFS), 'remote.log')
-    return { why: `direct access is not running: see ${log}`, cause: { kind: 'stopped', log } }
+  status() {
+    const s = told('rtc'),
+      { port } = readRemote()
+    if (s?.busy) return { why: `another program has UDP port ${port}`, cause: { kind: 'udp', port } }
+    return s ? {} : stopped('direct access is not running')
   },
   keep,
-  end: async () => {}, // it ends with serve --remote
   keys: {
     export: () => (existsSync(IDENTITY()) ? readFileSync(IDENTITY()).toString('base64') : ''),
     import(b64, dir) {
@@ -99,9 +86,5 @@ export const rtc: Front = {
       else rmSync(IDENTITY(dir), { force: true })
     },
     forget: () => rmSync(IDENTITY(), { force: true }),
-  },
-  moves: {
-    blocked: () => undefined,
-    lacks: () => undefined,
   },
 }

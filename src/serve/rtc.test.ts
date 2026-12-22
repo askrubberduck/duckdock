@@ -1,4 +1,4 @@
-// The panel over WebRTC: serve --remote with the tailnet's and the direct way (mock hosts) and serve --rtc in front of it, each its own
+// The panel over WebRTC: serve --remote with both ways on (mock hosts) and serve --rtc in front of it, each its own
 // process, and pages that connect as a browser does, with werift for the browser.
 import { afterAll, expect, spyOn, test } from 'bun:test'
 import { createSocket } from 'node:dgram'
@@ -39,16 +39,12 @@ import { REVOKED } from './wire.ts'
 const home = await mkdtemp(join(tmpdir(), 'dd-rtc-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home
 mkdirSync(conf, { recursive: true })
-const NODE = 'https://mac.example.ts.net',
-  LOGIN = 'me@example.com',
-  OWN = 'https://duck.example.com'
+const OWN = 'https://duck.example.com'
 writeFileSync(
   join(conf, 'prefs.json'),
   JSON.stringify({
     remotePort: 0,
-    remoteWays: ['rtc', 'tailscale', 'proxy'],
-    remoteOrigin: NODE,
-    remoteLogin: LOGIN,
+    remoteWays: ['rtc', 'proxy'],
     remoteProxy: OWN,
     remoteProxyPort: 0,
   }),
@@ -112,7 +108,7 @@ async function page(fingerprint = rtc.fingerprint, rude = false) {
 test('a page pairs, opens the panel and is revoked, a second one beside it, all on one UDP port', async () => {
   const a = await page()
   await a.opened()
-  expect(await a.ask({ op: 'who' })).toMatchObject({ status: 200, body: { login: '', owner: true, paired: false } })
+  expect(await a.ask({ op: 'who' })).toMatchObject({ status: 200, body: { paired: false } })
   const code = devices.issue('phone', 'rtc')
   expect(await a.ask({ op: 'pair', code: 'WRONGONE' })).toMatchObject({ op: 'pair', status: 403 })
   const paired = (await a.ask({ op: 'pair', code })) as { status: number; body: { device: string; token: string } }
@@ -136,33 +132,28 @@ test('a page pairs, opens the panel and is revoked, a second one beside it, all 
 }, 30_000)
 
 test('each way has its own door: a device gets in by the one it paired by, whatever its request says', async () => {
-  const { tailscale, rtc: direct, proxy } = panel.ports as Record<WayId, number>
-  const node = { Origin: NODE, 'Tailscale-User-Login': LOGIN }
-  const who = async (port: number, token: string, h: Record<string, string>) =>
-    (await fetch(`http://127.0.0.1:${port}/pair`, { headers: { ...h, Authorization: `Bearer ${token}` } })).json()
-  const pair = (port: number, h: Record<string, string>, way: WayId = port === direct ? 'rtc' : 'tailscale') =>
+  const { rtc: direct, proxy } = panel.ports as Record<WayId, number>
+  const who = async (port: number, token: string) =>
+    (await fetch(`http://127.0.0.1:${port}/pair`, { headers: { Authorization: `Bearer ${token}` } })).json()
+  const pair = (port: number, origin: string, way: WayId) =>
     fetch(`http://127.0.0.1:${port}/pair`, {
       method: 'POST',
-      headers: h,
+      headers: { Origin: origin },
       body: JSON.stringify({ code: devices.issue('phone', way) }),
     })
-  const a = (await (await pair(tailscale, node)).json()) as { device: string; token: string },
-    b = (await (await pair(direct, { Origin: APP_ORIGIN })).json()) as { device: string; token: string }
+  const a = (await (await pair(proxy, OWN, 'proxy')).json()) as { device: string; token: string },
+    b = (await (await pair(direct, APP_ORIGIN, 'rtc')).json()) as { device: string; token: string }
   const ways = new Map(devices.list().map((d) => [d.id, d.way]))
-  expect([ways.get(a.device), ways.get(b.device)]).toEqual(['tailscale', 'rtc'])
-  expect(await who(tailscale, a.token, node)).toMatchObject({ paired: true })
-  expect(await who(tailscale, b.token, node)).toMatchObject({ paired: false })
-  expect(await who(direct, a.token, node)).toMatchObject({ login: '', paired: false })
-  expect((await pair(direct, node)).status).toBe(403) // the tailnet's page, forged at the direct door
-  expect((await pair(tailscale, { ...node, Origin: APP_ORIGIN })).status).toBe(403)
-  expect((await pair(direct, { Origin: APP_ORIGIN }, 'tailscale')).status).toBe(403) // a code for the other way
-  expect((await pair(tailscale, node, 'rtc')).status).toBe(403)
-  // The human's own proxy: the internet reaches it, so a tailnet login in a request is nothing, and no name is told.
-  const c = (await (await pair(proxy, { Origin: OWN }, 'proxy')).json()) as { token: string }
-  expect((await pair(proxy, node, 'proxy')).status).toBe(403)
-  expect(await who(proxy, a.token, node)).toMatchObject({ node: null, login: '', paired: false })
-  expect(await who(tailscale, c.token, node)).toMatchObject({ paired: false })
-  const own = await who(proxy, c.token, {}),
+  expect([ways.get(a.device), ways.get(b.device)]).toEqual(['proxy', 'rtc'])
+  expect(await who(direct, b.token)).toMatchObject({ paired: true })
+  expect(await who(direct, a.token)).toMatchObject({ paired: false })
+  expect((await pair(direct, OWN, 'rtc')).status).toBe(403) // the other way's page
+  expect((await pair(proxy, APP_ORIGIN, 'proxy')).status).toBe(403)
+  expect((await pair(direct, APP_ORIGIN, 'proxy')).status).toBe(403) // a code for the other way
+  expect((await pair(proxy, OWN, 'rtc')).status).toBe(403)
+  // The internet reaches the human's own proxy: no name is told.
+  expect(await who(proxy, b.token)).toMatchObject({ node: null, paired: false })
+  const own = await who(proxy, a.token),
     at = `http://127.0.0.1:${proxy}`
   expect(own).toMatchObject({ paired: true })
   expect(await doubtOf(at, own.panel)).toBeUndefined()

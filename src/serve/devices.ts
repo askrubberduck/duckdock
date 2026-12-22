@@ -3,10 +3,10 @@
 // is a duckdock secret). Codes and tokens are kept as sha256 only (both are
 // random, so no slow hash is needed); a token is shown once, to the device that paired.
 // Not a boundary against this user (docs/remote.md): a process running as the user, an agent included, can insert a
-// devices row with a token of its own and connect as a paired device, its Tailscale-User-Login forged on 127.0.0.1;
+// devices row with a token of its own and connect as a paired device;
 // the same limit hostd/peer.ts admits. Accepted: only a separate OS user or a sandbox for agents closes it.
 import { Database } from 'bun:sqlite'
-import { chmodSync, mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { PREFS, type WayId } from '../client/prefs.ts'
@@ -18,7 +18,6 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
 export interface Device {
   id: string
   name: string
-  login: string
   way: WayId
   created: number
   seen: number | null
@@ -33,8 +32,8 @@ export interface PushSub {
   lang: string
 }
 const DEVICE = `
-  SELECT id, name, login, created, seen,
-    coalesce((SELECT way FROM device_ways WHERE device_ways.device = devices.id), 'tailscale') AS way,
+  SELECT id, name, created, seen,
+    (SELECT way FROM device_ways WHERE device_ways.device = devices.id) AS way,
     EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push,
     EXISTS (SELECT 1 FROM terminals WHERE terminals.device = devices.id) AS term
   FROM devices
@@ -68,6 +67,8 @@ const normal = (code: string) => code.toUpperCase().replace(/[^0-9A-Z]/g, '')
 
 export function openDevices(dir = dirname(PREFS)) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
+  // The keys and the log of the tailnet node that a panel before 0.12.0 had.
+  for (const f of ['tsnode', 'tsnode.log']) rmSync(join(dir, f), { recursive: true, force: true })
   const file = join(dir, 'remote.db'),
     was = process.umask(0o077)
   let db: Database
@@ -111,14 +112,15 @@ export function openDevices(dir = dirname(PREFS)) {
       )
     `)
     db.run('CREATE TABLE IF NOT EXISTS terminals (device TEXT PRIMARY KEY)')
-    // Tables of their own: a panel before 0.12.0 still writes codes and devices by position. No row: the tailnet's.
     db.run('CREATE TABLE IF NOT EXISTS code_ways (hash TEXT PRIMARY KEY, way TEXT NOT NULL)')
     db.run('CREATE TABLE IF NOT EXISTS device_ways (device TEXT PRIMARY KEY, way TEXT NOT NULL)')
+    // Paired by the tailnet, which a panel before 0.12.0 had: no way lets them in, and a push would still reach them.
+    db.run("DELETE FROM devices WHERE id NOT IN (SELECT device FROM device_ways WHERE way <> 'tailscale')")
   }).immediate()
 
   return {
     // A new code replaces any earlier one: one pending at a time, good for its way alone.
-    issue(name: string, way: WayId = 'tailscale', now = Date.now()) {
+    issue(name: string, way: WayId, now = Date.now()) {
       let code = ''
       while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += ALPHABET[b % 31] // 248 = 8 * 31: unbiased
       db.transaction(() => {
@@ -130,27 +132,22 @@ export function openDevices(dir = dirname(PREFS)) {
       return code
     },
     // A wrong code leaves the pending one: 31^8 codes and CODE_MS make a guess hopeless, and one that spent it would let
-    // any local user stop a pairing (docs/remote.md). login: the login the device came with, "" by a way without logins (front.ts).
-    pair(
-      code: string,
-      login: string,
-      way: WayId,
-      now = Date.now(),
-    ): { device: string; token: string; name: string } | undefined {
+    // any local user stop a pairing (docs/remote.md).
+    pair(code: string, way: WayId, now = Date.now()): { device: string; token: string; name: string } | undefined {
       return db
         .transaction(() => {
           const row = db
-            .query<{ name: string; expires: number; way: string }, [string]>(`
-              SELECT name, expires, coalesce(code_ways.way, 'tailscale') AS way
-              FROM codes LEFT JOIN code_ways USING (hash)
-              WHERE hash = ?
+            .query<{ name: string; expires: number }, [string, string]>(`
+              SELECT name, expires FROM codes JOIN code_ways USING (hash)
+              WHERE hash = ? AND way = ?
             `)
-            .get(sha(normal(code)))
-          if (!row || row.expires <= now || row.way !== way) return
+            .get(sha(normal(code)), way)
+          if (!row || row.expires <= now) return
           db.run('DELETE FROM codes')
           const device = Buffer.from(random(6)).toString('hex'),
             token = Buffer.from(random(32)).toString('hex')
-          db.run('INSERT INTO devices VALUES (?, ?, ?, ?, ?, NULL)', [device, row.name, login, sha(token), now])
+          // login: the tailnet's, before 0.12.0
+          db.run("INSERT INTO devices VALUES (?, ?, '', ?, ?, NULL)", [device, row.name, sha(token), now])
           db.run('INSERT INTO device_ways VALUES (?, ?)', [device, way])
           return { device, token, name: row.name }
         })

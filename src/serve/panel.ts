@@ -1,11 +1,11 @@
 // Where the remote panel (serve --remote) runs, a setting of the client's (prefs "remoteAt"): this machine, or one
 // connected host that stays up when a MacBook sleeps. Settings › Remote access and the TUI's /devices go through here: on a
 // host each is `duckdock remote … --json` over ssh, run by the host build deployed beside its hostd (PANEL).
-// The panel's address is its own tailnet node's (tsnode.ts), so it is the same wherever the panel runs: phones keep it.
-// move checks the target first and refuses with every missing thing, the target as it was. Then the old panel stops
-// (its node's keys free), the new machine takes its devices and node (and, on a host, the client's prefs, hosts,
+// Its keys (front.ts) go with it, so the paired phones know it wherever it runs.
+// move checks the target first and refuses with every missing thing, the target as it was. Then the old panel stops,
+// the new machine takes its devices and keys (and, on a host, the client's prefs, hosts,
 // ssh_config, trackers and dock.json) and starts, and must come up running and served (stopped again if the old one was off);
-// only then is the node forgotten on the old one. Any failure from the stop on stops the new one, puts back what it
+// only then are the keys forgotten on the old one. Any failure from the stop on stops the new one, puts back what it
 // took, and starts the old one again: never half-moved. One move at a time.
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -18,10 +18,10 @@ import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { type RemoteAddr, remoteStatus as remoteStatusSchema } from '../serve-schema.ts'
+import { type RemoteAddr, remoteStatus as remoteStatusSchema, remoteStatusOld } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { type Device, openDevices } from './devices.ts'
-import { allFronts, type Front, fronts } from './front.ts'
+import { allFronts } from './front.ts'
 import {
   type Bundle,
   type Exported,
@@ -36,7 +36,6 @@ import {
   take,
   untake,
 } from './remote-cli.ts'
-import { NODE_BIN, tailscaledFor } from './tsnode.ts'
 import type { Issued } from './wire.ts'
 
 export const PANEL = '~/.duckdock/bin/duckdock-panel'
@@ -58,7 +57,6 @@ const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
   }
 }
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`
 export type Moved = { missing: string[]; status?: RemoteStatus }
 const textOf = (file: string) => {
   try {
@@ -78,8 +76,6 @@ const routes = (to: string, hosts: string[], hub?: Hub) =>
     ]),
   )
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, 'utf8') : undefined)
-// The ways on in a panel's status; one before 0.12.0 has the tailnet alone.
-const waysOn = (s: RemoteStatus): WayId[] => s.ways?.filter((w) => w.on).map((w) => w.way) ?? ['tailscale']
 let queue: Promise<unknown> = Promise.resolve()
 // flock(2): a dead mover's lock is the kernel's to drop; a live one's move is waited for, up to a slow move's time.
 const MOVE_WAIT_MS = 600_000
@@ -91,13 +87,12 @@ const locked = <T>(fn: () => Promise<T>) =>
     fn,
   )
 
-// build: the host build and the tailscaled for a target, to deploy (either absent: missing).
+// build: the host build for a target, to deploy (absent: missing).
 export function panel(
   run: Run = sshRun,
   deploy = deployPanel,
-  build = (target: string) => ({ panel: buildFor(target), tailscaled: tailscaledFor(target, false) }),
+  build = buildFor,
   startMs = 30_000,
-  blocked = (ways: Front[]) => ways.map((f) => f.moves.blocked()).find(Boolean),
   compiled = Bun.main.includes('$bunfs'),
 ) {
   const on = async (alias: string, args: string, stdin?: string) => {
@@ -106,9 +101,14 @@ export function panel(
     return r.out
   }
   const json = async <T>(alias: string, args: string, stdin?: string) => JSON.parse(await on(alias, args, stdin)) as T
-  // A host panel's status: parsed here, as it names a link to open and a command to copy.
-  const status = async (alias: string, args: string, stdin?: string) =>
-    parse(remoteStatusSchema, JSON.parse(await on(alias, args, stdin)), `${alias}: status`)
+  // A host panel's status: parsed here, as it names a path to copy.
+  const status = async (alias: string, args: string, stdin?: string): Promise<RemoteStatus> => {
+    const v: unknown = JSON.parse(await on(alias, args, stdin)),
+      old = remoteStatusOld.safeParse(v)
+    if (!old.success) return parse(remoteStatusSchema, v, `${alias}: status`)
+    const { running, port } = old.data // follow replaces it
+    return { on: old.data.on, running, port, own: {}, ways: [], why: `update duckdock on ${alias}` }
+  }
   const at = () => readRemote().at ?? 'local'
   // The machine's side: this one in-process, a host through its panel binary.
   const side = (m: string) =>
@@ -137,31 +137,24 @@ export function panel(
         }
 
   // What the target lacks to run the panel (none: it can), its platform for a host. A host's shell checks first; with
-  // those passed the panel binary tries the trackers with their credentials from there, and with keep (a move) it and
-  // its tailscaled are deployed once all passed: a check leaves the target as it was.
+  // those passed the panel binary tries the trackers with their credentials from there, and with keep (a move) it is
+  // deployed once all passed: a check leaves the target as it was.
   // Every other host is tried from there with duckdock's ssh_config as the panel would use it: ssh, then its hostd at
-  // its own path; what the front needs from there too (front.ts probe). macOS needs a GUI login: the
-  // LaunchAgent goes to launchd's gui/<uid> domain, absent without one.
+  // its own path. macOS needs a GUI login:
+  // the LaunchAgent goes to launchd's gui/<uid> domain, absent without one.
   async function check(
     to: string,
     log: (s: string) => void = () => {},
     keep = false,
     hub?: Hub,
-    ways = fronts(),
   ): Promise<{ missing: string[]; target?: string }> {
-    const no = blocked(ways)
-    if (to === 'local')
-      return {
-        missing: [no, ...ways.map((f) => f.moves.lacks())].filter((x): x is string => !!x),
-      }
+    if (to === 'local') return { missing: [] }
     if (!readHosts().includes(to)) return { missing: [`${to} is not one of the hosts`] }
     const others = readHosts().filter((h) => h !== to),
       config = ownSsh(),
       way = routes(to, others, hub)
     const reachCmd = (h: string) => way.get(h)!.probe(h, remoteBin(h), config !== undefined)
-    const probes = ways.flatMap((f) => f.moves.probe ?? [])
-    const [nets, uname, svc, ...reach] = await Promise.all([
-      Promise.all(probes.map((x) => run(to, x.cmd))),
+    const [uname, svc, ...reach] = await Promise.all([
       run(to, 'uname -sm'),
       run(
         to,
@@ -171,12 +164,10 @@ export function panel(
     ])
     if (!uname.ok) return { missing: [`${to}: ${uname.out}`] }
     const target = TARGETS[uname.out],
-      missing: string[] = no ? [no] : []
-    const b = target ? build(target) : undefined
+      missing: string[] = []
+    const bin = target ? build(target) : undefined
     if (!target) missing.push(`unsupported platform "${uname.out}"`)
-    else if (!b?.panel) missing.push(`no duckdock-host-${target} build here to deploy (bun run dist)`)
-    else if (!b.tailscaled) missing.push(`no tailscaled-${target} build here to deploy (bun run dist)`)
-    nets.forEach((r, i) => !r.ok && missing.push(probes[i]!.why(r.out)))
+    else if (!bin) missing.push(`no duckdock-host-${target} build here to deploy (bun run dist)`)
     if (target?.startsWith('linux')) {
       if (!svc.ok) missing.push(`systemd --user: ${svc.out || 'not available'}`)
       else if (svc.out !== 'yes')
@@ -193,9 +184,8 @@ export function panel(
     // move) and the trackers answering, the binary goes to its place from there; else nothing is left on the target.
     const trackers = textOf(TRACKERS)
     let placed = false
-    if (trackers !== undefined) {
-      const bin = b!.panel!,
-        n = Buffer.byteLength(trackers)
+    if (trackers !== undefined && bin) {
+      const n = Buffer.byteLength(trackers)
       const { bytes, unpack } = await payload(bin, bin.endsWith('.zst') && (await run(to, 'command -v zstd')).ok)
       const r = await run(
         to,
@@ -225,25 +215,21 @@ export function panel(
     if (to === from) return { missing: [], status: { ...(await side(to).status()), at: to } }
     log(`checking ${to}`)
     const was = await side(from).status()
-    const c = await check(to, log, true, hub, fronts(waysOn(was)))
+    const c = await check(to, log, true, hub)
     if (c.missing.length) return { missing: c.missing }
     let st: RemoteStatus,
       taken = false
     try {
       log(`stopping it on ${from}`)
-      if (was.on) await side(from).setOn(false) // its node's keys free: one daemon with them at a time
-      const ex = await side(from).export(),
-        out = { ...ex, ways: ex.ways ?? waysOn(was) }
+      if (was.on) await side(from).setOn(false)
+      const out = await side(from).export()
       const b: Bundle =
         to === 'local'
           ? out
           : {
               ...out,
-              // The client's prefs (its node's name among them), but where its own panel runs.
-              prefs: {
-                ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin|Host)$/.test(k))),
-                remoteNode: readRemote().name,
-              },
+              // The client's prefs, but where its own panel runs.
+              prefs: Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Host)$/.test(k))),
               hosts: readHosts().filter((h) => h !== to),
               ssh: hub ? marked(ownSsh() ?? '', routes(to, readHosts(), hub)) : ownSsh(),
               trackers: textOf(TRACKERS),
@@ -251,17 +237,16 @@ export function panel(
             }
       log(`starting it on ${to}`)
       taken = true
-      // Started even when the old one was off: the target shows it runs the panel (its service, its node, HTTPS).
+      // Started even when the old one was off: the target shows it runs the panel (its service, its ways).
       st = await side(to).take(b, true)
-      // Started: running and served (launchd or systemd and the node take a moment). A node never signed in comes up
-      // waiting for its sign-in, as it was; a proxy way without its address, as it was too.
-      const served = (s: Pick<RemoteStatus, 'why' | 'login' | 'cause'>) =>
-        !s.why || (!out.node && !!s.login) || s.cause?.kind === 'address'
-      const up = (s: RemoteStatus) => s.running && (s.ways ? s.ways.every(served) : served(s))
+      // Started: running and served (launchd or systemd and its ways take a moment). A proxy way without its address
+      // comes up without it, as it was.
+      const served = (s: Pick<RemoteStatus, 'why' | 'cause'>) => !s.why || s.cause?.kind === 'address'
+      const up = (s: RemoteStatus) => s.running && s.ways.every(served)
       for (const end = Date.now() + startMs; !up(st) && Date.now() < end;)
         (await Bun.sleep(500), (st = await side(to).status()))
       if (!up(st)) {
-        const why = st.ways?.find((w) => !served(w))?.why ?? st.why ?? 'not running'
+        const why = st.ways.find((w) => !served(w))?.why ?? st.why ?? 'not running'
         throw new Error(`did not start on ${to === 'local' ? 'this Mac' : to}: ${why}`)
       }
       if (!was.on) st = await side(to).setOn(false)
@@ -281,14 +266,14 @@ export function panel(
           .catch((x: Error) => log(`${from}: ${x.message}`))
       throw e
     }
-    // Moved: the old copy of the node goes only now, and its failing undoes nothing (the new one runs with it).
+    // Moved: the old copy of the keys goes only now, and its failing undoes nothing (the new one runs with it).
     await side(to)
       .kept()
       .catch((x: Error) => log(`${to}: ${x.message}`))
     await side(from)
       .forget()
       .catch((x: Error) =>
-        log(`the node's keys stay on ${from === 'local' ? 'this Mac' : from} (stopped): ${x.message}`),
+        log(`the panel's keys stay on ${from === 'local' ? 'this Mac' : from} (stopped): ${x.message}`),
       )
     return { missing: [], status: { ...st, at: to } }
   }
@@ -305,7 +290,7 @@ export function panel(
         const uname = await run(m, 'uname -sm'),
           target = TARGETS[uname.out]
         if (!target) throw new Error(`${m}: unsupported platform "${uname.out}"`)
-        if (!build(target).panel) throw new Error(`no duckdock-host-${target} build here to deploy (bun run dist)`)
+        if (!build(target)) throw new Error(`no duckdock-host-${target} build here to deploy (bun run dist)`)
         await deploy(m, target, log)
       }
     }
@@ -313,10 +298,10 @@ export function panel(
   }
 
   const list = (): Promise<Device[]> => {
-    // A panel before 0.12.0 says no way: the tailnet.
+    // A panel before 0.12.0 says no way: its devices get in till follow replaces it, so they are here to revoke.
     if (at() !== 'local')
       return json<(Omit<Device, 'way'> & { way?: WayId })[]>(at(), 'devices --json').then((l) =>
-        l.map((d) => ({ ...d, way: d.way ?? 'tailscale' })),
+        l.map((d) => ({ ...d, way: d.way ?? 'rtc' })),
       )
     const d = openDevices()
     try {
@@ -386,8 +371,6 @@ export function panel(
     async pair(name: string, way?: WayId): Promise<Issued> {
       const m = at()
       if (m === 'local') return issue(name, way)
-      // A panel before 0.12.0 would take --way for a part of the name.
-      if (way && !(await side(m).status()).ways) throw new Error(`update duckdock on ${m} first`)
       return json<Issued>(m, `pair ${q(name.slice(0, 64))}${way ? ` --way ${way}` : ''} --json`)
     },
     list,
@@ -401,15 +384,11 @@ export function panel(
   }
 }
 
-// The host build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
-// panelThere: put in place by check's trial already.
-async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}, panelThere = false) {
-  for (const [bin, to] of [
-    [buildFor(target)!, PANEL],
-    [tailscaledFor(target, false)!, PANEL_TSD],
-  ] as const) {
-    if (panelThere && to === PANEL) continue
-    log(`${alias}: deploying ${bin}`)
-    await upload(alias, bin, to)
-  }
+// The host build (serve --remote and its web app) to PANEL on the host.
+// there: put in place by check's trial already.
+async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}, there = false) {
+  if (there) return
+  const bin = buildFor(target)!
+  log(`${alias}: deploying ${bin}`)
+  await upload(alias, bin, PANEL)
 }

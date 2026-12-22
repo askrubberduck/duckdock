@@ -367,7 +367,7 @@ async function render() {
   asRemote(true)
   const pair = html(
     createElement(Pair, {
-      who: { node: 'mac', login: 'me@x', owner: true, paired: false },
+      who: { node: 'mac', paired: false },
       init: 'code',
       post: async () => new Response(null, { status: 403 }),
       open() {},

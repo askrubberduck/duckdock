@@ -108,8 +108,8 @@ test('strict: the first issue, as <at> must be <what>', () => {
 })
 
 test('remote.addr: an https origin, lowercase, without a path; null unsets', () => {
-  const error = 'addr.origin must be https://host or https://host:port, lowercase, without a path'
-  for (const [origin, ok] of [
+  const error = 'addr.proxy must be https://host or https://host:port, lowercase, without a path'
+  for (const [proxy, ok] of [
     ['https://panel.example.ts.net', true],
     ['https://panel.example.ts.net:8443/', true],
     ['https://[fd7a:115c::1]:8443', true],
@@ -122,8 +122,8 @@ test('remote.addr: an https origin, lowercase, without a path; null unsets', () 
     ['https://panel_1.example.ts.net', false],
     ['https://me@panel.example.ts.net', false],
   ] as const) {
-    const run = () => parse(remoteAddr, { origin }, 'addr')
-    if (ok) expect(run()).toEqual({ origin })
+    const run = () => parse(remoteAddr, { proxy }, 'addr')
+    if (ok) expect(run()).toEqual({ proxy })
     else expect(run).toThrow(error)
   }
   // A port that needs root would end the panel, its other ways too.

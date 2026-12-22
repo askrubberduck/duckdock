@@ -1,29 +1,14 @@
 // The panel behind the human's own HTTPS proxy or tunnel (front.ts): it leads to a port of the panel's own on 127.0.0.1.
-// Anyone on the internet may reach that port through it, so a request proves nothing but the device's token: every login
-// is "", and no answer names this machine.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-
-import { PREFS, readRemote } from '../client/prefs.ts'
+// Anyone on the internet may reach that port through it, so a request proves nothing but the device's token, and no
+// answer names this machine.
+import { readRemote } from '../client/prefs.ts'
 import type { Lifetime } from '../lifetime.ts'
-import { type RemoteDoubt, proxyState } from '../serve-schema.ts'
+import type { RemoteDoubt } from '../serve-schema.ts'
 import type { Front } from './front.ts'
+import { stopped, tell, told, untell } from './way-state.ts'
 
 // This process, as GET /pair names it: how the check knows its own panel from another one.
 const ID = crypto.randomUUID()
-
-// What the other processes that ask see of it (remote-cli.ts remoteStatus).
-const STATE = () => join(dirname(PREFS), 'proxy.state')
-type State = { pid: number; busy?: true; doubt?: RemoteDoubt }
-const tell = (s: Omit<State, 'pid'>) => writeFileSync(STATE(), JSON.stringify({ pid: process.pid, ...s }))
-function told(): State | undefined {
-  try {
-    const s = proxyState.parse(JSON.parse(readFileSync(STATE(), 'utf8')))
-    return process.kill(s.pid, 0) ? s : undefined
-  } catch {
-    return // no file, or no such process
-  }
-}
 
 // Whether the address leads to this panel, asked from here: none, it does.
 export async function doubtOf(origin: string, id: string = ID): Promise<RemoteDoubt | undefined> {
@@ -49,26 +34,26 @@ export const doubtWhy = (d: RemoteDoubt | undefined) =>
 // Asked again each minute, and each 10 s while in doubt: the human may be setting the proxy up.
 function keep(_port: number, life: Lifetime) {
   const origin = readRemote().proxy
-  let stopped = false,
+  let over = false,
     due = 0,
     said = '',
     asking = false
-  tell(origin ? { doubt: { kind: 'checking' } } : {})
+  tell('proxy', origin ? { doubt: { kind: 'checking' } } : {})
   const tick = async () => {
-    if (!origin || stopped || asking || Date.now() < due) return
+    if (!origin || over || asking || Date.now() < due) return
     asking = true
     const doubt = await doubtOf(origin).finally(() => (asking = false))
-    if (stopped) return
+    if (over) return
     due = Date.now() + (doubt ? 10_000 : 60_000)
-    tell({ doubt })
+    tell('proxy', { doubt })
     if (doubtWhy(doubt) !== said) console.error(`serve --remote: ${origin}: ${(said = doubtWhy(doubt))}`)
   }
   void tick()
   life.every(5000, () => void tick(), { unref: true })
   return {
     async stop() {
-      stopped = true
-      rmSync(STATE(), { force: true })
+      over = true
+      untell('proxy')
     },
   }
 }
@@ -76,24 +61,20 @@ function keep(_port: number, life: Lifetime) {
 export const proxy: Front = {
   id: 'proxy',
   port: () => readRemote().proxyPort,
-  taken: () => tell({ busy: true }),
-  address: () => ({ origin: readRemote().proxy, login: '', panel: ID }),
+  taken: () => tell('proxy', { busy: true }),
+  address: () => ({ origin: readRemote().proxy, panel: ID }),
   link(code) {
     const origin = readRemote().proxy
     return origin && `${origin}/#pair=${code}`
   },
-  login: () => '',
   status() {
     const { proxy: origin, proxyPort: port } = readRemote(),
-      s = told()
+      s = told('proxy')
     if (s?.busy) return { why: `another program has port ${port}`, cause: { kind: 'port', port } }
     if (!origin) return { why: 'its address is not set', cause: { kind: 'address' } }
     if (s) return { doubt: s.doubt }
-    const log = join(dirname(PREFS), 'remote.log')
-    return { why: `the panel does not listen for it yet: see ${log}`, cause: { kind: 'stopped', log } }
+    return stopped('the panel does not listen for it yet')
   },
   keep,
-  end: async () => rmSync(STATE(), { force: true }),
   keys: { export: () => '', import() {}, forget() {} },
-  moves: { blocked: () => undefined, lacks: () => undefined },
 }

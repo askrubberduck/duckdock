@@ -188,10 +188,6 @@
   gap: var(--sp-1);
   min-width: 0;
 }
-.pair-addr {
-  overflow-wrap: anywhere;
-  margin-bottom: var(--sp-2);
-}
 .pair-code {
   font-size: var(--t-lg);
   font-weight: 600;

@@ -9,7 +9,7 @@ import {
 } from 'node:crypto'
 // Web Push from serve --remote (DD-53) to the paired devices that subscribed: what a chat tells the human
 // (client/attention.ts), and the Factory's Needs you count when it rises. It goes through the browser's push service
-// (Apple's for an iOS Home Screen app), outside the tailnet, so its text is encrypted up to the device. The device may
+// (Apple's for an iOS Home Screen app), outside duckdock, so its text is encrypted up to the device. The device may
 // show it on its lock screen (the human, 2026-12-02). Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
 // (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
 import { mkdirSync } from 'node:fs'

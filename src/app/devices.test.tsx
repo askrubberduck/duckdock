@@ -3,12 +3,11 @@ import { afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
-import { TAILNET_DNS } from '../client/tailscale-links.ts'
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import { until } from '../test-hostd.ts'
-import { DevicesPage, pairUrl, Qr } from './devices.tsx'
+import { DevicesPage, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
 import { qr } from './qr.ts'
 import { ChipFold } from './settings-kit.tsx'
@@ -69,19 +68,18 @@ const button = (label: string) => (e: ReactElement<any>) =>
   e.type === 'button' && text(e.props.children).includes(label)
 
 test('Settings › Remote access: a code for a way with its link, countdown and QR; the paired list; revoke asks first', async () => {
-  const ORIGIN = 'https://mac.example.ts.net'
+  const ORIGIN = 'https://duck.example.com'
   let devs: Device[] = [
     {
       id: 'd1',
       name: 'iPhone 15',
-      login: 'me@x',
-      way: 'tailscale',
+      way: 'proxy',
       created: 1,
       seen: Date.now() - 120_000,
       push: true,
       term: false,
     },
-    { id: 'd2', name: 'iPad', login: 'me@x', way: 'tailscale', created: 2, seen: null, push: false, term: false },
+    { id: 'd2', name: 'iPad', way: 'proxy', created: 2, seen: null, push: false, term: false },
   ]
   let expires = 5 * 60_000
   const st: RemoteStatus = {
@@ -90,8 +88,8 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
     port: 7787,
     own: {},
     ways: [
-      { way: 'tailscale', on: true, origin: ORIGIN },
       { way: 'rtc', on: true },
+      { way: 'proxy', on: true, origin: ORIGIN },
     ],
   }
   const LINK = 'https://app.duckdock.dev/#p=AYL0'
@@ -104,8 +102,8 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
     pair: async (name: string, way?: string) => (
       pairs.push([name, way]),
       way === 'rtc'
-        ? { code: 'KX7PM3QD', expires: Date.now() + expires, login: '', link: LINK }
-        : { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, login: 'me@x' }
+        ? { code: 'KX7PM3QD', expires: Date.now() + expires, link: LINK }
+        : { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, link: `${ORIGIN}/#pair=KX7PM3QD` }
     ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
     term: async (id: string, on: boolean) =>
@@ -115,14 +113,14 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
     addr: async () => st,
     way: async (way: string, on: boolean) => (
       switched.push([way, on]),
-      { ...st, ways: st.ways!.map((w) => (w.way === way ? { ...w, on } : w)) }
+      { ...st, ways: st.ways.map((w) => (w.way === way ? { ...w, on } : w)) }
     ),
   }
-  const p = await host(() => DevicesPage({ api, open: () => {} }))
+  const p = await host(() => DevicesPage({ api }))
   const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
   expect(rows()).toEqual([
-    `iPhone 15 | Tailscale | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
-    `iPad | Tailscale | ${t('devices.never')}`,
+    `iPhone 15 | ${t('devices.way.proxy')} | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
+    `iPad | ${t('devices.way.proxy')} | ${t('devices.never')}`,
   ])
   expect(p.find(by('mono pair-code'))).toEqual([]) // no code until asked
 
@@ -131,11 +129,11 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
   const how = () => p.find((e) => e.type === Seg && e.props.name === 'device-way')[0]!
   const shown = () => p.find((e) => e.type === Qr)[0]!.props.text
   expect([how().props.value, shown()]).toEqual(['rtc', LINK]) // the first way both screens show
-  await act(async () => how().props.onChange('tailscale'))
+  await act(async () => how().props.onChange('proxy'))
   await p.settle()
   expect(pairs).toEqual([
     ['iPhone', 'rtc'],
-    ['iPhone', 'tailscale'],
+    ['iPhone', 'proxy'],
   ])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
   expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
@@ -143,7 +141,6 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
   const q = p.find((e) => e.type === Qr)[0]!
   expect(q.props.text).toBe(`${ORIGIN}/#pair=KX7PM3QD`)
   expect(qr(q.props.text)).toBeDefined()
-  expect(pairUrl(ORIGIN, 'KX7PM3QD')).toBe(q.props.text)
 
   // A new code that is already past its time: expired, a new one offered.
   expires = -1
@@ -166,8 +163,7 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
     {
       id: 'd3',
       name: 'iPhone',
-      login: 'me@x',
-      way: 'tailscale',
+      way: 'proxy',
       created: Date.now(),
       seen: null,
       push: false,
@@ -218,10 +214,10 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
 
   // A way off: its devices stay in the list, and no code is made for it.
   await act(async () =>
-    p.find((e) => e.props.name === 'remote-way-tailscale')[0]!.props.onChange({ target: { checked: false } }),
+    p.find((e) => e.props.name === 'remote-way-proxy')[0]!.props.onChange({ target: { checked: false } }),
   )
   await p.settle()
-  expect(switched).toEqual([['tailscale', false]])
+  expect(switched).toEqual([['proxy', false]])
   expect(text(p.find((e) => e.type === ListRow)[0]!.props.cells[2])).toBe(t('devices.way.off'))
   await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
   await p.settle()
@@ -230,8 +226,7 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
 }, 10_000)
 
 test('Settings › Remote access: off and not serving hold pairing back; a cause shows its act, an old panel its raw why', async () => {
-  const ORIGIN = 'https://mac.example.ts.net'
-  let st: RemoteStatus = { on: false, running: false, port: 7787, origin: ORIGIN, own: {} }
+  let st: RemoteStatus = { on: false, running: false, port: 7787, own: {}, ways: [{ way: 'rtc', on: true }] }
   const sets: boolean[] = []
   const api = {
     list: async () => [],
@@ -239,7 +234,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
     revoke: async () => {},
     term: async () => {},
     status: async () => st,
-    // A panel before 0.10.0: why alone, no cause.
+    // A panel before 0.12.0: why alone, no cause it shares.
     setOn: async (on: boolean) => (
       sets.push(on),
       (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
@@ -247,8 +242,7 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
     addr: async () => st,
     way: async () => st,
   }
-  const opened: string[] = []
-  const p = await host(() => DevicesPage({ api, open: (u) => void opened.push(u) }))
+  const p = await host(() => DevicesPage({ api }))
   const sw = () =>
     all(p.find((e) => e.props.id === 'access')[0]!.props.head).find((e) => e.props.name === 'remote-access')! // in its Sec's head
   const banner = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e) // <Err e>
@@ -260,16 +254,11 @@ test('Settings › Remote access: off and not serving hold pairing back; a cause
   expect([sets, sw().props.checked, add()]).toEqual([[true], true, true]) // on, not serving: no pairing yet
   expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
   expect(text(p.find(by('badge err'))[0]!.props.children)).toBe(t('devices.state.down'))
-  // A cause: its text, and its act (here the command to copy) instead of the raw why.
-  st = { ...st, why: 'tailscale serve does not proxy to port 7787', cause: { kind: 'serve', port: 7787 } }
+  // A cause: its text, and its act (here the log's path to copy) instead of the raw why.
+  st = { ...st, why: 'not running', cause: { kind: 'stopped', log: '/x/remote.log' } }
   await until(async () => (await p.settle(), p.find(by('trunc')).length > 0), 5000)
-  expect(text(p.find(by('trunc'))[0]!.props.children)).toBe('tailscale serve --bg 7787')
+  expect(text(p.find(by('trunc'))[0]!.props.children)).toBe('/x/remote.log')
   expect(banner()).not.toContain(t('devices.access.why', { why: st.why! }))
-  // A link opens through the app's opener (Tauri ignores target=_blank).
-  st = { ...st, why: 'HTTPS certificates are not enabled', cause: { kind: 'https' } }
-  await until(async () => (await p.settle(), p.find(button(t('devices.cause.httpsOn'))).length > 0), 5000)
-  await act(async () => p.find(button(t('devices.cause.httpsOn')))[0]!.props.onClick())
-  expect(opened).toEqual([TAILNET_DNS])
   // Asked again while it is not serving: once it does, the reason goes and pairing opens.
   st = { ...st, why: undefined, cause: undefined }
   await until(async () => (await p.settle(), banner().length === 0), 5000)
@@ -298,7 +287,6 @@ test('Settings › Remote access: the own address: its field where the way is, a
       code: 'KX7PM3QD',
       expires: Date.now() + 60_000,
       origin: OWN,
-      login: '',
       link: `${OWN}/#pair=K`,
     }),
     revoke: async () => {},
@@ -315,7 +303,7 @@ test('Settings › Remote access: the own address: its field where the way is, a
     ),
     way: async () => st,
   }
-  const p = await host(() => DevicesPage({ api, open: () => {} }))
+  const p = await host(() => DevicesPage({ api }))
   const shown = (cls: string) => text(p.find(by(cls)).map((e) => e.props.children))
   const save = async (v: string) => {
     await act(async () => p.find((e) => e.props.name === 'remote-proxy')[0]!.props.save(v))
@@ -339,10 +327,10 @@ test('Settings › Remote access: the own address: its field where the way is, a
   p.done()
 })
 
-const WHO: Who = { node: 'mac', login: 'me@x', owner: true, paired: false }
+const WHO: Who = { node: 'mac', paired: false }
 const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type === 'h1')[0]?.props.children)
 
-test("the phone's pairing screen: code entry, a refused code, paired; revoked and a foreign login", async () => {
+test("the phone's pairing screen: code entry, a refused code, paired; revoked", async () => {
   const sent: string[] = []
   let answer = new Response('forbidden', { status: 403 }),
     opened = 0
@@ -351,7 +339,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   const input = () => p.find((e) => e.props.name === 'pair-code')[0]!
   const pairBtn = () => p.find(button(t('pair.pair')))[0]!
   expect(title(p)).toBe(t('pair.title'))
-  expect(text(p.find(by('card flush'))[0]!.props.children)).toBe(`${t('pair.mac')}mac${t('pair.login')}me@x ✓`)
+  expect(text(p.find(by('card flush'))[0]!.props.children)).toBe(`${t('pair.mac')}mac`)
   await act(async () => input().props.onChange({ target: { value: 'kx7p-m0q' } })) // loose typing; 0 is not in the alphabet
   await p.settle()
   expect([input().props.value, pairBtn().props.disabled]).toEqual(['KX7PMQ', true])
@@ -367,7 +355,7 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   await p.settle()
   expect([title(p), input().props.value]).toEqual([t('pair.title'), ''])
 
-  // serve --remote down (tailscale serve answers 502), or no network: the Mac is away, not a bad code.
+  // serve --remote down (the proxy answers 502), or no network: the Mac is away, not a bad code.
   for (const away of [
     async () => new Response('bad gateway', { status: 502 }),
     async () => {
@@ -406,25 +394,18 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   await r.settle()
   expect(title(r)).toBe(t('pair.title'))
   r.done()
-  const f = await host(() => Pair({ who: null, init: 'foreign' }))
-  expect([title(f), f.find((e) => e.type === 'button').length]).toEqual([t('pair.tailTitle'), 0]) // nothing to press: the login decides
-  f.done()
 })
 
-test('remoteBoot: a token that pairs starts the app; one that no longer does, no login, a code from the QR', async () => {
+test('remoteBoot: a token that pairs starts the app; one that no longer does, a code from the QR', async () => {
   const replaced: string[] = []
   ;(globalThis as any).location = { hash: '', pathname: '/', search: '' }
   ;(globalThis as any).history = { replaceState: (_: unknown, __: string, url: string) => void replaced.push(url) }
-  let who: Who | null | '502' | 'down' = WHO
+  let who: Who | '502' | 'down' = WHO
   const asked: (string | undefined)[] = []
   globalThis.fetch = (async (_: string, init?: RequestInit) => {
     asked.push((init?.headers as Record<string, string>)?.Authorization)
     if (who === 'down') throw new TypeError('Load failed')
-    return who === '502'
-      ? new Response('bad gateway', { status: 502 })
-      : who
-        ? Response.json(who)
-        : new Response('forbidden', { status: 403 })
+    return who === '502' ? new Response('bad gateway', { status: 502 }) : Response.json(who)
   }) as typeof fetch
   const boot = async (revoked = false) => {
     let shown: ReactElement<any> | undefined, started: string | undefined
@@ -447,11 +428,7 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, no
   who = { ...WHO, paired: true }
   expect((await boot(true)).init).toBe('revoked') // its socket was closed by a revoke: the token goes, whatever the server said a moment ago
   expect(store.has(TOKEN)).toBe(false)
-  who = null // no tailnet login came with the page: a guest, a tagged node
-  expect((await boot()).init).toBe('foreign')
-  who = { ...WHO, owner: false }
-  expect((await boot()).init).toBe('foreign')
-  // The Mac away (serve --remote down: 502; no network): offline, never "foreign"; a token goes on to the app, which says offline.
+  // The Mac away (serve --remote down: 502; no network): offline; a token goes on to the app, which says offline.
   for (const away of ['502', 'down'] as const) {
     who = away
     expect((await boot()).init).toBe('offline')
@@ -464,8 +441,6 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, no
   expect(await stillPairs('tok')).toBe(true)
   who = WHO
   expect(await stillPairs('tok')).toBe(false)
-  who = null
-  expect(await stillPairs('tok')).toBe(false)
   who = '502'
   expect(await stillPairs('tok')).toBe(true)
   who = 'down'
@@ -477,8 +452,8 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, no
 })
 
 test('Settings › Remote access › Runs on: a host that lacks something lists it and stays; a move answers the status there', async () => {
-  const ORIGIN = 'https://mac.example.ts.net'
-  let st: RemoteStatus = { on: true, running: true, port: 7787, origin: ORIGIN, own: {}, at: 'local' }
+  const ways: RemoteStatus['ways'] = [{ way: 'rtc', on: true }]
+  let st: RemoteStatus = { on: true, running: true, port: 7787, own: {}, ways, at: 'local' }
   const moves: string[] = []
   const api = {
     list: async () => [],
@@ -492,19 +467,17 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
     move: async (to: string, log?: (s: string) => void) => {
       moves.push(to)
       log?.(`checking ${to}`)
-      if (to === 'bare') return { missing: ['HTTPS certificates are not enabled in the tailnet'] }
-      return { missing: [], status: (st = { ...st, origin: 'https://box.example.ts.net', at: to }) }
+      if (to === 'bare') return { missing: ['lingering is off'] }
+      return { missing: [], status: (st = { ...st, at: to }) }
     },
   }
-  const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'], open: () => {} }))
+  const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'] }))
   const pick = () => p.find((e) => e.type === Seg && e.props.name === 'remote-where')[0]!
   expect(pick().props.value).toBe('local')
   expect(pick().props.options.map((o: { label: string }) => o.label)).toEqual([t('devices.where.mac'), 'box', 'bare'])
   await act(async () => pick().props.onChange('bare'))
   await p.settle()
-  expect(p.find((e) => e.type === 'li').map((e) => text(e.props.children))).toEqual([
-    'HTTPS certificates are not enabled in the tailnet',
-  ])
+  expect(p.find((e) => e.type === 'li').map((e) => text(e.props.children))).toEqual(['lingering is off'])
   expect(p.find((e) => text(e.props.children) === t('devices.where.missing', { host: 'bare' })).length).toBe(1)
   expect(pick().props.value).toBe('local') // nothing moved
   // The failure opened Advanced once; its chevron closes it, and it stays closed while the failure still shows.
@@ -524,6 +497,6 @@ test('Settings › Remote access › Runs on: a host that lacks something lists 
   expect(p.find((e) => text(e.props.children).startsWith(t('devices.runsOn', { host: 'box' }))).length).toBeGreaterThan(
     0,
   )
-  expect(p.find((e) => e.type === ChipFold)[0]!.props.chips).toContain('box.example.ts.net')
+  expect(p.find((e) => e.type === ChipFold)[0]!.props.chips).toContain('box')
   p.done()
 }, 10_000)
