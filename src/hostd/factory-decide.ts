@@ -1,7 +1,5 @@
 import { sha256 } from '../kit.ts'
 import {
-  AGENTS,
-  anthropicRun,
   because,
   DECIDE_QUESTIONS,
   FACTORY_CLASSES,
@@ -13,7 +11,6 @@ import {
   type Params,
   type FactoryEval,
   type ProjectId,
-  taskPick,
   titleOf,
   placeOf,
   isOffLine,
@@ -45,41 +42,9 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       : null
   }
   type Gate = NonNullable<ReturnType<typeof decideOf>>
-  // The entries of the matrix row opinion a dispute may ask, no I/O: claude's (a decision model is claude or a
-  // provider, never an agent with tools: gateConfig), of another family than the builder's when the row says other
-  // (taskPick's rule; no builder known: any). [] none: no opinion step.
-  const opinionModels = (r: ItemRow) => {
-    const c = config(r.project),
-      row = c?.tasks?.opinion,
-      w = c && mods().author(r, 'wrote', c),
-      agent = w?.agent,
-      model = w?.model
-    return (row?.models ?? []).filter(
-      (e) =>
-        e.agent === 'claude'
-        && !(row!.other && agent && anthropicRun(e.agent, e.model) === anthropicRun(agent, model ?? undefined)),
-    )
-  }
-  // Whether a dispute is asked of a model (decide's, the opinion row's) before the human.
-  const disputeAsked = (r: ItemRow) => !!decideOf(r.project) || opinionModels(r).length > 0
-  // The dispute's second opinion (the human, 2026-12-17): taskPick over opinionModels, in the human's spawn bounds, not
-  // out. why: none fits.
-  const opinionOf = async (r: ItemRow): Promise<Gate | { why: string }> => {
-    const c = config(r.project)
-    const p = taskPick(
-      { models: opinionModels(r) },
-      {
-        bounds: settings.spawnOf(r.project),
-        on: AGENTS.filter((a) => settings.agentOn(a)),
-        out: c ? await mods().outsOf(c, r.project, ['claude']) : new Set(),
-        author: { agent: 'claude' }, // no other: the family is opinionModels'
-      },
-    )
-    return 'pick' in p ? { gate: p.pick, spec: gateSpec(p.pick), ...FACTORY_DECIDE } : p
-  }
   const askerFor = (project: ProjectId, gate: GateConfig, votes: number) =>
     askerOf(gate, mods().modelEnv(project, 'factory: decide'), votes, { stopped: () => cx.down })
-  const admitted = (project: ProjectId, q: string, dc: NonNullable<ReturnType<typeof decideOf>>) => {
+  const admitted = (project: ProjectId, q: string, dc: Gate) => {
     const e = store.decideEval(project, q)
     return !!e && e.model === mods().pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
   }
@@ -92,7 +57,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       { answer, p } = answers[0]!
     return { by: `decide:${dc.spec}`, p, usd, answer: answer !== UNCLEAR && p >= dc.pass ? answer : null }
   }
-  // The answers that counted, by question, and p the lowest of theirs (null: none); null: no decide model, the matter
+  // The answers that counted, by question, p the lowest of theirs (null: none), by the model that gave them; null: no decide model, the matter
   // settled meanwhile, or hostd stopping. advice: on the human's own go, the matter settled already: each answer
   // journaled (shadow, unsure), none counts.
   async function fast(
@@ -103,13 +68,12 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     state: string,
     qs: Question[],
     advice = false,
-    opinion: Gate | null = null,
-  ): Promise<{ took: Record<string, string>; p: number | null } | null> {
-    const dc = opinion ?? decideOf(r.project)
+  ): Promise<{ took: Record<string, string>; p: number | null; by: string } | null> {
+    const dc = decideOf(r.project)
     if (!dc) return null
     const st = settings.redact(state),
       out = await ask(st, qs, askerFor(r.project, dc.gate, dc.votes)),
-      by = `${opinion ? 'opinion' : 'decide'}:${dc.spec}`
+      by = `decide:${dc.spec}`
     if (
       cx.down
       || !(advice
@@ -123,8 +87,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     let p: number | null = null
     for (const a of out.answers) {
       const ok = a.answer !== UNCLEAR && a.p >= dc.pass,
-        // the opinion row's model: the human's own pick for it, no admission
-        outcome = !ok ? 'unsure' : !advice && (opinion || admitted(r.project, a.id, dc)) ? 'applied' : 'shadow'
+        outcome = !ok ? 'unsure' : !advice && admitted(r.project, a.id, dc) ? 'applied' : 'shadow'
       if (outcome === 'applied') ((took[a.id] = a.answer), (p = Math.min(p ?? 1, a.p)))
       store.putFast({
         project: r.project,
@@ -152,7 +115,7 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass ? ' (shadow)' : ''}`).join(', ')}`,
     )
     setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
-    return { took, p }
+    return { took, p, by }
   }
   const NOTE: Record<string, string> = {
     one_task: 'one_task: split it, it is more than one task',
@@ -218,16 +181,15 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
   // A proposal no rule let go: J1–J5 all in order, a go (under the week cap, the autopass on); a no, a clarify; an
   // injected yes, and all else: the human's.
   async function gateFast(r0: ItemRow) {
-    const c = config(r0.project),
-      dc = decideOf(r0.project)
-    if (!c || !dc) return
+    const c = config(r0.project)
+    if (!c) return
     const { qs, state } = gateAsk(r0, c)
     const f = await fast(r0, 'gate', 0, '', state, qs),
       took = f?.took
     const r = took && get(r0.project, r0.key)
     if (!took || !r) return
     mods().fixClass(r, took.class) // asked once: set now, sure or not
-    const by = `decide:${dc.spec}`,
+    const by = f!.by,
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
       return (
@@ -272,59 +234,28 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
       )
       .catch(() => {}) // refused: the human's
   }
-  // A dispute's keep, asked of decide's model, then of the opinion row's (opinionOf): a sure one keeps the criterion; a
-  // sure drop is the human's alone (it changes the ticket's done). Neither settles it: the human's.
+  // A dispute's keep: a sure one keeps the criterion; a sure drop is the human's alone (it changes the ticket's done), as
+  // all else.
   async function disputeFast(r0: ItemRow, at: number, criterion: string, matter: string) {
     const state = `A builder agent disputes an acceptance criterion its review failed. The ticket:\n${data(r0.prompt)}\n\nThe criterion, the builder's why and the reviewer's evidence:\n${data(matter)}`
-    let r = r0
-    for (const step of ['decide', 'opinion'] as const) {
-      const o = step === 'opinion' && opinionModels(r).length ? await opinionOf(r) : null
-      if (o && 'why' in o) logHere(r, `dispute: no opinion model: ${o.why}`)
-      const dc = step === 'decide' ? decideOf(r.project) : o && !('why' in o) ? o : null
-      if (!dc) continue
-      const f = await fast(
-        r,
-        'dispute',
-        at,
-        criterion,
-        state,
-        [
-          {
-            id: 'keep',
-            type: 'choice',
-            text: `Is criterion ${criterion} right for the task as the ticket sets it? keep: it is, the work must meet it; drop: it is not.`,
-            options: ['keep', 'drop'],
-          },
-        ],
-        false,
-        step === 'opinion' ? dc : null,
-      )
-      const took = f?.took,
-        now = took && get(r.project, r.key)
-      if (!took || !now) return
-      r = now
-      const by = `${step}:${dc.spec}`
-      if (
-        took.keep === 'keep'
-        && (() => {
-          try {
-            return (mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, by, f!.p), true)
-          } catch {
-            return false
-          }
-        })()
-      )
-        return
-      if (took.keep === 'drop')
-        return void logHere(
-          r,
-          { code: 'toHuman', text: `to human: ${by} would drop ${criterion}: a drop is yours alone` },
-          {
-            by,
-            p: f!.p,
-          },
-        )
-    }
+    const f = await fast(r0, 'dispute', at, criterion, state, [
+      {
+        id: 'keep',
+        type: 'choice',
+        text: `Is criterion ${criterion} right for the task as the ticket sets it? keep: it is, the work must meet it; drop: it is not.`,
+        options: ['keep', 'drop'],
+      },
+    ])
+    const took = f?.took,
+      r = took && get(r0.project, r0.key)
+    if (!took || !r) return
+    const w = { by: f!.by, p: f!.p }
+    if (took.keep === 'keep')
+      try {
+        mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, w.by, f!.p)
+      } catch {} // refused: the human's
+    if (took.keep === 'drop')
+      logHere(r, { code: 'toHuman', text: `to human: ${w.by} would drop ${criterion}: a drop is yours alone` }, w)
   }
   // A builder's question to the human: who answers it, a role or the human.
   async function routeFast(r0: ItemRow, at: number, question: string) {
@@ -340,10 +271,9 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     ])
     const took = f?.took,
       r = took && get(r0.project, r0.key),
-      to = took?.route,
-      dc = decideOf(r0.project)
-    if (!took || !r || !dc) return
-    const w = { by: `decide:${dc.spec}`, p: f!.p }
+      to = took?.route
+    if (!took || !r) return
+    const w = { by: f!.by, p: f!.p }
     if (to && roles.includes(to)) {
       logHere(r, `question routed to ${to} by decide`, w)
       patch(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
@@ -353,14 +283,15 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     if (to === 'human') return void logHere(r, 'question routed to the human by decide', w)
   }
   // The items whose dispute or question the decide model still has: nobody else is asked about it meanwhile.
-  const thinking = new Set<string>()
+  const thinking = new Set<{ id: string }>() // one an ask: an item's question and its dispute may both be out
   const itemId = (r: ItemRow) => `${r.project}/${r.key}`
   const during = (r: ItemRow, p: Promise<unknown>) => {
-    thinking.add(itemId(r))
-    void p.finally(() => thinking.delete(itemId(r)))
+    const x = { id: itemId(r) }
+    thinking.add(x)
+    void p.finally(() => thinking.delete(x))
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
-  // asked first (a dispute: then the opinion row's), else it stays the human's.
+  // asked first, else it stays the human's.
   const escalate = (
     r: ItemRow,
     subject: Exclude<FactorySubject, 'step'>,
@@ -368,8 +299,15 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     matter: string,
     criterion = '',
   ) => {
-    if (subject === 'dispute' && disputeAsked(r)) return during(r, disputeFast(r, at, criterion, matter))
-    if (decideOf(r.project)) return during(r, subject === 'gate' ? gateFast(r) : routeFast(r, at, matter))
+    if (!decideOf(r.project)) return
+    during(
+      r,
+      subject === 'dispute'
+        ? disputeFast(r, at, criterion, matter)
+        : subject === 'gate'
+          ? gateFast(r)
+          : routeFast(r, at, matter),
+    )
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
   // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,
@@ -460,6 +398,6 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
     decideTick,
     escalate,
     surely,
-    thinks: (r: ItemRow) => thinking.has(itemId(r)),
+    thinks: (r: ItemRow) => [...thinking].some((x) => x.id === itemId(r)),
   }
 }

@@ -58,7 +58,7 @@ export const GATE_VERDICTS = ['go', 'clarify', 'defer', 'kill', 'research'] as c
 export type GateVerdict = (typeof GATE_VERDICTS)[number]
 // One decision, journaled (factory.decisions). key, run: the item it is on; matter: what it was on (the proposal, the
 // criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's answer, a step's
-// outcome); by: human, decide:<model>, opinion:<model>, rule <n>, or before 0.12.0 the product (product:<role>), whose
+// outcome); by: human, decide:<model>, rule <n>, or before 0.12.0 opinion:<model> and the product (product:<role>), whose
 // rows alone have a watch (the watch's answer on it) and the outcomes blocked, unsure (the watch's), confirm, confirmed,
 // rejected, escalated (the human's) and void; revises: the one that it changed. watchUsd: its model's dollars.
 // subject write: a line chat's tracker write a [[factory.writes]] rule applied (by rule <n>, outcome applied), on the item
