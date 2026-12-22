@@ -1036,6 +1036,7 @@ export function Factory({
             acts: actsOf(cur, true),
             chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
             openChat: (s) => openChat(cur.p.host, s),
+            openTalk: openTicket && (() => openTicket(cur.i.key)),
             close: () => setOpen(''),
             more,
             setMore,

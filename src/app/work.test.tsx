@@ -8,10 +8,11 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { key, loadPrs, loadTickets, select, state } from '../client/store.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { waitIdOf } from '../protocol.ts'
+import { needOf, waitIdOf } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
+import { TicketTalk } from './ticket-talk.tsx'
 import { Select } from './ui/menu.tsx'
 import { Work } from './work.tsx'
 
@@ -424,5 +425,58 @@ test('⌫ on a card archives its workspaces alone, a busy one after one confirm;
   )!
   expect(busy.disabled).toBe(true) // under way: no second merge
   await act(async () => merged())
+  s.renderer.destroy()
+})
+
+test("the ticket's dialogue: a message goes to its builder, shows in the thread and leaves the dispute open", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const read = async () => (await mock.call('local', 'factory.list', {})).items.find((x) => x.key === 'ENG-167')!
+  const i = await read()
+  let el: ReactNode, form: ReactNode
+  const s = await testRender(
+    <Probe
+      f={TicketTalk as never}
+      p={{
+        client: mock,
+        host: 'local',
+        i,
+        need: needOf(i),
+        sessions: state.hosts[0]!.sessions,
+        off: false,
+        children: 'NEED',
+      }}
+      keep={(x) => (el = x)}
+    />,
+    { width: 20, height: 2 },
+  )
+  const frame = (r: typeof s) =>
+    act(async () => {
+      await Bun.sleep(60)
+      await r.renderOnce()
+    })
+  await frame(s)
+  const w = await testRender(
+    <Probe
+      f={all(el).find((e) => (e.props as { owed?: boolean }).owed)!.type as never}
+      p={all(el).find((e) => (e.props as { owed?: boolean }).owed)!.props}
+      keep={(x) => (form = x)}
+    />,
+    { width: 20, height: 2 },
+  )
+  const field = () => all(form).find((e) => e.type === 'textarea')!
+  await act(async () => field().props.onChange({ target: { value: 'Mind the header.' } }))
+  await frame(w)
+  await act(async () =>
+    all(form)
+      .find((e) => e.type === 'form')!
+      .props.onSubmit({ preventDefault() {} }),
+  )
+  await frame(w)
+  expect(field().props.value).toBe('')
+  const said = await mock.call('local', 'factory.talk', { project: i.project, key: i.key })
+  expect(said.at(-1)).toMatchObject({ kind: 'said', to: 'builder', text: 'Mind the header.' })
+  expect(needOf(await read())?.kind).toBe('dispute')
+  w.renderer.destroy()
   s.renderer.destroy()
 })

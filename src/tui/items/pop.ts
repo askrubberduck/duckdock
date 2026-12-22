@@ -3,6 +3,7 @@ import { unlessBusy } from '../../client/force.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
+import type { Dialogue } from '../../client/talk.ts'
 import {
   type AgentConfig,
   type AgentKind,
@@ -197,6 +198,7 @@ export type Pop = { up?: Pop } & (
       verdict?: FactoryItem['verdict']
       verdictBy?: string
       lane?: LaneData
+      talk?: Dialogue // a ticket's (items/talk.ts)
       fmt?: Cell[] // a factory card's PHASE COND DETAIL, under its text
       story?: Cell[][] // a factory card's history (and its details), under the rest
       relist?: (ls: { h: string; r: Result<'factory.list'> }[]) => Promise<Pop>

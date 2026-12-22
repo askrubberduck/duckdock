@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { factoryItem, type LineItem, lineProject } from '../../client/lane-fixture.ts'
 import { shownNeed } from '../../client/lane.ts'
+import { createMockClient } from '../../client/mock.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
@@ -17,6 +18,7 @@ import {
 } from './factory.ts'
 import { laneAnswer } from './lane-answer.ts'
 import type { Cell, Pop } from './pop.ts'
+import { talkLines, talkPop } from './talk.ts'
 
 // /factory's screen (design-factory-floor §6) built from a host's list: the board line, the YOU strip, the Floor and
 // the Board, the card's acts. The screen in the TUI itself: app-factory.test.tsx.
@@ -443,4 +445,22 @@ test('the card: h halts its project, or resumes it', async () => {
   expect(held.c.hint).toContain('h Resume')
   await pick(held.c, 'h')
   expect(held.calls[0]).toEqual(['box', 'factory.halt', { project: p1, on: false }])
+})
+
+test("a ticket's dialogue: w sends to its builder", async () => {
+  const mock = createMockClient(),
+    pops: Pop[] = []
+  state.hosts = mock.hosts()
+  const i = (await mock.call('local', 'factory.list', {})).items.find((x) => x.key === 'ENG-167')!,
+    q = { project: i.project, key: i.key }
+  const pop = talkPop(
+    { host: 'local', i, talk: await mock.call('local', 'factory.talk', q) },
+    { setPop: (p) => void (p && typeof p !== 'function' && pops.push(p)), call: mock.call, again: none },
+  ) as Extract<Pop, { k: 'choose' }>
+  expect(talkLines(pop.talk!, 94).map((l) => l.map(([x]) => x).join(''))).toContainEqual(
+    expect.stringMatching(/Seat 1 · Codex +✕ Failed c2, c3/),
+  )
+  pop.opts.w!()
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('Mind the header.')
+  expect((await mock.call('local', 'factory.talk', q)).at(-1)).toMatchObject({ kind: 'said', text: 'Mind the header.' })
 })
