@@ -257,6 +257,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
+  talk: (call, host, o) => call(host, 'factory.talk', { project: o.project!, key: o.key! }),
   ready: (call, host, o) => call(host, 'factory.ready', { project: o.project!, key: o.key! }),
   line: (call, host, o) => call(host, 'factory.line', { project: o.project!, ...(o.key && { key: o.key }) }),
   artifacts: (call, host, o) => call(host, 'workspace.artifacts', { id: o.ws! }),

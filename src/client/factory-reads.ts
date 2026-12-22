@@ -38,6 +38,9 @@ type Run = Pick<FactoryItem, 'project' | 'key' | 'run'>
 // A run's review rounds, a key's readiness card: read into the domain, for every reader of their key.
 export const readReviews = (call: Client['call'], host: string, i: Run) =>
   readHost(call, host, 'reviews', { project: i.project, key: i.key, run: i.run })
+// A key's thread, every run's: read again after a send too, which no push of the line follows at once.
+export const readTalk = (call: Client['call'], host: string, i: Pick<Run, 'project' | 'key'>) =>
+  readHost(call, host, 'talk', { project: i.project, key: i.key })
 export const readReady = (call: Client['call'], host: string, project: ProjectId, key: string) =>
   readHost(call, host, 'ready', { project, key })
 
@@ -45,6 +48,7 @@ export const readReady = (call: Client['call'], host: string, project: ProjectId
 type What =
   | { kind: 'factory'; host: string; project?: ProjectId }
   | ({ kind: 'reviews'; host: string } & Run)
+  | { kind: 'talk'; host: string; project: ProjectId; key: string }
   | { kind: 'ready'; host: string; project: ProjectId; key: string }
   | { kind: 'line'; host: string; project: ProjectId; key?: string }
   | { kind: 'counts'; host: string; project?: undefined }
@@ -52,10 +56,11 @@ type Kind = What['kind']
 type Of<K extends Kind> = Extract<What, { kind: K }>
 // The decisions of 2026-11-29 (the human): a list every FACTORY_FALLBACK_MS (a push lost over a reconnect) and on its
 // push; reviews every FACTORY_FALLBACK_MS (hostd reads them again at most once a minute, with no push); readiness
-// on its project's push alone; a project's line as a list, one ticket's on the push (its read may ask the tracker); counts as a list, on any push of its host.
+// on its project's push alone; a key's thread as a list; a project's line as a list, one ticket's on the push (its read may ask the tracker); counts as a list, on any push of its host.
 const EVERY: Record<Kind, number> = {
   factory: FACTORY_FALLBACK_MS,
   reviews: FACTORY_FALLBACK_MS,
+  talk: FACTORY_FALLBACK_MS,
   ready: 0,
   line: FACTORY_FALLBACK_MS,
   counts: FACTORY_FALLBACK_MS,
@@ -63,6 +68,7 @@ const EVERY: Record<Kind, number> = {
 const ON_PUSH: Record<Kind, (w: What, project: ProjectId) => boolean> = {
   factory: (w, p) => !w.project || w.project === p,
   reviews: () => false,
+  talk: (w, p) => w.project === p,
   ready: (w, p) => w.project === p,
   line: (w, p) => w.project === p,
   counts: () => true,
@@ -93,11 +99,13 @@ const read = (k: Key) =>
       ? readFactory(k.call, k.host, k.project)
       : k.kind === 'reviews'
         ? readReviews(k.call, k.host, k)
-        : k.kind === 'ready'
-          ? readReady(k.call, k.host, k.project, k.key)
-          : k.kind === 'line'
-            ? readHost(k.call, k.host, 'line', { project: k.project, key: k.key })
-            : readHost(k.call, k.host, 'counts')
+        : k.kind === 'talk'
+          ? readTalk(k.call, k.host, k)
+          : k.kind === 'ready'
+            ? readReady(k.call, k.host, k.project, k.key)
+            : k.kind === 'line'
+              ? readHost(k.call, k.host, 'line', { project: k.project, key: k.key })
+              : readHost(k.call, k.host, 'counts')
   ).catch(() => {})
 // A read under way: a new reader's read at once would read it twice (a page that read its lists, then mounts).
 // A landed answer is read again all the same: the line may have moved while nobody read it.
@@ -173,6 +181,10 @@ export const useFactoryList = (
 // The review rounds of i's run on host, read while on and shown.
 export const useReviews = (client: Pick<Client, 'call' | 'on'>, host: string, i: Run | undefined, on = true) =>
   useRead(client, host && i ? { kind: 'reviews', host, project: i.project, key: i.key, run: i.run } : undefined, on)
+
+// The thread of i on host, read while on and shown.
+export const useTalk = (client: Pick<Client, 'call' | 'on'>, host: string, i: Run | undefined, on = true) =>
+  useRead(client, host && i ? { kind: 'talk', host, project: i.project, key: i.key } : undefined, on)
 
 // The readiness card of key in host's project, read while on and shown.
 export const useReady = (

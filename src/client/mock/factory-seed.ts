@@ -9,6 +9,7 @@ import type {
   FactoryLog,
   Place,
   FactoryVerdict,
+  Talk,
 } from '../../protocol.ts'
 import { lineItem, type LineItem } from '../lane-fixture.ts'
 import { CANDIDATE } from './factory-release.ts'
@@ -20,6 +21,7 @@ export function seedFactory(
   fDecisions: FactoryDecision[],
   fAdmission: Record<string, FactoryAdmission>,
   fLessons: FactoryLesson[],
+  fTalk: Map<string, Talk[]>,
 ) {
   const at = Date.now() - 40 * 60_000,
     item = (key: string, state: Place, o: Partial<LineItem> = {}): LineItem =>
@@ -419,4 +421,62 @@ export function seedFactory(
       }),
     ),
   )
+  // ENG-167's thread: a plan, a question its architect answered, three rounds of two reviewers, the open dispute last
+  const m = (n: number) => at + (n - 60) * 60_000
+  const round = (n: number, seat: number, ts: number, fails: Record<string, string>, notes = ''): Talk => ({
+    kind: 'verdict',
+    run: 1,
+    ts,
+    round: n,
+    seat,
+    agent: seat === 0 ? 'codex' : 'claude',
+    model: seat === 0 ? 'gpt-6.1-codex' : 'claude-opus-5-5',
+    pass: !Object.keys(fails).length,
+    criteria: verdict(n, true).criteria.map((c) => ({
+      ...c,
+      ...(fails[c.id] && { pass: false, evidence: fails[c.id]! }),
+    })),
+    notes,
+  })
+  const done = (ts: number, text: string): Talk => ({
+    kind: 'done',
+    run: 1,
+    ts,
+    text,
+    agent: 'claude',
+    model: 'claude-sonnet-5-5',
+  })
+  fTalk.set('ENG-167', [
+    {
+      kind: 'plan',
+      run: 1,
+      ts: m(1),
+      text: '1. Add the v2 writer beside v1.\n2. Keep the v1 columns and their order.\n3. Test the header.',
+    },
+    {
+      kind: 'ask',
+      run: 1,
+      ts: m(4),
+      to: 'architect',
+      text: 'May the export drop `legacy_id`?',
+    },
+    { kind: 'answer', run: 1, ts: m(6), by: 'role:architect', text: 'No. Two customers still import it.' },
+    done(m(18), 'The v2 writer is in. It keeps the v1 columns.'),
+    round(1, 0, m(23), { c2: 'timed 2.4 s on the fixture', c3: 'legacy_id is missing from src/export.ts:41' }),
+    round(1, 1, m(26), { c3: 'the header test does not cover legacy_id' }),
+    done(m(37), 'legacy_id is back in the header, and a test covers it.'),
+    round(2, 0, m(43), { c2: 'timed 1.9 s on the fixture' }),
+    round(2, 1, m(45), {}, 'The writer opens the file twice. It is not part of this task.'),
+    done(m(58), 'The writer now sends rows in batches.'),
+    round(3, 0, m(66), { c2: 'timed 1.8 s on the fixture' }),
+    round(3, 1, m(68), {}),
+    {
+      kind: 'dispute',
+      run: 1,
+      ts: at + 35 * 60_000,
+      criterion: 'c2',
+      text: 'the export runs under 1 s for 10k rows',
+      why: 'The task fixes the CSV columns; speed is another ticket (ENG-150).',
+    },
+  ])
 }

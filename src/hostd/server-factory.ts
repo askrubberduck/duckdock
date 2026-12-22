@@ -27,6 +27,7 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.act': line.act,
     'factory.release_signoff': line.release_signoff,
     'factory.reviews': line.reviews,
+    'factory.talk': line.talk,
     'factory.metrics': line.metrics,
     'factory.route': line.route,
     'factory.verdict': (p) => {

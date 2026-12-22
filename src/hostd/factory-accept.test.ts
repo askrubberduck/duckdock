@@ -10,6 +10,7 @@ import {
   type FactoryItem,
   type FactoryMetrics,
   type SessionEvent,
+  type Talk,
   type Workspace,
   waitOf,
 } from '../protocol.ts'
@@ -102,7 +103,7 @@ describe("a dispute and a role's acceptance", () => {
   }
 
   test("1: a failed criterion disputed waits for the human, the builder's turn unjudged; drop leaves it out of the next round, keep does not; a third, a passed or a fixed one is refused", async () => {
-    const { a, c, item, end, sent, work, judge, dispute, decide, reasons, token } = await on({})
+    const { a, c, p, item, end, sent, work, judge, dispute, decide, reasons, token } = await on({})
     await c.call('secret.set', { name: 'API_TOKEN', value: 'tok-s3cr3t-8812' })
     await work(0)
     await judge(1, ['c2', 'c3'])
@@ -157,6 +158,41 @@ describe("a dispute and a role's acceptance", () => {
     const j = await judge(3)
     expect(ids(j.sends[2]!)).toEqual(['c1', 'c3', 'c4']) // kept: still in
     await expect(decide('keep')).rejects.toThrow('what this answers is closed')
+    // the thread: each word of the run in its order, the human's own message in the builder's chat too
+    await c.call('session.send', { session: builder, text: 'Mind the header.' })
+    const thread = await until(
+      async () => {
+        const all = await c.call<Talk[]>('factory.talk', { project: p.id, key: 'eng-1' })
+        return all.some((x) => x.kind === 'said') ? all.filter((x) => x.kind !== 'move') : null
+      },
+      10_000,
+      "the human's message in the thread",
+    )
+    expect(
+      thread.map((x) =>
+        x.kind === 'verdict'
+          ? `verdict ${x.round}/${x.seat} ${x.criteria.filter((y) => !y.pass).map((y) => y.id)}`
+          : x.kind === 'ruling'
+            ? `ruling ${x.by} ${x.criterion} ${x.verdict}`
+            : x.kind === 'dispute'
+              ? `dispute ${x.criterion}`
+              : x.kind,
+      ),
+    ).toEqual([
+      'done',
+      'verdict 1/0 c2,c3',
+      'dispute c2',
+      'ruling the human c2 drop',
+      'done',
+      'verdict 2/0 c1',
+      'dispute c1',
+      'ruling the human c1 keep',
+      'done',
+      'verdict 3/0 ',
+      'said',
+    ])
+    expect(thread.at(-1)).toMatchObject({ to: 'builder', text: 'Mind the header.' })
+    expect(JSON.stringify(thread)).not.toContain('tok-s3cr3t-8812')
     void token
   }, 60_000)
 

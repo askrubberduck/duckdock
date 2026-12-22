@@ -462,6 +462,21 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_flakes_run ON factory_flakes (project, key, run, round)')
+  // What is said on a run (protocol.ts Talk, but its verdicts and moves): body, its kind's data as JSON.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_talk (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      ts INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      body TEXT NOT NULL
+    )
+  `,
+  )
+  raw.run('CREATE INDEX IF NOT EXISTS factory_talk_key ON factory_talk (project, key)')
   // Late defects (factory-late.ts): DefectRow; and the base's commit up to which a run's later commits were read.
   table(
     raw,

@@ -10,6 +10,7 @@ import {
   lineOf,
   nextOf,
   standsFast,
+  talkMove,
   reaches,
   actsOf,
   inWindow,
@@ -73,6 +74,9 @@ import type {
   ProjectId,
   Session,
   SessionId,
+  Talk,
+  TalkBody,
+  TalkSaid,
   ViewState,
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
@@ -101,7 +105,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
-    fLessons: FactoryLesson[] = []
+    fLessons: FactoryLesson[] = [],
+    fTalk = new Map<string, Talk[]>() // by key
   // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
   const weekOf = (p: ProjectId) =>
     fItems
@@ -165,8 +170,30 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ) ?? null,
     })
   }
-  seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons)
+  seedFactory(fItems, fLog, fEvents, fDecisions, fAdmission, fLessons, fTalk)
 
+  const talk = <K extends TalkSaid>(i: LineItem, kind: K, body: TalkBody<K>) =>
+    fTalk.set(i.key, [...(fTalk.get(i.key) ?? []), { kind, run: i.run, ts: Date.now(), ...body } as Talk])
+  // hostd's talkOf: what was said, the human's own messages in the item's chats, its verdicts and moves.
+  const threadOf = (host: string, i: LineItem): Talk[] => {
+    const kept = fTalk.get(i.key) ?? []
+    const said = shown(i).chats.flatMap((c) =>
+      (c.session ? mods().events(c.session) : []).flatMap((e): Talk[] =>
+        e.type === 'user' && !e.relay && !e.origin
+          ? [{ kind: 'said', run: i.run, ts: e.ts, to: c.role, seat: c.seat, text: e.text }]
+          : [],
+      ),
+    )
+    const v = i.verdict
+    const verdict: Talk[] =
+      v && !kept.some((x) => x.kind === 'verdict')
+        ? [{ kind: 'verdict', ...v, seat: 0, agent: i.reviewerAgent ?? 'codex', model: null }]
+        : []
+    const moves = fLog
+      .filter((l) => l.project === i.project && l.key === i.key && talkMove(l))
+      .map((log): Talk => ({ kind: 'move', run: log.run, ts: log.ts, log }))
+    return [...verdict, ...kept, ...said, ...moves].sort((a, b) => a.ts - b.ts)
+  }
   // A step of the human's that leaves the item where it is, in its journal.
   const said = (i: LineItem, why: FactoryLogWhy, by: string | null = 'the human') =>
     fLog.push({
@@ -192,6 +219,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       note = text?.trim()
     said(i, `dispute ${verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`)
     if (verdict === 'drop') said(i, `criterion dropped: ${d.text}`, null)
+    talk(i, 'ruling', { by: 'the human', criterion: d.criterion, verdict, ...(note && { note }) })
     const s = H(host).sessions.find((x) => x.id === i.session)
     if (s) {
       const body =
@@ -223,6 +251,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         code: 'humanAnswered',
         text: `answered by human after ${Math.round((Date.now() - i.asking!.ts) / 60_000)}m: ${gist(text)}`,
       })
+      talk(i, 'answer', { by: 'the human', text: text.trim() })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's reply)
@@ -775,6 +804,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (no) throw new HostError(no.kind, no.text)
       run(host, i, p.act, p.act.do)
       return shown(i)
+    },
+    'factory.talk': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
+      return i ? threadOf(host, i) : []
     },
     // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
     'factory.reviews': (host, p) =>
