@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import type { AdapterFactory, HostProcs, Project, Session, Workspace, WorkspacePort } from '../protocol.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
+import { treeOf } from './procs.ts'
 
 afterEach(cleanup)
 
@@ -53,6 +54,13 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
   expect(r.procs.find((q) => q.session)).toMatchObject({ name: 'sleep', session: s.id })
   expect(r.procs.find((q) => q.script)).toMatchObject({ script: { workspace: ws.id, name: 'dev' } })
   await call('script.stop', { workspace: ws.id, name: 'dev' })
+  // app 1 > hostd 2 > lldb 3, attached to the app: macOS makes 3 its parent. The walk never ended, and hostd hung.
+  const loop = [
+    { pid: 1, ppid: 3 },
+    { pid: 2, ppid: 1 },
+    { pid: 3, ppid: 2 },
+  ]
+  expect(treeOf(loop, 1).map((q) => q.pid)).toEqual([1, 2, 3])
 })
 
 // A process listens in a workspace's dir: host.ports names the workspace by its cwd, and a script's server by its

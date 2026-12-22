@@ -53,12 +53,13 @@ async function darwin(): Promise<ProcRow[]> {
   })
 }
 
-// root and its descendants by ppid, root first, each parent before its children.
-function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number): R[] {
+// root and its descendants by ppid, root first, each parent before its children, each once: a debugger on macOS becomes
+// the parent of the process it attaches to, so an agent's `lldb -p` on the app above hostd closes a ppid loop.
+export function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number): R[] {
   const kids = Map.groupBy(rows, (r) => r.ppid)
-  const out = rows.filter((r) => r.pid === root)
-  for (let i = 0; i < out.length; i++) out.push(...(kids.get(out[i]!.pid) ?? []))
-  return out
+  const out = new Set(rows.filter((r) => r.pid === root))
+  for (const r of out) for (const k of kids.get(r.pid) ?? []) out.add(k) // the walk reaches what it adds
+  return [...out]
 }
 
 // The topmost duckdock process above hostd: on a local host serve and the app, so the own load counts them too; a
