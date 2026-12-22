@@ -129,12 +129,12 @@ You can set up a built-in step, but you cannot move it.
 off = true
 
 [factory.steps.review]
-skip = ["race", "diverge"]
+skip = ["diverge"]
 minutes = 90
 ```
 
-`off` and `when` work on plan, check, review and merge. `minutes` works on plan, build, check and review. `skip = ["race"]`
-builds with one agent only. `skip = ["diverge"]` keeps the builder when a review does not converge.
+`off` and `when` work on plan, check, review and merge. `minutes` works on plan, build, check and review.
+`skip = ["diverge"]` keeps the builder when a review does not converge.
 
 ## A rule: `[[factory.rules]]`
 

@@ -133,8 +133,8 @@ test('no step is skipped: an item reaches a place only by its line', () => {
   const f = { ...code, retryLeft: true },
     to = (from: Place, o: Partial<typeof f> = {}) =>
       PLACES.filter((p) => reaches(LINE, from, p, { ...f, ...o })).join(' ')
-  expect(to('build')).toBe('check review window hold dropped')
-  expect(to('build', { check: false, reviewers: 0 })).toBe('review pr window hold dropped')
+  expect(to('build')).toBe('check window hold dropped')
+  expect(to('build', { check: false, reviewers: 0 })).toBe('pr window hold dropped')
   expect(to('check')).toBe('build review window hold dropped')
   expect(to('review', { retryLeft: false })).toBe('build check pr window hold dropped already')
   // A document comes to its acceptor only from its review.

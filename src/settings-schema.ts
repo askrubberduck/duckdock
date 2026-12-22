@@ -407,7 +407,7 @@ const factoryRule = table({
 // "step:<step>:<outcome>" (lineOf checks them); several at one move: one run, for the first in on. It runs
 // beside the line, after the move: it holds and moves no item, and a failure is a line of the item's log alone. At most
 // once an event: one that hostd's stop cut off, or that came while it was down or the line was halted, is never made up
-// for. Two of a project's run at one time and 50 wait, more are left out. A race's twin has none.
+// for. Two of a project's run at one time and 50 wait, more are left out.
 const factoryHook = z.strictObject(
   {
     on: rule<string[]>('a list of events', (v) => Array.isArray(v) && !!v.length && v.every(isStr)),
@@ -417,7 +417,7 @@ const factoryHook = z.strictObject(
 )
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with one of run, ask and agent (or row). off: the line passes over it. minutes:
-// how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no race, no other builder for a
+// how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no other builder for a
 // diverged loop, the matrix row of its reviewers.
 // An own one's: title and question, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
 // between two asks of a command that says not yet (exit 75: the whole run list runs again). ask: who answers (accept's too, in place of [factory.accept]). outcomes: its words for how it went, on:
@@ -435,7 +435,7 @@ const factoryStep = table({
   when,
   title: line1(40),
   minutes,
-  skip: among(['race', 'diverge']),
+  skip: among(['diverge']),
   row: str,
   use: str,
   run: scriptNames,
@@ -904,11 +904,18 @@ const fromProduct = (f: Record<PropertyKey, unknown>) => {
   if (goal && f.goal === undefined) f.goal = goal
   for (const s of isObj(f.steps) ? Object.values(f.steps) : []) if (isObj(s) && s.ask === 'product') s.ask = 'human'
 }
+// steps.review.skip's "race" before 0.12.0: no item races any more.
+const fromRace = (f: Record<PropertyKey, unknown>) => {
+  const s = isObj(f.steps) && f.steps.review
+  if (!isObj(s) || !Array.isArray(s.skip) || !s.skip.includes('race')) return
+  s.skip = s.skip.filter((x) => x !== 'race')
+  if (!(s.skip as unknown[]).length) delete s.skip // a list is never empty
+}
 // Deletes each from v; their paths, said as retired.
 export const dropRetired = (v: unknown, at: string) => {
   if (isObj(v))
     for (const x of [v, ...(isObj(v.repos) ? Object.values(v.repos) : [])])
-      if (isObj(x) && isObj(x.factory)) fromProduct(x.factory)
+      if (isObj(x) && isObj(x.factory)) (fromProduct(x.factory), fromRace(x.factory))
   return retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
 }
 // A patch's: one set (not null, which a 0.10 client's clear sends) refuses it.

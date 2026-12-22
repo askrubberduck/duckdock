@@ -83,7 +83,7 @@ export const holds = (
   busy: Set<string>,
 ) => (placeOf(x) === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : placeOf(x) !== 'hold' || !!x.session)
 // The wip places left: a project's (wipOf less the places its items hold) and the host's (hostWip less all held;
-// undefined: no host limit). The one wip rule of a start (picks) and a race's twin (factory-race.ts race).
+// undefined: no host limit). The one wip rule of a start (picks).
 export const roomOf = (
   items: Parameters<typeof holds>[0][],
   busy: Set<string>,

@@ -4,6 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { verdictOf } from '../client/lane.ts'
+import { asProjectId } from '../ids.ts'
 import {
   type FactoryItem,
   type FactoryLogCode,
@@ -296,6 +297,35 @@ test("a 0.11 database's open product matters become the human's; its settled one
   expect(now()).toEqual(want)
   createFactoryStore(raw)
   expect(now()).toEqual(want)
+})
+
+// Before 0.12.0: an open twin of a race drops, once; its item and the twins of old races stay as they are.
+test("a 0.11 database's open race ends: its item builds on alone", async () => {
+  const raw = openDb(await temp()).raw
+  createFactoryStore(raw)
+  const p = asProjectId('p')
+  for (const [key, race, phase, step, end, why] of [
+    ['ENG-1', null, 'running', 'review', null, null],
+    ['ENG-1-RACE1', 'ENG-1', 'running', 'review', null, null],
+    ['ENG-2-RACE1', 'ENG-2', 'ended', null, 'dropped', '{"code":"raceLost","args":{"to":"codex"}}'],
+  ])
+    raw
+      .query(
+        `INSERT INTO factory_items (project, key, prompt, created_at, updated_at, race, phase, step, end, why)
+        VALUES ('p', ?, 'x', 0, 0, ?, ?, ?, ?, ?)`,
+      )
+      .run(key!, race!, phase!, step!, end!, why!)
+  const now = () => raw.query('SELECT key, phase, step, end, ver, why FROM factory_items ORDER BY key').values()
+  const [item, , old] = now()
+  for (const _ of [1, 2]) {
+    const store = createFactoryStore(raw)
+    const [i, twin, o] = now()
+    expect([i, o]).toEqual([item, old])
+    expect(twin!.slice(1, 4)).toEqual(['ended', null, 'dropped'])
+    expect(twin![5]).toContain('"raceOff"')
+    expect(store.listItems(p).map((r) => r.key)).toEqual(['ENG-1'])
+    expect(store.toTick().map((r) => r.key)).toEqual(['ENG-1'])
+  }
 })
 
 test('an upgrade start judges a 0.10.0 builder chat cut mid-turn exactly once', async () => {

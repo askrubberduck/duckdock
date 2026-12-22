@@ -10,7 +10,6 @@ import {
   nextOf,
   reaches,
   type StepId,
-  whyText,
   type Place,
   type FactoryLogWhy,
   type FactoryWhy,
@@ -136,7 +135,7 @@ export function createMachine(
           ...f,
           ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
           ver: now.ver + 1,
-          // Its line and its rules from its run's start: none while it is queued, also again. A race's twin has its item's.
+          // Its line and its rules from its run's start: none while it is queued, also again.
           ...(to === 'queued' && { line: null, rules: null }),
           ...(isStep(to)
             && !now.line && {
@@ -185,12 +184,9 @@ export function createMachine(
       return because('badSettings', { error: settings.errorText(project, e) })
     }
   }
-  // The human's: the item waits for them. A race's twin never waits for the human: it drops, and its item builds on
-  // alone (factory-race.ts lose).
+  // The human's: the item waits for them.
   const hold = (r: ItemRow, why: FactoryWhy) =>
-    void (r.race && canMove(placeOf(must(r.project, r.key)), 'dropped')
-      ? mods().lose(r, because('raceOff', { text: whyText(brokenOr(r.project, why)) }))
-      : canMove(placeOf(must(r.project, r.key)), 'hold') && transition(r, 'hold', brokenOr(r.project, why)))
+    void (canMove(placeOf(must(r.project, r.key)), 'hold') && transition(r, 'hold', brokenOr(r.project, why)))
   // After an await, before the act that follows it: r as read is the row as stored (its ver: no transition since) and
   // the line is not halted. Else the decision made on r is dropped (a later step decides again); over a limit, held.
   // An act already under way is not called back (protocol.ts factory.halt).

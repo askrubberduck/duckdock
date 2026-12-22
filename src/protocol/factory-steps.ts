@@ -38,7 +38,7 @@ export interface StepRow {
   only?: When
   off?: true
   minutes?: number
-  skip?: readonly ('race' | 'diverge')[]
+  skip?: readonly 'diverge'[]
   // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
   // between two runs of one that says not yet. Its ask: who answers, and the question it puts (a built-in accept's too).
   run?: readonly string[]
@@ -130,7 +130,7 @@ export const LINE: readonly (StepRow & { id: BuiltIn })[] = [
 
 // How a run ended. dead: none of its code is kept. kept, escaped: the window over, or a revert of its landed sha in it
 // (the act escape too; a document's, after a role accepted it). closed: its PR, unmerged. dropped: by the human,
-// a split or a lost race. already: its task was done on the base (factory.already), no PR. applied: a batch of
+// or a split. already: its task was done on the base (factory.already), no PR. applied: a batch of
 // tracker writes (FactoryItem.writes) let go, never run on the line.
 const ENDS = {
   kept: {},
@@ -224,9 +224,8 @@ const MOVES: Partial<Record<Place, readonly Place[]>> = {
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
   accepted: ['escaped'], // a role's acceptance, in its held window
 }
-// hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a race's twin that
-// lost. window: its work landed, also outside the line (prPoll's landed check), on a step after the merge first. review:
-// a race's item takes the build of its twin that passed. A project's step: run again as it stands; after the merge a
+// hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a split.
+// window: its work landed, also outside the line (prPoll's landed check), on a step after the merge first. A project's step: run again as it stands; after the merge a
 // revert escapes it.
 export const canMove = (from: Place, to: Place): boolean =>
   !isStep(from)
@@ -238,9 +237,7 @@ export const canMove = (from: Place, to: Place): boolean =>
         ? within(from, null, 'window') || (isOwn(from) && to === from)
         : to === 'escaped'
           ? isOwn(from) && baseOf(from) === 'window'
-          : to === 'review'
-            ? within(from, 'plan', 'review')
-            : isOwn(from) && to === from
+          : isOwn(from) && to === from
 
 // What an item's own line is made of: its kind's work, its class, its project's rules.
 export interface LineFacts {

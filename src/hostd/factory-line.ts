@@ -30,7 +30,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           view = { ...v, errors },
           went = (r: ItemRow) => wentSo(r, c ?? DEFAULTS, (round, seat) => cx.verdictOf(r, round, seat))
         if (!p.key) {
-          const on = store.listItems(p.project).filter((r) => !r.race && !isEnd(placeOf(r))) // as factory.list has them
+          const on = store.listItems(p.project).filter((r) => !isEnd(placeOf(r)))
           return {
             ...view,
             ways: waysView(

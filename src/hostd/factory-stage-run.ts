@@ -167,7 +167,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     try {
       const run = (dir: string, base: string | null | undefined) =>
         runNamed(settings, r.project, at.run!, dir, end - Date.now(), after, minutes * 60_000, {
-          DUCKDOCK_KEY: r.race ?? r.key,
+          DUCKDOCK_KEY: r.key,
           DUCKDOCK_STEP: name,
           DUCKDOCK_SHA: sha ?? '',
           DUCKDOCK_BASE: base ?? '',
@@ -282,7 +282,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       if ('why' in p) return hold(r, because('stepFailed', { step: name, how: p.why }))
       const e = p.pick
       s = await bindings.make(r.workspace, e, {
-        factoryKey: r.race ?? r.key,
+        factoryKey: r.key,
         title: `${r.key} ${name}`,
         role,
         ...(at.write && { write: true }),

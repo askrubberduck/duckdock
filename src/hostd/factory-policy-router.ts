@@ -19,7 +19,7 @@ export const byKind = (a: string, b: string) => rank(a) - rank(b) || a.localeCom
 
 // The router (protocol.ts FactoryRoute): the runs whose last move (moves, in order) is an end in the days before now
 // (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
-// items. A race's twin dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
+// items. Before 0.12.0 an item could race a twin: one dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
 // late: the runs (key\nrun) that a later commit repaired: none is a success of its builder.
 export const routeFrom = (
   project: ProjectId,

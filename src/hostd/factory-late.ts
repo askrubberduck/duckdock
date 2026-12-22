@@ -86,7 +86,6 @@ export function createLate(cx: Deps, mods: () => Ctx) {
         .filter(
           (r) =>
             (r.merged_at ?? 0) > since
-            && !r.race
             && !isDoc(r)
             && landed(placeOf(r), false)
             && !defects.get(`${r.key}\n${r.run}`)?.some((d) => d.state === 'defect'),

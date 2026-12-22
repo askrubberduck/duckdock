@@ -29,7 +29,7 @@ import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
 
-// The build stage: a run's start (its worktree, its builder chat, a plan or a race at its first start), its builder's
+// The build stage: a run's start (its worktree, its builder chat, a plan at its first start), its builder's
 // turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
 // tools (factory_result, factory_already).
 export function createBuild(cx: Deps, mods: () => Ctx) {
@@ -124,7 +124,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
         }
         if (p && 'why' in p) logHere(r, `no plan: ${p.why}`)
-        // moved during the awaits (the human's stop, a hold): no ticket move, no twin, no chat
+        // moved during the awaits (the human's stop, a hold): no ticket move, no chat
         if (
           !transition(
             r,
@@ -136,7 +136,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         store.setChats(r, 'planner', { sent: 0, turns: 0 }) // a plan again (back from the human): its counts from none
         store.setChats(r, 'builder', { judged: 0 }) // back from the human: its chat judged again as it stands
         if (!again) mods().ticket(r, 'started')
-        if (!again && !r.race && placeOf(r) === 'build') mods().race(r, c, b, outs) // one with a step before its build never races
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes
       if (over) return hold(r, over)
@@ -154,12 +153,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         bindings.unbind(r, 'builder')
         if (!on()) return
       }
-      const label = titleOf(r.prompt).replace(new RegExp(`^${r.race ?? r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
       if (!r.workspace) {
         const w = await sessions.workspaceCreate({
           project: r.project,
           mode: 'worktree',
-          ...(r.ticket_tracker && { ticket: { key: r.race ?? r.key, tracker: r.ticket_tracker } }), // a twin's: its item's ticket
+          ...(r.ticket_tracker && { ticket: { key: r.key, tracker: r.ticket_tracker } }),
           name: r.key.toLowerCase() + (r.run > 1 ? `-${r.run}` : ''),
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
@@ -173,7 +172,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const s = await bindings.make(
           r.workspace!,
           { ...b, effort, fast },
-          { factoryKey: r.race ?? r.key, title: label ? `${r.key} ${label}` : r.key },
+          { factoryKey: r.key, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = s.model ?? null
         bindings.bind(r, 'builder', 0, s.id)

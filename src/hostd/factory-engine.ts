@@ -18,7 +18,7 @@ import {
 } from '../protocol.ts'
 import { serialHolds } from './factory-policy-merge.ts'
 import { overOf, seatsOf } from './factory-policy-rules.ts'
-import { buildersIn, holds, isDoc, nextStart, picks, roomOf, type FactoryConfig } from './factory-policy.ts'
+import { buildersIn, holds, isDoc, nextStart, picks, type FactoryConfig } from './factory-policy.ts'
 import { STEP_MIN, tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -64,7 +64,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     const r = get(was.project, was.key)
     if (!r) return
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
-    if (at && unjudged(r, at.id)) return
     if (at?.id === 'accept') return mods().roleStep(r) // its acceptor's answer: the role's own limits
     const own = !!at && isOwn(at.id),
       fast = own && standsFast(at.id)
@@ -90,18 +89,9 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     // passed, or its check or its reviewers gone from the settings meanwhile
     return onward(r)
   }
-  // A twin that no review judged, at a step after it: dropped. The review alone hands a twin's build on (raced), so a
-  // twin never acts there.
-  const unjudged = (r: ItemRow, to: string) => {
-    const ids = stepsIn(r).map((s) => s.id as string)
-    if (!r.race || ids.indexOf(to) <= ids.indexOf('review')) return false
-    mods().lose(r, because('raceOff', { text: 'no review judges it' }))
-    return true
-  }
   // Its step passed: to the next one, its PR made or its document given to its acceptor on the way there.
   async function onward(r: ItemRow, v?: FactoryVerdict, outcome = 'pass'): Promise<void> {
     const to = leads(r, outcome, r.step ?? 'build')
-    if (unjudged(r, to)) return
     const wrote = stepsIn(r).find((s) => s.id === r.step)?.write // its claim not judged since (step)
     if ((to === 'pr' || to === 'accept') && r.criteria === null && (wrote || maybeReviewed(r))) {
       const c = config(r.project)
@@ -166,7 +156,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     return (
       takesWip(placeOf(r))
       && !busy.has(`${r.project}\n${r.key}`)
-      && !(r.race && busy.has(`${r.project}\n${r.race}`)) // a twin that passed waits for its item's own act (raced)
       && !halted(r.project)
       && !r.poll_at // its step's command runs again later
       && !store.providersOut().length
@@ -212,7 +201,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     for (const x of db.projects()) mods().decideTick(x.id)
     for (const r of store.toAdvise()) mods().foreman(r)
     for (const r of items) {
-      if (r.race && mods().raceTick(r)) continue
       if (late(r)) continue
       mods().watch(r)
       const act = tickOf(r, () => owed(r), Date.now())
@@ -251,8 +239,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   }
   // The item tick starts once a place frees (protocol.ts FactoryNext).
   const next = () => nextStart(store.toTick(), busy, canStart(), after)
-  // The wip places left now, as picks counts them (roomOf).
-  const wipLeft = () => roomOf(store.toTick(), busy, (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip)
   // The wip places held now, by project, as picks counts them.
   const held = () => {
     const n: Record<ProjectId, number> = {}
@@ -276,7 +262,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     midChats,
     tick,
     held,
-    wipLeft,
     next,
     serial,
     step,

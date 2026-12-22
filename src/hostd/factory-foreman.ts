@@ -86,7 +86,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
     const c = config(r.project),
       model = foremanModel(c?.foreman)
     if (!(r.hold || r.asking || r.dispute || placeOf(r) === 'proposed') || mods().thinks(r)) return
-    if (!c || !model || cx.down || r.race || halted(r.project) || flying.has(r.project)) return
+    if (!c || !model || cx.down || halted(r.project) || flying.has(r.project)) return
     const stop = stopOf(r)
     if (!stop || !advisesOn(c.foreman, stop.kind)) return
     const { i, n, id: wait } = stop,

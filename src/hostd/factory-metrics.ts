@@ -121,7 +121,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 held: held[x.id] ?? 0,
                 queued: items.filter((r) => placeOf(r) === 'queued').length,
                 halted: halted(x.id),
-                keys: items.filter((r) => !isOffLine(placeOf(r)) && !r.race).map((r) => r.key), // a twin's is no ticket
+                keys: items.filter((r) => !isOffLine(placeOf(r))).map((r) => r.key),
                 builder: { agent, account: account === 'unknown' ? null : account },
               },
             ]
@@ -139,10 +139,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
         const decisions = decisionsOf(p.project)
-        const items = mods().listView(
-          store.listItems(p.project).filter((r) => !r.race), // a race's twin is no work of the human's: its item's log tells the race
-          p.project,
-        )
+        const items = mods().listView(store.listItems(p.project), p.project)
         // a question's or answer's gist: an agent's
         const log = store
           .listLog(p.project)
@@ -164,11 +161,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
       counts: (): FactoryCounted =>
         counted({
-          items: mods().listView(
-            store.listItems(undefined).filter((r) => !r.race),
-            undefined,
-            true,
-          ),
+          items: mods().listView(store.listItems(undefined), undefined, true),
           lessons: store.listLessons(undefined),
           projects: byProject(owedIn),
         }),
@@ -194,7 +187,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               go = moves[0]?.to_state === 'proposed' ? moves.findIndex((l) => l.to_state === 'queued') : 0
             const real = moves.slice(go),
               row = rows.get(k)
-            return go < 0 || row?.writes || (row && 'race' in row && row.race) // a twin: its item's run is the one
+            return go < 0 || row?.writes || (row && 'race' in row && row.race) // a race's twin, before 0.12.0: its item's run is the one
               ? []
               : [
                   {

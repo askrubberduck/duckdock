@@ -13,7 +13,7 @@ export const FACTORY_ROUTE = { minN: 5, days: 30 }
 // its reviewers, how many pass it in turn (0: none, a built commit goes straight to its PR; a document always gets one). The gate
 // sets an item's class once (a rule's, decide's class question, else FACTORY_CLASS); a branch touching a protected path raises
 // it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: plan, a plan stage before
-// the build (plannerPick); race, a share of its items races (raceOf); rows.build, the matrix row its builder comes from
+// the build (plannerPick); rows.build, the matrix row its builder comes from
 // (builderModels; none: code).
 export const FACTORY_CLASSES: Record<
   string,
@@ -22,12 +22,11 @@ export const FACTORY_CLASSES: Record<
     maxTurns?: number
     reviewers?: number
     plan?: boolean
-    race?: boolean
     rows?: { build?: 'routine' }
   }
 > = {
-  light: { maxUsd: 3, maxTurns: 10, reviewers: 1, race: true, rows: { build: 'routine' } },
-  standard: { reviewers: 2, race: true },
+  light: { maxUsd: 3, maxTurns: 10, reviewers: 1, rows: { build: 'routine' } },
+  standard: { reviewers: 2 },
   deep: { maxUsd: 25, maxTurns: 60, reviewers: 3, plan: true },
 }
 // A project's reviewers when neither its line nor the matrix names any.
