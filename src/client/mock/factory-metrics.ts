@@ -26,6 +26,7 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           days,
           closed: { kept: k, escaped: n('escaped'), closed: n('closed'), dropped: n('dropped') },
           held: all ? { k, n: all, lo, hi } : null,
+          usd,
           usdPerKept: k ? usd / k : null,
           fpy: { k, n: all },
           defects: { k: 0, n: all },
@@ -42,12 +43,6 @@ export const createMetrics = (cx: Deps, fItems: LineItem[], fDecisions: FactoryD
           limited: { k: 0, n: all },
           humanMin: 0,
           inWindow: n('window'),
-          // all of it today, the days before empty
-          daily: Array.from({ length: Math.ceil(days) }, (_, d) =>
-            d === Math.ceil(days) - 1
-              ? { kept: k, usd, fpy: { k, n: all }, humanMin: 0 }
-              : { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
-          ),
           released: its.filter((i) => i.release).length,
           reinspects: 0,
           rounds: { prs, n: prs },

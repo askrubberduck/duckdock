@@ -121,20 +121,12 @@ describe("a reviewer's verdict", () => {
     expect(ghCalls()).toContain('| pass | a test covers it | checked c2 |')
     expect([done.verdict?.pass, done.verdict?.round, done.verdict?.criteria.length]).toEqual([true, 1, 4])
     expect(done.verdict?.sha).toBe((await git(i.cwd, ['rev-parse', 'HEAD'])).trim())
-    // the trail: who judged, the prompt's version, the run's tokens (the reviewer's; the builder's turns report none)
+    // the trail: who judged
     const db = openDb(home).raw
     expect(db.query('SELECT agent, model FROM factory_verdicts').get()).toEqual({
       agent: 'codex',
       model: ic.model ?? null,
     })
-    expect(db.query('SELECT tokens_in, tokens_out, cache_read FROM factory_items').get()).toEqual({
-      tokens_in: 1_250_000,
-      tokens_out: 0,
-      cache_read: 0,
-    })
-    expect((db.query('SELECT prompt_ver FROM factory_items').get() as { prompt_ver: string }).prompt_ver).toMatch(
-      /^[0-9a-f]{12}$/,
-    )
   })
 
   test("factory.verdict from the builder chat and from another item's reviewer is refused; the item stays as it was", async () => {

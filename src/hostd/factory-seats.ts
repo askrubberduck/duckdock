@@ -47,9 +47,8 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
       ? `${settings.remote(r.project)}/${base}`
       : base
-  const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
-    const asks = cx.stepsIn(r).some((s) => readsDiff(s.only)) || rulesIn(r).some((x) => readsDiff(x.when))
-    if (isDoc(r) || !asks) return {}
+  // The files that the branch changed from st's base to sha, and the lines of them all; null: git cannot tell.
+  const changed = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
     const dir = db.workspace(r.workspace!)?.dir,
       from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
     const out =
@@ -61,11 +60,15 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     if (out === null) return null
     const rows = out.split('\0').flatMap((l) => (l ? [l.split('\t')] : []))
     return {
-      diff: JSON.stringify({
-        paths: rows.map((x) => x.slice(2).join('\t')),
-        lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0), // a binary's: -
-      } satisfies ReturnType<typeof diffOf>),
-    }
+      paths: rows.map((x) => x.slice(2).join('\t')),
+      lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0), // a binary's: -
+    } satisfies ReturnType<typeof diffOf>
+  }
+  const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
+    const asks = cx.stepsIn(r).some((s) => readsDiff(s.only)) || rulesIn(r).some((x) => readsDiff(x.when))
+    if (isDoc(r) || !asks) return {}
+    const diff = await changed(r, st, sha)
+    return diff && { diff: JSON.stringify(diff) }
   }
   // A new review round's risk (risksOf) on its diff from st's base to sha, for its opening: a seat a signal, no
   // more than the free review entries outside the builder's family, never fewer than a round before. hit: touched's,
@@ -79,13 +82,9 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     hit?: FactoryWhy | null,
   ): Promise<{ risk?: number }> => {
     if (isDoc(r)) return {}
-    const dir = db.workspace(r.workspace!)?.dir,
-      repo = db.project(r.project)?.path,
-      from = await baseRef(r, dir, st.baseSha ?? st.baseBranch)
-    hit ??= await touched(r, from, sha, c.protected ?? FACTORY_PROTECTED)
-    const stat =
-      (dir && from && sha && (await gitNames(dir, ['diff', '--numstat', '--no-renames', `${from}...${sha}`]))) || []
-    const rows = stat.map((l) => l.split('\t')),
+    const repo = db.project(r.project)?.path
+    hit ??= await touched(r, st.baseSha ?? st.baseBranch, sha, c.protected ?? FACTORY_PROTECTED)
+    const { paths, lines } = (await changed(r, st, sha)) ?? { paths: [], lines: 0 },
       landed = new Map(store.merges(r.project).map((l) => [`${l.key}\0${l.run}`, l.reason ?? ''])),
       since = Date.now() - RISK.escapeMs,
       shas = [...store.escapesSince(r.project, since), ...store.defectsSince(r.project, since)]
@@ -99,8 +98,8 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     const now = must(r.project, r.key),
       risks = risksOf({
         hit: hit && now.class_by !== 'protected' ? (hit.code === 'unlisted' ? 'unlisted' : 'protected') : null,
-        lines: rows.reduce((n, [a, d]) => n + (Number(a) || 0) + (Number(d) || 0), 0),
-        paths: rows.map((x) => x[2] ?? ''),
+        lines,
+        paths,
         escaped,
         diverged: chainOf(r).some((x) => x.why),
       })

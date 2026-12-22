@@ -57,7 +57,6 @@ import {
   isBegun,
   isStarted,
   isEnd,
-  isOffLine,
   isAfterMerge,
   isStep,
   hasPr,
@@ -179,14 +178,6 @@ const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 type Lane = (typeof LANES)[number]
 // Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
 const heldNow = (i: FactoryItem) => baseOf(placeOf(i)) === 'window' || inWindow(i, Date.now())
-
-// A direct enqueue on here of a key another host's line has now (lines: each host's factory.list items): the warning,
-// else null. A hub places a ticket on one host; the human's own enqueue may still put it on a second.
-export const elsewhere = (key: string, here: string, lines: Record<string, FactoryItem[]>) => {
-  const k = key.toUpperCase(),
-    host = Object.keys(lines).find((h) => h !== here && lines[h]!.some((i) => i.key === k && !isOffLine(placeOf(i))))
-  return host ? t('factory.elsewhere', { key: k, host }) : null
-}
 
 // An enqueue's refusal as the line says it: a key the hub's claim gives another host names that host.
 export const refusalText = (key: string, e: unknown) =>

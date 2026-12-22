@@ -70,7 +70,7 @@ export function createJournal(cx: Deps) {
       },
       resume(p: Params<'factory.resume'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-        flip(p.project, { paused: false, blocks: 0 })
+        flip(p.project, { paused: false })
         return {}
       },
     },

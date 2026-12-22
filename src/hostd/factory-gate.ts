@@ -960,7 +960,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     startRules,
     fixClass,
     gateBy,
-    sameAs,
     cycleOf,
     intakePoll,
     recheck,

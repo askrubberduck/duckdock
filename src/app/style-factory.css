@@ -187,15 +187,6 @@
   background: var(--fg);
 }
 
-/* a decision just came: its bars grow one after another (PBar's delay) */
-.fac-stages-in[data-fresh] .fac-pb i {
-  animation: fac-grow 520ms var(--ease) backwards;
-}
-@keyframes fac-grow {
-  from {
-    width: 0;
-  }
-}
 @keyframes fac-stamp {
   from {
     opacity: 0;

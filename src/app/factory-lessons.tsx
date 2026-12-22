@@ -59,39 +59,35 @@ export function lessonActs(
   )
 }
 
-// A project's lessons (factory.lessons), read while open: by state, each with its number and counts.
+// A project's lessons (factory.lessons), the screen's Lessons tab: by state, each with its number and counts.
 export function Lessons({
   client,
   host,
   project,
   tick,
   act,
-  shown = false,
 }: {
   client: WsClient
   host: string
   project: ProjectId
   tick: number
   act: Act
-  shown?: boolean // open from the start: the screen's Lessons tab
 }) {
-  const [open, setOpen] = useState(shown)
   const [ls, setLs] = useState<FactoryLesson[]>([])
   const [err, setErr] = useState('')
   const [texts, setTexts] = useState<Record<number, string>>({})
   useEffect(() => {
-    if (!open) return
     let live = true
     void client.call(host, 'factory.lessons', { project }).then(
       (r) => live && (setLs(r), setErr('')),
       (e) => live && setErr(msg(e)),
     )
     return () => void (live = false)
-  }, [open, tick, host, project])
-  const body = (
-    <>
+  }, [tick, host, project])
+  return (
+    <div className="vstack gap-3">
       <Err e={err} />
-      {open && !ls.length && !err && <Empty>{t('factory.noLessons')}</Empty>}
+      {!ls.length && !err && <Empty>{t('factory.noLessons')}</Empty>}
       {(['active', 'proposed', 'retired'] as const).map(
         (st) =>
           ls.some((l) => l.state === st) && (
@@ -130,18 +126,6 @@ export function Lessons({
             </div>
           ),
       )}
-    </>
-  )
-  // the screen's Lessons tab: open, no fold
-  return shown ? (
-    <div className="vstack gap-3">{body}</div>
-  ) : (
-    <details
-      className="vstack"
-      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
-    >
-      <summary className="muted">{t('factory.lessons')}</summary>
-      {body}
-    </details>
+    </div>
   )
 }

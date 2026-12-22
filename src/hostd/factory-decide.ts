@@ -4,6 +4,7 @@ import {
   DECIDE_QUESTIONS,
   FACTORY_CLASSES,
   FACTORY_DECIDE,
+  FACTORY_JUDGMENTS,
   type DecideQuestion,
   gateSpec,
   type GateConfig,
@@ -345,15 +346,14 @@ export function createDecide(cx: Deps, mods: () => Ctx) {
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
   // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,
   // the act class or on go). Each asked again on its state.
-  const LABEL = /^\s*(?:J([1-5])\b|(one_task|clear|fits|injected|duplicate)\b)/i,
-    JS = ['one_task', 'clear', 'fits', 'injected', 'duplicate']
+  const LABEL = /^\s*(?:J([1-5])\b|(one_task|clear|fits|injected|duplicate)\b)/i
   const labelOf = (q: string, h: Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>) => {
     if (h.subject === 'dispute')
       return q === 'keep' && (h.verdict === 'keep' || h.verdict === 'drop') ? h.verdict : null
     if (h.subject !== 'gate') return null
     if (h.verdict === 'go') return (q !== 'class' && LETS[q]) || null
     const m = h.verdict === 'clarify' ? LABEL.exec(h.reason ?? '') : null,
-      named = m && (m[1] ? JS[Number(m[1]) - 1] : m[2]!.toLowerCase())
+      named = m && (m[1] ? FACTORY_JUDGMENTS[Number(m[1]) - 1] : m[2]!.toLowerCase())
     return named !== q ? null : q === 'injected' ? 'yes' : q === 'duplicate' ? '!none' : 'no'
   }
   const recordedOf = (project: ProjectId, q: string) =>

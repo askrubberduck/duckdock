@@ -56,7 +56,6 @@ import {
   placeOf,
   isJudging,
   holdsTree,
-  type Standing,
   LINE,
   lineOf,
   type EndId,
@@ -87,7 +86,7 @@ import { createOutage } from './factory-outage.ts'
 import { createPlan } from './factory-plan.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
-import { createRoles, type Side } from './factory-roles.ts'
+import { createRoles } from './factory-roles.ts'
 import { createSeats } from './factory-seats.ts'
 import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
@@ -295,15 +294,6 @@ export type Ctx = Deps & {
   roleStep(at: ItemRow): Promise<void>
   onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
   onRoleSession(s: Session): void
-  toRole(
-    o: Side,
-    name: string,
-    open: () => boolean,
-    human: (why: string) => void,
-    first: () => Promise<string>,
-    next: string,
-    remind: string,
-  ): Promise<void>
   deliver(r: ItemRow, outcome?: string): void
   accepting(r: ItemRow): string | null
   roleOwes(r: ItemRow, name: string): boolean
@@ -324,11 +314,6 @@ export type Ctx = Deps & {
   raise(r: ItemRow): void // by its rules, on its work as it is now
   raiseClass(r: ItemRow): void
   cycleOf(project: ProjectId, key: string, ks: string[]): void
-  sameAs(
-    project: ProjectId,
-    prompt: string,
-    but?: string,
-  ): Pick<ItemRow, 'key' | 'prompt' | keyof Standing | 'hold'> | undefined
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>

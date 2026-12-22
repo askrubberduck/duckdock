@@ -4,7 +4,7 @@ import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
-import type { DecideQuestion, FactoryMisses } from './factory-decisions.ts'
+import type { DecideQuestion, FACTORY_JUDGMENTS, FactoryMisses } from './factory-decisions.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
@@ -153,20 +153,12 @@ export const counted = (r: {
 // a hold or on their builder's questions, pending ones up to now; inWindow: at their window now. All of these count
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
-// daily: a day each of the period, oldest first, the last up to now (the sparks): kept, the runs that ended then and
-// their dollars, fpy of the runs merged then, humanMin within it.
 // released: the runs released in a tag then; reinspects: the inspections then past each run's first; rounds: the runs
 // that went to pr then (prs) and their inspections (n). decisions: the journal's then, a decision each: the matters
 // decide settled, the human's (you); decide's answers not admitted on a matter the line
 // decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
 // decide: the decide model and each question's latest eval of it (k agreed of n, its misses; absent: an eval
 // before they were counted), admitted or not (absent: no model).
-interface FactoryDay {
-  kept: number
-  usd: number
-  fpy: { k: number; n: number }
-  humanMin: number
-}
 // Minutes: the middle value of n, and the one that nine of ten do not pass.
 export interface FactorySpread {
   n: number
@@ -178,7 +170,8 @@ export interface FactoryMetrics {
   days: number
   closed: { kept: number; escaped: number; closed: number; dropped: number }
   held: { k: number; n: number; lo: number; hi: number } | null
-  usdPerKept: number | null // the closed runs' dollars (all of each run's, resolves included) over kept
+  usd: number // the closed runs' dollars (all of each run's, resolves included)
+  usdPerKept: number | null // usd over kept
   fpy: { k: number; n: number }
   defects: { k: number; n: number } // of the runs merged then, those that a later commit repaired
   lead: FactorySpread | null // from the go to the merge, of the runs merged then
@@ -186,7 +179,6 @@ export interface FactoryMetrics {
   limited: { k: number; n: number }
   humanMin: number
   inWindow: number
-  daily: FactoryDay[]
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
   watchUsd?: number // the decide model's dollars then (absent: none)
   released: number
@@ -298,7 +290,6 @@ export interface FactoryFact {
 // The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else
 // the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
 // none asked; shadow: not admitted, advice only.
-export const FACTORY_JUDGMENTS = ['one_task', 'clear', 'fits', 'injected', 'duplicate'] as const
 export interface FactoryJudgment {
   id: (typeof FACTORY_JUDGMENTS)[number]
   answer: string | null

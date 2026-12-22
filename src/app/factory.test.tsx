@@ -181,12 +181,13 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
   const client = { tickets: mockTickets(), call } as never
   const counts: FactoryCounts[] = []
   const opened: string[] = []
+  let tick = 0 // the lessons read again
   const m = await mount(client, {
     onCounts: (n) => counts.push(n),
     openTicket: (k) => opened.push(k),
     extra: () => [
       EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
-      Lessons({ client, host: 'local', project: asProjectId('p1'), tick: 0, act: (p) => p }),
+      Lessons({ client, host: 'local', project: asProjectId('p1'), tick, act: (p) => p }),
     ],
   })
   const card = () => html(m.drawer())
@@ -415,7 +416,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
     })
 
     // a proposed lesson: ⌘↵ in a field outside the Factory is not its; the text edited, ⌘↵ approves it with the edit;
-    // the other rejected; the project's Lessons, read once open, by state
+    // the other rejected; the project's Lessons by state
     await step('the lessons', async () => {
       const lesson = (id: number) =>
         m.find((e) => e.props['data-lesson'] === id && all(e.props.children).some((x) => x.type === 'input'))
@@ -449,9 +450,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(sent('factory.lesson').at(-1)).toEqual({ project: 'p1', id: 4, verdict: 'reject' })
       expect([lesson(3), lesson(4)]).toEqual([undefined, undefined])
       await gone('L3', 'L4')
-      const sec = () => all(m.v.extra).find((e) => e.type === 'details')!
-      expect(sent('factory.lessons')).toEqual([])
-      await act(async () => sec().props.onToggle({ target: { open: true } }))
+      await act(async () => (tick++, m.v.redraw()))
       await m.settle()
       const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
       expect(group('active')).toContain('L3</b> Keep an old route as a 301 for one release.')

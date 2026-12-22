@@ -16,7 +16,7 @@ const out = async (dir: string, args: string[], env: Record<string, string>) => 
 // merge: any commit it brought) wrote, by git blame; its tests and its texts aside. asked: a
 // model reads them next (mayFix). It throws where git fails.
 // ponytail: a PR merged by rebase lands as several commits, and only its last one is known here.
-export async function laterFixes(
+async function laterFixes(
   dir: string,
   sha: string,
   since: string,

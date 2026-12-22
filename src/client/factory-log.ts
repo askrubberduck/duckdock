@@ -1,9 +1,8 @@
 // A factory journal row (FactoryLog) in words, the same in the app's log and the TUI's log box: its time, its key (#run
 // past the first), then segments, each its text and role ('text': the plain colour). The words read hostd's reasons
-// (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who. A project's
-// events (FactoryEvent: halt, release, provider) read the same, no key.
+// (factory-*.ts); a reason none of them names reads as a move: from → to  reason · by who.
 import { t } from '../i18n/index.ts'
-import { type FactoryEvent, type FactoryLog, hasPr, baseOf } from '../protocol.ts'
+import { type FactoryLog, hasPr, baseOf } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
 import {
   CRITERION_LOOK,
@@ -106,7 +105,3 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }
-
-// A journal row's and an event's own id (a key: what changed between two reads, motion.ts).
-export const logId = (l: FactoryLog) => `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}`
-export const eventId = (e: FactoryEvent) => `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}`

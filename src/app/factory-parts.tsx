@@ -11,26 +11,23 @@ import { links } from './markdown.tsx'
 export const pct = (x: number) => Math.round(x * 100)
 
 // A bar of p with a tick at the pass mark (the app's stage strip).
-// n: its place among the answers, its grow's delay (Stages fresh).
-const PBar = ({ p, pass, n = 0 }: { p: number; pass: number; n?: number }) => (
+const PBar = ({ p, pass }: { p: number; pass: number }) => (
   <span className="fac-lb fac-pb">
-    <i style={{ width: `${pct(p)}%`, animationDelay: `${n * 100}ms` }} />
+    <i style={{ width: `${pct(p)}%` }} />
     <b style={{ left: `${pct(pass)}%` }} />
   </span>
 )
 // Decide's answers on a matter (stagesOf), each its question, a bar of p with the pass marked, p and the answer when not
-// yes/no/none (a shadow one a dashed ghost, said so); then, with one in effect, settled · verdict · who. fresh: a decision just came
-// (motion.ts decide), its bars grow in turn.
-export function Stages({ s, fresh }: { s: Answers; fresh?: boolean }) {
+// yes/no/none (a shadow one a dashed ghost, said so); then, with one in effect, settled · verdict · who.
+export function Stages({ s }: { s: Answers }) {
   const { who, settled } = stagesBy(s)
   return (
     <div
       className="fac-stages-in"
-      data-fresh={fresh || undefined}
       data-stages
     >
       <span className="muted">{who}</span>
-      {s.map((x, n) => (
+      {s.map((x) => (
         <span
           key={x.question}
           className={`fac-stage ${x.outcome}`}
@@ -40,7 +37,6 @@ export function Stages({ s, fresh }: { s: Answers; fresh?: boolean }) {
           <PBar
             p={x.p ?? 0}
             pass={FACTORY_DECIDE.pass}
-            n={n}
           />
           <span className="mono">{fp(x.p ?? 0)}</span>
           {answerWord(x.verdict) && <span>{x.verdict}</span>}

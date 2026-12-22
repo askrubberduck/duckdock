@@ -53,8 +53,6 @@ export function factoryTables(raw: Database) {
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts toGate).
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
   // the base, a pass ends the item already.
-  // prompt_ver: what shaped its builder's first prompt (factory-prompt.ts promptVer), as last sent. tokens_in, tokens_out,
-  // cache_read: its chats' turns' tokens (builder, reviewers, roles), charged with its dollars.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
   // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's;
@@ -157,10 +155,6 @@ export function factoryTables(raw: Database) {
       class_by TEXT,
       rank REAL NOT NULL DEFAULT 5,
       already TEXT,
-      prompt_ver TEXT,
-      tokens_in INTEGER,
-      tokens_out INTEGER,
-      cache_read INTEGER,
       chain TEXT,
       plan TEXT,
       subtasks TEXT,
@@ -224,8 +218,8 @@ export function factoryTables(raw: Database) {
   raw.run('CREATE INDEX IF NOT EXISTS factory_log_item ON factory_log (key, project, run)')
   raw.run('CREATE INDEX IF NOT EXISTS factory_verdicts_run ON factory_verdicts (project, key, run)')
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
-  // here (step, reason: its landed SHA, and the window's columns, as factory_items'). Its trail (prompt_ver, tokens)
-  // as factory_items'; turns charged to it after are added to its tokens.
+  // here (step, reason: its landed SHA, and the window's columns, as factory_items'); turns
+  // charged to it after are added to its spent.
   table(
     raw,
     `
@@ -253,11 +247,7 @@ export function factoryTables(raw: Database) {
       builder_asked TEXT,
       ticket_at TEXT,
       spec TEXT,
-      held_days INTEGER,
-      prompt_ver TEXT,
-      tokens_in INTEGER,
-      tokens_out INTEGER,
-      cache_read INTEGER
+      held_days INTEGER
     )
   `,
   )
@@ -370,7 +360,7 @@ export function factoryTables(raw: Database) {
   productGone(raw)
   racesOver(raw)
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
-  // rowid the id) for a close one. factory_lesson_log: append-only, each change, and each lesson not made as a duplicate.
+  // rowid the id) for a close one.
   table(
     raw,
     `
@@ -389,19 +379,6 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run("CREATE VIRTUAL TABLE IF NOT EXISTS factory_lessons_fts USING fts5(text, tokenize = 'porter unicode61')")
-  table(
-    raw,
-    `
-    CREATE TABLE IF NOT EXISTS factory_lesson_log (
-      project TEXT NOT NULL,
-      lesson INTEGER NOT NULL,
-      key TEXT,
-      run INTEGER,
-      ts INTEGER NOT NULL,
-      what TEXT NOT NULL
-    )
-  `,
-  )
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
   raw.run(`
     CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(

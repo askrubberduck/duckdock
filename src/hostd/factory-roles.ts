@@ -54,7 +54,7 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
     : '')
 
 // Whose role chat it is: an item's (in its worktree, its binding role:<name> and its counts). Its counts and send: a Tally (factory-bindings.ts ask).
-export type Side = Tally & {
+type Side = Tally & {
   factoryKey?: string
   project: ProjectId
   title: string // its chat's: what it answers for
@@ -759,6 +759,5 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     roleOf,
     roleStep,
     disputeBy,
-    toRole,
   }
 }

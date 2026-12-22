@@ -279,7 +279,11 @@ export const foremanDoc = (f: Foreman) =>
     .join('\n\n')
 // A waiting item's answers (resolveActs) on their keys (RESOLVE_KEYS): did runs each call; rework asks for its note
 // first, then after.
-export function resolveOpts(i: FactoryItem, acts: ResolveAct[], { host, setPop, call, did, after }: OptCx) {
+export function resolveOpts(
+  i: FactoryItem,
+  acts: ResolveAct[],
+  { host, setPop, call, did, after }: OptCx,
+): Record<string, () => unknown> {
   const to = (a: Exclude<PlainAct, 'rework'>) => () => did(doAct(call, host, i, { do: a }))
   const go: Record<ResolveAct, () => unknown> = {
     rework: () =>

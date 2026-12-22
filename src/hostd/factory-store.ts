@@ -19,10 +19,8 @@ export {
   askedAt,
   chainOf,
   diffOf,
-  disputeVerdictOf,
   amendedOf,
   droppedOf,
-  gateVerdictOf,
   keysOf,
   logOf,
   answeredAs,
@@ -38,7 +36,6 @@ export {
   type Asking,
   type By,
   type ChainStep,
-  type Charge,
   type ChatRole,
   type ChatRow,
   type DecisionRow,
@@ -136,10 +133,9 @@ export function createFactoryStore(conn: Database) {
       if (!r) throw new Error(`no factory item ${key} in project ${project}`)
       return r
     },
-    // An item's, a decision's, a lesson's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
+    // An item's, a lesson's columns f set, updated_at now. Where an item stands, its ver: moveItem's.
     setItem: (r: Pick<ItemRow, 'project' | 'key'>, f: ItemPatch) =>
       update('factory_items', f, 'project = ? AND key = ?', r.project, r.key),
-    setDecision: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_decisions', f, 'id = ?', id),
     setLesson: (id: number, f: Record<string, SQLQueryBindings>) => update('factory_lessons', f, 'id = ?', id),
 
     // factory_items: the line's items, one a key.

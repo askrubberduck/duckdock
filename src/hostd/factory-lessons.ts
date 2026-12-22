@@ -161,7 +161,7 @@ export function createLessons(cx: Deps) {
     closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
   // A run's failure (its review's fail, its escape, a late defect) worded as one proposed lesson by the foreman's model
   // (foremanModel); off, none. The model words it from hostd's facts (agents' text among them: framed as data,
-  // redacted); its text redacted too. A close one active or proposed already: none made, the log says so. A failed
+  // redacted); its text redacted too. A close one active or proposed already: none made. A failed
   // call: none.
   // ponytail: a call cut short by a restart proposes nothing; the next failure does.
   async function lessonFrom(
@@ -188,11 +188,7 @@ export function createLessons(cx: Deps) {
       const { text: clean } = await word(LESSON_ASK, ctx, b, MAX_LESSON, (s) => settings.redact(s, ...sec))
       if (cx.down || !clean) return
       raw.transaction(() => {
-        const near = closest(r.project, clean),
-          now = Date.now()
-        if (near) return void store.lessonLog(near, r, `duplicate of #${near.id}: ${gist(clean)}`)
-        const id = store.putLesson(r, clean, now)
-        store.lessonLog({ project: r.project, id }, r, `proposed from ${what}`)
+        if (!closest(r.project, clean)) store.putLesson(r, clean, Date.now())
       })()
     } catch {} // a failed model or git call: no lesson
   }
@@ -203,9 +199,7 @@ export function createLessons(cx: Deps) {
       const l = store.namedLesson(id, r.project)
       if (!l) continue
       setL(l, { ...(back && { helped: Math.max(0, l.helped - 1) }), [k]: l[k] + 1 })
-      store.lessonLog(l, r, k)
-      if (l.state === 'active' && l.harmed > l.helped && l.harmed >= 2)
-        (setL(l, { state: 'retired' }), store.lessonLog(l, r, `retired: harmed ${l.harmed} > helped ${l.helped}`))
+      if (l.state === 'active' && l.harmed > l.helped && l.harmed >= 2) setL(l, { state: 'retired' })
     }
   }
   return {
@@ -225,13 +219,6 @@ export function createLessons(cx: Deps) {
         raw.transaction(() => {
           setL(l, { state: p.verdict === 'approve' ? 'active' : 'retired', ...(text && { text }) })
           if (text) store.setLessonText(l.id, text)
-          store.lessonLog(
-            l,
-            null,
-            p.verdict === 'approve'
-              ? `approved by the human${text ? ' (edited)' : ''}`
-              : `${p.verdict === 'reject' ? 'rejected' : 'retired'} by the human`,
-          )
         })()
         return lessonOf(l)
       },

@@ -4,8 +4,8 @@ import { useTick } from '../client/clock.ts'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, type SettingsView, TRUST_MODES } from '../protocol.ts'
-import { type Cell, type Item, FILL_MS, LOG_CPS } from './items/pop.ts'
-import { choiceLine, cut, cutStart, spinFrame, width, windowStart } from './keys.ts'
+import type { Cell, Item } from './items/pop.ts'
+import { choiceLine, cut, cutStart, spinFrame, windowStart } from './keys.ts'
 import { bg, Click, C, Elapsed, mark, textRow, TextLine } from './views.tsx'
 
 export interface Field {
@@ -233,42 +233,7 @@ export function Popup({
   )
 }
 
-// A timed cell (DD-130, DD-133, DD-142): 'type' types in at STEP_CPS from its at, 'log' at LOG_CPS, the rest blank
-// till then; 'fill' fills in over FILL_MS from its at, the rest ·; 'till' shows till its at, then blank; 'lit' flashes
-// (bold, on the selection's ground) till its at. live: one of l's still moves (its drawer calls useTick).
-const STEP_CPS = 70
-type Timed = [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
 const isSince = (c: Cell): c is [string, string, 'since', number, boolean?] => c !== 'spin' && c[2] === 'since'
-const isTimed = (c: Cell): c is Timed => c !== 'spin' && typeof c[3] === 'number' && !isSince(c)
-// its first n columns, padded with pad to its width
-const cols = (text: string, n: number, pad: string) => {
-  let out = '',
-    w = 0
-  for (const { segment } of graphemes.segment(text)) {
-    const g = width(segment)
-    if (w + g > n) break
-    out += segment
-    w += g
-  }
-  return out + pad.repeat(Math.max(0, width(text) - w))
-}
-const graphemes = new Intl.Segmenter()
-// a typing cell's text as it stands at now, in columns (as its drawer measures it)
-const typed = (c: Exclude<Cell, 'spin'>, now = Date.now()) => {
-  if (!isTimed(c) || c[2] === 'lit') return c[0]
-  const [text, , kind, at] = c
-  if (kind === 'till') return now < at ? text : ' '.repeat(width(text))
-  const n = Math.floor(
-    kind === 'fill'
-      ? ((now - at) / FILL_MS) * width(text)
-      : ((now - at) * (kind === 'log' ? LOG_CPS : STEP_CPS)) / 1000,
-  )
-  return n >= width(text) ? text : cols(text, Math.max(0, n), kind === 'fill' ? '·' : ' ')
-}
-const lit = (c: Cell, now = Date.now()) => isTimed(c) && c[2] === 'lit' && now < c[3]
-// a till cell lives while it shows; another while it still types in or flashes
-export const live = (l: Cell[], now = Date.now()) =>
-  l.some((c) => c !== 'spin' && (isTimed(c) && c[2] === 'till' ? now < c[3] : typed(c, now) !== c[0] || lit(c, now)))
 // Coloured segments as spans; 'spin' draws the shared ticker's frame (its drawer calls useTick).
 const spans = (l: Cell[]) =>
   l.map((s, n) =>
@@ -294,9 +259,9 @@ const spans = (l: Cell[]) =>
       <span
         key={n}
         fg={s[2] === 'rev' ? C.bg : s[1]}
-        bg={s[2] === 'rev' ? s[1] : lit(s) ? C.selBg : undefined}
+        bg={s[2] === 'rev' ? s[1] : undefined}
       >
-        {s[2] === 'b' || s[2] === 'rev' || lit(s) ? <b>{s[0]}</b> : typed(s)}
+        {s[2] === 'b' || s[2] === 'rev' ? <b>{s[0]}</b> : s[0]}
       </span>
     ),
   )
@@ -345,7 +310,7 @@ export function MenuList({
   pick: (i: number) => void
 }) {
   const { shown } = menuWindow(items, idx, height)
-  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || live(l))))
+  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin'))))
   return (
     <>
       {!noFilter && (

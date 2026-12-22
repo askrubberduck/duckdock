@@ -57,7 +57,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     settings,
     store,
   } = cx
-  const { blocksOf, planBlock, promptVer } = createPrompt(cx, mods)
+  const { blocksOf, planBlock } = createPrompt(cx, mods)
   // A new builder chat's: the router's best for the kind (why: its log note; one with FACTORY_ROUTE.minN finished runs)
   // when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
   const builderOf = (
@@ -198,7 +198,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (halted(r.project) || (await mods().gated(r, s))) return
       const b = blocksOf(r),
         moved = chainOf(must(r.project, r.key)).at(-1)!.why
-      patch(r, { prompt_ver: promptVer(b) })
+      store.touch(r)
       const before = moved
         ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
         : ''
