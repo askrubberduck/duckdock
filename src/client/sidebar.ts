@@ -1,5 +1,5 @@
 import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
-import { isSubchat, parentOf, tabbed, withChecks } from './children.ts'
+import { isSubchat, parentOf, subOnly, tabbed, withChecks } from './children.ts'
 import { chatMark, key, lastActive, MARKS } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'
@@ -65,21 +65,22 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
 export const wsOrder = (a: Workspace, b: Workspace) =>
   (a.rank ?? Infinity) - (b.rank ?? Infinity) || +(b.mode === 'folder') - +(a.mode === 'folder')
 
-// A group's workspaces from every host, in host order, each host's in wsOrder.
-export const groupWss = (g: Group) =>
+// A group's workspaces from every host, in host order, each host's in wsOrder; groupWss: those with a row (subOnly).
+const allWss = (g: Group) =>
   g.on.flatMap(({ h, p }) =>
     h.workspaces
       .filter((w) => w.projectId === p.id)
       .sort(wsOrder)
       .map((w) => ({ h, p, w })),
   )
+export const groupWss = (g: Group) => allWss(g).filter(({ h, w }) => !subOnly(h, w))
 
 // Quiet: nothing in the group but its folder workspaces, none of their chats marked (an archived one counts as nothing);
 // a group in the chats layout (groupLayout on host, the current one): none of its chats marked. The sidebar folds a
 // quiet project till the human opens it.
 export const quiet = (g: Group, host: string | undefined, mark = chatMark) => {
   const chats = groupLayout(g, host) === 'chats'
-  return groupWss(g).every(
+  return (chats ? allWss : groupWss)(g).every(
     ({ h, w }) =>
       !!w.archivedAt
       || ((chats || w.mode === 'folder')
@@ -178,11 +179,12 @@ export const currentHost = (hosts: HostState[], open: string | undefined, pref: 
   ?? hosts.find((h) => h.name === 'local')
   ?? hosts[0]
 
-// Switching to h opens its first waiting chat (an asking one first), else its last workspace, else its first, else nothing.
+// Switching to h opens its first waiting chat (an asking one first), else its last workspace, else its first, else
+// nothing; never a workspace without a row (subOnly).
 export function landing(h: HostState, last: string | undefined, mark = chatMark, at = lastActive) {
   const x = waitingOf(h, mark, at)[0]
   if (x) return { ws: x.w.id, chat: x.s }
-  const ws = h.workspaces.filter((w) => !w.archivedAt)
+  const ws = h.workspaces.filter((w) => !w.archivedAt && !subOnly(h, w))
   return { ws: (ws.find((w) => w.id === last) ?? ws[0])?.id }
 }
 

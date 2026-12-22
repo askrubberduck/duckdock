@@ -52,15 +52,16 @@ export function useNav() {
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves), a reviewer's (review or factory) right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? ''
-  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel.tsx reveal).
+  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel-ws.tsx reveal, wsRows' pick).
   const showPicked = () => {
     const pick = wsPickRef.current,
       sel = !pick && selectedRow()
     const id = pick ?? (sel && rowOf(sel.host.name, sel.session))
-    if (id) reveal(id)
+    if (!id) return
+    reveal(id)
+    return id
   }
-  showPicked()
-  const wsList = wsRows(q)
+  const wsList = wsRows(q, showPicked())
   const chatsOf = (k: string | undefined) => {
     const p = place(k)
     if (p?.s) return [{ s: p.s, k: key(p.h.name, p.s.id), h: p.h }] // a chat's row: that chat alone, no tabs
@@ -78,8 +79,7 @@ export function useNav() {
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k)
   // From live state (the store, wsPickRef): a key handler compares it with this render's (see stale).
   const selection = () => {
-    showPicked()
-    const ids = wsRows(q).flatMap((x) => (x.id ? [x.id] : []))
+    const ids = wsRows(q, showPicked()).flatMap((x) => (x.id ? [x.id] : []))
     const sel = selectedRow(),
       pick = wsPickRef.current
     const selWs = sel && rowOf(sel.host.name, sel.session)

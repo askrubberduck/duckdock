@@ -14,6 +14,7 @@ import {
   everywhere,
   groups,
   groupWss,
+  landing,
   liveKey,
   membersOn,
   chatsNeedYou,
@@ -274,6 +275,23 @@ test('subchats: no tab, a row under the parent only with the project setting on'
   }
   expect(rowsOf({})).toEqual(['b', 'a'])
   expect(rowsOf({ subchats: true })).toEqual(['b', 'a', 'c'])
+  // a worktree of a subchat (and its checker) alone has no row while its parent leads to it
+  const p = proj('1', '/a/web'),
+    [m, w] = [main(p), ws('w1', p)]
+  const a = chat(m, 'idle'),
+    sub = { ...chat(w, 'working'), parent: a.id },
+    check = { ...chat(w, 'idle'), reviewOf: sub.id }
+  const listed = (...ss: Session[]) => {
+    const h = host('local', [p], [w, m], ss),
+      row = groupWss(groups([h])[0]!).some((x) => x.w === w)
+    expect(landing(h, w.id, () => undefined).ws === w.id).toBe(row) // a host's switch lands there only with a row
+    return row
+  }
+  expect(listed(a, sub, check)).toBe(false)
+  expect(listed(a, sub, chat(w, 'error'))).toBe(true) // the human's own chat there
+  expect(listed({ ...a, archivedAt: 1 }, sub)).toBe(true)
+  expect(listed(sub)).toBe(true) // its parent removed
+  expect(listed(a)).toBe(true) // no chats
 })
 
 test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {

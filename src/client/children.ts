@@ -1,6 +1,6 @@
 // A chat's children (one rule for hostd's links, the app and the TUI): its checkers (Session.reviewOf, itemReviewOf),
 // subchats (Session.parent), asides (/btw) and its agent's subagents (Session.tasks), and which chats get a tab.
-import { midTurn, type Session } from '../protocol.ts'
+import { midTurn, type Session, type Workspace } from '../protocol.ts'
 import type { HostState } from './types.ts'
 
 // A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
@@ -31,6 +31,22 @@ export const isAsideOf = (s: Session, id: string) => !!s.aside && s.parent === i
 // A chat's live subchats, oldest first (hostd lists by creation).
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && isSubchat(s) && !s.archivedAt)
+// A live worktree that holds only subchats (and their checkers), each opened from its parent, a live chat of another
+// workspace: the lists of workspaces leave it out. A parent archived or gone: listed, else nothing leads to its changes.
+export function subOnly(h: Pick<HostState, 'sessions' | 'workspaces'>, w: Workspace) {
+  if (w.mode !== 'worktree' || w.archivedAt) return false
+  const all = h.sessions.filter((s) => s.workspace.id === w.id)
+  return (
+    all.length > 0
+    && all.every((s) => {
+      const of = checkOf(s),
+        sub = of ? all.find((x) => x.id === of) : s,
+        p = sub && isSubchat(sub) && h.sessions.find((x) => x.id === sub.parent)
+      if (!p || p.archivedAt || p.workspace.id === w.id) return false
+      return !(h.workspaces.find((x) => x.id === p.workspace.id) ?? p.workspace).archivedAt
+    })
+  )
+}
 // The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
 // a first task held for Deliver.
 export const subchatAsks = (s: Session) => s.status === 'needs-approval' || !!s.pending
