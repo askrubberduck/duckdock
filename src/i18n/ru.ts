@@ -4180,6 +4180,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.workspaceGone': 'рабочего пространства нет',
   'factory.why.checkFailed': 'проверка не прошла: {how}',
   'factory.why.reviewFailed': 'ревью не прошло: {ids}',
+  'factory.why.reviewRepeat': 'ревью не прошло: {ids}. {id} не прошёл раундов подряд: {n}',
+  'factory.why.sameWork': 'сборщик ничего не изменил: этот коммит уже не прошёл ревью по {ids}',
   'factory.why.diverge':
     'ревью не сходится: {criterion} не прошёл раунды подряд ({rounds}), каждый раз с новыми доводами; модели: {models}',
   'factory.why.rounds': 'ревью не пройдено, раундов: {n}; последний не прошёл по {ids}',

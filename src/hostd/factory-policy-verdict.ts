@@ -93,6 +93,36 @@ export const divergeOf = (
   return null
 }
 
+// The criterion that failed the most of a run's last rounds (vs: its verdicts, in round order), one after another, by
+// its text; null: none failed two.
+export const repeatOf = (
+  vs: { round: number; criteria: Pick<FactoryCriterion, 'id' | 'text' | 'pass'>[] }[],
+): { id: string; n: number } | null => {
+  const rounds = [...new Set(vs.map((v) => v.round))].reverse(),
+    failed = (n: number | undefined) =>
+      vs.filter((v) => v.round === n).flatMap((v) => v.criteria.filter((x) => !x.pass))
+  let top: { id: string; n: number } | null = null
+  for (const c of failed(rounds[0])) {
+    const end = rounds.findIndex((x) => !failed(x).some((f) => f.text === c.text)),
+      n = end < 0 ? rounds.length : end
+    if (n > (top?.n ?? 1)) top = { id: c.id, n }
+  }
+  return top
+}
+
+// The criteria that a claim of the commit sha failed already (vs: its last round's verdicts) and that are still asked:
+// a review again would judge the same work by the same words. null: it is new work, or what failed is dropped.
+export const failedSame = (
+  vs: { sha: string | null; criteria: Pick<FactoryCriterion, 'id' | 'text' | 'pass'>[] }[],
+  sha: string | null,
+  dropped: readonly string[],
+): string[] | null => {
+  const ids = vs
+    .filter((v) => sha !== null && v.sha === sha)
+    .flatMap((v) => v.criteria.filter((x) => !x.pass && !dropped.includes(x.text)).map((x) => x.id))
+  return ids.length ? ids : null
+}
+
 // The rounds of a run (vs: its verdicts, in round order) that failed: a seat's no fails its round.
 export const failedRounds = (vs: { round: number; criteria: Pick<FactoryCriterion, 'pass'>[] }[]) =>
   new Set(vs.filter((v) => v.criteria.some((x) => !x.pass)).map((v) => v.round)).size

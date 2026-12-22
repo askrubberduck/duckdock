@@ -671,6 +671,19 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
+    // Whether the run is at its build because the human sent it back there from a park.
+    sentBack: (r: Run) => {
+      const m = raw
+        .query<Pick<LogRow, 'by' | 'from_state'>, Bind>(`
+          SELECT by, from_state FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} = 'build'
+            AND ${baseSql('from_state')} IS NOT ${baseSql('to_state')}
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
+        .get(r.project, r.key, r.run)
+      return m?.by === 'the human' && m.from_state === 'hold'
+    },
     // The run's first move to its work (isBegun): when it started (null: never).
     runStart: (r: Run) =>
       raw

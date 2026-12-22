@@ -20,7 +20,7 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { checkCriteria, divergeOf, failedRounds, settleOf, criteriaOf } from './factory-policy-verdict.ts'
+import { checkCriteria, divergeOf, failedRounds, repeatOf, settleOf, criteriaOf } from './factory-policy-verdict.ts'
 import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
@@ -247,7 +247,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     )
       return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
     lesson()
-    if (leads(r, 'fail') === 'hold') return (outcomeOf(r, 'review', 'fail'), hold(r, what))
+    if (leads(r, 'fail') === 'hold') {
+      const again = repeatOf(store.verdictsAfter(r, 0))
+      outcomeOf(r, 'review', 'fail')
+      return hold(r, again ? because('reviewRepeat', { ids: failed.map((x) => x.id).join(', '), ...again }) : what)
+    }
     const s = chat(r)
     if (!s) return gone(r)
     advance(r, 'fail', what, { stall: 0 })
