@@ -168,7 +168,7 @@ export function mainArea(m: MainAreaModel, a: MainAreaActions): { main: ReactNod
           keys={keysOf(g)}
           className="terms"
           style={{ display: g === into || hostKey(g.active).length ? 'flex' : 'none' }}
-          enter={() => a.panes.focus(g.active)}
+          enter={() => (g === into && !m.l.focus) || a.panes.focus(g.active)} // the new chat there keeps no pane focused
         />
         {tabNote(x)}
         {m.dragged && (

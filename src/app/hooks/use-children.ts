@@ -21,10 +21,12 @@ export function useChildren({
   cur,
   pinned,
   panes,
+  typeAt,
 }: {
   cur: Row | undefined
   pinned: (k: Key) => boolean
   panes: Pick<Panes, 'has' | 'setView'>
+  typeAt: (pane: string) => void // a pane's composer takes the focus
 }) {
   const [slots, setSlots] = useState<Record<Key, Child>>({})
   const [focus, setFocus] = useState<string | null>(null)
@@ -48,8 +50,10 @@ export function useChildren({
     const p = parentOf(cur.session),
       pk = p && key(cur.host.name, p)
     if (!pk || pinned(cur.key) || !rows().some((r) => r.key === pk)) return void (back.current = cur.key)
-    if (panes.has(childPane({ sub: cur.key }))) {
-      panes.setView(childPane({ sub: cur.key }))
+    const pane = childPane({ sub: cur.key })
+    if (panes.has(pane)) {
+      panes.setView(pane)
+      setTimeout(() => typeAt(pane)) // once it is in
       return select(back.current ?? pk)
     }
     open(pk, { sub: cur.key })

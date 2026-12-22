@@ -188,7 +188,13 @@ function App({ client }: { client: WsClient }) {
   const activeTab = wsTabs.find((x) => view === `t${x.id}`)
   const onChanges = wsTabs.some((x) => x.changes && shown.includes(`t${x.id}`)),
     chatOn = !!cur && shown.includes(chatPane(cur.key))
-  const kids = useChildren({ cur, pinned: pinnedChat, panes })
+  const paneChats = useRef<ChatPanes>(new Map()).current
+  const kids = useChildren({
+    cur,
+    pinned: pinnedChat,
+    panes,
+    typeAt: (p) => focusComposer(paneChats.get(p)?.keys.input.current ?? null, false),
+  })
   // a child pinned or unpinned leaves its pane: pinned, its tab's pane shows it; unpinned, its parent's slot
   const pinHere = (k: Key) => (
     chats.some((c) => c.key === k && parentOf(c.session)) && panes.drop(chatPane(k)),
@@ -214,7 +220,6 @@ function App({ client }: { client: WsClient }) {
   const owner = ownerOf(kids.focus, composingOf(wsRow, compose, cur, bare), panes.pane)
   const form = { compose, setCompose, perm, setPerm, plan, setPlan, sel, setSel, place, setPlace, preset, setPreset }
   const chat = useChatPane(cur, owner === 'app' && (view === 'chat' || onChanges), paneDeps, false, form)
-  const paneChats = useRef<ChatPanes>(new Map()).current
   const { composing, draftFor, setText, lastEnd, stoppable, quotes, toChat, wsRef, agent, newPlan, handoff, chatPlan } =
     chat.s
   const focused = () => paneChats.get(owner)
@@ -917,6 +922,7 @@ function App({ client }: { client: WsClient }) {
       const r = rows().find((x) => x.key === k)
       if (r) setWsSel(key(r.host.name, r.session.workspace.id)) // a parent in another workspace than its child's
       chat.s.resetComposer() // the new chat's form would cover it
+      kids.setFocus(null) // the child's pane may be there too
       select(k)
       panes.focus(chatPane(k))
     },
