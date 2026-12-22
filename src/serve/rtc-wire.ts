@@ -50,10 +50,12 @@ export function machineAnswer(offer: string, m: { addrs: string[]; port: number;
 }
 
 // A channel message: one byte of flags, then up to PIECE bytes. A WebSocket message is sent in pieces, the last with FIN,
-// text unless BIN. CTL: a whole Ask or Told, JSON.
+// text unless BIN. CTL: a whole Ask or Told, JSON. Z, on each piece: the message is compressed, as the panel's
+// permessage-deflate left it (each message by itself), only to a page that asked (rtcAsk z).
 export const FIN = 1,
   BIN = 2,
-  CTL = 4
+  CTL = 4,
+  Z = 8
 export const PIECE = 16_000
 export function piece(flags: number, data: Uint8Array) {
   const b = new Uint8Array(1 + data.length)

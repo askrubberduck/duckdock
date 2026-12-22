@@ -343,6 +343,7 @@ export async function main() {
       websocket: {
         maxPayloadLength: 32 << 20, // as serve's: session.send with images
         backpressureLimit: BACKPRESSURE,
+        perMessageDeflate: true, // sendFrame says which
         open(ws) {
           const { device } = ws.data
           socks.add(ws)

@@ -57,11 +57,13 @@ export function backend(log?: (s: string) => void) {
 // over 256 MB) would loop: cut, reconnect, the same queue. DUCKDOCK_TEST_BACKPRESSURE: tests' smaller one.
 export const BACKPRESSURE = Number(process.env.DUCKDOCK_TEST_BACKPRESSURE) || 256 << 20
 const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (Client.terminal's room)
+// Text from COMPRESS_MIN on is compressed where the socket agreed to it (serve --remote's): a chat's page to about 40%.
+const COMPRESS_MIN = 1024
 export function sendFrame(
   ws: Pick<ServerWebSocket<unknown>, 'readyState' | 'send' | 'terminate'>,
   s: string | Uint8Array,
 ) {
-  if (ws.readyState === 1 && ws.send(s) === 0) ws.terminate()
+  if (ws.readyState === 1 && ws.send(s, typeof s === 'string' && s.length >= COMPRESS_MIN) === 0) ws.terminate()
 }
 
 export const sendMsg = (ws: Parameters<typeof sendFrame>[0], m: FromServe) => sendFrame(ws, JSON.stringify(m))

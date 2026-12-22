@@ -1,7 +1,7 @@
 // The page's end of `serve --rtc` (serve/rtc.ts, rtc-wire.ts): a machine it knows from its QR, asked and connected to over
 // WebRTC. Browser-safe. RtcSocket is as much of a WebSocket as ws.ts uses.
 import type { RtcAsk } from '../serve-schema.ts'
-import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, type Told } from '../serve/rtc-wire.ts'
+import { BIN, control, CTL, FIN, machineAnswer, piece, PIECE, type Told, Z } from '../serve/rtc-wire.ts'
 
 export type Machine = { fingerprint: string; port: number; addrs: string[] }
 
@@ -71,6 +71,14 @@ export interface SocketLike {
   close(): void
 }
 
+// A message as the machine sent it. A compressed one lacks its end (RFC 7692, 7.2.2): the sync flush's last bytes, then
+// an empty last block, without which DecompressionStream reports it cut.
+const END = new Uint8Array([0, 0, 255, 255, 1, 0, 0, 255, 255])
+async function inflate(b: Uint8Array<ArrayBuffer>) {
+  const s = new Blob([b, END]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  return new Uint8Array(await new Response(s).arrayBuffer())
+}
+
 // The panel's socket. told: what the machine says as it opens (its version and addresses now).
 export function rtcSocket(m: Machine, token: string, told: (t: Extract<Told, { op: 'open' }>) => void): SocketLike {
   let l: Link | undefined,
@@ -99,12 +107,15 @@ export function rtcSocket(m: Machine, token: string, told: (t: Extract<Told, { o
     close: () => end(1000),
   }
   let parts: Uint8Array[] = []
+  // Messages and the close are told in the order they came: a compressed one takes a while.
+  let turn = Promise.resolve()
+  const next = (fn: () => void | Promise<void>) => void (turn = turn.then(fn).catch(reportError))
   const onPiece = (e: MessageEvent) => {
     const b = new Uint8Array(e.data as ArrayBuffer),
       flags = b[0]!
     if (flags & CTL) {
       const t = JSON.parse(new TextDecoder().decode(b.subarray(1))) as Told
-      return t.op === 'close' ? end(t.code, t.reason) : undefined
+      return t.op === 'close' ? next(() => end(t.code, t.reason)) : undefined
     }
     parts.push(b.subarray(1))
     if (!(flags & FIN)) return
@@ -112,7 +123,11 @@ export function rtcSocket(m: Machine, token: string, told: (t: Extract<Told, { o
     let at = 0
     for (const x of parts) (whole.set(x, at), (at += x.length))
     parts = []
-    s.onmessage?.(new MessageEvent('message', { data: flags & BIN ? whole.buffer : new TextDecoder().decode(whole) }))
+    next(async () => {
+      const b = flags & Z ? await inflate(whole).catch(() => end(1006)) : whole
+      if (!b || ended) return
+      s.onmessage?.(new MessageEvent('message', { data: flags & BIN ? b.buffer : new TextDecoder().decode(b) }))
+    })
   }
   void link(m).then(
     async (x) => {
@@ -129,7 +144,7 @@ export function rtcSocket(m: Machine, token: string, told: (t: Extract<Told, { o
       x.ch.bufferedAmountLowThreshold = HIGH / 4
       x.ch.onbufferedamountlow = pump
       x.lost = () => end(1006)
-      const t = await x.ask({ op: 'open', token }).catch(() => undefined)
+      const t = await x.ask({ op: 'open', token, z: 'DecompressionStream' in globalThis }).catch(() => undefined)
       opened = true
       if (t?.op !== 'open') return end(t?.op === 'close' ? t.code : 1006)
       told(t)

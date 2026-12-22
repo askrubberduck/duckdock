@@ -141,11 +141,12 @@ export type RemoteStatus = z.infer<typeof remoteStatus>
 export const remoteStatusOld = z.object({ on: bool, running: bool, port: panelPort, ways: z.undefined().optional() })
 
 // A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
+// open's z: the page reads compressed messages (rtc-wire.ts Z); absent: a page before 0.12.0, or a browser that cannot.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 export const rtcAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('who'), token: token.optional() }),
   z.object({ op: z.literal('pair'), code: str }),
-  z.object({ op: z.literal('open'), token }),
+  z.object({ op: z.literal('open'), token, z: bool.optional() }),
 ])
 export type RtcAsk = z.infer<typeof rtcAsk>
 
