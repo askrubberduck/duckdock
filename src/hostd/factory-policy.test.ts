@@ -1360,7 +1360,7 @@ describe('acceptor', () => {
 })
 
 describe('lessons', () => {
-  test("the model that words one: the watch's on claude, else the product role's on claude; neither, none", () => {
+  test("the model that words one: the watch's on claude, else the product role's on claude, else claude under any watch; neither, none", () => {
     let reads = 0
     const roles = () => (
       reads++,
@@ -1377,7 +1377,7 @@ describe('lessons', () => {
     })
     expect(lessonModel(undefined, 'ux', roles)).toEqual({ agent: 'claude' })
     expect(lessonModel(undefined, undefined, roles)).toBeNull()
-    expect(lessonModel({ agent: 'typesafe' }, undefined, roles)).toBeNull()
+    expect(lessonModel({ agent: 'typesafe' }, undefined, roles)).toEqual({ agent: 'claude' })
   })
   test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
     const one = { id: 1, text: 'Use Bun, not npm.' },

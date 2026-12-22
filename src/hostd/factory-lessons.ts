@@ -75,14 +75,15 @@ export const closestLesson = <L extends { text: string }>(
   )
 }
 // The model that words a failure's lesson: the watch's if claude's (free text is claude's), else the product role's
-// (role; roles: the project's, read only then) on claude; neither, none.
+// (role; roles: the project's, read only then) on claude, else claude's default if a watch is set (a decision
+// provider's watch, as TypeSafe, still gets lessons; the human, 2026-12-22); neither, none.
 export const lessonModel = (
   watch: GateConfig | undefined,
   role: string | undefined,
   roles: () => Record<string, AgentConfig>,
 ): GateConfig | null => {
   if (watch && watch.agent === 'claude') return watch
-  if (role === undefined) return null
+  if (role === undefined) return watch ? { agent: 'claude' } : null
   const { model, effort, fast } = roles()[role] ?? {}
   return { agent: 'claude', ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) }
 }
@@ -174,7 +175,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
   const closest = (project: ProjectId, text: string) =>
     closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
   // A run's failure (its review's fail, its escape) worded as one proposed lesson by the watch's model if
-  // claude's, else the product's; neither, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
+  // claude's, else the product's, else claude's under any watch (lessonModel); no watch and no product, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
   // its text redacted too. A close one active or proposed already: none made, the log says so. A failure: none.
   // ponytail: a call cut short by a restart proposes nothing; the next failure does.
   async function lessonFrom(
