@@ -445,7 +445,7 @@ test("a factory card's acts (actsFor): one row a case", () => {
         workspace: asWorkspaceId('w1'),
       }),
       {},
-      ['rework', 'requeue', 'toPr', 'drop', 'class'],
+      ['rework', 'swap', 'requeue', 'toPr', 'drop', 'class'],
     ],
     [
       'done already',

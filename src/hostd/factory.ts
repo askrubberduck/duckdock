@@ -262,6 +262,10 @@ export type Ctx = Deps & {
   // factory-human.ts: the human's acts on a parked item, stop, rank and halt; the To PR calls under way.
   doneAlready(r: ItemRow, w?: By): void
   reworkBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
+  swapBy(r: ItemRow, note: string | undefined, by: string, may?: () => boolean): Promise<void>
+  leading(r: ItemRow): boolean // factory-foreman.ts
+  canSwap(r: ItemRow, c: FactoryConfig): Promise<boolean>
+  parked(r: ItemRow): ItemRow // throws unless it is parked still, with nothing under way on it
   prGoing(r: Pick<ItemRow, 'project' | 'key'>): Promise<void> | undefined
   // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>

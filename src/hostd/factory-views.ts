@@ -237,6 +237,7 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       waits: waitsOf({
         ...i,
         hold: r.hold,
+        led: mods().leading(r),
         own: r.hold && !isDoc(r) ? settings.redactStored(ownAsked(r)) : null,
         advice: settings.redactStored(advice && adviceOf(advice)),
         holdWhy: whyOf(r.hold_why),

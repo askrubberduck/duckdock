@@ -114,7 +114,13 @@ export function createPrompt(cx: Deps, mods: () => Ctx) {
       ? `duckdock factory: ${agentText('A planner read the code and made a plan for this task. The plan below is', settings.redactStored(r.plan))}\n\nFollow it where it holds. The task decides where they differ.\n\n---\n`
       : ''
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
-  const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
-    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}${amendNote(r)}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
+  const reworkText = (
+    r: ItemRow,
+    failed: FactoryVerdict['criteria'],
+    notes: string,
+    note?: string,
+    by: 'human' | 'foreman' = 'human',
+  ) =>
+    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\n${agentText("The reviewer's notes are", notes.trim())}` : ''}${note?.trim() ? `\n\nThe ${by}'s note: ${note.trim()}` : ''}${amendNote(r)}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.${((s) => s && !sessions.feedOffOf(s))(bindings.of(r, 'builder')?.session) ? ` To ask the reviewer what it meant, reply to its verdict's post on the feed (feed_read #${r.key} shows it; feed_post with that parent wakes it).` : ''}`
   return { agentBrief, blocksOf, briefOf, planBlock, planBrief, promptVer, reworkText }
 }

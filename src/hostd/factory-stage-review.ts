@@ -8,6 +8,7 @@ import {
   settled,
   FACTORY_LOOP,
   FACTORY_PROTECTED,
+  FOREMAN_BY,
   type AgentConfig,
   type AgentKind,
   type FactoryVerdict,
@@ -26,12 +27,13 @@ import {
   repeatOf,
   settleOf,
   criteriaOf,
+  goneOf,
   ownOf,
 } from './factory-policy-verdict.ts'
 import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
-import { alreadyOf, askedAt, chainOf, droppedOf, said, type ChainStep, type ItemRow } from './factory-store.ts'
+import { alreadyOf, askedAt, chainOf, droppedOf, said, whyOf, type ChainStep, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
@@ -45,6 +47,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     db,
     gone,
     advance,
+    transition,
     leads,
     outcomeOf,
     halted,
@@ -273,6 +276,32 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     d: NonNullable<ReturnType<typeof divergeOf>>,
     what: FactoryWhy,
   ) => {
+    const { next, steps, real } = await otherBuilder(r, c, chain)
+    // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
+    // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
+    // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
+    if (!apply(r)) return !halted(r.project)
+    if (!next)
+      return (
+        outcomeOf(r, 'review', 'diverge'),
+        hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })),
+        true
+      )
+    await handTo(
+      r,
+      steps,
+      next,
+      `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`,
+      (f) => advance(r, 'diverge', what, f),
+      `diverged on ${d.id}`,
+    )
+    return true
+  }
+  const models = (xs: { agent: string; model?: string | null }[]) =>
+    [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
+  // The builder that would go on in place of r's, if one is left (next); steps: its chain, the last window's builder
+  // named; real: those of it that built.
+  const otherBuilder = async (r: ItemRow, c: FactoryConfig, chain: ChainStep[]) => {
     // the last window's builder is the one at work now (a mark names none): the one that wrote the work (authorOf)
     const w = mods().author(r, 'wrote', c),
       now = w?.agent,
@@ -317,28 +346,33 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         out,
       ),
       next = order.length > 0 && 'pick' in p && p.pick
-    const models = (xs: { agent: string; model?: string | null }[]) =>
-      [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
-    // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
-    // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
-    // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
-    if (!apply(r)) return !halted(r.project)
-    if (!row || !next)
-      return (
-        outcomeOf(r, 'review', 'diverge'),
-        hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })),
-        true
-      )
-    // stopped while the item holds them: a turn cut short charges the item still
+    return { next: row && next ? next : null, steps, real }
+  }
+  // Hands r's branch to the builder next, told why; its old chats stop. move: the way it leaves its place. A parked item
+  // moves first: its chats are idle, and no button of the human's may come between.
+  async function handTo(
+    r: ItemRow,
+    steps: ChainStep[],
+    next: AgentConfig,
+    why: string,
+    move: (f: Partial<ItemRow>) => boolean,
+    said: string,
+  ) {
     const rev = bindings.of(r, 'reviewer')?.session,
-      was = bindings.of(r, 'builder')?.session
-    if (rev) await sessions.interrupt({ session: rev }).catch(() => {})
-    if (was) await sessions.archive({ session: was }).catch(() => {})
-    if (must(r.project, r.key).ver !== r.ver) return true // moved meanwhile (the human's stop, say)
-    const why = `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`
+      was = bindings.of(r, 'builder')?.session,
+      idle = !!r.hold
+    const stop = async () => {
+      if (rev) await sessions.interrupt({ session: rev }).catch(() => {})
+      if (was) await sessions.archive({ session: was }).catch(() => {})
+    }
+    if (!idle) {
+      await stop() // while the item holds them: a turn cut short charges the item still
+      if (must(r.project, r.key).ver !== r.ver) return // moved meanwhile (the human's stop, say)
+    }
+    let moved = false
     raw.transaction(() => {
       if (
-        !advance(r, 'diverge', what, {
+        !move({
           attempts: 0,
           stall: 0,
           builder_agent: next.agent,
@@ -353,10 +387,39 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         return
       bindings.unbind(r, 'builder')
       bindings.round(r, true) // its next round's seat takes the other family of the new builder
+      moved = true
     })()
-    log(r, 'build', 'build', `diverged on ${d.id}: to ${models([next])}`)
+    if (!moved) return
+    if (idle) await stop()
+    log(r, 'build', 'build', `${said}: to ${models([next])}`)
     setTimeout(mods().tick) // its new chat (start)
-    return true
+  }
+  const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c, chainOf(r))).next
+  // A failed review's park goes on with another builder (the act swap). by, note, may: as reworkBy's.
+  async function swapBy(r: ItemRow, note: string | undefined, by: string, may = () => true): Promise<void> {
+    const c = config(r.project)
+    if (!c) throw new Error(`${r.key}'s project has no factory settings`)
+    if (!r.workspace || !(await sessions.workspaceRevive(r.workspace)))
+      throw new Error(`${r.key}'s workspace is gone: queue it again`)
+    const { next, steps } = await otherBuilder(r, c, chainOf(r)),
+      now = mods().parked(r),
+      why = whyOf(now.why),
+      gone = goneOf(now),
+      left = verdictOf(now)?.criteria.filter((x) => !x.pass && !gone.includes(x.text)) ?? []
+    if (!why || !next) throw new HostError('refused', `${r.key}: no other builder is left`)
+    if (!may()) return
+    await handTo(
+      now,
+      steps,
+      next,
+      [
+        `${whyText(why)}:`,
+        ...left.map((x) => `- ${x.id}: ${gist(x.evidence) || '(no evidence given)'}`),
+        ...(note?.trim() ? [`The ${by === FOREMAN_BY ? "foreman's" : "human's"} note: ${note.trim()}`] : []),
+      ].join('\n'),
+      (f) => transition(now, 'build', because('by', { by }), { ...f, turns: 0, cost_usd: 0 }, { by }),
+      'another builder',
+    )
   }
   // The judged item whose reviewer of its seat the chat is.
   const byReviewer = (id: SessionId) => {
@@ -397,6 +460,8 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     byReviewer,
     openRound,
     unreviewed,
+    canSwap,
+    swapBy,
     reviewStep,
     reviewerOf,
     roundOf,

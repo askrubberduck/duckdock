@@ -601,6 +601,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ],
     rerun: () => ['r', t('factory.rerun'), send({ do: 'rerun' })],
     skip: () => ['s', t('factory.skip'), send({ do: 'skip' })],
+    swap: () => ['b', t('factory.swap'), send({ do: 'swap' })],
     already: () => ['a', t('factory.doneAlready'), send({ do: 'already' })],
     reviewAgain: () => ['R', t('factory.reviewAgain'), send({ do: 'reviewAgain' })],
     amend: () => ['E', t('factory.amend'), () => amendOpt(i, { host, setPop, call, after: reload(a, host) })],

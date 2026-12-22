@@ -58,6 +58,7 @@ export interface WaitFacts extends Pick<
 > {
   hold: number // 1: parked
   own: { id: string; text: string }[] | null // a parked code item's criteria that the human may change (ownAsked)
+  led: boolean // the foreman works on its failed review now (factory-foreman.ts leading)
   advice: (Advice & { wait: string }) | null // the foreman's latest in the run, and the wait that it is on
   holdWhy: FactoryWhy | null // of a step past the PR (standsFast), whose why is its PR's
   asks: Asks | null
@@ -91,6 +92,8 @@ const asked = (a: Asking & { answered?: boolean }): { by: WaitBy; who?: string }
   return { by: a.answered ? 'line' : role ? 'role' : 'human', ...role }
 }
 
+// A park's id. Its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown.
+export const holdId = (f: { ver: number; sha?: string | null }) => (f.sha ? `${f.ver}-${f.sha}` : String(f.ver))
 const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null | false } = {
   push: (f, id) => f.busy && { kind: 'push', by: 'line', id },
   question: ({ asking: a }) =>
@@ -118,14 +121,13 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
   step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
   report: (f, id) => f.report && { kind: 'report', by: 'human', id },
-  // its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown
-  hold: (f, ver) => {
+  hold: (f) => {
     if (!f.hold) return null
-    const id = f.sha ? `${ver}-${f.sha}` : ver,
+    const id = holdId(f),
       why = f.holdWhy ?? f.why
     return {
       kind: 'hold',
-      by: 'human',
+      by: f.led ? 'line' : 'human',
       id,
       why,
       ...(isReviewFail(why) && f.own?.length && { criteria: f.own }),

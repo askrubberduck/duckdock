@@ -239,7 +239,7 @@ const waits = (i: FactoryItem) => {
 
 function laneOf(i: FactoryItem): Lane {
   if (needOf(i)) return 'needs'
-  if (takesWip(placeOf(i))) return 'running'
+  if (takesWip(placeOf(i)) || waitOf(i, 'hold')?.by === 'line') return 'running'
   if (placeOf(i) === 'queued') return rankable(i) ? 'queued' : 'blocked'
   if (atGate(placeOf(i))) return 'queued'
   if (hasPr(placeOf(i)) || placeOf(i) === 'accept' || baseOf(placeOf(i)) === 'window') return 'held'
@@ -345,33 +345,36 @@ export function standing(
       tone: 'blocked',
     }
   const at = placeOf(i)
-  const text = isOwn(at)
-    ? itemWord(i)
-    : at === 'build'
-      ? t('factory.lane.building', { turns: i.turns, ago: since })
-      : at === 'check'
-        ? t('factory.lane.checking', { ago: since })
-        : at === 'review'
-          ? t('factory.lane.reviewing', { ago: since })
-          : at === 'queued'
-            ? t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 })
-            : at === 'proposed' || at === 'deferred' // atGate, narrowed for its words
-              ? [t(`factory.lane.${at}`), whyLine(i.why)].filter(Boolean).join(' · ')
-              : hasPr(at)
-                ? t('factory.lane.pr')
-                : at === 'accept'
-                  ? t('factory.roleAccepts', { role: roleName(i.acceptor) })
-                  : at === 'window'
-                    ? held
-                      ? t('factory.lane.held', { left: ago(held.left), days: held.days })
-                      : t('factory.at.window')
-                    : at === 'kept'
-                      ? t('factory.lane.kept')
-                      : at === 'accepted' && i.acceptedBy?.startsWith('role:')
-                        ? t('factory.acceptedBy', { who: i.acceptedBy.slice(5) })
-                        : at === 'escaped'
-                          ? t('factory.lane.escaped', { why: whyLine(i.why) })
-                          : itemWord(i)
+  const text =
+    waitOf(i, 'hold')?.by === 'line'
+      ? t('factory.lane.led')
+      : isOwn(at)
+        ? itemWord(i)
+        : at === 'build'
+          ? t('factory.lane.building', { turns: i.turns, ago: since })
+          : at === 'check'
+            ? t('factory.lane.checking', { ago: since })
+            : at === 'review'
+              ? t('factory.lane.reviewing', { ago: since })
+              : at === 'queued'
+                ? t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 })
+                : at === 'proposed' || at === 'deferred' // atGate, narrowed for its words
+                  ? [t(`factory.lane.${at}`), whyLine(i.why)].filter(Boolean).join(' · ')
+                  : hasPr(at)
+                    ? t('factory.lane.pr')
+                    : at === 'accept'
+                      ? t('factory.roleAccepts', { role: roleName(i.acceptor) })
+                      : at === 'window'
+                        ? held
+                          ? t('factory.lane.held', { left: ago(held.left), days: held.days })
+                          : t('factory.at.window')
+                        : at === 'kept'
+                          ? t('factory.lane.kept')
+                          : at === 'accepted' && i.acceptedBy?.startsWith('role:')
+                            ? t('factory.acceptedBy', { who: i.acceptedBy.slice(5) })
+                            : at === 'escaped'
+                              ? t('factory.lane.escaped', { why: whyLine(i.why) })
+                              : itemWord(i)
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
@@ -584,6 +587,7 @@ const CARD = [
   'rerun',
   'skip',
   'rework',
+  'swap',
   'already',
   'reviewAgain',
   'amend',
@@ -615,7 +619,7 @@ export const outcomeText = (o: string) => (Object.hasOwn(OUTCOME, o) ? t(OUTCOME
 // A held item's answers.
 export type ResolveAct = Extract<
   CardAct,
-  'rerun' | 'skip' | 'rework' | 'already' | 'reviewAgain' | 'amend' | 'requeue' | 'toPr' | 'drop'
+  'rerun' | 'skip' | 'rework' | 'swap' | 'already' | 'reviewAgain' | 'amend' | 'requeue' | 'toPr' | 'drop'
 >
 // Those that a button sends with nothing more to say.
 export type PlainAct = Exclude<ResolveAct, 'amend'>

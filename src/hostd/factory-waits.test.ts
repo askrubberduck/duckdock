@@ -62,6 +62,7 @@ const rows: Row[] = [
   ],
   ["a role's report", 'accepted', { report: true }, 'report human 3', 'report'],
   ['a park', 'hold', { why: because('stopped', {}) }, 'hold human 3', 'hold'],
+  ['a park that the foreman reads', 'hold', { led: true }, 'hold line 3', ''],
   ['a park of a commit', 'hold', { sha: SHA }, `hold human 3-${SHA}`, 'hold'],
   ['the gate', 'proposed', {}, 'go human 3', 'go'],
   ['deferred', 'deferred', { why: because('deferred', { by: 'the human' }) }, '', ''],

@@ -393,6 +393,7 @@ export type AdviceRow = {
   ask: string | null
   answer: string | null
   answered: number | null // when
+  say: string | null // Advice['say'], JSON
   quotes: string | null
   usd: number
   did: string | null
@@ -410,6 +411,7 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   ...(a.amend && { amend: JSON.parse(a.amend) }),
   ...(a.ask && { ask: a.ask }),
   ...(a.answer && { answer: a.answer }),
+  ...(a.say && { say: JSON.parse(a.say) }),
 })
 export type SeqRow = { project: ProjectId; n: number }
 // A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads).
