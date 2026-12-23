@@ -2,6 +2,7 @@
 // One xterm per terminal tab, wired to a serve PTY. Stays mounted (hidden) while another tab shows.
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { type ITerminalInitOnlyOptions, type ITerminalOptions, Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 
@@ -68,7 +69,12 @@ export const ctrled = (d: string) =>
 // readOnly: keys other than copy pass by xterm (Esc, Tab, ⌘Enter keep working in a dialog); xterm would cancel them.
 // find: ⌘F (Ctrl+Shift+F off Mac).
 function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions, readOnly = false, find?: () => void) {
-  const term = new Terminal({ ...o, theme: theme(box), allowProposedApi: !!find }) // the search's marks need it
+  // proposed API: the search's marks and the character widths. Contrast: a program picks its colours for a dark
+  // background, and ours may be light; WCAG AA's ratio.
+  const term = new Terminal({ ...o, theme: theme(box), allowProposedApi: true, minimumContrastRatio: 4.5 })
+  // Most emoji take two columns, as programs and tmux count them; xterm's own table (Unicode 6) gives them one.
+  term.loadAddon(new Unicode11Addon())
+  term.unicode.activeVersion = '11'
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.open(box)
