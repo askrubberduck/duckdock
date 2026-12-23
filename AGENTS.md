@@ -2,6 +2,10 @@
 
 A Conductor-like TUI that runs Claude Code and Codex sessions on your own SSH hosts. Bun and TypeScript.
 
+In these rules "the human" is the person who uses duckdock. Where a rule wants the human's decision, it is the
+maintainer's. "Stacked PRs" and the feed are for the maintainer's chats: a PR from a fork follows
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Build and test
 
 Run the tests of the zone that you edited, not the full set:
@@ -147,16 +151,14 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - After you change a lower layer, run `gh stack rebase`, then `gh stack push`. Never rebase a layer by hand.
 - Merge the whole stack at one time, never layer by layer: `gh stack merge --squash --yes <top PR>`. Each layer
   lands as its own squash commit. First wait for a green CI on every layer.
-- "PR, мёрж" on a stack means this whole-stack merge.
 - GitHub does not let a bypass merge a whole stack. If the ruleset refuses the merge, post to the feed and tell the
   human. Do not merge the layers one by one.
 - After the merge, run `gh stack sync --prune`. It deletes the merged branches.
 
 ## Commits and PRs
 
-- The text of a subject, a body and a PR follows "Message text" in the commit-authoring skill. This section adds
-  duckdock's own rules.
-- A subject is an Angular conventional commit, as in the org's other repos: `type(scope): summary`. Write it
+- Write a subject, a body and a PR in English, by the rules of "Texts".
+- A subject is an Angular conventional commit: `type(scope): summary`. Write it
   lowercase and in the imperative, with no period at the end, in at most 72 characters.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
   - `feat`: a capability that the human did not have: a command, a page, a setting, a tool, an agent.
@@ -165,8 +167,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
     Select the type by what the human gets, not by the size of the diff.
 - The scope is the zone: `app`, `tui`, `hostd`, `factory`, `chat`, `board`, `client`, `serve`, `protocol`, `i18n`,
   `deps`. Two zones are `feat(app,tui)`. A change across the repo has no scope.
-- A ticket goes before the PR number: `fix(app): keep a late result visible (DD-180) (#465)`. The squash merge adds
-  `(#n)`.
+- The squash merge adds `(#n)` to the subject.
 - `!` after the scope (`feat(factory)!: …`) marks a minor release. It takes one of three cases, and the body names it:
   - The human must act after the update: a settings format changed, a feature or a command is gone, data or state is
     lost. The body says `Breaking: <what to do>`. The release notes put it in `## What to do`.
@@ -179,9 +180,8 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   show: the intent, the constraints, what stays as is and why. If you tested the behaviour, give what you checked
   and the result. For UI work, add the design line. Do not tell the edits or list the files. Do not write test
   counts or the CI state.
-- The message ends with a `Quacked-At: <agents>` trailer that names each AI agent that contributed. Never use
-  `Co-Authored-By` for an agent.
-- A branch is `duckdock/<name>`. A ticket's branch is `duckdock/dd-<n>`.
+- A branch is `duckdock/<name>`.
+- The repo is public. Write no private path, host name, tracker link or other private project in code, a commit or a PR.
 
 ## Texts
 
@@ -201,7 +201,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the
   owner".
 - No emoji, no exclamation marks. Do not write "AI", "smart", "magical", "powerful", "supercharge", "unleash",
-  "delightful" or "excited to announce" (duck-brand `BRAND.md`). "Agent" («агент») stays: duckdock runs agents.
+  "delightful" or "excited to announce". "Agent" («агент») stays: duckdock runs agents.
 - The brand is `duckdock by askrubberduck`: lowercase, one word each.
 - Russian copy uses «» quotes. Buttons, labels and headings use sentence case in both languages (the human, 2026-12-11).
 
@@ -211,19 +211,3 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - Set work aside with a WIP commit, never `git stash`. All worktrees share the stash stack.
 - Push with `git push -u origin HEAD` and open a PR with `--head "$(git branch --show-current)"`. Never type a branch
   name: hostd renames a workspace's placeholder branch after the chat's title, so the session-start name goes stale.
-
-## The human's shorthand
-
-Answer in the human's language (usually Russian).
-
-- "PR, мёрж": push, open a PR, `gh pr merge <n> --squash --admin --match-head-commit <sha>`. The org ruleset lets
-  only admins into `main`, so `--admin` is the normal path.
-- "без гейта": skip the review gate, but run the tests. "без гейтов и тестов": skip both.
-- "гейт только свой": your own review only, no cross-model reviewers.
-- "на зелёном": merge when tests and CI pass.
-- "релиз": the recipe in `.agents/rules/release.md`.
-- "локальная сборка", "скомпилируй локально": only `bun run desktop:build`. No tag, no GitHub release, no brew.
-- "в бэклог": `backlog.md` in the human's docs dir. The human's global agent instructions name it. If you do not
-  have them, ask.
-- "заведи билет": Jira project `DD` through the duckdock MCP `ticket_create`.
-- "кодекс закончился": Claude takes the Codex reviewer seats until "кодекс вернулся".

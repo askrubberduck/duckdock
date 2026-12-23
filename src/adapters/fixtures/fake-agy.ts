@@ -140,7 +140,7 @@ async function prompt(id: number, text: string) {
     };
     update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
     const reqs: [string, object][] = [
-      ["p-read", { toolCallId: "t-read", name: "read_file", kind: "read", status: "pending", rawInput: { Path: "/Users/vk/.agents/skills/x/SKILL.md" } }],
+      ["p-read", { toolCallId: "t-read", name: "read_file", kind: "read", status: "pending", rawInput: { Path: "/home/me/.agents/skills/x/SKILL.md" } }],
       ["p-mcp", { toolCallId: "t-mcp", name: "mcp_duckdock_ticket_get", kind: "other", status: "pending", rawInput: { key: "DD-1" } }],
       ["p-edit", { toolCallId: "t-edit", name: "edit_file", kind: "edit", status: "pending", rawInput: { Path: "/repo/a.ts", Target: "a", Replacement: "b" } }],
       ["p-cmd", { toolCallId: "t-cmd", name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine: "ls -la" } }],

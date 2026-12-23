@@ -58,7 +58,7 @@ R=/tmp/duckdock-rel-$ver
 body=$R.notes.md
 tail -n +2 "$notes" >"$body"
 bundle=desktop/src-tauri/target/release/bundle/macos
-# An image or video the notes show is an asset of the tap's release (the source release is private), by its
+# An image or video the notes show is an asset of the tap's release (the notes are read there), by its
 # public URL; the file sits beside the notes file and goes on this release for brew-release.sh to copy.
 # Any other link to this tap release is refused: brew-release.sh copies only these formats (the same pattern).
 media=$(grep -oE "github\.com/askrubberduck/homebrew-tap/releases/download/duckdock-$ver/[^)\" ]+" "$body" | sed 's|.*/||' | sort -u)

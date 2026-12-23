@@ -1,6 +1,6 @@
 # Dev copies run against their own DUCKDOCK_HOME (tmp/ is ignored), never the hostd that runs these scripts.
 # Cross-compiling (dist, desktop) needs every platform's OpenTUI native package, which plain `bun install` skips.
-# A new worktree gets its own codegraph index (.mcp.json's server reads it), where codegraph is installed. It starts as
+# A new worktree gets its own codegraph index (your own MCP server of it reads it), where codegraph is installed. It starts as
 # a copy of the main checkout's index and syncs from there: the index keeps paths relative, and a sync costs a sixth of
 # an init's CPU. No main index, no sqlite3 or a failed copy: a full init.
 [scripts.setup]
