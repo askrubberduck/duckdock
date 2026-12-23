@@ -18,7 +18,9 @@ import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
 import { underKeyboard } from './term-keyboard.ts'
+import { panelText, TermPanel } from './term-panel.tsx'
 import { touchScroll } from './term-touch.ts'
+import { Icon } from './ui/icons.tsx'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
@@ -62,6 +64,7 @@ const KEYS: [string, Send][] = [
   ['|', '|'],
   ['~', '~'],
 ]
+const ENTER_AFTER = 300 // ms: a program may take an Enter right behind a paste as one of its lines
 // Ctrl held for the next key typed: a letter (or @[\\]^_) as its control code, an arrow in xterm's form with Ctrl
 export const ctrled = (d: string) =>
   d.length === 1 && /[@-_a-z]/i.test(d)
@@ -327,6 +330,14 @@ export function Term({
   const [ctrl, setCtrl] = useState(false)
   const ctrlOn = useRef(ctrl)
   ctrlOn.current = ctrl
+  // The input panel (phone). Its text stays with the terminal, in memory alone: it may hold a secret.
+  const [panel, setPanel] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [live, setLive] = useState(false) // a PTY takes input
+  const [whole, setWhole] = useState(false) // bracketed paste is on
+  const panelEl = useRef<HTMLDivElement>(null)
+  const keysTall = useRef(0) // the key row's height
 
   useEffect(() => {
     const { term, fit, unmount } = mount(
@@ -338,7 +349,9 @@ export function Term({
     const search = new SearchAddon()
     term.loadAddon(search)
     const finger = touchScroll(term, el.current!)
-    const room = underKeyboard(term, fit, el.current!)
+    const room = underKeyboard(term, fit, el.current!, () =>
+      Math.max(0, (panelEl.current?.offsetHeight ?? 0) - keysTall.current),
+    )
     const refit = () => {
       const d = room.size()
       if (d && (d.cols !== term.cols || d.rows !== term.rows)) term.resize(d.cols, d.rows)
@@ -385,6 +398,7 @@ export function Term({
     const again = () => !disposed && !!back && re.again(() => open(back))
     const onPtyExit = (code: number, reason?: 'overflow' | 'offline', why?: string) => {
       pty.current = null
+      setLive(false)
       if (keys) keys.current = null
       if ((reason === 'offline' || code === -1) && reason !== 'overflow' && again()) return
       if (!disposed && why) term.write(`\r\n\x1b[31m${why.replaceAll('\n', '\r\n')}\x1b[0m\r\n`)
@@ -409,6 +423,7 @@ export function Term({
         (p) => {
           if (disposed) return p.close()
           pty.current = p
+          setLive(true)
           if (keys) keys.current = (d) => p.write(d)
         },
         (e) =>
@@ -429,6 +444,7 @@ export function Term({
         pty.current?.write(d)
         if (settle.current && d.includes('\r')) ((armed = true), wait())
       }),
+      term.onWriteParsed(() => setWhole(term.modes.bracketedPasteMode)),
       ...(back ? tmuxAnswers(term) : [term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))]),
     ]
     const ro = new ResizeObserver(() => el.current?.offsetWidth && room.changed(() => ref.current?.fit()))
@@ -463,7 +479,7 @@ export function Term({
   useEffect(() => {
     if (!active || !ref.current) return
     ref.current.fit()
-    ref.current.term.focus()
+    if (!panelEl.current) ref.current.term.focus() // an open panel took it
   }, [active])
 
   const press = (send: Send) => {
@@ -478,6 +494,20 @@ export function Term({
     } else if (!send) setCtrl(!ctrl)
     else term.input(typeof send === 'string' ? send : send(term.modes.applicationCursorKeysMode))
     term.focus()
+  }
+  const sendPanel = () => {
+    const term = ref.current?.term,
+      p = pty.current,
+      text = draft
+    if (!term || !p) return
+    ;((ctrlOn.current = false), setCtrl(false), setSending(true), setDraft(''))
+    term.paste(panelText(text))
+    setTimeout(() => {
+      setSending(false)
+      if (ref.current && pty.current === p) return term.input('\r')
+      setDraft((d) => text + d) // back, before what was written meanwhile
+      notify(t('term.noEnter'), 'error')
+    }, ENTER_AFTER)
   }
   return (
     <>
@@ -504,11 +534,19 @@ export function Term({
         </div>
       )}
       {/* mousedown kept: the terminal keeps the focus, the keyboard stays up */}
-      {phone && active && (
+      {phone && active && !panel && (
         <div
           className="term-keys"
+          ref={(e) => void (e && (keysTall.current = e.offsetHeight))}
           onMouseDown={(e) => e.preventDefault()}
         >
+          <button
+            className="btn sm"
+            aria-label={t('term.panel')}
+            onClick={() => setPanel(true)}
+          >
+            <Icon name="pencil" />
+          </button>
           {KEYS.map(([label, send]) => (
             <button
               key={label}
@@ -520,6 +558,18 @@ export function Term({
             </button>
           ))}
         </div>
+      )}
+      {phone && active && panel && (
+        <TermPanel
+          box={panelEl}
+          text={draft}
+          setText={setDraft}
+          live={live}
+          whole={whole}
+          sending={sending}
+          send={sendPanel}
+          close={() => (setPanel(false), ref.current?.term.focus())}
+        />
       )}
     </>
   )

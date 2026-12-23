@@ -384,6 +384,35 @@ html.phone .term-keys button {
   flex: none;
   font: var(--t-code)/var(--lh-code) var(--font-mono);
 }
+/* the input panel (term-panel.tsx), in the key row's place and as tall while it has one line */
+html.phone .term-panel {
+  flex: none;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+html.phone .term-panel .row-in {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+}
+html.phone .term-panel .btn {
+  flex: none;
+  padding: 0;
+}
+html.phone .term-panel .textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 10px var(--sp-3);
+  font: 16px/22px var(--font-sans); /* under 16 px iOS zooms the page to the field */
+  resize: none;
+}
+html.phone .term-panel .why {
+  padding: var(--sp-2) var(--sp-3) 0;
+  color: var(--warn);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+}
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
    own size goes under. A switch, a checkbox and a labelled or read-only tick keep their shape: the label (the row) or a
    box around it (below) is the target.
