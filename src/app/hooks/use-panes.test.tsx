@@ -66,6 +66,7 @@ test("a phone's head marks the part of the right pane asked for last, in its wor
     d = useDockPanel({
       client,
       wsRow,
+      runs: wsRow,
       ports: [],
       scripts: [],
       setTick: none,

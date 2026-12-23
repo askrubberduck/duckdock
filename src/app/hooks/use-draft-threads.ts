@@ -13,21 +13,23 @@ export const draftId = (k: string, c: Pick<Chip, 'n'>) => `${k}#comment:${c.n}`
 
 const same = (a: LineThread[], b: LineThread[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-// k: the composer's chat; you: the author's name on the cards
+// k: the composer's chat; you: the author's name on the cards; repo: the folder of the task's repository whose diff
+// shows (a comment's path starts with it, the diff's own does not)
 export function useDraftThreads(
   q: Pick<ReturnType<typeof useQuotes>, 'comments' | 'retext' | 'drop'>,
   k: string | undefined,
   you: string,
+  repo?: string,
 ) {
   const acts = useRef(q)
   acts.current = q
   const made = useRef(new WeakMap<Comment, LineThread>()) // a chip is its chat's own object: k stays its
-  const of = (c: Comment) => {
+  const of = (c: Comment, path = c.path) => {
     let th = made.current.get(c)
-    if (!th) {
+    if (th?.path !== path) {
       th = {
         id: draftId(k ?? '', c),
-        path: c.path,
+        path,
         range: c.range,
         state: 'draft',
         notes: [{ by: you, text: c.text }],
@@ -39,8 +41,10 @@ export function useDraftThreads(
   }
   const lists = useRef({ diff: [] as LineThread[], file: [] as LineThread[] })
   const next = {
-    diff: q.comments.filter((c) => !c.file).map(of),
-    file: q.comments.filter((c) => c.file).map(of),
+    diff: q.comments.flatMap((c) =>
+      c.file ? [] : !repo ? [of(c)] : c.path.startsWith(`${repo}/`) ? [of(c, c.path.slice(repo.length + 1))] : [],
+    ),
+    file: q.comments.flatMap((c) => (c.file ? [of(c)] : [])),
   }
   if (!same(lists.current.diff, next.diff)) lists.current.diff = next.diff
   if (!same(lists.current.file, next.file)) lists.current.file = next.file

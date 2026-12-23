@@ -468,7 +468,11 @@ export const removeProjectText = (name: string, n: number) =>
   n ? tn('confirm.removeProjectWs', n, { name }) : t('confirm.removeProject', { name })
 export const removeWsText = (w: Workspace, n: number) =>
   (n ? tn('confirm.removeWsChats', n, { name: wsLabel(w) }) : t('confirm.removeWs', { name: wsLabel(w) }))
-  + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : '')
+  + (w.mode === 'worktree'
+    ? t('confirm.removeWsTree', { dir: w.dir })
+    : w.mode === 'task'
+      ? t('confirm.removeTask')
+      : '')
 // A subchat's fork point: its forked event's seq, from the raw events (a rewind into the copied history keeps it);
 // 0: none.
 export const forkSeqOf = (evs: readonly SessionEvent[]) => evs.findLast((e) => e.type === 'forked')?.seq ?? 0
@@ -534,7 +538,7 @@ export function find(q: string, hosts = state.hosts, pins: readonly string[] = [
   const hits = hosts.flatMap((h) =>
     h.workspaces.flatMap((w) => {
       const project = h.projects.find((p) => p.id === w.projectId)
-      if (!project) return []
+      if (!project || w.parent) return [] // a task's worktree: the task's hit
       const where = [wsLabel(w), w.name, w.branch, project.name, h.name]
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
       return [

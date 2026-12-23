@@ -12,7 +12,7 @@ import type { MainAreaActions, MainAreaModel } from './main-area.tsx'
 export const termKey = (x: OpenTerm) => `term:${x.n}`
 // A pane's name as plain text (a tab menu's places, the folded column's labels).
 export const titleOf =
-  ({ bar, dock }: Pick<MainAreaModel, 'bar' | 'dock'>) =>
+  ({ bar, dock, panel }: Pick<MainAreaModel, 'bar' | 'dock' | 'panel'>) =>
   (p: string) => {
     const x = bar.wsTabs.find((y) => `t${y.id}` === p),
       d = dock.mine.find((y) => termKey(y) === p),
@@ -20,7 +20,7 @@ export const titleOf =
       dk = dockKind(p)
     if (x) return x.file ? (artName(x.file) ?? x.file.path) : x.changes ? t('diff.allChanges') : t(...x.title)
     if (d) return dock.nameOf(d)
-    if (k) return t(`panel.tab.${k}`)
+    if (k) return t(k === 'changes' && panel?.task && !panel.task.at ? 'task.repos' : `panel.tab.${k}`)
     if (dk) return t(`dock.${dk}`)
     const c = childOf(p),
       ct = c && childTab(c)
@@ -32,7 +32,7 @@ export const titleOf =
 
 // A tab's menu (items/panes.ts).
 export function paneMenuOf(
-  m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops'>,
+  m: Pick<MainAreaModel, 'l' | 'phone' | 'bar' | 'dock' | 'tops' | 'panel'>,
   a: Pick<MainAreaActions, 'panes' | 'tabs'>,
 ): (pane: string) => MenuItems {
   const tab = (p: string) => m.bar.wsTabs.find((x) => `t${x.id}` === p)

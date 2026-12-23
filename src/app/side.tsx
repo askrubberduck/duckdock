@@ -34,6 +34,7 @@ import {
   wsLabel,
   tilde,
 } from '../client/store.ts'
+import { mergedSum, taskTrees } from '../client/task-folder.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -53,6 +54,7 @@ import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
 import { MarkGlyph } from './marks.tsx'
 import { lab } from './models.tsx'
+import { TaskBadge } from './panel-task.tsx'
 import { TicketBadge } from './panel-ticket.tsx'
 import { usePhone } from './phone.tsx'
 import { PrBadge } from './pr-parts.tsx'
@@ -355,6 +357,7 @@ export function Sidebar({
     const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }], shelf().chatPins)
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
+      task = mergedSum(taskTrees(h, w)),
       d = w.diff,
       tk = ticketOf(p.approvedOrigin, w.ticket)
     const todo = ss.map(openTodos).find(Boolean) // its chat's task list while something is left
@@ -457,7 +460,9 @@ export function Sidebar({
         {/* the hover actions cover this cell from its right edge */}
         <span className="ws-end">
           {tk && <TicketBadge x={tk} />}
-          {pr ? (
+          {task ? (
+            <TaskBadge x={task} />
+          ) : pr ? (
             <PrBadge pr={pr} />
           ) : d && (d.added || d.removed) ? (
             <Stat
@@ -469,7 +474,7 @@ export function Sidebar({
           <span className="ws-acts">
             {at ? <span className="meta">{ago(Date.now() - at)}</span> : null}
             {pinAct(pin, () => putWs(k, pin ? null : 'pin'), ` (${kbd('P')})`)}
-            {w.mode === 'worktree' && h.connected && (
+            {w.mode !== 'folder' && h.connected && (
               <IconButton
                 icon="archive"
                 label={`${t('cmd.archive')} (${kbd('A')})`}
@@ -523,6 +528,8 @@ export function Sidebar({
     const { h, w, s, key: k, folder } = r
     const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: [s] }], shelf().chatPins)
     const pr = folder ? undefined : prFor(h.name, w),
+      trees = taskTrees(h, w),
+      task = mergedSum(trees),
       pin = pinnedChat(k),
       rk = `c${k}`,
       released = s.status === 'released'
@@ -563,9 +570,9 @@ export function Sidebar({
         </span>
         {onHost(h)}
         <span className="ws-end">
-          {!folder && <span className="meta trunc">{w.branch ?? wsLabel(w)}</span>}
+          {!folder && !task && <span className="meta trunc">{w.branch ?? trees[0]?.w.branch ?? wsLabel(w)}</span>}
           <FactoryMark k={factoryKind([s])} />
-          {pr && <PrBadge pr={pr} />}
+          {task ? <TaskBadge x={task} /> : pr && <PrBadge pr={pr} />}
           <span className="ws-acts">
             <span className="meta">{ago(Date.now() - lastActive(h.name, s))}</span>
             {pinAct(pin, () => pinChat(k))}

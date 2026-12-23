@@ -175,7 +175,7 @@ export function Work({
   const prDo = (op: 'ready' | 'merge', c: Card, pr: PullRequest) => {
     const at = c.projects
       .flatMap((g) => g.on)
-      .find(({ h, p }) => h.connected && peekPrs(h.name, p.id)?.prs.some((x) => x.number === pr.number))
+      .find(({ h, p }) => h.connected && peekPrs(h.name, p.id)?.prs.some((x) => x.url === pr.url))
     if (!at) return notify(t('work.noPrHost', { n: pr.number }), 'error')
     prAct(
       op,

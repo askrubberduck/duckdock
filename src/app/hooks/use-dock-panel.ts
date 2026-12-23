@@ -17,6 +17,7 @@ import type { WsRow } from './use-workspace.ts'
 export function useDockPanel({
   client,
   wsRow,
+  runs,
   ports,
   scripts,
   setTick,
@@ -27,6 +28,7 @@ export function useDockPanel({
 }: {
   client: WsClient
   wsRow: WsRow | undefined
+  runs: WsRow | undefined // useDock runs
   ports: ReturnType<typeof usePorts>
   scripts: ReturnType<typeof useScripts>
   setTick: Dispatch<SetStateAction<number>>
@@ -51,6 +53,7 @@ export function useDockPanel({
       }),
     // '': the phone's list of terminals, which is no pane
     (p) => (unfoldSide(), p ? panes.show(p) : phone && panes.foldDock(false)),
+    runs?.ws,
   )
   // a terminal shown in a group from its tab (a host's, started elsewhere) stays mounted, as one shown from the dock
   useEffect(() => {

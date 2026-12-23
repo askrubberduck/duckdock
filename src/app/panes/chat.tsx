@@ -18,6 +18,7 @@ import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
   type Project,
+  type ProjectId,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -182,7 +183,9 @@ export type ChangesAndTermsModel = {
   on: (x: TermTab) => boolean // its group shows it
   composerEl: ReactNode
   tick: number
-  prActs: PrActs | undefined
+  // a PR tab's workspace and acts, by its project: a task has several (its own repository's worktree)
+  prAt: (project: ProjectId) => { row: WsRow; acts: PrActs } | undefined
+  noRepo: boolean // a task with no repository picked: All changes has nothing to show
   drafts: { diff: LineThread[]; file: LineThread[] } // the composer's line comments, as cards on their lines
   prThreads: LineThread[] // the held PR's review threads on their lines (hooks/use-pr-threads.ts)
   focus: Focus // a card to scroll to and open to edit (a chip's click)

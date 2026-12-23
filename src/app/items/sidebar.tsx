@@ -208,7 +208,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           ]),
       ...(!isRemote && !w.archivedAt ? [ticketAction(false), ...(w.ticket ? [ticketAction(true)] : [])] : []),
       ...(move.length ? [{ label: t('menu.move'), hint: grp?.name, sub: move }] : []),
-      ...(w.mode !== 'worktree'
+      ...(w.mode === 'folder'
         ? []
         : w.archivedAt
           ? [{ label: t('side.restore'), disabled: !h.connected, act: () => deps.restoreWs(h, w) }]
@@ -248,7 +248,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
                   },
                 ]
               : []),
-            ...(w.mode === 'worktree' && !w.archivedAt
+            ...(!w.archivedAt
               ? [{ label: t('cmd.archive'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]
               : []),
           ]),

@@ -236,6 +236,8 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.removeWsChats':
     'Удалить воркспейс {name} и его {n} чат?|Удалить воркспейс {name} и его {n} чата?|Удалить воркспейс {name} и его {n} чатов?',
   'confirm.removeWsTree': ' Worktree {dir} будет удалён.',
+  'confirm.removeTask':
+    ' duckdock сохранит незакоммиченные изменения репозиториев в ссылках Git (refs). Затем удалит папку задачи со всеми файлами в её корне.',
 
   'side.search': 'поиск или команда',
   'side.pinned': 'Закреплённые',
@@ -1638,7 +1640,15 @@ export const ru: Record<keyof typeof en, string> = {
   'newWs.hint.branch': 'переключиться на ветку',
   'newWs.hint.pr': 'взять открытый PR',
   'newWs.hint.ticket': 'подставит черновик задачи',
-  'newWs.place': 'Где запустить · выберите место или нажмите 1–5',
+  'newWs.place': 'Где запустить · выберите место или нажмите 1–{n}',
+  'newWs.task': 'Новая задача',
+  'newWs.hint.task': 'своя ветка в каждом репозитории',
+  'task.repos': 'Репозитории',
+  'task.back': 'Все репозитории',
+  'task.pick': 'Выберите репозиторий в панели.',
+  'task.noPr': 'Нет PR',
+  'task.prs': '{n} из {of} PR',
+  'task.merged': '{n} из {of} PR смёржено',
   'newWs.placePhone': 'Где запустить',
   'newWs.workspaces': 'воркспейсы',
   'newWs.branch': 'Ветка…',

@@ -24,7 +24,7 @@ export function newChatItems(
           ? start({ k: 'folder' }, t(SPOT_LABEL[s]))
           : s === 'new'
             ? start(NEW_BRANCH.at, t(SPOT_LABEL[s]))
-            : src(s),
+            : s !== 'task' && src(s),
     })),
     ...(wss.length ? [heading(t('newWs.workspaces'))] : []),
     ...wss.map((w): Item => ({

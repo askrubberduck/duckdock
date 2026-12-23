@@ -24,6 +24,7 @@ export function useWorkspaceGit({
   call,
   wsRow,
   project,
+  main,
   cur,
 }: {
   client: WsClient
@@ -37,13 +38,15 @@ export function useWorkspaceGit({
   call: WsClient['call']
   wsRow: WsRow | undefined
   project: Project | undefined
+  // the open workspace and its project: its ticket's and lane's; wsRow and project are its own, or a task's picked repository
+  main: { ws?: Workspace; project?: Project }
   cur: Row | undefined
 }) {
-  const tl = project?.approvedOrigin ? peekTickets(project.approvedOrigin) : undefined
-  const linked = wsRow?.ws.ticket
+  const tl = main.project?.approvedOrigin ? peekTickets(main.project.approvedOrigin) : undefined
+  const linked = main.ws?.ticket
   // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
-    origin: project?.approvedOrigin ?? undefined,
+    origin: main.project?.approvedOrigin ?? undefined,
   })
   const prsOf = (host: string, projectId: ProjectId) => peekPrs(host, projectId)?.prs ?? []
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt)
@@ -72,10 +75,10 @@ export function useWorkspaceGit({
   const confirm: Confirm = (text, label, act, danger) => setDialog({ k: 'confirm', text, label, act, danger })
   const changes = useChanges({
     client,
-    at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id },
+    at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id, chats: wsRow.ws.parent },
     on: shownWs && !wsRow.ws.archivedAt, // archive drops the worktree: nothing to diff
     branch: liveBranch,
-    chat: cur && { id: cur.session.id, k: cur.key },
+    chat: !cur || wsRow?.ws.parent ? undefined : { id: cur.session.id, k: cur.key },
     tick: tick + seen,
     bases: diffBases(thePr, thePrStack),
     confirm,

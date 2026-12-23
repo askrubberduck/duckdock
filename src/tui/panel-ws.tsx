@@ -1,4 +1,4 @@
-import { subOnly } from '../client/children.ts'
+import { rowless } from '../client/children.ts'
 import { hostLook, RELEASED_GLYPH, TRUST_LOOK } from '../client/look.ts'
 import { prOf } from '../client/prs.ts'
 import { peekPrs } from '../client/scope.ts'
@@ -88,7 +88,7 @@ function foldable(id: string) {
   if (!h || !p) return false
   return p.layout === 'chats'
     ? chatsIn(h, p).length > 0
-    : h.workspaces.some((w) => w.projectId === p.id && !w.archivedAt && !subOnly(h, w))
+    : h.workspaces.some((w) => w.projectId === p.id && !w.archivedAt && !rowless(h, w))
 }
 // false: nothing to fold there
 export const toggleRow = (id: string) => foldable(id) && (folds.set(id, !rowOpen(id)), changed(), true)
@@ -113,7 +113,7 @@ const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: 
 // Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first, or in the chats layout its
 // chats (c:host/id); then the host's archived workspaces and chats under one row (a:host/). A filter keeps matching
 // workspaces (chats: by title and branch) and their project, every row open.
-// A workspace of subchats alone (subOnly) has a row only while a filter matches it or it is the picked one (pick: its
+// A workspace of subchats alone (rowless) has a row only while a filter matches it or it is the picked one (pick: its
 // row's id): a chat shows through its workspace's row.
 export function wsRows(q: string, pick?: string): Row[] {
   return state.hosts.flatMap((h) => {
@@ -129,7 +129,7 @@ export function wsRows(q: string, pick?: string): Row[] {
           return { p, n: cs.length, rows: () => (cs.length ? cs.map(chatRow) : [noChats(p)]) }
         }
         const wss = h.workspaces
-          .filter((w) => !w.archivedAt && hit(p, w) && (!!q || pick === wsId(h.name, w.id) || !subOnly(h, w)))
+          .filter((w) => !w.archivedAt && hit(p, w) && (!!q || pick === wsId(h.name, w.id) || !rowless(h, w)))
           .sort(wsOrder)
         return { p, n: wss.length, rows: () => wss.map((w) => wsRow(h, p, w)) }
       })

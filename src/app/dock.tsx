@@ -59,6 +59,7 @@ export function useDock(
   list: HostTerm[] | null,
   ask: (name: string, end: () => Promise<unknown>) => void,
   reveal: (pane: string) => void,
+  runs: Workspace | undefined, // whose scripts Run shows: the workspace, or a task's picked repository
 ) {
   const [tab, setTab] = useState<DockTab>('run')
   const [asked, setAsked] = useState<{ x: DockTab } | null>(null)
@@ -86,6 +87,7 @@ export function useDock(
     mine,
     terms,
     // the workspace's dock tabs as panes (layout.ts), which its tree places
+    runs,
     tabs: ws
       ? [
           ...DOCK_KINDS.filter((k) => k !== 'ports' || ports).map(dockPane),
@@ -115,13 +117,15 @@ export function useDock(
     close: terminalsOf.close,
     run: (name: string) =>
       ws
+      && runs
       && (show('run'),
-      void waitPort(ws.host, ws.id, name),
-      act(client.call(ws.host, 'script.run', { workspace: ws.id, name }))),
+      void waitPort(ws.host, runs.id, name),
+      act(client.call(ws.host, 'script.run', { workspace: runs.id, name }))),
     stop: (names: string[]) =>
       ws
+      && runs
       && (show('run'),
-      act(Promise.all(names.map((name) => client.call(ws.host, 'script.stop', { workspace: ws.id, name }))))),
+      act(Promise.all(names.map((name) => client.call(ws.host, 'script.stop', { workspace: runs.id, name }))))),
   }
 }
 export type Docked = ReturnType<typeof useDock>

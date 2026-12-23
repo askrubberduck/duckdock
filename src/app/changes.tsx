@@ -53,7 +53,7 @@ export function useChanges({
   pr,
 }: {
   client: Client
-  at?: { host: string; ws: WorkspaceId }
+  at?: { host: string; ws: WorkspaceId; chats?: WorkspaceId } // chats: the workspace whose chats edit it (a task), else its own
   on: boolean
   branch: string | null
   chat?: { id: SessionId; k: Key }
@@ -81,7 +81,8 @@ export function useChanges({
     on && !!at,
   )
   const branchView = pick === '' || pick.startsWith('b:')
-  const [sel, setSel] = useState<string | null>(null) // a path: a refresh may list new files before it
+  const [picked, setSel] = useState<{ ws: string; path: string } | null>(null) // a path of ws: a refresh may list new files before it
+  const sel = picked?.ws === ws ? picked.path : null
   const [seek, setSeek] = useState(0) // moves when a file is shown: the main view scrolls to it
   const [asTree, setAsTree] = useState(false)
   // the chat's turns, as each ends: its last turn_end's number (chat:k), and the running one (row:k), read only while
@@ -91,15 +92,21 @@ export function useChanges({
     return e?.type === 'turn_end' ? e.turn : 0
   })
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
+  const was = useRef(ws)
   useEffect(() => {
     setPick(def)
-    setSel(null)
+    const opened = was.current !== ws
+    setSel((x) => (x?.ws === ws && opened ? x : null)) // a file shown there as it opened: kept
+    was.current = ws
   }, [ws, def])
   useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
   useEffect(() => setCount(null), [host, ws])
   useEffect(() => setPick((p) => (p.startsWith('b:') ? def : p)), [bases.map((b) => b.value).join('\0')])
   // The workspace's chats editing: the diff asked again (client/changes.ts watchEdits).
-  useEffect(() => (on && at ? watchEdits(client, host, ws, () => setAgain((n) => n + 1)) : undefined), [host, ws, on])
+  useEffect(
+    () => (on && at ? watchEdits(client, host, at.chats ?? ws, () => setAgain((n) => n + 1)) : undefined),
+    [host, ws, on],
+  )
 
   const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res])
   const order = fileOrder(files, asTree)
@@ -160,7 +167,7 @@ export function useChanges({
   }
   // A file of the shown diff's side (DiffSides), for the lines around a change (diff.tsx loadDiffFiles).
   const blob = (tree: string, path: string) => client.call(host, 'workspace.blob', { id: res!.ws, tree, path })
-  const show = (path: string, go = true) => (setSel(path), go && setSeek((n) => n + 1)) // go: the main view scrolls to it
+  const show = (path: string, go = true, of: string = ws) => (setSel({ ws: of, path }), go && setSeek((n) => n + 1)) // go: the main view scrolls to it; of: the workspace about to show
   const sum = (k: 'added' | 'removed') => files.reduce((n, f) => n + f[k], 0)
   return {
     pick,
