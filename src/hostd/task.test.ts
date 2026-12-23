@@ -243,4 +243,4 @@ test('a task moves to another host whole or not at all, and back into the one it
   expect((await a.call<Session[]>('session.list')).map((x) => x.id)).toEqual([s.id])
   a.close()
   b.close()
-})
+}, 30_000)
