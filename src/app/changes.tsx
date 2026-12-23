@@ -93,8 +93,10 @@ export function useChanges({
   })
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
   const was = useRef(ws)
+  const next = useRef<{ ws: string; pick: string }>(null) // a view asked for of a workspace not shown yet
   useEffect(() => {
-    setPick(def)
+    setPick(next.current?.ws === ws ? next.current.pick : def)
+    next.current = null
     const opened = was.current !== ws
     setSel((x) => (x?.ws === ws && opened ? x : null)) // a file shown there as it opened: kept
     was.current = ws
@@ -146,7 +148,9 @@ export function useChanges({
       }
     return branchOpts.find((o) => o.value === v)!
   })
-  const choose = (v: string) => (setSel(null), setPick(v))
+  // of: its workspace, when it is not the one shown
+  const choose = (v: string, of = ws) =>
+    of === ws ? (setSel(null), setPick(v)) : void (next.current = { ws: of, pick: v })
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
   const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable
   const revert = (f: ChangedFile) => {

@@ -698,7 +698,7 @@ export const tabBodies = (m: ChangesAndTermsModel, acts: ChangesAndTermsActions)
     `t${x.id}`,
     <Boundary
       // a preview tab's next file, the PR tab's next PR, starts clean, its error too
-      key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
+      key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.project}#${x.pr.number}` : x.id}
       close={() => acts.closeTab(x.id)}
       hidden={!m.on(x)}
     >

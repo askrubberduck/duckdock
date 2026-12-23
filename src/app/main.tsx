@@ -304,7 +304,8 @@ function App({ client }: { client: WsClient }) {
   const inRepo = (path: string) => (repo ? `${repo.path}/${path}` : path)
   const showIn = (x: TaskRepo, path?: string, pick?: string) => {
     setRepo(key(wsRow!.host.name, x.w.id))
-    showRepo(undefined, pick)
+    if (pick !== undefined && !pick.startsWith('t:')) changes.choose(pick, x.w.id) // a turn is the whole task's
+    showRepo()
     if (path) changes.show(path, true, x.w.id)
     openChanges(wsRow!.host.name, wsRow!.ws.id)
   }
