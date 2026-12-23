@@ -17,7 +17,7 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { stood, chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
-import { prunable } from './server.ts'
+import { prunable } from './prune.ts'
 
 afterEach(cleanup)
 
