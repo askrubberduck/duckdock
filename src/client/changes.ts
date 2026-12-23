@@ -58,18 +58,16 @@ export function diffPicks(o: {
   lastEnded: number
   running?: number
   pick: string
+  task?: boolean // a task's chat: its turns alone (the branches and commits are its repositories')
 }) {
   const running = o.running ?? (o.pick.startsWith('t:') ? Number(o.pick.slice(2)) : undefined)
   const commits = o.commits.map((c) => `c:${c.sha}`)
   if (o.pick.startsWith('c:') && !commits.includes(o.pick)) commits.push(o.pick)
-  return [
-    ...(o.def ? [o.def] : []),
-    ...o.branch,
-    'u',
-    ...commits,
+  const turns = [
     ...Array.from({ length: o.lastEnded }, (_, i) => `t:${i + 1}`),
     ...(running !== undefined && running > o.lastEnded ? [`t:${running}`] : []),
   ]
+  return o.task ? turns : [...(o.def ? [o.def] : []), ...o.branch, 'u', ...commits, ...turns]
 }
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).

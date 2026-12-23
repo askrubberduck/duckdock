@@ -289,28 +289,34 @@ function App({ client }: { client: WsClient }) {
     changes,
   } = git
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showRepo: ShowChanges = (path, pick, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) =>
-    // a turn is the whole task's: its repositories have none
-    (
-      pick !== undefined && !(task && pick.startsWith('t:')) && changes.choose(pick),
-      path && changes.show(path),
-      phone
-        ? (panes.show(panelPane('changes')), drawers.close())
-        : showPanel(
-            'changes',
-          ), // a phone's right pane hides the main area
-      at && (!task || repo || path) && openChanges(at.host, at.ws)
-    )
+  const showRepo: ShowChanges = (path, pick, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) => (
+    pick !== undefined && changes.choose(pick),
+    path && changes.show(path),
+    phone
+      ? (panes.show(panelPane('changes')), drawers.close())
+      : showPanel(
+          'changes',
+        ), // a phone's right pane hides the main area
+    at && (!task || repo || path) && openChanges(at.host, at.ws)
+  )
   // As a task's chat names a path: its repository's first, which the panel then shows.
   const inRepo = (path: string) => (repo ? `${repo.path}/${path}` : path)
   const showIn = (x: TaskRepo, path?: string, pick?: string) => {
     setRepo(key(wsRow!.host.name, x.w.id))
-    if (pick !== undefined && !pick.startsWith('t:')) changes.choose(pick, x.w.id) // a turn is the whole task's
+    if (pick !== undefined) changes.choose(pick, x.w.id)
     showRepo()
     if (path) changes.show(path, true, x.w.id)
     openChanges(wsRow!.host.name, wsRow!.ws.id)
   }
+  // A turn is the whole task's: All changes over its repositories, the panel back on their list.
+  const showTurn = (pick: string) => {
+    setRepo(null)
+    changes.choose(pick, wsRow!.ws.id)
+    if (phone) drawers.close()
+    openChanges(wsRow!.host.name, wsRow!.ws.id)
+  }
   const showChanges: ShowChanges = (path, pick, at) => {
+    if (task && pick?.startsWith('t:')) return showTurn(pick)
     const x = task && path && inTree(task, path)
     return x ? showIn(x.at, x.path, pick) : showRepo(path, pick, at)
   }
@@ -879,7 +885,7 @@ function App({ client }: { client: WsClient }) {
     composerEl,
     tick,
     prAt,
-    noRepo: !!task && !repo,
+    noRepo: !!task && !repo && !changes.pick.startsWith('t:'),
     drafts,
     prThreads,
     focus,

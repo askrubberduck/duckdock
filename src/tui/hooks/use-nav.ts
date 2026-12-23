@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import { withChecks, tabbed } from '../../client/children.ts'
 import { reopen } from '../../client/last.ts'
 import { key, type Key, selectedRow, chatMark, select } from '../../client/store.ts'
+import { hasChanges } from '../../client/task-folder.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
@@ -91,7 +92,7 @@ export function useNav() {
   const chats = chatKeys(wsCur)
   const cur = sel && chats.includes(sel.key) ? sel : undefined
   // Outside git there are no changes: a changes tab left from a git project shows the chats.
-  const tab: Tab = !at?.p.git && mainTab === 'changes' ? 'chats' : mainTab
+  const tab: Tab = !(at && hasChanges(at.p, at.w)) && mainTab === 'changes' ? 'chats' : mainTab
   // What ← → and M-1…9 step through: the row's chats; in the chats layout the project's, in panel order.
   const steps = at?.p.layout === 'chats' ? chatsIn(at.h, at.p).map((r) => r.key) : chats
   // The workspaces panel shows the workspace's tab (a chat, or its details on w when it has none), a project row its
@@ -112,7 +113,7 @@ export function useNav() {
   const lastChat = useRef(new Map<string, Key>())
 
   function focusOn(f: Focus) {
-    if (f === 'changes' && !at?.p.git) return
+    if (f === 'changes' && !(at && hasChanges(at.p, at.w))) return
     mode.current.escAt = 0
     setFocus(f)
     if (f !== 'main' && f !== 'composer') setSide(f)

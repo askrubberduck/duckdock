@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
@@ -43,7 +43,7 @@ import {
 import { decide, ruleText } from '../rules.ts'
 import { human } from './approval-review.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
-import { checkpoint, git } from './git.ts'
+import { git } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
@@ -303,7 +303,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
   async function safeCheckpoint(id: SessionId, name: string) {
     try {
-      return await checkpoint(must(id).workspace.dir, name, join(home, 'tmp'))
+      return await mods().checkpointAll(must(id).workspace, name)
     } catch (e) {
       append(id, { type: 'error', message: `checkpoint ${name} failed: ${(e as Error).message}` })
       return null

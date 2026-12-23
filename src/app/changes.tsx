@@ -50,6 +50,7 @@ export function useChanges({
   bases,
   confirm,
   canRevert,
+  task,
   pr,
 }: {
   client: Client
@@ -61,6 +62,7 @@ export function useChanges({
   bases: DiffBase[]
   confirm: Confirm
   canRevert: boolean
+  task?: boolean // at is a task: only its chat's turns
   pr?: PullRequest
 }) {
   const host = at?.host ?? '',
@@ -94,6 +96,8 @@ export function useChanges({
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
   const was = useRef(ws)
   const next = useRef<{ ws: string; pick: string }>(null) // a view asked for of a workspace not shown yet
+  // Before the workspace's own effect: a view asked for of a workspace that brings its chat along stays.
+  useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
   useEffect(() => {
     setPick(next.current?.ws === ws ? next.current.pick : def)
     next.current = null
@@ -101,7 +105,6 @@ export function useChanges({
     setSel((x) => (x?.ws === ws && opened ? x : null)) // a file shown there as it opened: kept
     was.current = ws
   }, [ws, def])
-  useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
   useEffect(() => setCount(null), [host, ws])
   useEffect(() => setPick((p) => (p.startsWith('b:') ? def : p)), [bases.map((b) => b.value).join('\0')])
   // The workspace's chats editing: the diff asked again (client/changes.ts watchEdits).
@@ -126,6 +129,7 @@ export function useChanges({
     lastEnded: n,
     running,
     pick,
+    task,
   })
   // a pick's kind (the bases, uncommitted, the commits, the turns): the menu separates them
   const kind = (v: string) => /^(u$|c:|t:)/.exec(v)?.[0] ?? ''

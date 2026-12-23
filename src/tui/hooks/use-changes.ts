@@ -37,7 +37,11 @@ export function useChanges(m: ChangesModel) {
   // longer offered falls back to the default pick), or what is not committed, one commit, or the selected chat's turn
   // N ([ ]).
   const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : []
-  const defPick = w ? defaultPick(wsStack(at.h, w, st).pr) : '' // a merged PR's own changes, else the branch
+  const task = w?.mode === 'task',
+    end = cur && state.events.get(cur.key)?.findLast((e) => e.type === 'turn_end'),
+    ended = end?.type === 'turn_end' ? end.turn : 0
+  // a merged PR's own changes, else the branch; a task's: its chat's last turn
+  const defPick = task ? (ended ? `t:${ended}` : '') : w ? defaultPick(wsStack(at.h, w, st).pr) : ''
   const pickOf = (b: (typeof bases)[number]) => (b.value === undefined ? '' : `b:${b.value}`)
   const vs = diffPick.startsWith('b:')
     ? ` · ${t('diff.vs')}${bases.find((b) => pickOf(b) === diffPick)?.label ?? diffPick.slice(2)}`
@@ -97,15 +101,16 @@ export function useChanges(m: ChangesModel) {
   function turnStep(d: number) {
     if (!w) return false
     // Cycle through client/changes.ts diffPicks; a base is b's, so the branch is one stop.
-    const last = cur && state.events.get(cur.key)?.findLast((e) => e.type === 'turn_end')
     const opts = diffPicks({
       def: defPick,
       branch: [diffPick.startsWith('b:') ? diffPick : ''],
       commits,
-      lastEnded: last?.type === 'turn_end' ? last.turn : 0,
+      lastEnded: ended,
       running: liveTurn(cur?.session),
       pick: diffPick,
+      task,
     })
+    if (!opts.length) return false // a task before its chat's first turn
     setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!)
   }
   // The open chat's running turn (liveTurn): picked, false without one.

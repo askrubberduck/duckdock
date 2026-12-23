@@ -1,5 +1,5 @@
 import { lstatSync, rmSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
 import {
@@ -285,11 +285,24 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
 
   // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (git.ts diffRefs).
   // Its running turn (no end checkpoint yet): its start against the working tree, what it changed so far.
-  async function turnDiff(w: Workspace, id: SessionId, n: number) {
-    if (await running(w, id, n))
-      return diffWorking(w.dir, `refs/duckdock-checkpoints/${ref(id, n, 'start')}`, join(home, 'tmp'))
+  // A task's: its repositories' one after another, no sides (each tree is another repository's).
+  async function turnDiff(w: Workspace, id: SessionId, n: number): Promise<Awaited<ReturnType<typeof diffRefs>>> {
+    if (w.mode !== 'task') return treeTurn(w, id, n)
+    const all = await Promise.all(partsOf(w).map((x) => treeTurn(x.w, id, n, x.at)))
+    return { patch: all.map((d) => d.patch).join(''), stat: all.flatMap((d) => d.stat) }
+  }
+  async function treeTurn(w: Workspace, id: SessionId, n: number, at?: string) {
+    if (await running(w, id, n)) return diffWorking(w.dir, cp(id, n, 'start'), join(home, 'tmp'), at)
     const base = () => baseOf(w).then((b) => (b ? [b.local, b.origin].filter((r) => r !== null) : []))
-    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), base)
+    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), base, at)
+  }
+  // The trees a chat of w edits: a task's repositories, each path under its folder there (at), else w itself.
+  const partsOf = (w: Workspace) =>
+    w.mode === 'task' ? db.treesOf(w.id).map((x) => ({ w: x, at: `${relative(w.dir, x.dir)}/` })) : [{ w, at: '' }]
+  // A checkpoint of each; null: none was taken.
+  async function checkpointAll(w: Workspace, name: string) {
+    const all = await Promise.all(partsOf(w).map((x) => checkpoint(x.w.dir, name, join(home, 'tmp'))))
+    return all.find((c) => c) ?? null
   }
   const cp = (id: SessionId, n: number, at: 'start' | 'end') => `refs/duckdock-checkpoints/${ref(id, n, at)}`
   // Turn n is the chat's running one, as its live chat says (a cut turn is none), and its start checkpoint was taken.
@@ -310,8 +323,17 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
         .then(async () => {
           if (cx.down || !db.has(id)) return
           const w = must(id).workspace
-          if (!(await running(w, id, n))) return
-          const stat = await statWorking(w.dir, cp(id, n, 'start'), join(home, 'tmp'))
+          const all = await Promise.all(
+            partsOf(w).map(async (x) =>
+              (await running(x.w, id, n))
+                ? (await statWorking(x.w.dir, cp(id, n, 'start'), join(home, 'tmp')))?.map((f) => ({
+                    ...f,
+                    path: x.at + f.path,
+                  }))
+                : undefined,
+            ),
+          )
+          const stat = all.some((x) => x) && all.flatMap((x) => x ?? [])
           // the turn may have ended during the read: its numbers never reach the next one
           if (
             !stat
@@ -335,8 +357,10 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       throw new Error('one of base, commit, uncommitted, turn and pr at most')
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id)
       throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`)
-    const dir = mods().dirOf(w),
-      own = await ownBase(w)
+    const dir = mods().dirOf(w)
+    if (w.mode === 'task' && p.turn !== undefined && p.sessionId)
+      return { ...(await turnDiff(w, p.sessionId, p.turn)), commits: [] }
+    const own = await ownBase(w)
     const commitsP = commitsOf(dir, own, own ? 50 : 20) // never rejects (tryGit); runs alongside the diff
     if (p.uncommitted !== undefined) {
       return { ...(await diffWorking(dir, await head(dir), join(home, 'tmp'))), commits: await commitsP }
@@ -472,6 +496,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     ownBase,
     baseOf,
     turnDiff,
+    checkpointAll,
     turnEdited,
     turnEnded,
     turnStatOf,
