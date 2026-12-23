@@ -24,10 +24,7 @@ const home = await mkdtemp(join(tmpdir(), 'dd-remote-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home: prefs.json and remote.db
 const ORIGIN = 'https://duck.example.com'
 mkdirSync(conf, { recursive: true })
-writeFileSync(
-  join(conf, 'prefs.json'),
-  JSON.stringify({ remoteWays: ['proxy'], remoteProxy: ORIGIN, remoteProxyPort: 0 }),
-)
+writeFileSync(join(conf, 'prefs.json'), JSON.stringify({ remotePort: 0, remoteProxy: ORIGIN, remoteDirect: false }))
 const env = {
   ...process.env,
   DUCKDOCK_MOCK: '1',
@@ -417,7 +414,7 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
   const f = join(conf, linux ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist')
   const on = run('enable')
   expect(on.exitCode).toBe(0)
-  expect(on.stdout.toString()).toContain('remote access on\nrtc: off\nproxy: on, https://duck.example.com')
+  expect(on.stdout.toString()).toContain('remote access on\nproxy: on, https://duck.example.com')
   expect(run('status').stdout.toString()).toContain('remote access on')
   const text = readFileSync(f, 'utf8')
   if (linux) expect(text).toMatch(/^ExecStart=.* "serve" "--remote"\nRestart=always$/m)

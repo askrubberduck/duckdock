@@ -540,10 +540,8 @@ export async function main() {
           port: m.port,
           host: m.host,
           proxy: m.proxy,
-          proxyPort: m.proxyPort,
+          direct: m.direct,
         })
-      case 'remote.way':
-        return remotePanel.setWay(m.way, m.on)
       case 'remote.move':
         if (m.to !== 'local' && !validAlias(m.to)) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
         return remotePanel.move(m.to, log, hubIn(client.hosts()))

@@ -120,7 +120,7 @@ export type Pop = { up?: Pop } & (
         | 'modelPick'
         | 'labs'
         | 'devices'
-        | 'wherePick' // /devices' Runs on: the places
+        | 'devicesPick' // /devices' places, or one device's acts
         | 'archive'
         | 'groups'
         | 'kits'

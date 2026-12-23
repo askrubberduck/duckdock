@@ -613,7 +613,7 @@ export function useMenus(d: {
     kitSec: given,
     kitPick: given,
     usageLimit: given,
-    wherePick: given,
+    devicesPick: given,
   }
   // Filtered by the menu's query; add, the board and the palette take it themselves.
   const menuItems = (m: Menu): Item[] => {

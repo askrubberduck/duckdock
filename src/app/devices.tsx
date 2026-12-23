@@ -1,34 +1,29 @@
 /** @jsxImportSource react */
-// Settings › Remote access: the phones that open duckdock by a way that is on (serve --remote, devices.ts), on
-// serve's machine, in the order of the human's task. Access: on or off (remote-cli.ts setRemote), where it runs, and
-// while no phone can be served, why (look.ts panelDown). Ways: each on or off, any number at once, with its own state and
-// what to do about it (wayDown, wayDoubt); the own address's fields stand under its row, as it does not work without them. Devices: Add a device makes a one-time code (one device, five minutes) for a way that
-// serves, with a QR of its link, the phone types or scans it (pair.tsx, direct.tsx); the paired ones, each with its way, last seen, each revocable (its sockets close at once), each with its terminals off until turned on (asked
-// first). Advanced, folded: where it runs, this Mac or one connected host (panel.ts move; what the host lacks listed,
-// then nothing moved), and its ports and external address in the prefs (remote-cli.ts setAddr).
-import { Fragment, useEffect, useRef, useState } from 'react'
+// Settings › Remote access: the devices that open duckdock through the remote panel (serve --remote, devices.ts), on
+// serve's machine. Access: on or off (remote-cli.ts setRemote) and where it runs, this Mac or one connected host (panel.ts
+// move, asked first; what the host lacks listed, then nothing moved). Devices: Add a device makes a one-time code (one
+// device, five minutes) in a card on the page, with a QR of its link (the device: pair.tsx, direct.tsx); it goes once a
+// device pairs. Each paired one opens to its name, its terminal (asked before it goes on) and Revoke. Connection, folded: the port,
+// the own domain, direct access and the external IP (remote-cli.ts setAddr), always the same rows; what is wrong with one
+// stands under it (look.ts troubles) and opens the fold once.
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { isHttpsOrigin } from '../client/https-origin.ts'
+import { bareHost } from '../client/https-origin.ts'
 import {
-  accessBadge,
-  accessTone,
   devicePlaces,
   deviceWhere,
   type Down,
+  moveNote,
+  pairNote,
   panelDown,
-  proxyTarget,
-  proxyTo,
   servingWays,
-  wayBadge,
-  wayDoubt,
-  wayDown,
-  wayHint,
-  wayName,
+  type Trouble,
+  troubles,
   wayOff,
 } from '../client/look.ts'
 import type { WayId } from '../client/prefs.ts'
-import { useRemoteAccess } from '../client/remote-access.ts'
+import { typedDomain, typedPort, useRemoteAccess } from '../client/remote-access.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { RemoteAddr } from '../serve-schema.ts'
@@ -36,8 +31,9 @@ import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
+import { cells } from './pair.tsx'
 import { qr } from './qr.ts'
-import { AutoField, ChipFold, Err, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, ChipFold, Err, Row, type Save, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow } from './ui/list.tsx'
@@ -47,13 +43,13 @@ import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 type DevicesApi = {
   pair: (way?: WayId) => Promise<Issued>
   list: () => Promise<Device[]>
+  rename: (device: string, name: string) => Promise<unknown>
   revoke: (device: string) => Promise<unknown>
   term: (device: string, on: boolean) => Promise<unknown>
   status: () => Promise<RemoteStatus>
   setOn: (on: boolean) => Promise<RemoteStatus>
   addr: (a: RemoteAddr) => Promise<RemoteStatus>
-  way: (way: WayId, on: boolean) => Promise<RemoteStatus>
-  move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>
+  move: (to: string, onLog?: (s: string) => void) => Promise<Moved>
 }
 
 const mmss = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
@@ -75,21 +71,89 @@ export function Qr({ text }: { text: string }) {
   )
 }
 
-// Why nothing is served, and what to do.
-const Cause = ({ text, note, copy: path }: Down) => (
+const LogPath = ({ path }: { path: string }) => (
+  <div className="cmd">
+    <code className="trunc">{path}</code>
+    <IconButton
+      icon="copy"
+      label={t('menu.copyPath')}
+      onClick={() => void copy(path)}
+    />
+  </div>
+)
+// Why the panel serves nobody.
+const Cause = ({ text, copy: path }: Down) => (
   <>
     <Err e={text} />
-    {note && <p>{note}</p>}
-    {path && (
-      <div className="cmd">
-        <code className="trunc">{path}</code>
-        <IconButton
-          icon="copy"
-          label={t('menu.copyPath')}
-          onClick={() => void copy(path)}
+    {path && <LogPath path={path} />}
+  </>
+)
+const Troubles = ({ of }: { of: Trouble[] }) =>
+  of.map((x) => (
+    <div key={x.text}>
+      <span
+        className={`xs ${x.tone}`}
+        role="alert"
+      >
+        {x.text}
+      </span>
+      {x.copy && <LogPath path={x.copy} />}
+    </div>
+  ))
+
+// One of Connection's fields: what is wrong with it stands under its own input.
+function ConnField({
+  id,
+  title,
+  desc,
+  s,
+  children,
+  ...field
+}: {
+  id: string
+  title: string
+  desc: string
+  s: Save
+  children?: ReactNode
+  value: string
+  placeholder: string
+  save: (v: string) => Promise<boolean>
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'>) {
+  return (
+    <Row
+      id={id}
+      title={title}
+      desc={desc}
+    >
+      <div className="conn-field">
+        <AutoField
+          label=""
+          aria-label={title}
+          autoCapitalize="none"
+          spellCheck={false}
+          undo={s.reset}
+          {...field}
         />
+        {s.err && (
+          <span
+            className="xs err"
+            role="alert"
+          >
+            {s.err}
+          </span>
+        )}
+        {children}
       </div>
-    )}
+    </Row>
+  )
+}
+
+// A question and what the act does.
+const asked = (q: string, note: string) => (
+  <>
+    <b>{q}</b>
+    <br />
+    {note}
   </>
 )
 
@@ -102,12 +166,22 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   const st = typeof access === 'string' ? null : access
   const acc = useSave()
   useEffect(() => void acc.go(() => api.status().then(setSt)), [])
-  const [code, setCode] = useState<(Issued & { at: number; way: WayId }) | null>(null)
-  const [del, setDel] = useState<Device | null>(null)
+  const at = st?.at ?? 'local'
+  const down = st ? panelDown(st) : undefined,
+    serving = st ? servingWays(st) : [],
+    wrong = st ? troubles(st) : [],
+    direct = !!st?.ways.some((x) => x.way === 'rtc' && x.on),
+    domain = st?.own.proxy
   const s = useSave()
-  // By this way, else the first that serves.
+  const nm = useSave() // apart: a click right after the name must not find its control busy
+
+  // The pending code; shown: its card is open. Closed, the code still pairs a device till it expires.
+  const [code, setCode] = useState<(Issued & { at: number; way: WayId }) | null>(null)
+  const [shown, setShown] = useState(false)
+  const card = shown && st?.on ? code : null
   const issue = (way: WayId = serving[0]!.way) =>
-    s.go(() => api.pair(way).then((c) => setCode({ ...c, at: Date.now(), way })))
+    s.go(() => api.pair(way).then((c) => (setCode({ ...c, at: Date.now(), way }), setShown(true))))
+  const add = () => (code && code.expires > Date.now() && code.way === serving[0]?.way ? setShown(true) : void issue())
   // While a code waits: the countdown on the shared ticker, and the list again so the phone that used it shows (and the
   // code goes). Both stop once it expires.
   useTick(!!code && Date.now() < code.expires, true)
@@ -117,19 +191,16 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
     return () => clearInterval(poll)
   }, [code])
   useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list])
-  const link = code?.link
   const left = code ? code.expires - Date.now() : 0
-  const at = st?.at ?? 'local'
+
   const mv = useSave()
-  const ad = useSave()
-  const addr = (a: RemoteAddr) => ad.go(() => api.addr(a).then(setSt)).then((ok) => (ok || stale(), ok))
+  const [moveAsk, setMoveAsk] = useState<string | null>(null)
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null)
   const move = (to: string) =>
-    api.move
-    && void mv
+    void mv
       .go(async () => {
         setMoving({ to })
-        const r = await api.move!(to, (line) => setMoving((m) => m && { ...m, line }))
+        const r = await api.move(to, (line) => setMoving((m) => m && { ...m, line }))
         if (r.missing.length) return setMoving({ to, missing: r.missing })
         setMoving(null)
         setSt(r.status!)
@@ -137,46 +208,31 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         await reload()
       })
       .then((ok) => !ok && (stale(), setMoving(null)))
-  const where = devicePlaces(hosts, at)
-  const down = st ? panelDown(st) : undefined,
-    ways = st?.ways ?? [],
-    serving = st ? servingWays(st) : [],
-    isOn = (w: WayId) => ways.some((x) => x.way === w && x.on)
-  const px = useSave()
-  const proxyAddr = (x: string) =>
-    x && !isHttpsOrigin(x)
-      ? px.go(() => Promise.reject(new Error(t('devices.proxy.bad'))))
-      : px.go(() => api.addr({ proxy: x || null }).then(setSt)).then((ok) => (setCode(null), ok || stale(), ok))
-  const wy = useSave()
-  const setWay = (w: WayId, on: boolean) => (
-    px.reset(),
-    void wy.go(() => api.way(w, on).then(setSt)).then((ok) => (setCode(null), ok || stale()))
-  )
-  // Move to a host: Advanced opens, then its Runs on takes the focus. A move under way or failed, or an address that
-  // failed to save, opens it once as it comes; the chevron closes it again.
-  const adv = useState(false),
-    setAdv = adv[1]
-  const trouble = !!moving || !!mv.err || !!ad.err
-  useEffect(() => void (trouble && setAdv(true)), [trouble])
-  const whereRef = useRef<HTMLDivElement>(null)
-  const toWhere = () => {
-    setAdv(true)
-    requestAnimationFrame(() => {
-      whereRef.current?.scrollIntoView({ block: 'nearest' })
-      whereRef.current?.querySelector<HTMLElement>('[role=radio]')?.focus()
-    })
-  }
+
+  // Connection's rows, each with a save of its own. A pending code's link holds the old address: it goes.
+  const saves = { port: useSave(), proxy: useSave(), direct: useSave(), host: useSave() }
+  const addr = (k: keyof typeof saves, a: () => RemoteAddr) =>
+    saves[k].go(async () => setSt(await api.addr(a()))).then((ok) => (ok ? setCode(null) : stale(), ok))
+  // A stopped way may be starting: it opens the fold only if it stays so.
+  const fold = useState(false)
+  const trouble = !wrong.length ? '' : wrong.every((x) => x.copy) ? 'stopped' : 'wrong'
+  useEffect(() => {
+    if (!trouble) return
+    const open = setTimeout(() => fold[1](true), trouble === 'stopped' ? 8000 : 0)
+    return () => clearTimeout(open)
+  }, [trouble])
+
+  const [del, setDel] = useState<Device | null>(null)
   const [termAsk, setTermAsk] = useState<Device | null>(null)
   const term = (d: Device, on: boolean) => s.go(() => api.term(d.id, on).then(reload))
   return (
     <>
-      <p className="muted">{t('devices.intro')}</p>
       <Sec
         id="access"
         title={t('devices.access')}
         head={
           <>
-            {st && <span className={`badge ${accessTone(st)}`.trim()}>{accessBadge(st, true)}</span>}
+            {st?.on && !serving.length && <span className="badge err">{t('devices.state.down')}</span>}
             <span className="grow" />
             <Switch
               name="remote-access"
@@ -188,325 +244,283 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           </>
         }
       >
+        {st && !st.on && !list?.length && <p className="muted">{t('devices.off')}</p>}
         {st?.on && (
-          <p>
-            {t('devices.runsOn', { host: deviceWhere(at) })}
-            {at === 'local' && api.move && (
-              <>
-                {' '}
-                <span className="muted">· {t('devices.sleeps')}</span>{' '}
-                <button
-                  className="link"
-                  onClick={toWhere}
-                >
-                  {t('devices.moveToHost')}
-                </button>
-              </>
-            )}
+          <Row
+            id="where"
+            title={t('devices.where')}
+            desc={at === 'local' ? t('devices.where.sleeps') : undefined}
+          >
+            <Seg
+              name="remote-where"
+              label={t('devices.where')}
+              value={at}
+              options={devicePlaces(hosts, at).map((h) => ({ value: h, label: deviceWhere(h), disabled: mv.busy }))}
+              onChange={(h) => h !== at && setMoveAsk(h)}
+            />
+          </Row>
+        )}
+        {mv.busy && moving && (
+          <p className="muted">
+            <span className="spin" />
+            {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
           </p>
         )}
-        {down && Cause(down)}
-        <Err e={acc.err} />
-      </Sec>
-      {!!ways.length && st && (
-        <Sec
-          id="ways"
-          title={t('devices.ways')}
-        >
-          {ways.map((w) => {
-            // An address not set yet is no failure: its badge and its field say it.
-            const why = w.cause?.kind === 'address' ? undefined : wayDown(st, w),
-              doubt = wayDoubt(st, w),
-              badge = wayBadge(st, w)
-            return (
-              <Fragment key={w.way}>
-                <Row
-                  id={`way-${w.way}`}
-                  title={wayName(w.way)}
-                  desc={wayHint(w.way)}
-                  tag={badge && <span className={`badge ${badge.tone}`.trim()}>{badge.text}</span>}
-                  mark={why && w.way !== 'proxy' && Cause(why)}
-                >
-                  <Switch
-                    name={`remote-way-${w.way}`}
-                    aria-label={wayName(w.way)}
-                    checked={w.on}
-                    disabled={wy.busy}
-                    onChange={(e) => setWay(w.way, e.target.checked)}
-                  />
-                </Row>
-                {w.way === 'proxy' && w.on && (
-                  <div>
-                    <AutoField
-                      label={t('devices.proxy')}
-                      name="remote-proxy"
-                      inputMode="url"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      value={st.own.proxy ?? ''}
-                      placeholder="https://duck.example.com"
-                      hint={t(st.own.proxy ? 'devices.proxy.hint' : 'devices.proxy.first')}
-                      save={proxyAddr}
-                      undo={px.reset}
-                    />
-                    <Err e={px.err} />
-                    {why && Cause(why)}
-                    {doubt && (
-                      <>
-                        <p className="warn">{doubt.text}</p>
-                        <p>{doubt.note}</p>
-                        {doubt.detail && <p className="muted mono">{doubt.detail}</p>}
-                      </>
-                    )}
-                    <p className="hrow gap-2">
-                      <span className="muted">{proxyTo(st)}</span>
-                      <span className="mono">{proxyTarget(w)}</span>
-                      <IconButton
-                        icon="copy"
-                        label={t('chat.copy')}
-                        onClick={() => void copy(proxyTarget(w))}
-                      />
-                    </p>
-                    <p className="muted">{t('devices.proxy.note')}</p>
-                  </div>
-                )}
-              </Fragment>
-            )
-          })}
-          <Err e={wy.err} />
-        </Sec>
-      )}
-      <Sec
-        id="paired"
-        title={t('devices.paired')}
-        className={code ? 'card on pair-card' : ''}
-        head={
-          <>
-            <span className="grow" />
-            <button
-              className="btn sm solid"
-              disabled={!serving.length || s.busy}
-              onClick={() => void issue()}
-            >
-              {t('devices.add')}
-            </button>
-          </>
-        }
-      >
-        {st && !st.on && <p className="muted">{t('devices.access.pairOff')}</p>}
-        {st?.on && !serving.length && <p className="muted">{t('devices.pairWait')}</p>}
-        {code && serving.length > 1 && (
-          <Seg
-            name="device-way"
-            label={t('devices.how')}
-            value={code.way}
-            options={serving.map((w) => ({ value: w.way, label: wayName(w.way), disabled: s.busy }))}
-            onChange={(w) => w !== code.way && void issue(w)}
-          />
-        )}
-        {code && (
-          <div className="pair">
-            {link && <Qr text={link} />}
-            <div className="pair-text">
-              <p className="muted">
-                {code.way === 'rtc'
-                  ? t(link ? 'devices.scan' : 'devices.noDirect')
-                  : t('devices.stepOwn', { origin: code.origin ?? '' })}
-              </p>
-              {code.way === 'rtc' && link && (
-                <button
-                  className="btn sm"
-                  onClick={() => void copy(link)}
-                >
-                  <Icon name="copy" /> {t('devices.copyLink')}
-                </button>
-              )}
-              <div className="muted mono">{t('devices.code')}</div>
-              <div
-                className="mono pair-code"
-                aria-label={t('devices.code')}
-              >
-                {code.code.slice(0, 4)}-{code.code.slice(4)}
-              </div>
-              <span className={`badge ${left > 0 ? 'warn' : 'err'}`}>
-                {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
-              </span>
-              <div className="hrow gap-2">
-                <button
-                  className="btn"
-                  disabled={s.busy}
-                  onClick={() => void issue(code.way)}
-                >
-                  {t('devices.newCode')}
-                </button>
-              </div>
-            </div>
+        {moving?.missing && (
+          <div
+            className="err"
+            role="alert"
+          >
+            <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
+            <ul>
+              {moving.missing.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
           </div>
         )}
-        <Err e={s.err} />
-        <Err
-          e={err}
-          retry={reload}
-        />
-        {list && !list.length && <Empty>{t('devices.none')}</Empty>}
-        {!!list?.length && (
-          <List
-            label={t('devices.paired')}
-            cols="minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr) 120px"
-            act="112px"
-          >
-            {list.map((d) => (
-              <ListRow
-                key={d.id}
-                id={d.id}
-                name={d.name}
-                cells={[
-                  d.name,
-                  wayName(d.way),
-                  wayOff(st, d.way) ? (
-                    <span className="warn">{t('devices.way.off')}</span>
-                  ) : (
-                    (d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'))
-                    + (d.push ? ` · ${t('devices.push')}` : '')
-                  ),
-                  <label
-                    key="term"
-                    className="hrow gap-2"
-                  >
-                    <Switch
-                      name={`device-term-${d.id}`}
-                      aria-label={`${t('devices.term')}: ${d.name}`}
-                      checked={d.term}
-                      disabled={s.busy}
-                      // On asks first, as the TUI does; off at once.
-                      onChange={(e) => (e.target.checked ? setTermAsk(d) : void term(d, false))}
-                    />
-                    {t('devices.term')}
-                  </label>,
-                ]}
-                action={
-                  <button
-                    className="btn sm danger"
-                    aria-label={`${t('devices.revoke')}: ${d.name}`}
-                    onClick={() => setDel(d)}
-                  >
-                    {t('devices.revoke')}
-                  </button>
-                }
-              />
-            ))}
-          </List>
-        )}
-        {!!list?.length && <p className="muted">{t('devices.termNote')}</p>}
-        {del && (
+        <Err e={mv.err} />
+        {down && Cause(down)}
+        <Err e={acc.err} />
+        {st && moveAsk && (
           <ConfirmDialog
-            text={t('devices.revokeQ', { name: del.name })}
-            label={t('devices.revoke')}
-            close={() => setDel(null)}
-            act={() => s.go(() => api.revoke(del.id).then(reload))}
-          />
-        )}
-        {termAsk && (
-          <ConfirmDialog
-            text={
-              <>
-                <b>{t('devices.termQ', { name: termAsk.name })}</b>
-                <br />
-                {t('devices.termNote')}
-              </>
-            }
-            label={t('devices.termOn')}
-            close={() => setTermAsk(null)}
-            act={() => term(termAsk, true)}
+            text={asked(t('devices.where.q', { host: deviceWhere(moveAsk) }), moveNote(st))}
+            label={t('devices.where.move')}
+            danger={false}
+            close={() => setMoveAsk(null)}
+            act={() => move(moveAsk)}
           />
         )}
       </Sec>
-      {st && (
-        <section className="section">
-          <ChipFold
-            title={t('devices.advanced')}
-            chips={[deviceWhere(at), ...(isOn('rtc') ? [t('devices.chipPort', { port: st.port })] : [])]}
-            fold={adv}
-          >
-            {api.move && (
-              <div ref={whereRef}>
-                <p>
-                  <b>{t('devices.where')}</b>
-                </p>
-                <Seg
-                  name="remote-where"
-                  label={t('devices.where')}
-                  value={at}
-                  options={where.map((h) => ({ value: h, label: deviceWhere(h), disabled: mv.busy }))}
-                  onChange={(h) => h !== at && move(h)}
+      {(st?.on || !!list?.length || err) && (
+        <Sec
+          id="paired"
+          title={t('devices.paired')}
+          head={
+            <>
+              <span className="grow" />
+              {!card && (
+                <button
+                  className="btn sm solid"
+                  disabled={!serving.length || s.busy}
+                  onClick={add}
+                >
+                  {t('devices.add')}
+                </button>
+              )}
+            </>
+          }
+        >
+          {st && card && (
+            <div className="card on pair-card">
+              <div className="dialog-head">
+                <b>{t('devices.new')}</b>
+                <IconButton
+                  icon="x"
+                  label={t('settings.close')}
+                  onClick={() => setShown(false)}
                 />
-                {mv.busy && moving && (
-                  <p className="muted">
-                    <span className="spin" />
-                    {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
-                  </p>
-                )}
-                {moving?.missing && (
-                  <div
-                    className="err"
-                    role="alert"
-                  >
-                    <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
-                    <ul>
-                      {moving.missing.map((x) => (
-                        <li key={x}>{x}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <p className="muted">{t('devices.where.note')}</p>
-                {isOn('proxy') && <p className="muted">{t('devices.proxy.move')}</p>}
-                <Err e={mv.err} />
               </div>
-            )}
-            {isOn('rtc') && (
-              <AutoField
-                label={t('devices.udp')}
-                name="remote-port"
-                inputMode="numeric"
-                value={st.own.port === undefined ? '' : String(st.own.port)}
-                placeholder="7787"
-                hint={t('devices.udp.hint')}
-                // Not a number: refused here, as JSON would send it as null (unset). The rest the server checks.
-                save={(x) =>
-                  Number.isNaN(Number(x))
-                    ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
-                    : addr({ port: x ? Number(x) : null })
-                }
-              />
-            )}
-            {isOn('rtc') && (
-              <AutoField
-                label={t('devices.host')}
-                name="remote-host"
-                value={st.own.host ?? ''}
-                placeholder="203.0.113.5"
-                hint={t('devices.host.hint')}
-                save={(x) => addr({ host: x || null })}
-              />
-            )}
-            {isOn('proxy') && (
-              <AutoField
-                label={t('devices.proxy.port')}
-                name="remote-proxy-port"
-                inputMode="numeric"
-                value={st.own.proxyPort === undefined ? '' : String(st.own.proxyPort)}
-                placeholder={String(ways.find((w) => w.way === 'proxy')?.port ?? '')}
-                hint={t('devices.proxy.portHint')}
-                save={(x) =>
-                  Number.isNaN(Number(x))
-                    ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
-                    : addr({ proxyPort: x ? Number(x) : null })
-                }
-              />
-            )}
-            <Err e={ad.err} />
-            <p className="muted">{t('devices.access.note')}</p>
+              {left > 0 && card.link ? (
+                <div className="pair">
+                  <Qr text={card.link} />
+                  <div className="pair-text">
+                    <p className="muted">{pairNote(st, card.way, card.origin)}</p>
+                    {cells(card.code, {
+                      label: `${t('devices.code')} ${card.code.slice(0, 4)}-${card.code.slice(4)}`,
+                    })}
+                    <span className="muted">
+                      {t('devices.left')} <span className="mono">{mmss(left)}</span>
+                    </span>
+                    <div className="hrow gap-3">
+                      <button
+                        className="btn sm"
+                        onClick={() => void copy(card.link!)}
+                      >
+                        <Icon name="copy" /> {t('devices.copyLink')}
+                      </button>
+                      {card.way === 'proxy' && serving.some((w) => w.way === 'rtc') && (
+                        <button
+                          className="link"
+                          disabled={s.busy}
+                          onClick={() => void issue('rtc')}
+                        >
+                          {t('devices.viaDirect')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="hrow gap-3">
+                  <span className="muted">{t(left > 0 ? 'devices.noDirect' : 'devices.expired')}</span>
+                  <button
+                    className="btn sm solid"
+                    disabled={!serving.length || s.busy}
+                    onClick={() => void issue(serving.some((w) => w.way === card.way) ? card.way : undefined)}
+                  >
+                    {t('devices.newCode')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <Err e={s.err || nm.err} />
+          <Err
+            e={err}
+            retry={reload}
+          />
+          {list && !list.length && !card && <Empty>{t('devices.none')}</Empty>}
+          {!!list?.length && (
+            <List
+              label={t('devices.paired')}
+              cols="minmax(80px, 1fr) minmax(120px, 1.4fr) 88px"
+            >
+              {list.map((d) => {
+                const off = wayOff(st, d.way)
+                return (
+                  <ListRow
+                    key={d.id}
+                    id={d.id}
+                    name={d.name}
+                    cells={[
+                      d.name,
+                      off ? (
+                        <span className="warn">{off}</span>
+                      ) : d.seen ? (
+                        t('devices.seen', { ago: ago(Date.now() - d.seen) })
+                      ) : (
+                        t('devices.never')
+                      ),
+                      d.term ? t('devices.termWord') : '',
+                    ]}
+                    body={
+                      <>
+                        <Row
+                          id={`device-name-${d.id}`}
+                          title={t('devices.name')}
+                        >
+                          <AutoField
+                            label=""
+                            aria-label={t('devices.name')}
+                            name={`device-name-${d.id}`}
+                            maxLength={64}
+                            value={d.name}
+                            // An empty name is not sent: the field stays marked.
+                            save={(x) => (x ? nm.go(() => api.rename(d.id, x).then(reload)) : Promise.resolve(false))}
+                          />
+                        </Row>
+                        <Row
+                          id={`device-term-${d.id}`}
+                          title={t('devices.term')}
+                          desc={t('devices.termHint')}
+                        >
+                          <Switch
+                            name={`device-term-${d.id}`}
+                            aria-label={`${t('devices.term')}: ${d.name}`}
+                            checked={d.term}
+                            disabled={s.busy}
+                            // On asks first, as the TUI does; off at once.
+                            onChange={(e) => (e.target.checked ? setTermAsk(d) : void term(d, false))}
+                          />
+                        </Row>
+                        <div className="ls-acts">
+                          <span className="grow" />
+                          <button
+                            className="btn sm danger"
+                            aria-label={`${t('devices.revoke')}: ${d.name}`}
+                            onClick={() => setDel(d)}
+                          >
+                            {t('devices.revoke')}
+                          </button>
+                        </div>
+                      </>
+                    }
+                  />
+                )
+              })}
+            </List>
+          )}
+          {del && (
+            <ConfirmDialog
+              text={asked(t('devices.revokeQ', { name: del.name }), t('devices.revokeNote'))}
+              label={t('devices.revoke')}
+              close={() => setDel(null)}
+              act={() => s.go(() => api.revoke(del.id).then(reload))}
+            />
+          )}
+          {termAsk && (
+            <ConfirmDialog
+              text={asked(t('devices.termQ', { name: termAsk.name }), t('devices.termNote'))}
+              label={t('devices.termOn')}
+              danger={false}
+              close={() => setTermAsk(null)}
+              act={() => term(termAsk, true)}
+            />
+          )}
+        </Sec>
+      )}
+      {st?.on && !!st.ways.length && (
+        <section className="section conn">
+          <ChipFold
+            title={t('devices.conn')}
+            chips={domain ? [bareHost(domain)] : []}
+            fold={fold}
+          >
+            <ConnField
+              id="port"
+              title={t('devices.port')}
+              desc={t('devices.port.hint')}
+              s={saves.port}
+              name="remote-port"
+              inputMode="numeric"
+              value={st.own.port === undefined ? '' : String(st.own.port)}
+              placeholder="7787"
+              save={(x) => addr('port', () => typedPort(x))}
+            >
+              <Troubles of={wrong.filter((x) => x.at === 'port')} />
+            </ConnField>
+            <ConnField
+              id="proxy"
+              title={t('devices.proxy')}
+              desc={t('devices.proxy.hint', { port: st.port })}
+              s={saves.proxy}
+              name="remote-proxy"
+              inputMode="url"
+              value={bareHost(domain ?? '')}
+              placeholder="duck.example.com"
+              save={(x) => addr('proxy', () => typedDomain(x))}
+            >
+              <Troubles of={wrong.filter((x) => x.at === 'proxy')} />
+            </ConnField>
+            <Row
+              id="direct"
+              title={t('devices.way.rtc')}
+              desc={t('devices.way.rtcHint')}
+            >
+              <div className="conn-field">
+                <Switch
+                  name="remote-direct"
+                  aria-label={t('devices.way.rtc')}
+                  checked={direct}
+                  disabled={!domain || saves.direct.busy}
+                  onChange={(e) => void addr('direct', () => ({ direct: e.target.checked }))}
+                />
+                <Err e={saves.direct.err} />
+                <Troubles of={wrong.filter((x) => x.at === 'direct')} />
+              </div>
+            </Row>
+            <ConnField
+              id="host"
+              title={t('devices.host')}
+              desc={t('devices.host.hint', { port: st.port })}
+              s={saves.host}
+              name="remote-host"
+              value={st.own.host ?? ''}
+              placeholder={t('devices.host.none')}
+              disabled={!direct}
+              save={(x) => addr('host', () => ({ host: x || null }))}
+            />
           </ChipFold>
         </section>
       )}

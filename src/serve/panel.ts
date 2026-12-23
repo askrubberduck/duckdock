@@ -32,7 +32,6 @@ import {
   remoteStatus,
   setAddr,
   setRemote,
-  setWay,
   take,
   untake,
 } from './remote-cli.ts'
@@ -117,7 +116,6 @@ export function panel(
           status: async () => remoteStatus(),
           setOn: async (v: boolean) => setRemote(v),
           addr: async (a: RemoteAddr) => setAddr(a),
-          way: async (w: WayId, v: boolean) => setWay(w, v),
           export: async (): Promise<Exported> => exportPanel(),
           take: (b: Bundle, v: boolean) => take(b, v),
           untake: async () => untake(),
@@ -128,7 +126,6 @@ export function panel(
           status: () => status(m, 'status --json'),
           setOn: (v: boolean) => status(m, `${v ? 'enable' : 'disable'} --json`),
           addr: (a: RemoteAddr) => status(m, 'addr --json', JSON.stringify(a)),
-          way: (w: WayId, v: boolean) => status(m, `way ${w} ${v ? 'on' : 'off'} --json`),
           export: () => json<Exported>(m, 'export'),
           take: (b: Bundle, v: boolean) => status(m, `take${v ? ' --on' : ''}`, JSON.stringify(b)),
           untake: () => on(m, 'untake').then(() => {}),
@@ -239,14 +236,12 @@ export function panel(
       taken = true
       // Started even when the old one was off: the target shows it runs the panel (its service, its ways).
       st = await side(to).take(b, true)
-      // Started: running and served (launchd or systemd and its ways take a moment). A proxy way without its address
-      // comes up without it, as it was.
-      const served = (s: Pick<RemoteStatus, 'why' | 'cause'>) => !s.why || s.cause?.kind === 'address'
-      const up = (s: RemoteStatus) => s.running && s.ways.every(served)
+      // Started: running and served (launchd or systemd and its ways take a moment).
+      const up = (s: RemoteStatus) => s.running && s.ways.every((w) => !w.why)
       for (const end = Date.now() + startMs; !up(st) && Date.now() < end;)
         (await Bun.sleep(500), (st = await side(to).status()))
       if (!up(st)) {
-        const why = st.ways.find((w) => !served(w))?.why ?? st.why ?? 'not running'
+        const why = st.ways.find((w) => w.why)?.why ?? st.why ?? 'not running'
         throw new Error(`did not start on ${to === 'local' ? 'this Mac' : to}: ${why}`)
       }
       if (!was.on) st = await side(to).setOn(false)
@@ -372,7 +367,6 @@ export function panel(
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
     addr: async (a: RemoteAddr): Promise<RemoteStatus> => ({ ...(await side(at()).addr(a)), at: at() }),
-    setWay: async (w: WayId, v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).way(w, v)), at: at() }),
     async pair(way?: WayId): Promise<Issued> {
       const m = at()
       if (m === 'local') return issue('', way)

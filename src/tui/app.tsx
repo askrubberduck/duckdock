@@ -329,7 +329,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const facSettings = useFactorySettings({ call, client, pop: nav.pop, setPop: nav.setPop })
   const devices = useDevices({
     remotePanel,
-    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'devices' || nav.pop.kind === 'wherePick'),
+    open: nav.pop?.k === 'menu' && (nav.pop.kind === 'devices' || nav.pop.kind === 'devicesPick'),
   })
   const archiveHub = useArchiveHub({
     call,

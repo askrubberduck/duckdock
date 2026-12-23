@@ -46,9 +46,7 @@ writeFileSync(
   join(conf, 'prefs.json'),
   JSON.stringify({
     remotePort: 0,
-    remoteWays: ['rtc', 'proxy'],
     remoteProxy: OWN,
-    remoteProxyPort: 0,
   }),
 )
 const env = {

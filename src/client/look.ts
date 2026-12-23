@@ -51,6 +51,7 @@ import type { ChangedFile } from './changes.ts'
 import type { ChildRow, ChildState } from './child-list.ts'
 import { checkTitle, subchatAsks } from './children.ts'
 import type { GitOp } from './git-ops-domain.ts'
+import { bareHost } from './https-origin.ts'
 import type { WayId } from './prefs.ts'
 import type { Step, StepKind } from './steps.ts'
 import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
@@ -654,85 +655,65 @@ export const findingNote = (f: ChatReviewFinding) =>
       ? t('review.dismissed', { reason: f.reason ?? '' })
       : ''
 
-// Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
+// The remote panel's place: this Mac or a host's name.
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
 // Where the panel may run: this Mac, the connected hosts, and where it runs now (at), each once.
 export const devicePlaces = (hosts: string[], at: string) => [...new Set(['local', ...hosts, at])]
-// The ways a device reaches the panel (serve/front.ts), as both frontends show them.
+// What a move does, before it is asked: from stops, and what its devices and the proxy need then.
+export const moveNote = (st: RemoteStatus) =>
+  [
+    st.at && st.at !== 'local' ? t('devices.where.stopsAt', { host: st.at }) : t('devices.where.stops'),
+    t(st.own.proxy ? 'devices.where.noteProxy' : 'devices.where.note'),
+  ].join(' ')
 type Way = RemoteStatus['ways'][number]
-export const wayName = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtc' : 'devices.way.proxy')
-export const wayHint = (w: WayId) => t(w === 'rtc' ? 'devices.way.rtcHint' : 'devices.way.proxyHint')
-// A device's way that is off: it stays paired and can't connect. Not before the status is known,
-// nor by a panel before 0.12.0, which names no ways.
+// A device whose way is off, in words: it stays paired and can't connect. None: it is on, or not known: before the
+// status is, and by a panel before 0.12.0, which names no ways.
 export const wayOff = (st: RemoteStatus | null, w: WayId) =>
-  !!st?.ways.length && !st.ways.some((x) => x.way === w && x.on)
-// Why the panel serves nobody whatever the way: its own cause, or no way is on.
+  st?.ways.length && !st.ways.some((x) => x.way === w && x.on)
+    ? t(w === 'rtc' ? 'devices.off.rtc' : 'devices.off.proxy')
+    : undefined
+// Why the panel itself serves nobody; copy: a path to look at.
+export type Down = { text: string; copy?: string }
 export const panelDown = (st: RemoteStatus): Down | undefined =>
-  !st.on ? undefined : (downOf(st) ?? (st.ways.some((w) => w.on) ? undefined : { text: t('devices.cause.noWay') }))
-// Why one way that is on serves nobody, while the panel itself runs.
-export const wayDown = (st: RemoteStatus, w: Way): Down | undefined =>
-  !st.on || panelDown(st) || !w.on
+  !st.on
     ? undefined
-    : w.cause?.kind === 'stopped'
-      ? { ...downOf(w)!, text: t(w.way === 'rtc' ? 'devices.cause.rtcStopped' : 'devices.cause.proxyStopped') }
-      : downOf(w)
-// What the panel could not make sure of about a way that serves (front.ts doubt): a device pairs by it all the same.
-export function wayDoubt(st: RemoteStatus, w: Way): { text: string; note: string; detail?: string } | undefined {
-  const d = w.doubt
-  if (!d || d.kind === 'checking' || !st.on || !w.on || panelDown(st)) return
-  const host = w.origin?.replace(/^https:\/\//, '') ?? ''
-  return d.kind === 'silent'
-    ? { text: t('devices.doubt.silent', { host }), note: t('devices.doubt.silentHint') }
-    : { text: t('devices.doubt.other', { host }), note: t('devices.doubt.otherHint'), detail: d.text }
-}
-// A way's state in a word, while it and the panel are on.
-export function wayBadge(st: RemoteStatus, w: Way): { text: string; tone: '' | 'ok' | 'warn' | 'err' } | undefined {
-  if (!st.on || !w.on || panelDown(st)) return
-  if (w.cause?.kind === 'address') return { text: t('devices.way.noAddress'), tone: 'warn' }
-  if (wayDown(st, w)) return { text: t('devices.state.down'), tone: 'err' }
-  if (w.doubt?.kind === 'checking') return { text: t('devices.way.checking'), tone: '' }
-  return w.doubt ? { text: t('devices.way.doubt'), tone: 'warn' } : { text: t('devices.way.up'), tone: 'ok' }
-}
-// Where the human's own proxy must lead: a port of the machine the panel runs on.
-export const proxyTarget = (w: Way) => `http://127.0.0.1:${w.port}`
-// What to do with it, before the address itself: on another machine it says which.
-export const proxyTo = (st: RemoteStatus) =>
-  st.at && st.at !== 'local' ? t('devices.proxy.toHost', { host: st.at }) : t('devices.proxy.to')
-// The ways a device can pair by now.
+    : st.cause?.kind === 'stopped'
+      ? { text: t('devices.cause.stopped'), copy: st.cause.log }
+      : st.why
+        ? { text: t('devices.access.why', { why: st.why }) } // a panel before 0.12.0 (panel.ts)
+        : undefined
+// The ways a device can pair by now, the default first.
 export const servingWays = (st: RemoteStatus): Way[] =>
-  st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !wayDown(st, w)) : []
+  st.on && !panelDown(st) ? st.ways.filter((w) => w.on && !w.cause && !w.why) : []
+// What is wrong with a way that is on while the panel runs, beside the setting it is about (at). warn: a device pairs all
+// the same, but the domain was not seen to lead here (front.ts doubt).
+export type Trouble = Down & { at: 'port' | 'proxy' | 'direct'; tone: 'err' | 'warn' }
+export const troubles = (st: RemoteStatus): Trouble[] =>
+  !st.on || panelDown(st)
+    ? []
+    : st.ways.flatMap((w): Trouble[] => {
+        const { cause: c, doubt: d } = w,
+          at = w.way === 'rtc' ? 'direct' : 'proxy',
+          host = bareHost(w.origin ?? '')
+        if (!w.on) return []
+        if (c?.kind === 'udp') return [{ at: 'port', tone: 'err', text: t('devices.cause.udp', { port: c.port }) }]
+        if (c?.kind === 'port') return [{ at: 'port', tone: 'err', text: t('devices.cause.port', { port: c.port }) }]
+        if (c)
+          return [
+            { at, tone: 'err', copy: c.log, text: t(at === 'direct' ? 'devices.cause.rtc' : 'devices.cause.proxy') },
+          ]
+        if (d?.kind === 'silent') return [{ at, tone: 'warn', text: t('devices.doubt.silent', { host }) }]
+        if (d?.kind === 'other') return [{ at, tone: 'warn', text: t('devices.doubt.other', { host, text: d.text }) }]
+        return []
+      })
 // On, and not yet as it should be: the panel or a way of it, or a way in doubt. Asked again until it is (remote-access.ts).
 export const notServing = (st: RemoteStatus) =>
-  !!panelDown(st) || st.ways.some((w) => wayDown(st, w) || (st.on && w.on && w.doubt))
-// It serves nobody only because the human has not set the own address yet: no failure.
-const waitsAddress = (st: RemoteStatus) => !panelDown(st) && st.ways.every((w) => !w.on || w.cause?.kind === 'address')
-export const accessTone = (st: RemoteStatus) =>
-  !st.on ? '' : servingWays(st).length ? 'ok' : waitsAddress(st) ? 'warn' : 'err'
-// Remote access's state in a word, with where the panel runs while on: the TUI's row. short: the word alone (the page's
-// badge, whose Runs on line says where).
-export const accessBadge = (st: RemoteStatus, short = false) =>
-  !st.on
-    ? t('devices.state.off')
-    : !servingWays(st).length
-      ? t(waitsAddress(st) ? 'devices.way.noAddress' : 'devices.state.down')
-      : short
-        ? t('devices.state.onShort')
-        : t('devices.state.on', { where: deviceWhere(st.at ?? 'local') })
-// A cause as both frontends show it: text; note, a second sentence; copy, a path to look at. None: it serves.
-export type Down = { text: string; note?: string; copy?: string }
-function downOf({ cause: c, why }: Pick<Way, 'why' | 'cause'>): Down | undefined {
-  switch (c?.kind) {
-    case 'stopped':
-      return { text: t('devices.cause.stopped'), copy: c.log }
-    case 'udp':
-      return { text: t('devices.cause.udp', { port: c.port }), note: t('devices.cause.udpHint') }
-    case 'port':
-      return { text: t('devices.cause.port', { port: c.port }), note: t('devices.cause.udpHint') }
-    case 'address':
-      return { text: t('devices.cause.address') }
-  }
-  return why ? { text: t('devices.access.why', { why }) } : undefined // a panel before 0.12.0 (panel.ts)
-}
+  !!panelDown(st) || (st.on && st.ways.some((w) => w.on && (w.cause || w.why || w.doubt)))
+// What a code's QR and link do, by its way.
+export const pairNote = (st: RemoteStatus, way: WayId, origin = '') =>
+  t(way === 'proxy' ? 'devices.via.proxy' : st.own.host ? 'devices.via.ip' : 'devices.via.rtc', {
+    host: bareHost(origin),
+  })
 
 // Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can
 // (a folder outside git: no bundle to take; a project without an origin). Else every other host, with its project of

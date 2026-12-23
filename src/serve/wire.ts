@@ -62,7 +62,6 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'devices.term',
   'remote.status',
   'remote.addr',
-  'remote.way',
   'remote.set',
   'remote.move',
   'clip.files',

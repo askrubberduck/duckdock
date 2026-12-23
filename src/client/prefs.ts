@@ -140,20 +140,20 @@ export const writeLinks = (v: Links, file = PREFS) => {
   writePrefs(Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)), file)
 }
 
-// serve --remote (serve/remote.ts). port ("remotePort"): the UDP port of a direct connection (serve/front-rtc.ts),
-// ownPort as set, absent: not set. at ("remoteAt", the client's): the host alias the panel runs on (serve/panel.ts),
-// absent: this machine. ways ("remoteWays"): how phones reach it (serve/front.ts), any number at once; absent: rtc alone.
-// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes 1 and up (serve-schema.ts remoteAddr).
+// serve --remote (serve/remote.ts). port ("remotePort"): UDP for a direct connection (serve/front-rtc.ts), TCP on
+// 127.0.0.1 for the human's own proxy (front-proxy.ts); ownPort as set, absent: not set. at ("remoteAt", the client's):
+// the host alias the panel runs on (serve/panel.ts), absent: this machine.
+// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes panelPortOk's (https-origin.ts).
 export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
 // host ("remoteHost"): the address a router forwards the UDP port from, for a direct device outside its networks.
 export const remoteHostOk = (v: string) =>
   /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
     ? v.split('.').every((n) => Number(n) <= 255)
     : /^[0-9a-f:]+$/i.test(v) && URL.canParse(`http://[${v}]`)
-// proxy ("remoteProxy"): the address of the human's own HTTPS proxy; proxyPort ("remoteProxyPort"): the panel's port on
-// 127.0.0.1 it leads to, ownProxyPort as set. Not a port that needs root: the panel could not have it.
-export const proxyPortOk = (v: unknown): v is number => remotePortOk(v) && (v === 0 || v >= 1024)
-export const WAYS = ['rtc', 'proxy'] as const
+// proxy ("remoteProxy"): the origin of the human's own domain, an HTTPS proxy that leads to the port.
+// ways: how phones reach the panel (serve/front.ts), the first a code's by default. The domain once it is set; directly
+// unless turned off ("remoteDirect": false), which takes a domain: never none.
+export const WAYS = ['proxy', 'rtc'] as const
 export type WayId = (typeof WAYS)[number]
 export function readRemote(file = PREFS): {
   port: number
@@ -161,23 +161,19 @@ export function readRemote(file = PREFS): {
   at?: string
   host?: string
   proxy?: string
-  proxyPort: number
-  ownProxyPort?: number
   ways: WayId[]
 } {
   const p = prefs(file),
     s = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
   const ownPort = remotePortOk(p.remotePort) ? p.remotePort : undefined,
-    ownProxyPort = proxyPortOk(p.remoteProxyPort) ? p.remoteProxyPort : undefined
+    proxy = s(p.remoteProxy)
   return {
     port: ownPort ?? 7787,
     ownPort,
     at: s(p.remoteAt),
-    proxy: s(p.remoteProxy),
-    proxyPort: ownProxyPort ?? 7788,
-    ownProxyPort,
+    proxy,
     host: s(p.remoteHost) && remoteHostOk(p.remoteHost) ? p.remoteHost : undefined,
-    ways: Array.isArray(p.remoteWays) ? WAYS.filter((w) => (p.remoteWays as unknown[]).includes(w)) : ['rtc'],
+    ways: WAYS.filter((w) => (w === 'proxy' ? proxy : !proxy || p.remoteDirect !== false)),
   }
 }
 // The keys given; null drops one.

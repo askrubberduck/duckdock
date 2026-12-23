@@ -38,7 +38,6 @@ test('/devices popup: the cause and its act while not serving, Add only while se
       },
       { add: false },
     ],
-    ['no way on', { ...base, ways: [{ way: 'rtc', on: false }] }, { add: false }],
   ]
   for (const [name, st, want] of cases) {
     const did: string[] = []
@@ -53,12 +52,12 @@ test('/devices popup: the cause and its act while not serving, Add only while se
   }
 })
 
-// Runs on with ten connected hosts and the panel on the last: the picker lists every place, the current one marked
+// The place with ten connected hosts and the panel on the last: the picker lists every place, the current one marked
 // (a 1-9 number picker dropped the tenth and its check).
 test('/devices popup: Runs on lists every place, the current one marked', () => {
   const hosts = Array.from({ length: 10 }, (_, i) => `h${i + 1}`)
   const pops: (Pop | null)[] = []
-  const items = build({ on: false, running: false, port: 7787, own: {}, ways: [], at: 'h10' }, hosts, {
+  const items = build({ on: true, running: true, port: 7787, own: {}, ways: [], at: 'h10' }, hosts, {
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null) : p),
   })
   items.find((i) => i.left === 'Runs on')!.run!()

@@ -166,7 +166,7 @@
   color: var(--accent-text);
   font-size: var(--t-xs);
 }
-/* Settings › Remote access (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
+/* Settings › Remote access (devices.tsx): the new device's card, the code beside its QR; the QR stays black on white in both themes */
 .pair {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -174,7 +174,7 @@
   align-items: center;
 }
 .pair p {
-  margin: 0 0 var(--sp-2);
+  margin: 0;
 }
 .qr {
   width: 152px;
@@ -185,13 +185,36 @@
 .pair-text {
   display: grid;
   justify-items: start;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
   min-width: 0;
 }
-.pair-code {
-  font-size: var(--t-lg);
-  font-weight: 600;
-  margin-bottom: var(--sp-1);
+.pair-card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+}
+html.phone .pair {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+html.phone .pair-text {
+  justify-items: center;
+  text-align: center;
+}
+html.phone .pair-text .pair-cells {
+  gap: var(--sp-1);
+}
+/* Connection: every input as wide as the column, what is wrong under it */
+.conn .setting-row {
+  align-items: start;
+}
+.conn-field {
+  display: grid;
+  gap: var(--sp-1);
+  width: 100%;
+}
+.conn-field .input {
+  width: 100%;
 }
 
 /* The phone's pairing screen (pair.tsx): a column, the action at the bottom within the thumb's reach */

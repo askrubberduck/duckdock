@@ -393,7 +393,6 @@ export function createWsClient(
       status: (): Promise<RemoteStatus> => rpc({ op: 'remote.status' }),
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.set', on }),
       addr: (a: RemoteAddr): Promise<RemoteStatus> => rpc({ op: 'remote.addr', ...a }),
-      way: (way: WayId, on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.way', way, on }),
       move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => (
         (log = onLog),
         rpc({ op: 'remote.move', to })

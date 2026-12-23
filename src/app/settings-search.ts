@@ -97,9 +97,11 @@ export const TERMS: Record<PageK, () => string[]> = {
   devices: () => [
     'phone iphone ipad tailscale tailnet webrtc vpn remote pair qr code token revoke launchagent',
     t('devices.access'),
-    t('devices.ways'),
+    t('devices.where'),
+    t('devices.conn'),
+    t('devices.port'),
+    t('devices.proxy'),
     t('devices.way.rtc'),
-    t('devices.udp'),
     t('devices.host'),
     t('devices.add'),
     t('devices.paired'),

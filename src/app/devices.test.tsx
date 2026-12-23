@@ -67,260 +67,258 @@ const by = (cls: string) => (e: ReactElement<any>) => e.props.className === cls
 const button = (label: string) => (e: ReactElement<any>) =>
   e.type === 'button' && text(e.props.children).includes(label)
 
-test('Settings › Remote access: a code for a way with its link, countdown and QR; the paired list; revoke asks first', async () => {
-  const ORIGIN = 'https://duck.example.com'
-  let devs: Device[] = [
-    {
-      id: 'd1',
-      name: 'iPhone 15',
-      way: 'proxy',
-      created: 1,
-      seen: Date.now() - 120_000,
-      push: true,
-      term: false,
-    },
-    { id: 'd2', name: 'iPad', way: 'proxy', created: 2, seen: null, push: false, term: false },
-  ]
-  let expires = 5 * 60_000
-  const st: RemoteStatus = {
-    on: true,
-    running: true,
-    port: 7787,
-    own: {},
+const ORIGIN = 'https://duck.example.com'
+const RTC = 'https://app.duckdock.dev'
+const base: RemoteStatus = { on: true, running: true, port: 7787, own: {}, ways: [{ way: 'rtc', on: true }] }
+const apiOf = (over: Partial<Parameters<typeof DevicesPage>[0]['api']>) => ({
+  list: async (): Promise<Device[]> => [],
+  pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
+  rename: async () => {},
+  revoke: async () => {},
+  term: async () => {},
+  status: async () => base,
+  setOn: async () => base,
+  addr: async () => base,
+  move: async () => ({ missing: [] }),
+  ...over,
+})
+type Page = Awaited<ReturnType<typeof host>>
+const named = (p: Page, name: string) => p.find((e) => e.props.name === name)[0]
+const asks = (p: Page, label: string) => p.find((e) => typeof e.props.act === 'function' && e.props.label === label)[0]
+const badge = (p: Page) => text(p.find(by('badge err')).map((e) => e.props.children))
+const troubles = (p: Page) =>
+  p.find((e) => Array.isArray(e.props.of)).flatMap((e) => e.props.of.map((x: any) => x.text))
+
+test('Settings › Remote access: a code in a card, its link, countdown and QR; a paired device renamed, its terminal and revoke asked first', async () => {
+  const dev = (id: string, name: string, over: Partial<Device> = {}): Device => ({
+    id,
+    name,
+    way: 'proxy',
+    created: 1,
+    seen: null,
+    push: false,
+    term: false,
+    ...over,
+  })
+  let devs = [dev('d1', 'iPhone', { seen: Date.now() - 120_000 }), dev('d2', 'iPad')]
+  let expires = 5 * 60_000,
+    lists = 0
+  let st: RemoteStatus = {
+    ...base,
+    own: { proxy: ORIGIN },
     ways: [
-      { way: 'rtc', on: true },
       { way: 'proxy', on: true, origin: ORIGIN },
+      { way: 'rtc', on: true, origin: RTC },
     ],
   }
-  const LINK = 'https://app.duckdock.dev/#p=AYL0'
-  const pairs: (string | undefined)[] = [],
-    switched: [string, boolean][] = [],
-    revoked: string[] = [],
-    terms: [string, boolean][] = []
-  const api = {
-    list: async () => devs,
-    pair: async (way?: string) => (
-      pairs.push(way),
-      way === 'rtc'
-        ? { code: 'KX7PM3QD', expires: Date.now() + expires, link: LINK }
-        : { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, link: `${ORIGIN}/#pair=KX7PM3QD` }
+  const did: unknown[][] = []
+  const api = apiOf({
+    list: async () => (lists++, devs),
+    pair: async (way) => (
+      did.push(['pair', way]),
+      { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, link: `${ORIGIN}/#${way}` }
     ),
-    revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
-    term: async (id: string, on: boolean) =>
-      void (terms.push([id, on]), (devs = devs.map((d) => (d.id === id ? { ...d, term: on } : d)))),
+    rename: async (id, name) => void (devs = devs.map((d) => (d.id === id ? { ...d, name } : d))),
+    revoke: async (id) => void (did.push(['revoke', id]), (devs = devs.filter((d) => d.id !== id))),
+    term: async (id, term) => (
+      did.push(['term', term]),
+      void (devs = devs.map((d) => (d.id === id ? { ...d, term } : d)))
+    ),
     status: async () => st,
-    setOn: async () => st,
-    addr: async () => st,
-    way: async (way: string, on: boolean) => (
-      switched.push([way, on]),
-      { ...st, ways: st.ways.map((w) => (w.way === way ? { ...w, on } : w)) }
-    ),
-  }
+    addr: async (a) => (did.push(['addr', a]), (st = { ...st, own: {}, ways: base.ways })),
+  })
   const p = await host(() => DevicesPage({ api }))
-  const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
-  expect(rows()).toEqual([
-    `iPhone 15 | ${t('devices.way.proxy')} | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
-    `iPad | ${t('devices.way.proxy')} | ${t('devices.never')}`,
-  ])
-  expect(p.find(by('mono pair-code'))).toEqual([]) // no code until asked
+  const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.map(text).join(' | '))
+  const click = async (label: string) => {
+    await act(async () => p.find(button(label))[0]!.props.onClick())
+    await p.settle()
+  }
+  const inRow = (name: string) =>
+    all(p.find((e) => e.type === ListRow)[0]!.props.body).find((e) => (e.props.name ?? e.props['aria-label']) === name)!
+  const shown = () => p.find((e) => e.type === Qr)[0]?.props.text
+  expect(rows()).toEqual([`iPhone | ${t('devices.seen', { ago: '2m' })} | `, `iPad | ${t('devices.never')} | `])
+  expect(shown()).toBeUndefined() // no code until asked
 
-  await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
+  await click(t('devices.add'))
+  expect(shown()).toBe(`${ORIGIN}/#proxy`) // the domain first
+  expect(qr(shown())).toBeDefined()
+  expect(
+    p.find((e) => e.props.role === 'img' && e.props['aria-label'] === `${t('devices.code')} KX7P-M3QD`),
+  ).toHaveLength(1)
+  expect(p.find(button(t('devices.add')))).toEqual([]) // its card takes the button's place
+  // Closed, the code lives on: Add shows the same one.
+  await act(async () => p.find((e) => e.props.icon === 'x')[0]!.props.onClick())
   await p.settle()
-  const how = () => p.find((e) => e.type === Seg && e.props.name === 'device-way')[0]!
-  const shown = () => p.find((e) => e.type === Qr)[0]!.props.text
-  expect([how().props.value, shown()]).toEqual(['rtc', LINK]) // the first way both screens show
-  await act(async () => how().props.onChange('proxy'))
-  await p.settle()
-  expect(pairs).toEqual(['rtc', 'proxy'])
-  expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
-  expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
-  expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one device · expires in [45]:\d\d$/)
-  const q = p.find((e) => e.type === Qr)[0]!
-  expect(q.props.text).toBe(`${ORIGIN}/#pair=KX7PM3QD`)
-  expect(qr(q.props.text)).toBeDefined()
-
-  // A new code that is already past its time: expired, a new one offered.
-  expires = -1
-  await act(async () => p.find(button(t('devices.newCode')))[0]!.props.onClick())
-  await p.settle()
-  expect(text(p.find(by('badge err'))[0]!.props.children)).toBe(t('devices.expired'))
-  // An expired code is not polled for: the list is asked no more.
-  const lists = () => calls
-  let calls = 0
-  api.list = async () => (calls++, devs)
-  await act(() => Bun.sleep(2200))
-  expect(lists()).toBe(0)
-
-  // The phone used a live one: the list (polled while a code waits) shows the device, and the code goes.
-  expires = 5 * 60_000
-  await act(async () => p.find(button(t('devices.newCode')))[0]!.props.onClick())
-  await p.settle()
-  devs = [
-    ...devs,
-    {
-      id: 'd3',
-      name: 'iPhone',
-      way: 'proxy',
-      created: Date.now(),
-      seen: null,
-      push: false,
-      term: false,
-    },
-  ]
-  await act(() => until(() => lists() > 0, 5000))
-  await p.settle()
-  expect(rows().length).toBe(3)
-  expect(p.find(by('mono pair-code'))).toEqual([])
-
-  // Terminal on asks first: cancelled, it stays off; confirmed, it goes on. Off goes at once.
-  const termSw = () =>
-    all(p.find((e) => e.type === ListRow)[0]!.props.cells).find((e) => e.props.name === 'device-term-d1')!
-  const termAsk = () => p.find((e) => typeof e.props.act === 'function' && e.props.label === t('devices.termOn'))[0]
-  await act(async () => termSw().props.onChange({ target: { checked: true } }))
-  await p.settle()
-  await act(async () => termAsk()!.props.close())
-  await p.settle()
-  expect([terms, termSw().props.checked, termAsk()]).toEqual([[], false, undefined])
-  await act(async () => termSw().props.onChange({ target: { checked: true } }))
-  await p.settle()
-  await act(async () => (termAsk()!.props.close(), termAsk()!.props.act()))
-  await p.settle()
-  expect([terms, termSw().props.checked]).toEqual([[['d1', true]], true])
-  await act(async () => termSw().props.onChange({ target: { checked: false } }))
-  await p.settle()
-  expect([terms, termAsk()]).toEqual([
+  expect(shown()).toBeUndefined()
+  await click(t('devices.add'))
+  await click(t('devices.viaDirect'))
+  expect([did.splice(0), shown()]).toEqual([
     [
-      ['d1', true],
-      ['d1', false],
+      ['pair', 'proxy'],
+      ['pair', 'rtc'],
     ],
-    undefined,
+    `${ORIGIN}/#rtc`,
   ])
 
-  // Revoke: a confirm first, then the row is gone.
-  const revoke = p.find((e) => e.type === ListRow)[0]!.props.action // the row's one action
-  expect(revoke.props.children).toBe(t('devices.revoke'))
-  await act(async () => revoke.props.onClick())
+  // Past its time: no QR, and the list is asked no more.
+  expires = -1
+  await act(async () => p.find((e) => e.props.icon === 'x')[0]!.props.onClick())
   await p.settle()
-  const ask = p.find((e) => typeof e.props.act === 'function' && e.props.label === t('devices.revoke'))[0]!
-  expect(ask.props.text).toBe(t('devices.revokeQ', { name: 'iPhone 15' }))
-  expect(revoked).toEqual([])
+  await click(t('devices.add'))
+  expect([shown(), text(p.find(by('muted')).map((e) => e.props.children))]).toEqual([undefined, t('devices.expired')])
+  lists = 0
+  await act(() => Bun.sleep(2200))
+  expect(lists).toBe(0)
+
+  // The phone used a live one: the list (polled while a code waits) shows the device, and the card goes.
+  expires = 5 * 60_000
+  await click(t('devices.newCode'))
+  devs = [...devs, dev('d3', 'Mac', { created: Date.now() })]
+  await act(() => until(() => lists > 0, 5000))
+  await p.settle()
+  expect([rows().length, shown(), p.find(button(t('devices.add'))).length]).toEqual([3, undefined, 1])
+
+  did.length = 0
+  await act(async () => inRow('device-name-d1').props.save('Work phone'))
+  await p.settle()
+  expect(rows()[0]).toStartWith('Work phone | ')
+  // Terminal on asks first; off goes at once.
+  const term = async (checked: boolean) => {
+    await act(async () => inRow('device-term-d1').props.onChange({ target: { checked } }))
+    await p.settle()
+  }
+  await term(true)
+  expect([did, inRow('device-term-d1').props.checked]).toEqual([[], false])
+  await act(async () => (asks(p, t('devices.termOn'))!.props.close(), asks(p, t('devices.termOn'))!.props.act()))
+  await p.settle()
+  expect([did.splice(0), inRow('device-term-d1').props.checked]).toEqual([[['term', true]], true])
+  await term(false)
+  expect([did.splice(0), asks(p, t('devices.termOn'))]).toEqual([[['term', false]], undefined])
+
+  await act(async () => inRow(`${t('devices.revoke')}: Work phone`).props.onClick())
+  await p.settle()
+  const ask = asks(p, t('devices.revoke'))!
+  expect([did, text(ask.props.text)]).toEqual([
+    [],
+    t('devices.revokeQ', { name: 'Work phone' }) + t('devices.revokeNote'),
+  ])
   await act(async () => (ask.props.close(), ask.props.act()))
   await p.settle()
-  expect(revoked).toEqual(['d1'])
-  expect(rows().map((r) => r.split(' | ')[0])).toEqual(['iPad', 'iPhone'])
+  expect(did.splice(0)).toEqual([['revoke', 'd1']])
 
-  // A way off: its devices stay in the list, and no code is made for it.
-  await act(async () =>
-    p.find((e) => e.props.name === 'remote-way-proxy')[0]!.props.onChange({ target: { checked: false } }),
-  )
+  // The domain cleared: its devices stay in the list, said to be shut out, and a code goes directly.
+  await act(async () => named(p, 'remote-proxy')!.props.save(''))
   await p.settle()
-  expect(switched).toEqual([['proxy', false]])
-  expect(text(p.find((e) => e.type === ListRow)[0]!.props.cells[2])).toBe(t('devices.way.off'))
-  await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
-  await p.settle()
-  expect([pairs.at(-1), how()]).toEqual(['rtc', undefined])
+  expect(rows()).toEqual([`iPad | ${t('devices.off.proxy')} | `, `Mac | ${t('devices.off.proxy')} | `])
+  await click(t('devices.add'))
+  expect(did).toEqual([
+    ['addr', { proxy: null }],
+    ['pair', 'rtc'],
+  ])
   p.done()
 }, 10_000)
 
 test('Settings › Remote access: off and not serving hold pairing back; a cause shows its act, an old panel its raw why', async () => {
-  let st: RemoteStatus = { on: false, running: false, port: 7787, own: {}, ways: [{ way: 'rtc', on: true }] }
+  let st: RemoteStatus = { ...base, on: false, running: false }
   const sets: boolean[] = []
-  const api = {
-    list: async () => [],
-    pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
-    revoke: async () => {},
-    term: async () => {},
+  const api = apiOf({
     status: async () => st,
     // A panel before 0.12.0: why alone, no cause it shares.
     setOn: async (on: boolean) => (
       sets.push(on),
       (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
     ),
-    addr: async () => st,
-    way: async () => st,
-  }
+  })
   const p = await host(() => DevicesPage({ api }))
-  const sw = () =>
-    all(p.find((e) => e.props.id === 'access')[0]!.props.head).find((e) => e.props.name === 'remote-access')! // in its Sec's head
   const banner = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e) // <Err e>
-  const add = () => p.find(button(t('devices.add')))[0]!.props.disabled
-  expect([sw().props.checked, add()]).toEqual([false, true])
+  const add = () => p.find((e) => e.props.id === 'paired').map((e) => all(e.props.head).at(-1)!.props.disabled)[0]
+  const turn = async (checked: boolean) => {
+    await act(async () => named(p, 'remote-access')!.props.onChange({ target: { checked } }))
+    await p.settle()
+  }
+  // Off and no devices: the switch and what it is for, nothing else.
+  expect([named(p, 'remote-access')!.props.checked, add(), named(p, 'remote-port')]).toEqual([
+    false,
+    undefined,
+    undefined,
+  ])
+  expect(text(p.find(by('muted')).map((e) => e.props.children))).toBe(t('devices.off'))
 
-  await act(async () => sw().props.onChange({ target: { checked: true } }))
-  await p.settle()
-  expect([sets, sw().props.checked, add()]).toEqual([[true], true, true]) // on, not serving: no pairing yet
+  await turn(true)
+  expect([sets, add(), badge(p)]).toEqual([[true], true, t('devices.state.down')]) // on, not serving: no pairing yet
   expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
-  expect(text(p.find(by('badge err'))[0]!.props.children)).toBe(t('devices.state.down'))
   // A cause: its text, and its act (here the log's path to copy) instead of the raw why.
   st = { ...st, why: 'not running', cause: { kind: 'stopped', log: '/x/remote.log' } }
-  await until(async () => (await p.settle(), p.find(by('trunc')).length > 0), 5000)
-  expect(text(p.find(by('trunc'))[0]!.props.children)).toBe('/x/remote.log')
-  expect(banner()).not.toContain(t('devices.access.why', { why: st.why! }))
+  await until(async () => (await p.settle(), p.find((e) => e.props.path === '/x/remote.log').length > 0), 5000)
+  expect(banner()).toEqual([t('devices.cause.stopped')])
   // Asked again while it is not serving: once it does, the reason goes and pairing opens.
   st = { ...st, why: undefined, cause: undefined }
   await until(async () => (await p.settle(), banner().length === 0), 5000)
-  expect(add()).toBe(false)
-  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.onShort'))
-
-  await act(async () => sw().props.onChange({ target: { checked: false } }))
-  await p.settle()
-  expect([sets, add()]).toEqual([[true, false], true])
+  expect([add(), badge(p)]).toEqual([false, ''])
+  await turn(false)
+  expect([sets, add()]).toEqual([[true, false], undefined])
   p.done()
 }, 15_000)
 
-test('Settings › Remote access: the own address: its field where the way is, a wrong one refused here; a doubt holds no pairing back', async () => {
-  const OWN = 'https://duck.example.com'
+test('Settings › Remote access › Connection: the same rows with a domain and without; what is wrong opens it once; a doubt holds no pairing back', async () => {
   let st: RemoteStatus = {
-    on: true,
-    running: true,
-    port: 7787,
-    own: {},
-    ways: [{ way: 'proxy', on: true, port: 7788, why: 'its address is not set', cause: { kind: 'address' } }],
+    ...base,
+    ways: [{ way: 'rtc', on: true, why: 'taken', cause: { kind: 'udp', port: 7787 } }],
   }
   const sent: object[] = []
-  const api = {
-    list: async () => [],
-    pair: async () => ({
-      code: 'KX7PM3QD',
-      expires: Date.now() + 60_000,
-      origin: OWN,
-      link: `${OWN}/#pair=K`,
-    }),
-    revoke: async () => {},
-    term: async () => {},
+  const api = apiOf({
     status: async () => st,
-    setOn: async () => st,
-    addr: async (a: object) => (
+    addr: async (a) => (
       sent.push(a),
       (st = {
         ...st,
-        own: { proxy: OWN },
-        ways: [{ way: 'proxy', on: true, port: 7788, origin: OWN, doubt: { kind: 'other', text: 'HTTP 502' } }],
+        own: { proxy: ORIGIN },
+        ways: [
+          { way: 'proxy', on: true, origin: ORIGIN, doubt: { kind: 'other', text: 'HTTP 502' } },
+          { way: 'rtc', on: a.direct !== false },
+        ],
       })
     ),
-    way: async () => st,
-  }
+  })
   const p = await host(() => DevicesPage({ api }))
-  const shown = (cls: string) => text(p.find(by(cls)).map((e) => e.props.children))
-  const save = async (v: string) => {
-    await act(async () => p.find((e) => e.props.name === 'remote-proxy')[0]!.props.save(v))
+  const fold = () => p.find((e) => e.type === ChipFold)[0]!.props.fold
+  const save = async (name: string, v: string) => {
+    await act(async () => named(p, name)!.props.save(v))
     await p.settle()
   }
-  const errs = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e)
-  const add = () => p.find(button(t('devices.add')))[0]!
-  const row = () => p.find((e) => e.props.id === 'way-proxy')[0]!.props.tag.props.children
-  expect([row(), errs(), add().props.disabled]).toEqual([t('devices.way.noAddress'), [], true])
-  expect(p.find(by('badge err'))).toEqual([]) // nor does the page's head call it a failure
-  expect(shown('mono')).toContain('http://127.0.0.1:7788')
-  await save('http://duck.example.com/panel')
-  expect([sent, errs()]).toEqual([[], [t('devices.proxy.bad')]])
-  await save(OWN)
-  expect([sent, errs(), row()]).toEqual([[{ proxy: OWN }], [], t('devices.way.doubt')])
-  expect(shown('muted mono')).toContain('HTTP 502')
-  await act(async () => add().props.onClick())
+  const fields = () =>
+    ['remote-port', 'remote-proxy', 'remote-direct', 'remote-host'].map((n) => !!named(p, n)!.props.disabled)
+  // The port is taken: said under it, the fold open, nothing serves. Direct is the only way: it can't go off.
   await p.settle()
-  expect(p.find((e) => e.type === Qr)[0]!.props.text).toBe(`${OWN}/#pair=K`)
-  expect(shown('muted')).toContain(t('devices.stepOwn', { origin: OWN }))
+  expect([troubles(p), fold()[0], badge(p)]).toEqual([
+    [t('devices.cause.udp', { port: 7787 })],
+    true,
+    t('devices.state.down'),
+  ])
+  expect(fields()).toEqual([false, false, true, false])
+  // Its chevron closes it, and it stays closed while the trouble is there.
+  await act(async () => fold()[1](false))
+  await p.settle()
+  await p.settle()
+  expect(fold()[0]).toBe(false)
+
+  for (const [name, bad, why] of [
+    ['remote-port', '80', t('devices.port.bad')],
+    ['remote-port', 'x', t('devices.port.bad')],
+    ['remote-proxy', 'duck.example.com/panel', t('devices.proxy.bad')],
+    ['remote-proxy', 'http://duck.example.com', t('devices.proxy.bad')],
+  ] as const) {
+    await save(name, bad)
+    expect([bad, sent, named(p, name)!.props.s.err]).toEqual([bad, [], why])
+  }
+  await save('remote-proxy', 'duck.example.com') // typed as a domain, kept as its origin
+  expect([sent, named(p, 'remote-proxy')!.props.value]).toEqual([[{ proxy: ORIGIN }], 'duck.example.com'])
+  expect(troubles(p)).toEqual([t('devices.doubt.other', { host: 'duck.example.com', text: 'HTTP 502' })])
+  expect([fields(), badge(p)]).toEqual([[false, false, false, false], ''])
+  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(false)
+  await act(async () => named(p, 'remote-direct')!.props.onChange({ target: { checked: false } }))
+  await p.settle()
+  expect([sent.at(-1), fields()]).toEqual([{ direct: false }, [false, false, false, true]]) // the external IP is direct's
   p.done()
 })
 
@@ -448,52 +446,43 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, a 
   expect(replaced).toEqual(['/']) // the code leaves the address bar
 })
 
-test('Settings › Remote access › Runs on: a host that lacks something lists it and stays; a move answers the status there', async () => {
-  const ways: RemoteStatus['ways'] = [{ way: 'rtc', on: true }]
-  let st: RemoteStatus = { on: true, running: true, port: 7787, own: {}, ways, at: 'local' }
+test('Settings › Remote access › Runs on: a move asks first; a host that lacks something lists it and stays', async () => {
+  let st: RemoteStatus = { ...base, at: 'local' }
   const moves: string[] = []
-  const api = {
-    list: async () => [],
-    pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
-    revoke: async () => {},
-    term: async () => {},
+  const api = apiOf({
     status: async () => st,
-    setOn: async () => st,
-    way: async () => st,
-    addr: async () => st,
-    move: async (to: string, log?: (s: string) => void) => {
+    move: async (to, log) => {
       moves.push(to)
       log?.(`checking ${to}`)
       if (to === 'bare') return { missing: ['lingering is off'] }
       return { missing: [], status: (st = { ...st, at: to }) }
     },
-  }
+  })
   const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'] }))
   const pick = () => p.find((e) => e.type === Seg && e.props.name === 'remote-where')[0]!
-  expect(pick().props.value).toBe('local')
+  const sleeps = () => p.find((e) => e.props.id === 'where')[0]!.props.desc
+  expect([pick().props.value, sleeps()]).toEqual(['local', t('devices.where.sleeps')])
   expect(pick().props.options.map((o: { label: string }) => o.label)).toEqual([t('devices.where.mac'), 'box', 'bare'])
-  await act(async () => pick().props.onChange('bare'))
+  const go = async (to: string) => {
+    await act(async () => pick().props.onChange(to))
+    await p.settle()
+    const ask = asks(p, t('devices.where.move'))!,
+      before = moves.length
+    expect(text(ask.props.text)).toStartWith(t('devices.where.q', { host: to }))
+    await act(async () => (ask.props.close(), ask.props.act()))
+    await p.settle()
+    expect(moves.slice(before)).toEqual([to])
+  }
+  await act(async () => pick().props.onChange('box'))
   await p.settle()
+  await act(async () => asks(p, t('devices.where.move'))!.props.close())
+  await p.settle()
+  expect(moves).toEqual([]) // cancelled: nothing moved
+  await go('bare')
   expect(p.find((e) => e.type === 'li').map((e) => text(e.props.children))).toEqual(['lingering is off'])
   expect(p.find((e) => text(e.props.children) === t('devices.where.missing', { host: 'bare' })).length).toBe(1)
   expect(pick().props.value).toBe('local') // nothing moved
-  // The failure opened Advanced once; its chevron closes it, and it stays closed while the failure still shows.
-  const fold = () => p.find((e) => e.type === ChipFold)[0]!.props.fold
-  expect(fold()[0]).toBe(true)
-  await act(async () => fold()[1](false))
-  await p.settle()
-  await p.settle()
-  expect(fold()[0]).toBe(false)
-
-  await act(async () => pick().props.onChange('box'))
-  await p.settle()
-  expect(moves).toEqual(['bare', 'box'])
-  expect(pick().props.value).toBe('box')
-  expect(p.find((e) => e.type === 'li')).toEqual([])
-  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.onShort'))
-  expect(p.find((e) => text(e.props.children).startsWith(t('devices.runsOn', { host: 'box' }))).length).toBeGreaterThan(
-    0,
-  )
-  expect(p.find((e) => e.type === ChipFold)[0]!.props.chips).toContain('box')
+  await go('box')
+  expect([pick().props.value, sleeps(), p.find((e) => e.type === 'li')]).toEqual(['box', undefined, []])
   p.done()
 }, 10_000)

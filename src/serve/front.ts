@@ -32,5 +32,5 @@ export interface Front {
 const FRONTS: Record<WayId, Front> = { rtc, proxy }
 // Every way, on or not: its keys and its devices are kept while it is off.
 export const allFronts = () => WAYS.map((w) => FRONTS[w])
-// Those on, by the prefs' remoteWays, read each time: the panel, its CLI and the clients are separate processes.
+// Those on, by the prefs (readRemote's ways), read each time: the panel, its CLI and the clients are separate processes.
 export const fronts = () => readRemote().ways.map((w) => FRONTS[w])
