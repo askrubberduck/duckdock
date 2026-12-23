@@ -106,4 +106,5 @@ The release body covers the changes since the last tag, in this order:
 
 After the tap release and the cask's push, the script calls `SITE_DEPLOY_HOOK`. duckdock.dev builds its changelog
 and the update check's `/latest.json` again.
-`SITE_DEPLOY_HOOK` is a repo variable. For a local run, it is an environment variable in duckdock's settings.
+`SITE_DEPLOY_HOOK` is a repo secret: anyone who has the address can start a build of the site. For a local run, it is
+an environment variable in duckdock's settings.
