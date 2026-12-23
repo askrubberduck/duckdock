@@ -33,7 +33,7 @@ import {
 import { titleOf } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { run } from '../client/notices.ts'
-import { state } from '../client/store.ts'
+import { state, ticketIdOf } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   liveIn,
@@ -81,7 +81,7 @@ export function Board({
   close: () => void
   nav?: ReactNode
   go: FeedGo // another project's feed, or all projects'
-  openTicket?: (key: string) => void
+  openTicket?: (id: string) => void // by its ticketId
   openFactory?: (key: string) => void // the factory on the ticket's card
   openChat?: (host: string, s: Session) => void
 }) {
@@ -176,7 +176,7 @@ export function Board({
         k={key}
         state={i && placeOf(i)}
         title={i && titleOf(i)}
-        open={openTicket && (() => openTicket(key))}
+        open={openTicket && (() => openTicket(ticketIdOf(host, project, key)))}
         menu={(e) => menuOf(key, e)}
       />
     )

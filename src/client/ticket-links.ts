@@ -3,7 +3,8 @@
 // fetched per key.
 import { createContext, createElement, useContext, type ReactNode } from 'react'
 
-import { prefixOf, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
+import { originKey } from '../protocol.ts'
+import { prefixOf, ticketId, ticketIn, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
@@ -33,34 +34,48 @@ export const setTicketRepos = (r: Record<string, RepoMap>) => void scope.emit('l
 // The index below is built once per listings and map: the domain replaces each on a change.
 type Lists = ReturnType<typeof peekLists>
 let index:
-  | { tickets: Lists['tickets']; repos: Lists['repos']; byKey: Map<string, Ticket>; prefixes: Set<string> }
+  | { tickets: Lists['tickets']; repos: Lists['repos']; byId: Map<string, Ticket>; prefixes: Set<string> }
   | undefined
 function indexed() {
   const { tickets, repos } = peekLists()
   if (index?.tickets !== tickets || index.repos !== repos) {
-    const byKey = new Map<string, Ticket>()
-    for (const l of Object.values(tickets)) for (const x of l.tickets) if (!byKey.has(x.key)) byKey.set(x.key, x)
-    index = { tickets, repos, byKey, prefixes: ticketPrefixes(byKey.values(), repos) }
+    const byId = new Map<string, Ticket>()
+    for (const l of Object.values(tickets))
+      for (const x of l.tickets) if (!byId.has(ticketId(x))) byId.set(ticketId(x), x)
+    index = { tickets, repos, byId, prefixes: ticketPrefixes(byId.values(), repos) }
   }
   return index
 }
 
 // ticket: the listed one (its title, status, tracker); absent: its prefix is a tracker's, the ticket is not listed.
+// id: ticketId's, what opens it.
 export interface TicketRef {
   key: string
+  id: string
   ticket?: Ticket
 }
-// A key links only with a prefix the connected trackers use (ticketPrefixes): SHA-256 and UTF-8 do not.
-function ticketRef(key: string): TicketRef | undefined {
-  const { byKey, prefixes } = indexed(),
-    ticket = byKey.get(key)
-  return ticket ? { key, ticket } : prefixes.has(prefixOf(key)) ? { key } : undefined
+// The id of the ticket a project's text, chat or factory item calls key (origin: Project.approvedOrigin).
+export function ticketIdIn(key: string, origin: string | null | undefined): string {
+  const { tickets, repos } = peekLists(),
+    repo = origin && originKey(origin)
+  return ticketId(ticketIn(key, repo, (origin && tickets[origin]?.tickets) || [], repos[repo || '']))
+}
+// A key links only with a prefix the connected trackers use (ticketPrefixes): SHA-256 and UTF-8 do not. origin: the
+// project's the text is in.
+export function ticketRef(key: string, origin?: string | null): TicketRef | undefined {
+  const { byId, prefixes } = indexed(),
+    id = ticketIdIn(key, origin),
+    ticket = byId.get(id)
+  return ticket ? { key, id, ticket } : prefixes.has(prefixOf(key)) ? { key, id } : undefined
 }
 
 // The text cut at its keys that link (known: ticketRef, or a board's own); raw: as written (#DD-1 keeps its #). Code,
 // links and URLs stay text, each a string of its own (md.ts ticketMd links a URL in inline code).
 type TicketSpan = string | { raw: string; ref: TicketRef }
-export function ticketSpans(text: string, known: (key: string) => TicketRef | undefined = ticketRef): TicketSpan[] {
+export function ticketSpans(
+  text: string,
+  known: (key: string) => TicketRef | undefined = (k) => ticketRef(k),
+): TicketSpan[] {
   if (!/[A-Z]-\d|`/.test(text)) return [text]
   const out: TicketSpan[] = []
   let at = 0

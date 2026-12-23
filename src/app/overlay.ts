@@ -21,7 +21,7 @@ export type SettingsLink = {
 // A full screen, or a page in place of the chat.
 export type Screen =
   | ({ k: 'settings' } & SettingsLink)
-  | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
+  | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that id (Card.id)
   | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default feed); pre: its enqueue form filled in; item: the card open
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
   | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)

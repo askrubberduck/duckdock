@@ -97,9 +97,9 @@ export const roundsFor = (
   lists: Parameters<typeof itemOf>[0],
   k: string,
   get: (host: string, p: { project: ProjectId; key: string; run: number }) => Promise<FactoryReview[]>,
-  own?: Card['projects'],
+  own?: Pick<Card, 'projects' | 'repo'>,
 ): Promise<FactoryReview[]> => {
-  const f = itemOf(lists, k, own)
+  const f = itemOf(lists, k, own?.projects, !!own?.repo)
   return f && hasPr(f.i, f.log)
     ? get(f.h, { project: f.i.project, key: k, run: f.i.run }).catch(() => [])
     : Promise.resolve([])

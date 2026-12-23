@@ -20,7 +20,7 @@ import {
 import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
 import { itemWord } from '../client/look.ts'
-import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
+import { type TicketRef, ticketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem, Standing } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
@@ -32,14 +32,14 @@ import type { ShownView } from './view.tsx'
 // How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
 // open, which use-link-asks.ts swaps for its ask (Settings › Links).
 // view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
-// ticket: a ticket key's panel in duckdock (main.tsx swaps in the Work item).
+// ticket: a ticket's panel in duckdock, by its ticketId (main.tsx swaps in the Work item).
 export const links = {
   go: (url: string, _kind: LinkKind, _host?: string) => void window.open(url, '_blank', 'noopener'),
   app: (url: string) => links.go(url, 'app'),
   host: (url: string, host: string | undefined) => links.go(url, 'host', host),
   git: (url: string, host: string | undefined) => links.go(url, 'git', host),
   view: (_: ShownView): void => {},
-  ticket: (_key: string): void => {},
+  ticket: (_id: string): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
 // Opens a file or a published document in a main-area tab (main.tsx); none: no link (a chat of another host).
@@ -49,11 +49,23 @@ export const TicketRefs = createContext<((key: string) => ReactNode) | undefined
 // The factory items a ticket link's card may name the place of: the open chat's project's line (useLane's listing).
 const WEB = /^https?:/i
 const TicketItems = createContext<readonly Pick<FactoryItem, 'key' | 'waits' | keyof Standing>[]>([])
+// The origin of the project a text is in: an issue key names a ticket of that repo.
+const TicketOrigin = createContext<string | undefined>(undefined)
 const NO_ITEMS: FactoryItem[] = []
 // A chat's transcript: its ticket links' items, and one store subscription for them all (TicketsSeen).
-export const TicketScope = ({ items = NO_ITEMS, children }: { items?: FactoryItem[]; children: ReactNode }) => (
+export const TicketScope = ({
+  items = NO_ITEMS,
+  origin,
+  children,
+}: {
+  items?: FactoryItem[]
+  origin?: string | null
+  children: ReactNode
+}) => (
   <TicketItems.Provider value={items}>
-    <TicketsSeen>{children}</TicketsSeen>
+    <TicketOrigin.Provider value={origin ?? undefined}>
+      <TicketsSeen>{children}</TicketsSeen>
+    </TicketOrigin.Provider>
   </TicketItems.Provider>
 )
 
@@ -76,7 +88,7 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
         e.preventDefault()
         e.stopPropagation()
         if ((e.metaKey || e.ctrlKey) && url) links.git(url, host)
-        else links.ticket(r.key)
+        else links.ticket(r.id)
       }}
     >
       {x && <i className={`st ${x.category}`} />}
@@ -109,20 +121,22 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
 // Text with its ticket keys as links: plain text (a message, a call row, a tab) or a markdown text run; a board's
 // provider (TicketRefs) shows its own chips instead.
 export function TicketText({ s }: { s: string }) {
-  const chip = useContext(TicketRefs)
+  const chip = useContext(TicketRefs),
+    origin = useContext(TicketOrigin)
   useTicketsSeen()
-  return ticketSpans(s, chip && ((key) => (chip(key) ? { key } : undefined))).map((x, i) =>
-    typeof x === 'string' ? (
-      x
-    ) : chip ? (
-      <span key={i}>{chip(x.ref.key)}</span>
-    ) : (
-      <TicketLink
-        key={i}
-        raw={x.raw}
-        r={x.ref}
-      />
-    ),
+  return ticketSpans(s, (key) => (chip ? (chip(key) ? { key, id: key } : undefined) : ticketRef(key, origin))).map(
+    (x, i) =>
+      typeof x === 'string' ? (
+        x
+      ) : chip ? (
+        <span key={i}>{chip(x.ref.key)}</span>
+      ) : (
+        <TicketLink
+          key={i}
+          raw={x.raw}
+          r={x.ref}
+        />
+      ),
   )
 }
 

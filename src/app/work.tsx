@@ -26,7 +26,7 @@ import {
 import { en } from '../i18n/en.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
-import type { RepoMap, Ticket } from '../tickets-shared.ts'
+import { parseTicketId, type RepoMap, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
@@ -59,7 +59,7 @@ export function Work({
 }: {
   client: WsClient
   item?: string
-  setItem: (key?: string) => void
+  setItem: (id?: string) => void
   close: () => void
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
@@ -151,17 +151,17 @@ export function Work({
   // A card's action under way (a confirmed merge, an archive): its label, shown until it settles or the card moves on.
   const [pending, setPending] = useState(new Map<string, { col: Column; label: string }>())
   const pend = (c: Card, label: string, p: Promise<unknown>) => (
-    setPending((m) => new Map(m).set(c.key, { col: c.column, label })),
+    setPending((m) => new Map(m).set(c.id, { col: c.column, label })),
     p.finally(() =>
       setPending((m) => {
         const n = new Map(m)
-        n.delete(c.key)
+        n.delete(c.id)
         return n
       }),
     )
   )
   const pendOf = (c: Card) => {
-    const x = pending.get(c.key)
+    const x = pending.get(c.id)
     return x?.col === c.column ? x.label : undefined
   }
   // a yes marks the card pending
@@ -218,10 +218,10 @@ export function Work({
       draft = open.find((p) => p.draft && !p.crossRepo),
       branch = live(c).find((w) => w.ws.branch)?.ws.branch
     const label = t(c.workspaces.length ? 'work.startAnother' : 'work.start'),
-      busy = pending.has(c.key) // under way: no second action
+      busy = pending.has(c.id) // under way: no second action
     // kbd: the letter a focused card answers (cardKey)
     return [
-      { label: t('work.menu.open'), kbd: '↵', act: () => setItem(c.key) },
+      { label: t('work.menu.open'), kbd: '↵', act: () => setItem(c.id) },
       ...(s
         ? [
             Array.isArray(s)
@@ -325,7 +325,7 @@ export function Work({
 
   // Drag and drop: a drop is the target column's action (dropAct); the column follows the data, never the drop.
   const [dragKey, setDrag] = useState<string | null>(null)
-  const drag = (dragKey && cards.find((c) => c.key === dragKey)) || null // the card as the data has it now
+  const drag = (dragKey && cards.find((c) => c.id === dragKey)) || null // the card as the data has it now
   const [over, setOver] = useState<Column | null>(null)
   const dropped = (c: Card, col: Column, e: DragEvent) => {
     const a = dropAct(c, col)
@@ -390,16 +390,16 @@ export function Work({
     c.ticket?.title ?? c.prs[0]?.title ?? w?.ws.label ?? w?.sessions[0]?.title ?? w?.ws.name ?? c.key
 
   // A key no card has (a blocker, an epic, a done ticket): its page all the same.
-  const open = item
-    ? (cards.find((c) => c.key === item)
-      ?? (item.includes(':')
-        ? undefined
-        : ({ key: item, rule: 'none', projects: [], workspaces: [], prs: [], column: 'backlog' } satisfies Card)))
-    : undefined
+  const bare = (id: string): Card => {
+    const at = parseTicketId(id),
+      on = at.repo ? groups(state.hosts).filter((g) => originOf(g) === at.repo) : []
+    return { ...at, id, rule: on.length ? 'fixed' : 'none', projects: on, workspaces: [], prs: [], column: 'backlog' }
+  }
+  const open = item ? (cards.find((c) => c.id === item) ?? (item.includes(':') ? undefined : bare(item))) : undefined
   if (open)
     return (
       <Item
-        key={open.key}
+        key={open.id}
         client={client}
         c={open}
         setItem={setItem}
@@ -592,26 +592,26 @@ export function Work({
                       where = [projWords(c), ...new Set(live(c).map((w) => w.host.name))].join(' · ')
                     return (
                       <article
-                        key={c.key}
-                        className={`card${ask ? ' need' : ''}${drag?.key === c.key ? ' is-source' : ''}${pend ? ' pending' : ''}`}
+                        key={c.id}
+                        className={`card${ask ? ' need' : ''}${drag?.id === c.id ? ' is-source' : ''}${pend ? ' pending' : ''}`}
                         data-key={c.key}
                         data-pending={pend ? true : undefined}
                         aria-busy={pend ? true : undefined}
                         tabIndex={0}
                         onKeyDown={cardKey(c)}
                         {...menu.on(() => cardMenu(c))}
-                        draggable={!pending.has(c.key)}
+                        draggable={!pending.has(c.id)}
                         // setDrag after dragstart, as side.tsx's: rendering the drop zones in it would end the drag at once
                         onDragStart={(e) => (
-                          e.dataTransfer.setData('text/x-dd-card', c.key),
+                          e.dataTransfer.setData('text/x-dd-card', c.id),
                           (e.dataTransfer.effectAllowed = 'move'),
-                          setTimeout(() => setDrag(c.key))
+                          setTimeout(() => setDrag(c.id))
                         )}
                         onDragEnd={() => (setDrag(null), setOver(null))}
                       >
                         <button
                           className="wcard-title"
-                          onClick={() => setItem(c.key)}
+                          onClick={() => setItem(c.id)}
                         >
                           <span title={title(c)}>{title(c)}</span>
                         </button>
