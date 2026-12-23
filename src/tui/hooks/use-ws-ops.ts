@@ -10,6 +10,7 @@ import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts
 import { offLab } from '../../client/slash.ts'
 import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
+import { moveFolders } from '../../client/task-folder.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
@@ -174,21 +175,32 @@ export function useWsOps(m: WsOpsModel) {
     const text = restartText(h) + (h.outdated === 'client' ? '' : t('tui.restartHostdApp'))
     setPop({ k: 'choose', at: Date.now(), text, opts: { y: () => call(h.name, 'host.shutdown', { force: true }) } })
   }
-  // m (/move): the worktree to another connected host (move.ts in this process), picked by number. Only into the one project
-  // there with the same origin; diverged branches and the rest are the app's.
+  // m (/move): the worktree or the task to another connected host (move.ts in this process), picked by number. Only into
+  // the one project there with the same origin, a task into the one folder with its repositories; diverged branches and the rest are the app's.
   function moveWs() {
-    if (!at || !w || !onWs() || w.mode !== 'worktree' || w.archivedAt) return false
+    if (!at || !w || !onWs() || w.mode === 'folder' || w.archivedAt) return false
     const host = at.h.name,
       ws = w,
+      from = at.h,
+      task = w.mode === 'task',
       origin = at.p.approvedOrigin // the source project's approved one, never an agent's set-url
     const others = state.hosts.filter((h) => h.connected && h.name !== host).slice(0, 9)
     if (!others.length) return void notify(t('tui.moveNoHost'))
     const go = (to: string) =>
       run(
         (async () => {
-          const ps = origin ? await call(to, 'project.match', { origin }) : []
-          if (ps.length !== 1) return notify(`✕ ${t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`)
-          const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l))
+          const dest = moveFolders(
+            from,
+            ws,
+            state.hosts.find((h) => h.name === to),
+          )
+          const ps = task ? dest.folders : origin ? await call(to, 'project.match', { origin }) : []
+          if (ps.length !== 1)
+            return notify(
+              `✕ ${task ? t('tui.moveNoFolder', { repos: dest.repos, host: to }) : t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`,
+            )
+          const o = { workspace: ws.id, project: ps[0]!.id, ...(task && { task }) }
+          const r = await moveWorkspace(call, host, to, o, (l) => notify(l))
           if (!('diverged' in r)) shared.rekey(key(host, ws.id), key(to, r.workspace.id)) // its pin or group in the app
           notify(
             'diverged' in r

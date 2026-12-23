@@ -245,12 +245,9 @@ export const moved = z.object({ host: str, workspace: workspaceId })
 // source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
 // envDropped: chat env names not carried (literal values, maybe keys, stay on the source; ${secret:…} refs go).
 // lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs. fork: a copy (workspace.export's
-// session), the forked event's source chat, cut, agent and model, and its title there.
-export const moveMeta = z.object({
-  ticket: workspaceTicket.optional(),
-  workspace: workspaceId,
-  name: str,
-  label: str.optional(),
+// session), the forked event's source chat, cut, agent and model, and its title there. taskMeta: a task's, whose
+// worktrees go beside it (movedTree).
+const movedBranch = {
   branch: str,
   baseBranch: str.nullable().optional(),
   headSha: str,
@@ -258,10 +255,30 @@ export const moveMeta = z.object({
   tree: str,
   ownsBranch: bool,
   origin: str.nullable(),
+}
+export const taskMeta = z.object({
+  ticket: workspaceTicket.optional(),
+  workspace: workspaceId,
+  name: str,
+  label: str.optional(),
   secretNames: z.array(str),
   envDropped: z.array(str),
   lastSeqs: z.record(z.string(), num),
   movedFrom: moved.optional(),
+})
+export type TaskMeta = z.infer<typeof taskMeta>
+// One worktree of a task that moves. path: its folder in the task's; movedFrom: the worktree's own.
+export const movedTree = z.object({
+  ...movedBranch,
+  workspace: workspaceId,
+  path: str,
+  bundle: blob,
+  movedFrom: moved.optional(),
+})
+export type MovedTree = z.infer<typeof movedTree>
+export const moveMeta = z.object({
+  ...taskMeta.shape,
+  ...movedBranch,
   fork: z.object({ session: sessionId, at: num, agent, model: str.optional(), title: str }).optional(),
 })
 export type MoveMeta = z.infer<typeof moveMeta>

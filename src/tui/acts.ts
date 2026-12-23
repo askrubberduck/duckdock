@@ -208,7 +208,7 @@ export function acts(m: ActsModel) {
                                   : b.id === 'turnDiff'
                                     ? liveTurn(cur?.session) !== undefined && !!at && hasChanges(at.p, w)
                                     : b.id === 'moveWs'
-                                      ? w?.mode === 'worktree' && !w.archivedAt
+                                      ? !!w && w.mode !== 'folder' && !w.archivedAt
                                       : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
                                         ? !!st?.branch && !!st.origin && !w?.archivedAt
                                         : b.id === 'checks'

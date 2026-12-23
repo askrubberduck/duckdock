@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join, relative } from 'node:path'
 
 import { movedChats } from '../params-workspace-schema.ts'
 import {
   AGENTS,
   type AgentEvent,
+  type BlobInfo,
   HostError,
   originKey,
   type Params,
@@ -12,7 +13,10 @@ import {
   type Session,
   type SessionEvent,
   type MovedChat,
+  type MovedTree,
   type MoveMeta,
+  type TaskMeta,
+  landRepos,
   type SessionId,
   canSubchat,
   secretNames,
@@ -22,7 +26,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { newWorkspaceId } from './db.ts'
+import { newWorkspaceId, type ProjectRow } from './db.ts'
 import {
   checkBranch,
   checkpoint,
@@ -60,6 +64,108 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         mods().append(id, { type: 'message_resolved', id: e.id, delivered: false })
     mods().append(id, forked)
   }
+  // A worktree's part of an export: its saved state, and the bundle of it. branch: as checked out.
+  async function treeOut(w: Workspace, branch: string, o: { copy?: boolean; full?: boolean }) {
+    const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, 'tmp'))
+    if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`)
+    const [headSha, tree, origin] = await Promise.all([
+      git(w.dir, ['rev-parse', `${checkpointSha}^`]),
+      git(w.dir, ['rev-parse', `${checkpointSha}^{tree}`]),
+      tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
+    ])
+    // Only the checkpoint ref: a branch ref whose tip the remote has would be dropped from a thin bundle, and the
+    // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
+    const bundle = blobs.create()
+    try {
+      await git(w.repoPath, [
+        'bundle',
+        'create',
+        '-q',
+        blobs.path(bundle),
+        `refs/duckdock-checkpoints/move-${w.id}`,
+        ...(o.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
+      ])
+    } finally {
+      // A copy's checkpoint is the bundle's alone; a move's stays for archive's checks.
+      if (o.copy) await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${w.id}`]).catch(() => {})
+    }
+    return {
+      bundle,
+      state: {
+        branch,
+        baseBranch: w.baseBranch,
+        headSha: headSha.trim(),
+        checkpoint: checkpointSha,
+        tree: tree.trim(),
+        ownsBranch: db.ownsBranch(w.id),
+        origin: origin && cleanOrigin(origin),
+      },
+    }
+  }
+  // The chats of an export (list) as its blob, and what meta says of them and of the workspace. projects: whose
+  // settings' secrets it names. copied: a copy's one chat up to its cut.
+  async function chatsOut(w: Workspace, list: Session[], projects: ProjectId[], copied?: SessionEvent[]) {
+    // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
+    const envDropped = new Set<string>()
+    const chats: MovedChat[] = list.map((s) => {
+      const { env, limit: _, ...opts } = db.sessionOpts(s.id)
+      const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
+        ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
+      )
+      // Stored events (and the title) were redacted with the secrets of their time: again with today's.
+      return settings.redactStored(
+        {
+          id: s.id,
+          ...(s.handle && { handle: s.handle }),
+          agent: s.agent,
+          permission: s.permission,
+          title: copied ? forkTitle(s.title) : s.title,
+          createdAt: s.createdAt,
+          opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
+          events: copied ?? db.events(s.id, 0),
+          ...(s.movedFrom && { movedFrom: s.movedFrom }),
+        },
+        mods().secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
+      )
+    })
+    const chatsBlob = blobs.create()
+    writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats))
+    const secrets = new Set(chats.flatMap((c) => secretNames({ env: c.opts.env })))
+    for (const x of projects)
+      try {
+        for (const n of secretNames(settings.effective(x))) secrets.add(n)
+      } catch {} // a broken trusted file: the chats' names only
+    return {
+      chats: chatsBlob,
+      meta: {
+        workspace: w.id,
+        name: w.name,
+        ...(w.ticket && { ticket: w.ticket }),
+        ...(w.label && { label: w.label }),
+        secretNames: [...secrets].sort(),
+        envDropped: [...envDropped].sort(),
+        lastSeqs: copied // a copy archives nothing
+          ? {}
+          : Object.fromEntries(
+              mods()
+                .chatsIn(w.id)
+                .map((s) => [s.id, s.lastSeq]),
+            ),
+        ...(w.movedFrom && { movedFrom: w.movedFrom }),
+      } satisfies TaskMeta,
+    }
+  }
+  async function branchOut(w: Workspace) {
+    await mods().notBusy(mods().dirOf(w), w.dir)
+    const branch = await mods().checkedOut(w.dir)
+    if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
+    return branch
+  }
+  // The archive at the move's end refuses them too: here nothing is copied yet.
+  async function idle(w: Workspace) {
+    const why = mods().busyWhy(w.id, (await mods().termsIn(w.id)).why)
+    if (why) throw new HostError('busy', why)
+  }
   // workspace.export, see protocol.ts.
   function exportWorkspace(p: Params<'workspace.export'>) {
     return mods().serial(p.id, async (): Promise<Result<'workspace.export'>> => {
@@ -74,96 +180,19 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         mods().holdsHome(w)
         mods().notDelivering(src)
         mods().eventAt(src, p.copy.seq, src.lastSeq)
-      } else {
-        // its archive at the move's end refuses them too: here nothing is copied yet
-        const why = mods().busyWhy(w.id, (await mods().termsIn(w.id)).why)
-        if (why) throw new HostError('busy', why)
-      }
-      await mods().notBusy(mods().dirOf(w), w.dir)
-      const branch = await mods().checkedOut(w.dir)
-      if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
+      } else await idle(w)
+      const branch = await branchOut(w)
       if (!src) await mods().stopChats(w.id, 'workspace moving', 'moving')
-      const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, 'tmp'))
-      if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`)
-      const [headSha, tree, origin] = await Promise.all([
-        git(w.dir, ['rev-parse', `${checkpointSha}^`]),
-        git(w.dir, ['rev-parse', `${checkpointSha}^{tree}`]),
-        tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
-      ])
-      // Only the checkpoint ref: a branch ref whose tip the remote has would be dropped from a thin bundle, and the
-      // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
-      const bundle = blobs.create()
-      try {
-        await git(w.repoPath, [
-          'bundle',
-          'create',
-          '-q',
-          blobs.path(bundle),
-          `refs/duckdock-checkpoints/move-${w.id}`,
-          ...(p.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
-        ])
-      } finally {
-        // A copy's checkpoint is the bundle's alone; a move's stays for archive's checks.
-        if (src) await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${w.id}`]).catch(() => {})
-      }
-      // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
-      const envDropped = new Set<string>()
+      const { bundle, state } = await treeOut(w, branch, { copy: !!src, full: p.full })
       const copied = p.copy && db.events(p.copy.session, 0, undefined, p.copy.seq + 1)
-      const chats: MovedChat[] =
-        p.chats === false && !src
-          ? []
-          : (src ? [src] : mods().chatsIn(w.id)).map((s) => {
-              const { env, limit: _, ...opts } = db.sessionOpts(s.id)
-              const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
-                ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
-              )
-              // Stored events (and the title) were redacted with the secrets of their time: again with today's.
-              return settings.redactStored(
-                {
-                  id: s.id,
-                  ...(s.handle && { handle: s.handle }),
-                  agent: s.agent,
-                  permission: s.permission,
-                  title: src ? forkTitle(s.title) : s.title,
-                  createdAt: s.createdAt,
-                  opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
-                  events: copied ?? db.events(s.id, 0),
-                  ...(s.movedFrom && { movedFrom: s.movedFrom }),
-                },
-                mods().secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
-              )
-            })
-      const chatsBlob = blobs.create()
-      writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats))
-      let secrets = chats.flatMap((c) => secretNames({ env: c.opts.env }))
-      try {
-        secrets = [...new Set([...secrets, ...secretNames(settings.effective(w.projectId))])].sort()
-      } catch {} // a broken trusted file: the chats' names only
+      const list = src ? [src] : p.chats === false ? [] : mods().chatsIn(w.id)
+      const { chats, meta } = await chatsOut(w, list, [w.projectId], copied)
       return {
         bundle: await blobs.info(bundle),
-        chats: await blobs.info(chatsBlob),
+        chats: await blobs.info(chats),
         meta: {
-          workspace: w.id,
-          name: w.name,
-          ...(w.ticket && { ticket: w.ticket }),
-          ...(w.label && { label: w.label }),
-          branch,
-          baseBranch: w.baseBranch,
-          headSha: headSha.trim(),
-          checkpoint: checkpointSha,
-          tree: tree.trim(),
-          ownsBranch: db.ownsBranch(w.id),
-          origin: origin && cleanOrigin(origin),
-          secretNames: secrets,
-          envDropped: [...envDropped].sort(),
-          lastSeqs: src // a copy archives nothing
-            ? {}
-            : Object.fromEntries(
-                mods()
-                  .chatsIn(w.id)
-                  .map((s) => [s.id, s.lastSeq]),
-              ),
-          ...(w.movedFrom && { movedFrom: w.movedFrom }),
+          ...meta,
+          ...state,
           ...(p.copy
             && src
             && copied && {
@@ -182,6 +211,238 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       }
     })
   }
+  // workspace.exportTask, see protocol.ts.
+  function exportTask(p: Params<'workspace.exportTask'>) {
+    return mods().serial(p.id, async (): Promise<Result<'workspace.exportTask'>> => {
+      const w = mods().mustWs(p.id),
+        trees = db.treesOf(w.id)
+      if (w.mode !== 'task') throw new Error(`workspace ${w.name} is a ${w.mode} workspace; this takes a task`)
+      if (w.archivedAt || trees.some((x) => x.archivedAt))
+        throw new Error(`workspace ${w.name} is archived; restore it first`)
+      await idle(w)
+      const branches: string[] = []
+      for (const x of trees) branches.push(await inRepo(x, branchOut(x)))
+      await mods().stopChats(w.id, 'workspace moving', 'moving')
+      const out: MovedTree[] = []
+      for (const [i, x] of trees.entries()) {
+        const { bundle, state } = await inRepo(x, treeOut(x, branches[i]!, { full: p.full }))
+        out.push({
+          workspace: x.id,
+          path: relative(w.dir, x.dir),
+          bundle: await blobs.info(bundle),
+          ...state,
+          ...(x.movedFrom && { movedFrom: x.movedFrom }),
+        })
+      }
+      const projects = [w, ...trees].map((x) => x.projectId)
+      const { chats, meta } = await chatsOut(w, p.chats === false ? [] : mods().chatsIn(w.id), projects)
+      return { trees: out, chats: await blobs.info(chats), meta }
+    })
+  }
+  // An error of one worktree of a task, its repository named.
+  const inRepo = <T>(w: { repoPath: string }, p: Promise<T>) =>
+    p.catch((e: Error) => {
+      e.message = `${basename(w.repoPath)}: ${e.message}`
+      throw e
+    })
+
+  // Another repository's commits never land in this one. A copy with no origin either side: the human's pick.
+  function sameOrigin(proj: ProjectRow, m: Pick<MoveMeta, 'origin' | 'headSha' | 'checkpoint' | 'workspace'>) {
+    const here = settings.approvedOrigin(proj)
+    if (m.origin && here && originKey(m.origin) !== originKey(here))
+      throw new Error(`project ${proj.name} here is ${here}, not ${m.origin}; pick the project of that origin`)
+    const sha = (x: string) => GIT_SHA.test(x)
+    if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace))
+      throw new Error('invalid move meta')
+  }
+  async function intact(list: BlobInfo[]) {
+    for (const b of list)
+      if ((await blobs.info(b.token)).sha256 !== b.sha256)
+        throw new Error('a blob does not match its checksum; retry the move')
+  }
+  const readChats = (b: BlobInfo) => parse(movedChats, JSON.parse(readFileSync(blobs.path(b.token), 'utf8')), 'chats')
+  const tmpRef = (b: BlobInfo) => `refs/duckdock-move/${b.token}`
+  // The blobs' files go whatever the import's end.
+  function dropBlobs(list: BlobInfo[]) {
+    for (const b of list)
+      try {
+        blobs.remove(b.token)
+      } catch {} // an invalid token: nothing was written for it
+  }
+  // The bundle's commits into proj's repository, under tmpRef.
+  async function fetchBundle(proj: ProjectRow, b: BlobInfo, m: Pick<MoveMeta, 'workspace' | 'checkpoint' | 'headSha'>) {
+    const repo = proj.path,
+      file = blobs.path(b.token)
+    // Prerequisites missing: the project's remote may have them (fetched with this host's credentials), else the client sends a full bundle.
+    const verify = async () => {
+      const r = await runFile(['git', 'bundle', 'verify', '-q', file], { cwd: repo })
+      return r.code === 0 ? null : r.stderr.trim().split('\n')[0] || `exit ${r.code}`
+    }
+    let bad = await verify()
+    if (bad) {
+      const h = settings.hostEnv()
+      await runFile(['git', 'fetch', '-q', settings.remote(proj.id)], {
+        cwd: repo,
+        env: netEnv(h.env),
+        timeoutMs: gitLimits.callMs,
+      })
+      bad = await verify()
+    }
+    if (bad) throw new HostError('bundle', `bundle: ${bad}`)
+    await git(repo, ['fetch', '-q', file, `+refs/duckdock-checkpoints/move-${m.workspace}:${tmpRef(b)}`])
+    if (
+      (await tryGit(repo, ['rev-parse', tmpRef(b)])) !== m.checkpoint
+      || (await tryGit(repo, ['rev-parse', `${m.checkpoint}^`])) !== m.headSha
+    ) {
+      throw new Error("the bundle does not hold the move's checkpoint")
+    }
+  }
+  // The archived workspace of proj that this one left from: it is revived.
+  function leftFrom(m: Pick<MoveMeta, 'movedFrom'>, proj: ProjectRow, mode: 'worktree' | 'task') {
+    const prev = m.movedFrom && db.workspace(m.movedFrom.workspace)
+    return prev && prev.archivedAt && prev.mode === mode && prev.projectId === proj.id && !mods().wsRemoving(prev.id)
+      ? prev
+      : null
+  }
+  // A worktree lands: its branch at the moved commit, and its row (old's, else a new one as row says) archived with the
+  // move's checkpoint as its saved work: restoreWorkspace does the rest. undo: all of it as before.
+  async function landTree(
+    proj: ProjectRow,
+    m: Pick<MoveMeta, 'workspace' | 'branch' | 'baseBranch' | 'headSha' | 'checkpoint' | 'ownsBranch'>,
+    old: Workspace | null,
+    p: { fromHost: string; onDiverged?: 'overwrite' | 'rename' },
+    row: (id: WorkspaceId) => Pick<Workspace, 'name' | 'dir' | 'parent' | 'ticket'>,
+  ) {
+    const repo = proj.path
+    let branch = m.branch
+    const tip = await tryGit(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}^{commit}`])
+    const diverged =
+      !!tip && tip !== m.headSha && (await tryGit(repo, ['merge-base', '--is-ancestor', tip, m.headSha])) === null
+    if (diverged && !p.onDiverged)
+      throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
+    let undoBranch = async () => {}
+    if (diverged && p.onDiverged === 'rename') {
+      let n = 1
+      while (await hasRef(repo, `refs/heads/${m.branch}-moved-${n}`)) n++
+      branch = await checkBranch(repo, `${m.branch}-moved-${n}`)
+    } else if (tip) {
+      const trees = await worktreeList(repo)
+      if (trees.split('\n').includes(`branch refs/heads/${branch}`))
+        throw new Error(`branch ${branch} is checked out in another worktree here`)
+      const holder =
+        tip !== m.headSha && db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id)
+      if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not moved`)
+      if (diverged) await git(repo, ['update-ref', `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip])
+      if (tip !== m.headSha) {
+        await git(repo, ['update-ref', `refs/heads/${branch}`, m.headSha, tip])
+        undoBranch = () => git(repo, ['update-ref', `refs/heads/${branch}`, tip]).then(() => {})
+      }
+    }
+    const created = branch !== m.branch || !tip
+    if (created) {
+      await git(repo, ['branch', branch, m.headSha])
+      undoBranch = () => git(repo, ['branch', '-D', branch]).then(() => {})
+    }
+
+    const id = old?.id ?? newWorkspaceId(),
+      ref = `refs/duckdock-checkpoints/archive-${id}`
+    const saved = old && (await tryGit(repo, ['rev-parse', '-q', '--verify', ref]))
+    const undo = async () => {
+      if (!old) db.removeWorkspace(id)
+      await git(repo, saved ? ['update-ref', ref, saved] : ['update-ref', '-d', ref]).catch(() => {})
+      await undoBranch().catch(() => {})
+    }
+    try {
+      if (old) {
+        if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch)
+      } else {
+        const baseBranch = m.baseBranch == null ? null : await checkBranch(repo, m.baseBranch).catch(() => null) // older metas' baseSha: the default
+        mods().liveProject(proj.id)
+        db.insertWorkspace(
+          {
+            id,
+            projectId: proj.id,
+            repoPath: repo,
+            mode: 'worktree',
+            branch,
+            baseBranch,
+            movedFrom: { host: p.fromHost, workspace: m.workspace },
+            ...row(id),
+          },
+          m.ownsBranch && created,
+        )
+        db.setArchived(id, Date.now())
+        mods().markImported(id, { branch, tip: created ? null : tip })
+      }
+      await git(repo, ['update-ref', ref, m.checkpoint])
+    } catch (e) {
+      await undo()
+      throw e
+    }
+    return { id, undo }
+  }
+  // What comes in is new text here, redacted with this host's secrets (as are its chats) before it is cut.
+  const nameIn = (name: string) => capRedacted(name, redact, 100, 'head', '')
+  function rowIn(id: WorkspaceId, m: Pick<MoveMeta, 'label' | 'ticket'>) {
+    db.setTicket(id, m.ticket ?? null)
+    const label = m.label === undefined ? '' : redact(m.label).replace(/\s+/g, ' ').trim().slice(0, 100)
+    if (label) db.setLabel(id, label)
+  }
+  // Chats: new ones under new ids; one that came from a chat still in w (a revive) gets only the events it lacks.
+  function landChats(w: Workspace, chats: MovedChat[], fromHost: string) {
+    const ids = new Map(
+      chats.map((c) => [
+        c.id,
+        (c.movedFrom && db.get(c.movedFrom.session)?.workspace.id === w.id ? c.movedFrom.session : null)
+          ?? mods().newId(),
+      ]),
+    )
+    const remap = (e: SessionEvent): SessionEvent =>
+      redact(e.type === 'handoff' && ids.has(e.to) ? { ...e, to: ids.get(e.to)! } : e)
+    for (const c of chats) {
+      const id = ids.get(c.id)!
+      if (db.has(id)) {
+        const last = must(id).lastSeq
+        for (const e of c.events) if (e.seq > last) db.insertEvent(id, remap(e))
+        mods().resetAgent(id)
+      } else {
+        const from = c.opts.handoffFrom
+        db.insert(
+          {
+            id,
+            agent: c.agent,
+            agentSessionId: null,
+            status: 'idle',
+            permission: c.permission,
+            title: redact(c.title),
+            createdAt: c.createdAt,
+            movedFrom: { host: fromHost, session: c.id },
+            handle: mods().handleIn(w.projectId, w.name, c.handle),
+          },
+          w.id,
+          {
+            ...sessionOptsOf(c.opts),
+            ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
+            ...(c.opts.factory === true && {
+              factory: true,
+              ...(c.opts.factoryKey !== undefined && { factoryKey: c.opts.factoryKey.toUpperCase() }),
+            }),
+            ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
+            ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too
+            // an aside stays one with its parent; without it, no card shows it: a plain subchat
+            ...(c.opts.aside === true && c.opts.parent && ids.has(c.opts.parent) && { aside: true }),
+          },
+        )
+        for (const e of c.events) db.insertEvent(id, remap(e))
+      }
+      mods().append(id, { type: 'moved', fromHost })
+      mods().syncTodos(id)
+      broadcast('session', must(id))
+      void mods().syncHandle(id)
+    }
+  }
+  // One import of a branch into a project at a time: landTree's checks of the branch hold until it is done.
+  const importKey = (proj: ProjectRow, branch: string) => `import:${proj.id}:${branch}`
 
   // workspace.import, see protocol.ts.
   async function importWorkspace(
@@ -191,201 +452,119 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const proj = mods().liveProject(p.project)
     if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
     const { meta: m } = p
-    // Another repository's commits never land in this one. A copy with no origin either side: the human's pick.
-    const here = settings.approvedOrigin(proj)
-    if (m.origin && here && originKey(m.origin) !== originKey(here))
-      throw new Error(`project ${proj.name} here is ${here}, not ${m.origin}; pick the project of that origin`)
-    const sha = (x: string) => GIT_SHA.test(x)
-    if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace))
-      throw new Error('invalid move meta')
+    sameOrigin(proj, m)
     const repo = proj.path
-    const tmpRef = `refs/duckdock-move/${p.bundle?.token}`
-    // One import of a branch into a project at a time: the branch checks below hold until it is done.
-    return mods().serial(`import:${proj.id}:${m.branch}`, async () => {
+    return mods().serial(importKey(proj, m.branch), async () => {
       try {
         await checkBranch(repo, m.branch)
-        for (const b of [p.bundle, p.chats])
-          if ((await blobs.info(b?.token)).sha256 !== b.sha256)
-            throw new Error('a blob does not match its checksum; retry the move')
-        const chats = parse(movedChats, JSON.parse(readFileSync(blobs.path(p.chats.token), 'utf8')), 'chats')
-        const file = blobs.path(p.bundle.token)
-        // Prerequisites missing: the project's remote may have them (fetched with this host's credentials), else the client sends a full bundle.
-        const verify = async () => {
-          const r = await runFile(['git', 'bundle', 'verify', '-q', file], { cwd: repo })
-          return r.code === 0 ? null : r.stderr.trim().split('\n')[0] || `exit ${r.code}`
-        }
-        let bad = await verify()
-        if (bad) {
-          const h = settings.hostEnv()
-          await runFile(['git', 'fetch', '-q', settings.remote(proj.id)], {
-            cwd: repo,
-            env: netEnv(h.env),
-            timeoutMs: gitLimits.callMs,
-          })
-          bad = await verify()
-        }
-        if (bad) throw new HostError('bundle', `bundle: ${bad}`)
-        await git(repo, ['fetch', '-q', file, `+refs/duckdock-checkpoints/move-${m.workspace}:${tmpRef}`])
-        if (
-          (await tryGit(repo, ['rev-parse', tmpRef])) !== m.checkpoint
-          || (await tryGit(repo, ['rev-parse', `${m.checkpoint}^`])) !== m.headSha
-        ) {
-          throw new Error("the bundle does not hold the move's checkpoint")
-        }
+        await intact([p.bundle, p.chats])
+        const chats = readChats(p.chats)
+        await fetchBundle(proj, p.bundle, m)
         if (m.fork) return await copyIn(proj, m, chats, p.fromHost, check)
 
-        const prev = m.movedFrom && db.workspace(m.movedFrom.workspace)
-        const old =
-          prev
-          && prev.archivedAt
-          && prev.mode === 'worktree'
-          && prev.projectId === proj.id
-          && !mods().wsRemoving(prev.id)
-            ? prev
-            : null
-        let branch = m.branch
-        const tip = await tryGit(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}^{commit}`])
-        const diverged =
-          !!tip && tip !== m.headSha && (await tryGit(repo, ['merge-base', '--is-ancestor', tip, m.headSha])) === null
-        if (diverged && !p.onDiverged)
-          throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
-        let undo = async () => {}
-        if (diverged && p.onDiverged === 'rename') {
-          let n = 1
-          while (await hasRef(repo, `refs/heads/${m.branch}-moved-${n}`)) n++
-          branch = await checkBranch(repo, `${m.branch}-moved-${n}`)
-        } else if (tip) {
-          const trees = await worktreeList(repo)
-          if (trees.split('\n').includes(`branch refs/heads/${branch}`))
-            throw new Error(`branch ${branch} is checked out in another worktree here`)
-          const holder =
-            tip !== m.headSha
-            && db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id)
-          if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not moved`)
-          if (diverged) await git(repo, ['update-ref', `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip])
-          if (tip !== m.headSha) {
-            await git(repo, ['update-ref', `refs/heads/${branch}`, m.headSha, tip])
-            undo = () => git(repo, ['update-ref', `refs/heads/${branch}`, tip]).then(() => {})
-          }
-        }
-        const created = branch !== m.branch || !tip
-        if (created) {
-          await git(repo, ['branch', branch, m.headSha])
-          undo = () => git(repo, ['branch', '-D', branch]).then(() => {})
-        }
-
-        // The row as an archived one whose saved work is the move's checkpoint: restore does the rest.
-        let w: Workspace
-        const saved =
-          old && (await tryGit(repo, ['rev-parse', '-q', '--verify', `refs/duckdock-checkpoints/archive-${old.id}`]))
+        const old = leftFrom(m, proj, 'worktree')
+        const { id, undo } = await landTree(proj, m, old, p, (id) => ({
+          name: nameIn(m.name),
+          dir: mods().wtDir(repo, id),
+        }))
         try {
-          if (old) {
-            w = old
-            db.setTicket(old.id, m.ticket ?? null)
-            if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch)
-          } else {
-            const id = newWorkspaceId()
-            const baseBranch = m.baseBranch == null ? null : await checkBranch(repo, m.baseBranch).catch(() => null) // older metas' baseSha: the default
-            w = {
-              id,
-              projectId: proj.id,
-              name: capRedacted(m.name, redact, 100, 'head', ''),
-              repoPath: repo,
-              dir: mods().wtDir(repo, id),
-              mode: 'worktree',
-              branch,
-              baseBranch,
-              movedFrom: { host: p.fromHost, workspace: m.workspace },
-            }
-            mods().liveProject(proj.id)
-            w.ticket = m.ticket ?? null
-            db.insertWorkspace(w, m.ownsBranch && created)
-            db.setArchived(id, Date.now())
-          }
-          // What comes in is new text here, redacted with this host's secrets (as are its chats below) before it is cut.
-          const label = typeof m.label === 'string' ? redact(m.label).replace(/\s+/g, ' ').trim().slice(0, 100) : ''
-          if (label) db.setLabel(w.id, label)
-          await git(repo, ['update-ref', `refs/duckdock-checkpoints/archive-${w.id}`, m.checkpoint])
-          await mods().restoreWorkspace({ id: w.id })
+          rowIn(id, m)
+          await mods().restoreWorkspace({ id })
         } catch (e) {
-          if (!old && w!) {
-            db.removeWorkspace(w.id)
-            await git(repo, ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${w.id}`]).catch(() => {})
-          }
-          if (old)
-            await git(
-              repo,
-              saved
-                ? ['update-ref', `refs/duckdock-checkpoints/archive-${old.id}`, saved]
-                : ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${old.id}`],
-            ).catch(() => {})
-          await undo().catch(() => {})
+          await undo()
           throw e
         }
-
-        // Chats: new ones under new ids; one that came from a chat still here (a revive) gets only the events it lacks.
-        const ids = new Map(
-          chats.map((c) => [
-            c.id,
-            (old && c.movedFrom && db.get(c.movedFrom.session)?.workspace.id === w.id ? c.movedFrom.session : null)
-              ?? mods().newId(),
-          ]),
-        )
-        const remap = (e: SessionEvent): SessionEvent =>
-          redact(e.type === 'handoff' && ids.has(e.to) ? { ...e, to: ids.get(e.to)! } : e)
-        for (const c of chats) {
-          const id = ids.get(c.id)!
-          if (db.has(id)) {
-            const last = must(id).lastSeq
-            for (const e of c.events) if (e.seq > last) db.insertEvent(id, remap(e))
-            mods().resetAgent(id)
-          } else {
-            const from = c.opts.handoffFrom
-            db.insert(
-              {
-                id,
-                agent: c.agent,
-                agentSessionId: null,
-                status: 'idle',
-                permission: c.permission,
-                title: redact(c.title),
-                createdAt: c.createdAt,
-                movedFrom: { host: p.fromHost, session: c.id },
-                handle: mods().handleIn(w.projectId, w.name, c.handle),
-              },
-              w.id,
-              {
-                ...sessionOptsOf(c.opts),
-                ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
-                ...(c.opts.factory === true && {
-                  factory: true,
-                  ...(c.opts.factoryKey !== undefined && { factoryKey: c.opts.factoryKey.toUpperCase() }),
-                }),
-                ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
-                ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too
-                // an aside stays one with its parent; without it, no card shows it: a plain subchat
-                ...(c.opts.aside === true && c.opts.parent && ids.has(c.opts.parent) && { aside: true }),
-              },
-            )
-            for (const e of c.events) db.insertEvent(id, remap(e))
-          }
-          mods().append(id, { type: 'moved', fromHost: p.fromHost })
-          mods().syncTodos(id)
-          broadcast('session', must(id))
-          void mods().syncHandle(id)
-        }
-        if (!old) mods().markImported(w.id, { branch, tip: created ? null : tip })
-        const out = db.workspace(w.id)!
+        landChats(db.workspace(id)!, chats, p.fromHost)
+        const out = db.workspace(id)!
         return old ? { ...out, revived: true as const } : out
       } finally {
-        await git(repo, ['update-ref', '-d', tmpRef]).catch(() => {})
-        for (const b of [p.bundle, p.chats]) {
-          try {
-            blobs.remove(b.token)
-          } catch {} // an invalid token: nothing was written for it
-        }
+        await git(repo, ['update-ref', '-d', tmpRef(p.bundle)]).catch(() => {})
+        dropBlobs([p.bundle, p.chats])
       }
     })
+  }
+  // workspace.importTask, see protocol.ts.
+  async function importTask(p: Params<'workspace.importTask'>): Promise<Result<'workspace.importTask'>> {
+    const folder = mods().liveProject(p.project),
+      { meta: m } = p
+    const at = landRepos(
+      folder,
+      db.projects().map((x) => ({ ...x, approvedOrigin: settings.approvedOrigin(x) })),
+      p.trees,
+    )
+    const none = p.trees.filter((_, i) => !at[i])
+    if (none.length)
+      throw new HostError(
+        'refused',
+        `project ${folder.name} here has no repository for ${none.map((t) => (t.origin ? `${t.path} (${t.origin})` : t.path)).join(', ')}; add it there first`,
+      )
+    const trees = p.trees.map((t, i) => ({ t, proj: mods().liveProject(at[i]!.id) }))
+    for (const x of trees) sameOrigin(x.proj, x.t)
+    const land = async (): Promise<Result<'workspace.importTask'>> => {
+      try {
+        for (const x of trees) await checkBranch(x.proj.path, x.t.branch)
+        await intact([...p.trees.map((t) => t.bundle), p.chats])
+        const chats = readChats(p.chats)
+        for (const x of trees) await inRepo({ repoPath: x.proj.path }, fetchBundle(x.proj, x.t.bundle, x.t))
+
+        // The task it left from, if its worktrees are the ones that come back.
+        const prev = leftFrom(m, folder, 'task'),
+          had = prev ? db.treesOf(prev.id) : []
+        const olds = trees.map((x) =>
+          had.find((w) => w.id === x.t.movedFrom?.workspace && w.projectId === x.proj.id && w.archivedAt),
+        )
+        const old = prev && had.length === olds.length && olds.every(Boolean) ? prev : null
+        const id = old?.id ?? newWorkspaceId(),
+          dir = old?.dir ?? mods().wtDir(folder.path, id),
+          name = old?.name ?? nameIn(m.name)
+        const undos: (() => Promise<void>)[] = []
+        try {
+          if (!old) {
+            mods().liveProject(folder.id)
+            db.insertWorkspace(
+              {
+                id,
+                projectId: folder.id,
+                name,
+                repoPath: folder.path,
+                dir,
+                mode: 'task',
+                branch: null,
+                baseBranch: null,
+                movedFrom: { host: p.fromHost, workspace: m.workspace },
+              },
+              false,
+            )
+            db.setArchived(id, Date.now())
+          }
+          mkdirSync(dir, { recursive: true })
+          for (const [i, x] of trees.entries()) {
+            const row = () => ({ name, dir: join(dir, relative(folder.path, x.proj.path)), parent: id })
+            const landed = landTree(x.proj, x.t, old ? olds[i]! : null, p, row)
+            undos.push((await inRepo({ repoPath: x.proj.path }, landed)).undo)
+          }
+          rowIn(id, m)
+          const w = await mods().restoreWorkspace({ id })
+          if (!old) mods().taskGuides(w)
+        } catch (e) {
+          if (old) {
+            for (const w of db.treesOf(id)) if (!w.archivedAt) await mods().archiveWorkspace({ id: w.id, force: true })
+            for (const undo of undos) await undo()
+          } else await mods().removeWorkspace(id, true, true) // undoImport: its branches go back
+          throw e
+        }
+        landChats(db.workspace(id)!, chats, p.fromHost)
+        const out = db.workspace(id)!
+        return old ? { ...out, revived: true as const } : out
+      } finally {
+        for (const x of trees) await git(x.proj.path, ['update-ref', '-d', tmpRef(x.t.bundle)]).catch(() => {})
+        dropBlobs([...p.trees.map((t) => t.bundle), p.chats])
+      }
+    }
+    // Every branch's lock, in one order for all imports: none waits for one that waits for it.
+    return [...new Set(trees.map((x) => importKey(x.proj, x.t.branch)))]
+      .sort()
+      .reduce((run, k) => () => mods().serial(k, run), land)()
   }
 
   // workspace.import of a copy: a new workspace at the checkpoint (fetched to tmpRef).
@@ -497,6 +676,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     },
     workspaceExport: exportWorkspace,
     workspaceImport: importWorkspace,
+    workspaceExportTask: exportTask,
+    workspaceImportTask: importTask,
   }
   return { api }
 }

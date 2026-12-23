@@ -163,6 +163,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'kit.put',
   'kit.edit',
   'workspace.import',
+  'workspace.importTask',
   'kit.pending', // its fresh start erases a vault too
   'archive.write',
   'archive.restore',

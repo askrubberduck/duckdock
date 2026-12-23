@@ -1,4 +1,4 @@
-// Moving a worktree workspace to another host: export on the source, the blobs relayed chunk by chunk through
+// Moving a worktree workspace or a task to another host: export on the source, the blobs relayed chunk by chunk through
 // this process, import on the target, then archive on the source (see workspace.export/import/archive in
 // protocol.ts). Copying a chat to another host is the same without the archive (copyChat). Runs where the client
 // runs (serve, the TUI); bundle bytes never cross the browser websocket.
@@ -11,6 +11,7 @@ import {
   type Result,
   type Session,
   type SessionId,
+  type TaskMeta,
   type Workspace,
   type WorkspaceId,
   type ProjectId,
@@ -20,6 +21,7 @@ export type Call = <M extends Method>(host: string, method: M, params: Params<M>
 export interface MoveOpts {
   workspace: WorkspaceId // on from
   project: ProjectId // on to
+  task?: true // a task: project is a plain folder there with its repositories (landRepos)
   chats?: boolean // default true
   onDiverged?: 'overwrite' | 'rename'
 }
@@ -39,7 +41,7 @@ const live = (call: Call, to: string) => call(to, 'workspace.list', {}).then((ws
 // workspace live there now and not before (was) that came from x's, or is the one x came from (revived). Only a hint:
 // any such copy counts, even one restored meanwhile, so the source is never archived on it. An unanswered or
 // disconnected check is "not yet"; any other error from to is thrown.
-async function landed(call: Call, to: string, x: Result<'workspace.export'>, was: Set<string>) {
+async function landed(call: Call, to: string, x: { meta: TaskMeta }, was: Set<string>) {
   const end = Date.now() + moveLimits.landedMs,
     left = () => Math.max(0, end - Date.now())
   while (left()) {
@@ -81,34 +83,42 @@ export async function relay(
   return { ...b, token: token! }
 }
 
+// How a workspace and a task differ in a move: their exports (bundles: x's), and what an import or an archive gets of x.
+interface Kind<X> {
+  exp: (full: { full?: true }) => Promise<X>
+  bundles: (x: X) => BlobInfo[]
+  imp: (x: X, bundles: BlobInfo[], chats: BlobInfo) => Promise<Workspace & { revived?: true }>
+  branches: (x: X) => string[]
+  expect: (x: X) => Pick<Params<'workspace.archive'>, 'expectTree' | 'expectHead' | 'expectTrees'>
+}
 // A move's and a copy's shared part: export on from (exp), relay the blobs, then imp on to. Once more with the whole
-// history when to lacks the commits the bundle builds on (imp's error of kind bundle).
-async function carry<T>(
+// history when to lacks the commits a bundle builds on (imp's error of kind bundle).
+async function carry<X extends { chats: BlobInfo; meta: TaskMeta }, T>(
   call: Call,
   from: string,
   to: string,
-  exp: Params<'workspace.export'>,
-  imp: (x: Result<'workspace.export'>, bundle: BlobInfo, chats: BlobInfo) => Promise<T>,
+  what: 'move' | 'copy',
+  k: Pick<Kind<X>, 'exp' | 'bundles'> & { imp: (x: X, bundles: BlobInfo[], chats: BlobInfo) => Promise<T> },
   log: (s: string) => void,
 ) {
   const have = new Set((await call(to, 'secret.list', {})).map((s) => s.name))
   for (let full = false; ; full = true) {
     log(`exporting from ${from}…`)
-    const x = await call(from, 'workspace.export', { ...exp, ...(full && { full }) })
+    const x = await k.exp(full ? { full } : {})
     const missingSecrets = x.meta.secretNames.filter((n) => !have.has(n))
     if (missingSecrets.length) log(`missing on ${to}: ${missingSecrets.join(', ')}`)
     if (x.meta.envDropped.length) log(`env not carried: ${x.meta.envDropped.join(', ')}`)
-    const size = x.bundle.size + x.chats.size
-    const what = exp.copy ? 'copy' : 'move'
+    const size = [...k.bundles(x), x.chats].reduce((n, b) => n + b.size, 0)
     if (size > MAX_MOVE_BYTES)
       throw new Error(
         `the ${what} is ${mib(size)} MiB, over ${mib(MAX_MOVE_BYTES)} MiB; push the branch, then retry the ${what}`,
       )
-    const bundle = await relay(call, from, to, x.bundle, 'bundle', log)
+    const bundles: BlobInfo[] = []
+    for (const b of k.bundles(x)) bundles.push(await relay(call, from, to, b, 'bundle', log))
     const chats = await relay(call, from, to, x.chats, 'chats', log)
     log(`importing on ${to}…`)
     try {
-      return { x, missingSecrets, w: await imp(x, bundle, chats) }
+      return { x, missingSecrets, w: await k.imp(x, bundles, chats) }
     } catch (e) {
       if (isKind(e, 'bundle') && !full) {
         log(`${to} lacks commits the bundle builds on; sending the whole history`)
@@ -127,33 +137,63 @@ export async function moveWorkspace(
   log: (s: string) => void = () => {},
 ): Promise<MoveResult> {
   if (from === to) throw new Error('the workspace is on that host already')
+  const exp = { id: o.workspace, chats: o.chats ?? true },
+    imp = { project: o.project, fromHost: from, ...(o.onDiverged && { onDiverged: o.onDiverged }) }
+  const one: Kind<Result<'workspace.export'>> = {
+    exp: (full) => call(from, 'workspace.export', { ...exp, ...full }),
+    bundles: (x) => [x.bundle],
+    imp: (x, [bundle], chats) => call(to, 'workspace.import', { ...imp, bundle: bundle!, chats, meta: x.meta }),
+    branches: (x) => [x.meta.branch],
+    expect: (x) => ({ expectTree: x.meta.tree, expectHead: x.meta.headSha }),
+  }
+  const task: Kind<Result<'workspace.exportTask'>> = {
+    exp: (full) => call(from, 'workspace.exportTask', { ...exp, ...full }),
+    bundles: (x) => x.trees.map((t) => t.bundle),
+    imp: (x, bundles, chats) =>
+      call(to, 'workspace.importTask', {
+        ...imp,
+        trees: x.trees.map((t, i) => ({ ...t, bundle: bundles[i]! })),
+        chats,
+        meta: x.meta,
+      }),
+    branches: (x) => [...new Set(x.trees.map((t) => t.branch))],
+    expect: (x) => ({
+      expectTrees: Object.fromEntries(x.trees.map((t) => [t.workspace, { tree: t.tree, head: t.headSha }])),
+    }),
+  }
+  return o.task ? move(call, from, to, o, task, log) : move(call, from, to, o, one, log)
+}
+async function move<X extends { chats: BlobInfo; meta: TaskMeta }>(
+  call: Call,
+  from: string,
+  to: string,
+  o: MoveOpts,
+  k: Kind<X>,
+  log: (s: string) => void,
+): Promise<MoveResult> {
   const { x, missingSecrets, w } = await carry(
     call,
     from,
     to,
-    { id: o.workspace, chats: o.chats ?? true },
-    async (x, bundle, chats) => {
-      const was = new Set((await live(call, to)).map((w) => w.id))
-      try {
-        return await call(to, 'workspace.import', {
-          project: o.project,
-          bundle,
-          chats,
-          meta: x.meta,
-          fromHost: from,
-          ...(o.onDiverged && { onDiverged: o.onDiverged }),
-        })
-      } catch (e) {
-        if (isKind(e, 'diverged')) return { diverged: x.meta.branch }
-        if (!isKind(e, 'disconnected')) throw e
-        // A lost reply may hide an import that happened, or is still running: the source stays, whatever to shows.
-        const name = x.meta.label || x.meta.name
-        if (await landed(call, to, x, was))
-          throw new Error(`${to} now has a copy of ${name}; check it there, then archive it here`)
-        throw new Error(
-          `${to} did not show ${name} within ${moveLimits.landedMs / 1000} s; check ${to} before retrying`,
-        )
-      }
+    'move',
+    {
+      ...k,
+      imp: async (x: X, bundles, chats) => {
+        const was = new Set((await live(call, to)).map((w) => w.id))
+        try {
+          return await k.imp(x, bundles, chats)
+        } catch (e) {
+          if (isKind(e, 'diverged')) return { diverged: k.branches(x).join(', ') }
+          if (!isKind(e, 'disconnected')) throw e
+          // A lost reply may hide an import that happened, or is still running: the source stays, whatever to shows.
+          const name = x.meta.label || x.meta.name
+          if (await landed(call, to, x, was))
+            throw new Error(`${to} now has a copy of ${name}; check it there, then archive it here`)
+          throw new Error(
+            `${to} did not show ${name} within ${moveLimits.landedMs / 1000} s; check ${to} before retrying`,
+          )
+        }
+      },
     },
     log,
   )
@@ -162,8 +202,7 @@ export async function moveWorkspace(
   try {
     await call(from, 'workspace.archive', {
       id: o.workspace,
-      expectTree: x.meta.tree,
-      expectHead: x.meta.headSha,
+      ...k.expect(x),
       expectSeqs: x.meta.lastSeqs,
       movedTo: { host: to, workspace: w.id },
     })
@@ -205,14 +244,25 @@ export async function copyChat(
     call,
     from,
     to,
-    { id: o.workspace, copy: { session: o.session, seq: o.seq } },
-    (x, bundle, chats) =>
-      call(to, 'workspace.import', { project: o.project, bundle, chats, meta: x.meta, fromHost: from }).catch((e) => {
-        // A lost reply may hide a copy made there: nothing here changed, so check there rather than copy again.
-        if (isKind(e, 'disconnected'))
-          throw new Error(`${to} did not confirm the copy (${msg(e)}); check ${to} before retrying`)
-        throw e
-      }),
+    'copy',
+    {
+      exp: (full) =>
+        call(from, 'workspace.export', { id: o.workspace, copy: { session: o.session, seq: o.seq }, ...full }),
+      bundles: (x) => [x.bundle],
+      imp: (x, [bundle], chats) =>
+        call(to, 'workspace.import', {
+          project: o.project,
+          bundle: bundle!,
+          chats,
+          meta: x.meta,
+          fromHost: from,
+        }).catch((e) => {
+          // A lost reply may hide a copy made there: nothing here changed, so check there rather than copy again.
+          if (isKind(e, 'disconnected'))
+            throw new Error(`${to} did not confirm the copy (${msg(e)}); check ${to} before retrying`)
+          throw e
+        }),
+    },
     log,
   )
   const session = (await call(to, 'session.list', {})).find((s) => s.workspace.id === w.id)

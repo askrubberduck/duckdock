@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// Move a worktree workspace to another connected host.
+// Move a worktree workspace or a task to another connected host.
 import { useEffect, useState } from 'react'
 
 import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { state, wsLabel, msg, tilde } from '../client/store.ts'
+import { moveFolders, taskTrees } from '../client/task-folder.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -14,7 +15,7 @@ import { Seg, Select } from './ui/menu.tsx'
 import { Confirm, Dialog, DialogX } from './ui/ui.tsx'
 
 // Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
-// origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
+// origin, a clone, or a folder added as a project (a task's: a folder with its repositories); a branch that diverged there can be overwritten or renamed.
 // done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
 export function MoveModal({
   client,
@@ -31,6 +32,8 @@ export function MoveModal({
   close: () => void
   done: (host: string, w: Workspace, warnings: string[]) => void
 }) {
+  const task = w.mode === 'task',
+    src = state.hosts.find((x) => x.name === host)
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name)
   const [to, setTo] = useState(init ?? others[0] ?? '')
   const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(
@@ -47,29 +50,44 @@ export function MoveModal({
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
   const [diverged, setDiverged] = useState<string | null>(null)
+  const folders =
+    src && task
+      ? moveFolders(
+          src,
+          w,
+          state.hosts.find((x) => x.name === to),
+        )
+      : { folders: [], repos: '' }
   useEffect(() => {
     let live = true
     setInfo(null)
     setDiverged(null)
     // The source project's approved origin: what it clones and matches, never an agent's set-url.
-    const approved = state.hosts
-      .find((x) => x.name === host)
-      ?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
+    const approved = src?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
+    const projects = [w, ...(src && task ? taskTrees(src, w).map((x) => x.w) : [])].map((x) => x.projectId)
     void Promise.all([
       Promise.resolve(approved ?? null),
-      readHost(client.call, host, 'settings', { project: w.projectId }).then(
-        (v) => secretNames(v.effective),
-        (): string[] => [],
-      ),
+      Promise.all(
+        projects.map((project) =>
+          readHost(client.call, host, 'settings', { project }).then(
+            (v) => secretNames(v.effective),
+            (): string[] => [],
+          ),
+        ),
+      ).then((l) => [...new Set(l.flat())]),
       readHost(client.call, to, 'secrets').then(
         (l) => l.map((x) => x.name),
         (): string[] => [],
       ),
     ]).then(async ([origin, names, have]) => {
-      const matches = origin ? await client.call(to, 'project.match', { origin }).catch((): Project[] => []) : []
+      const matches = task
+        ? folders.folders
+        : origin
+          ? await client.call(to, 'project.match', { origin }).catch((): Project[] => [])
+          : []
       if (!live) return
       setInfo({ to, origin, matches, missing: names.filter((n) => !have.includes(n)) })
-      setHow(matches.length ? 'match' : origin ? 'clone' : 'add')
+      setHow(task || matches.length ? 'match' : origin ? 'clone' : 'add')
       setPick(matches.length === 1 ? matches[0]!.id : '')
       setUrl(origin ?? '')
       setPath(
@@ -106,7 +124,7 @@ export function MoveModal({
       const r = await client.moveWorkspace(
         host,
         to,
-        { workspace: w.id, project, chats, ...(onDiverged && { onDiverged }) },
+        { workspace: w.id, project, chats, ...(task && { task }), ...(onDiverged && { onDiverged }) },
         setLog,
       )
       if ('diverged' in r) setDiverged(r.diverged)
@@ -135,7 +153,7 @@ export function MoveModal({
         <h2 className="title">{t('move.title', { name: wsLabel(w) })}</h2>
         <DialogX />
       </div>
-      <span className="xs muted">{t('move.note')}</span>
+      <span className="xs muted">{t(task ? 'move.noteTask' : 'move.note')}</span>
       <div className="setting-row compact">
         <span className="xs muted">{t('move.host')}</span>
         <Select
@@ -152,18 +170,24 @@ export function MoveModal({
           <div className="setting-row compact">
             <span className="xs muted">{t('move.project')}</span>
             <div className="vstack">
-              <Seg
-                value={how}
-                onChange={setHow}
-                options={[
-                  { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
-                  { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
-                  { value: 'add', label: t('move.how.add') },
-                ]}
-              />
+              {!task && (
+                <Seg
+                  value={how}
+                  onChange={setHow}
+                  options={[
+                    { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
+                    { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
+                    { value: 'add', label: t('move.how.add') },
+                  ]}
+                />
+              )}
               {!cur.matches.length && (
                 <span className="xs muted">
-                  {cur.origin ? t('move.noMatch', { host: to, origin: cur.origin }) : t('move.noOrigin', { host: to })}
+                  {task
+                    ? t('move.noFolder', { host: to, repos: folders.repos })
+                    : cur.origin
+                      ? t('move.noMatch', { host: to, origin: cur.origin })
+                      : t('move.noOrigin', { host: to })}
                 </span>
               )}
               {how === 'match' && (

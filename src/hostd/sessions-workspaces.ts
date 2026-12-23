@@ -667,11 +667,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       const there = existsSync(w.dir)
       for (const x of w.mode === 'task' ? trees : [w]) if (existsSync(x.dir)) await notBusy(x.dir, x.dir)
-      if (p.expectTree !== undefined || p.expectHead !== undefined) {
-        const now = there ? await snapshot(w.dir, join(home, 'tmp')) : null
-        if (now?.tree !== p.expectTree || now?.head !== p.expectHead)
-          throw new Error(`workspace ${w.name} changed since it was exported; not archived`)
-      }
+      const want = p.expectTrees ?? { [w.id]: { tree: p.expectTree, head: p.expectHead } }
+      if (p.expectTrees || p.expectTree !== undefined || p.expectHead !== undefined)
+        for (const x of p.expectTrees ? trees : [w]) {
+          const now = existsSync(x.dir) ? await snapshot(x.dir, join(home, 'tmp')) : null
+          if (!now || now.tree !== want[x.id]?.tree || now.head !== want[x.id]?.head)
+            throw new Error(`workspace ${w.name} changed since it was exported; not archived`)
+        }
       if (p.expectSeqs !== undefined && chatsIn(w.id).some((s) => !(s.lastSeq <= (p.expectSeqs![s.id] ?? -1)))) {
         throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`)
       }
@@ -1041,7 +1043,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     stopChats,
     wsChanged,
     opWs,
+    archiveWorkspace,
     restoreWorkspace,
+    taskGuides,
     refuseForeign,
     removeWorkspace,
     renameBranch,

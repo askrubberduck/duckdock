@@ -49,6 +49,7 @@ const prep = z.object({
 const moveOpts = z.object({
   workspace: workspaceId,
   project: projectId,
+  task: z.literal(true).optional(),
   chats: bool.optional(),
   onDiverged: oneOf(['overwrite', 'rename']).optional(),
 }) satisfies z.ZodType<MoveOpts>

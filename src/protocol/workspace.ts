@@ -7,6 +7,7 @@ import type { ViewState } from './board.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import { SECRET_REF } from './secret-ref.ts'
+import { originKey } from './session.ts'
 import type { SessionStatus } from './turn.ts'
 
 // Project.layout: what the sidebar lists under a project, its chats or its workspaces. set: the effective setting
@@ -99,6 +100,25 @@ export function taskRepos<P extends Pick<Project, 'path' | 'git'>>(
   if (folder.git) return []
   const under = projects.filter((x) => x.git && x.path.startsWith(`${folder.path}/`))
   return under.filter((x) => !under.some((y) => x.path.startsWith(`${y.path}/`)))
+}
+// The repository of folder that takes each worktree of a moved task (its path in the task, its origin): one of the same
+// origin, first at the same path; without an origin, the one at that path that has none either. Each takes one.
+export function landRepos<P extends Pick<Project, 'path' | 'git' | 'approvedOrigin'>>(
+  folder: Pick<Project, 'path' | 'git'>,
+  projects: P[],
+  trees: { path: string; origin: string | null }[],
+): (P | undefined)[] {
+  const left = new Set(taskRepos(folder, projects)),
+    of = (o: string | null) => (o ? originKey(o) : null)
+  const take = (t: (typeof trees)[number], at: boolean) => {
+    const x = [...left].find(
+      (p) => of(p.approvedOrigin) === of(t.origin) && (at ? p.path === `${folder.path}/${t.path}` : !!t.origin),
+    )
+    if (x) left.delete(x)
+    return x
+  }
+  const same = trees.map((t) => take(t, true))
+  return trees.map((t, i) => same[i] ?? take(t, false))
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {

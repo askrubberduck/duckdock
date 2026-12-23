@@ -1,5 +1,5 @@
 // JSON-RPC methods of the workspace domain: name -> result (rpc.ts Methods).
-import type { BlobInfo, DiffAt, MoveMeta } from '../params-schema.ts'
+import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../params-schema.ts'
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
@@ -67,7 +67,7 @@ export interface WorkspaceMethods {
   // during a merge or rebase.
   // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
   // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
-  // movedTo: kept on the row until restore.
+  // expectTrees: a task's, by its worktrees' ids, each checked so. movedTo: kept on the row until restore.
   'workspace.archive': Workspace
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
   // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
@@ -170,6 +170,13 @@ export interface WorkspaceMethods {
   // naming the source; no moved event, nothing revived. envDropped: the chat's env refs to secrets not here, left out.
   // A meta.origin of another repository than the project's here is refused.
   'workspace.import': Workspace & { revived?: true; envDropped?: string[] }
+  // workspace.export of a task (mode task) and its import: each worktree as one of those, the chats the task's. path
+  // is the worktree's folder in the task's. What the task's folder holds outside its repositories does not go.
+  'workspace.exportTask': { trees: MovedTree[]; chats: BlobInfo; meta: TaskMeta }
+  // project is a plain folder here with a repository for each of trees (landRepos); refused, before anything changes,
+  // when one has none. All of it or nothing: a tree that fails takes the others back. An archived task of project that
+  // meta.movedFrom names is revived when each worktree of it came with this one.
+  'workspace.importTask': Workspace & { revived?: true }
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.

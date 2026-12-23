@@ -1,7 +1,7 @@
 // A task (Workspace.mode "task") as the app and the TUI show it: its repositories, each a worktree of its own
 // (Workspace.parent) that has no row outside the task, and what their PRs add up to.
 import { t } from '../i18n/index.ts'
-import { taskRepos, type Project, type ProjectId, type PullRequest, type Workspace } from '../protocol.ts'
+import { landRepos, taskRepos, type Project, type ProjectId, type PullRequest, type Workspace } from '../protocol.ts'
 import type { GhRole } from './look.ts'
 import { prOf } from './prs.ts'
 import { peekPrs } from './scope.ts'
@@ -46,6 +46,18 @@ export function checksSum(trees: TaskRepo[]) {
 export const reposIn = (h: Pick<HostState, 'projects'> | undefined, p: Pick<Project, 'path' | 'git'>) =>
   taskRepos(p, h?.projects ?? [])
 export const repoPath = (p: Pick<Project, 'path'>, repo: Pick<Project, 'path'>) => repo.path.slice(p.path.length + 1)
+// Where a task can move: to's plain folders with a repository for each of its (protocol landRepos).
+export function moveFolders(from: HostState, task: Workspace, to: Pick<HostState, 'projects'> | undefined) {
+  const trees = taskTrees(from, task).map(({ w, path }) => ({
+    path,
+    origin: from.projects.find((p) => p.id === w.projectId)?.approvedOrigin ?? null,
+  }))
+  const all = to?.projects ?? []
+  return {
+    folders: all.filter((p) => !p.git && landRepos(p, all, trees).every(Boolean)),
+    repos: trees.map((x) => x.path).join(', '),
+  }
+}
 // The checked repositories with one more or less; the last one stays: a task has at least one.
 export const toggleRepo = (on: ProjectId[], id: ProjectId) =>
   !on.includes(id) ? [...on, id] : on.length > 1 ? on.filter((x) => x !== id) : on

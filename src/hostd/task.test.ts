@@ -1,12 +1,13 @@
 // A task on real git: one folder with a worktree of each of its repositories (workspace.create's mode task). Its
 // refusals and rows are parity-cases.ts's.
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { moveWorkspace } from '../client/move.ts'
 import type { Project, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, client, commit, realTemp, repo, start, until, waitStatus } from './hostd-harness.ts'
+import { caller, cleanup, client, commit, realTemp, repo, start, until, waitStatus } from './hostd-harness.ts'
 import { diffLimits } from './sessions-diff.ts'
 
 const { delayMs } = diffLimits
@@ -142,4 +143,88 @@ test('an op in one worktree holds the chats of its task', async () => {
   expect(held).toMatch(/try again/)
   await c.call('session.send', { session: s.id, text: 'go' })
   await waitStatus(c, s.id, 'idle')
+})
+
+test('a task moves to another host whole or not at all, and back into the one it left', async () => {
+  const { c: a, dirs, make, trees } = await acme()
+  // b's folder has the same repositories, web at another place
+  const there = await realTemp(),
+    remotes = await realTemp()
+  const b = await client((await start(await realTemp())).path)
+  const add = async (path: string) => (await b.call<Project>('project.add', { path })).id
+  const folder = await add(there)
+  const mine = { api: join(there, 'api'), web: join(there, 'web') }
+  for (const k of ['api', 'web'] as const) {
+    const origin = join(remotes, `${k}.git`)
+    await git(dirs[k], ['clone', '-q', '--bare', '.', origin])
+    await git(dirs[k], ['remote', 'add', 'origin', origin])
+    await git(dirs[k], ['fetch', '-q', 'origin'])
+  }
+  const on = async (repo: string, k: 'api' | 'web') => {
+    mkdirSync(repo, { recursive: true })
+    await git(repo, ['clone', '-q', join(remotes, `${k}.git`), '.'])
+    await add(repo)
+  }
+  await on(mine.api, 'api')
+  // the origins came after the projects: approved as they are now
+  for (const p of await a.call<Project[]>('project.list'))
+    if (p.origin) await a.call('settings.approveOrigin', { project: p.id, now: p.origin })
+
+  const task = await make()
+  const [api, web] = await trees(task)
+  const s = await a.call<Session>('session.create', { workspace: task.id, agent: 'claude', permission: 'bypass' })
+  await a.call('session.send', { session: s.id, text: 'on a' })
+  await waitStatus(a, s.id, 'idle')
+  writeFileSync(join(api.dir, 'a.txt'), 'committed\n')
+  await git(api.dir, ['commit', '-qam', 'only here'])
+  writeFileSync(join(web.dir, 'new.txt'), 'untracked\n')
+  rmSync(join(web.dir, 'w.txt'))
+  const move = (hook?: Parameters<typeof caller>[2], extra: object = {}) =>
+    moveWorkspace(caller(a, b, hook), 'a', 'b', { workspace: task.id, project: folder, task: true, ...extra })
+  const onB = () => b.call<Workspace[]>('workspace.list')
+  const live = async () => (await trees(task)).every((w) => !w.archivedAt && existsSync(w.dir))
+
+  expect(await failed(move())).toContain(`no repository for services/web (${join(remotes, 'web.git')})`)
+  await on(mine.web, 'web')
+  // web's branch there has other work: api, which landed first, goes back too
+  await git(mine.web, ['checkout', '-q', '-b', web.branch!])
+  await commit(mine.web, 'theirs', '--allow-empty')
+  await git(mine.web, ['checkout', '-q', '-'])
+  const before = [await branches(mine.api), await branches(mine.web)]
+  expect(await move()).toEqual({ diverged: web.branch! })
+  // an edit while it moves: the source stays, the copy goes
+  const late = (host: string, method: string) => {
+    if (host === 'a' && method === 'workspace.archive') writeFileSync(join(web.dir, 'late.txt'), 'x\n')
+  }
+  expect(await failed(move(late, { onDiverged: 'rename' }))).toMatch(/^a kept the workspace: .*changed since/)
+  expect([await onB(), await live()]).toEqual([[], true])
+  expect([await branches(mine.api), await branches(mine.web)]).toEqual(before)
+
+  const r = await move(undefined, { onDiverged: 'overwrite' })
+  if (!('workspace' in r)) throw new Error('diverged')
+  const moved = r.workspace
+  const at = { api: join(moved.dir, 'api'), web: join(moved.dir, 'web') }
+  const state = async (d: string) => (await git(d, ['status', '--porcelain'])).trimEnd()
+  expect(moved).toMatchObject({ mode: 'task', name: task.name, movedFrom: { host: 'a', workspace: task.id } })
+  expect(readFileSync(join(at.api, 'a.txt'), 'utf8')).toBe('committed\n')
+  expect([await state(at.api), await state(at.web)]).toEqual(['', ' D w.txt\n?? late.txt\n?? new.txt'])
+  expect(readFileSync(join(moved.dir, 'AGENTS.md'), 'utf8')).toContain('- api/AGENTS.md')
+  expect((await a.call<Workspace[]>('workspace.list')).find((w) => w.id === task.id)).toMatchObject({
+    archivedAt: expect.any(Number),
+    movedTo: { host: 'b', workspace: moved.id },
+  })
+  expect(await live()).toBe(false)
+
+  const [sb] = await b.call<Session[]>('session.list')
+  await b.call('session.send', { session: sb!.id, text: 'on b' })
+  await waitStatus(b, sb!.id, 'idle')
+  await git(at.web, ['add', '-A'])
+  await commit(at.web, 'on b')
+  const back = await moveWorkspace(caller(a, b), 'b', 'a', { workspace: moved.id, project: task.projectId, task: true })
+  expect(back).toMatchObject({ workspace: { id: task.id, dir: task.dir, revived: true } })
+  expect((await trees(task)).map((w) => w.id)).toEqual([api.id, web.id])
+  expect([await live(), await git(web.dir, ['log', '-1', '--format=%s'])]).toEqual([true, 'on b\n'])
+  expect((await a.call<Session[]>('session.list')).map((x) => x.id)).toEqual([s.id])
+  a.close()
+  b.close()
 })
