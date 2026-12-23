@@ -1,6 +1,6 @@
 #!/bin/sh
 # Publish a duckdock release to the public tap: brew-release.sh [--dry-run] <tag>.
-# duckdock is private and Homebrew can't fetch private assets, so the binaries are re-hosted on a
+# The formula and the cask take the binaries from the tap itself, so they are re-hosted on a
 # duckdock-<version> release of askrubberduck/homebrew-tap, then Formula/duckdock.rb (Linux) and
 # Casks/duckdock.rb (macOS: app + its CLI sidecar) are rendered against it and pushed. --dry-run
 # downloads and prints only.
@@ -18,7 +18,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/dl"
-# Only these go public; anything else on the private release stays there.
+# Only these go to the tap.
 files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip THIRD_PARTY_NOTICES.md"
 gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)

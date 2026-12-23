@@ -43,7 +43,7 @@ tmp/
 # views.floorplan's map (.duckdock/settings.toml): a view writes only ignored files, or an inspected worktree turns dirty
 floorplan/
 graphify-out/
-# codegraph's index (.mcp.json, scripts.setup)
+# codegraph's index (.duckdock/settings.toml, scripts.setup)
 .codegraph/
 
 # an agent's TDD steps (AGENTS.md): bun runs them, git never sees them

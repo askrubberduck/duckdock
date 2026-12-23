@@ -47,7 +47,7 @@ as in the skills repo: `v3.24.0 — the duck gets its own folder`. Do not put a 
 ## Public notes
 
 The notes are public. `scripts/brew-release.sh` copies them to the tap's release. The changelog of duckdock.dev reads
-them from there. The repo, its PRs and its tickets are private. So the notes contain:
+them from there. Their reader does not know the repo. So the notes contain:
 - no refs (`#n`, `DD-n`) and no "your decision";
 - nothing about how duckdock itself is made. Put these in the PR body: gate, review, test counts, CI, release
   recipe, version rules, AGENTS.md, repo scripts, the repo's own factory line.
@@ -64,7 +64,7 @@ The notes tell the release as a story for a person who never saw the code.
   does not type. No query counts. Tell what the human sees, where, and why it is important to them.
 - A behaviour change is a sentence in its topic: what the human gets now, and what to do for the old way. Do not
   write a "Behaviour change." label.
-- Use the duck's voice (askrubberduck `BRAND.md`): dry, a little tired, technically exact. The duck tells what
+- Use the duck's voice: dry, a little tired, technically exact. The duck tells what
   bothered it and what it did about it.
 - The lead gives the punchline first and ends with something true.
 - Use one aside a topic at most. The joke is on tools, never on people.
