@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -162,6 +163,44 @@ test('remote: on mirrors redacted events; a message, an approval answer and an i
   await c.call('session.send', { session: s.id, text: 'not mirrored' })
   await waitStatus(c, s.id, 'needs-approval')
   expect(b.out.length).toBe(n)
+})
+
+test("remote: Claude chats alone: another agent's is refused, a switch to one ends the mirror, a row of an older hostd goes at the start", async () => {
+  const b = fakeBridge()
+  const home = await temp()
+  let server = await start(home)
+  let c = await client(server.path)
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.send', { session: s.id, text: 'hi' })
+  await waitStatus(c, s.id, 'idle')
+  const { lastSeq } = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: lastSeq })
+  await c.call('session.remote', { session: f.id, on: true })
+  const now = await c.call<Session>('session.configure', { session: f.id, agent: 'codex' })
+  expect([now.agent, now.remote, b.closed]).toEqual(['codex', undefined, 1])
+  // switched while claude.ai still makes the session: nothing attaches
+  await c.call('session.configure', { session: f.id, agent: 'claude' })
+  const made = Promise.withResolvers<string>()
+  b.create = () => made.promise
+  const on = c.call<Session>('session.remote', { session: f.id, on: true })
+  await until(() => b.creates.length === 2)
+  await c.call('session.configure', { session: f.id, agent: 'codex' })
+  made.resolve('cse_late')
+  expect((await on).remote).toBeUndefined()
+  await expect(c.call('session.remote', { session: f.id, on: true })).rejects.toThrow('only a Claude chat can use it')
+  expect([b.creates.length, b.attaches.length]).toEqual([2, 1])
+
+  await server.stop()
+  servers.splice(servers.indexOf(server), 1)
+  const db = new Database(join(home, 'state.db'))
+  db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(JSON.stringify({ id: 'cse_old', seq: 3 }), f.id)
+  db.close()
+  server = await start(home)
+  c = await client(server.path)
+  expect((await c.call<Session[]>('session.list')).find((x) => x.id === f.id)!.remote).toBeUndefined()
+  expect(b.attaches.length).toBe(1)
+  const es = await c.call<SessionEvent[]>('session.events', { session: f.id, since: 0 })
+  expect(es.filter((e) => e.type === 'error').length).toBe(3) // said at each switch and at the start
 })
 
 test('remote: a hostd restart attaches again from the saved sequence number', async () => {

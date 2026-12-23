@@ -1,5 +1,5 @@
-// Remote Control: a chat mirrored to a claude.ai code session (claude.ai/code/<id>), both ways, through the Agent
-// SDK's bridge (alpha: package.json pins its exact version). The claude.ai login is read here, on the host, each time
+// Remote Control: a Claude chat (AGENT_TRAITS remote) mirrored to a claude.ai code session (claude.ai/code/<id>), both
+// ways, through the Agent SDK's bridge (alpha: package.json pins its exact version). The claude.ai login is read here, on the host, each time
 // it is needed (the claude CLI refreshes it); it never leaves hostd. The mirror carries duckdock's own events, already
 // redacted as clients get them: text, thinking, tool calls with their (capped) output, subagent steps and shell runs,
 // the chat's history first when Remote goes on. What comes back goes through the chat's own paths: messages (and
@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, REMOTE_CLAUDE_ONLY, remoteCheck } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { claudeCredentials } from '../external-auth-schema.ts'
 import { claudeAiContent } from '../external-schema.ts'
@@ -258,6 +258,13 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
     chat.note(id, `Remote Control: ${why(e)}`)
     chat.changed(id)
   }
+  // An agent without Remote Control (Codex's, Grok's): its chat's mirror ends, said in the chat.
+  function endOther(id: SessionId) {
+    const s = db.get(id)
+    if (!s?.remote || AGENT_TRAITS[s.agent].remote) return false
+    fail(id, new RemoteError(REMOTE_CLAUDE_ONLY))
+    return true
+  }
   function close(id: SessionId) {
     const e = enabling.get(id)
     if (e) e.off = true
@@ -431,6 +438,7 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
         db.setRemote(s.id, null)
         return chat.changed(s.id)
       }
+      remoteCheck(s.agent, p)
       if (enabling.has(s.id)) throw new Error('Remote Control is still being switched on; try again')
       if (db.remote(s.id)) return s
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
@@ -444,6 +452,7 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
           b.createCodeSession(BASE, t, meta.title, remoteDeps.timeoutMs, undefined, undefined, meta.dir),
         )
         if (pending.off || !db.has(s.id)) throw new Error('gone') // ponytail: the claude.ai session made is left there
+        if (!AGENT_TRAITS[db.get(s.id)!.agent].remote) throw new RemoteError(REMOTE_CLAUDE_ONLY) // switched meanwhile
         if (!cse) throw new RemoteError('claude.ai did not answer; try again')
         if (typeof cse !== 'string')
           throw new RemoteError(`claude.ai refused the session (${cse.reason}, HTTP ${cse.status})`)
@@ -488,7 +497,8 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
     resume() {
       // ponytail: only a login problem turns Remote off here; anything else (offline, claude.ai down) keeps it on, says
       // so once, and the next hostd start (or off and on) tries again. No retry timer.
-      for (const r of db.remotes())
+      for (const r of db.remotes()) {
+        if (endOther(r.session)) continue // mirrored before 0.13.0
         attach(r.session, r.id, r.seq).catch((e) => {
           if (e instanceof RemoteError && e.login) return fail(r.session, e)
           unmirror(r.session)
@@ -497,8 +507,11 @@ export function createRemote(db: Db, chat: Chat, shared: () => Record<string, st
             `Remote Control: not reconnected (${why(e)}); the next hostd start tries again, or turn it off and on`,
           )
         })
+      }
     },
 
+    // A chat's row went out: its agent may have changed (session.configure).
+    onSession: (s: Session) => void (s.remote && endOther(s.id)),
     // The chat was removed.
     drop: close,
     // Its workspace was archived: its agents stopped, and Remote goes off with them.

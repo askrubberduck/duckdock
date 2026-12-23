@@ -2,7 +2,7 @@
 // The keymap's commands (Cmd): what each key runs and when it is off; the palette and the Keymap list them too.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, canRemote } from '../../agents.ts'
 import { wsFeedOff } from '../../client/board.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
@@ -313,7 +313,7 @@ export const commandItems = (
       id: 'remote',
       label: t('cmd.remote'),
       run: () => cur && remote(cur),
-      off: !cur || composing || remoteBusy.has(cur.key),
+      off: !cur || composing || remoteBusy.has(cur.key) || !canRemote(cur.session),
       keywords: 'claude.ai mirror',
     },
     { id: 'import', key: 'i', label: t('cmd.import'), run: () => setDialog({ k: 'import' }) },

@@ -99,6 +99,15 @@ test('a burst opening a chat, then /remote from the palette, turns on the chat i
   expect(await h.until('the first chat', (s) => / 1 \S? ?add request logging │/.test(s))).not.toContain(
     'Remote Control:',
   )
+  // a Codex chat has no Remote Control: the palette lists none
+  await h.keys('C-k')
+  await h.type('explain build')
+  await h.keys('Enter')
+  await h.until('the Codex chat', (s) => /explain build │/.test(s))
+  await h.keys('C-k')
+  await h.type('remote')
+  expect(await h.until('the palette', (s) => s.includes('/fetch'))).not.toMatch(/\/remote\b/)
+  await h.keys('Escape')
   await h.keys('C-k')
   await h.type('clean build dir')
   await h.until('the waiting chat in the palette', (s) => /│› ! app › clean build dir/.test(s))

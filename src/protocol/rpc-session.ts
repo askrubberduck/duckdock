@@ -131,7 +131,7 @@ export interface SessionMethods {
   // session. Archive refuses a chat a factory item on the line holds; restore one in an archived workspace.
   'session.archive': Session
   'session.restore': Session
-  // Remote Control: on mirrors the chat to a claude.ai code session made with the host's claude.ai login (hostd reads
+  // Remote Control: on mirrors a Claude chat (AGENT_TRAITS remote; another agent's is refused) to a claude.ai code session made with the host's claude.ai login (hostd reads
   // it; it never leaves the host), both ways: the chat's events out (redacted, as session.events gives them, its
   // history first), and what is done there in as a client's would be: messages with their images, approval answers
   // (always where offered), interrupts, a model, a title (never a permission mode). Off closes it. Kept across hostd

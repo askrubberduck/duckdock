@@ -328,7 +328,7 @@ export async function startServer(
     // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
     if (method === 'workspace' && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir)
     if (method === 'workspaceRemoved') viewsAt?.stopGone()
-    if (method === 'session') line?.onSession(params as Session)
+    if (method === 'session') (line?.onSession(params as Session), remote?.onSession(params as Session))
   }
   const settings = createSettings(db, home, broadcast)
   // What the host keeps: a ONCE row and an idle chat's events, the host's retentionDays after their end (off: for good),
