@@ -19,7 +19,7 @@ import {
   sha256Hex,
   workspaceId,
 } from './params-base-schema.ts'
-import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, type Method, TABLE_KEY } from './protocol.ts'
+import { ARCHIVE_CLEAN_MAX, FORGE_KINDS, ISSUE_METHODS, type Method, TABLE_KEY } from './protocol.ts'
 import {
   archivePath,
   bool,
@@ -33,6 +33,7 @@ import {
   sharedEnvSchema,
   str,
 } from './settings-schema.ts'
+import { ISSUE_TRACKERS } from './tickets-shared.ts'
 
 const stamp = rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) // an archive's
 export const HOST_PARAMS = {
@@ -47,6 +48,13 @@ export const HOST_PARAMS = {
       error: "owner must be an owner's name on that forge",
     },
   ),
+  'issues.api': P({
+    tracker: oneOf(ISSUE_TRACKERS),
+    site: rule<string>('an https site', (v) => isStr(v) && /^https:\/\/[^/?#@]+$/.test(v)),
+    method: oneOf(ISSUE_METHODS),
+    path: rule<string>('an API path', (v) => isStr(v) && v.startsWith('/') && v.length <= 4096),
+    body: str.optional(),
+  }),
   'host.status': P(refresh),
   'tool.updates': P(refresh),
   'host.system': P({}),

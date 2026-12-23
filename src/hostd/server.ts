@@ -64,6 +64,7 @@ import { createHostOps } from './host-ops.ts'
 import { findTools, homeEnv, toolVersion } from './host-status.ts'
 import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
+import { issuesApi } from './issues-api.ts'
 import { createKitAgent } from './kit-agent.ts'
 import { createKitCapture } from './kit-capture.ts'
 import { createKitLibrary } from './kit-library.ts'
@@ -375,6 +376,7 @@ export async function startServer(
     planner: (id) => !!line?.plans(id),
 
     once,
+    login: (host) => (host ? hub.login(host) : (p) => issuesApi(p, settings.hostEnv().env)),
   })
   const runner = createMcpRunner(
     () => {

@@ -10,6 +10,9 @@ export const TRACKER_SECRETS = {
   github: 'DUCKDOCK_GITHUB_TOKEN',
   gitlab: 'DUCKDOCK_GITLAB_TOKEN',
 } as const
+// The methods an issue request takes (issues.api).
+export const ISSUE_METHODS = ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] as const
+export type { IssueTracker } from '../tickets-shared.ts'
 // A name that no shared secret has (vault.set, vault.secrets, kit-sync): duckdock's own, the trackers' among them.
 export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to

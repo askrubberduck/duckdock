@@ -657,21 +657,26 @@ const repos = z.record(z.string(), z.strictObject(repoMap, TABLE), TABLE)
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
 // repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
 // so a rolled-back hostd never meets it there.
+// host: the one whose gh or glab login an issue tracker goes through, '' this one; absent: its token.
 export const syncedTrackers = table({
   linear: table({}),
   jira: z.strictObject({ site: str, email: str }, TABLE),
-  github: z.strictObject({ site: str }, TABLE),
-  gitlab: z.strictObject({ site: str }, TABLE),
+  github: z.strictObject({ site: str, host: str.optional() }, TABLE),
+  gitlab: z.strictObject({ site: str, host: str.optional() }, TABLE),
   repos,
 })
 export type SyncedTrackers = z.infer<typeof syncedTrackers>
 // The client's own trackers.json (client/prefs.ts): the tokens, the repos' maps, the agents' mode (tickets-shared.ts).
 const agentsMode = oneOf(AGENTS_MODES)
+// An issue tracker's access: a token, or the gh or glab login of host (its name in the client's list; '' on that host).
+const issueSite = z
+  .strictObject({ site: str, token: str.optional(), host: str.optional() }, TABLE)
+  .refine((v) => (v.token === undefined) !== (v.host === undefined), { error: 'a table with a token or a host' })
 export const trackersFile = table({
   linear: z.strictObject({ apiKey: str }, TABLE),
   jira: z.strictObject({ site: str, email: str, token: str }, TABLE),
-  github: z.strictObject({ site: str, token: str }, TABLE),
-  gitlab: z.strictObject({ site: str, token: str }, TABLE),
+  github: issueSite,
+  gitlab: issueSite,
   repos,
   agents: agentsMode,
 })
@@ -684,8 +689,8 @@ export const trackersPatch = z
     {
       linear: z.object({ apiKey: nonEmpty }, TABLE).nullable(),
       jira: z.object({ site: str, email: str, token: str }, TABLE).partial().nullable(),
-      github: z.object({ site: str, token: str }, TABLE).partial().nullable(),
-      gitlab: z.object({ site: str, token: str }, TABLE).partial().nullable(),
+      github: z.object({ site: str, token: str, host: str }, TABLE).partial().nullable(),
+      gitlab: z.object({ site: str, token: str, host: str }, TABLE).partial().nullable(),
       repos: z
         .record(
           z.string(),

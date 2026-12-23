@@ -50,7 +50,7 @@ import {
   touchesLine,
   unknownKey,
 } from '../settings-schema.ts'
-import { TRACKERS, type Trackers, withTokens } from '../tickets.ts'
+import { signsIn, TRACKERS, type Trackers, withTokens } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
@@ -490,7 +490,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const trackerGaps = () => {
     const t = db.settings('trackers'),
       v = secrets.values()
-    return TRACKERS.filter((k) => t[k] && !v[TRACKER_SECRETS[k]]).map(
+    return TRACKERS.filter((k) => t[k] && !signsIn(t, k) && !v[TRACKER_SECRETS[k]]).map(
       (k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`,
     )
   }

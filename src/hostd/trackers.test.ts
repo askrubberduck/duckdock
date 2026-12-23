@@ -7,11 +7,14 @@ import {
   type AdapterStart,
   HostError,
   isKind,
+  type Params,
   type Project,
+  type Result,
   type Session,
   type TodoItem,
   type Workspace,
 } from '../protocol.ts'
+import { loginsFor } from '../tickets.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
@@ -21,7 +24,12 @@ import { createTrackers } from './trackers.ts'
 
 afterEach(cleanup)
 
-const session = (key: string | null, projectId = 'p1', todos?: TodoItem[], tracker: 'linear' | 'jira' = 'linear') =>
+const session = (
+  key: string | null,
+  projectId = 'p1',
+  todos?: TodoItem[],
+  tracker: 'linear' | 'jira' | 'github' = 'linear',
+) =>
   ({
     id: 's1',
     workspace: {
@@ -38,13 +46,14 @@ function unit(
   o: {
     synced?: object
     trusted?: boolean | Error // an Error: settings.trusted throws it
-    tracker?: 'linear' | 'jira'
+    tracker?: 'linear' | 'jira' | 'github'
     key?: string | null
     fetch?: any
     factory?: boolean
     write?: (...a: unknown[]) => Promise<unknown>
     todos?: TodoItem[]
     hub?: string
+    login?: (host: string) => ((p: Params<'issues.api'>) => Promise<Result<'issues.api'>>) | undefined
   } = {},
 ) {
   const asked: { to: string; p: any }[] = [],
@@ -67,6 +76,7 @@ function unit(
     factory: () => !!o.factory,
     ...(o.write && { write: o.write }),
     fetch: o.fetch,
+    login: o.login,
     once: createOnce(new Database(':memory:')),
   })
   return { t, asked, notes, o }
@@ -199,6 +209,70 @@ test('sync: the synced repos route as the client would: a key both trackers have
   const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   await t.call({ token, op: 'comment', args: { text: 'x' } })
   expect(urls).toEqual(['https://acme.atlassian.net/rest/api/3/issue/ENG-7/comment'])
+})
+
+test('sync, a login on a host: that host serves its chats alone; another asks who reaches it, past one that cannot, and a write runs once', async () => {
+  const synced = (host: string) => ({
+    github: { site: 'https://github.com', host },
+    repos: { 'github.com/acme/web': { tracker: 'github' } },
+  })
+  // its own login, or on a hub a member's
+  for (const at of ['', 'm1']) {
+    const ran: string[] = []
+    const here = unit({
+      synced: synced(at),
+      key: null,
+      login: (host) =>
+        host !== at
+          ? undefined
+          : async (p) => {
+              ran.push(`${p.method} ${p.path}`)
+              return { status: 200, headers: {}, body: p.path === '/user' ? '{"login":"me","id":1}' : '[]' }
+            },
+    })
+    const own = here.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+    expect(await here.t.call({ token: own, op: 'search' })).toMatchObject({ tickets: [] })
+    expect(ran.at(-1)).toStartWith('GET /repos/acme/web/issues?')
+    expect(here.asked).toEqual([])
+  }
+
+  const { t, asked } = unit({
+    synced: synced('box'),
+    key: 'GH-7',
+    tracker: 'github',
+    hub: 'hub',
+  })
+  expect(t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TICKETS).toBeUndefined() // nobody has a way to box
+  t.offer({ on: true }, 'app')
+  t.offer({ on: true }, 'hub')
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const said = t.call({ token, op: 'comment', args: { text: 'x' } }) as Promise<unknown>
+  await until(() => asked.length === 1)
+  expect(asked[0]!.to).toBe('hub')
+  t.answer({ id: asked[0]!.p.id, error: 'not connected', pass: true }, 'hub')
+  await until(() => asked.length === 2)
+  expect(asked[1]).toMatchObject({ to: 'app', p: { op: 'comment', args: { key: 'GH-7', text: 'x' } } })
+  t.answer({ id: asked[1]!.p.id, error: 'github: 500' }, 'app') // it may have run: nobody else is asked
+  await expect(said).rejects.toThrow('github: 500')
+  expect(asked.length).toBe(2)
+
+  // all pass: nothing was written, so the same rid writes once the login is there
+  t.closed('hub')
+  const again = () => t.call({ token, op: 'comment', args: { text: 'y' }, rid: 'r1' }) as Promise<unknown>
+  const none = again()
+  await until(() => asked.length === 3)
+  t.answer({ id: asked[2]!.p.id, error: 'box is not connected', pass: true }, 'app')
+  await expect(none).rejects.toThrow('box is not connected')
+  const kept = again()
+  await until(() => asked.length === 4)
+  t.answer({ id: asked[3]!.p.id, result: { id: 'c1' } }, 'app')
+  expect(await kept).toEqual({ id: 'c1' })
+
+  // a new ticket under a Linear parent needs no GitHub login
+  const both = { linear: { apiKey: 'k' }, github: { site: 'https://github.com', host: 'box' } }
+  const web = { origin: 'https://github.com/acme/web' }
+  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'ENG-1' }] })).toEqual([])
+  expect(loginsFor(both, { ...web, items: [{ ref: 'a', title: 'a', body: '', parent: 'GH-1' }] })).toEqual(['box'])
 })
 
 // The whole path: hostd gives the agent the server once a client offered; the shim (as the agent runs it) calls with

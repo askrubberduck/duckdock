@@ -37,6 +37,8 @@ import { quote } from '../shell-words.ts'
 import {
   createTickets,
   hasTracker,
+  loginsFor,
+  signsIn,
   runOp,
   syncedOf,
   tokenOf,
@@ -208,6 +210,7 @@ export function createClient(
     known?: () => boolean
     fetch?: typeof fetch
     warn?: (s: string) => void
+    here?: (p: Params<'issues.api'>) => Promise<Result<'issues.api'>> // a hub's own gh or glab login (host '')
   },
   log?: (s: string) => void,
   via?: Via,
@@ -218,7 +221,15 @@ export function createClient(
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
   trackers ??= via && { read: () => ({}) } // a via connection offers its MCP servers with no trackers too
   const warned = trackers?.warn ?? log ?? (() => {}) // never console: the TUI's stderr is its screen
-  const tickets = trackers && createTickets(() => trackers.read(true), trackers.fetch)
+  const tickets =
+    trackers
+    && createTickets(
+      () => trackers.read(true),
+      trackers.fetch,
+      (host, p) => (host === '' && trackers.here ? trackers.here(p) : byName(host).call('issues.api', p)),
+    )
+  const reaches = (host: string) =>
+    host === '' ? !!trackers?.here : hosts.some((h) => h.state.name === host && h.state.connected)
 
   const host = (name: string) => {
     let removed = false,
@@ -396,7 +407,8 @@ export function createClient(
             if (value) await rpc('secret.set', { name, value })
             else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
           }
-          const send = (t: Trackers) => rpc('tracker.sync', { trackers: sync && hasTracker(t) ? syncedOf(t) : null })
+          const send = (t: Trackers) =>
+            rpc('tracker.sync', { trackers: sync && hasTracker(t) ? syncedOf(t, name) : null })
           await send(c).catch((e) => {
             // before 0.13.0: a hostd that knows no issue tracker refuses the whole; it keeps the others
             const old = withoutIssues(c)
@@ -405,11 +417,13 @@ export function createClient(
         } catch (e) {
           warn(e)
         }
-      await rpc('tracker.offer', { on: mode === 'relay' && hasTracker(c) }).catch(warn)
+      // sync: a tracker that signs in on one host is asked of this client by the others
+      const serves = mode === 'relay' ? hasTracker(c) : mode === 'sync' && TRACKERS.some((x) => signsIn(c, x))
+      await rpc('tracker.offer', { on: serves }).catch(warn)
     }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an
     // id already answered (or under way) gets that answer again: its write is not made twice. Swept: ask ids never repeat.
-    const asked = ttlCache<Promise<{ result?: unknown; error?: string }>>(
+    const asked = ttlCache<Promise<{ result?: unknown; error?: string; pass?: true }>>(
       connLimits.askMs,
       Infinity, // a dedupe: swept by its ttl alone
       () => performance.now(),
@@ -418,12 +432,20 @@ export function createClient(
     const answer = async (a: Notifications['tracker.ask']) => {
       const r = await asked.once(a.id, false, async () => {
         try {
-          if (!tickets || via?.out?.(name) || (trackers!.read().agents ?? 'relay') !== 'relay')
+          const c = trackers!.read(),
+            logins = loginsFor(c, a.args ?? {}),
+            mode = c.agents ?? 'relay'
+          if (!tickets || via?.out?.(name) || !(mode === 'relay' || (mode === 'sync' && logins.length)))
             throw new Error('this duckdock client does not relay tickets')
           if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`)
           if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
             throw new Error(`ticket ${a.op} refused: the project is not trusted`)
-          return { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null }
+          const off = logins.find((x) => !reaches(x))
+          if (off !== undefined && a.op !== 'search')
+            return { error: `its tracker signs in on ${off || 'the hub'}, which is not connected`, pass: true }
+          // a listing still has the other trackers': kept unless another connection reaches them all
+          const result = (await runOp(tickets, a.op, a.args ?? {})) ?? null
+          return { result, ...(off !== undefined && { pass: true as const }) }
         } catch (e) {
           return { error: String((e as Error)?.message ?? e) }
         }

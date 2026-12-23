@@ -361,7 +361,7 @@ test('tickets from a paired device: comment, move, create, params checked and jo
   ])
     expect((await c.rpc(m)).error).toBeTruthy()
   // the tracker relay is the Mac's client's
-  for (const method of ['tracker.sync', 'tracker.offer', 'tracker.call', 'tracker.answer'])
+  for (const method of ['tracker.sync', 'tracker.offer', 'tracker.call', 'tracker.answer', 'issues.api'])
     expect((await c.rpc({ op: 'call', host: 'local', method, params: {} })).error).toStartWith('refused:')
   const log = devices.actions(100, device).map((a) => ({ op: a.op, params: JSON.parse(a.params) })) // the latest first: findLast, the first of each
   expect(log.findLast((a) => a.op === 'ticket.comment')!.params.key).toBe('ENG-142')

@@ -67,6 +67,8 @@ export interface HubMethods {
   // Replaces the synced trackers (null: none).
   'tracker.sync': {}
   // A tracker.ask's answer, from the connection it went to: result, or error (a message, no token in it).
+  // pass: it has no way to the login that the op needs, so it wrote nothing: another connection is asked, and with none
+  // left its result or error stands.
   'tracker.answer': {}
   // The MCP server's call. token: its chat's (DUCKDOCK_MCP_TOKEN, valid while that chat's agent runs). Served with
   // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,

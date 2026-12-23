@@ -119,6 +119,10 @@ export function createProjects(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           .map((r) => ({ ...r, source: p.forge === 'github' ? r.name : `https://${on.host}/${r.name}.git` })),
       }
     },
+    // the demo's trackers answer in serve's place (tickets.ts): no request goes through a host's login
+    'issues.api': () => {
+      throw new HostError('forge', 'the demo has no gh or glab login')
+    },
     'project.create': (host, p) => {
       if (!dirName(p.name)) throw new Error('name must be a folder name')
       const t = treeOf(host)

@@ -15,6 +15,7 @@ import {
   type AdapterStart,
   type Notifications,
   type Params,
+  type Result,
   type Session,
   type TicketBefore,
   type TicketDraft,
@@ -24,8 +25,8 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { hasTracker, sessionTicket, sessionTracker } from '../tickets-shared.ts'
-import { createTickets, runOp, type TicketList, type TicketView } from '../tickets.ts'
+import { hasTracker, loginHost, sessionTicket, sessionTracker, TRACKERS } from '../tickets-shared.ts'
+import { createTickets, loginsFor, runOp, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
 import type { TodoNotes } from './db.ts'
 import type { Once } from './once.ts'
@@ -68,24 +69,33 @@ export function createTrackers<S>(o: {
   note: (workspace: WorkspaceId) => TodoNotes // the task-list comments last sent for the workspace, by key (db.ticketTodos)
   setNote: (workspace: WorkspaceId, v: TodoNotes) => void
   fetch?: Fetch
+  // The way to a host's gh or glab login from here: '' this one's own, else a member's on a hub; undefined: none.
+  login?: (host: string) => ((p: Params<'issues.api'>) => Promise<Result<'issues.api'>>) | undefined
 }) {
   const tokens = new Map<string, SessionId>() // token -> session
   const offering = new Set<S>() // in offer order: the last one is asked (a silent one moves first, see relay)
   const silent = new Set<S>() // let an ask time out since its last offer or answer: a hub among them is not asked first
   const asks = new Map<
     string,
-    { s: S; write: boolean; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }
+    { s: S; write: boolean; res: (v: unknown) => void; rej: (e: Error) => void; next: () => boolean; timer: Timer }
   >()
   const synced = () => {
     const c = o.settings.trackers()
     return hasTracker(c) ? c : null
   }
+  // Nobody took the write: its rid is not kept, so a retry runs.
+  const notRun = (why: string) => Object.assign(new Error(why), { notRun: true })
+  const ownLogin = (host: string, p: Params<'issues.api'>) =>
+    o.login?.(host)?.(p) ?? Promise.reject(new Error(`it signs in on ${host || 'this host'}, and ${NO_CLIENT}`))
+  // An op whose tracker signs in on a host with no way there from here: a client or the hub may have one.
+  const away = (c: ReturnType<typeof synced>, args: TrackerArgs) =>
+    !!c && loginsFor(c, args).some((host) => !o.login?.(host))
   // One tickets client while the synced trackers and their tokens hold (its listings and views cached by origin), a new
   // one once they move: keyed by their hash, as it holds the tokens.
   let client: { key: string; t: ReturnType<typeof createTickets> } | undefined
   const ticketsFor = (c: NonNullable<ReturnType<typeof synced>>) => {
     const key = sha256(JSON.stringify(c))
-    if (client?.key !== key) client = { key, t: createTickets(() => c, o.fetch) }
+    if (client?.key !== key) client = { key, t: createTickets(() => c, o.fetch, ownLogin) }
     return client.t
   }
   // rid: an agent's create's or comment's once key: its relayed ask carries it, and a late answer is kept under it.
@@ -96,10 +106,22 @@ export function createTrackers<S>(o: {
     rid?: string,
   ): Promise<unknown> => {
     const c = synced()
-    if (c) return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
+    // a listing with nobody to ask still has the trackers served here, the other's failure in its error
+    if (c && !(away(c, args) && (offering.size || op !== 'search')))
+      return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
-  const reachable = () => !!synced() || offering.size > 0
+  const reachable = () => {
+    const c = synced()
+    return (
+      offering.size > 0
+      || (!!c
+        && TRACKERS.some((x) => {
+          const host = loginHost(c, x)
+          return c[x] && (host === undefined || o.login?.(host))
+        }))
+    )
+  }
   // The factory line's own call, no chat's: to the repo's mapped tracker. null: no tracker known here (none synced, no
   // client offering), or a write of a project not trusted.
   const onMapped = async <T = unknown>(
@@ -110,6 +132,7 @@ export function createTrackers<S>(o: {
   ): Promise<T | null> => {
     const origin = o.origin(project)
     if (!origin || (write && !o.settings.trusted(project)) || !reachable()) return null
+    if (!offering.size && away(synced(), { ...args, origin })) return null
     return run(op, { ...args, origin, mapped: true }, write || o.settings.trusted(project)) as Promise<T>
   }
   const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown
@@ -125,7 +148,7 @@ export function createTrackers<S>(o: {
   ): Promise<unknown> => {
     const left = [...offering].filter((x) => !tried.has(x))
     const to = left.find((x) => !silent.has(x) && o.hub?.(x)) ?? left.at(-1)
-    if (to === undefined) return Promise.reject(new Error(NO_CLIENT))
+    if (to === undefined) return Promise.reject(notRun(NO_CLIENT)) // a write goes on from a pass alone
     tried.add(to)
     const ask = randomUUID()
     return new Promise((res, rej) => {
@@ -145,7 +168,12 @@ export function createTrackers<S>(o: {
         } else if ([...offering].every((x) => tried.has(x))) rej(new Error(why))
         else res(relay(op, args, trusted, tried))
       }, ms)
-      asks.set(ask, { s: to, write: TRACKER_WRITES.includes(op), res, rej, timer })
+      const next = () => {
+        const more = [...offering].some((x) => !tried.has(x))
+        if (more) res(relay(op, args, trusted, tried, rid))
+        return more
+      }
+      asks.set(ask, { s: to, write: TRACKER_WRITES.includes(op), res, rej, next, timer })
       o.ask(to, { id: ask, op, args, trusted, ...(rid && { rid }) })
     })
   }
@@ -234,7 +262,8 @@ export function createTrackers<S>(o: {
       silent.delete(s)
       asks.delete(p.id)
       clearTimeout(a.timer)
-      if (typeof p.error === 'string') a.rej(new Error(p.error))
+      if (p.pass && a.next()) return {}
+      if (typeof p.error === 'string') a.rej(p.pass ? notRun(p.error) : new Error(p.error))
       else a.res(p.result ?? null)
       return {}
     },
@@ -288,7 +317,9 @@ export function createTrackers<S>(o: {
       // its message kept, never run again. What hostd refused before (no token, untrusted, no key) keeps no rid.
       const rid = (p.op === 'create' || p.op === 'comment') && p.rid ? `${id}:${p.rid}` : undefined
       const unknown = (e: unknown) => {
-        throw isKind(e, 'unknown') ? e : new HostError('unknown', (e as Error).message)
+        throw isKind(e, 'unknown') || (e as { notRun?: boolean }).notRun
+          ? e
+          : new HostError('unknown', (e as Error).message)
       }
       const once = (go: () => Promise<unknown>) => (rid ? o.once('tracker.call', rid, () => go().catch(unknown)) : go())
       if (synced()) o.settings.trackers(true) // a broken secrets.json: refused before the rid is kept

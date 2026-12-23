@@ -147,6 +147,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'tracker.answer',
   'tracker.call',
   'tracker.sync',
+  'issues.api', // the client's tickets go through it; a device's through serve's
   'kit.apply',
   'kit.drop',
   'vault.put',

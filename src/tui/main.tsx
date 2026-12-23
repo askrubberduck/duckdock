@@ -72,7 +72,11 @@ if (process.env.DUCKDOCK_MOCK) {
     undefined,
     () => dockToSend(),
   )
-  tickets = createTickets(() => readTrackers())
+  tickets = createTickets(
+    () => readTrackers(),
+    undefined,
+    (host, p) => client.call(host, 'issues.api', p),
+  )
   const repos = () => setTicketRepos(readTrackers().repos ?? {}) // the keys that link (client/ticket-links.ts)
   repos()
   watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json

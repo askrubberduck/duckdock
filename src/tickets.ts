@@ -7,16 +7,28 @@ import { trackerError, type TrackerError } from './external-tracker-schema.ts'
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
 import { KEY, OP_ARGS, ticketDrafts, type TicketAct } from './params-schema.ts'
-import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp, type TrackerReply } from './protocol.ts'
+import {
+  ISSUE_METHODS,
+  originKey,
+  type Params,
+  type Result,
+  type TicketDraft,
+  type TrackerArgs,
+  type TrackerOp,
+  type TrackerReply,
+} from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
 import { githubTracker } from './tickets-github.ts'
 import { gitlabTracker } from './tickets-gitlab.ts'
-import { repoOn } from './tickets-issues.ts'
+import { apiPath, repoOn } from './tickets-issues.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import {
   ISSUE_PREFIX,
+  ISSUE_TRACKERS,
+  type IssueTracker,
   issueTracker,
+  loginHost,
   prefixOfMap,
   TRACKER_NAME,
   TRACKERS,
@@ -117,19 +129,22 @@ const str = (v: string | undefined, what: string) => {
   if (!v?.trim() || v.length > 2000) throw new Error(`${what} must be a non-empty string`)
   return v.trim()
 }
+const httpsSite = (name: string, v: string | undefined) => {
+  const at = new URL(str(v, `${name} site`).replace(/^(?!https?:\/\/)/i, 'https://'))
+  if (at.protocol !== 'https:') throw new Error(`${name} site must be https`)
+  return at.origin
+}
 // A tracker's site and token, the patch over the saved ones; site: the one to take when neither names it.
 function siteOf(
   name: string,
-  was: { site: string; token: string } | undefined,
+  was: { site: string; token?: string } | undefined,
   p: { site?: string; token?: string },
   site?: string,
 ) {
-  const at = new URL(str(p.site ?? was?.site ?? site, `${name} site`).replace(/^(?!https?:\/\/)/i, 'https://'))
-  if (at.protocol !== 'https:') throw new Error(`${name} site must be https`)
+  const at = httpsSite(name, p.site ?? was?.site ?? site)
   // Who changes the site may not know the saved token: it never goes to another one.
-  if (was && at.origin !== was.site && !p.token)
-    throw new Error(`a new ${name} site needs its API token: enter it again`)
-  return { site: at.origin, token: str(p.token ?? was?.token, `${name} API token`) }
+  if (was && at !== was.site && !p.token) throw new Error(`a new ${name} site needs its API token: enter it again`)
+  return { site: at, token: str(p.token ?? was?.token, `${name} API token`) }
 }
 // trackers.set's patch, as serve got it: parsed here, its door.
 export function patchTrackers(c: Trackers, raw: unknown): Trackers {
@@ -148,7 +163,18 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
   ] as const) {
     const v = p[x]
     if (v === null) delete out[x]
-    else if (v) out[x] = siteOf(TRACKER_NAME[x], c[x], v, site)
+    else if (v) {
+      const { host = v.token === undefined ? c[x]?.host : undefined, ...own } = v
+      if (host !== undefined && v.token !== undefined)
+        throw new Error(`${TRACKER_NAME[x]}: a token or a host, not both`)
+      out[x] =
+        host === undefined
+          ? siteOf(TRACKER_NAME[x], c[x], own, site)
+          : {
+              site: httpsSite(TRACKER_NAME[x], own.site ?? c[x]?.site ?? site),
+              host: str(host, `${TRACKER_NAME[x]} host`),
+            }
+    }
   }
   if (p.repos) {
     const repos = { ...c.repos }
@@ -224,12 +250,29 @@ function pace() {
 // read: the saved config, read on every call (Settings edits it; hostd's trackers.ts keeps one client while it holds).
 // Listings and views are cached 60 s (refresh skips that), one request per key at a time. f: the global fetch as it is
 // at each call, not at creation (a test stubs it for its file while one hostd serves several).
-export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fetch(url, init)) {
+// login: a request through a host's gh or glab login (issues.api), for a tracker that signs in there.
+export function createTickets(
+  read: () => Trackers,
+  f: Fetch = (url, init) => fetch(url, init),
+  login?: (host: string, p: Params<'issues.api'>) => Promise<Result<'issues.api'>>,
+) {
   // Listings by origin apart from views: ownerOf reads the listings, so no view ever evicts one.
   const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
     views = ttlCache<Promise<TicketView>>(60_000, 500)
   const clear = () => (lists.clear(), views.clear())
   const paces = Object.fromEntries(TRACKERS.map((x) => [x, pace()])) as Record<Tracker, ReturnType<typeof pace>>
+
+  const through = async (host: string, tracker: IssueTracker, site: string, url: string, init: RequestInit) => {
+    if (!login) throw new Error(`no way to its login on ${host || 'this host'} from here`)
+    const r = await login(host, {
+      tracker,
+      site,
+      method: issueMethod(init.method),
+      path: apiPath(url),
+      ...(typeof init.body === 'string' && { body: init.body }),
+    })
+    return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: r.headers })
+  }
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
@@ -247,11 +290,19 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     // A read that a 429 refused goes again after the pause; a write's refusal is its caller's.
     const send = async (left: number): Promise<Response> => {
       await own.clear(by)
-      const r = await f(url, {
-        ...init,
-        headers: { Authorization: p.auth(c, secrets), Accept: 'application/json', 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20_000),
-      })
+      const x = ISSUE_TRACKERS.find((y) => y === p.name),
+        at = x && c[x]
+      const r = await (x && at?.host !== undefined
+        ? through(at.host, x, at.site, url, init)
+        : f(url, {
+            ...init,
+            headers: {
+              Authorization: p.auth(c, secrets),
+              Accept: 'application/json',
+              'Content-Type': 'application/json',
+            },
+            signal: AbortSignal.timeout(20_000),
+          }))
       const after = p.limited?.(r.status, r.headers) ?? (r.status === 429 ? r.headers.get('retry-after') : undefined)
       if (after === undefined) return r
       own.refused(after)
@@ -593,6 +644,27 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   }
 }
 export type Tickets = ReturnType<typeof createTickets>
+const issueMethod = (m = 'GET') => {
+  const x = ISSUE_METHODS.find((y) => y === m)
+  if (!x) throw new Error(`no ${m} request on an issue`)
+  return x
+}
+
+// The hosts whose login an op's trackers go through ('': this one): the ticket's own tracker, the repo's mapped one or
+// the key's; a listing without a mapping reads each that has the repo. A create has no key of its own: its outer
+// parent's, and with neither it needs a login only where no other tracker could take it.
+export function loginsFor(c: Trackers, a: TrackerArgs): string[] {
+  const outer = a.items?.map((x) => x.parent).find((x) => x && !a.items!.some((y) => y.ref === x)),
+    key = (a.key ?? outer)?.toUpperCase(),
+    byKey = key && issueTracker(key),
+    one =
+      a.tracker
+      ?? (a.origin && c.repos?.[originKey(a.origin) ?? '']?.tracker)
+      ?? (byKey && c[byKey] ? byKey : undefined)
+  if (!one && !key && a.items && TRACKERS.filter((x) => c[x]).length > 1) return []
+  const xs = one ? [one] : key ? [] : ISSUE_TRACKERS.filter((x) => c[x] && repoOn(c[x].site, a.origin))
+  return xs.flatMap((x) => loginHost(c, x) ?? [])
+}
 
 // edit's and link's args past their parse, as runOp and hostd's factory writes (factory-writes.ts) both take them.
 export function editOf(a: z.output<typeof OP_ARGS.edit>) {

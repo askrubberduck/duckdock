@@ -42,7 +42,11 @@ export function backend(log?: (s: string) => void) {
       )
   const tickets = process.env.DUCKDOCK_MOCK
     ? mockTickets()
-    : createTickets(() => readTrackers(undefined, false, console.error))
+    : createTickets(
+        () => readTrackers(undefined, false, console.error),
+        undefined,
+        (host, p) => client.call(host, 'issues.api', p),
+      )
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
   watchLoadout(() => void client.dockChanged?.(), DOCK)
   watchLoadout(() => void client.dockChanged?.()) // prefs.json: the Labs (settings.labs) go with it
