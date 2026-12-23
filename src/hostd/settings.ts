@@ -866,6 +866,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     checkpoints: () => host().checkpoints ?? app().checkpoints,
     // How long the host keeps a ONCE row and a chat's events: the host's own, else every host's, else RETENTION_DAYS.
     retentionDays: () => host().retentionDays ?? app().retentionDays ?? RETENTION_DAYS,
+    // How long an archived workspace stays, on every host; undefined: for good.
+    archivedDays: () => app().archivedDays,
     // The shell a project's commands run in (scripts, views, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>

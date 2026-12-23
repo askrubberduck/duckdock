@@ -691,10 +691,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // Branch tips before each import here (null: it made the branch), for workspace.remove's undoImport.
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>()
-  function removeWorkspace(id: WorkspaceId, undoImport = false, force = false) {
+  // archivedBefore (the prune): only while it is still archived since before then, as seen inside the lock.
+  function removeWorkspace(id: WorkspaceId, undoImport = false, force = false, archivedBefore?: number) {
     return removingWorkspaces.run(id, () =>
       serial(id, async () => {
         const w = mustWs(id)
+        if (archivedBefore !== undefined && !(w.archivedAt && w.archivedAt < archivedBefore)) return
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
         const open = await termsIn(id), // an archived one's too: an older hostd left them running
           why = w.archivedAt ? open.why : busyWhy(id, open.why)
@@ -719,8 +721,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             refSha(w.repoPath, tipRef(id)),
             w.branch ? refSha(w.repoPath, `refs/heads/${w.branch}`) : null,
           ])
+          // No one looks before a prune: a branch that another workspace has too (made later on it) stays.
+          const shared =
+            archivedBefore !== undefined
+            && db.workspaces().some((x) => x.id !== id && x.repoPath === w.repoPath && x.branch === w.branch)
           if (!w.archivedAt) await endTerms(w, open)
-          await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id) && (!tip || head === tip))
+          await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id) && !shared && (!tip || head === tip))
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', tipRef(id)]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${id}`]).catch(() => {})
@@ -771,6 +777,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     },
     workspaceRemove: (p: Params<'workspace.remove'>) =>
       removeWorkspace(p.id, p.undoImport === true, p.force === true).then(() => ({})),
+    workspaceExpire: (id: WorkspaceId, before: number) => removeWorkspace(id, false, false, before),
     workspaceArchive: (p: Params<'workspace.archive'>) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     // A live worktree's dir deleted by hand: put back at the same dir on its branch (agents resume by cwd). false: a

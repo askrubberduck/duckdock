@@ -151,6 +151,11 @@ test('h every host’s history; a host’s own marked, c its checkpoints off as 
   if (p.k !== 'rename') throw new Error(p.k)
   await p.save(' 90 ')
   await p.save('never')
+  items[0]!.keys!.a!()
+  const a = pops[1]!
+  if (a.k !== 'rename') throw new Error(a.k)
+  await a.save('14')
+  await a.save('never')
   items[0]!.keys!.c!()
   items[1]!.keys!.c!() // not read: nothing
   items[0]!.keys!.u!()
@@ -158,6 +163,8 @@ test('h every host’s history; a host’s own marked, c its checkpoints off as 
   expect(patches).toEqual([
     { retentionDays: 90 },
     { retentionDays: 'off' },
+    { archivedDays: 14 },
+    { archivedDays: null }, // never: unset
     { archive: { hosts: { a: { clean: null } } } },
   ])
   expect(ran).toEqual([
