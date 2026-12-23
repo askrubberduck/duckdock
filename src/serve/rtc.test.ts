@@ -292,7 +292,12 @@ function hello(n: number) {
 test('strangers: first packets without a handshake keep no page out, nor does a message past the bytes before a login', async () => {
   const sockets = Array.from({ length: 48 }, () => createSocket('udp4'))
   try {
-    sockets.forEach((x, n) => x.send(hello(n), rtc.port, '127.0.0.1'))
+    // All in before the page's own first packet: one that comes after it may push the page out as the oldest.
+    await Promise.all(
+      sockets.map(
+        (x, n) => new Promise<void>((ok, no) => x.send(hello(n), rtc.port, '127.0.0.1', (e) => (e ? no(e) : ok()))),
+      ),
+    )
     const p = await page(undefined, true)
     await p.opened()
     p.ch.send(Buffer.alloc(200 << 10, CTL | FIN)) // whole, it would be told off (code 1002)

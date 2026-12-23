@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { fake, fakeSends } from '../adapters/fake.ts'
 import {
   type AdapterStart,
-  isKind,
   type Post,
   type Project,
   type Result,
@@ -474,7 +473,8 @@ test("a send killed after the agent's receipt is sent again once at start, and a
   await h.kill()
   h = await killable(home) // its start sends the task again
   await until(() => tasks() === 2 || null, 5000, 'the task sent again at start')
-  expect(isKind(await h.c.call('session.deliver', deliver).catch((e: unknown) => e), 'unknown')).toBe(true)
+  const again = await h.c.call('session.deliver', deliver).catch((e: Error & { kind?: string }) => [e.kind, e.message])
+  expect(again).toEqual(['unknown', expect.stringContaining('was cut before its end')])
   expect(await h.c.call('session.send', send)).toEqual({})
   await Bun.sleep(200)
   expect([tasks(), h.sent().filter((x) => x === 'plain').length]).toEqual([2, 1])
