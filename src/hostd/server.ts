@@ -644,17 +644,21 @@ export async function startServer(
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
-  // blocks (a *Sync call). A loop that never comes back is the watchdog's.
-  let tickAt = performance.now()
+  // blocks (a *Sync call), and the CPU time this process had meanwhile: far under the block, the machine was busy with
+  // others or it waited on a disk. A loop that never comes back is the watchdog's.
+  let tickAt = performance.now(),
+    cpu = process.cpuUsage()
   life.every(
     100,
     () => {
       const now = performance.now(),
-        late = now - tickAt - 100
+        late = now - tickAt - 100,
+        used = process.cpuUsage(cpu)
       tickAt = now
+      cpu = process.cpuUsage()
       if (late > 250)
         console.warn(
-          `${new Date().toISOString()} duckdock hostd: event loop blocked ${Math.round(late)} ms, last: ${lastMark()}`,
+          `${new Date().toISOString()} duckdock hostd: event loop blocked ${Math.round(late)} ms, ${Math.round((used.user + used.system) / 1000)} ms of CPU, last: ${lastMark()}`,
         )
     },
     { unref: true },

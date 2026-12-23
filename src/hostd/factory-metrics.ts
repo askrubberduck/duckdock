@@ -140,17 +140,17 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       list(p: Params<'factory.list'>): Result<'factory.list'> {
         const decisions = decisionsOf(p.project)
         const items = mods().listView(store.listItems(p.project), p.project)
-        // a question's or answer's gist: an agent's
-        const log = store
-          .listLog(p.project)
-          .map(logOf)
-          .map((l) => ({ ...l, reason: l.reason && settings.redactStored(l.reason) }))
+        const moves = store.listLog(p.project).map(logOf),
+          said = store.listEvents(p.project)
+        // Each list's texts redacted in one call: a call reads the secrets' files. A reason: a question's or answer's gist, an agent's.
+        const reasons = settings.redactStored(moves.map((l) => l.reason)),
+          texts = settings.redactStored(said.map((e) => e.text))
         return {
           items,
           projects: projectsNow(),
           host: { wip: db.settings('host').factory?.wip ?? null, next: mods().next() },
-          log,
-          events: store.listEvents(p.project).map((e) => ({ ...e, text: e.text && settings.redactStored(e.text) })),
+          log: moves.map((l, i) => ({ ...l, reason: reasons[i]! })),
+          events: said.map((e, i) => ({ ...e, text: texts[i]! })),
           decisions,
           lessons: store.listLessons(p.project).map(mods().lessonOf),
           providers: store.providersOut().map(({ project: _, ...x }) => x),
