@@ -111,7 +111,10 @@ export function childHead(m: HeadModel, a: HeadActions) {
     readOnlyChip(m, a)
   )
   return (
-    <div className="topbar subhead">
+    <div
+      className="topbar subhead"
+      data-tauri-drag-region
+    >
       <span className="hstack trunc">
         {(m.slot || m.parent) && (
           <button

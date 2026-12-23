@@ -367,6 +367,7 @@ async function render() {
         { call: (async () => {}) as never, setDialog() {}, close() {}, back() {}, detach() {}, pin() {} },
       )}
       <div className="grow" />
+      {createElement('div', { dangerouslySetInnerHTML: { __html: composer } })}
     </aside>,
   )
   const [right, rightOpen] = [sideOf(true), sideOf(false)]
@@ -547,11 +548,12 @@ async function reach(devices: Record<string, Device>) {
       dev = devices[d!]!
     return [
       ...unreachable(k, f, dev.safe!, DOCKED.has(g!)),
-      // a slim tablet's settings tabs take the whole width; its child pane the whole height (up to 900 px) too
-      ...(dev.tablet && ((g === 'settings' && dev.w < WIDE) || (g === 'sub' && dev.w <= 900))
-        ? f.boxes[ROOM]!.flatMap((x) => [
-            ...(x.w < dev.w - 0.5 ? [`${k}: ${x.w} px wide of ${dev.w}`] : []),
-            ...(g === 'sub' && x.y + x.h < f.edge - (dev.kb ? 0 : dev.safe!.b) - 0.5
+      // a phone's settings list and a slim tablet's settings tabs take the whole width; a child pane (up to 900 px) the
+      // whole height too, a phone's under the home bar, as its parent's composer
+      ...((g === 'settings' && dev.w < WIDE) || (g === 'sub' && dev.w <= 900)
+        ? f.boxes[ROOM]!.filter((x) => x.display !== 'none').flatMap((x) => [
+            ...(x.w < dev.w - dev.safe!.l - dev.safe!.r - 0.5 ? [`${k}: ${x.w} px wide of ${dev.w}`] : []),
+            ...(g === 'sub' && x.y + x.h < f.edge - (dev.kb || dev.phone ? 0 : dev.safe!.b) - 0.5
               ? [`${k}: ends at ${x.y + x.h}, over its parent chat`]
               : []),
           ])
@@ -602,3 +604,9 @@ test('unreachable() reports each way a control is out of reach', async () => {
 test('tablets: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(TABLETS)).toEqual([])
 }, 120_000)
+test("the Mac app's narrow window: a child pane's head clears the window buttons", async () => {
+  const m = await markup()
+  const body = `<div data-tauri style="height: 100%">${shell('', m.side, m.chat, m.sub, '')}</div>`
+  const L = await layout(['.subhead .btn'], { mac: { w: 800, h: 700, phone: false, body } })
+  expect(L.mac!.boxes['.subhead .btn']![0]!.x).toBeGreaterThanOrEqual(80) // --titlebar-left
+}, 30_000)
