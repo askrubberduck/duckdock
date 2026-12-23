@@ -145,6 +145,9 @@ test('blockers: the open one open, the done one not; started, an open one holds 
   expect(b.holds).toBe('merge')
   expect(blockersOf(view, pageItem({ ...stand('queued'), blocked: true })).holds).toBe('start')
   expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined()
+  // another repo's issue, which the line keeps in upper case, is one blocker
+  const core = { ...view.blockedBy![0]!, key: 'acme/core#5' }
+  expect(blockersOf({ blockedBy: [core] }, pageItem({ blockedBy: ['ACME/CORE#5'] })).list.length).toBe(1)
 })
 
 test("criteria: the ticket's with the latest verdict (✓, ✕ with its evidence, ○ not judged), then the line's own", () => {

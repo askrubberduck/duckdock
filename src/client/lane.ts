@@ -451,7 +451,9 @@ export function blockersOf(
   v?: Pick<TicketView, 'blockedBy'>,
   i?: Pick<FactoryItem, 'blockedBy' | 'waits' | keyof Standing>,
 ): { list: Blocker[]; holds?: 'start' | 'merge' } {
-  const keys = [...new Set([...(v?.blockedBy ?? []).map((x) => x.key), ...(i?.blockedBy ?? [])])]
+  const listed = v?.blockedBy ?? [],
+    has = new Set(listed.map((x) => x.key.toUpperCase())) // the line keeps its keys in upper case
+  const keys = [...listed.map((x) => x.key), ...new Set((i?.blockedBy ?? []).filter((k) => !has.has(k.toUpperCase())))]
   const list = keys.map((key): Blocker => {
     const x = v?.blockedBy?.find((y) => y.key === key)
     return {

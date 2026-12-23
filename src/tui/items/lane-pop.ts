@@ -6,7 +6,7 @@ import { notify } from '../../client/notices.ts'
 import { labOn, peekLists } from '../../client/scope.ts'
 import { state, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
-import { ticketIdIn } from '../../client/ticket-links.ts'
+import { TICKET_KEY, ticketIdIn } from '../../client/ticket-links.ts'
 import { type Client } from '../../client/types.ts'
 import { type Card, workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
@@ -19,6 +19,7 @@ import {
   type FactoryReview,
   type ProjectId,
 } from '../../protocol.ts'
+import { otherRepo } from '../../tickets-shared.ts'
 import { parseTicketId, type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -198,9 +199,15 @@ export function lanePop(
           ask(
             t('tui.linkKeyAsk', { key: tk, rel: t(rel === 'blockedBy' ? 'ticket.blockedBy' : 'ticket.related') }),
             '',
-            (x) => (x.trim() ? (as(rel, (l) => [...l, x.trim().toUpperCase()]), Promise.resolve()) : Promise.resolve()),
+            async (x) => {
+              const k = x.trim().toUpperCase()
+              if (!k) return
+              if (!TICKET_KEY.test(k) || k === tk.toUpperCase()) return notify(t('ticket.badKey'), 'error')
+              as(rel, (l) => [...l, k])
+            },
           ),
       })
+      const own = (xs: Ticket[] = []) => xs.filter((x) => !otherRepo(x.key)) // the others change on their site
       // that relation alone: another one to the same ticket stays (saveTicket)
       const row = (rel: Rel, label: string, x: Ticket) => ({
         left: `${label} ${x.key} ${x.title}`,
@@ -214,9 +221,9 @@ export function lanePop(
         idx: 0,
         title: t('tui.linksTitle', { key: tk }),
         rows: [
-          ...(v.blockedBy ?? []).map((x) => row('blockedBy', t('ticket.blockedBy'), x)),
-          ...(v.blocks ?? []).map((x) => row('blocks', t('ticket.blocks'), x)),
-          ...(v.related ?? []).map((x) => row('related', t('ticket.related'), x)),
+          ...own(v.blockedBy).map((x) => row('blockedBy', t('ticket.blockedBy'), x)),
+          ...own(v.blocks).map((x) => row('blocks', t('ticket.blocks'), x)),
+          ...own(v.related).map((x) => row('related', t('ticket.related'), x)),
           addRow('blockedBy', t('tui.linkAddBlocked')),
           addRow('related', t('tui.linkAddRelated')),
         ],
@@ -287,7 +294,12 @@ export function lanePop(
       ...acts,
       ...(i && { h: openTalk }),
       ...(start && { s: start }),
-      ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line, undefined, v.ticket.tracker) }),
+      ...(blocker && {
+        b: () =>
+          otherRepo(blocker.key)
+            ? blocker.ticket && openLink(blocker.ticket.url, 'git', tHost || 'local')
+            : showTicket(blocker.key, origin, undefined, line, undefined, v.ticket.tracker),
+      }),
       ...(toLineKey && { f: toLineKey }),
       ...(chat && { c: () => tabTo(key(host, chat.id)) }),
       ...answers,

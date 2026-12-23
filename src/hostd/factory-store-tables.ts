@@ -10,7 +10,8 @@ export function factoryTables(raw: Database) {
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: the round (one per
   // claim), dirty and base at its start, the criteria (null from a claim till its round opens). Its chats (builder,
   // reviewers, planner, roles): factory_chats.
-  // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
+  // comment: the verdict table its PR is still owed (posted by step, never under a halt).
+  // closes: 1 while its PR's body is still owed "Closes #n". watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
   // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
   // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
@@ -92,6 +93,7 @@ export function factoryTables(raw: Database) {
       criteria TEXT,
       seat INTEGER NOT NULL DEFAULT 0,
       comment TEXT,
+      closes INTEGER,
       watch TEXT,
       ask TEXT,
       wait_until INTEGER,

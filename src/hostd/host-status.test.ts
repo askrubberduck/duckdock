@@ -131,6 +131,7 @@ describe('sign-in', () => {
   printf '%s\\n' "$*" >> "${dir}/gh.calls"
   [ -f "${dir}/slow" ] && sleep 20
   [ -f "${dir}/old" ] && echo "unknown flag: --json" >&2 && exit 1
+  case "$*" in *--hostname*) ;; *) [ -f "${dir}/logged-in" ] && printf 'ghe.corp\\tduck\\tkeyring\\n'; exit 0;; esac
   [ -f "${dir}/bad-token" ] && printf 'error\\t\\tGH_TOKEN\\n' && exit 0
   [ -f "${dir}/logged-in" ] && printf 'success\\toctocat\\tkeyring\\n'
   exit 0
@@ -152,7 +153,10 @@ describe('sign-in', () => {
           ['account', 'octocat'],
           ['credentials', 'keyring'],
         ],
-        logins: [{ host: 'github.com', account: 'octocat', source: 'keyring' }],
+        logins: [
+          { host: 'github.com', account: 'octocat', source: 'keyring' },
+          { host: 'ghe.corp', account: 'duck', source: 'keyring' },
+        ],
       })
       writeFileSync(join(dir, 'bad-token'), '')
       expect((await b.ask('host.status', { refresh: true })).forges.github).toMatchObject({
@@ -173,11 +177,11 @@ describe('sign-in', () => {
       })
       expect(Date.now() - t0).toBeLessThan(9000)
       const calls = readFileSync(join(dir, 'gh.calls'), 'utf8').trim().split('\n')
-      expect(calls.length).toBe(5)
+      expect(calls.length).toBe(10) // github.com's, and the other hosts'
       expect(
         calls.every(
           (c) =>
-            c.startsWith('auth status --active --hostname github.com --json hosts --jq') && !c.includes('--show-token'),
+            /^auth status --active (--hostname github\.com )?--json hosts --jq/.test(c) && !c.includes('--show-token'),
         ),
       ).toBe(true)
     } finally {

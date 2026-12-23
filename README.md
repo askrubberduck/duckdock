@@ -161,7 +161,7 @@ beside the user's own. It talks to hostd over `hostd.sock` with a token valid wh
 | `session_start` | a subchat of any agent that your settings allow; its answer comes back to the chat | only with Start set to Ask |
 | `session_send` | one more message to a subchat it started | only with Start set to Ask |
 | `session_read` | the state and the last answer of another chat of the same project | no |
-| `ticket_get` | a Linear or Jira ticket: title, status, description, latest comments | no |
+| `ticket_get` | a Linear or Jira ticket, a GitHub or GitLab issue: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |
 | `ticket_comment` | a plain-text comment on a ticket | yes |
 | `ticket_move` | the ticket to its tracker's first `started` or `done` status | yes |

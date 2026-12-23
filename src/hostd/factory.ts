@@ -343,7 +343,7 @@ export type Ctx = Deps & {
   decideTick(project: ProjectId): void
   // factory-release.ts: the PR, its ticket's status, held windows, escape, the poll.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
-  comment(r: ItemRow): Promise<void>
+  owed(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
   decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By): void

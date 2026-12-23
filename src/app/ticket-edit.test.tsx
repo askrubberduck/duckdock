@@ -116,9 +116,10 @@ test('Save on a ticket changed in the tracker since the page read it writes noth
   f.w.done()
 })
 
-test('removing one of two relations to a ticket keeps the other', async () => {
+test("removing one of two relations to a ticket keeps the other, and another repo's issue as it is", async () => {
   const other = { ...read().ticket, key: 'ENG-9' },
-    two = read({ blockedBy: [other], related: [other] })
+    core = { ...read().ticket, key: 'acme/core#1' }, // no key of this repo: a write to it is refused
+    two = read({ blockedBy: [other, core], related: [other] })
   const f = await form(two, two)
   await act(async () => f.w.find((e) => e.props['data-elink'] === 'blockedBy ENG-9')[0]!.props.onClick())
   await f.w.settle()

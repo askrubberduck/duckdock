@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The forges' sign-in (on Settings › Git): the CLIs' on every host, the tokens' in a host's row, and Settings › Trackers: Linear's and Jira's tokens, then the
+// The forges' sign-in (on Settings › Git): the CLIs' on every host, the tokens' in a host's row, and Settings › Trackers: Linear's and Jira's tokens, GitHub's and GitLab's Issues by a host's login or a token, then the
 // trackers' agents mode and the repos mapped to their projects.
 import { useState } from 'react'
 
@@ -8,15 +8,21 @@ import { loadTickets, state } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { FORGE_CLIS, FORGE_TOKENS, FORGES, originKey, secretRef, TOKEN_FORGES } from '../protocol.ts'
+import { FORGE_CLI, FORGE_CLIS, FORGE_TOKENS, FORGES, originKey, secretRef, TOKEN_FORGES } from '../protocol.ts'
+import { repoOn } from '../tickets-issues.ts'
 import {
   AGENTS_MODES,
+  ISSUE_PREFIX,
+  ISSUE_SITE,
+  ISSUE_TRACKERS,
+  type IssueTracker,
   TRACKER_NAME as name,
   TRACKER_SCOPE,
   TRACKERS,
   type RepoMap,
   type Tracker,
   type TrackersPatch,
+  type TrackersView,
 } from '../tickets-shared.ts'
 import { KeyField } from './agent-providers.tsx'
 import { HostsTable } from './agents-hosts.tsx'
@@ -26,7 +32,7 @@ import { useHostStatuses } from './hooks/use-host-statuses.ts'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
-import { Seg } from './ui/menu.tsx'
+import { Seg, Select } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
@@ -126,14 +132,121 @@ export function ForgeTokens({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-export function Trackers({ api }: { api: TicketsApi }) {
+// An issue tracker's access: the gh or glab login of a host, or a token. Keyed by what is saved: a save resets the draft.
+export function IssueAccess({
+  x,
+  v,
+  busy,
+  sts,
+  save,
+}: {
+  x: IssueTracker
+  v: TrackersView[IssueTracker]
+  busy: boolean
+  sts: ReturnType<typeof useHostStatuses>['sts']
+  save: (p: { site: string; token?: string; host?: string }) => Promise<boolean>
+}) {
+  const [way, setWay] = useState<'login' | 'token'>(v && v.host === undefined ? 'token' : 'login')
+  const [site, setSite] = useState(v?.site ?? ISSUE_SITE[x])
+  const [picked, setHost] = useState(v?.host)
+  const at = hostOf(site),
+    signed = (h: string) => !!sts[h]?.st?.forges[x]?.logins.some((l) => l.host === at),
+    // its CLI is there but does not say (an old gh, no answer in time): the human may still pick it
+    unsure = (h: string) =>
+      sts[h]?.st?.forges[x]?.auth === 'unknown'
+      && FORGE_CLIS.some((c) => FORGE_CLI[c].forge === x && sts[h]?.st?.tools[c]),
+    refused = (h: string) => !!sts[h]?.st && !signed(h) && !unsure(h)
+  const host = picked ?? state.hosts.find((h) => signed(h.name))?.name ?? ''
+  return (
+    <form
+      className="hrow gap-2 flex-wrap"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (way === 'login') return void save({ site, host })
+        const el = e.currentTarget,
+          token = String(new FormData(el).get('token') ?? '')
+        void save({ site, ...(token && { token }) }).then((ok) => ok && el.reset()) // the token goes from its field
+      }}
+    >
+      <Seg
+        name={`access-${x}`}
+        value={way}
+        onChange={setWay}
+        options={[
+          { value: 'login' as const, label: t('trackers.byLogin') },
+          { value: 'token' as const, label: t('trackers.byToken') },
+        ]}
+      />
+      <input
+        className="input grow"
+        value={site}
+        onChange={(e) => {
+          setSite(e.target.value)
+          if (hostOf(e.target.value) !== at) setHost(undefined) // the login was the other site's
+        }}
+        aria-label={t('trackers.site')}
+        required
+        spellCheck={false}
+      />
+      {way === 'login' ? (
+        <Select
+          className="grow"
+          label={t('trackers.loginHost')}
+          value={host}
+          onChange={setHost}
+          options={[
+            ...(state.hosts.some((h) => h.name === host)
+              ? []
+              : [{ value: host, label: host || t('trackers.pickHost') }]),
+            ...state.hosts.map((h) => ({
+              value: h.name,
+              label: h.name,
+              disabled: !signed(h.name) && !unsure(h.name),
+              ...(!signed(h.name) && {
+                aside: !h.connected
+                  ? t('settings.nav.offline')
+                  : unsure(h.name)
+                    ? t('trackers.loginUnknown')
+                    : t('trackers.noLogin'),
+              }),
+            })),
+          ]}
+        />
+      ) : (
+        <input
+          className="input grow"
+          type="password"
+          name="token"
+          autoComplete="new-password"
+          placeholder={v && v.host === undefined ? t('trackers.replaceKey') : t(`trackers.${x}Token`)}
+          required={!v || v.host !== undefined}
+        />
+      )}
+      <button
+        className="btn solid"
+        disabled={busy || (way === 'login' && (!host || refused(host)))}
+      >
+        {t('common.save')}
+      </button>
+    </form>
+  )
+}
+// The host name of a site as typed, with or without https://, as gh and glab name it (no port).
+const hostOf = (site: string) => {
+  const s = site.trim()
+  return URL.parse(/^https?:\/\//i.test(s) ? s : `https://${s}`)?.hostname ?? ''
+}
+
+export function Trackers({ api, client }: { api: TicketsApi; client: Client }) {
   // each read (a save reloads) sets the repo map the ticket keys link by (ticket-links.ts)
   const [v, err, reload] = useLoad(() => api.config().then((x) => (setTicketRepos(x.repos), x)), [])
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({})
   const sl = useSave(),
     sj = useSave(),
+    issueSaves = { github: useSave(), gitlab: useSave() },
     sa = useSave(),
     sr = useSave()
+  const { sts } = useHostStatuses(client)
   const save = (s: Save, patch: TrackersPatch) => s.go(() => api.configure(patch).then(reload))
   // Repositories: every project's origin on every host, connected or not, and every saved mapping.
   const repos = new Map<string, { origins: Set<string>; uses: string[] }>()
@@ -154,9 +267,18 @@ export function Trackers({ api }: { api: TicketsApi }) {
   const saveKey = (s: Save, x: Tracker, patch: TrackersPatch) =>
     save(s, patch).then((ok) => (ok && setUser((u) => ({ ...u, [x]: undefined })), ok))
   const test = (s: Save, x: Tracker) => s.go(() => api.test(x).then((r) => setUser((u) => ({ ...u, [x]: r.user }))))
-  const saved = (s: Save, x: Tracker) => (
+  // host: the one whose login it goes through
+  const saved = (s: Save, x: Tracker, host?: string) => (
     <div className="line-row">
-      <span className="grow">{user[x] ? t('trackers.as', { user: user[x] }) : t('trackers.saved')}</span>
+      <span className="grow">
+        {host !== undefined
+          ? user[x]
+            ? t('trackers.asOn', { user: user[x], host })
+            : t('trackers.through', { host })
+          : user[x]
+            ? t('trackers.as', { user: user[x] })
+            : t('trackers.saved')}
+      </span>
       <button
         className="btn"
         disabled={s.busy}
@@ -270,6 +392,37 @@ export function Trackers({ api }: { api: TicketsApi }) {
         {v?.jira && saved(sj, 'jira')}
         <Err e={sj.err} />
       </Row>
+      {ISSUE_TRACKERS.map((x) => {
+        const s = issueSaves[x],
+          on = v?.[x]
+        return (
+          <Row
+            key={x}
+            id={x}
+            icon={x}
+            title={name[x]}
+            desc={t('trackers.issuesNote')}
+            mark={<Mark s={s} />}
+            wide
+          >
+            <IssueAccess
+              key={JSON.stringify(on)}
+              x={x}
+              v={on}
+              busy={s.busy}
+              sts={sts}
+              save={(p) => saveKey(s, x, { [x]: p })}
+            />
+            {on && saved(s, x, on.host)}
+            {on?.host !== undefined && (
+              <small className="muted">
+                {t(on.host === 'local' ? 'trackers.loginNoteLocal' : 'trackers.loginNote', { host: on.host })}
+              </small>
+            )}
+            <Err e={s.err} />
+          </Row>
+        )
+      })}
       <Sec
         id="trackerAgents"
         title={t('trackers.agents')}
@@ -319,7 +472,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
                 k={k}
                 m={v.repos[k]}
                 uses={x.uses}
-                set={{ linear: !!v.linear, jira: !!v.jira, github: !!v.github, gitlab: !!v.gitlab }}
+                v={v}
                 busy={sr.busy}
                 save={saveRepo}
               />
@@ -341,17 +494,22 @@ function RepoRow({
   k,
   m,
   uses,
-  set,
+  v,
   busy,
   save,
 }: {
   k: string
   m?: RepoMap
   uses: string[]
-  set: Record<Tracker, boolean>
+  v: TrackersView
   busy: boolean
   save: (k: string, m: RepoMap | null) => void
 }) {
+  // an issue tracker has the repos of its site only
+  const has = (x: Tracker) => {
+    const i = ISSUE_TRACKERS.find((y) => y === x)
+    return x === m?.tracker || !i || !!repoOn(v[i]?.site ?? ISSUE_SITE[i], k)
+  }
   const own = (x: Tracker | '') => (x && x === m?.tracker ? partOf(x, m) : '') ?? ''
   const [tr, setTr] = useState<Tracker | ''>(m?.tracker ?? '')
   const [key, setKey] = useState(own(tr))
@@ -364,7 +522,7 @@ function RepoRow({
         <span className="muted">· {uses.length ? uses.join(', ') : t('trackers.noProject')}</span>
       </div>
       <form
-        className="hrow gap-2"
+        className="hrow gap-2 flex-wrap"
         onSubmit={(e) => {
           e.preventDefault()
           save(
@@ -381,14 +539,20 @@ function RepoRow({
         }}
       >
         <Seg
+          className="flex-wrap"
           name={`repo-${k}`}
           value={tr}
-          onChange={(x) => (setTr(x), setKey(own(x)))}
+          onChange={(x) => {
+            setTr(x)
+            setKey(own(x))
+            // an issue often has no assignee: the human's own alone would show few
+            setScope(x === m?.tracker ? (m.scope ?? '') : x && ISSUE_PREFIX[x] ? 'free' : '')
+          }}
           options={[
             { value: '' as const, label: t('trackers.allTrackers') },
-            ...TRACKERS.map((x) => ({
+            ...TRACKERS.filter(has).map((x) => ({
               value: x,
-              label: set[x] ? name[x] : `${name[x]} (${t('trackers.notSet')})`,
+              label: v[x] ? name[x] : `${name[x]} (${t('trackers.notSet')})`,
             })),
           ]}
         />
@@ -430,7 +594,7 @@ function RepoRow({
           </button>
         )}
       </form>
-      {tr && !set[tr] && <small className="muted">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
+      {tr && !v[tr] && <small className="muted">{t('trackers.notSetNote', { tracker: name[tr] })}</small>}
       {jql && (
         <small className="muted">
           <code>{jql}</code> · {t('trackers.jqlNote')}

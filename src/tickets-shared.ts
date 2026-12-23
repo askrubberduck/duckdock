@@ -48,6 +48,7 @@ export interface TicketView {
   comments: TicketComment[]
   parent?: string
   parentTitle?: string
+  parentUrl?: string // another repo's issue (otherRepo)
   children?: Ticket[]
   blockedBy?: Ticket[]
   blocks?: Ticket[]
@@ -175,6 +176,10 @@ export const prefixOf = (key: string) => key.split('-')[0]!
 export const ISSUE_TRACKERS = ['github', 'gitlab'] as const satisfies readonly Tracker[]
 export type IssueTracker = (typeof ISSUE_TRACKERS)[number]
 export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = { github: 'GH', gitlab: 'GL' }
+// The site each is on unless the human names another.
+export const ISSUE_SITE: Record<IssueTracker, string> = { github: 'https://github.com', gitlab: 'https://gitlab.com' }
+// Another repo's issue as a relation names it (owner/repo#5): shown and opened at its url, never read or written here.
+export const otherRepo = (key: string) => key.includes('#')
 // The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
 export const prefixOfMap = (m: RepoMap) => {
   const f = TRACKER_SCOPE[m.tracker]

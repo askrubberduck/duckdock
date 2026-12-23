@@ -3,7 +3,7 @@
 // since the edit opened (what changed instead), else one edit for title and description, a move for the status and a
 // link per link change. The owner's: no approval asked (an agent's ticket_edit asks).
 import { FACTORY_KINDS, type FactorySettings } from '../protocol.ts'
-import { acceptanceOf, kindOfBody, type Tracker, type TicketView } from '../tickets-shared.ts'
+import { acceptanceOf, kindOfBody, otherRepo, type Tracker, type TicketView } from '../tickets-shared.ts'
 
 // The kinds to pick: the built-in ones, then the project's own.
 export const kindsFor = (c?: FactorySettings) => [
@@ -138,7 +138,7 @@ export interface EditOps {
 }
 // changed: the tracker's copy is not v any more, nothing written; else the writes made, in order (none: nothing to save).
 // A relation removed: the tracker's unlink takes every relation between the two tickets, so the ones kept to that key
-// are made again after it.
+// are made again after it. Another repo's issue: its relation stays as it is.
 export async function saveTicket(
   ops: EditOps,
   v: TicketView,
@@ -161,7 +161,7 @@ export async function saveTicket(
     for (const r of ['blockedBy', 'related', 'blocks'] as const)
       for (const k of l[r]) {
         const u = k.trim().toUpperCase()
-        if (u) m.set(u, (m.get(u) ?? new Set()).add(r))
+        if (u && !otherRepo(u)) m.set(u, (m.get(u) ?? new Set()).add(r))
       }
     return m
   }
