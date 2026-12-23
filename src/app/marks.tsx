@@ -6,7 +6,7 @@ import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { Icon } from './ui/icons.tsx'
 
-// A host's dot class and status word: the host switcher and the status bar.
+// A host's dot class and status word: the host switcher and the host card.
 export const hostSt = (h: HostState) => {
   const l = hostLook(h)
   return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }

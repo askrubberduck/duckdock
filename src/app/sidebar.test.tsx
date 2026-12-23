@@ -106,6 +106,7 @@ const block = (html: string, name: string) => html.split('class="project').find(
 
 test('a busy project is open, a quiet one folded; the human folds or opens either; the trust shield only while the file waits', () => {
   let html = render()
+  expect(html).toContain('host-sw') // the palette opens the hosts and the host card at it
   // the trust shield shows only while the project file waits for approval (lib yellow, web green)
   expect(block(html, 'lib')).toContain('trust warn')
   expect(block(html, 'web')).not.toContain('trust')

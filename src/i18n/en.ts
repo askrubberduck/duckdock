@@ -144,7 +144,6 @@ export const en = {
   'selfUpdate.install': 'Install',
   'tui.selfUpdate.check': 'check for updates',
   'tab.selfUpdate': 'Update duckdock → {version}',
-  'sbar.update': 'duckdock {version}',
   'sbar.updateTip': 'duckdock {version} is out: install it with Homebrew and restart',
   'selfUpdate.failed': 'The duckdock update failed (exit {code})',
   'selfUpdate.restartServe': 'duckdock {version} is installed: restart duckdock serve to run it',

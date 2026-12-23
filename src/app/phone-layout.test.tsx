@@ -17,7 +17,6 @@ import { mount } from './factory-harness.tsx'
 import { Pair } from './pair.tsx'
 import { mainBar } from './panes/bar.tsx'
 import { windowBanners } from './panes/chat.tsx'
-import { statusBar } from './panes/footer.tsx'
 import { sidePane } from './panes/side.tsx'
 import {
   board,
@@ -55,9 +54,9 @@ afterAll(() => (asRemote(false), width(1280)))
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
-// As main.tsx composes it: the sidebar, the main column, the overlays, then the status bar (tablet/desktop), all in .app.
-const shell = (cls: string, side: string, main: string, over = '', bar = '', device = 'phone') =>
-  `<div class="app ${device} ${cls}">${side || '<aside class="side"></aside>'}<main class="main">${main}</main>${over}${bar}</div>`
+// As main.tsx composes it: the sidebar, the main column, then the overlays, all in .app.
+const shell = (cls: string, side: string, main: string, over = '', device = 'phone') =>
+  `<div class="app ${device} ${cls}">${side || '<aside class="side"></aside>'}<main class="main">${main}</main>${over}</div>`
 
 // Each screen group's markup, rendered once at the phone's width for the tests below.
 let made: ReturnType<typeof render> | undefined
@@ -358,12 +357,6 @@ async function render() {
       ),
     )
   const [right, rightOpen] = [sideOf(true), sideOf(false)]
-  const status = html(
-    statusBar(
-      { curHost: 'local', behind: false, card: null },
-      { setCard() {}, hostCard: {} as never, selfUpdate() {} },
-    ),
-  )
   asRemote(true)
   const pair = html(
     createElement(Pair, {
@@ -405,7 +398,6 @@ async function render() {
     groups,
     right,
     rightOpen,
-    status,
     pair,
     drawer,
     modal,
@@ -471,12 +463,12 @@ test('every screen group at 390×844: nothing wider than the phone, Pair and the
   expect(b('settingsKb', '.settings-nav')[0]!).toSatisfy((x) => x.y + x.h <= 380)
 }, 30_000)
 
-// A tablet's screens: the sidebar and the chat, the status bar at the foot; below WIDE the sidebar a drawer, open over a
+// A tablet's screens: the sidebar and the chat; below WIDE the sidebar a drawer, open over a
 // scrim; the right drawer open.
 const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string, string> => {
   const bar = m.barTablet,
     chat = `${bar}${m.chat}${m.strip}${m.composer}`,
-    pad = (cls: string, main: string, over = '') => shell(cls, m.side, main, over, m.status, 'tablet')
+    pad = (cls: string, main: string, over = '') => shell(cls, m.side, main, over, 'tablet')
   return {
     chat: pad('', chat),
     ...(w < WIDE && { left: pad('l-open', chat, '<div class="drawer-scrim"></div>') }),
@@ -564,7 +556,7 @@ test('unreachable() reports each way a control is out of reach', async () => {
     small: `<div style="position: fixed; top: 300px; left: 100px"><span role="button" style="display: block; width: 24px; height: 24px; min-width: 0 !important; min-height: 0 !important"></span></div>`,
     clipped: `<div style="position: fixed; top: 100px; left: 0; width: 100px; overflow: hidden; white-space: nowrap"><span style="display: inline-block; width: 150px"></span><button>x</button></div>`,
     // a button extending past the home bar safe inset (bottom > 844 - 34)
-    banded: shell(
+    home: shell(
       '',
       '',
       '<div style="flex: none; height: 730px"></div><button style="flex: none; height: 40px; min-height: 0">x</button>',
@@ -574,12 +566,12 @@ test('unreachable() reports each way a control is out of reach', async () => {
   const found = (k: keyof typeof screens) => unreachable(k, L[k]!, d.safe!, k === 'gap').join('\n')
   expect(found('notch')).toContain('under the notch')
   expect(found('island')).toContain('covered by invisible div.modal-bg')
-  expect(found('scroller')).toContain('under the bottom band')
+  expect(found('scroller')).toContain('under the bottom inset')
   expect(found('gap')).toContain('px under its last control')
   expect(found('clipped')).toContain('clipped out by div')
   expect(found('notch')).not.toContain('smaller than') // a bare button: the touch floor (style.css) holds it at 44
   expect(found('small')).toContain('smaller than 44×44 (24×24)')
-  expect(found('banded')).toContain('under the bottom band')
+  expect(found('home')).toContain('under the bottom inset')
 }, 30_000)
 test('tablets: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(TABLETS)).toEqual([])

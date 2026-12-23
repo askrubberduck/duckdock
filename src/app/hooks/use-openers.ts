@@ -45,15 +45,10 @@ export function useOpeners({
       : settings()
   // over Settings › Hosts, which lists the new host
   const addHost = () => (settings('hosts'), setDialog({ k: 'host' }))
-  // the palette's: the current host's card, at its status bar chip (a tablet's), else at the rail's host switcher
+  // the palette's: the current host's card, at the rail's host switcher
   const hostCard = () => {
-    const b = [
-      document.querySelector(`.statusbar [data-host="${CSS.escape(curHost)}"]`),
-      document.querySelector('.host-sw'),
-    ]
-      .map((x) => x?.getBoundingClientRect())
-      .find((r) => r?.width)
-    if (b) setHostOpen({ host: curHost, at: b })
+    const b = document.querySelector('.host-sw')?.getBoundingClientRect()
+    if (b?.width) setHostOpen({ host: curHost, at: b })
   }
   return {
     settings,

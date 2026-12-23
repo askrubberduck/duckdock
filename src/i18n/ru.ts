@@ -144,7 +144,6 @@ export const ru: Record<keyof typeof en, string> = {
   'selfUpdate.install': 'Установить',
   'tui.selfUpdate.check': 'проверить обновления',
   'tab.selfUpdate': 'Обновление duckdock → {version}',
-  'sbar.update': 'duckdock {version}',
   'sbar.updateTip': 'Вышла duckdock {version}: установить через Homebrew и перезапустить',
   'selfUpdate.failed': 'Обновление duckdock не удалось (код {code})',
   'selfUpdate.restartServe': 'duckdock {version} установлена: перезапустите duckdock serve',

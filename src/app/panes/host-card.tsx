@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The status bar's host card: one host's state, its chats by mark, its ports and load, and its acts as icons.
+// The host card (the host switcher opens it): one host's state, its chats by mark, its ports and load, and its acts as icons.
 // Its reads (system, ports, tool updates, status) live while it is open.
 import { useEffect } from 'react'
 

@@ -160,24 +160,20 @@ export type Box = {
   display: string
 }
 // A control a frame shows, with every scroller at its start and again at its end (scrolled or clipped out: not there):
-// its box as its scrollers and clips cut it, in the tab or status bar, and what its centre's hit-test lands on when not
-// itself ('' itself, 'nothing' off the screen, an invisible layer that still takes the tap).
+// its box as its scrollers and clips cut it, and what its centre's hit-test lands on when not itself
+// ('' itself, 'nothing' off the screen, an invisible layer that still takes the tap).
 export type Control = {
   name: string
   x: number
   y: number
   w: number
   h: number
-  bar: boolean
   tw: number // its whole box, or its label's: the target a finger has
   th: number
-  over: boolean // in a bar, or a layer that reaches past the band's top: bounded by the screen's edge
   cover: string
   clip?: string // cut out of sight by this ancestor, which does not scroll
 }
-// band: the bottom band's top (the visible tab bar's, else the status bar's, else the keyboard's or the frame's bottom);
-// banded: a bar or the keyboard makes it, not the frame's edge; edge: the screen's bottom the layers see (the keyboard's
-// top while it is up); kb: it is.
+// edge: the screen's bottom the layers see (the keyboard's top while it is up); kb: it is.
 export type Frame = {
   iw: number
   ih: number
@@ -185,15 +181,12 @@ export type Frame = {
   wide: string[]
   boxes: Record<string, Box[]>
   controls: Control[]
-  band: number
-  banded: boolean
   edge: number
   kb: boolean
   layers: Layer[]
 }
-// A visible layer's or popover's box, in whatever form the frame gives it; under: it keeps above the band (the app, the
-// settings screen, a popover), else it may cover the band down to the screen's edge.
-export type Layer = { name: string; top: number; bottom: number; under: boolean }
+// A visible layer's or popover's box, in whatever form the frame gives it.
+export type Layer = { name: string; top: number; bottom: number }
 // The notch's and home bar's insets, as the --safe-* vars style.css's :root reads env(safe-area-inset-*) into.
 export type Safe = { t: number; r: number; b: number; l: number }
 // A frame: its size, html.phone or html.tablet, its insets, the keyboard up (kb: the visual viewport's height, html.kb and
@@ -285,9 +278,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
     // seen: not made transparent or hidden (a layer so still takes the taps under it: an island)
     const seen = (e) => { for (let p = e; p && p !== d.documentElement; p = p.parentElement) if (w.getComputedStyle(p).opacity === "0") return false; return w.getComputedStyle(e).visibility !== "hidden"; };
-    const bar = shown(d.querySelector(".statusbar")) ? d.querySelector(".statusbar") : null;
     const kb = d.documentElement.classList.contains("kb"), vvh = kb ? parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue("--vvh")) : w.innerHeight;
-    const band = Math.min(bar ? bar.getBoundingClientRect().top : w.innerHeight, vvh);
     const scrolls = (p) => /auto|scroll/.test(w.getComputedStyle(p).overflowX + w.getComputedStyle(p).overflowY);
     const under = (at, e) => { let head = at, s;
       while (head !== d.body && w.getComputedStyle(head).position !== "sticky") head = head.parentElement;
@@ -309,7 +300,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
         const b = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
         const q = { left: b.left + p.clientLeft, top: b.top + p.clientTop, right: b.left + p.clientLeft + p.clientWidth, bottom: b.top + p.clientTop + p.clientHeight }; // what it clips to: its padding box, half-open (a hit-test on its border or far edge lands outside)
         if (cx < q.left || cx >= q.right || cy < q.top || cy >= q.bottom) // scrolled out; else clipped out, for good
-          return scroller ? [] : [{ name: desc(e), x: r.x, y: r.y, w: r.width, h: r.height, tw: r.width, th: r.height, bar: false, over: false, cover: "", clip: desc(p) }];
+          return scroller ? [] : [{ name: desc(e), x: r.x, y: r.y, w: r.width, h: r.height, tw: r.width, th: r.height, cover: "", clip: desc(p) }];
         if (scroller) [x0, y0, x1, y1] = [Math.max(x0, q.left), Math.max(y0, q.top), Math.min(x1, q.right), Math.min(y1, q.bottom)]; // what a scroller shows of it; a clip's cut stays out of reach
         if (!scroller) [ax0, ay0, ax1, ay1] = [Math.max(ax0, q.left), Math.max(ay0, q.top), Math.min(ax1, q.right), Math.min(ay1, q.bottom)]; } // a scroller scrolls it into reach
       const at = d.elementFromPoint(cx, cy), own = at && (e.contains(at) || e.closest("label")?.contains(at)); // a label's own box taps its input
@@ -318,9 +309,8 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       const room = e.closest(screens);
       if (layer && !layer.contains(e) && (!room || at.closest(screens + ", .pop"))) return [];
       if (!own && at && under(at, e)) return []; // scrolled under its scroller's sticky head
-      const bar = !!e.closest(".statusbar"), mine = e.closest(layers); // a popover is no layer: it keeps above the band
       const hit = e.closest("label")?.getBoundingClientRect() ?? r; // a label taps its input: its box the target
-      return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, ax1 - ax0, hit.width), th: Math.max(r.height, ay1 - ay0, hit.height), bar, over: bar || !!mine && mine.getBoundingClientRect().bottom > band + 0.5, cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
+      return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, ax1 - ax0, hit.width), th: Math.max(r.height, ay1 - ay0, hit.height), cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
       return { x: r.x, y: r.y, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, cols: c.gridTemplateColumns, gap: c.columnGap, display: c.display }; });
     // a scroller scrolling sideways, a code block's own aside
@@ -331,8 +321,8 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     const at = (end) => (scrollers.forEach((e) => e.scrollTo(end ? e.scrollWidth : 0, end ? e.scrollHeight : 0)), measure());
     const controls = [...at(false), ...at(true)];
     const boxed = [...d.querySelectorAll(layers + ", .pop")].filter(shown).map((e) => { const r = e.getBoundingClientRect();
-      return { name: desc(e), top: r.top, bottom: r.bottom, under: e.matches(".app, .settings-screen, .pop") }; });
-    out[f.dataset.k] = { iw: w.innerWidth, ih: w.innerHeight, sw: d.documentElement.scrollWidth, wide, boxes, controls, band, banded: !!bar || vvh < w.innerHeight, edge: vvh, kb, layers: boxed }; }
+      return { name: desc(e), top: r.top, bottom: r.bottom }; });
+    out[f.dataset.k] = { iw: w.innerWidth, ih: w.innerHeight, sw: d.documentElement.scrollWidth, wide, boxes, controls, edge: vvh, kb, layers: boxed }; }
   document.getElementById("out").textContent = JSON.stringify(out); });</script></body></html>`
   const dir = mkdtempSync(join(tmpdir(), 'dd-layout-'))
   try {
@@ -385,22 +375,21 @@ export function misfits(k: string, f: Frame): string[] {
   return out
 }
 // What a frame hides of its controls: what shows of one, at its scrollers' start or end, outside the safe frame (under the
-// notch, a side inset, the home bar, the band), one whose centre another element covers (an invisible layer too), and,
-// docked (the screen keeps a control at its bottom), a gap over the band past 24 px, and the home bar where the frame's
-// edge is the band: the inset counted twice.
+// notch, a side inset, the home bar, the keyboard), one whose centre another element covers (an invisible layer too), and,
+// docked (the screen keeps a control at its bottom), a gap over the bottom inset past 24 px: the inset counted twice.
 const TOUCH = 44 // style.css --touch: a finger's target
 export function unreachable(k: string, f: Frame, safe: Safe, docked = false): string[] {
   const out: string[] = [],
     r = Math.round
+  const bottom = f.edge - (f.kb ? 0 : safe.b) // the keyboard covers the home bar
   for (const c of f.controls) {
-    const bottom = c.over || f.band >= f.edge ? f.edge - (f.kb ? 0 : safe.b) : f.band, // a bar pads the home bar itself
-      at = `${k}: ${c.name}`
+    const at = `${k}: ${c.name}`
     if (c.clip) {
       out.push(`${at} clipped out by ${c.clip}`)
       continue
     }
     if (c.y < safe.t - 0.5) out.push(`${at} under the notch (top ${r(c.y)} < ${safe.t})`)
-    if (c.y + c.h > bottom + 0.5) out.push(`${at} under the bottom band (bottom ${r(c.y + c.h)} > ${r(bottom)})`)
+    if (c.y + c.h > bottom + 0.5) out.push(`${at} under the bottom inset (bottom ${r(c.y + c.h)} > ${r(bottom)})`)
     if (c.x < safe.l - 0.5) out.push(`${at} under the left inset (left ${r(c.x)} < ${safe.l})`)
     if (c.x + c.w > f.iw - safe.r + 0.5)
       out.push(`${at} under the right inset (right ${r(c.x + c.w)} > ${f.iw - safe.r})`)
@@ -408,14 +397,11 @@ export function unreachable(k: string, f: Frame, safe: Safe, docked = false): st
     if (c.tw < TOUCH - 0.5 || c.th < TOUCH - 0.5)
       out.push(`${at} smaller than ${TOUCH}×${TOUCH} (${r(c.tw)}×${r(c.th)})`)
   }
-  for (const l of f.layers) {
-    const limit = l.under ? f.band : f.edge
-    if (l.bottom > limit + 0.5)
-      out.push(`${k}: ${l.name} runs past ${l.under ? 'the band' : "the screen's edge"} (${r(l.bottom)} > ${r(limit)})`)
-  }
-  const main = f.controls.filter((c) => !c.bar && !c.clip),
-    most = 24 + (f.banded ? 0 : safe.b) // the screen's own gap (the composer's 17 px), and the home bar the band leaves
-  const gap = f.band - Math.max(...main.map((c) => c.y + c.h))
+  for (const l of f.layers)
+    if (l.bottom > f.edge + 0.5) out.push(`${k}: ${l.name} runs past the screen's edge (${r(l.bottom)} > ${r(f.edge)})`)
+  const main = f.controls.filter((c) => !c.clip),
+    most = 24 // the composer's own gap is 17 px
+  const gap = bottom - Math.max(...main.map((c) => c.y + c.h))
   if (docked && main.length && gap > most) out.push(`${k}: ${r(gap)} px under its last control (> ${most})`)
   return [...new Set(out)]
 }

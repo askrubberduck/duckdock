@@ -9,7 +9,7 @@ import type { HostState } from '../client/types.ts'
 import { offer } from '../client/update-offer.ts'
 import { t } from '../i18n/index.ts'
 import type { Session } from '../protocol.ts'
-import { Toast, updateToast } from './panes/footer.tsx'
+import { Toast, updateToast } from './panes/toasts.tsx'
 import { asRemote } from './tauri.ts'
 
 const chat = (id: string, title: string, status: Session['status']) =>
