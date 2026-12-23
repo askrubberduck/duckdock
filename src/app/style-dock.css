@@ -58,7 +58,7 @@
 @media (max-width: 900px) {
   .subpane {
     position: absolute;
-    inset: 0 0 var(--h-md) 0;
+    inset: var(--safe-t) var(--safe-r) var(--inset-b) var(--safe-l);
     width: auto !important;
     max-width: none;
     z-index: var(--z-handle);

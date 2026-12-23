@@ -232,7 +232,7 @@ export const TABLETS: Record<string, Device> = Object.fromEntries(
 const FULL_SCREEN = ['.app', '.settings-screen', '.pair-screen', '.modal-bg', '.lightbox', '.ff-met', '.ff-drawer']
 // What covers a control under it, so that it does not count: a full-screen layer, a tablet's drawers and scrim, a
 // popover.
-const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.l-open > .side', '.pop'].join()
+const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.subpane', '.l-open > .side', '.pop'].join()
 // What the app renders into document.body (ui.tsx's InBody): a server render has it inline. A Popover stays where
 // it is rendered (slash.tsx's), as in the app; Menu's portal is no fixture's.
 const PORTALED = '.ff-drawer'

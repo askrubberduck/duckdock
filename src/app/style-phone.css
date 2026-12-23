@@ -314,9 +314,6 @@ html.phone .app:not(.pane-side) > aside.right {
 html.phone .app.phone > .main {
   min-width: 0;
 }
-html.phone .subpane {
-  inset: var(--safe-t) var(--safe-r) var(--inset-b) var(--safe-l);
-}
 /* the right column a pane of its own: full width, the panel over the dock, half and half (a folded dock: its tab row) */
 html.phone .app.phone.pane-side > aside.right {
   flex: 1;
@@ -576,6 +573,7 @@ html.phone .settings-body {
 }
 html.tablet.slim .settings-nav {
   width: auto;
+  max-width: none;
   flex-direction: row;
   align-items: center;
   gap: var(--sp-2);

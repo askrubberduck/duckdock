@@ -18,6 +18,7 @@ import { Pair } from './pair.tsx'
 import { mainBar } from './panes/bar.tsx'
 import { windowBanners } from './panes/chat.tsx'
 import { sidePane } from './panes/side.tsx'
+import { childHead } from './panes/sub.tsx'
 import {
   board,
   host,
@@ -356,6 +357,18 @@ async function render() {
         { closeSide() {}, size() {}, foldDock() {} },
       ),
     )
+  const sub = html(
+    <aside
+      className="subpane"
+      style={{ width: 420 }}
+    >
+      {childHead(
+        { s: state.hosts[0]!.sessions[0]!, host: state.hosts[0]!, parent: undefined, what: [], slot: true },
+        { call: (async () => {}) as never, setDialog() {}, close() {}, back() {}, detach() {}, pin() {} },
+      )}
+      <div className="grow" />
+    </aside>,
+  )
   const [right, rightOpen] = [sideOf(true), sideOf(false)]
   asRemote(true)
   const pair = html(
@@ -398,6 +411,7 @@ async function render() {
     groups,
     right,
     rightOpen,
+    sub,
     pair,
     drawer,
     modal,
@@ -473,6 +487,7 @@ const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string
     chat: pad('', chat),
     ...(w < WIDE && { left: pad('l-open', chat, '<div class="drawer-scrim"></div>') }),
     right: pad('', chat, m.rightOpen),
+    sub: pad('', `${bar}${m.chat}${m.composer}`, m.sub),
     slash: pad('', `${bar}${m.chat}${m.slash}`),
     menu: pad('', `${bar}${m.chat}${m.menu}`),
     metrics: pad('on-work', '', m.metrics),
@@ -498,6 +513,7 @@ async function reach(devices: Record<string, Device>) {
     offline: shell('', m.side, `${m.barPhone}${m.offline}${m.chat}${m.strip}${m.composer}`),
     left: shell('l-open', m.side, `${m.barPhone}${m.chat}${m.composer}`, '<div class="drawer-scrim"></div>'),
     side: shell('pane-side', m.side, '<div class="bar"></div>', m.right),
+    sub: shell('', m.side, chat, m.sub),
     slash: shell('', m.side, `${m.barPhone}${m.chat}${m.slash}`),
     menu: shell('', m.side, `${m.barPhone}${m.chat}${m.menu}`),
     metrics: shell('on-work', m.side, chat, m.metrics),
@@ -522,14 +538,24 @@ async function reach(devices: Record<string, Device>) {
   const FOLD = '.decision.strip .fold-box',
     COMMAND = `${FOLD} > *`,
     STRIP = '.decision.strip',
-    ANSWERS = `${STRIP} > .decision-actions`
-  const L = await layout([FOLD, COMMAND, STRIP, ANSWERS], screens) // one Chrome for the whole matrix
+    ANSWERS = `${STRIP} > .decision-actions`,
+    ROOM = '.subpane, .settings-nav'
+  const L = await layout([FOLD, COMMAND, STRIP, ANSWERS, ROOM], screens) // one Chrome for the whole matrix
   return Object.entries(L).flatMap(([k, f]) => {
     const [g, d] = k.split(' '),
       [box, command, strip, answers] = [FOLD, COMMAND, STRIP, ANSWERS].map((x) => f.boxes[x]![0]),
       dev = devices[d!]!
     return [
       ...unreachable(k, f, dev.safe!, DOCKED.has(g!)),
+      // a slim tablet's settings tabs take the whole width; its child pane the whole height (up to 900 px) too
+      ...(dev.tablet && ((g === 'settings' && dev.w < WIDE) || (g === 'sub' && dev.w <= 900))
+        ? f.boxes[ROOM]!.flatMap((x) => [
+            ...(x.w < dev.w - 0.5 ? [`${k}: ${x.w} px wide of ${dev.w}`] : []),
+            ...(g === 'sub' && x.y + x.h < f.edge - (dev.kb ? 0 : dev.safe!.b) - 0.5
+              ? [`${k}: ends at ${x.y + x.h}, over its parent chat`]
+              : []),
+          ])
+        : []),
       // the human must read what they allow: a short screen scrolls the approval, never squeezes its command
       ...(box && box.h < command!.h - 0.5 ? [`${k}: the approval cuts its command (${box.h} < ${command!.h})`] : []),
       // an upright phone without its keyboard has room for the answers too, a notice above the chat or not
