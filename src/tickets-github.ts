@@ -58,16 +58,15 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
     if (i.pull_request) throw keys.none(key, 'a pull request, no issue:')
     return i
   }
-  // A dependency's id: the blocked issue's API path and the blocker's id. total 0: nothing to ask for; unsaid (an older
-  // Enterprise Server): asked, and its 404 is none.
-  const some = (path: string, total: number | null | undefined) =>
-    total === 0 ? Promise.resolve([]) : gh(GH.list, `${path}?per_page=100`).catch(absent([]))
+  // Always asked: the counts on the issue (*_summary) say 0 for seconds after a write. A 404 (an older Enterprise
+  // Server) is none.
+  const some = (path: string) => gh(GH.list, `${path}?per_page=100`).catch(absent([]))
+  // A dependency's id: the blocked issue's API path and the blocker's id.
   const relsOf = async (i: GithubIssue, key: string): Promise<Rel[]> => {
-    const n = i.issue_dependencies_summary,
-      own = at(key)
+    const own = at(key)
     const [by, blocks] = await Promise.all([
-      some(`${own}/dependencies/blocked_by`, n?.total_blocked_by),
-      some(`${own}/dependencies/blocking`, n?.total_blocking),
+      some(`${own}/dependencies/blocked_by`),
+      some(`${own}/dependencies/blocking`),
     ])
     return [
       ...by.map((x) => ({ id: `${own} ${x.id}`, kind: 'blocks' as const, out: false, ticket: ticket(x) })),
@@ -124,7 +123,7 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
       const [comments, rels, kids, parent] = await Promise.all([
         i.comments ? gh(GH.comments, `${at(key)}/comments?per_page=100&page=${last}`) : [],
         relsOf(i, key),
-        some(`${at(key)}/sub_issues`, i.sub_issues_summary?.total),
+        some(`${at(key)}/sub_issues`),
         i.parent_issue_url ? gh(GH.issue, `${at(key)}/parent`).catch(absent(null)) : null,
       ])
       const labels = i.labels.map(label).filter(Boolean)

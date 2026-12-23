@@ -17,12 +17,7 @@ type Issue = { n: number; state: string; labels: string[]; who?: string; pr?: tr
 let issues: Issue[] = [],
   answer: ((r: Req) => unknown) | null = null
 const day = '2026-10-01T00:00:00Z'
-const of = (i: Issue) => ({
-  title: `Issue ${i.n}`,
-  labels: i.labels,
-  created_at: day,
-  updated_at: day,
-})
+const of = (i: Issue) => ({ title: `Issue ${i.n}`, labels: i.labels, created_at: day, updated_at: day })
 const hub = (i: Issue) => ({
   ...of(i),
   id: 1000 + i.n,
@@ -32,6 +27,7 @@ const hub = (i: Issue) => ({
   state_reason: i.reason ?? null,
   assignees: i.who ? [{ login: i.who }] : [],
   comments: 0,
+  issue_dependencies_summary: { total_blocked_by: 0 }, // it lags its list: a blocker just linked counts as 0
   ...(i.pr && { pull_request: {} }),
 })
 const lab = (i: Issue) => ({
