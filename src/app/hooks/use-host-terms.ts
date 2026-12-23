@@ -1,13 +1,14 @@
 // The terminals of the current host itself and the hosts' commands (an agent's login, an install): the sidebar's
 // Terminals and the page each opens (host-terms.tsx). The page is an overlay of App's; what it showed stays mounted.
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect } from 'react'
 
 import { useTerms } from '../../client/scope.ts'
 import type { HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
 import { isHostTab, type TabActs, type TermTab } from '../acts/tabs.ts'
 import type { WsClient } from '../app-types.ts'
 import { terminals } from '../models.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { LeaveScreen, Screen, SetDialog, SetScreen } from '../overlay.ts'
 import { useTermList } from './use-term-list.ts'
 
 export function useHostTerms({
@@ -15,8 +16,10 @@ export function useHostTerms({
   curHost,
   curH,
   tabs,
-  overlay,
-  setOverlay,
+  screen,
+  setScreen,
+  leaveScreen,
+  setDialog,
   seen,
   closeTab,
   patchTab,
@@ -25,38 +28,37 @@ export function useHostTerms({
   curHost: string
   curH: HostState | undefined
   tabs: TermTab[]
-  overlay: Overlay | null
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  screen: Screen | null
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
+  setDialog: SetDialog
   seen: () => void
   closeTab: TabActs['closeTab']
   patchTab: TabActs['patchTab']
 }) {
-  const [ask, setAsk] = useState<{ name: string; end: () => Promise<unknown> } | null>(null) // its own: App's would take the page
   const may = terminals()
   // no longer allowed here (a paired device): its page goes
-  useEffect(() => void (!may && setOverlay((o) => (o?.k === 'term' ? null : o))), [may])
+  useEffect(() => void (!may && leaveScreen((s) => s.k === 'term')), [may])
   const list = useTermList(
     client,
     curHost ? { host: curHost } : null,
     useTerms(curHost, undefined, may),
-    (name, end) => setAsk({ name, end }),
-    (tid) => setOverlay((o) => (o?.k === 'term' && o.pane === `d${tid}` ? null : o)),
+    (name, end) => setDialog({ k: 'confirm', text: t('term.endAsk', { name }), label: t('term.end'), act: end }),
+    (tid) => leaveScreen((s) => s.k === 'term' && s.pane === `d${tid}`),
   )
-  const open = (tid: number) => (list.mount(tid), setOverlay({ k: 'term', pane: `d${tid}` }))
+  const open = (tid: number) => (list.mount(tid), setScreen({ k: 'term', pane: `d${tid}` }))
   return {
     client,
     host: curHost,
     up: !!curH?.connected,
-    on: overlay?.k === 'term' ? overlay.pane : null,
+    on: screen?.k === 'term' ? screen.pane : null,
     list,
     cmds: tabs.filter(isHostTab),
-    ask,
-    setAsk,
     seen,
     closeTab,
     patchTab,
     open,
-    openCmd: (id: number) => setOverlay({ k: 'term', pane: `t${id}` }),
+    openCmd: (id: number) => setScreen({ k: 'term', pane: `t${id}` }),
     add: async () => {
       const tid = await list.add({ host: curHost })
       if (tid) open(tid)

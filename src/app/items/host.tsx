@@ -11,7 +11,7 @@ import { AGENTS, type HostStatus, isForgeCli } from '../../protocol.ts'
 import { sshReason } from '../add-host.tsx'
 import type { WsClient } from '../app-types.ts'
 import { hostSt } from '../marks.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { Dialog } from '../overlay.ts'
 import type { SettingsTab } from '../settings.tsx'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
@@ -20,7 +20,7 @@ import type { MenuItems } from '../ui/menu.tsx'
 // What a host's menu runs: App's overlays and settings.
 export type HostActions = {
   client: WsClient
-  setOverlay: (o: Overlay) => void
+  setDialog: (d: Dialog) => void
   addProject: (host: string) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
 }
@@ -36,13 +36,13 @@ export const loginsOf = (h: HostState, st?: HostStatus | null) => [
 ]
 // A host's own acts, its menu's and its card's (panes/host-card.tsx): restart asks first; browser: none on local or a
 // paired device (no url.open through a host there).
-export const hostActs = (h: HostState, { client, setOverlay }: Pick<HostActions, 'client' | 'setOverlay'>) => ({
+export const hostActs = (h: HostState, { client, setDialog }: Pick<HostActions, 'client' | 'setDialog'>) => ({
   reconnect: () => run(client.reconnectHost(h.name)),
   restartLabel: h.outdated
     ? `${hostLook(h).word}: ${t(h.outdated === 'hostd' ? 'side.restartHostd' : 'side.restartAnyway')}`
     : t('menu.restartHostd'),
   restart: () =>
-    setOverlay({
+    setDialog({
       k: 'confirm',
       text: restartText(h),
       label: t('confirm.restartBtn'),
@@ -50,8 +50,8 @@ export const hostActs = (h: HostState, { client, setOverlay }: Pick<HostActions,
     }),
   browser: h.name === 'local' || isRemote ? undefined : () => run(client.openUrl(undefined, { host: h.name })),
 })
-export const hostMenu = (h: HostState, { client, setOverlay, addProject, settings }: HostActions): MenuItems => {
-  const acts = hostActs(h, { client, setOverlay })
+export const hostMenu = (h: HostState, { client, setDialog, addProject, settings }: HostActions): MenuItems => {
+  const acts = hostActs(h, { client, setDialog })
   return [
     ...(!h.connected
       ? [
@@ -73,7 +73,7 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
                 label: t('side.disableLocal'),
                 danger: true,
                 act: () =>
-                  setOverlay({
+                  setDialog({
                     k: 'confirm',
                     text: t('confirm.disableLocal'),
                     label: t('settings.hosts.disable'),
@@ -88,7 +88,7 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
                   label: t('side.removeHost'),
                   danger: true,
                   act: () =>
-                    setOverlay({
+                    setDialog({
                       k: 'confirm',
                       text: t('confirm.removeHost', { name: h.name }),
                       act: () => run(client.removeHost(h.name)),

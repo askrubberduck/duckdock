@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import type { RefObject } from 'react'
 
 // A host's tools from the app: an agent's login and logout, an MCP server's sign-in, a tool's install or update
 // (hidden first, a terminal tab when asked), a kit's admin install, and duckdock's own update.
@@ -23,7 +23,7 @@ import type { Installable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import { hostBrowsing } from '../models.tsx'
-import type { OpenSettings, Overlay, SignInAsk } from '../overlay.ts'
+import type { OpenSettings, SetDialog, SetScreen } from '../overlay.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import type { TabActs, TermTab } from './tabs.ts'
 
@@ -32,8 +32,8 @@ type ToolDeps = Pick<TabActs, 'openTab' | 'closeTab' | 'patchTab'> & {
   client: WsClient
   call: WsClient['call']
   tabsRef: RefObject<TermTab[]>
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
-  setSignin: (s: SignInAsk) => void
+  setScreen: SetScreen
+  setDialog: SetDialog
   settings: OpenSettings
 }
 
@@ -50,8 +50,8 @@ export function toolActs(deps: ToolDeps) {
         kind,
       )
     )
-      return deps.setSignin({ host, agent: kind, ...(device && { device }) })
-    deps.setOverlay(null)
+      return deps.setDialog({ k: 'signIn', host, agent: kind, ...(device && { device }) })
+    deps.setScreen(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab
     const argv = await hostLoginArgv(deps.call, host, kind, device, target)
     const agent = loginName(kind)
@@ -80,7 +80,7 @@ export function toolActs(deps: ToolDeps) {
   }
   // Its CLI's logout in a terminal tab (opencode and gh pick the account there). A failed one keeps its tab.
   async function logout(host: string, kind: LoginKind, target?: string) {
-    deps.setOverlay(null)
+    deps.setScreen(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} logout` }), 'error') // a terminal tab
     const argv = await hostLogoutArgv(deps.call, host, kind, target)
     const agent = loginName(kind)
@@ -103,9 +103,9 @@ export function toolActs(deps: ToolDeps) {
     })
   }
   // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs.ts):
-  // its button spins meanwhile. Failed, this client's or another's: its toast shows the log (the installLog overlay),
+  // its button spins meanwhile. Failed, this client's or another's: its toast shows the log (the installLog dialog),
   // or the terminal tab (installTerm) where sudo can ask. App hands opSteps to followOps once.
-  const log = (k: string) => deps.setOverlay({ k: 'installLog', key: k })
+  const log = (k: string) => deps.setDialog({ k: 'installLog', key: k })
   const opSteps: Steps = { log, term: (host, tool, up) => void run(installTerm(host, tool, up)) }
   const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) =>
     void run(hidden(deps.client, host, tool, up))
@@ -122,7 +122,7 @@ export function toolActs(deps: ToolDeps) {
       !!up,
       (argv) =>
         new Promise<number>((exit) => {
-          deps.setOverlay(null)
+          deps.setScreen(null)
           id = openTab({
             k: null,
             host,
@@ -191,7 +191,7 @@ export function toolActs(deps: ToolDeps) {
   // A kit's tool whose install wants an admin's password, in a terminal tab there (argv: hostd's). Then the kit's
   // tools are checked again (kit.rerun); a failed run keeps its tab.
   function kitTerm(host: string, kit: string, tool: string, argv: string[]) {
-    deps.setOverlay(null)
+    deps.setScreen(null)
     const id = openTab({
       k: null,
       host,

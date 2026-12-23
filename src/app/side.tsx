@@ -87,7 +87,7 @@ export interface SideActions {
   newChat: (g: Group) => void // the chats layout's + (acts/workspace.ts)
   pickChat: (host: string, s: Session) => void
   pickWs: (host: string, wsId: string) => void
-  projectSettings: (host: string, p: Project) => void
+  projectSettings: (host: string, id: ProjectId) => void
   setRenaming: (k: string | null) => void
   waitingLine: (x: Others[number]) => React.ReactNode
   menuOn: (items: () => MenuItems) => {
@@ -940,7 +940,7 @@ export function Sidebar({
                     {ask && (
                       <TrustIcon
                         p={ask.p}
-                        open={() => projectSettings(ask.h.name, ask.p)}
+                        open={() => projectSettings(ask.h.name, ask.p.id)}
                       />
                     )}
                     {multiHost && <span className="meta trunc proj-hosts">{g.on.map((x) => x.h.name).join(', ')}</span>}

@@ -7,7 +7,7 @@ import { onResize, useDrawers } from './use-drawers.ts'
 
 const NARROW = 1024
 
-export function useLayout(overlay: unknown) {
+export function useLayout(screen: unknown, dialog: unknown) {
   // At or below NARROW px the right column folds by itself (the tree untouched), so the chat keeps its room; the toggle, ⌘D,
   // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
   const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW)
@@ -20,7 +20,7 @@ export function useLayout(overlay: unknown) {
     phone = device === 'phone',
     tablet = device === 'tablet'
   useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
-  const drawers = useDrawers(device, overlay)
+  const drawers = useDrawers(device, screen, dialog)
   const leftOpen = drawers.leftOpen // the sidebar (⌘B)
   // the right column may show (panes/side.tsx sidePane): a drawer open, else unless the narrow window folds it; the
   // tree's own fold (⌘D) and the toggle on a desktop are use-panes.ts's

@@ -6,7 +6,7 @@ import { linkOf, matchTickets, resolveTicket, ticketChoices } from '../client/wo
 import { t } from '../i18n/index.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
-import type { Overlay } from './overlay.ts'
+import type { Dialog as Dialogs } from './overlay.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Dialog, DialogX } from './ui/ui.tsx'
 
@@ -17,7 +17,7 @@ export function WorkspaceTicketDialog({
   origin,
   detach,
   close,
-}: Extract<Overlay, { k: 'workspaceTicket' }> & {
+}: Extract<Dialogs, { k: 'workspaceTicket' }> & {
   client: {
     tickets: Pick<WsClient['tickets'], 'view'> & { list: (origin?: string) => Promise<{ tickets: Ticket[] }> }
     call: WsClient['call']

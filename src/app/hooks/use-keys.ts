@@ -14,17 +14,19 @@ import type { Row, WsClient } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
-import type { Overlay } from '../overlay.ts'
+import type { Screen, Dialog, SetDialog, SetScreen } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
 type KeysModel = {
   view: string
   onChanges: boolean
-  overlay: Overlay | null
+  screen: Screen | null
+  dialog: Dialog | null
   wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] // s: a chats-layout project's chat row
   cmds: Cmd[]
 }
 type KeysActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
+  setDialog: SetDialog
   setCompose: Dispatch<SetStateAction<boolean>>
   call: WsClient['call']
   toChat: () => void
@@ -56,8 +58,8 @@ export type ChatKeys = {
 // The window's keys, one listener: App's, the chat keys of the pane with the focus (chat: none, no keys), so y, n and a
 // answer what waits in the chat whose composer has the focus.
 export function useKeys(
-  { onChanges, overlay, wsOrder, cmds, ...m }: KeysModel,
-  { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
+  { onChanges, screen, dialog, wsOrder, cmds, ...m }: KeysModel,
+  { setScreen, setDialog, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd }: KeysActions,
   chat: () => ChatKeys | undefined,
 ) {
   useEffect(() => {
@@ -91,11 +93,11 @@ export function useKeys(
       if (e.key === 'Backspace' && (typing || (t === input.current && text))) return // ⌘⌫ edits text there
       const k = keyOf(e)
       // The usage popover is no modal: Esc closes it, other shortcuts close it and act (⌘U toggles it).
-      const usage = overlay?.k === 'usage'
-      const ov = usage ? null : overlay
-      if (usage && e.key === 'Escape') return setOverlay(null)
+      const usage = dialog?.k === 'usage'
+      const ov = usage ? screen : (dialog ?? screen)
+      if (usage && e.key === 'Escape') return setDialog(null)
       if (usage && (mod || e.altKey) && !['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) {
-        setOverlay(null)
+        setDialog(null)
         if (mod && !e.altKey && k === 'u') return e.preventDefault()
       }
       // ^⌘1…8 (Ctrl+Alt off Mac): a loadout slot, while the composer or a chat is in view.
@@ -121,7 +123,7 @@ export function useKeys(
       // settings guards its draft; a form waits for its submit; the report's rename field and the charge date cancel only themselves
       if (e.key === 'Escape' && modal) return // the dialog's (ui.tsx Dialog)
       if (e.key === 'Escape' && t.closest?.('.wi-edit')) return // the ticket form's own
-      if (e.key === 'Escape' && ov?.k === 'work' && ov.item) return setOverlay({ k: 'work' }) // an item: back to the board
+      if (e.key === 'Escape' && ov?.k === 'work' && ov.item) return setScreen({ k: 'work' }) // an item: back to the board
       if (
         e.key === 'Escape'
         && ov
@@ -130,7 +132,7 @@ export function useKeys(
         && !document.querySelector('.ff-drawer')
         && !t.closest?.('.report-table input, .acc-bill input, .q-card, .add-new')
       )
-        return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
+        return dialog ? setDialog(null) : setScreen(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
       if (ov || inTerm || modal) return // y in a dialog never answers the chat under it
       // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat-composer.tsx)
       const n = keyChar(e)

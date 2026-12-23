@@ -1,14 +1,35 @@
 import type { MouseEvent } from 'react'
 
 import type { BoardFilter } from '../client/board.ts'
-// What the app's dialogs share with main.tsx: the overlay union and its helpers.
+// What the app's screens and dialogs share with main.tsx: the two slots (hooks/use-overlay.ts) and their helpers.
 import type { AgentKind, Workspace, WorkspaceId, ProjectId, PostId } from '../protocol.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 
-export type Overlay =
+// A place in Settings. project: "host/projectId"; sec: a section to scroll to; row: that host's row on Agents opens.
+export type SettingsLink = {
+  tab: SettingsTab
+  host?: string
+  project?: string
+  agent?: AgentKind
+  sec?: string
+  row?: true
+}
+
+// A full screen, or a page in place of the chat.
+export type Screen =
+  | ({ k: 'settings' } & SettingsLink)
+  | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
+  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default feed); pre: its enqueue form filled in; item: the card open
+  | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
+  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
+  | { k: 'report' } // the Spend page (report.tsx): every host's spend
+  | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
+
+// Over the screen or the chat, never instead of it: closed, what was under it is there again.
+export type Dialog =
   | { k: 'palette'; q: string }
   | { k: 'search'; q: string } // every message hit (palette.tsx AllMatches); esc goes back to the palette
   | { k: 'decisions'; q: string } // the factory's decisions journal (palette.tsx Decisions)
@@ -24,33 +45,25 @@ export type Overlay =
     }
   | { k: 'host' }
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
-  | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default feed); pre: its enqueue form filled in; item: the card open
-  | { k: 'term'; pane: string } // a host's terminal (d<tid>) or command (t<id>) in place of the chat (host-terms.tsx)
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
   | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs.ts), by its key
   | { k: 'usage' } // the chat's usage popover
-  | { k: 'report' } // the Spend page (report.tsx): every host's spend
-  | { k: 'accounts' } // the Accounts page (accounts.tsx): every host's agent accounts: plans, limits, billing
-  | { k: 'board'; host: string; project: ProjectId; at?: PostId; view?: BoardFilter; all?: true } // a project's board (board.tsx); at: scrolled to, in view (absent: the project stream); all: every project's (board-all.tsx), host and project its post's default
   | { k: 'workspaceTicket'; host: string; ws: Workspace; origin?: string; detach: boolean }
   | { k: 'move'; host: string; ws: Workspace; to?: string }
-  | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: the agent's host row opens
+  | { k: 'signIn'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (sign-in.tsx)
 
-// The pages in place of the chat: a pick in the sidebar leaves them.
-const PAGES: Overlay['k'][] = ['work', 'report', 'accounts', 'factory', 'board', 'term']
-export const isPage = (o: Overlay | null) => !!o && PAGES.includes(o.k)
+export type Overlay = Screen | Dialog
+export type SetScreen = (s: Screen | null) => void // goes there (null: back to the chat): an open dialog closes
+export type LeaveScreen = (when: (s: Screen) => boolean) => void // the screen alone, if it is that one: a dialog stays
+export type SetDialog = (d: Dialog | null) => void // the screen under it stays
 
-// A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
-export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
+// A page in place of the chat: a pick in the sidebar leaves it. Settings covers the window and stays.
+export const isPage = (s: Screen) => s.k !== 'settings'
 
 // App's own helpers, typed once for the modules it hands them to.
-export type OpenSettings = (
-  tab?: SettingsTab,
-  extra?: { host?: string; project?: string; agent?: AgentKind; sec?: string },
-) => void
+export type OpenSettings = (tab?: SettingsTab, extra?: Omit<SettingsLink, 'tab'>) => void
 export type AddProject = (host?: string, q?: string) => void
 // pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
 export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void

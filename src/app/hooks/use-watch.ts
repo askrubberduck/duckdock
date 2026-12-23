@@ -12,14 +12,15 @@ import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { LeaveScreen, Screen, SetScreen } from '../overlay.ts'
 import { prefs, prefsMarks } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
 
 export function useWatch({
   client,
-  overlay,
-  setOverlay,
+  screen,
+  setScreen,
+  leaveScreen,
   setFacN,
   connected,
   facLab,
@@ -27,8 +28,9 @@ export function useWatch({
   viewFailed,
 }: {
   client: WsClient
-  overlay: Overlay | null
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  screen: Screen | null
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
   connected: string[]
   facLab: boolean
@@ -46,8 +48,8 @@ export function useWatch({
   )
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
-  const ov = useRef(overlay)
-  ov.current = overlay
+  const ov = useRef(screen)
+  ov.current = screen
   useEffect(
     () =>
       onTagged(client, {
@@ -56,7 +58,7 @@ export function useWatch({
           const o = ov.current
           return o?.k === 'board' && (!!o.all || (o.host === host && o.project === project)) // all projects': shown
         },
-        open: (host, project, at, view) => setOverlay({ k: 'board', host, project, at, view }),
+        open: (host, project, at, view) => setScreen({ k: 'board', host, project, at, view }),
         sent: (who, project) => {
           if (prefs().notify.board && !document.hasFocus())
             invoke('notify', { title: `${who} · ${project}`, body: t('notify.board') })
@@ -64,10 +66,10 @@ export function useWatch({
       }),
     [],
   )
-  useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
+  useEffect(() => void (!facLab && leaveScreen((s) => s.k === 'factory')), [facLab])
   // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, read by the factory reads
   // per host); one that fails counts 0.
-  const facClosed = facLab && overlay?.k !== 'factory'
+  const facClosed = facLab && screen?.k !== 'factory'
   const counts = useFactoryCounts(client, connected, facClosed)
   // the sums as numbers: the selection is a new array each render, the effect runs only as a sum changes
   const ns = counts.map((r, i) =>
@@ -83,9 +85,9 @@ export function useWatch({
     const open = (at: string) => {
       const q = new URL(at, location.origin).searchParams,
         chat = q.get('chat')
-      if (q.has('needs')) setOverlay({ k: 'factory' })
+      if (q.has('needs')) setScreen({ k: 'factory' })
       else if (chat) {
-        setOverlay(null)
+        setScreen(null)
         ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify?.(chat)
       } else return false
       return true

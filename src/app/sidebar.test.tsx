@@ -173,7 +173,7 @@ test("New chat: a git project opens its New workspace screen; outside git the fo
   const did: unknown[][] = []
   const deps = new Proxy(
     {
-      setOverlay: (o: unknown) => did.push(['overlay', o]),
+      setDialog: (o: unknown) => did.push(['overlay', o]),
       setCompose: (v: unknown) => did.push(['compose', v]),
       setWsSel: (k: unknown) => did.push(['wsSel', k]),
       setProjSel: (k: unknown) => did.push(['projSel', k]),

@@ -23,7 +23,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { addable, chatable } from '../items/sidebar.tsx'
 import { undoable } from '../notices.ts'
-import { isPage, type Overlay } from '../overlay.ts'
+import { isPage, type LeaveScreen, type SetDialog, type SetScreen } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 
@@ -33,7 +33,9 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
     setWsSel: Dispatch<SetStateAction<string | null>>
     setProjSel: Dispatch<SetStateAction<string | null>>
     picked: () => void
-    setOverlay: Dispatch<SetStateAction<Overlay | null>>
+    setScreen: SetScreen
+    leaveScreen: LeaveScreen
+    setDialog: SetDialog
     setTick: Dispatch<SetStateAction<number>>
     call: WsClient['call']
     flashWs: (k: string) => void
@@ -97,7 +99,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
         call: deps.call,
         notify,
         pickWs: (id) => pickWs(h.name, id),
-        ask: (c) => deps.setOverlay({ k: 'confirm', ...c }),
+        ask: (c) => deps.setDialog({ k: 'confirm', ...c }),
         newWs: (project, pr) =>
           deps.call(h.name, 'workspace.create', { project, mode: 'worktree', pr }).then((n) => {
             deps.flashWs(key(h.name, n.id))
@@ -116,12 +118,12 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.flashWs(key(host, w.id))
     return w
   }
-  // ask: an overlay's own confirm, main's would replace it.
+  // ask: takes the question instead (Work's: the busy ones asked once, together).
   const orForce = (
     go: (force: boolean) => Promise<unknown>,
     text: string,
     label: string,
-    ask: Confirm = (text, label, act) => deps.setOverlay({ k: 'confirm', text, label, act }),
+    ask: Confirm = (text, label, act) => deps.setDialog({ k: 'confirm', text, label, act }),
   ) => unlessBusy(go, (yes) => ask(text, label, yes))
   // At once, Undo in its toast restores it (the branch and chats are kept); a busy one still asks.
   const archiveWs = (h: HostState, w: Workspace, ask?: Confirm) =>
@@ -155,7 +157,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     })
     // Nothing is created here: an existing workspace opens, else the project's empty state offers one.
     const ws = (await deps.call(host, 'workspace.list', { project: p.id }))[0]
-    deps.setOverlay(null)
+    deps.setScreen(null)
     if (ws) pickWs(host, ws.id)
     else pickProject(host, p.id)
   }
@@ -181,7 +183,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   const removeProject = (h: HostState, p: Project) => {
     const wss = h.workspaces.filter((w) => w.projectId === p.id)
-    deps.setOverlay({
+    deps.setDialog({
       k: 'confirm',
       text: removeProjectText(p.name, wss.length),
       act: () => deps.call(h.name, 'project.remove', { id: p.id, force: true }),
@@ -239,7 +241,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     )
   }
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
-  const leaveWork = () => deps.setOverlay((o) => (isPage(o) ? null : o))
+  const leaveWork = () => deps.leaveScreen(isPage)
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
   // at: its index among the place's other members (all hosts'), from a drop on a row; absent: the end.
   const putWs = (k: string, to: Place, at?: number) => (

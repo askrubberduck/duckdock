@@ -7,7 +7,7 @@ import type { Project, ProjectId, Workspace } from '../../protocol.ts'
 import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { SetDialog } from '../overlay.ts'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.
 import type { WsRow } from './use-workspace.ts'
@@ -16,7 +16,7 @@ export function useWorkspaceGit({
   client,
   onChanges,
   onPanel,
-  setOverlay,
+  setDialog,
   rightOpen,
   tick,
   seen,
@@ -29,7 +29,7 @@ export function useWorkspaceGit({
   client: WsClient
   onChanges: boolean // All changes is the shown tab
   onPanel: boolean // a panel tab moved into the main area shows
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setDialog: SetDialog
   rightOpen: boolean
   tick: number
   seen: number
@@ -69,7 +69,7 @@ export function useWorkspaceGit({
   const prList = wsRow && project ? peekPrs(wsRow.host.name, project.id) : undefined
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null
-  const confirm: Confirm = (text, label, act, danger) => setOverlay({ k: 'confirm', text, label, act, danger })
+  const confirm: Confirm = (text, label, act, danger) => setDialog({ k: 'confirm', text, label, act, danger })
   const changes = useChanges({
     client,
     at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id },

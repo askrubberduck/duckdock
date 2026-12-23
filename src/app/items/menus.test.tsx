@@ -70,7 +70,7 @@ test("a project's menu: New workspace opens its dialog, Rename renames this row'
     async (...a: unknown[]) =>
       void did.push([k, ...a])
   const deps: SidebarMenuDeps = {
-    setOverlay: rec('setOverlay'),
+    setDialog: rec('setDialog'),
     openEditor: run('openEditor'),
     projectSettings: rec('projectSettings'),
     newWsIn: run('newWsIn'),
@@ -188,7 +188,7 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
       enableHost: async (n: string, on: boolean) => void did.push(['enableHost', n, on]),
       openUrl: async (u: string | undefined, via: { host: string }) => void did.push(['openUrl', u, via.host]),
     },
-    setOverlay: (o: { k: string; text?: string }) => void did.push(['setOverlay', o.k, o.text]),
+    setDialog: (o: { k: string; text?: string }) => void did.push(['setDialog', o.k, o.text]),
     addProject: () => {},
     settings: (tab: string, x: { host: string }) => void did.push(['settings', tab, x.host]),
   } as unknown as HostActions
@@ -209,7 +209,7 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
   press(box, t('menu.hostSettings'))
   press(box, t('menu.hostBrowser'))
   expect(did).toEqual([
-    ['setOverlay', 'confirm', t('confirm.disableLocal')],
+    ['setDialog', 'confirm', t('confirm.disableLocal')],
     ['enableHost', 'box', false],
     ['settings', 'host', 'box'],
     ['openUrl', undefined, 'box'],

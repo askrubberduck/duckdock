@@ -316,16 +316,22 @@ test('an offline host: Remove stays in reach, its Environment tab says it has no
   }
 })
 
-test("a dirty draft: another tab of the same copy keeps it and asks nothing; another host's copy asks first", async () => {
+test("a dirty draft: another tab of the same copy keeps it and asks nothing; another host's copy or a new link asks first", async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts()
+  let init: Parameters<typeof Settings>[0]['init'] = {
+    tab: 'project',
+    host: 'server-1',
+    project: 'server-1/p5',
+    sec: 'scripts',
+  }
   try {
     const r = await host(() =>
       Settings({
         client: { call: mock.call, ...noDock } as never,
         tickets: mockTickets() as never,
-        init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'scripts' },
+        init,
         close() {},
         login() {},
         logout() {},
@@ -347,6 +353,15 @@ test("a dirty draft: another tab of the same copy keeps it and asks nothing; ano
     await act(async () => r.find((e) => e.props.name === 'copy')[0]!.props.onChange('local/p1'))
     await r.settle()
     expect([page().sub, page().host, ctx().leaving]).toEqual(['git', 'server-1', true])
+    // a link followed while the screen is open (Add host's «To the host»)
+    await act(async () => ctx().stay())
+    init = { tab: 'host', host: 'local' }
+    await r.settle()
+    await r.settle()
+    expect([page().host, ctx().leaving]).toEqual(['server-1', true])
+    await act(async () => ctx().leave())
+    await r.settle()
+    expect([r.find((e) => e.type === ProjectPage).length, form()]).toEqual([0, 'local'])
     r.done()
   } finally {
     state.hosts = was

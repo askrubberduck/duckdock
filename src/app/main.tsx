@@ -44,6 +44,7 @@ import { useKeys } from './hooks/use-keys.ts'
 import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { useOpeners } from './hooks/use-openers.ts'
+import { useOverlay } from './hooks/use-overlay.ts'
 import { usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
@@ -72,7 +73,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
-import { isPage, type MenuOn, type Overlay, type ShowChanges, type SignInAsk } from './overlay.ts'
+import { isPage, type MenuOn, type ShowChanges } from './overlay.ts'
 import { usePanel } from './panel.tsx'
 import { type BarActions, type BarModel, phoneHead } from './panes/bar.tsx'
 import {
@@ -114,8 +115,7 @@ function App({ client }: { client: WsClient }) {
   useSlice(COLD)
   useHostReads()
   useListReads()
-  const [overlay, setOverlay] = useState<Overlay | null>(null)
-  const [signin, setSignin] = useState<SignInAsk | null>(null) // over the overlay, not instead of it
+  const { screen, dialog, overlay, setScreen, leaveScreen, setDialog } = useOverlay()
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
@@ -126,7 +126,7 @@ function App({ client }: { client: WsClient }) {
   const [wsSel, setWsSel] = useState<string | null>(null) // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
-  const layout = useLayout(overlay)
+  const layout = useLayout(screen, dialog)
   const { phone, tablet, drawers, leftOpen } = layout
   const [tick, setTick] = useState(0)
   const [prHard, setPrHard] = useState(0) // the PR views' explicit refreshes (acts/pr.ts): pr.view past hostd's cache
@@ -202,13 +202,13 @@ function App({ client }: { client: WsClient }) {
   )
   // The selected chat's pane (panes/chat-pane.tsx): here, as its composer, banners and state serve the whole window.
   const paneDeps: ChatStateDeps = {
-    chat: { client, setView, overlay, call, wsKey, wsRow, bare, project },
+    chat: { client, setView, screen, call, wsKey, wsRow, bare, project },
     acts: {
       ...workspace,
       setNoted,
       call,
       copyChat: (...a) => client.copyChat(...a),
-      setOverlay,
+      setDialog,
       pickChat: (...a) => pickChat(...a),
       remoteBusy,
       setRemoteBusy,
@@ -237,7 +237,7 @@ function App({ client }: { client: WsClient }) {
       if (chat) select(chat)
     },
   )
-  const { connected } = useHostSync({ overlay, wsRow, call, settled })
+  const { connected } = useHostSync({ screen, wsRow, call, settled })
 
   useEffect(() => {
     if (view === 'chat' && !overlay) focusComposer(input.current, composing)
@@ -251,7 +251,7 @@ function App({ client }: { client: WsClient }) {
     client,
     onChanges,
     onPanel: !phone && shown.some(isPanel),
-    setOverlay,
+    setDialog,
     rightOpen,
     tick,
     seen,
@@ -311,10 +311,11 @@ function App({ client }: { client: WsClient }) {
   const ports = usePorts(wsRow?.host.name, wsRow?.ws.id, !isRemote)
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
-  const { viewsOn, viewFailed, viewsOf } = useViews({ setOverlay })
-  const { settings, facProject, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } =
-    useOpeners({ wsRow, facN, setOverlay, setHostOpen })
-  useWatch({ client, overlay, setOverlay, setFacN, connected, facLab, viewsOn, viewFailed })
+  const { viewsOn, viewFailed, viewsOf } = useViews({ setDialog })
+  const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
+    { wsRow, facN, setScreen, setDialog, setHostOpen },
+  )
+  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, viewsOn, viewFailed })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -322,7 +323,7 @@ function App({ client }: { client: WsClient }) {
     scripts,
     setTick,
     setSeen,
-    setOverlay,
+    setDialog,
     panes,
     layout,
   })
@@ -336,7 +337,8 @@ function App({ client }: { client: WsClient }) {
       nextTab,
       setView,
       setTabs,
-      setOverlay,
+      setScreen,
+      leaveScreen,
       client,
       call,
       tabsRef,
@@ -345,8 +347,8 @@ function App({ client }: { client: WsClient }) {
     client,
     call,
     tabsRef,
-    setOverlay,
-    setSignin,
+    setScreen,
+    setDialog,
     settings,
     openTab,
     closeTab,
@@ -357,8 +359,10 @@ function App({ client }: { client: WsClient }) {
     curHost,
     curH,
     tabs,
-    overlay,
-    setOverlay,
+    screen,
+    setScreen,
+    leaveScreen,
+    setDialog,
     seen: dock.seen,
     closeTab,
     patchTab,
@@ -407,7 +411,9 @@ function App({ client }: { client: WsClient }) {
     setProjSel,
     // a pick: the left drawer shut (and the phone's right pane), the keys no longer a child's
     picked: () => (drawers.picked(), kids.setFocus(null)),
-    setOverlay,
+    setScreen,
+    leaveScreen,
+    setDialog,
     setTick,
     call,
     flashWs,
@@ -433,11 +439,11 @@ function App({ client }: { client: WsClient }) {
     const ws = state.hosts.find((h) => h.name === v.host)?.workspaces.some((w) => w.id === v.ws && !w.archivedAt)
       ? v.ws
       : null
-    setOverlay(null)
+    setScreen(null)
     if (ws) pickWs(v.host, ws)
     openView({ ...v, ws })
   }
-  links.ticket = (item) => setOverlay({ k: 'work', item })
+  links.ticket = (item) => setScreen({ k: 'work', item })
   const {
     continueWith,
     pickSlot,
@@ -456,7 +462,7 @@ function App({ client }: { client: WsClient }) {
     review,
     exportMd,
   } = chat.acts
-  const sidebar = useSidebar({ overlay, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
+  const sidebar = useSidebar({ screen, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
   const {
     here,
     side,
@@ -508,7 +514,7 @@ function App({ client }: { client: WsClient }) {
       onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))}
     />
   )
-  const hostActs = { client, setOverlay, addProject, settings }
+  const hostActs = { client, setDialog, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
   const waitingLine = ({ h, w }: (typeof others)[number]) => {
@@ -537,11 +543,11 @@ function App({ client }: { client: WsClient }) {
   const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
-  const behind = overlay?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
+  const behind = screen?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
   const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
-    setOverlay,
+    setDialog,
     openEditor,
     projectSettings,
     newWsIn,
@@ -588,10 +594,10 @@ function App({ client }: { client: WsClient }) {
     call,
     hostItems,
     hostCard: (host, at) => setHostOpen({ host, at }),
-    help: () => setOverlay({ k: 'keys' }),
+    help: () => setDialog({ k: 'keys' }),
     hostBrowser: (h) => hostActsOf(h, hostActs).browser,
     settings: () => settings(),
-    palette: (q) => setOverlay({ k: 'palette', q }),
+    palette: (q) => setDialog({ k: 'palette', q }),
     addProject: () => addProject(),
     newWsIn,
     canAddWs,
@@ -629,16 +635,16 @@ function App({ client }: { client: WsClient }) {
     peekSoon,
     unpeek,
     terms: hostTerms,
-    work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
-    report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
-    accounts: { on: overlay?.k === 'accounts', open: () => setOverlay({ k: 'accounts' }) },
+    work: { n: workN, on: working, open: () => setScreen({ k: 'work' }) },
+    report: { on: screen?.k === 'report', open: () => setScreen({ k: 'report' }) },
+    accounts: { on: screen?.k === 'accounts', open: () => setScreen({ k: 'accounts' }) },
     board: {
-      on: overlay?.k === 'board' && !overlay.all ? key(overlay.host, overlay.project) : null,
-      all: overlay?.k === 'board' && !!overlay.all,
-      open: (host, project, all) => setOverlay({ k: 'board', host, project, ...(all && { all }) }),
+      on: screen?.k === 'board' && !screen.all ? key(screen.host, screen.project) : null,
+      all: screen?.k === 'board' && !!screen.all,
+      open: (host, project, all) => setScreen({ k: 'board', host, project, ...(all && { all }) }),
     },
     factory: {
-      on: overlay?.k === 'factory',
+      on: screen?.k === 'factory',
       n: facN,
       open: openFactory,
     },
@@ -667,7 +673,9 @@ function App({ client }: { client: WsClient }) {
       canSplit: panes.canSplit,
     },
     {
-      setOverlay,
+      setScreen,
+      leaveScreen,
+      setDialog,
       setRenaming,
       setCtx,
       unfoldSide,
@@ -777,7 +785,8 @@ function App({ client }: { client: WsClient }) {
     replyEdit,
   }
   const chatViewActs: ChatViewActions = {
-    setOverlay,
+    setScreen,
+    setDialog,
     setNoted,
     call,
     settings,
@@ -848,7 +857,7 @@ function App({ client }: { client: WsClient }) {
     dots,
   }
   const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
-    work = curTicket ? () => setOverlay({ k: 'work', item: curTicket }) : undefined
+    work = curTicket ? () => setScreen({ k: 'work', item: curTicket }) : undefined
   const panelView = usePanel(
     client,
     wsRow && thePrActs
@@ -915,7 +924,7 @@ function App({ client }: { client: WsClient }) {
     setFocus: kids.setFocus,
     typeIn: kids.typeIn,
     call,
-    setOverlay,
+    setDialog,
     pin: pinChat,
     detach: (c) => (kids.close(), panes.detach(childPane(c))),
     close: kids.close,
@@ -970,39 +979,42 @@ function App({ client }: { client: WsClient }) {
   const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
   const footerActs: FooterActions = {
     setCard: setHostOpen,
-    hostCard: { client, setOverlay, settings, pickChat, install },
+    hostCard: { client, setDialog, settings, pickChat, install },
     selfUpdate,
   }
-  const boardsModel: BoardsModel = { client, overlay, nav: drawers.drawer ? sideToggle : undefined }
+  const boardsModel: BoardsModel = { client, screen, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
-    setOverlay,
+    setScreen,
     setFacN,
     setCtx,
     pickChat,
     archiveWs,
     newWsIn,
     facSetUp,
-    facProject,
+    projectSettings,
+    settings,
+    confirm,
     openFactory,
     menuOn,
     dots,
   }
   const dialogsModel: DialogsModel = {
     client,
-    overlay,
+    screen,
+    dialog,
     ctx,
     card,
     wsRow,
     curStack,
     asks,
-    signin,
     hostNames,
     curHost,
     cmds,
     peekAt,
   }
   const dialogsActs: DialogsActions = {
-    setOverlay,
+    setScreen,
+    setDialog,
     setCtx,
     call,
     pickWs,
@@ -1014,7 +1026,6 @@ function App({ client }: { client: WsClient }) {
     openEditor,
     editorItems,
     setAsks,
-    setSignin,
     settings,
     projectSettings,
     login,
@@ -1030,11 +1041,11 @@ function App({ client }: { client: WsClient }) {
   }
   // The window's keys; a chat's own (y, n, a, retry) are the focused chat pane's.
   useKeys(
-    { view, onChanges, overlay, wsOrder, cmds },
-    { setOverlay, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
+    { view, onChanges, screen, dialog, wsOrder, cmds },
+    { setScreen, setDialog, setCompose, call, toChat, pickWs, pickChat, pickSlot, nextWaiting, cmd },
     () => (focused() || chat).keys,
   )
-  const page = isPage(overlay) && (overlay!.k !== 'board' || lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
+  const page = !!screen && isPage(screen) && (screen.k !== 'board' || lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <ChipGo.Provider value={goChip}>
       <div

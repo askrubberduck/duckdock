@@ -104,6 +104,7 @@ export function Item({
         && !e.altKey
         && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
         && !el?.isContentEditable
+        && !el?.closest?.('.menu, .modal')
       )
         (e.preventDefault(), setEditing(true))
     }

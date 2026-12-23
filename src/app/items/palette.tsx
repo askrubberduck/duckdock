@@ -35,7 +35,7 @@ export type PaletteActions = {
   switchPr: (h: HostState, w: Workspace, pr: PullRequest) => Promise<unknown>
   createWs: (host: string, p: Project, v: WsParams) => Promise<unknown>
   newWsIn: (host: string, p: Project) => unknown
-  projectSettings: (host: string, p: Project) => void
+  projectSettings: (host: string, id: ProjectId) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
   login: (host: string, kind: LoginKind, device: boolean) => unknown
   hostBrowser: (host: string) => unknown
@@ -217,7 +217,7 @@ export function paletteItems(
             id: `ps${h.name}/${p.id}`,
             label: t('pal.projectSettings', { name: p.name }),
             hint: h.name,
-            run: () => projectSettings(h.name, p),
+            run: () => projectSettings(h.name, p.id),
           },
         ])
         .map((x) => ({ ...x, group: t('pal.projects'), keywords: h.name })),

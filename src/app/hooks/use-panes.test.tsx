@@ -70,7 +70,7 @@ test("a phone's head marks the part of the right pane asked for last, in its wor
       scripts: [],
       setTick: none,
       setSeen: none,
-      setOverlay: none,
+      setDialog: none,
       panes: p,
       layout,
     })

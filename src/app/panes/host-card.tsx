@@ -18,7 +18,7 @@ import { HostLoad } from '../ui/host-load.tsx'
 import { type Anchor, Popover } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
-export type HostCardActions = Pick<HostActions, 'client' | 'setOverlay' | 'settings'> & {
+export type HostCardActions = Pick<HostActions, 'client' | 'setDialog' | 'settings'> & {
   pickChat: (host: string, s: Session) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
 }

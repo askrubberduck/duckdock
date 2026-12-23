@@ -7,13 +7,11 @@ import { notify } from '../client/notices.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type PermissionMode, type Session } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import type { Overlay } from './overlay.ts'
 import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
 import { Dialog, DialogX } from './ui/ui.tsx'
 
-// Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
-// on failure toasts and stays open.
+// Modal form; FormData values arrive trimmed. On success closes; on failure toasts and stays open.
 function FormModal({
   title,
   label,
@@ -23,8 +21,8 @@ function FormModal({
 }: {
   title: string
   label: string
-  submit: (v: Record<string, string>) => Promise<Overlay | void>
-  close: (next?: Overlay | null) => void
+  submit: (v: Record<string, string>) => Promise<unknown>
+  close: () => void
   children: React.ReactNode
 }) {
   const [busy, setBusy] = useState(false)
@@ -42,10 +40,7 @@ function FormModal({
           e.preventDefault()
           setBusy(true)
           const v = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, x]) => [k, String(x).trim()]))
-          submit(v).then(
-            (next) => close(next ?? null),
-            (err) => (notify(err), setBusy(false)),
-          )
+          submit(v).then(close, (err) => (notify(err), setBusy(false)))
         }}
       >
         <div className="dialog-head">
@@ -58,7 +53,7 @@ function FormModal({
             className="btn sm"
             type="button"
             disabled={busy}
-            onClick={() => close()}
+            onClick={close}
           >
             {t('common.cancel')}
           </button>

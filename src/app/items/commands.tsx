@@ -22,7 +22,16 @@ import type { HostTerms } from '../hooks/use-host-terms.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
 import { lab, terminals } from '../models.tsx'
-import type { AddProject, OpenFactory, OpenSettings, Overlay, ShowChanges } from '../overlay.ts'
+import {
+  isPage,
+  type AddProject,
+  type OpenFactory,
+  type OpenSettings,
+  type LeaveScreen,
+  type SetDialog,
+  type SetScreen,
+  type ShowChanges,
+} from '../overlay.ts'
 import type { PlanPick } from '../perm-plan.tsx'
 import { prefs, setPrefs, stepZoom } from '../prefs.ts'
 import { shelf } from '../shared.ts'
@@ -52,7 +61,9 @@ type CommandItemsModel = {
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
+  setDialog: SetDialog
   setRenaming: Dispatch<SetStateAction<string | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   unfoldSide: () => void
@@ -115,7 +126,9 @@ export const commandItems = (
     canSplit,
   }: CommandItemsModel,
   {
-    setOverlay,
+    setScreen,
+    leaveScreen,
+    setDialog,
     setRenaming,
     setCtx,
     unfoldSide,
@@ -157,8 +170,8 @@ export const commandItems = (
   }: CommandItemsActions,
 ): Cmd[] =>
   remoteCut([
-    { id: 'palette', key: 'k', label: t('cmd.palette'), run: () => setOverlay({ k: 'palette', q: '' }) },
-    { id: 'searchMessages', key: 'F', label: t('cmd.searchMessages'), run: () => setOverlay({ k: 'search', q: '' }) },
+    { id: 'palette', key: 'k', label: t('cmd.palette'), run: () => setDialog({ k: 'palette', q: '' }) },
+    { id: 'searchMessages', key: 'F', label: t('cmd.searchMessages'), run: () => setDialog({ k: 'search', q: '' }) },
     { id: 'newChat', key: 'n', label: t('cmd.newChat'), run: newChat, off: !wsRow && !(here && hereChats) },
     {
       id: 'newWs',
@@ -303,14 +316,14 @@ export const commandItems = (
       off: !cur || composing || remoteBusy.has(cur.key),
       keywords: 'claude.ai mirror',
     },
-    { id: 'import', key: 'i', label: t('cmd.import'), run: () => setOverlay({ k: 'import' }) },
+    { id: 'import', key: 'i', label: t('cmd.import'), run: () => setDialog({ k: 'import' }) },
     { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
     { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
     { id: 'checkUpdate', label: t('cmd.checkUpdate'), run: checkUpdate, keywords: 'update upgrade version brew' },
     {
       id: 'notices',
       label: t('cmd.notices'),
-      run: () => setOverlay({ k: 'notices' }),
+      run: () => setDialog({ k: 'notices' }),
       keywords: 'toasts errors log history',
     },
     {
@@ -320,25 +333,25 @@ export const commandItems = (
       run: hostCard,
       keywords: 'host load ports reconnect restart summary',
     },
-    { id: 'keys', key: '/', label: t('cmd.keys'), run: () => setOverlay({ k: 'keys' }), keywords: 'shortcuts hotkeys' },
+    { id: 'keys', key: '/', label: t('cmd.keys'), run: () => setDialog({ k: 'keys' }), keywords: 'shortcuts hotkeys' },
     {
       id: 'usage',
       key: 'u',
       label: t('cmd.usage'),
-      run: () => setOverlay({ k: 'usage' }),
+      run: () => setDialog({ k: 'usage' }),
       off: !wsRow || view !== 'chat' || (!cur && !composing),
       keywords: 'limits plan quota credits context compact',
     },
     {
       id: 'work',
       label: t('work.cmd'),
-      run: () => setOverlay({ k: 'work' }),
+      run: () => setScreen({ k: 'work' }),
       keywords: 'board tickets issues kanban factory',
     },
     {
       id: 'board',
       label: t('board.cmd'),
-      run: () => here && setOverlay({ k: 'board', host: here.h.name, project: here.p.id }),
+      run: () => here && setScreen({ k: 'board', host: here.h.name, project: here.p.id }),
       off: !here || !lab('board'),
       keywords: 'board posts feed agents tags',
     },
@@ -368,26 +381,26 @@ export const commandItems = (
     {
       id: 'labs',
       label: t('labs.title'),
-      run: () => setOverlay({ k: 'labs' }),
+      run: () => setDialog({ k: 'labs' }),
       keywords: 'labs experiments эксперименты',
     }, // the palette lists it only once "labs" is typed whole
     {
       id: 'report',
       label: t('cmd.report'),
-      run: () => setOverlay({ k: 'report' }),
+      run: () => setScreen({ k: 'report' }),
       keywords: 'usage cost tokens spend',
     },
     {
       id: 'accounts',
       label: t('cmd.accounts'),
-      run: () => setOverlay({ k: 'accounts' }),
+      run: () => setScreen({ k: 'accounts' }),
       keywords: 'accounts plans limits billing subscription аккаунты планы лимиты оплата',
     },
     {
       id: 'decisions',
       label: t('cmd.decisions'),
       off: !lab('factory'),
-      run: () => setOverlay({ k: 'decisions', q: '' }),
+      run: () => setDialog({ k: 'decisions', q: '' }),
       keywords: 'factory decisions journal фабрика решения журнал',
     },
     {
@@ -428,9 +441,35 @@ export const commandItems = (
       off: !(composing ? AGENT_TRAITS[agent].plan && !handoff : cur && AGENT_TRAITS[cur.session.agent].plan),
       keywords: 'plan mode',
     },
-    { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },
-  ])
+    {
+      id: 'effort',
+      key: '?',
+      label: t('cmd.cycleEffort'),
+      run: cycleEffort,
+      off: !wsRow || (!composing && !cur),
+    },
+  ]).map((c) => (IN_CHAT.has(c.id) ? { ...c, run: () => (leaveScreen(isPage), c.run()) } : c))
 
+// These show in the chat or its columns: a page in place of them closes first.
+const IN_CHAT = new Set([
+  'newChat',
+  'native',
+  'shell',
+  'run',
+  'review',
+  'changes',
+  'panel',
+  'splitRight',
+  'splitDown',
+  'dock',
+  'usage',
+  'handoff',
+  'sub',
+  'btw',
+  'fork',
+  'plan',
+  'effort',
+])
 // On a paired device (serve --remote, REMOTE_DENIED) what it may not do is never offered: the agent's own
 // CLI in one, the Mac's editor, hosts, Labs and its own update.
 const REMOTE_OFF = new Set(['editor', 'native', 'addHost', 'labs', 'checkUpdate'])

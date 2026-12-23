@@ -97,6 +97,8 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
   single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`. Use a finite
   `max` only when a cache miss reads the values again. A record that a contract counts on (a dedupe, a
   limit's counter) sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by capacity.
+- Do not work around a shared owner's limit in one caller. If a comment must say "the shared one would break this",
+  fix the owner and move all callers in the same PR. If that is too large, tell the human.
 - Delete what nothing uses. Grep for dynamic use (``t(`prefix.${x}`)``) first.
   - An export without an importer loses `export`. Then it goes if its file does not use it either.
   - An i18n key without a `t()` goes from both `en.ts` and `ru.ts`.

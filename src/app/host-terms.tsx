@@ -13,7 +13,7 @@ import { terminals } from './models.tsx'
 import { tabNote } from './panes/chat.tsx'
 import { commandPane, termPane } from './panes/registry.tsx'
 import { Icon } from './ui/icons.tsx'
-import { Boundary, ConfirmDialog, IconButton } from './ui/ui.tsx'
+import { Boundary, IconButton } from './ui/ui.tsx'
 
 // A row's end: its program's own word, else that it runs, else how long ago it printed.
 function Meta({ row }: { row?: HostTerm }) {
@@ -141,14 +141,6 @@ export function HostTermPages({ m, nav }: { m: HostTerms; nav?: ReactNode }) {
             {tabNote(x)}
           </>,
         ),
-      )}
-      {m.ask && (
-        <ConfirmDialog
-          text={t('term.endAsk', { name: m.ask.name })}
-          label={t('term.end')}
-          act={m.ask.end}
-          close={() => m.setAsk(null)}
-        />
       )}
     </>
   )
