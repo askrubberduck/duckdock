@@ -1,0 +1,21 @@
+name: Idea
+description: A feature or a change of behaviour
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you try to do, and what stops you.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you propose
+  - type: checkboxes
+    id: self
+    attributes:
+      label: Work
+      options:
+        - label: I want to write this myself, after we agree on it
