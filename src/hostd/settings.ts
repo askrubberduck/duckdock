@@ -463,8 +463,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
     redactWith(v, [...knownLines(), ...secretLines(...extra)], false)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
+  // knownLines stats the secrets' files: not for a value with no text, which most of a list's fields are.
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactWith(v, [...knownLines(), ...secretLines(extra)], true)
+    v == null || v === '' || (Array.isArray(v) && !v.length)
+      ? v
+      : redactWith(v, [...knownLines(), ...secretLines(extra)], true)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return { ...effective(l.host, l.gated, l.local, l.app, l.repo), ...(l.lineError && { lineError: l.lineError }) }
