@@ -110,6 +110,7 @@ export function useChanges(m: ChangesModel) {
       pick: diffPick,
       task,
     })
+    if (!opts.length) return false // a task before its chat's first turn
     setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!)
   }
   // The open chat's running turn (liveTurn): picked, false without one.
