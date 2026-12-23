@@ -51,7 +51,7 @@ export function useSidebar({
     needs = chatsNeedYou(state.hosts, curHost)
   const working = screen?.k === 'work',
     workN = workCards(state.hosts, peekLists().prs, peekLists().tickets).filter((c) => c.column === 'needs').length
-  // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
+  // Other hosts' asking or failed chats: the switcher's pill and a line per host in Needs you.
   const others = state.hosts
     .filter((h) => h.name !== curHost)
     .map((h) => ({ h, w: waitingOf(h) }))

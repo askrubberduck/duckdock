@@ -85,9 +85,10 @@ import {
   type ChatPanes,
 } from './panes/chat-pane.tsx'
 import type { ChangesAndTermsActions } from './panes/chat.tsx'
-import { type FooterActions, type FooterModel, statusBar, Toasts, updateToast } from './panes/footer.tsx'
+import { HostCard } from './panes/host-card.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { ChildPane, type ChatPaneDeps } from './panes/sub.tsx'
+import { Toasts, updateToast } from './panes/toasts.tsx'
 import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer } from './phone.tsx'
 import { hiddenPref, lastPref, movesPref } from './prefs.ts'
@@ -119,7 +120,7 @@ function App({ client }: { client: WsClient }) {
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
-  const [hostOpen, setHostOpen] = useState<{ host: string; at: Anchor } | null>(null) // the status bar's host card
+  const [hostOpen, setHostOpen] = useState<{ host: string; at: Anchor } | null>(null) // the host card
   const [tabs, setTabs] = useState<TermTab[]>([])
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
@@ -976,12 +977,7 @@ function App({ client }: { client: WsClient }) {
     size: panes.sizeSide,
     foldDock: (on) => panes.foldDock(on),
   }
-  const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
-  const footerActs: FooterActions = {
-    setCard: setHostOpen,
-    hostCard: { client, setDialog, settings, pickChat, install },
-    selfUpdate,
-  }
+  const openHost = hostOpen && state.hosts.find((h) => h.name === hostOpen.host)
   const boardsModel: BoardsModel = { client, screen, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
     setScreen,
@@ -1106,7 +1102,14 @@ function App({ client }: { client: WsClient }) {
           nav={boardsModel.nav}
         />
 
-        {statusBar(footerModel, footerActs)}
+        {openHost && (
+          <HostCard
+            h={openHost}
+            at={hostOpen.at}
+            close={() => setHostOpen(null)}
+            acts={{ client, setDialog, settings, pickChat, install }}
+          />
+        )}
         {dialogs(dialogsModel, dialogsActs)}
         <Toasts />
         <DraftCopy k={draftFor} />

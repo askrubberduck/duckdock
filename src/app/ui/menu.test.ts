@@ -14,6 +14,7 @@ test('a popover is placed inside the frame, on the side with room, no taller tha
   })
   expect(place({ left: 8, right: 80, top: 70, bottom: 100 }, 200, 120, f, 'down')).toMatchObject({ top: 100 })
   expect(place({ left: 8, right: 80, top: 300, bottom: 330 }, 200, 120, f, 'down')).toMatchObject({ top: 180 }) // flipped
+  expect(place({ left: -308, right: -200, top: 70, bottom: 100 }, 200, 120, f, 'down')).toMatchObject({ left: 4 }) // in a closed drawer
   for (const side of ['down', 'up', 'right'])
     for (let y = 0; y <= 440; y += 20)
       for (const h of [40, 200, 500]) {

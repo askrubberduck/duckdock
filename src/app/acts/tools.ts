@@ -176,7 +176,7 @@ export function toolActs(deps: ToolDeps) {
     })
   }
   // The tap asked now (Settings › About, the palette): a newer one is offered with its install, else this one is the
-  // newest. The status bar shows it either way (the loadout's update).
+  // newest.
   function checkUpdate() {
     void run(
       deps.client.checkUpdate().then((u) => {

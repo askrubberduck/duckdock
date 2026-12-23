@@ -147,7 +147,7 @@ export const switcherItems = (
   ...(curH ? [{ label: t('side.hostActions', { host: curHost }), sub: hostMenu(curH, acts) }] : []),
   ...(isRemote ? [] : [{ label: t('cmd.addHost'), glyph: <Icon name="plus" />, act: addHost }]), // the Mac's hosts
 ]
-// A host's chats outside archived workspaces by mark, most urgent first: the status bar's counts; s: the one the host
+// A host's chats outside archived workspaces by mark, most urgent first: the host switcher's counts; s: the one the host
 // card's count opens (urgentChat: a working one before a bg one, then the latest). bg counts as working: MarkGlyph
 // draws both as the same spinner, so two counts would read as one state split in two.
 export const markCounts = (h: HostState) =>

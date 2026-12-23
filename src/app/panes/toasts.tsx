@@ -1,121 +1,25 @@
 /** @jsxImportSource react */
-// A tablet's status bar (hosts, each opens its card), the host card, the toasts and the update's offer.
-import type { Dispatch, HTMLAttributes, ReactNode, SetStateAction } from 'react'
+// The toasts and the update's offer.
+import type { HTMLAttributes, ReactNode } from 'react'
 
 import { checkTitle } from '../../client/children.ts'
-import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
+import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
-import { dismiss, hold, noticeActs, notify } from '../../client/notices.ts'
+import { dismiss, hold, noticeActs } from '../../client/notices.ts'
 import { useDomainValue } from '../../client/scope.ts'
-import { state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { Link } from '../markdown.tsx'
-import { hostSt } from '../marks.tsx'
 import { shown as shownNotices } from '../notices.ts'
-import { hostCounts } from '../side-hosts.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
-import type { Anchor } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
-import { HostCard, type HostCardActions } from './host-card.tsx'
-// card: the host card open, its host and the chip it opened from
-export type FooterModel = {
-  curHost: string
-  behind: boolean
-  update?: SelfUpdate | null
-  card: { host: string; at: Anchor } | null
-}
-export type FooterActions = {
-  setCard: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
-  hostCard: HostCardActions
-  selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
-}
-
-export const statusBar = (
-  { curHost, behind, update, card }: FooterModel,
-  { setCard, hostCard, selfUpdate }: FooterActions,
-) => (
-  <>
-    <footer
-      className="statusbar"
-      inert={behind}
-    >
-      {state.hosts.map((h) => {
-        const { dot, word } = hostSt(h)
-        return (
-          <button
-            key={h.name}
-            className={`btn ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
-            title={[word, h.error].filter(Boolean).join(' · ')}
-            aria-haspopup="dialog"
-            aria-expanded={h.name === card?.host}
-            data-host={h.name}
-            onClick={(e) => {
-              const at = e.currentTarget.getBoundingClientRect()
-              setCard((c) => (c?.host === h.name ? null : { host: h.name, at }))
-            }}
-          >
-            <span
-              className={`dot ${dot}`}
-              role="img"
-              aria-label={word}
-            />
-            <span className="mono">{h.name}</span>
-            {h.connected ? (
-              hostCounts(h)
-            ) : (
-              <span
-                className="muted"
-                aria-hidden // the dot names it
-              >
-                {word}
-              </span>
-            )}
-          </button>
-        )
-      })}
-      <span className="grow" />
-      {update && (
-        // Not by brew, or a paired device (its brew is another machine's): what to run, by hand.
-        <button
-          className="btn ghost sbtn update"
-          title={t('sbar.updateTip', { version: update.latest })}
-          onClick={() =>
-            update.brew && !isRemote ? selfUpdate(update.latest, update.brew) : notify(byHand(update.latest))
-          }
-        >
-          {installing(SELF) ? (
-            <span
-              className="spin"
-              aria-hidden
-            />
-          ) : (
-            <Icon
-              name="arrowDown"
-              size={12}
-            />
-          )}
-          {t('sbar.update', { version: update.latest })}
-        </button>
-      )}
-    </footer>
-    {card && state.hosts.some((h) => h.name === card.host) && (
-      <HostCard
-        h={state.hosts.find((h) => h.name === card.host)!}
-        at={card.at}
-        close={() => setCard(null)}
-        acts={hostCard}
-      />
-    )}
-  </>
-)
 
 // The newer duckdock's offer, bottom right (client/update-offer.ts): install now, or once the chats go quiet (the wait
 // lists them); not by brew or a paired device: what to do, by hand. × hides this version; selfUpdate takes it too.
 type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
-type UpdateToastActions = Pick<FooterActions, 'selfUpdate'>
+type UpdateToastActions = { selfUpdate: (latest: string, brew: 'cask' | 'formula') => void }
 export function updateToast({ update, current }: UpdateToastModel, { selfUpdate }: UpdateToastActions) {
   const run = installOf(SELF)
   if (run) return selfRun(run, current)

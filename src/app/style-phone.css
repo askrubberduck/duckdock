@@ -23,11 +23,7 @@ html.cut {
   --inset-b: 0px;
 }
 html:is(.phone, .tablet) {
-  background: var(--surface-1);
-}
-html.phone {
   background: var(--bg);
-  --band: 0px;
 }
 /* the strip under a cut page takes the canvas's colour: the composer's at rest, while the
    composer shows (Settings and the .on-work pages cover it, still mounted) */
@@ -36,29 +32,21 @@ html.phone.cut:not(:has(.settings-screen)):has(.app:not(.pane-side, .on-work) .d
 }
 html.tablet {
   --touch: 44px;
-  --band: calc(var(--touch) + var(--inset-b));
   --bar-t: 52px; /* the main bar: the right drawer hangs under it */
 }
-html:is(.phone, .tablet).kb {
-  --band: 0px;
-}
-/* under the band: the status bar stays below on a tablet; on a phone the app pads the home bar itself */
+/* the app pads the notch, the sides and the home bar itself */
 html:is(.phone, .tablet) :is(.app, .settings-screen) {
   position: fixed;
   top: var(--vvt, 0px);
   left: 0;
   right: 0;
-  bottom: var(--band);
+  bottom: 0;
   height: auto;
-  padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
-}
-html.phone :is(.app, .settings-screen) {
-  padding-bottom: var(--inset-b);
+  padding: var(--safe-t) var(--safe-r) var(--inset-b) var(--safe-l);
 }
 html:is(.phone, .tablet.slim) .settings-screen {
   background: linear-gradient(var(--surface-1), var(--surface-1)) top / 100% var(--safe-t) no-repeat var(--bg);
 }
-/* over the band, from the top to the screen's bottom */
 html:is(.phone, .tablet) :is(.pair-screen, .modal-bg, .lightbox, .ff-drawer) {
   position: fixed;
   top: var(--vvt, 0px);
@@ -103,22 +91,22 @@ html:is(.phone, .tablet) .pair-screen > * {
 html:is(.phone, .tablet) .ff-drawer {
   padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
 }
-/* from 1100px the numbers stay a popover: under the main bar, above the status bar */
+/* from 1100px the numbers stay a popover: under the main bar, above the home bar */
 @media (min-width: 1100px) {
   html.tablet .ff-met {
     top: calc(var(--vvt, 0px) + var(--safe-t) + var(--bar-t) + var(--sp-1));
-    max-height: calc(var(--frame-h) - var(--safe-t) - var(--bar-t) - var(--band) - 2 * var(--sp-1));
+    max-height: calc(var(--frame-h) - var(--safe-t) - var(--bar-t) - var(--inset-b) - 2 * var(--sp-1));
   }
 }
-/* the frame a popover keeps inside (menu.tsx frameOf reads this box): from the notch to the band, or to the bottom
-   inset where there is none; with the keyboard up, what it leaves */
+/* the frame a popover keeps inside (menu.tsx frameOf reads this box): from the notch to the bottom
+   inset; with the keyboard up, what it leaves */
 .frame-probe {
   position: fixed;
   visibility: hidden;
   pointer-events: none;
   top: calc(var(--vvt, 0px) + var(--safe-t));
   right: var(--safe-r);
-  bottom: max(var(--band, 0px), var(--inset-b));
+  bottom: var(--inset-b);
   left: var(--safe-l);
 }
 html.kb .frame-probe {
@@ -136,9 +124,9 @@ html.phone.kb .limits-bar {
 html.phone.kb .side > .rail-scroll {
   padding-block: 0;
 }
-/* the phone's and narrow tablet's drawers, in the columns box (.app): each pads its side edges only.
-   The phone's left drawer runs edge-to-edge vertically, padding the notch and home bar; the tablet's sits between the
-   notch and the status bar, its right one under the main bar. */
+/* the phone's and narrow tablet's drawers, in the columns box (.app).
+   The phone's left drawer runs edge-to-edge vertically, padding the notch and home bar; the tablet's starts
+   under the notch, its right one under the main bar. */
 html.phone .app > .side {
   position: absolute;
   top: 0;
@@ -151,6 +139,7 @@ html.tablet.slim .app > .side {
   top: var(--safe-t);
   bottom: 0;
   left: 0;
+  padding-bottom: var(--inset-b);
   padding-left: var(--safe-l);
 }
 html.tablet .app > aside.right {
@@ -159,6 +148,7 @@ html.tablet .app > aside.right {
   bottom: 0;
   right: 0;
   padding-right: var(--safe-r);
+  padding-bottom: var(--inset-b);
   z-index: calc(var(--z-screen) - 2);
   width: min(480px, 60vw) !important;
   max-width: none;
@@ -200,16 +190,11 @@ html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
   max-height: min(70vh, calc(100% - var(--sp-6)));
 }
-/* the tablet's bottom band: the status bar, its height the reserve, the home bar and the sides inside it */
-html.tablet .statusbar {
-  height: var(--band);
-  padding: 0 max(var(--sp-2), var(--safe-r)) var(--inset-b) max(var(--sp-2), var(--safe-l));
-}
 /* not layers: the toasts under the notch, as tall as the frame and scrolling; the composer up to 40% of the screen */
 html:is(.phone, .tablet) .toasts {
   top: calc(var(--vvt, 0px) + var(--safe-t) + var(--sp-1));
   right: max(var(--sp-2), var(--safe-r));
-  max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - max(var(--band, 0px), var(--inset-b)) - 2 * var(--sp-1));
+  max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - var(--inset-b) - 2 * var(--sp-1));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -219,9 +204,9 @@ html.phone .dd-sel {
 html.phone .toasts {
   left: max(var(--sp-2), var(--safe-l));
 }
-/* the update's offer above the band (or the home bar on a phone): full width on the phone */
+/* the update's offer above the home bar: full width on the phone */
 html:is(.phone, .tablet) .uptoast {
-  bottom: calc(max(var(--band, 0px), var(--inset-b)) + var(--sp-2));
+  bottom: calc(var(--inset-b) + var(--sp-2));
   right: max(var(--sp-2), var(--safe-r));
 }
 /* the keyboard up: off, not over the composer */
@@ -322,7 +307,6 @@ html.phone.kb .chat-wrap {
   min-height: 0;
   overflow: hidden;
 }
-html.phone .statusbar,
 html.phone .resizer,
 html.phone .app:not(.pane-side) > aside.right {
   display: none;
@@ -884,9 +868,6 @@ html.tablet .app .nav-it.ws {
 html.tablet .resizer {
   display: none;
 }
-html.tablet.kb .statusbar {
-  display: none;
-}
 html.tablet .main > .topbar {
   height: var(--bar-t);
 }
@@ -917,6 +898,11 @@ html:is(.phone, .tablet) .drawer-scrim {
 }
 html.tablet:not(.slim) .settings-nav {
   width: 300px;
+}
+/* a left column's ground runs to the screen's bottom, under the home bar */
+html.tablet:not(.slim) :is(.app > .side, .settings-nav) {
+  margin-bottom: calc(-1 * var(--inset-b));
+  padding-bottom: var(--inset-b);
 }
 
 /* the phone's head (bar.tsx phoneHead, phone.html .phead): the kit's fixed height, grown by the 44 px touch floor */

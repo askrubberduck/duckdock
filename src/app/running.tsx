@@ -23,8 +23,8 @@ const KIND_ICON: Record<RunLine['kind'], IconName> = {
 
 // What runs in the open chat, one line above its composer while anything does (client/running.ts summary). It opens
 // the tasks popover: by kind, then the ended ones folded; a picked row opens under itself to its command, output tail
-// (polled every 2 s while it runs, then till it settles), Copy and Stop. Run scripts are not chat: the dock and the
-// status bar show them. The chat's children are on its children chip (children.tsx).
+// (polled every 2 s while it runs, then till it settles), Copy and Stop. Run scripts are not chat: the dock
+// shows them. The chat's children are on its children chip (children.tsx).
 export function RunningStrip({
   client,
   host,

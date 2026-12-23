@@ -1,4 +1,4 @@
-// The newer duckdock's offer, bottom right (app footer.tsx updateToast, TUI screen/update.tsx): install now, or wait
+// The newer duckdock's offer, bottom right (app toasts.tsx updateToast, TUI screen/update.tsx): install now, or wait
 // for the chats to go quiet. Kept by this window's process only: closed, the wait is gone and the next start offers again.
 import { t } from '../i18n/index.ts'
 import { atWork } from '../protocol.ts'

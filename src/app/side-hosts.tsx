@@ -13,25 +13,26 @@ import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
-export const hostCounts = (h: HostState) =>
-  markCounts(h).map(({ m, n }) => (
-    <span
-      key={m}
-      className="hstack gap-1"
-    >
-      <MarkGlyph m={m} />
-      {n}
-    </span>
-  ))
-// A host's chats by mark (the tablet's status bar shows the same), or why it is off line (shown only: the row's dot
-// names it).
+// A host's chats by mark, or why it is off line (shown only: the row's dot names it).
 const HostMarks = ({ h }: { h?: HostState }) =>
   h && (
     <span
       className="meta hstack gap-2 flex-none"
       title={h.error}
     >
-      {h.connected ? hostCounts(h) : <span aria-hidden>{hostSt(h).word}</span>}
+      {h.connected ? (
+        markCounts(h).map(({ m, n }) => (
+          <span
+            key={m}
+            className="hstack gap-1"
+          >
+            <MarkGlyph m={m} />
+            {n}
+          </span>
+        ))
+      ) : (
+        <span aria-hidden>{hostSt(h).word}</span>
+      )}
     </span>
   )
 
@@ -156,7 +157,7 @@ export function HostSwitch({
     <>
       <button
         type="button"
-        className="btn ghost sm crumb"
+        className="btn ghost sm crumb host-sw" // the palette's Hosts and host status open at it
         title={[
           curH ? `${curHost} · ${hostSt(curH).word}` : curHost,
           ...(otherN ? [tn('side.otherWaiting', otherN)] : []),

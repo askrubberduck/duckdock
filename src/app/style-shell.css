@@ -97,59 +97,10 @@
   display: flex;
   height: 100%;
 }
-/* a tablet's bottom band (style-phone.css): its hosts. A desktop has none (main.html): the rail's host switcher, its
-   help button and its search hold the same */
-html:not(.tablet) .statusbar {
-  display: none;
-}
-.statusbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--h-md);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-2);
-  border-top: 1px solid var(--border);
-  background: var(--surface-1);
-  color: var(--fg-muted);
-}
-.sbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: auto;
-  min-height: var(--h-xs);
-  padding: 0 var(--sp-2);
-  font: inherit;
-  white-space: nowrap;
-}
-.statusbar button.sbtn:not(.muted, .err) {
-  color: var(--fg);
-}
-/* a newer duckdock (footer.tsx): never clipped */
-.statusbar button.sbtn.update {
-  flex-shrink: 0;
-  color: var(--accent-text);
-}
 .host-card .icon-btn.accent {
   color: var(--accent-text);
 }
-/* long host names clip */
-.statusbar > .sbtn {
-  min-width: 0;
-  overflow: hidden;
-}
-.statusbar .sbtn.cur .mono {
-  color: var(--fg);
-  font-weight: 600;
-}
-.statusbar .sbtn.open {
-  background: var(--surface-2);
-}
-/* the status bar's host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
+/* the host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
    host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
 .host-card {
   width: 400px;
@@ -1027,7 +978,7 @@ input.rename {
   justify-content: space-between;
   gap: var(--sp-2);
 }
-/* the newer duckdock's offer (footer.tsx updateToast): bottom right, above the status bar; the other toasts stay top */
+/* the newer duckdock's offer (toasts.tsx updateToast): bottom right; the other toasts stay top */
 .uptoast {
   position: fixed;
   z-index: var(--z-toast);
