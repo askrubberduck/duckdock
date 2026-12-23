@@ -4,6 +4,7 @@ import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, v
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 
 import { stand } from '../client/lane-fixture.ts'
 import { needsYou } from '../client/lane.ts'
@@ -21,6 +22,7 @@ import {
   pusher,
   sendPush,
   SETTLE_MS,
+  SW,
   VAPID_SECRET,
   vapidKeys,
 } from './push.ts'
@@ -136,6 +138,17 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
   const push = JSON.parse(b.decrypt(sent))
   expect(push).toMatchObject({ tag: chatKey(h.name, chat.id), body: `закончил ход, ждёт вас\n${'🦆'.repeat(200)}` })
   expect(new URL(push.open, 'https://x').searchParams.get('chat')).toBe(push.tag)
+  // An approval or a question sounds though the chat's last push still shows; a turn's end replaces it silently.
+  const on: Record<string, (e: unknown) => void> = {},
+    shown: unknown[] = []
+  const self = {
+    addEventListener: (k: string, f: (e: unknown) => void) => (on[k] = f),
+    registration: { showNotification: (_: string, o: { renotify: boolean }) => shown.push(o.renotify) },
+  }
+  runInNewContext(SW, { self })
+  for (const kind of ['approval', 'question', 'turn', 'error'] as const)
+    on.push!({ data: { json: () => chatPush(h.name, chat, kind, 'en') }, waitUntil() {} })
+  expect(shown).toEqual([true, true, false, false])
 })
 
 test("on a rise only, at most one a minute per device; a host's first count is no rise", async () => {

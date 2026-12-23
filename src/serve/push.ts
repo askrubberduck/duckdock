@@ -55,12 +55,13 @@ export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } 
   return v
 }
 
-// tag: a later push of the same tag replaces this one on the device; open: what a tap opens (use-watch.ts).
-type Push = { title: string; body: string; tag: string; open: string }
+// tag: a later push of the same tag replaces this one on the device, without a sound unless loud; open: what a tap opens (use-watch.ts).
+type Push = { title: string; body: string; tag: string; open: string; loud?: boolean }
 const cut = (s: string, n: number) => [...s].slice(0, n).join('') // a record holds 4096 bytes
 export function chatPush(host: string, s: Session, kind: Attention, lang: string): Push {
   const { title, body, key } = noteOf(host, s.said ? { ...s, said: cut(s.said, 200) } : s, kind, langOf(lang))
-  return { title, body, tag: key, open: `/?chat=${encodeURIComponent(key)}` }
+  // an ask stops the chat till the human answers (the human, 2026-12-23)
+  return { title, body, tag: key, open: `/?chat=${encodeURIComponent(key)}`, loud: switchOf(kind) === 'approval' }
 }
 export const needsPush = (n: number, lang: string): Push => ({
   title: tn('push.needs', n, undefined, langOf(lang)),
@@ -270,7 +271,7 @@ export function chatPushes({
 export const SW = `self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch {}
-  e.waitUntil(self.registration.showNotification(d.title || "duckdock", { body: d.body || "", tag: d.tag || "duckdock", data: d.open || "/", icon: "/icon-192.png" }));
+  e.waitUntil(self.registration.showNotification(d.title || "duckdock", { body: d.body || "", tag: d.tag || "duckdock", data: d.open || "/", renotify: !!d.loud, icon: "/icon-192.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
