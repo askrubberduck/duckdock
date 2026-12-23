@@ -252,26 +252,38 @@ export async function checkpoint(
 
 const empty = { patch: '', stat: [] as DiffStat[] }
 
-export async function diffRange(dir: string, from: string, to: string) {
+// at: the repository's folder in its task ("api/"), which then leads each path; "" for a workspace of its own.
+export async function diffRange(dir: string, from: string, to: string, at = '') {
   // One run: the numstat, an empty field, then the patch (-z leaves the patch as it is). Beside it, the two trees
   // (protocol.ts DiffSides): workspace.blob reads the lines around a change from them.
   const [out, trees] = await Promise.all([
-    git(dir, ['diff', '-M', '--no-ext-diff', '--numstat', '-z', '--patch', from, to]),
+    git(dir, [
+      'diff',
+      '-M',
+      '--no-ext-diff',
+      '--numstat',
+      '-z',
+      '--patch',
+      ...(at ? [`--src-prefix=a/${at}`, `--dst-prefix=b/${at}`] : []),
+      from,
+      to,
+    ]),
     tryGit(dir, ['rev-parse', `${from}^{tree}`, `${to}^{tree}`]),
   ])
   const [tf, tt] = trees?.split('\n') ?? []
   // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path. No path is
   // empty, so the first "\0\0" ends the numstat.
-  const at = out.indexOf('\0\0'),
-    numstat = at < 0 ? out : out.slice(0, at + 1),
-    patch = at < 0 ? '' : out.slice(at + 2)
+  const cut = out.indexOf('\0\0'),
+    numstat = cut < 0 ? out : out.slice(0, cut + 1),
+    patch = cut < 0 ? '' : out.slice(cut + 2)
   const f = numstat.split('\0')
   const stat: DiffStat[] = []
   for (let i = 0; i < f.length - 1; i++) {
     const [added, removed, ...rest] = f[i]!.split('\t'),
       path = rest.join('\t')
-    if (path) stat.push({ path, added: Number(added) || 0, removed: Number(removed) || 0 })
-    else stat.push({ path: f[(i += 2)]!, from: f[i - 1]!, added: Number(added) || 0, removed: Number(removed) || 0 })
+    const n = { added: Number(added) || 0, removed: Number(removed) || 0 }
+    if (path) stat.push({ path: at + path, ...n })
+    else stat.push({ path: at + f[(i += 2)]!, from: at + f[i - 1]!, ...n })
   }
   // A file too large, or past the total: its header only. Part i is stat[i] (client/changes.ts changedFiles).
   // ponytail: files keep git's order, so the ones past the total are whichever come last.
@@ -281,19 +293,19 @@ export async function diffRange(dir: string, from: string, to: string) {
     .filter((p) => p.startsWith('diff --git '))
     .map((p, i) => {
       if (p.length <= limits.diffFileBytes && (total += p.length) <= limits.diffBytes) return p
-      const at = p.search(/^@@/m)
-      if (at < 0) return p // no hunks (binary, a pure rename): its header is all it has
+      const hunk = p.search(/^@@/m)
+      if (hunk < 0) return p // no hunks (binary, a pure rename): its header is all it has
       if (stat[i]) stat[i]!.cut = true
-      return p.slice(0, at)
+      return p.slice(0, hunk)
     })
   return { patch: parts.join(''), stat, ...(tf && tt && { sides: { from: tf, to: tt } }) }
 }
 
 // base vs current state, including untracked files.
-export async function diffWorking(dir: string, base: string | null, tmpRoot: string) {
+export async function diffWorking(dir: string, base: string | null, tmpRoot: string, at?: string) {
   if (!base) return empty
   const snap = await snapshot(dir, tmpRoot)
-  return snap ? diffRange(dir, base, snap.tree) : empty
+  return snap ? diffRange(dir, base, snap.tree, at) : empty
 }
 
 // diffWorking's files, without the patch (a live count reads them after each edit): numstat, no rename detection;
@@ -354,7 +366,13 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
 // base's move is applied to from's tree first. A checkpoint's parent is HEAD when it was taken. base: the base branch's
 // refs here, asked only once HEAD moved; none, a base that did not move, or a conflict: the plain diff.
 // ponytail: a conflict counts the base's commits too; resolve it by hand only if it shows up.
-export async function diffRefs(dir: string, from: string, to: string, base = async (): Promise<string[]> => []) {
+export async function diffRefs(
+  dir: string,
+  from: string,
+  to: string,
+  base = async (): Promise<string[]> => [],
+  at?: string,
+) {
   const a = `refs/duckdock-checkpoints/${from}`,
     b = `refs/duckdock-checkpoints/${to}`
   const sha = (r: string) => tryGit(dir, ['rev-parse', '-q', '--verify', r])
@@ -366,10 +384,10 @@ export async function diffRefs(dir: string, from: string, to: string, base = asy
     const [was, now] = await Promise.all([hx!, hy!].map((h) => tryGit(dir, ['merge-base', h, ...refs])))
     if (was && now && was !== now) {
       const tree = await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, a, now])
-      if (tree) return diffRange(dir, tree, b)
+      if (tree) return diffRange(dir, tree, b, at)
     }
   }
-  return diffRange(dir, a, b)
+  return diffRange(dir, a, b, at)
 }
 
 const isUrl = (u: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(u)

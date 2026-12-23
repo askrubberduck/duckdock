@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Project, Session, Workspace } from '../protocol.ts'
+import type { Project, Result, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, realTemp, repo, start, until, waitStatus } from './hostd-harness.ts'
 import { diffLimits } from './sessions-diff.ts'
@@ -49,18 +49,29 @@ test("two tasks at once: each edits its own copies; an archive cut short goes on
   expect(readFileSync(join(one.dir, 'AGENTS.md'), 'utf8')).toMatch(/^Ship both\.\n\n.*\n\n- api\/AGENTS\.md\n$/)
 
   const s = await c.call<Session>('session.create', { workspace: one.id, agent: 'claude', permission: 'bypass' })
+  await c.call('session.send', { session: s.id, text: '!edit go' })
+  const ask = await until(async () =>
+    (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).find((e) => e.type === 'question'),
+  )
   writeFileSync(join(api.dir, 'a.txt'), 'edited\n')
   rmSync(join(web.dir, 'w.txt'))
   writeFileSync(join(web.dir, 'new.txt'), 'new\n')
-  await c.call('session.send', { session: s.id, text: 'go' })
+  // the turn's changes, running and ended: each repository's under its folder in the task
+  const turn = () => c.call<Result<'workspace.diff'>>('workspace.diff', { id: one.id, sessionId: s.id, turn: 1 })
+  const paths = ['api/a.txt', 'services/web/new.txt', 'services/web/w.txt']
+  const running = await turn()
+  await c.call('session.answer', { session: s.id, id: ask.id, answers: [['yes']] })
   await waitStatus(c, s.id, 'idle')
+  const ended = await turn()
+  for (const d of [running, ended]) expect(d.stat.map((x) => x.path)).toEqual(paths)
+  expect(ended.patch).toContain('diff --git a/services/web/new.txt b/services/web/new.txt')
   // the turn's end counts the lines of each worktree
   await until(async () => (await trees(one)).every((w) => w.diff?.added === 1))
   const [api2, web2] = await trees(two)
   expect([readFileSync(join(api2.dir, 'a.txt'), 'utf8'), existsSync(join(web2.dir, 'new.txt'))]).toEqual(['a\n', false])
 
   // web's checkpoint cannot be written: api is archived, the task is not; the next archive ends it
-  const block = join(dirs.web, '.git/refs/duckdock-checkpoints')
+  const block = join(dirs.web, `.git/refs/duckdock-checkpoints/archive-${web.id}.lock`)
   writeFileSync(block, '')
   expect(await failed(c.call('workspace.archive', { id: one.id }))).not.toBe('no refusal')
   expect((await trees(one)).map((w) => !!w.archivedAt)).toEqual([true, false])

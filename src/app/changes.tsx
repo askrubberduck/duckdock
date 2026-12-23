@@ -50,6 +50,7 @@ export function useChanges({
   bases,
   confirm,
   canRevert,
+  task,
   pr,
 }: {
   client: Client
@@ -61,6 +62,7 @@ export function useChanges({
   bases: DiffBase[]
   confirm: Confirm
   canRevert: boolean
+  task?: boolean // at is a task: only its chat's turns
   pr?: PullRequest
 }) {
   const host = at?.host ?? '',
@@ -126,6 +128,7 @@ export function useChanges({
     lastEnded: n,
     running,
     pick,
+    task,
   })
   // a pick's kind (the bases, uncommitted, the commits, the turns): the menu separates them
   const kind = (v: string) => /^(u$|c:|t:)/.exec(v)?.[0] ?? ''

@@ -6,6 +6,7 @@ import { notify, run } from '../client/notices.ts'
 import { hubMove, labOn, moveAsk, type MoveOk } from '../client/scope.ts'
 import { syncDue, syncKey, syncOn } from '../client/stack-sync.ts'
 import { canInterrupt, dockHub, state } from '../client/store.ts'
+import { hasChanges } from '../client/task-folder.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { canSubchat, midTurn } from '../protocol.ts'
@@ -177,7 +178,7 @@ export function acts(m: ActsModel) {
     && (b.id === 'approvals'
       ? !!next()
       : b.id === 'changesTab' || b.id === 'scriptsTab'
-        ? !!w && (b.id === 'scriptsTab' || at.p.git)
+        ? !!w && (b.id === 'scriptsTab' || hasChanges(at.p, w))
         : b.id === 'interrupt'
           ? !!cur && canInterrupt(cur.key, cur.session)
           : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'forkHost' || b.id === 'rewind'
@@ -205,7 +206,7 @@ export function acts(m: ActsModel) {
                                 : b.id === 'lostCopy' || b.id === 'lostDismiss'
                                   ? lostHere.length > 0
                                   : b.id === 'turnDiff'
-                                    ? liveTurn(cur?.session) !== undefined && !!at?.p.git
+                                    ? liveTurn(cur?.session) !== undefined && !!at && hasChanges(at.p, w)
                                     : b.id === 'moveWs'
                                       ? w?.mode === 'worktree' && !w.archivedAt
                                       : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'

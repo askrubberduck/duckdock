@@ -178,7 +178,8 @@ export function createLifecycle(cx: Deps, mods: () => Ctx, t: Port) {
         msgQueue.clear(s.id, false)
         await endTui(must(s.id))
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
-        await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
+        for (const w of [s.workspace, ...db.treesOf(s.workspace.id)])
+          await removeCheckpoints(w.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
         mcp?.drop(s.id) // a released chat's TUI token (stopAdapter drops only a running agent's)
         db.remove(s.id)

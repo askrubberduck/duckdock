@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 
+import { hasChanges } from '../../client/task-folder.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Acts } from '../acts.ts'
@@ -93,7 +94,7 @@ export function frameView(m: FrameViewModel) {
   // The tabs after the chats': changes with its file count (git only), scripts with ✕ when one failed (setup too), ● while one runs.
   const failed = w?.setup?.state === 'failed' || !!list?.some((s) => s.code != null && s.code !== 0)
   const extra = [
-    ...(at?.p.git
+    ...(at && hasChanges(at.p, w)
       ? [
           {
             on: view === 'changes',

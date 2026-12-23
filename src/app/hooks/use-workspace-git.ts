@@ -83,6 +83,7 @@ export function useWorkspaceGit({
     bases: diffBases(thePr, thePrStack),
     confirm,
     canRevert: wsRow?.ws.mode === 'worktree',
+    task: wsRow?.ws.mode === 'task',
     pr: thePr,
   })
   useEffect(() => void (shownWs && loadDiff()), [shownWs])

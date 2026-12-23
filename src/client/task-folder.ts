@@ -8,6 +8,8 @@ import { peekPrs } from './scope.ts'
 import type { HostState } from './types.ts'
 
 // path: the repository's folder in the task's, as its chats name it ("api", "services/web").
+// Whether a workspace's row has a changes view: a git one's, and a task's (its chat's turns over its repositories).
+export const hasChanges = (p: Pick<Project, 'git'>, w?: Pick<Workspace, 'mode'>) => p.git || w?.mode === 'task'
 export type TaskRepo = { w: Workspace; path: string; pr?: PullRequest }
 type Trees = Pick<HostState, 'name' | 'workspaces'>
 export const taskTrees = (h: Trees, task: Workspace): TaskRepo[] =>

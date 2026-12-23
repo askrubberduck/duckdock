@@ -28,6 +28,7 @@ import {
   pendingApproval,
 } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
+import { hasChanges } from '../../client/task-folder.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import {
@@ -459,7 +460,7 @@ export function transcriptView(m: TranscriptViewModel) {
             host={cur!.host.name}
             width={mainW - 5}
             stat={cur!.session.turnStat?.stat}
-            diffKey={!!at?.p.git}
+            diffKey={!!at && hasChanges(at.p, at.w)}
           />
         )}
       </scrollbox>
