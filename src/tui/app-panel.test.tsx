@@ -144,6 +144,12 @@ test('n in a folder with repositories: a task in the checked ones, their changes
   await h.until('its chat', (s) => s.includes('❯ add a flag'))
   await h.keys('Tab')
   await go('legacy', 'Down')
+  await h.keys('C-k')
+  await h.type('its workspace picked')
+  await h.keys('Enter')
+  await h.until('the new-chat form in its task', (s) => /\[code\/[^\]]+\]/.test(s))
+  await h.keys('Escape', 'Escape') // the form, then the palette under it
+  await h.until('the row again', (s) => !s.includes('[code/') && !s.includes('┌─palette'))
   await h.keys('d')
   expect(await h.frame()).not.toContain('confirm')
   await h.keys('Enter')

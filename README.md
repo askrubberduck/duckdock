@@ -30,7 +30,7 @@ work stays where it runs.
 
 | You say | What comes back |
 |---|---|
-| "give this task some room" | A workspace: its own git worktree on a branch named after a duck (`mallard`, `teal`, `eider`…), setup script run, a port of its own. Several chats can share it. A plain folder works too. |
+| "give this task some room" | A workspace: its own git worktree on a branch named after a duck (`mallard`, `teal`, `eider`…), setup script run, a port of its own. Several chats can share it. A plain folder works too, and one with several repositories in it can run a task across them: a worktree of each, one chat. |
 | "run it there, not here" | `duckdock host add <ssh-alias>`: the build streams to `~/.duckdock/bin/duckdock` on the host, hostd starts on first connect, chats outlive your session. |
 | "ask before you do that" | In `ask` mode, every tool call waits for allow, deny or always, from the TUI, the app or a notification. What "always" grants is spelled out before you grant it. |
 | "Codex, take it from here" | A handoff: a new chat in the same workspace, opening with the old chat's condensed transcript and the git state, secrets redacted. The original chat stays. |
