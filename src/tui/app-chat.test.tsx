@@ -67,7 +67,7 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
 // The mock's branch is 2 behind its upstream; P pulls them in, level with it. Its chat works: the pull is refused as
 // busy, a confirm asks, y pulls with force.
 test('sync: a branch behind its upstream shows ↓N, P pulls it level after a busy confirm', async () => {
-  const h = await onPr42('w')
+  const h = await onPr42('w', undefined, 1) // the turn outlasts the pull
   await h.until('the sync line', (s) => /sync: ↑0 ↓2 2 to pull · last fetch 5m/.test(s) && s.includes('→ origin/'))
   await h.keys('P')
   await h.until('the busy confirm', (s) => s.includes('pull anyway?')) // the question wraps
@@ -322,7 +322,7 @@ test('/queue: a message gone from the queue takes no other one with the next key
 // /pull's y did nothing: it checked the panel's focus, which a typed command does not have. A command that cannot act
 // cleared the draft without a word.
 test('/pull on a busy workspace pulls on y; a command refused here says so and stays typed', async () => {
-  const h = await fresh()
+  const h = await fresh({ speed: 1 }) // the turn outlasts the pull
   await h.until('the composer', (s) => s.includes('message (enter to send)'))
   await send(h, '/pull')
   await h.until('the busy confirm', (s) => s.includes('pull anyway?'))

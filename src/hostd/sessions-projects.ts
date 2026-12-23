@@ -284,6 +284,7 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
           held = all.find((w) => w.parent)
         if (held) throw new Error(`project ${proj.name} is in task ${held.name}; remove the task first`)
         if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`)
+        for (const w of all) mods().refuseForeign(w)
         // Re-read each time: liveProject refuses new workspaces, so this ends.
         for (let w; (w = db.workspaces(proj.id)[0]);) await mods().removeWorkspace(w.id, false, true) // force: checked above
         db.removeProject(proj.id)

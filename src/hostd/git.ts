@@ -130,32 +130,35 @@ export async function checkBranch(repo: string, b: unknown) {
   return b
 }
 
-// Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
-// startRef, tracking it unless track is false, else at HEAD. One at a time per repo: an add reads every other worktree's admin dir, and
-// dies on one a concurrent add has made but not yet filled ("failed to read .git/worktrees/<x>/commondir").
-const adding = new Map<string, Promise<unknown>>()
-export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string, track = true) {
-  const run = (adding.get(repo) ?? Promise.resolve())
-    .catch(() => {})
-    .then(async () => {
-      const exists = await hasRef(repo, `refs/heads/${branch}`)
-      // Capped: a hook or a filter (LFS) that hangs would hold every later add in this repo.
-      await git(
-        repo,
-        exists
-          ? ['worktree', 'add', dir, branch]
-          : startRef
-            ? ['worktree', 'add', track ? '--track' : '--no-track', '-b', branch, dir, startRef]
-            : ['worktree', 'add', '-b', branch, dir],
-        {},
-        gitLimits.longMs,
-      )
-      return !exists
-    })
-  adding.set(repo, run)
-  void run.finally(() => adding.get(repo) === run && adding.delete(repo)).catch(() => {})
+// One at a time per repo: an add and a list read every other worktree's admin dir, and die on one that a concurrent add
+// has made but not yet filled ("failed to read .git/worktrees/<x>/commondir").
+const reading = new Map<string, Promise<unknown>>()
+function oneAtATime<T>(repo: string, f: () => Promise<T>) {
+  const run = (reading.get(repo) ?? Promise.resolve()).catch(() => {}).then(f)
+  reading.set(repo, run)
+  void run.finally(() => reading.get(repo) === run && reading.delete(repo)).catch(() => {})
   return run
 }
+// Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
+// startRef, tracking it unless track is false, else at HEAD.
+export const worktreeAdd = (repo: string, dir: string, branch: string, startRef?: string, track = true) =>
+  oneAtATime(repo, async () => {
+    const exists = await hasRef(repo, `refs/heads/${branch}`)
+    // Capped: a hook or a filter (LFS) that hangs would hold every later add in this repo.
+    await git(
+      repo,
+      exists
+        ? ['worktree', 'add', dir, branch]
+        : startRef
+          ? ['worktree', 'add', track ? '--track' : '--no-track', '-b', branch, dir, startRef]
+          : ['worktree', 'add', '-b', branch, dir],
+      {},
+      gitLimits.longMs,
+    )
+    return !exists
+  })
+// "worktree <dir>\nHEAD <sha>\nbranch refs/heads/<b>" per worktree, blank-line separated.
+export const worktreeList = (repo: string) => oneAtATime(repo, () => git(repo, ['worktree', 'list', '--porcelain']))
 
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ['worktree', 'remove', '--force', dir])
 

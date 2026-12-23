@@ -17,7 +17,7 @@ import {
   type Result,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { checkBranch, GIT_SHA, git, gitLimits, hasRef, netEnv, refSha, symRef, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, gitLimits, hasRef, netEnv, refSha, symRef, tryGit, worktreeList } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -568,8 +568,7 @@ export async function resolveTarget(
       if (base) r = { ...r, base, startRef: `${o}/${base}` }
     }
   }
-  // "worktree <dir>\nHEAD <sha>\nbranch refs/heads/<b>" per worktree, blank-line separated.
-  for (const block of (await git(repo, ['worktree', 'list', '--porcelain'])).split('\n\n')) {
+  for (const block of (await worktreeList(repo)).split('\n\n')) {
     const lines = block.split('\n')
     if (lines.includes(`branch refs/heads/${r.branch}`)) r.occupied = lines[0]!.slice('worktree '.length)
   }

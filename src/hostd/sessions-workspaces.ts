@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
 
@@ -39,6 +48,7 @@ import {
   symRef,
   tryGit,
   worktreeAdd,
+  worktreeList,
   worktreeRemove,
 } from './git.ts'
 import { errorHead } from './redact.ts'
@@ -502,8 +512,14 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const dir = orphan ? t.occupied! : (at.dir ?? wtDir(proj.path, duck ?? id))
       ;(held.push(wtKey(dir)), picking.add(wtKey(dir))) // same tick as the check above
       // Only a branch made here, from HEAD or origin's base, is ours to delete.
-      if (!orphan)
-        ownsBranch = (await worktreeAdd(proj.path, dir, branch, t.startRef, !t.base)) && (!t.startRef || !!t.base)
+      if (!orphan) {
+        const had = await hasRef(proj.path, `refs/heads/${branch}`)
+        const made = await worktreeAdd(proj.path, dir, branch, t.startRef, !t.base).catch(async (e) => {
+          await dropWorktree(proj.path, dir, branch, !had) // a failed post-checkout hook leaves both
+          throw e
+        })
+        ownsBranch = made && (!t.startRef || !!t.base)
+      }
       // The branch it is cut from: a PR's base, origin's base, else (a new branch from the project's HEAD) the
       // project's branch.
       const baseBranch = fork
@@ -693,7 +709,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       await git(w.repoPath, ['branch', w.branch, tip])
     }
     // A restore that died half way left w.dir a worktree: on the branch it is kept, else dropped and redone.
-    const there = (await git(w.repoPath, ['worktree', 'list', '--porcelain']))
+    const there = (await worktreeList(w.repoPath))
       .split('\n\n')
       .map((b) => b.split('\n'))
       .find((l) => real(l[0]!.slice('worktree '.length)) === real(w.dir))
@@ -816,6 +832,24 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     })
   }
 
+  // A repository in a task's folder that is not one of the task's (an agent cloned it, the human put it there): no
+  // checkpoint keeps its work, so a remove refuses before it deletes anything, forced too.
+  function refuseForeign(w: Workspace) {
+    if (w.mode !== 'task' || !existsSync(w.dir)) return
+    const own = new Set(db.treesOf(w.id).map((x) => x.dir))
+    const find = (dir: string): string | undefined => {
+      if (own.has(dir)) return
+      const all = readdirSync(dir, { withFileTypes: true })
+      if (all.some((x) => x.name === '.git')) return dir
+      for (const x of all) {
+        const at = x.isDirectory() && x.name !== 'node_modules' && find(join(dir, x.name)) // a link is no directory
+        if (at) return at
+      }
+    }
+    const at = find(w.dir)
+    if (at) throw new Error(`task ${w.name} holds a repository that is not its own: ${at}; move it out first`)
+  }
+
   // Branch tips before each import here (null: it made the branch), for workspace.remove's undoImport.
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>()
@@ -825,6 +859,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       serial(id, async () => {
         const w = mustWs(id)
         if (archivedBefore !== undefined && !(w.archivedAt && w.archivedAt < archivedBefore)) return
+        if (!undoImport) refuseForeign(w)
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
         const open = await termsIn(id), // an archived one's too: an older hostd left them running
           why = w.archivedAt ? open.why : busyWhy(id, open.why)
@@ -1007,6 +1042,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     wsChanged,
     opWs,
     restoreWorkspace,
+    refuseForeign,
     removeWorkspace,
     renameBranch,
     markImported,
