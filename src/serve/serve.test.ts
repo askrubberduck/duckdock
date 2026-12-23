@@ -851,14 +851,16 @@ test('devices (Settings › Remote access): a code, the paired list, revoke, in 
   try {
     const db = openDevices(join(home, 'duckdock-mock'))
     expect(await c.devices.list()).toEqual([])
-    const a = await c.devices.pair('  iPhone  ')
-    expect(db.pair(a.code, 'rtc')!.name).toBe('iPhone') // as the phone would, through serve --remote
-    expect(db.pair((await c.devices.pair('')).code, 'rtc')!.name).toBe('device')
+    expect(db.pair((await c.devices.pair()).code, 'rtc', 'iPhone')!.name).toBe('iPhone') // as the phone would, through serve --remote
+    expect(db.pair((await c.devices.pair()).code, 'rtc')!.name).toBe('device')
     const list = await c.devices.list(),
       d = list.find((x) => x.name === 'iPhone'),
       e = list.find((x) => x.name === 'device')
     expect(d).toMatchObject({ way: 'rtc', seen: null })
     await expect(c.devices.revoke('nope')).rejects.toThrow('no device nope')
+    await expect(c.devices.rename(d!.id, '  ')).rejects.toThrow('name must be 1 to 64 characters')
+    await c.devices.rename(d!.id, " Vlad's iPhone ")
+    expect((await c.devices.list()).find((x) => x.id === d!.id)!.name).toBe("Vlad's iPhone")
     await c.devices.revoke(d!.id)
     expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false])
     db.close()

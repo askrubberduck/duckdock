@@ -314,24 +314,29 @@ export function panel(
   // any move comes: a move may have copied the devices before, or be about to put back its own copy. A panel a move
   // started already keeps the access till that turn; quitting before it loses the change. Turns keep call order in this
   // process only: two processes changing one device at once race.
-  async function access(id: string, op: 'revoke' | 'on' | 'off') {
+  // args: the change as `duckdock remote` takes it; here: the same on this machine's devices.
+  async function access(
+    id: string,
+    args: string,
+    here: (d: ReturnType<typeof openDevices>) => boolean,
+    ends?: 'revoke' | 'off',
+  ) {
     if (!/^[0-9a-f]{1,64}$/.test(id)) throw new Error(`no device ${id}`)
     const put = async () => {
-      if (at() !== 'local') return void (await on(at(), op === 'revoke' ? `revoke ${id}` : `terminal ${id} ${op}`))
+      if (at() !== 'local') return void (await on(at(), args))
       const d = openDevices()
       try {
-        if (!(op === 'revoke' ? d.revoke(id) : d.setTerm(id, op === 'on'))) throw new Error(`no device ${id}`)
+        if (!here(d)) throw new Error(`no device ${id}`)
       } finally {
         d.close()
       }
     }
-    const first =
-      op !== 'on'
-        ? put().then(
-            () => true,
-            () => false,
-          )
-        : Promise.resolve(false)
+    const first = ends
+      ? put().then(
+          () => true,
+          () => false,
+        )
+      : Promise.resolve(false)
     // Its turn waits for the early write too: a slow "off" must not land after a newer "on".
     const next = queue
       .then(() => first)
@@ -339,7 +344,7 @@ export function panel(
         locked(() =>
           put().catch(async (e: Error) => {
             // A revoke's own early write took the device: gone is what was asked.
-            if (op !== 'revoke' || !early || (await list()).some((x) => x.id === id)) throw e
+            if (ends !== 'revoke' || !early || (await list()).some((x) => x.id === id)) throw e
           }),
         ),
       )
@@ -368,14 +373,16 @@ export function panel(
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
     addr: async (a: RemoteAddr): Promise<RemoteStatus> => ({ ...(await side(at()).addr(a)), at: at() }),
     setWay: async (w: WayId, v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).way(w, v)), at: at() }),
-    async pair(name: string, way?: WayId): Promise<Issued> {
+    async pair(way?: WayId): Promise<Issued> {
       const m = at()
-      if (m === 'local') return issue(name, way)
-      return json<Issued>(m, `pair ${q(name.slice(0, 64))}${way ? ` --way ${way}` : ''} --json`)
+      if (m === 'local') return issue('', way)
+      return json<Issued>(m, `pair${way ? ` --way ${way}` : ''} --json`)
     },
     list,
-    revoke: (id: string) => access(id, 'revoke'),
-    setTerm: (id: string, v: boolean) => access(id, v ? 'on' : 'off'),
+    rename: (id: string, name: string) => access(id, `rename ${id} ${q(name)}`, (d) => d.rename(id, name)),
+    revoke: (id: string) => access(id, `revoke ${id}`, (d) => d.revoke(id), 'revoke'),
+    setTerm: (id: string, v: boolean) =>
+      access(id, `terminal ${id} ${v ? 'on' : 'off'}`, (d) => d.setTerm(id, v), v ? undefined : 'off'),
     move(to: string, log: (s: string) => void = () => {}, hub?: Hub): Promise<Moved> {
       const next = queue.then(() => locked(() => moveOnce(to, log, hub)))
       queue = next.catch(() => {})

@@ -143,9 +143,12 @@ export const remoteStatusOld = z.object({ on: bool, running: bool, port: panelPo
 // A page's first messages to `serve --rtc` (serve/rtc.ts), before the panel's socket. who: whether its token still pairs.
 // open's z: the page reads compressed messages (rtc-wire.ts Z); absent: a page before 0.12.0, or a browser that cannot.
 const token = rule<string>('a device token', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
+// POST /pair, by any way. name: what the device calls itself (app/pair.tsx deviceName).
+export const deviceName = rule<string>('1 to 64 characters', (v) => isStr(v) && !!v.trim() && v.length <= 64)
+export const pairAsk = z.object({ code: str, name: deviceName.optional() })
 export const rtcAsk = z.discriminatedUnion('op', [
   z.object({ op: z.literal('who'), token: token.optional() }),
-  z.object({ op: z.literal('pair'), code: str }),
+  z.object({ op: z.literal('pair'), ...pairAsk.shape }),
   z.object({ op: z.literal('open'), token, z: bool.optional() }),
 ])
 export type RtcAsk = z.infer<typeof rtcAsk>
@@ -254,8 +257,9 @@ const request = z.discriminatedUnion(
     // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
     // pair: a new code, replacing any pending one (Issued), for one way (absent: the first on); list: Device[]; revoke: {}, its sockets close within 250 ms.
     // term: whether it may open terminals, {}; off closes its open ones within 250 ms.
-    req('devices.pair', { name: str, way: way.optional() }),
+    req('devices.pair', { way: way.optional() }),
     req('devices.list', {}),
+    req('devices.rename', { device: str, name: deviceName }),
     req('devices.revoke', { device: str }),
     req('devices.term', { device: str, on: bool }),
     // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of

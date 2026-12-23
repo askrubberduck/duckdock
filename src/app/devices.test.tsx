@@ -93,14 +93,14 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
     ],
   }
   const LINK = 'https://app.duckdock.dev/#p=AYL0'
-  const pairs: (string | undefined)[][] = [],
+  const pairs: (string | undefined)[] = [],
     switched: [string, boolean][] = [],
     revoked: string[] = [],
     terms: [string, boolean][] = []
   const api = {
     list: async () => devs,
-    pair: async (name: string, way?: string) => (
-      pairs.push([name, way]),
+    pair: async (way?: string) => (
+      pairs.push(way),
       way === 'rtc'
         ? { code: 'KX7PM3QD', expires: Date.now() + expires, link: LINK }
         : { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, link: `${ORIGIN}/#pair=KX7PM3QD` }
@@ -131,10 +131,7 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
   expect([how().props.value, shown()]).toEqual(['rtc', LINK]) // the first way both screens show
   await act(async () => how().props.onChange('proxy'))
   await p.settle()
-  expect(pairs).toEqual([
-    ['iPhone', 'rtc'],
-    ['iPhone', 'proxy'],
-  ])
+  expect(pairs).toEqual(['rtc', 'proxy'])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
   expect(text(p.find(by('muted')).map((e) => e.props.children))).toContain(ORIGIN)
   expect(text(p.find(by('badge warn'))[0]!.props.children)).toMatch(/^one device · expires in [45]:\d\d$/)
@@ -221,7 +218,7 @@ test('Settings › Remote access: a code for a way with its link, countdown and 
   expect(text(p.find((e) => e.type === ListRow)[0]!.props.cells[2])).toBe(t('devices.way.off'))
   await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
   await p.settle()
-  expect([pairs.at(-1), how()]).toEqual([['iPhone', 'rtc'], undefined])
+  expect([pairs.at(-1), how()]).toEqual(['rtc', undefined])
   p.done()
 }, 10_000)
 

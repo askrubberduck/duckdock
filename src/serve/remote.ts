@@ -24,7 +24,7 @@ import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
-import { requestOp } from '../serve-schema.ts'
+import { pairAsk, requestOp } from '../serve-schema.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { deniedWrite } from './denied-write.ts'
 import { openDevices } from './devices.ts'
@@ -300,8 +300,8 @@ export async function main() {
         }
         if (url.pathname === '/pair') {
           if (req.method !== 'POST' || !origin || req.headers.get('origin') !== origin) return deny()
-          const body = await req.json().catch(() => null)
-          const r = typeof body?.code === 'string' ? devices.pair(body.code, way.id) : undefined
+          const ask = pairAsk.safeParse(await req.json().catch(() => null)).data
+          const r = ask && devices.pair(ask.code, way.id, ask.name)
           return r ? Response.json(r, { headers }) : deny()
         }
         if (req.method !== 'GET') return deny()

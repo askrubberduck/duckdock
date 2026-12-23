@@ -57,6 +57,7 @@ export type Issued = { code: string; expires: number; origin?: string; link?: st
 export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
   'devices.pair',
   'devices.list',
+  'devices.rename',
   'devices.revoke',
   'devices.term',
   'remote.status',

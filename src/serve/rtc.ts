@@ -176,7 +176,7 @@ export async function main([panelPort, udpPort]: string[]) {
     if (m.op === 'open') return open(m.token, m.z)
     const r = await fetch(`http://127.0.0.1:${panel}/pair`, {
       headers: { Origin: APP_ORIGIN, ...(m.op === 'who' && m.token && { Authorization: `Bearer ${m.token}` }) },
-      ...(m.op === 'pair' && { method: 'POST', body: JSON.stringify({ code: m.code }) }),
+      ...(m.op === 'pair' && { method: 'POST', body: JSON.stringify({ code: m.code, name: m.name }) }),
     })
     const body = r.ok ? await r.json() : null
     tell(

@@ -45,7 +45,7 @@ import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Switch } from './ui/ui.tsx'
 
 type DevicesApi = {
-  pair: (name: string, way?: WayId) => Promise<Issued>
+  pair: (way?: WayId) => Promise<Issued>
   list: () => Promise<Device[]>
   revoke: (device: string) => Promise<unknown>
   term: (device: string, on: boolean) => Promise<unknown>
@@ -103,12 +103,11 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   const acc = useSave()
   useEffect(() => void acc.go(() => api.status().then(setSt)), [])
   const [code, setCode] = useState<(Issued & { at: number; way: WayId }) | null>(null)
-  const [name, setName] = useState('iPhone')
   const [del, setDel] = useState<Device | null>(null)
   const s = useSave()
   // By this way, else the first that serves.
   const issue = (way: WayId = serving[0]!.way) =>
-    s.go(() => api.pair(name, way).then((c) => setCode({ ...c, at: Date.now(), way })))
+    s.go(() => api.pair(way).then((c) => setCode({ ...c, at: Date.now(), way })))
   // While a code waits: the countdown on the shared ticker, and the list again so the phone that used it shows (and the
   // code goes). Both stop once it expires.
   useTick(!!code && Date.now() < code.expires, true)
@@ -333,16 +332,6 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                 {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
               </span>
               <div className="hrow gap-2">
-                <label className="muted">
-                  {t('devices.name')}{' '}
-                  <input
-                    className="input"
-                    name="device-name"
-                    value={name}
-                    maxLength={64}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </label>
                 <button
                   className="btn"
                   disabled={s.busy}
