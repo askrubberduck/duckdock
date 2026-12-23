@@ -115,6 +115,7 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
+  here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
   forgot?: true // open when host.forget came: its vault.secrets is refused
   raw?: { push(b: Uint8Array): void; close(): void } // a raw stream's (term.attach, folders.pipe): its bytes are no RPC
@@ -219,6 +220,13 @@ export async function startServer(
     }
     write(s, line)
   }
+  // Whether the human is at a computer of some connection (host.here); a change is told to all.
+  let here = false
+  const presence = () => {
+    const now = [...conns].some((c) => c.data.here)
+    if (now !== here) broadcast('here', { here: (here = now) })
+    return { here }
+  }
   // A connection gone, or closed by hostd: its offers and asks end now, not at Bun's close after terminate().
   const gone = (s: Sock) => {
     clearTimeout(s.data.silence)
@@ -227,6 +235,7 @@ export async function startServer(
     relay.closed(s)
     member.closed(s)
     folders.closed(s)
+    presence()
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
   // s as one end of a raw stream. Once its answer is written (answered), no RPC, ping or broadcast comes any more. A
@@ -981,6 +990,7 @@ export async function startServer(
       ops,
       restored,
       conns,
+      presence,
       outLast,
       broadcast,
       stop: () => server.stop(),

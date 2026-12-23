@@ -1,4 +1,5 @@
-import { afterAll, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { afterAll, expect, onTestFinished, setSystemTime, test } from 'bun:test'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,12 +8,24 @@ import { join } from 'node:path'
 import { stand } from '../client/lane-fixture.ts'
 import { needsYou } from '../client/lane.ts'
 import { createMockClient } from '../client/mock.ts'
-import { key as chatKey } from '../client/types.ts'
+import { type ClientUpdate, key as chatKey } from '../client/types.ts'
 import { secretStore } from '../hostd/secrets.ts'
-import type { Result } from '../protocol.ts'
+import type { Result, Session } from '../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
-import { chatPush, needsPush, newVapid, PUSH_MS, pusher, sendPush, VAPID_SECRET, vapidKeys } from './push.ts'
+import {
+  chatPush,
+  chatPushes,
+  needsPush,
+  newVapid,
+  PUSH_MS,
+  pusher,
+  sendPush,
+  SETTLE_MS,
+  VAPID_SECRET,
+  vapidKeys,
+} from './push.ts'
 
+const KINDS = { approval: 1, turn: 1, error: 1 }
 const dir = await mkdtemp(join(tmpdir(), 'dd-push-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
 
@@ -75,7 +88,7 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
   const n = needsYou(list)
   expect(n).toBe(2)
   let req: { url: string; init: RequestInit } | undefined
-  const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en' }
+  const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en', ...KINDS }
   await sendPush(
     sub,
     needsPush(n, sub.lang),
@@ -127,8 +140,8 @@ test('a push holds its title, body, tag and what a tap opens; a long text fits i
 
 test("on a rise only, at most one a minute per device; a host's first count is no rise", async () => {
   const subs: PushSub[] = [
-    { device: 'a', endpoint: '', p256dh: '', auth: '', lang: 'en' },
-    { device: 'b', endpoint: '', p256dh: '', auth: '', lang: 'en' },
+    { device: 'a', endpoint: '', p256dh: '', auth: '', lang: 'en', ...KINDS },
+    { device: 'b', endpoint: '', p256dh: '', auth: '', lang: 'en', ...KINDS },
   ]
   const sent: string[] = []
   const tick = pusher(
@@ -155,9 +168,90 @@ test("on a rise only, at most one a minute per device; a host's first count is n
   await tick(at({ mac: 3 }), 2000 + 4 * PUSH_MS + 2)
   await tick(at({ mac: 0, box: 0 }), 2000 + 6 * PUSH_MS) // due, but nothing waits by then
   expect(sent.length).toBe(6)
+  await tick(at({ mac: 1 }), 2000 + 6 * PUSH_MS + 1, true) // Mac in front: due, not sent
+  expect(sent.length).toBe(6)
+  await tick(at({ mac: 1 }), 2000 + 7 * PUSH_MS) // left: the count as it is now
+  expect(sent.slice(6)).toEqual(['a:1', 'b:1'])
+})
+
+test('a chat tells at once, or once the human leaves: what it waits for then, not a turn already read or a kind turned off', async () => {
+  const h = createMockClient().hosts()[0]!
+  const { approval: _, question: __, pending: ___, bg: ____, asking: _____, ...base } = h.sessions[0]!
+  const ask = { type: 'approval_request', id: 'a1', tool: 'Bash', seq: 1 } as Session['approval']
+  const k = chatKey(h.name, base.id)
+  let host = { ...h, connected: true, sessions: [{ ...base, status: 'idle', replySeq: 1 } as Session] },
+    here = true
+  const fns: ((u: ClientUpdate) => void)[] = []
+  const emit = (u: ClientUpdate) => fns.forEach((f) => f(u))
+  const all = { endpoint: '', p256dh: '', auth: '', lang: 'en', ...KINDS }
+  const sent: string[] = [],
+    seen = new Map<string, number>(),
+    open = new Set<string>()
+  const chats = chatPushes({
+    client: {
+      hosts: () => [host],
+      on: (f) => (fns.push(f), () => {}),
+      call: (async () => ({ here })) as never,
+    },
+    subs: () => [
+      { ...all, device: 'a' },
+      { ...all, device: 'b', turn: 0 },
+    ],
+    pageOn: (d) => open.has(d),
+    seen: (c) => seen.get(c),
+    send: (s, p) => void sent.push(`${s.device} ${p.body.split('\n')[0]}`),
+  })
+  const row = (p: Partial<Session>) => {
+    const session = { ...base, ...p } as Session
+    host = { ...host, sessions: [session] }
+    emit({ type: 'hosts', host: h.name, change: { session } })
+  }
+  const mac = (on: boolean) => emit({ type: 'here', host: h.name, here: (here = on) })
+  const told = () => sent.splice(0)
+  const settle = () => (setSystemTime(Date.now() + SETTLE_MS), chats.flush())
+  onTestFinished(() => void setSystemTime())
+  await Bun.sleep(0) // the host's answer
+  row({ status: 'working' })
+  row({ status: 'idle', replySeq: 2 })
+  expect(told()).toEqual([]) // held
+  seen.set(k, 2)
+  mac(false)
+  settle()
+  expect(told()).toEqual([]) // read on the Mac
+  mac(true)
+  row({ status: 'needs-approval', approval: ask, replySeq: 3 })
+  row({ status: 'idle', replySeq: 4 }) // answered meanwhile, its turn over
+  open.add('a')
+  mac(false)
+  chats.flush()
+  mac(true) // hostd back after a restart: the human never left
+  mac(false)
+  settle()
+  expect(told()).toEqual([]) // a has its page open, b wants no turns
+  open.clear()
+  chats.flush()
+  expect(told()).toEqual(['a finished its turn, waits for you'])
+  mac(true)
+  seen.set(k, 9)
+  row({ status: 'needs-approval', approval: { ...ask!, seq: 5 }, replySeq: 5 })
+  host = { ...host, connected: false } // the host gone: its word on the Mac with it
+  emit({ type: 'hosts', host: h.name })
+  chats.flush()
+  expect(told()).toEqual([]) // it may come back
+  settle()
+  expect(told()).toEqual(['a needs approval: Bash', 'b needs approval: Bash'])
+  row({ status: 'working' })
+  row({ status: 'error', replySeq: 10 })
+  expect(told()).toEqual(['a error', 'b error']) // away: at once
 })
 
 test('a revoked or unsubscribed device gets none; a gone subscription is dropped, a failure a log note', async () => {
+  // a panel before 0.13.0 made the table: its subscriptions want every kind
+  const old = new Database(join(dir, 'remote.db'), { create: true })
+  old.run(
+    'CREATE TABLE push (device TEXT PRIMARY KEY, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL)',
+  )
+  old.close()
   const d = openDevices(dir),
     b = browser()
   const pair = () => d.pair(d.issue('phone', 'rtc'), 'rtc')!.device
@@ -165,11 +259,13 @@ test('a revoked or unsubscribed device gets none; a gone subscription is dropped
     two = pair(),
     three = pair()
   for (const device of [one, two, three])
-    expect(d.subscribe({ device, endpoint: `https://web.push.apple.com/${device}`, ...b, lang: 'en' })).toBe(true)
+    expect(d.subscribe({ device, endpoint: `https://web.push.apple.com/${device}`, ...b, lang: 'en', ...KINDS })).toBe(
+      true,
+    )
   expect(d.list().map((x) => x.push)).toEqual([true, true, true])
   d.revoke(one)
   d.unsubscribe(two)
-  expect(d.subscribe({ device: one, endpoint: 'https://web.push.apple.com/x', ...b, lang: 'en' })).toBe(false) // revoked: no row
+  expect(d.subscribe({ device: one, endpoint: 'https://web.push.apple.com/x', ...b, lang: 'en', ...KINDS })).toBe(false) // revoked: no row
   const sent: string[] = [],
     logs: string[] = []
   let status = 410
@@ -184,12 +280,16 @@ test('a revoked or unsubscribed device gets none; a gone subscription is dropped
   expect(sent).toEqual([three])
   expect(d.subs()).toEqual([]) // 410: gone
   expect(logs[0]).toContain('gone')
-  d.subscribe({ device: three, endpoint: 'https://web.push.apple.com/y', ...b, lang: 'en' })
+  d.subscribe({ device: three, endpoint: 'https://web.push.apple.com/y', ...b, lang: 'en', ...KINDS })
   status = 500
   await tick(new Map([['mac', 2]]), 1 + PUSH_MS)
   expect(logs[1]).toContain('500 nope')
-  expect(d.subs().length).toBe(1)
+  // A kind turned off stays off after the panel's restart.
+  d.subscribe({ device: three, endpoint: 'https://web.push.apple.com/y', ...b, lang: 'en', ...KINDS, turn: 0 })
   d.close()
+  const again = openDevices(dir)
+  expect(again.subs()).toMatchObject([{ device: three, approval: 1, turn: 0, error: 1 }])
+  again.close()
 })
 
 test('the VAPID pair is a duckdock secret, made once', () => {

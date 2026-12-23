@@ -5,7 +5,7 @@ import { t } from '../i18n/index.ts'
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus } from '../protocol.ts'
-import type { RemoteAddr } from '../serve-schema.ts'
+import type { PushKinds, RemoteAddr } from '../serve-schema.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { Prep } from '../serve/prep.ts'
@@ -401,10 +401,16 @@ export function createWsClient(
     // serve --remote's Web Push for this device (push.ts).
     push: {
       key: (): Promise<{ key: string }> => rpc({ op: 'push.key' }),
-      subscribe: (s: { endpoint: string; p256dh: string; auth: string; lang: string }): Promise<unknown> =>
-        rpc({ op: 'push.subscribe', ...s }),
+      subscribe: (s: {
+        endpoint: string
+        p256dh: string
+        auth: string
+        lang: string
+        notify: PushKinds
+      }): Promise<unknown> => rpc({ op: 'push.subscribe', ...s }),
       unsubscribe: (): Promise<unknown> => rpc({ op: 'push.unsubscribe' }),
     },
+    here: (on: boolean): Promise<unknown> => rpc({ op: 'here', on }),
     reconnect,
     connected: () => sock !== null,
     disconnect() {

@@ -16,7 +16,6 @@ import { gunzipSync } from 'node:zlib'
 
 import type { ServerWebSocket } from 'bun'
 
-import { watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { DOCK, followHosts, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { relay } from '../client/relay.ts'
@@ -44,7 +43,7 @@ import {
   sharedOp,
 } from './handlers.ts'
 import { csp, HEAD, ICONS, MANIFEST } from './page.ts'
-import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
+import { chatPushes, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT } from './remote-cli.ts'
 import {
   errorFrame,
@@ -104,6 +103,7 @@ export async function main() {
     term: boolean // as its page was last told
     ptys: Map<number, Terminal>
     silence?: Timer
+    here?: boolean // this page is visible
   }>
   const socks = new Set<Sock>()
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
@@ -176,24 +176,28 @@ export async function main() {
   }
 
   // Web Push (push.ts): what a chat tells, at once; every 10 s while a device is subscribed, each connected host's Needs
-  // you count.
+  // you count, and what was held for a host that is gone.
   let vapidKeys_: { pub: string; priv: string } | undefined
   const vapid = () => (vapidKeys_ ??= vapidKeys())
   const tick = pusher(devices.subs, (sub, n) => sendPush(sub, needsPush(n, sub.lang), vapid()), devices.unsubscribe)
-  life.add(
-    watchAttention(client, (host, s, kind) => {
-      if (kind === 'message') return // another chat's, that waits for Deliver: no push
-      for (const sub of devices.subs())
-        void deliver(sub, () => sendPush(sub, chatPush(host, s, kind, sub.lang), vapid()), devices.unsubscribe)
-    }),
-  )
+  let read: Snapshot['seen'] = {}
+  life.add(store.watch((s) => (read = s.seen)))
+  const chats = chatPushes({
+    client,
+    subs: devices.subs,
+    pageOn: (device) => [...socks].some((ws) => ws.data.device === device && ws.data.here),
+    seen: (k) => read[k],
+    send: (sub, p) => void deliver(sub, () => sendPush(sub, p, vapid()), devices.unsubscribe),
+  })
+  life.add(chats.off)
   let polling = false
   life.every(
     10_000,
     async () => {
+      chats.flush()
       if (polling || !devices.subs().length) return
       polling = true
-      await tick(await needsNow(client)).finally(() => (polling = false))
+      await tick(await needsNow(client), Date.now(), !chats.away()).finally(() => (polling = false))
     },
     { unref: true },
   )
@@ -253,6 +257,7 @@ export async function main() {
             p256dh: m.p256dh,
             auth: m.auth,
             lang: m.lang === 'ru' ? 'ru' : 'en',
+            ...(m.notify ?? { approval: true, turn: true, error: true }),
           })
         )
           throw new Error('this device was revoked')
@@ -260,6 +265,10 @@ export async function main() {
       }
       case 'push.unsubscribe':
         devices.unsubscribe(ws.data.device)
+        return {}
+      case 'here':
+        ws.data.here = m.on
+        chats.flush()
         return {}
     }
     throw refused(m.op)
@@ -359,6 +368,7 @@ export async function main() {
           socks.delete(ws)
           ws.data.ptys.forEach((t) => t.close())
           clearTimeout(ws.data.silence)
+          chats.flush()
         },
         async message(ws, raw) {
           const { device } = ws.data

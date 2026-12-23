@@ -1018,6 +1018,7 @@ export const en = {
   'settings.app.commandHint':
     'Runs on this machine without a shell; words split on spaces; {dir}, {file}, {host} are replaced',
   'settings.app.notificationsNote': 'Desktop app, when the chat is not in view',
+  'settings.app.notificationsPushNote': 'When the chat is not in view. They also control push to this device.',
   'settings.app.notifyApproval': 'Approval requests',
   'settings.app.notifyTurn': 'Turn done',
   'settings.app.notify': 'Agent errors',
@@ -4022,7 +4023,7 @@ export const en = {
   'push.needs': 'duckdock: {n} needs you|duckdock: {n} need you',
   'settings.app.push': 'Push to this device',
   'settings.app.pushNote':
-    "A chat asks for approval, asks a question, ends its turn or fails. Also when more in the Factory needs you, at most one a minute. A push shows the chat, its workspace and host, the event, and the last line of a turn. It goes through the browser's push service (Apple's on an iPhone), encrypted up to this device. The text can show on the lock screen.",
+    "Your chat asks for approval or an answer, or goes quiet. The Factory count rises, at most once a minute. Nothing while you work on a computer with duckdock open, or while this page is open. What still waits comes once you lock the computer or leave it for 5 minutes. A push shows the chat, its workspace and host, the event, and the last line of a turn. It goes through the browser's push service, encrypted up to this device. The text can show on the lock screen.",
   'settings.app.pushInstall': 'On an iPhone or iPad, add duckdock to the Home Screen first and open it from there.',
   'settings.app.pushDenied': "Notifications for duckdock are blocked in the browser's settings.",
   'devices.never': 'never seen',

@@ -171,6 +171,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'settings.dock',
   'settings.labs',
   'settings.group',
+  'host.here', // the Mac's own; a phone tells serve --remote of its page (serve's op here)
   'pong',
   // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a
   // device delete a vault entry: it replaces a secret's value alone.
@@ -272,6 +273,7 @@ export interface Notifications {
   kits: { library: boolean }
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   load: { load: HostLoad } // each LOAD_EVERY_MS, to the connections that asked (host.load)
+  here: { here: boolean } // the human is at some connection's computer (host.here), or no more
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
   channel: Channel // a private channel made, its members changed, closed
 }

@@ -10,6 +10,7 @@ import { chmodSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { PREFS, type WayId } from '../client/prefs.ts'
+import { table } from '../hostd/schema.ts'
 
 export const CODE_MS = 5 * 60_000
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }
@@ -24,7 +25,8 @@ export interface Device {
   push: boolean
   term: boolean
 }
-export interface PushSub {
+// approval, turn, error: the kinds of push it wants (client/attention.ts switchOf); SQLite gives 0 or 1.
+export interface PushSub extends Record<'approval' | 'turn' | 'error', boolean | number> {
   device: string
   endpoint: string
   p256dh: string
@@ -79,6 +81,21 @@ export function openDevices(dir = dirname(PREFS)) {
   }
   chmodSync(file, 0o600)
   db.run('PRAGMA busy_timeout = 2000')
+  table(
+    db,
+    `
+      CREATE TABLE IF NOT EXISTS push (
+        device TEXT PRIMARY KEY,
+        endpoint TEXT NOT NULL,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        approval INTEGER NOT NULL DEFAULT 1,
+        turn INTEGER NOT NULL DEFAULT 1,
+        error INTEGER NOT NULL DEFAULT 1
+      )
+    `,
+  )
   db.transaction(() => {
     db.run('CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)')
     db.run(`
@@ -102,15 +119,6 @@ export function openDevices(dir = dirname(PREFS)) {
       )
     `)
     db.run('CREATE INDEX IF NOT EXISTS actions_at ON actions (at)')
-    db.run(`
-      CREATE TABLE IF NOT EXISTS push (
-        device TEXT PRIMARY KEY,
-        endpoint TEXT NOT NULL,
-        p256dh TEXT NOT NULL,
-        auth TEXT NOT NULL,
-        lang TEXT NOT NULL
-      )
-    `)
     db.run('CREATE TABLE IF NOT EXISTS terminals (device TEXT PRIMARY KEY)')
     db.run('CREATE TABLE IF NOT EXISTS code_ways (hash TEXT PRIMARY KEY, way TEXT NOT NULL)')
     db.run('CREATE TABLE IF NOT EXISTS device_ways (device TEXT PRIMARY KEY, way TEXT NOT NULL)')
@@ -200,11 +208,11 @@ export function openDevices(dir = dirname(PREFS)) {
     subscribe: (s: PushSub) =>
       db.run(
         `
-          INSERT OR REPLACE INTO push
-          SELECT ?1, ?2, ?3, ?4, ?5
+          INSERT OR REPLACE INTO push (device, endpoint, p256dh, auth, lang, approval, turn, error)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
           WHERE EXISTS (SELECT 1 FROM devices WHERE id = ?1)
         `,
-        [s.device, s.endpoint, s.p256dh, s.auth, s.lang],
+        [s.device, s.endpoint, s.p256dh, s.auth, s.lang, s.approval, s.turn, s.error],
       ).changes > 0,
     unsubscribe: (device: string) => void db.run('DELETE FROM push WHERE device = ?', [device]),
     subs: () => db.query<PushSub, []>('SELECT push.* FROM push JOIN devices ON devices.id = push.device').all(),

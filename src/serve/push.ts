@@ -14,9 +14,9 @@ import {
 // (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
 import { mkdirSync } from 'node:fs'
 
-import { type Attention, noteOf } from '../client/attention.ts'
+import { type Attention, attentionOf, noteOf, switchOf, unread, watchAttention } from '../client/attention.ts'
 import { needsYou } from '../client/lane.ts'
-import type { Client } from '../client/types.ts'
+import { type Client, type Key, key } from '../client/types.ts'
 import { duckdockHome } from '../hostd/home.ts'
 import { secretStore } from '../hostd/secrets.ts'
 import { langOf, tn } from '../i18n/index.ts'
@@ -166,6 +166,7 @@ export async function deliver(
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every
 // subscribed device due; a due device gets the count as it is then, once its minute since the last is up; none while
 // it is 0. A host's first count is where it starts, no rise: a panel starting or a host coming back pushes nothing.
+// mute: the human is at a computer: due, sent later.
 export function pusher(
   subs: () => PushSub[],
   send: (s: PushSub, n: number) => Promise<Response>,
@@ -176,13 +177,14 @@ export function pusher(
     due = new Set<string>(),
     last = new Map<string, number>()
   const total = () => [...counts.values()].reduce((a, b) => a + b, 0)
-  return function tick(answered: Map<string, number>, now = Date.now()) {
+  return function tick(answered: Map<string, number>, now = Date.now(), mute = false) {
     for (const [h, n] of answered) if (!counts.has(h)) counts.set(h, n)
     const was = total()
     for (const [h, n] of answered) counts.set(h, n)
     const n = total(),
       list = subs()
     if (n > was) for (const s of list) due.add(s.device)
+    if (mute) return Promise.resolve()
     return Promise.all(
       list
         .filter((s) => due.has(s.device) && now - (last.get(s.device) ?? -Infinity) >= PUSH_MS)
@@ -196,11 +198,79 @@ export function pusher(
   }
 }
 
+// A client or hostd that comes back says again that the human is here: gone for less is not away.
+export const SETTLE_MS = 5000
+// What the chats tell, to each device: at once, or held while the human is at a computer (host.here) or has the
+// device's page open. A held chat goes at a flush once that ends (remote.ts, each 10 s), with what it waits for then; none if it was read meanwhile.
+export function chatPushes({
+  client,
+  subs,
+  pageOn,
+  seen,
+  send,
+}: {
+  client: Pick<Client, 'hosts' | 'on' | 'call'>
+  subs: () => PushSub[]
+  pageOn: (device: string) => boolean
+  seen: (chat: Key) => number | undefined
+  send: (s: PushSub, p: Push) => void
+}) {
+  const here = new Map<string, boolean>(), // by host
+    held = new Map<string, Set<Key>>() // by device
+  let left = -Infinity // when a host last stopped saying so
+  const away = () => ![...here.values()].includes(true) && Date.now() - left >= SETTLE_MS
+  const wants = (sub: PushSub, kind: Attention) => !!sub[switchOf(kind)]
+  const flush = () => {
+    if (!held.size || !away()) return
+    for (const sub of subs()) {
+      const chats = held.get(sub.device)
+      if (!chats || pageOn(sub.device)) continue
+      held.delete(sub.device)
+      for (const h of client.hosts())
+        for (const s of h.sessions) {
+          const k = key(h.name, s.id),
+            kind = chats.has(k) && attentionOf(s)
+          if (!kind || !wants(sub, kind) || (switchOf(kind) !== 'approval' && !unread(s, seen(k)))) continue
+          send(sub, chatPush(h.name, s, kind, sub.lang))
+        }
+    }
+  }
+  const set = (host: string, on: boolean) => {
+    if (here.get(host) && !on) left = Date.now()
+    here.set(host, on)
+  }
+  const ask = (host: string) =>
+    client.call(host, 'host.here', { on: false }).then(
+      (r) => set(host, r.here),
+      () => set(host, false),
+    )
+  for (const h of client.hosts()) if (h.connected) void ask(h.name)
+  const offs = [
+    client.on((u) => {
+      if (u.type === 'here') set(u.host, u.here)
+      else if (u.type === 'hosts' && !u.change) {
+        const up = client.hosts().filter((h) => h.connected)
+        for (const name of here.keys()) if (!up.some((h) => h.name === name)) set(name, false)
+        for (const h of up) if (h.name === u.host) void ask(h.name)
+      }
+    }),
+    watchAttention(client, (host, s, kind) => {
+      if (kind === 'message') return // another chat's, that waits for Deliver: no push
+      for (const sub of subs()) {
+        if (!wants(sub, kind)) continue
+        if (away() && !pageOn(sub.device)) send(sub, chatPush(host, s, kind, sub.lang))
+        else held.set(sub.device, (held.get(sub.device) ?? new Set()).add(key(host, s.id)))
+      }
+    }),
+  ]
+  return { away, flush, off: () => offs.forEach((off) => off()) }
+}
+
 // The service worker (/sw.js): shows the push; a tap hands its open to an open page, else opens it (use-watch.ts).
 export const SW = `self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch {}
-  e.waitUntil(self.registration.showNotification(d.title || "duckdock", { body: d.body || "", tag: d.tag || "duckdock", data: d.open || "/", renotify: true, icon: "/icon-192.png" }));
+  e.waitUntil(self.registration.showNotification(d.title || "duckdock", { body: d.body || "", tag: d.tag || "duckdock", data: d.open || "/", icon: "/icon-192.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

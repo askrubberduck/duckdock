@@ -2,7 +2,7 @@
 // isn't looking at, the workspace's run scripts, and the PRs and tickets of every project.
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
-import { type Attention, noteOf, watchAttention } from '../../client/attention.ts'
+import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
 import { scriptDone } from '../../client/scripts.ts'
 import { beside, key, loadPrs, rows, state, type Key } from '../../client/store.ts'
 import { setTicketRepos } from '../../client/ticket-links.ts'
@@ -17,8 +17,7 @@ import type { WsRow } from './use-workspace.ts'
 // Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
 // enabled in app prefs (no-op in a browser).
 function onAttention(host: string, s: Session, kind: Attention) {
-  // a question and another chat's message (it waits for Deliver) go by the approvals' switch
-  if (!prefs().notify[kind === 'question' || kind === 'message' ? 'approval' : kind]) return
+  if (!prefs().notify[switchOf(kind)]) return
   const k = key(host, s.id) // on screen: the selected chat, or one beside it (a chat's pane, a child)
   if ((k === state.selected || beside.has(k)) && document.hasFocus()) return
   // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)

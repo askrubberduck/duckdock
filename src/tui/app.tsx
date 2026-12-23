@@ -33,6 +33,7 @@ import { useDevices } from './hooks/use-devices.ts'
 import { useFactorySettings } from './hooks/use-factory-settings.ts'
 import { useFactory } from './hooks/use-factory.ts'
 import { useForm } from './hooks/use-form.tsx'
+import { useHere } from './hooks/use-here.ts'
 import { useHostInfo } from './hooks/use-host-info.ts'
 import { useHostKeep } from './hooks/use-host-keep.ts'
 import { useKeys } from './hooks/use-keys.ts'
@@ -154,6 +155,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
+  useHere(client, r)
   const title = useTitle({
     r,
     client,
