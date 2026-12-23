@@ -491,7 +491,11 @@ export function manual() {
     answered: [] as [string, string[][] | null][],
     stops: [] as string[], // the approvals answered with stop (a hand-off, "Deny and stop")
     interrupts: 0,
+    remote: [] as (string | undefined)[], // Remote Control switched: the earlier link's id, 'new' or 'off'
+    stopped: 0,
   }
+  // what a link gives: a test puts a failure here
+  const remote = { link: async (session: string | undefined, _name: string) => session ?? 'cse_fake1' }
   let emit: (e: AdapterEvent) => void = () => {}
   const factory: AdapterFactory = async (o) => {
     seen.starts.push(o)
@@ -502,10 +506,16 @@ export function manual() {
       interrupt: async () => void seen.interrupts++,
       approve: (id, d, m, stop) => (seen.approved.push([id, d]), seen.told.push(m), void (stop && seen.stops.push(id))),
       answer: (id, a) => void seen.answered.push([id, a]),
-      stop: async () => {},
+      remoteOn: async ({ session, name }) => {
+        seen.remote.push(session ?? 'new')
+        const id = await remote.link(session, name)
+        return { id, url: `https://claude.ai/code/${id}` }
+      },
+      remoteOff: async () => void seen.remote.push('off'),
+      stop: async () => void seen.stopped++,
     }
   }
-  return { factory, seen, emit: (e: AdapterEvent) => emit(e) }
+  return { factory, seen, remote, emit: (e: AdapterEvent) => emit(e) }
 }
 
 // hostd started as a client starts it over ssh, `duckdock hostd --bridge` with a bare PATH, its home in dir. ask: one

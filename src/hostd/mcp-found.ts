@@ -5,7 +5,7 @@
 import { modules } from '../adapters/index.ts'
 import { AGENTS, type FoundMcp } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { envOf } from './remote.ts'
+import { envOf } from './proc.ts'
 import type { Settings } from './settings.ts'
 
 export async function mcpFound(settings: Settings, db: Db): Promise<FoundMcp[]> {

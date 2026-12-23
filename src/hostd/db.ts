@@ -376,7 +376,7 @@ export function openDb(home: string) {
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
-      ...(r.remote && { remote: `https://claude.ai/code/${(JSON.parse(r.remote) as RemoteRow).id}` }),
+      ...(r.remote && { remote: linkOf(JSON.parse(r.remote)) }),
     }
   }
   const toEvent = (r: EventRow): SessionEvent => {
@@ -624,26 +624,17 @@ export function openDb(home: string) {
           .all(agent)
           .map((r) => [r.agent_session, r.kind]),
       ),
-    // Remote Control (remote.ts): the claude.ai session id and the last inbound sequence number, for a re-attach.
+    // Remote Control (remote.ts): the claude.ai session's id, to link again, and its page.
     remote: (id: SessionId): RemoteRow | null =>
       one(
         db.query<{ remote: string }, Bind>('SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL').get(id),
         (r) => JSON.parse(r.remote),
       ),
-    // archived too: also those of archived workspaces, which a restart leaves alone.
-    remotes: (archived = false) =>
+    remotes: () =>
       db
-        .query<{ id: SessionId; workspace_id: WorkspaceId; remote: string }, Bind>(`
-          SELECT s.id, s.workspace_id, s.remote
-          FROM sessions s
-          JOIN workspaces w ON w.id = s.workspace_id
-          WHERE s.remote IS NOT NULL${archived ? '' : ' AND w.archived_at IS NULL'}
-        `)
+        .query<{ id: SessionId }, Bind>('SELECT id FROM sessions WHERE remote IS NOT NULL')
         .all()
-        .map((r) => {
-          const remote: RemoteRow = JSON.parse(r.remote)
-          return { session: r.id, workspace: r.workspace_id, ...remote }
-        }),
+        .map((r) => r.id),
     setRemote: (id: SessionId, r: RemoteRow | null) =>
       db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(r && JSON.stringify(r), id),
     cost: (session: SessionId) =>
@@ -939,8 +930,9 @@ const toQueued = (r: QueuedDbRow): QueuedRow => ({
 export type Db = ReturnType<typeof openDb>
 interface RemoteRow {
   id: string
-  seq: number
+  url?: string // none: a row from before 0.13.0
 }
+const linkOf = (r: RemoteRow) => r.url ?? `https://claude.ai/code/${r.id}`
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
 export type StoredLimit = LimitState & { mode?: LimitMode; retrySeq?: number }
 type SessionOpts = {

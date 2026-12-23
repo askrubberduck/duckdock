@@ -1,5 +1,5 @@
 // The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
-import type { ParamsOf } from '../params-schema.ts'
+import type { ImageInput, ParamsOf } from '../params-schema.ts'
 import type { AgentKind } from './base.ts'
 import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
 import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
@@ -34,6 +34,7 @@ export type AdapterEvent =
       usage?: TurnUsage[]
       proposal?: { id: string; text: string }
       native?: NativeAt
+      stopped?: true // the human stopped it outside duckdock (claude.ai): as session.interrupt, the queue waits
     }
   // A running tool call's output as it comes, raw (codex's commandExecution, its MCP calls' progress); hostd sends it on
   // as Notifications.output.
@@ -50,6 +51,9 @@ export type AdapterEvent =
   // elsewhere, antigravity's cancel); hostd closes it as answered by the agent. One already answered is no-op.
   // allowed: an approval the agent's side allowed (opencode's own TUI): the call runs.
   | { type: 'ask_closed'; id: string; allowed?: true }
+  // The human answered an ask outside duckdock (claude.ai) and its call may run already: no answer from here counts any
+  // more. ask_closed says which answer it was.
+  | { type: 'ask_away'; id: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: 'turn_started' }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
@@ -71,6 +75,12 @@ export type AdapterEvent =
   // The agent's MCP servers as it reports them, whole each time (claude's init and mcpServerStatus, codex's startup
   // status, opencode's /api/mcp); hostd keeps the troubled ones as Session.mcp.
   | { type: 'mcp'; servers: McpServer[] }
+  // Remote Control (Adapter.remote), claude's. said: a message the human wrote there, as the agent took it; hostd stores
+  // it as the human's own and never sends it. model: the model picked there, an id of ListModels where one matches.
+  // remote_lost: the link ended by itself; final: it will not come back without the human (no login).
+  | { type: 'said'; text: string; images?: ImageInput[] }
+  | { type: 'model'; model: string }
+  | { type: 'remote_lost'; message: string; final?: true }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.
@@ -174,6 +184,10 @@ export interface Adapter {
   mcpRestart?(name: string): Promise<void>
   // Names the agent's session, through the running agent (without it: import.ts renameAgentSession).
   rename?(title: string): Promise<void>
+  // Links the session to its agent's own site (AGENT_TRAITS remote), named name; session: the id of an earlier link, to
+  // take up again. Returns the link's id and page. A failure for good is a HostError refused.
+  remoteOn?(o: { name: string; session?: string }): Promise<{ id: string; url: string }>
+  remoteOff?(): Promise<void>
   stop(): Promise<void>
 }
 // An agent's MCP server: ok (connected or off), starting, failed (error: the agent's words) or auth (waits for a sign-in,

@@ -310,8 +310,9 @@ export const ru: Record<keyof typeof en, string> = {
   'bar.width.narrow': 'узкая',
   'bar.width.medium': 'средняя',
   'bar.width.full': 'полная',
-  'remote.onTip': 'Remote Control: зеркалировать этот чат в claude.ai, чтобы читать и отвечать там',
-  'remote.offTip': 'Remote Control включён; клик — перестать зеркалировать чат в claude.ai',
+  'remote.onTip':
+    'Читайте этот чат и отвечайте в нём на claude.ai. claude остаётся запущенным и отправляет туда текст и вывод; duckdock не маскирует в них секреты',
+  'remote.offTip': 'Remote Control включён; клик разорвёт связь с claude.ai',
   'remote.linkTip': 'Открыть этот чат в claude.ai',
   'remote.title': 'Remote Control',
   'remote.switching': 'Remote Control: переключается…',

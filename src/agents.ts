@@ -403,8 +403,14 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
 
 // session.remote's on (hostd and the mock); off is never refused.
 export const REMOTE_CLAUDE_ONLY = 'only a Claude chat can use it; open this chat in the duckdock remote panel'
-export const remoteCheck = (a: AgentKind, p: { on: boolean }) => {
+// open: its agent has not read the chat's history (a fork, a rewind, a move): the next message from duckdock brings it.
+export const remoteCheck = (a: AgentKind, p: { on: boolean }, open: boolean) => {
   if (p.on && !AGENT_TRAITS[a].remote) throw new HostError('refused', `Remote Control: ${REMOTE_CLAUDE_ONLY}`)
+  if (p.on && open)
+    throw new HostError(
+      'refused',
+      "Remote Control: send a message here first: the agent has not read this chat's history yet",
+    )
 }
 // Whether a client shows the Remote Control switch; on for another agent's chat (a hostd before 0.13.0): to turn it off.
 export const canRemote = (s: Pick<Session, 'agent' | 'remote'>) => AGENT_TRAITS[s.agent].remote || !!s.remote

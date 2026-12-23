@@ -9,8 +9,9 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import { lineBuffer } from '../lines.ts'
-import { type AgentKind, usesSecret } from '../protocol.ts'
+import { type AgentKind, type HostSettings, usesSecret } from '../protocol.ts'
 import { mark } from './watchdog.ts'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
@@ -338,6 +339,12 @@ export const configHome = (env: Env = process.env) => dirIn(env.XDG_CONFIG_HOME)
 // $XDG_DATA_HOME, else ~/.local/share (xdg-basedir's, on macOS too).
 export const dataHome = (env: Env = process.env) => dirIn(env.XDG_DATA_HOME) ?? join(userHome(env), '.local/share')
 
+// The env an agent's chats get, as far as its home goes (dock.env names no home: none of it for one).
+export const envOf = (
+  s: HostSettings,
+  a: AgentKind,
+  shared: Record<string, string> = {},
+): Record<string, string | undefined> => envOver({ process: process.env, shared, host: s, agent: a })
 // An agent's home dir as env gives it (the host env over hostd's: envOver): its homeEnv's (a ${secret:…} one is no
 // path), else its default under env's $HOME (homeDir) or config home (kit.config). The one rule for every agent dir.
 export const agentHome = (a: AgentKind, env: Env) => {

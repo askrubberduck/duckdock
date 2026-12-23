@@ -273,6 +273,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     resume,
     reviewerOf,
     reviewAsk,
+    askAway,
     askClosed,
     closedEarly,
     reviewAgain,
@@ -348,6 +349,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           }),
       )
     }
+    if (e.type === 'ask_away') return void (db.has(id) && handle(id, l, e)) // at once, as a close below
     // an open ask the agent closed closes at once: queued, a human's answer meanwhile would log a decision not taken
     const atOnce = e.type === 'ask_closed' && (l.asks.has(e.id) || !!l.reviewing?.has(e.id))
     // a close of a queued ask goes on the first of its id not closed yet; one of no ask here (answered, dropped) is
@@ -390,7 +392,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!midTurn(status)) startTurn(id)
       return
     }
-    if (e.type === 'turn_complete') return endTurn(id, e)
+    if (e.type === 'turn_complete') {
+      if (e.stopped) (msgQueue.pause(id), mods().holdNews(id, true)) // as session.interrupt
+      return endTurn(id, e)
+    }
+    if (e.type === 'said') return said(id, l, e)
+    if (e.type === 'model') {
+      db.setSessionOpts(id, { ...db.sessionOpts(id), model: e.model })
+      return broadcast('session', must(id))
+    }
+    if (e.type === 'remote_lost') return cx.remote?.lost(id, e.message, e.final)
+    if (e.type === 'ask_away') return askAway(id, l, e.id)
     if (e.type === 'ask_closed') return askClosed(id, l, e.id, !!e.allowed)
     if (e.type === 'usage_limit') return hitLimit(id, l, e)
 
@@ -544,6 +556,49 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       setStatus(id, turnStatus(l))
     }
   }
+
+  // What the human's own words bring, sent from here or said on claude.ai: chats' news again, the reviewer, a first title.
+  function humanSaid(id: SessionId, l: Live, e: AgentEvent & { type: 'user' }, seq?: number, told?: string) {
+    mods().holdNews(id, false)
+    if (!told) reviewAgain(id, l)
+    const s = must(id)
+    if (s.title !== s.workspace.name || db.renamed(id)) return
+    if (AGENT_TRAITS[s.agent].autoTitle) {
+      if (seq !== undefined && ordinaryTitleMessage(e) && !hasOrdinaryMessage(id, seq))
+        firstTitle(id, e.text, l.secrets)
+    } else {
+      const title = titleOf(redact(e.text, l.secrets))
+      if (title) retitle(id, title)
+    }
+  }
+  // A message the human wrote on claude.ai (Remote Control): the agent has it already, so it goes in the log and opens
+  // its turn, never through the queue.
+  function said(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'said' }>): Promise<void> | void {
+    // asks a hostd restart left dead: declined, as a send does, and their turn ends first
+    if (deadOf(l).length)
+      return deadReply(id, l).then((t) => {
+        if (!db.has(id)) return
+        // one answered here before: the cut turn goes on with it
+        if (t) (setStatus(id, 'working'), void l.instance?.send(t)?.catch(() => {}))
+        return said(id, l, e)
+      })
+    let refs: ReturnType<typeof images.store>['refs'] = []
+    try {
+      refs = images.store(id, attachmentsOf(e)[0]).refs
+    } catch (err) {
+      append(id, { type: 'error', message: `Remote Control: from claude.ai, ${(err as Error).message}: not kept here` })
+    }
+    if (limits.has(id)) limits.clear(id, false)
+    const user = { type: 'user' as const, text: e.text, ...(refs.length && { images: refs }) }
+    const { seq } = append(id, user)
+    humanSaid(id, l, user, seq)
+    if (midTurn(must(id).status)) return
+    startTurn(id)
+    l.retrySeq = seq
+  }
+  // The chat's events since its last turn began that its agent has not seen: a move, a rewind, a fork.
+  const missed = (id: SessionId, since: number) =>
+    (['moved', 'rewound', 'forked'] as const).map((k) => db.lastEvent(id, k)).filter((x) => x && x.seq > since)
 
   function hitLimit(id: SessionId, live: Live, e: Extract<AdapterEvent, { type: 'usage_limit' }>) {
     if (live.limitHit || !midTurn(must(id).status)) return
@@ -795,7 +850,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             continue
           if (bgCount(l)) continue
           const s = db.get(id)
-          if (!s || !settled(s.status)) continue
+          if (!s || !settled(s.status) || s.remote) continue // claude.ai reaches the chat through its running agent
           // A restart retrust deferred for background tasks: this stop is it.
           const deferred = l.retrustSaid && trustMoved(s, l)
           l.retrustSaid = false
@@ -943,9 +998,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         return !sw || sw.seq <= lastTurn ? '' : branchLine(sw, 'duckdock: ')
       }
       // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
-      const fresh = (['moved', 'rewound', 'forked'] as const)
-        .map((k) => db.lastEvent(s.id, k))
-        .filter((e) => e && e.seq > lastTurn)
+      const fresh = missed(s.id, lastTurn)
       // A fork's transcript is its source agent's, which a configure may have changed since.
       const forked = db.lastEvent(s.id, 'forked')
       const by = forked && forked.seq > lastTurn ? forked : undefined
@@ -1033,7 +1086,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         : attachments.store(mods().dirOf(s.workspace), s.id, docs)
       // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
       // is hostd's own resend, sessions-peers.ts redrive). Only told, no text: no user event.
-      const said: AgentEvent = {
+      const said: AgentEvent & { type: 'user' } = {
         type: 'user',
         text: p.text,
         // what went to the agent before text; a command's waits for the next send but where the agent steers it in
@@ -1052,17 +1105,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (p.rid) cx.done(p.rid, {})
       })()
       fromQueue?.handed()
-      if (human(said)) mods().holdNews(s.id, false)
-      if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
-      if (human(said) && must(s.id).title === s.workspace.name && !db.renamed(s.id)) {
-        if (AGENT_TRAITS[s.agent].autoTitle) {
-          if (ev && !cmd && ordinaryTitleMessage(said) && !hasOrdinaryMessage(s.id, ev.seq))
-            firstTitle(s.id, p.text, l.secrets)
-        } else {
-          const title = titleOf(redact(p.text, l.secrets))
-          if (title) retitle(s.id, title)
-        }
-      }
+      if (human(said)) humanSaid(s.id, l, said, cmd ? undefined : ev?.seq, told)
       const mid = midTurn(must(s.id).status)
       if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
       if (!mid) l.retrySeq = limit?.replay?.seq ?? (ev?.type === 'user' && ev.text === p.text ? ev.seq : undefined)
@@ -1142,8 +1185,19 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
-    // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
-    // line in the chat, and its row sent out again.
+    // For Remote Control (remote.ts): the chat's agent for its link, up and on the settings of now as for a send (a failed
+    // start: remote.ts says it); whether it lacks the chat's history till a send from here; a text redacted with today's
+    // secrets and the chat's own; an error line in the chat, and its row sent out again.
+    async linkAgent(id: SessionId) {
+      await configuring.get(id)?.catch(() => {})
+      await lives.get(id)?.ending
+      const s = liveSession(id)
+      notReleased(s)
+      await retrust(s)
+      if (cx.down) throw new Error('hostd is stopping')
+      return adapterFor(s, true)
+    },
+    unread: (id: SessionId) => missed(id, db.lastEvent(id, 'turn_start')?.seq ?? 0).length > 0,
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
     note: (id: SessionId, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
     post: (id: SessionId, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)

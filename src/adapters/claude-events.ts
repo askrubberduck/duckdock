@@ -131,6 +131,7 @@ export function mapClaudeMessage(
     acc?: ReturnType<typeof claudeAcc>
     msg?: string // the main thread's model message being streamed (includePartialMessages): its blocks' ids
     plans?: Map<number, { id: string; json: string; sent: number }> // plan files' Writes being streamed, by block index
+    remote?: boolean // Remote Control is on: the human can stop a turn on claude.ai too
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
     at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
     said?: string // the turn's last main-thread text the model wrote
@@ -409,7 +410,8 @@ export function mapClaudeMessage(
     if (info.status === 'rejected' && !info.isUsingOverage && !info.overageInUse && info.resetsAt !== undefined)
       cost.limitReset = Math.max(cost.limitReset ?? 0, info.resetsAt < 1e12 ? info.resetsAt * 1000 : info.resetsAt)
   } else if (m.type === 'result') {
-    const stop = cost.stopped && m.subtype === 'error_during_execution'
+    const away = !!cost.remote && !cost.stopped && !!m.terminal_reason?.startsWith('aborted') // stopped on claude.ai
+    const stop = (cost.stopped || away) && m.subtype === 'error_during_execution'
     cost.stopped = false
     const problem =
       cost.limitMessage
@@ -435,6 +437,7 @@ export function mapClaudeMessage(
       ...(cost.model && { model: cost.model }),
       ...(usage.length && { usage }),
       ...(cost.at && { native: { resume: m.session_id, at: cost.at } }),
+      ...(away && { stopped: true as const }),
     }) // a drop means the total was reset (/clear)
     cost.at = undefined
     cost.inTurn = false

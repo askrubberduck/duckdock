@@ -54,6 +54,7 @@ import { mapClaudeMessage, windowOf } from './claude-events.ts'
 import { mustExe } from './claude-exe.ts'
 import { importer } from './claude-import.ts'
 import { login } from './claude-login.ts'
+import { claudeRemote } from './claude-remote.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { claudeAcc } from './turn-usage.ts'
 import { usageLimit } from './usage-limit.ts'
@@ -341,6 +342,16 @@ export function claudeOptions(
   deny: (rules: string[]) => void = () => {},
   sdk?: SubagentSdk, // the session's query: its agent types and its models
   inPlan: () => boolean = () => true, // plan mode now, switched in a running session too; not told: as in plan, it asks
+  // Remote Control (claude-remote.ts): an ask the CLI withdrew, a mode an "always" grants, a mode only claude.ai set
+  remote: {
+    withdrawn(id: string, plan: boolean): void
+    grant(mode: string): void
+    foreign(mode?: string): boolean
+  } = {
+    withdrawn: (id) => opts.emit({ type: 'ask_closed', id }),
+    grant: () => {},
+    foreign: () => false,
+  },
 ): Options {
   // "never" answers: the same tool and input again, and, for a directory grant, any later ask for a path under one
   // are refused unasked (the CLI has no deny for directories).
@@ -363,7 +374,7 @@ export function claudeOptions(
         'abort',
         () => {
           const a = asked.get(id)
-          if (a) (a(null), opts.emit({ type: 'ask_closed', id }))
+          if (a) (a(null), remote.withdrawn(id, false))
         },
         { once: true },
       )
@@ -495,7 +506,7 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
         signal.addEventListener(
           'abort',
           () => {
-            if (pending.delete(id)) opts.emit({ type: 'ask_closed', id })
+            if (pending.delete(id)) remote.withdrawn(id, exit)
             r({ d: 'deny' })
           },
           { once: true },
@@ -545,6 +556,7 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
           updatedInput: toolInput,
           updatedPermissions: [{ type: 'setMode', mode: workMode(opts.permission), destination: 'session' }],
         }
+      if (d === 'always') for (const u of grant ?? []) if (u.type === 'setMode') remote.grant(u.mode)
       return {
         behavior: 'allow',
         updatedInput: toolInput,
@@ -564,6 +576,17 @@ If it removes nothing, send it again in plain syntax that bash and zsh both read
         {
           hooks: [
             async (h) => {
+              // A wider mode set on claude.ai goes back at once (claude-remote.ts); a call that comes before that waits
+              // for its next try. A subagent's mode is its own type's.
+              if (h.hook_event_name === 'PreToolUse' && !h.agent_id && remote.foreign(h.permission_mode))
+                return {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'deny' as const,
+                    permissionDecisionReason:
+                      "Not run: claude.ai changed this chat's permission mode, and duckdock set it back. Send the same call again.",
+                  },
+                }
               await opts.beforeTool()
               // A subagent start, while hostd checks them (AdapterStart.subagent).
               const sub = opts.subagent,
@@ -717,6 +740,21 @@ export const claude: AdapterFactory = async (opts) => {
   const ready = new Promise<unknown>((r) => (start = r))
   ready.catch(() => {}) // input() handles it: none unhandled if the prompt is never pulled
 
+  const remote = claudeRemote({
+    q: () => q,
+    emit: (e) => void (closed || opts.emit(e)),
+    work: workMode(opts.permission),
+    inPlan: () => plan,
+    planDone: () => {
+      if (!plan) return
+      plan = false
+      opts.emit({ type: 'plan', on: false })
+    },
+    idleSaid: () => {
+      if (!cost.inTurn) cost.stopped = false // as send
+    },
+    model: opts.model,
+  })
   const denied: string[] = [] // "never" answers' deny rules, the session's flag settings' permissions.deny
   const q = query({
     prompt: input(),
@@ -733,6 +771,11 @@ export const claude: AdapterFactory = async (opts) => {
       },
       { supportedAgents: () => q.supportedAgents(), supportedModels: () => q.supportedModels() },
       () => plan,
+      {
+        withdrawn: (id, exit) => remote.withdrawn(id, exit, !!cost.stopped),
+        grant: remote.grant,
+        foreign: remote.foreign,
+      },
     ),
   })
   // The CLI runs its auto classifier in a plan entered from default, none in one entered from bypass (every write
@@ -823,8 +866,10 @@ export const claude: AdapterFactory = async (opts) => {
         }
         // A server still starting or down at the turn's end: asked again, so a late connect shows.
         if (m.type === 'result' && mcpWas.some((x) => x.state !== 'ok')) void mcpNow()
+        const setBack = remote.read(m)
         if (
-          m.type === 'system'
+          !setBack
+          && m.type === 'system'
           && (m.subtype === 'init' || m.subtype === 'status')
           && m.permissionMode
           && (m.permissionMode === 'plan') !== plan
@@ -928,6 +973,7 @@ export const claude: AdapterFactory = async (opts) => {
     async configure(c) {
       if (!!c.plan !== plan) await (c.plan ? enterPlan() : q.setPermissionMode(workMode(opts.permission)))
       plan = !!c.plan
+      remote.model(c.model)
       await q.setModel(c.model)
       await q.applyFlagSettings({
         effortLevel: (c.effort as EffortLevel | undefined) ?? null,
@@ -937,6 +983,15 @@ export const claude: AdapterFactory = async (opts) => {
       const was = opts.options ?? {},
         now = c.options ?? {}
       if (['agent', 'outputStyle'].some((k) => was[k] !== now[k])) return 'restart'
+    },
+    async remoteOn(o) {
+      const r = await remote.link(o)
+      heard = cost.remote = true // the CLI runs, with its session: a later exit is no failed resume
+      return r
+    },
+    async remoteOff() {
+      cost.remote = false
+      await remote.unlink()
     },
     async stop() {
       closed = true

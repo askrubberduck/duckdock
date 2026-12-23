@@ -72,7 +72,7 @@ export const siteLatest = obj({
   version: rule<string>('a version X.Y.Z', (v) => isStr(v) && /^\d+\.\d+\.\d+$/.test(v)),
 })
 
-// A claude.ai message's content (hostd/remote.ts): a string, or blocks. A pasted image is taken as session.send takes
+// A claude.ai message's content (adapters/claude-remote.ts): a string, or blocks. A pasted image is taken as session.send takes
 // it; any other block (a URL or file image, a tool block, junk) reads as null.
 export const claudeAiContent = z.union([
   s,
@@ -87,3 +87,24 @@ export const claudeAiContent = z.union([
     ]),
   ),
 ])
+
+// What claude says of Remote Control and the SDK does not type (0.3.347, claude 2.1.357; adapters/claude-remote.ts):
+// enableRemoteControl's answer, the link's state, a model or a title picked on claude.ai, and how an ask answered there
+// ended.
+export const claudeRemoteOn = obj({
+  bridge_session_id: s.min(1),
+  session_url: s.startsWith('https://claude.ai/'),
+})
+export const claudeRemoteSays = z.union([
+  obj({
+    subtype: z.literal('bridge_state'),
+    state: s,
+    detail: s.nullish(),
+    failure_kind: s.nullish(),
+  }),
+  obj({ subtype: z.literal('session_metadata'), metadata: obj({ model: s.nullish() }) }),
+  obj({ subtype: z.literal('session_title_changed'), title: s, renamed_remotely: z.literal(true) }),
+])
+export const claudeAnswered = obj({
+  tool_result_meta: list(obj({ id: s, permission_decision: obj({ decision: s }).nullish() })),
+})

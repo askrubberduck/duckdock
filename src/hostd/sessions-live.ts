@@ -26,8 +26,9 @@ export interface Live {
   turn: number
   startTaken: boolean
   // pending approval_request (qs null) and question ids of the current adapter, oldest first; ev: as stored (Session.approval, .question).
+  // away: the human answered it on claude.ai, its answer to come (AdapterEvent ask_away).
   // dead: one the turn a restart cut short left open (openAsks), no adapter holding its call (deadReply answers it).
-  asks: Map<string, { qs: Question[] | null; ev: Ask; dead?: true }>
+  asks: Map<string, { qs: Question[] | null; ev: Ask; dead?: true; away?: true }>
   held?: string[] // the dead asks answered so far: their text, sent once the last one is
   edits?: Set<string> // those of them that are ticket_edit's: never granted "always"
   // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.

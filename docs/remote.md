@@ -85,11 +85,13 @@ Remote Control mirrors one Claude chat to a session on claude.ai. It is off unti
 chat's menu of the app, or with `/remote` in the TUI.
 Chats of other agents do not have it: use the remote panel.
 
-- **What goes to Anthropic:** the chat's title and folder, its latest history, messages, thinking, tool calls, your own shell
-  commands, and the output of both.
-  hostd masks the secrets it knows first. claude.ai keeps the session in your account.
-- **What comes back:** messages and images, approval answers, interrupts, a model and a title. claude.ai cannot change
-  the chat's permission mode.
-- **The login:** hostd reads the claude.ai login that `claude` keeps on the host. It sends the login only to
-  Anthropic.
+- **What goes to Anthropic:** the chat's title, folder and history, messages, thinking, tool calls and their output.
+  `claude` sends them itself. duckdock masks the title only. A secret that the agent prints shows on claude.ai.
+  claude.ai keeps the session in your account.
+- **What comes back:** messages and images, answers to approvals and questions, a stop, a model and a title. claude.ai
+  cannot widen the chat's permission mode: duckdock sets it back, and refuses the main agent's tool calls in the wider mode.
+- **The login:** only `claude` reads its claude.ai login. duckdock does not see it. An `ANTHROPIC_API_KEY` in the
+  chat's environment turns Remote Control off: `claude` needs a claude.ai subscription for it.
+- **`claude` stays on:** an idle chat with Remote Control keeps its `claude` process, so that claude.ai reaches it.
+- After a fork or a rewind, send one message in duckdock first. The agent gets the chat's history with it.
 - Turn it off the same way. The session on claude.ai stays there until you delete it.
