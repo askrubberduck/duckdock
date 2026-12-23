@@ -23,7 +23,18 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { newWorkspaceId } from './db.ts'
-import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, gitLimits, hasRef, netEnv, tryGit } from './git.ts'
+import {
+  checkBranch,
+  checkpoint,
+  cleanOrigin,
+  GIT_SHA,
+  git,
+  gitLimits,
+  hasRef,
+  netEnv,
+  tryGit,
+  worktreeList,
+} from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Check, Ctx, Deps } from './sessions.ts'
@@ -244,7 +255,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           while (await hasRef(repo, `refs/heads/${m.branch}-moved-${n}`)) n++
           branch = await checkBranch(repo, `${m.branch}-moved-${n}`)
         } else if (tip) {
-          const trees = await git(repo, ['worktree', 'list', '--porcelain'])
+          const trees = await worktreeList(repo)
           if (trees.split('\n').includes(`branch refs/heads/${branch}`))
             throw new Error(`branch ${branch} is checked out in another worktree here`)
           const holder =

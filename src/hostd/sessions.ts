@@ -187,6 +187,7 @@ export type Ctx = Deps & {
   wsChanged(id: WorkspaceId): Workspace
   opWs(id: WorkspaceId, inTask?: boolean): Workspace
   restoreWorkspace(p: Params<'workspace.restore'>): Promise<Workspace>
+  refuseForeign(w: Workspace): void
   removeWorkspace(id: WorkspaceId, undoImport?: boolean, force?: boolean): Promise<{}>
   renameBranch(ws: WorkspaceId, slug: string): Promise<void>
   markImported(id: WorkspaceId, x: { branch: string; tip: string | null }): void

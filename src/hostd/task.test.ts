@@ -75,6 +75,16 @@ test("two tasks at once: each edits its own copies; an archive cut short goes on
   expect([await status(api.dir), await status(web.dir)]).toEqual([' M a.txt', ' D w.txt\n?? new.txt'])
   await c.call('session.send', { session: s.id, text: 'again' })
   await waitStatus(c, s.id, 'idle')
+  // a repository that an agent cloned beside them: nothing is removed, forced too, till it is moved out
+  const cloned = join(one.dir, 'tools/lib')
+  await git(one.dir, ['clone', '-q', dirs.web, cloned])
+  for (const gone of [
+    c.call('workspace.remove', { id: one.id, force: true }),
+    c.call('project.remove', { id: one.projectId, force: true }),
+  ])
+    expect(await failed(gone)).toContain(cloned)
+  expect([existsSync(api.dir), (await c.call<Session[]>('session.list')).length]).toEqual([true, 1])
+  rmSync(cloned, { recursive: true })
   await c.call('workspace.remove', { id: one.id })
   expect([existsSync(one.dir), existsSync(two.dir)]).toEqual([false, true])
   expect(await branches(dirs.web)).not.toContain(one.name)
@@ -90,6 +100,11 @@ test("a repository that fails takes the whole task back, and leaves the branches
   expect([await branches(dirs.api), await branches(dirs.web)]).toEqual(before)
   expect(await git(dirs.api, ['worktree', 'list'])).not.toContain(join(home, 'wt'))
   expect(existsSync(own.dir)).toBe(true)
+  // web's hook fails after git made the branch and the worktree
+  writeFileSync(join(dirs.web, '.git/hooks/post-checkout'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  expect(await failed(make({ name: 'hooked' }))).toMatch(/^web: /)
+  expect([await branches(dirs.api), await branches(dirs.web)]).toEqual(before)
+  expect((await git(dirs.web, ['worktree', 'list'])).trim().split('\n')).toHaveLength(2) // web's own and pay's
 })
 
 test('an op in one worktree holds the chats of its task', async () => {
