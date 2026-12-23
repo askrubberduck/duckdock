@@ -60,7 +60,7 @@ export function createPrune({
     const before = Date.now() - days * 86_400_000
     for (const w of db.workspaces()) {
       if (stopped) break
-      if (!w.archivedAt || w.archivedAt >= before || needed(w.id)) continue
+      if (w.parent || !w.archivedAt || w.archivedAt >= before || needed(w.id)) continue // a task takes its worktrees
       await sessions.workspaceExpire(w.id, before).catch((e: Error) => {
         if (!isKind(e, 'busy')) console.error(`duckdock hostd: prune of workspace ${w.name}: ${e.message}`)
       })

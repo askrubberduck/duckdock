@@ -150,6 +150,7 @@ const plainRepo = template(async (dir) => ({ d: await repo({}, dir()) }))
 export async function repo(files: Record<string, string> = {}, d?: string): Promise<string> {
   if (!d && !Object.keys(files).length) return (await plainRepo()).d
   d ??= await temp()
+  mkdirSync(d, { recursive: true })
   await git(d, ['init', '-q'])
   for (const [f, text] of Object.entries({ 'README.md': 'hi\n', ...files })) {
     mkdirSync(join(d, f, '..'), { recursive: true })

@@ -185,7 +185,7 @@ export type Ctx = Deps & {
   notBusy(dir: string, shown: string): Promise<void>
   stopChats(ws: WorkspaceId, why: string, reason: StopReason): Promise<void>
   wsChanged(id: WorkspaceId): Workspace
-  opWs(id: WorkspaceId): Workspace
+  opWs(id: WorkspaceId, inTask?: boolean): Workspace
   restoreWorkspace(p: Params<'workspace.restore'>): Promise<Workspace>
   removeWorkspace(id: WorkspaceId, undoImport?: boolean, force?: boolean): Promise<{}>
   renameBranch(ws: WorkspaceId, slug: string): Promise<void>

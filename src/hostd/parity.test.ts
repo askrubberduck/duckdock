@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { parityCases } from '../client/parity-cases.ts'
 import type { AdapterFactory } from '../protocol.ts'
-import { cleanup, fakeGh, line, repo, waitStatus } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, realTemp, repo, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh() // the line's PRs
@@ -34,6 +34,10 @@ parityCases('hostd', async () => {
   return {
     call: (m, p) => l.c.call(m, p),
     repo: () => repo({ 'a.txt': 'a\n' }),
+    folder: async () => {
+      const path = await realTemp()
+      return { path, repos: [await repo({}, join(path, 'api')), await repo({}, join(path, 'web'))] }
+    },
     dirty: async (w) => writeFileSync(join(w.dir, 'a.txt'), 'changed\n'),
     working: (id) => waitStatus(l.c, id, 'working').then(() => {}),
     line: async () => ({

@@ -95,6 +95,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   const diffAsked = new Map<string, boolean>()
   let diffs = Promise.resolve()
   function queueDiff(id: WorkspaceId, sweep = false) {
+    if (!sweep) for (const t of db.treesOf(id)) queueDiff(t.id) // a task's turn edits its worktrees
     if (diffAsked.has(id)) {
       if (!sweep) diffAsked.set(id, false)
       return
@@ -389,7 +390,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       const paths = [...new Set([p.path, p.from ?? p.path])],
         at = p.at
       return mods().serial(p.id, async () => {
-        const w = mods().opWs(p.id)
+        const w = mods().opWs(p.id, true)
         if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
         const dir = mods().dirOf(w)
         mods().holdsHome(w)

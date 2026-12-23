@@ -279,7 +279,10 @@ export function createProjects(cx: Deps, mods: () => Ctx) {
     projectRemove(p: Params<'project.remove'>) {
       return removingProjects.run(p.id, async () => {
         const proj = mustProject(p.id)
-        const n = db.workspaces(proj.id).length
+        const all = db.workspaces(proj.id),
+          n = all.length,
+          held = all.find((w) => w.parent)
+        if (held) throw new Error(`project ${proj.name} is in task ${held.name}; remove the task first`)
         if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`)
         // Re-read each time: liveProject refuses new workspaces, so this ends.
         for (let w; (w = db.workspaces(proj.id)[0]);) await mods().removeWorkspace(w.id, false, true) // force: checked above
