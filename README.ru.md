@@ -190,3 +190,13 @@ brew upgrade askrubberduck/tap/duckdock          # Linux
 - Десктопное приложение только для macOS на Apple Silicon, и оно не нотаризовано Apple.
 - Хосты: Linux x86_64 и aarch64, macOS на Apple Silicon.
 - `host add` нужен алиас, который работает с `BatchMode=yes`: без запроса пароля и без проброса агента.
+
+## Лицензия
+
+Код duckdock под [лицензией MIT](LICENSE). В сборках есть части под другими лицензиями. Каждый релиз перечисляет их в
+файле `THIRD_PARTY_NOTICES.md`; в десктопном приложении он лежит в ресурсах.
+
+Claude Agent SDK — одна из таких частей, и это не open source. На него действуют
+[условия Anthropic](https://code.claude.com/docs/en/legal-and-compliance).
+
+Названия и логотипы агентов принадлежат их владельцам. duckdock с ними не связан.

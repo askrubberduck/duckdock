@@ -19,7 +19,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 mkdir "$tmp/dl"
 # Only these go public; anything else on the private release stays there.
-files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip"
+files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip THIRD_PARTY_NOTICES.md"
 gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
 # The notes are public (AGENTS.md, Release): the tap and duckdock.dev's changelog show them. The images and
@@ -82,6 +82,7 @@ class Duckdock < Formula
   desc "$desc"
   homepage "$home"
   version "$ver"
+  license "MIT" # duckdock's own; the parts it carries: THIRD_PARTY_NOTICES.md
 
   # macOS gets the cask, whose app carries this binary. The urls stay outside on_linux: a formula
   # with no url on macOS fails to load, which breaks brew cleanup there.
@@ -112,6 +113,11 @@ class Duckdock < Formula
     sha256 "$(sum duckdock-linux-arm64.gz)"
   end
 
+  resource "notices" do
+    url "$base/THIRD_PARTY_NOTICES.md"
+    sha256 "$(sum THIRD_PARTY_NOTICES.md)"
+  end
+
   def install
     # Raw download keeps its name; Homebrew gunzips the .gz ones to duckdock-linux-<arch>.
     bin.install Dir["duckdock-*"].first => "duckdock"
@@ -119,6 +125,7 @@ class Duckdock < Formula
     %w[darwin-arm64 linux-x64 linux-arm64].each do |t|
       resource(t).stage { (lib/"duckdock").install Dir["duckdock-*"].first => "duckdock-#{t}" }
     end
+    resource("notices").stage { doc.install "THIRD_PARTY_NOTICES.md" }
   end
 
   test do
