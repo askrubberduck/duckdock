@@ -29,14 +29,15 @@ type Route = {
 // A host's bridge and terminals share one ssh connection: the first opens it, it outlives that process and stays
 // 10 min after the last. A reconnect, a new tab or a tmux probe skips the handshake (3.3 s to 0.6 s). The socket in
 // ~/.ssh: a macOS socket path is at most 104 bytes, and a tmpdir or config dir with ssh's 40-char %C and its temp
-// suffix passes that. None under DUCKDOCK_SSH: another ssh command (tests).
+// suffix passes that. None under DUCKDOCK_SSH: another ssh command (tests). Compressed (-C): the first one's word holds
+// for all on it. Only for logins with the human's own config: the hub's restricted key must never open a shared one.
 const SSH_DIR = join(homedir(), '.ssh')
 // A bridge or terminal dead after a sleep ends in 30 s.
 export const ALIVE_OPTS = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
 export const mux = () =>
   process.env.DUCKDOCK_SSH || !existsSync(SSH_DIR)
     ? []
-    : ['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600']
+    : ['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600', '-C']
 
 // ssh with the stdin's ssh_config (written to a temporary file), or the machine's own.
 const sshCmd = (config: boolean, alias: string, cmd: string) =>
@@ -44,19 +45,21 @@ const sshCmd = (config: boolean, alias: string, cmd: string) =>
     ? `t=$(mktemp) && cat > "$t" && ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 ${quote(alias)} ${quote(cmd)}; r=$?; rm -f "$t"; exit $r`
     : `ssh -o BatchMode=yes -o ConnectTimeout=10 ${quote(alias)} ${quote(cmd)}`
 
+// A master alive to look at, its TCP dead after a sleep, would hold the next bridge till ServerAlive ends it (30 s).
+// -O stop, not exit: the timeout may be a stalled hostd on a live link. The master takes no new client and drops its
+// socket, so the next bridge opens its own; the open terminals keep theirs.
+function stopMux(alias: string) {
+  const m = mux()
+  if (m.length) void runFile([...ssh(), ...m, '-O', 'stop', alias], { timeoutMs: 5000 }).catch(() => {})
+}
+
 export const direct: Route = {
   bridge: (alias, bin) => [...ssh(), ...mux(), ...ALIVE_OPTS, alias, bin, 'hostd', '--bridge'],
   probe: (alias, bin, config) => sshCmd(config, alias, `${bin} --version`),
   why: (alias) => `ssh to ${alias} and its hostd`,
   deploys: true,
   shell: true,
-  // A master alive to look at, its TCP dead after a sleep, would hold the next bridge till ServerAlive ends it (30 s).
-  // -O stop, not exit: the timeout may be a stalled hostd on a live link. The master takes no new client and drops its
-  // socket, so the next bridge opens its own; the open terminals keep theirs.
-  forget: (alias) => {
-    const m = mux()
-    if (m.length) void runFile([...ssh(), ...m, '-O', 'stop', alias], { timeoutMs: 5000 }).catch(() => {})
-  },
+  forget: stopMux,
 }
 
 // From the hub: its member's hostd, with the hub's ssh_config, key and known_hosts.
@@ -70,13 +73,14 @@ export const viaHub = (hub: string): Route => ({
   bridge: (alias) =>
     hub === 'local'
       ? [...ssh(join(duckdockHome(), 'hub', 'ssh_config')), ...ALIVE_OPTS, '-T', alias]
-      : [...ssh(), ...ALIVE_OPTS, hub, hop(alias)],
+      : [...ssh(), ...mux(), ...ALIVE_OPTS, hub, hop(alias)],
   probe: (alias, _, config) =>
     hub === 'local' ? `${hop(alias)} </dev/null` : `${sshCmd(config, hub, hop(alias))}${config ? '' : ' </dev/null'}`,
   why: (alias) => `${alias} through the hub ${hub === 'local' ? 'here' : hub}`,
   deploys: false,
   shell: false,
   mark: `#duckdock via=${hub}`,
+  ...(hub !== 'local' && { forget: () => stopMux(hub) }),
 })
 
 // A hub's own way to its member: config, its ssh_config, names the member and its binary.

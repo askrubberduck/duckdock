@@ -1,5 +1,6 @@
 import { lines } from '../hostd/proc.ts'
 import { ssh } from './deploy.ts'
+import { ALIVE_OPTS } from './route.ts'
 
 // What -v prints besides errors: debug lines, the version banner, the auth and transfer reports.
 const NOT_ERRORS = /^(debug|OpenSSH_|Authenticated to |Transferred: |Bytes per second)/
@@ -20,10 +21,7 @@ export function tunnel(host: string, forward: string[], at: number, upMs = 15_00
       ...forward,
       '-o',
       'ExitOnForwardFailure=yes',
-      '-o',
-      'ServerAliveInterval=15',
-      '-o',
-      'ServerAliveCountMax=2',
+      ...ALIVE_OPTS,
       '-o',
       'ControlMaster=no',
       '-o',
