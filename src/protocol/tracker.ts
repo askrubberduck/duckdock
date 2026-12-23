@@ -3,8 +3,13 @@ import type { HostSettings } from '../settings-schema.ts'
 import type { Created, TicketList, TicketView, Tracker } from '../tickets-shared.ts'
 import { planOf } from './session.ts'
 
-// Linear's API key and Jira's API token on a host, as secrets (sync mode).
-export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_JIRA_TOKEN' } as const
+// Each tracker's key or token on a host, as secrets (sync mode).
+export const TRACKER_SECRETS = {
+  linear: 'DUCKDOCK_LINEAR_KEY',
+  jira: 'DUCKDOCK_JIRA_TOKEN',
+  github: 'DUCKDOCK_GITHUB_TOKEN',
+  gitlab: 'DUCKDOCK_GITLAB_TOKEN',
+} as const
 // A name that no shared secret has (vault.set, vault.secrets, kit-sync): duckdock's own, the trackers' among them.
 export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to

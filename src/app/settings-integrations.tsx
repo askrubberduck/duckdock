@@ -319,7 +319,7 @@ export function Trackers({ api }: { api: TicketsApi }) {
                 k={k}
                 m={v.repos[k]}
                 uses={x.uses}
-                set={{ linear: !!v.linear, jira: !!v.jira }}
+                set={{ linear: !!v.linear, jira: !!v.jira, github: !!v.github, gitlab: !!v.gitlab }}
                 busy={sr.busy}
                 save={saveRepo}
               />
@@ -331,6 +331,11 @@ export function Trackers({ api }: { api: TicketsApi }) {
   )
 }
 
+// The team or project a mapping names; an issue tracker's names none, the repo is its own.
+const partOf = (x: Tracker, m: RepoMap) => {
+  const f = TRACKER_SCOPE[x]
+  return f && m[f]
+}
 // A repository's tracker and filter (tickets.ts RepoMap). Keyed by its saved entry too: a save resets the draft.
 function RepoRow({
   k,
@@ -347,7 +352,7 @@ function RepoRow({
   busy: boolean
   save: (k: string, m: RepoMap | null) => void
 }) {
-  const own = (x: Tracker | '') => (x && x === m?.tracker ? m[TRACKER_SCOPE[x]] : '') ?? ''
+  const own = (x: Tracker | '') => (x && x === m?.tracker ? partOf(x, m) : '') ?? ''
   const [tr, setTr] = useState<Tracker | ''>(m?.tracker ?? '')
   const [key, setKey] = useState(own(tr))
   const [scope, setScope] = useState<'' | 'free' | 'all'>(m?.scope ?? '')
@@ -367,7 +372,7 @@ function RepoRow({
             tr
               ? {
                   tracker: tr,
-                  ...(key.trim() && { [TRACKER_SCOPE[tr]]: key.trim() }),
+                  ...(TRACKER_SCOPE[tr] && key.trim() && { [TRACKER_SCOPE[tr]]: key.trim() }),
                   ...(scope && { scope }),
                   ...(jql && { jql }),
                 }
@@ -387,7 +392,7 @@ function RepoRow({
             })),
           ]}
         />
-        {tr && (
+        {tr && TRACKER_SCOPE[tr] && (
           <input
             className="input grow"
             value={key}

@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mockTickets } from './mock/tickets.ts'
 import { scope } from './scope.ts'
 import { loadTickets } from './store.ts'
-import { setTicketRepos, ticketSpans } from './ticket-links.ts'
+import { setTicketRepos, ticketRef, ticketSpans } from './ticket-links.ts'
 import { ticketChoices } from './workspace-ticket.ts'
 
 const listed = (...keys: string[]) =>
@@ -84,4 +84,33 @@ test('suggest only verified keys for the current project, without changing the w
     expect(choices.suggested?.key).toBe(want)
     expect(w.ticket).toBeNull()
   }
+})
+
+test("an issue key links to the ticket of the project the text is in, not another repo's of that number", async () => {
+  for (const o of ['https://github.com/me/duck', 'https://github.com/me/goose'])
+    await loadTickets(
+      async () => ({
+        tickets: [
+          {
+            key: 'GH-12',
+            repo: o.slice(8),
+            title: o,
+            url: `${o}/issues/12`,
+            tracker: 'github',
+            state: '',
+            category: 'todo',
+            updatedAt: '',
+          },
+        ],
+        fetchedAt: Math.random(),
+      }),
+      o,
+    )
+  const at = (o?: string) => ticketRef('GH-12', o)
+  expect(at('https://github.com/me/goose')).toMatchObject({
+    id: 'github.com/me/goose#GH-12',
+    ticket: { title: 'https://github.com/me/goose' },
+  })
+  expect(at('https://github.com/me/swan')).toEqual({ key: 'GH-12', id: 'github.com/me/swan#GH-12' })
+  expect(at()).toEqual({ key: 'GH-12', id: 'GH-12' }) // no project: no guess
 })

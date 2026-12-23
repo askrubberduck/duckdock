@@ -238,7 +238,7 @@ export const lastFile = (): LastStore => ({
   },
   save: (l) => write(LAST, JSON.stringify(l)),
 })
-// Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
+// The trackers' credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
 // map not of its shape drops whole (a field of it dropped could widen its listing), any other key off trackersFile's
 // shape drops alone, each logged once. Missing counts as none set; unparseable too, but for trackers.set (refuse), whose
 // save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.

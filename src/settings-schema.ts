@@ -660,6 +660,8 @@ const repos = z.record(z.string(), z.strictObject(repoMap, TABLE), TABLE)
 export const syncedTrackers = table({
   linear: table({}),
   jira: z.strictObject({ site: str, email: str }, TABLE),
+  github: z.strictObject({ site: str }, TABLE),
+  gitlab: z.strictObject({ site: str }, TABLE),
   repos,
 })
 export type SyncedTrackers = z.infer<typeof syncedTrackers>
@@ -668,18 +670,22 @@ const agentsMode = oneOf(AGENTS_MODES)
 export const trackersFile = table({
   linear: z.strictObject({ apiKey: str }, TABLE),
   jira: z.strictObject({ site: str, email: str, token: str }, TABLE),
+  github: z.strictObject({ site: str, token: str }, TABLE),
+  gitlab: z.strictObject({ site: str, token: str }, TABLE),
   repos,
   agents: agentsMode,
 })
 export type Trackers = z.infer<typeof trackersFile>
-// trackers.set's patch, whatever the UI sent (tickets.ts patchTrackers): null clears an entry; a jira patch merges into
-// the saved one (a new email keeps the token), checked whole once merged.
+// trackers.set's patch, whatever the UI sent (tickets.ts patchTrackers): null clears an entry; a patch of a tracker with
+// a site merges into the saved one (a new email keeps the token), checked whole once merged.
 const nonEmpty = rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 2000)
 export const trackersPatch = z
   .object(
     {
       linear: z.object({ apiKey: nonEmpty }, TABLE).nullable(),
       jira: z.object({ site: str, email: str, token: str }, TABLE).partial().nullable(),
+      github: z.object({ site: str, token: str }, TABLE).partial().nullable(),
+      gitlab: z.object({ site: str, token: str }, TABLE).partial().nullable(),
       repos: z
         .record(
           z.string(),

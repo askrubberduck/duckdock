@@ -24,7 +24,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { sessionTicket, sessionTracker } from '../tickets-shared.ts'
+import { hasTracker, sessionTicket, sessionTracker } from '../tickets-shared.ts'
 import { createTickets, runOp, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
 import type { TodoNotes } from './db.ts'
@@ -78,7 +78,7 @@ export function createTrackers<S>(o: {
   >()
   const synced = () => {
     const c = o.settings.trackers()
-    return c.linear || c.jira ? c : null
+    return hasTracker(c) ? c : null
   }
   // One tickets client while the synced trackers and their tokens hold (its listings and views cached by origin), a new
   // one once they move: keyed by their hash, as it holds the tokens.

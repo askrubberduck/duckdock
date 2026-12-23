@@ -127,6 +127,24 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
   await until(() => offers.length === 2)
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: 'lin-tok2' })
   expect(synced).toEqual({ linear: {} })
+
+  // before 0.13.0: a hostd whose schema has no issue tracker refuses them; it keeps Linear and Jira
+  const sync = handlers['tracker.sync']!,
+    gh = { site: 'https://github.com' },
+    repos = { 'github.com/a/b': { tracker: 'github' as const }, 'github.com/a/c': { tracker: 'linear' as const } }
+  cfg = { ...cfg, github: { ...gh, token: 'gh-tok' }, repos }
+  await client.trackersChanged!()
+  expect(synced).toEqual({ linear: {}, github: gh, repos })
+  handlers['tracker.sync'] = (p) => {
+    if (p.trackers?.github) throw new Error('trackers.github must be a known field')
+    return sync(p)
+  }
+  await client.trackersChanged!()
+  expect(synced).toEqual({ linear: {}, repos: { 'github.com/a/c': { tracker: 'linear' } } })
+  handlers['tracker.sync'] = sync
+  cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } }
+  offers.splice(1) // as the tests below count them
+  await client.trackersChanged!()
 })
 
 test("a client without a trackers.json leaves the hub's tokens; a host that became a member loses them, one promoted gets them", async () => {
