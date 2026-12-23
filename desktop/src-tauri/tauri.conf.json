@@ -21,6 +21,7 @@
     "macOS": { "hardenedRuntime": false },
     "externalBin": ["binaries/duckdock"],
     "resources": {
+      "../../dist/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../../dist/duckdock-host-linux-x64.zst": "duckdock-host-linux-x64.zst",
       "../../dist/duckdock-host-linux-arm64.zst": "duckdock-host-linux-arm64.zst",
       "../../dist/duckdock-host-darwin-arm64.zst": "duckdock-host-darwin-arm64.zst"

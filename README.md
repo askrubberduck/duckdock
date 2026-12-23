@@ -194,3 +194,13 @@ stop; the chats resume afterwards.
 - The desktop app is macOS on Apple Silicon only, and not notarized by Apple.
 - Hosts: Linux x86_64 and aarch64, macOS on Apple Silicon.
 - `host add` needs an alias that works with `BatchMode=yes`: no password prompts, no agent forwarding.
+
+## License
+
+duckdock is under the [MIT license](LICENSE). Its builds carry parts under other licenses. Each release lists them in
+`THIRD_PARTY_NOTICES.md`; the desktop app has the file in its resources.
+
+The Claude Agent SDK is one of these parts and is not open source.
+[Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) apply to it.
+
+The names and logos of the agents belong to their owners. duckdock is not affiliated with them.
