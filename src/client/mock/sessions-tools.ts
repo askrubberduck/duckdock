@@ -61,7 +61,7 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
     },
     'session.remote': (host, p) => {
       const { s } = find(host, p.session)
-      remoteCheck(s.agent, p)
+      remoteCheck(s.agent, p, !!s.agentOpen)
       if (p.on) s.remote = `https://claude.ai/code/cse_mock${s.id}`
       else delete s.remote
       emit(row(host, s))

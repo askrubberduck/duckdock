@@ -88,7 +88,7 @@ in settings or in the composer's `+` menu.
 - **The remote panel** (`duckdock remote`, Settings › Remote access) shows the chats of every agent. No duckdock server
   gets them.
 - **Remote Control** mirrors one Claude chat to claude.ai, both ways. Turn it on in the chat's menu, in the TUI with `/remote`. Anthropic then gets
-  the chat's text and tool output, with the secrets that hostd knows masked.
+  the chat's text and tool output. duckdock does not mask secrets in them.
 
 [docs/remote.md](docs/remote.md) tells what each way sends and trusts.
 

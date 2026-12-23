@@ -307,8 +307,9 @@ export const en = {
   'bar.width.narrow': 'narrow',
   'bar.width.medium': 'medium',
   'bar.width.full': 'full',
-  'remote.onTip': 'Remote Control: mirror this chat to claude.ai, to read and answer it there',
-  'remote.offTip': 'Remote Control is on; click to stop mirroring this chat to claude.ai',
+  'remote.onTip':
+    'Read and answer this chat on claude.ai. claude keeps running and sends its text and output there; duckdock does not mask secrets in them',
+  'remote.offTip': 'Remote Control is on; click to end the link to claude.ai',
   'remote.linkTip': 'Open this chat on claude.ai',
   'remote.title': 'Remote Control',
   'remote.switching': 'Remote Control: switching…',

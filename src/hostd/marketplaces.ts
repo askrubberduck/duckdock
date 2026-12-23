@@ -27,9 +27,8 @@ import { parse } from '../settings-schema.ts'
 import { netEnv } from './git.ts'
 import { runPath } from './host-ops.ts'
 import { inside } from './path.ts'
-import { agentHome, runFile, userHome, which } from './proc.ts'
+import { agentHome, envOf, runFile, userHome, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import { envOf } from './remote.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
 const GIT_MS = 5 * 60_000 // a clone or fetch at most

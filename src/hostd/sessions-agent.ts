@@ -242,6 +242,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         l.instance = a
         l.quietFailed = false
         syncAgentId(s.id, l, a)
+        cx.remote?.started(s.id, a)
         return a
       },
       async (e) => {
@@ -255,7 +256,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
           await endTurn(s.id)
         } else if (resumed && (e as { resume?: unknown }).resume === true)
           await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`, starts)
-        else if (!quiet || must(s.id).status !== 'idle') {
+        else if (!quiet || midTurn(must(s.id).status)) {
           append(s.id, { type: 'error', message: `agent start failed: ${message}` })
           setStatus(s.id, 'error')
         }

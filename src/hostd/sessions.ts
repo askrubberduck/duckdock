@@ -77,6 +77,8 @@ export type Deps = {
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void
   mcp?: Mcp
   done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
+  // Remote Control's owner (remote.ts): an agent started, a link lost.
+  remote?: { started(id: SessionId, a: Adapter): void; lost(id: SessionId, message: string, final?: boolean): void }
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -230,7 +232,7 @@ export type Ctx = Deps & {
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 type SessionsArgs = Pick<Deps, 'db' | 'home' | 'factory' | 'event' | 'settings' | 'scripts' | 'blobs'>
-  & Partial<Pick<Deps, 'usage' | 'mcp' | 'done'>> & {
+  & Partial<Pick<Deps, 'usage' | 'mcp' | 'remote' | 'done'>> & {
     notify: Broadcast
     held?: boolean // host.shutdown's hold: no resend, no board wake at this start
   }
@@ -245,6 +247,7 @@ export function createSessions({
   blobs,
   usage = () => {},
   mcp,
+  remote,
   done = () => {},
   held = false,
 }: SessionsArgs) {
@@ -259,6 +262,7 @@ export function createSessions({
     blobs,
     usage,
     mcp,
+    remote,
     done,
     down: false,
     broadcast: (m, p, clients) => {

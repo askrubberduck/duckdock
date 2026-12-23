@@ -30,6 +30,7 @@ import { maskAnswers } from './redact.ts'
 import type { Ask, Live, Queued } from './sessions-live.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 
+const AWAY = 'answered on claude.ai already'
 type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
 type Atts = Pick<Params<'session.send'>, 'images' | 'files'>
 // What the asks need of createTurns' own closure: its live chats, events, status and its send.
@@ -240,6 +241,19 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
       a.approve(e.id, d, d === 'deny' ? `denied by the human's reviewer: risk ${r.risk}` : undefined),
     )
   }
+  // The human answered it on claude.ai: neither the reviewer nor a client answers it any more. A ticket_edit's call may be
+  // on its way: it counts as allowed till the answer comes (a denied one makes no call).
+  function askAway(id: SessionId, l: Live, ask: string) {
+    if (l.edits?.has(ask)) mcp?.decided?.(id, ask, true)
+    const r = l.reviewing?.get(ask)
+    if (r) {
+      l.reviewing!.delete(ask)
+      const ev = append(id, r)
+      if (ev.type === 'approval_request') l.asks.set(ask, { ev, qs: null })
+    }
+    const a = l.asks.get(ask)
+    if (a && !a.dead) a.away = true
+  }
   // The agent closed an open ask: it closes as the agent's answer. One under review goes in the log with its close (its
   // verdict then answers nothing); one the human answered meanwhile is gone already.
   function askClosed(id: SessionId, l: Live, ask: string, allowed: boolean) {
@@ -314,6 +328,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
         none = new Error(`no pending approval ${p.id} in session ${p.session}`)
       // Pending requests die with their adapter (stop, exit); a hostd restart's are dead until answered (openAsks).
       if (!l || ask?.ev.type !== 'approval_request') throw none
+      if (ask.away) throw new HostError('stale', AWAY)
       if (
         p.to
         && (planOf(ask.ev) === undefined
@@ -422,6 +437,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
         adapter = l?.adapter
       if (!l || !ask?.qs || (!ask.dead && !adapter))
         throw new Error(`no pending question ${p.id} in session ${p.session}`)
+      if (ask.away) throw new HostError('stale', AWAY)
       const qs = ask.qs
       const bad = (m: string) => new Error(`answers ${m}`)
       if (p.answers !== null) {
@@ -472,6 +488,7 @@ export function createAsks(cx: Deps, mods: () => Ctx, t: Port) {
     resume,
     reviewerOf,
     reviewAsk,
+    askAway,
     askClosed,
     closedEarly,
     reviewAgain,

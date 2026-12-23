@@ -131,12 +131,12 @@ export interface SessionMethods {
   // session. Archive refuses a chat a factory item on the line holds; restore one in an archived workspace.
   'session.archive': Session
   'session.restore': Session
-  // Remote Control: on mirrors a Claude chat (AGENT_TRAITS remote; another agent's is refused) to a claude.ai code session made with the host's claude.ai login (hostd reads
-  // it; it never leaves the host), both ways: the chat's events out (redacted, as session.events gives them, its
-  // history first), and what is done there in as a client's would be: messages with their images, approval answers
-  // (always where offered), interrupts, a model, a title (never a permission mode). Off closes it. Kept across hostd
-  // restarts; an archived workspace turns it off. A failure (no login, refused) is an error event in the chat, and
-  // Remote goes off. A released chat's mirror carries no new turns until it is reclaimed.
+  // Remote Control: on links a Claude chat (AGENT_TRAITS remote; another agent's is refused) to a claude.ai code session,
+  // both ways. claude itself makes the link with its own login and sends its session, unmasked by hostd. What is done
+  // there reaches the chat: messages with their images, answers to asks, a stop, a model, a title; a wider permission mode
+  // is set back. The agent runs on while it is on: no idle stop. Kept across hostd restarts; an archived chat or workspace
+  // turns it off. A failure to switch it on, or a login gone, is an error event in the chat, and Remote goes off; a link
+  // lost otherwise is tried again. A chat just forked, rewound or moved needs a message from here first.
   'session.remote': Session
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
   'session.peers': Peer[]

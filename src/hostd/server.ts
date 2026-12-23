@@ -328,7 +328,7 @@ export async function startServer(
     // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
     if (method === 'workspace' && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir)
     if (method === 'workspaceRemoved') viewsAt?.stopGone()
-    if (method === 'session') (line?.onSession(params as Session), remote?.onSession(params as Session))
+    if (method === 'session') line?.onSession(params as Session)
   }
   const settings = createSettings(db, home, broadcast)
   // What the host keeps: a ONCE row and an idle chat's events, the host's retentionDays after their end (off: for good),
@@ -344,7 +344,6 @@ export async function startServer(
   const event = (e: SessionEvent) => {
     const fitted = fit(e)
     notify((s) => s.data.subs.has(e.session), { method: 'event', params: fitted })
-    remote?.event(e)
     line?.onEvent(e)
     review?.onEvent(e)
     if (e.type === 'turn_end') (trackers.settled(e.session), void trackers.todos(e.session))
@@ -574,11 +573,14 @@ export async function startServer(
     blobs,
     usage: (agent, e) => liveUsage(agent, e),
     mcp: { ...trackers, servers: relay.specs },
+    remote: {
+      started: (id, a) => remote?.started(id, a),
+      lost: (id, message, final) => remote?.lost(id, message, final),
+    },
     done: once.done,
     held,
   })
-  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) }, settings.sharedEnv)
-  remote.resume()
+  remote = createRemote(db, sessions)
   const views = (viewsAt = createViews(settings, factory, home, {
     changed: (dir) => {
       for (const w of db.workspaces()) if (w.dir === dir && !w.archivedAt) broadcast('workspace', scripts.withRuns(w))
@@ -646,6 +648,7 @@ export async function startServer(
 
   const prs = createPrs({ db, settings, sessions, failure })
   const life = lifetime(globalThis, mark)
+  remote.resume(life)
   // Event-loop lag: a 100 ms tick over 250 ms late goes to hostd.log with the work begun last (mark), to find what
   // blocks (a *Sync call), and the CPU time this process had meanwhile: far under the block, the machine was busy with
   // others or it waited on a disk. A loop that never comes back is the watchdog's.
@@ -1218,7 +1221,7 @@ export async function startServer(
         life.stop()
         await prune.stop()
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
-        const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true)
+        const done = Promise.all([sessions.stopAll(), scripts.stopAll()]).then(() => true)
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))
           console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`)
         await scanner.stop() // it stops at its next file
