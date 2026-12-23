@@ -19,7 +19,8 @@ export const TRACKERS = ['linear', 'jira'] as const
 export type Tracker = (typeof TRACKERS)[number]
 export type Category = 'todo' | 'started' | 'done' | 'canceled'
 export interface Ticket {
-  key: string // ENG-123
+  key: string // ENG-123; an issue's number is its repo's alone: GH-12 names a ticket only with repo
+  repo?: string // an issue tracker's (ISSUE_PREFIX): its repo's originKey
   title: string
   url: string
   tracker: Tracker
@@ -106,14 +107,33 @@ export const TRACKER_SCOPE = { linear: 'team', jira: 'project' } as const satisf
 // The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
 // Linear team's or Jira project's (a done ticket is no longer listed).
 export const prefixOf = (key: string) => key.split('-')[0]!
+// A tracker whose issues are numbered in each repo: the prefix duckdock gives their keys. The others' keys are unique.
+export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = {}
+// The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
+export const prefixOfMap = (m: RepoMap) => ISSUE_PREFIX[m.tracker] ?? m[TRACKER_SCOPE[m.tracker]]?.toUpperCase()
+// A key with the repo it needs, and the two as one id: what tells tickets apart wherever several repos' meet.
+export type TicketAt = Pick<Ticket, 'key' | 'repo'>
+export const ticketId = (t: TicketAt) => (t.repo ? `${t.repo}#${t.key}` : t.key)
+export const parseTicketId = (id: string): TicketAt => {
+  const at = id.lastIndexOf('#')
+  return at < 0 ? { key: id } : { repo: id.slice(0, at), key: id.slice(at + 1) }
+}
+export const ticketAt = (key: string, tracker: Tracker | undefined, repo: string | null | undefined): TicketAt =>
+  tracker && ISSUE_PREFIX[tracker] && repo ? { key, repo } : { key }
+// A key as a repo's text, branch or factory item names it: its listed ticket's, else its tracker's by the map or prefix.
+export const ticketIn = (
+  key: string,
+  repo: string | null | undefined,
+  listed: readonly Ticket[] = [],
+  map?: RepoMap,
+): TicketAt => {
+  const own = listed.find((x) => x.key === key)
+  return own
+    ? { key, ...(own.repo && { repo: own.repo }) }
+    : ticketAt(key, map?.tracker ?? TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key)), repo)
+}
 export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoMap> = {}) =>
-  new Set([
-    ...[...tickets].map((x) => prefixOf(x.key)),
-    ...Object.values(repos)
-      .flatMap((m) => [m.team, m.project])
-      .filter((x) => x)
-      .map((x) => x!.toUpperCase()),
-  ])
+  new Set([...[...tickets].map((x) => prefixOf(x.key)), ...Object.values(repos).flatMap((m) => prefixOfMap(m) ?? [])])
 
 // Before 0.9.0 factory chats kept the run key only in their branch.
 export function sessionTicket(

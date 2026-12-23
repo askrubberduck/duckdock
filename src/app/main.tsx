@@ -18,6 +18,7 @@ import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
 import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
+import { ticketIdIn } from '../client/ticket-links.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
@@ -895,7 +896,7 @@ function App({ client }: { client: WsClient }) {
     dots,
   }
   const panelShown = panes.shown.flatMap((p) => panelOf(p) ?? []),
-    work = curTicket ? () => setScreen({ k: 'work', item: curTicket }) : undefined
+    work = curTicket ? () => setScreen({ k: 'work', item: ticketIdIn(curTicket, project?.approvedOrigin) }) : undefined
   const panelView = usePanel(
     client,
     gitRow && thePrActs

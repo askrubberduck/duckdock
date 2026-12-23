@@ -40,7 +40,7 @@ import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
 import { gateChoices, typesafeOf } from '../client/models.ts'
 import { peekTickets, readSettings, useDomainValue } from '../client/scope.ts'
-import { msg, state } from '../client/store.ts'
+import { msg, state, ticketIdOf } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   builderOf,
@@ -146,7 +146,7 @@ export function Factory({
   close: () => void
   nav?: ReactNode
   openChat: (host: string, s: Session) => void
-  openTicket?: (key: string) => void
+  openTicket?: (id: string) => void // by its ticketId
   setUp: SetUp
   openProject: (host: string, id: ProjectId) => void // the project's settings page
   onCounts?: (n: FactoryCounts) => void
@@ -469,7 +469,9 @@ export function Factory({
           act: () => openView(p.host, i, name),
         }
       }),
-      ...(openTicket && i.url ? [{ label: t('work.menu.openTicket'), act: () => openTicket(i.key) }] : []),
+      ...(openTicket && i.url
+        ? [{ label: t('work.menu.openTicket'), act: () => openTicket(ticketIdOf(p.host, i.project, i.key)) }]
+        : []),
       // the card has its own in its head
       ...(chat && !own ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
       {
@@ -1114,7 +1116,7 @@ export function Factory({
             acts: actsOf(cur, true),
             chat: (id) => chatOf(cur.p.host, cur.i, id ?? null),
             openChat: (s) => openChat(cur.p.host, s),
-            openTalk: openTicket && (() => openTicket(cur.i.key)),
+            openTalk: openTicket && (() => openTicket(ticketIdOf(cur.p.host, cur.i.project, cur.i.key))),
             close: () => setOpen(''),
             more,
             setMore,

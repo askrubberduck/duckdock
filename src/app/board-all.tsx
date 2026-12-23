@@ -18,7 +18,7 @@ import {
   sayOnBoard,
 } from '../client/board.ts'
 import { run } from '../client/notices.ts'
-import { state } from '../client/store.ts'
+import { state, ticketIdOf } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t, tn } from '../i18n/index.ts'
 import { liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
@@ -50,7 +50,7 @@ export function BoardAll({
   close: () => void
   nav?: ReactNode
   go: FeedGo
-  openTicket?: (key: string) => void
+  openTicket?: (id: string) => void // by its ticketId
 }) {
   const scopes = feedScopes(state.hosts, { host, project })
   const { posts, where, home, loaded } = useFeedAll(client, scopes)
@@ -117,7 +117,7 @@ export function BoardAll({
         <TicketChip
           key={`t:${key}`}
           k={key}
-          open={openTicket && (() => openTicket(key))}
+          open={openTicket && (() => openTicket(c ? ticketIdOf(c.host, c.project, key) : key))}
           menu={
             s
             && ((e: MouseEvent) => {

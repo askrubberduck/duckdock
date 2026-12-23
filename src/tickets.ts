@@ -12,7 +12,7 @@ import { parse, trackersPatch } from './settings-schema.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import {
-  TRACKER_SCOPE,
+  prefixOfMap,
   TRACKERS,
   type Created,
   type RepoMap,
@@ -85,6 +85,12 @@ export interface TrackerPort {
   ): Promise<void>
   found(key: string): Promise<boolean>
   user(): Promise<string>
+}
+
+// origin: the repo the op is on (Project.origin), which an issue tracker's keys need.
+const PORTS: Record<Tracker, (c: Trackers, r: Req, origin: string | undefined) => TrackerPort> = {
+  linear: (_, r) => linearTracker(r),
+  jira: jiraTracker,
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -195,7 +201,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
     views = ttlCache<Promise<TicketView>>(60_000, 500)
   const clear = () => (lists.clear(), views.clear())
-  const paces = { linear: pace(), jira: pace() } satisfies Record<Tracker, unknown>
+  const paces = Object.fromEntries(TRACKERS.map((x) => [x, pace()])) as Record<Tracker, ReturnType<typeof pace>>
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
@@ -242,9 +248,8 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     }
   }
 
-  const port = (c: Trackers, x: Tracker): TrackerPort => {
-    const r: Req = (url, schema, init, read) => req(c, p, url, schema, init, read)
-    const p = x === 'linear' ? linearTracker(r) : jiraTracker(c, r)
+  const port = (c: Trackers, x: Tracker, origin: string | undefined): TrackerPort => {
+    const p = PORTS[x](c, (url, schema, init, read) => req(c, p, url, schema, init, read), origin)
     return p
   }
 
@@ -331,8 +336,8 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
   const mappedFor = (c: Trackers, key: string, origin?: string) => {
     const m = repo(c, origin),
-      own = m && m[TRACKER_SCOPE[m.tracker]] // the mapped repo's key prefix; a key of another is hand-made
-    if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return false
+      own = m && prefixOfMap(m) // the mapped repo's key prefix; a key of another is hand-made
+    if (!m || (own && !key.startsWith(`${own}-`))) return false
     if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`)
     return true
   }
@@ -345,7 +350,11 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     const listed: (TicketList | null)[] = await Promise.all(
       [...lists.keys()].map((k) => lists.peek(k)!.catch(() => null)),
     )
-    return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker
+    const at = origin && originKey(origin)
+    return (
+      repo(c, origin)?.tracker
+      ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key && (!x.repo || x.repo === at))?.tracker
+    )
   }
   async function each<T>(c: Trackers, owner: Tracker | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
     if (owner && !c[owner]) throw new Error(`${owner} is not set up`)
@@ -373,7 +382,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         return { tickets: [], error: `${m.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() }
       if (!which.length) return { tickets: [], unset: true, fetchedAt: Date.now() }
       const r: TicketList = await lists.once(m ? `${originKey(origin!)}` : '*', refresh, async () => {
-        const got = await Promise.allSettled(which.map((x) => port(c, x).list(m)))
+        const got = await Promise.allSettled(which.map((x) => port(c, x, origin).list(m)))
         const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
         const tickets = got
           .flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
@@ -389,7 +398,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       const c = read(),
         owner = tracker ?? (await ownerOf(c, key, origin))
       return views.once(`${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
-        each(c, owner, (x) => view(port(c, x), key)),
+        each(c, owner, (x) => view(port(c, x, origin), key)),
       )
     },
     // mapped (the factory line's): as move's; else null, nothing sent. id: the comment to edit.
@@ -404,7 +413,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       const c = read()
       if (mapped && !mappedFor(c, key, origin)) return null
       const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) =>
-        comment(port(c, x), key, text, id),
+        comment(port(c, x, origin), key, text, id),
       ).catch(absentNull(mapped))
       views.clear((k) => k.endsWith(`:${key}`))
       return r
@@ -421,13 +430,13 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     ): Promise<{}> {
       const c = read(),
         owner = tracker ?? (await ownerOf(c, key, origin))
-      const now = was && (await each(c, owner, async (x) => ({ x, v: await view(port(c, x), key) })))
+      const now = was && (await each(c, owner, async (x) => ({ x, v: await view(port(c, x, origin), key) })))
       if (now && (now.v.ticket.title !== was!.title || now.v.body !== was!.body))
         throw new Error(
           `${key} changed in the tracker since the question was asked: nothing was written; read it again`,
         )
       try {
-        await each(c, now ? now.x : owner, (x) => port(c, x).edit(key, e))
+        await each(c, now ? now.x : owner, (x) => port(c, x, origin).edit(key, e))
       } finally {
         clear() // listings show titles too
       }
@@ -441,7 +450,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       tracker?: Tracker,
     ): Promise<{}> {
       const c = read()
-      await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => link(port(c, x), key, a))
+      await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => link(port(c, x, origin), key, a))
       views.clear()
       return {}
     },
@@ -456,22 +465,24 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     ): Promise<{ state: string } | null> {
       const c = read()
       if (mapped && !mappedFor(c, key, origin)) return null
-      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => move(port(c, x), key, to)).catch(
-        absentNull(mapped),
-      )
+      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) =>
+        move(port(c, x, origin), key, to),
+      ).catch(absentNull(mapped))
       clear() // its listings changed too
       return r
     },
     // The app's and the TUI's: where key can move, and moving it there.
     async statuses(key: string, origin?: string, tracker?: Tracker): Promise<Status[]> {
       const c = read()
-      return (await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => port(c, x).statuses(key))).list.map(
-        ({ id, name, category }) => ({ id, name, category }),
-      )
+      return (
+        await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => port(c, x, origin).statuses(key))
+      ).list.map(({ id, name, category }) => ({ id, name, category }))
     },
     async moveTo(key: string, status: string, origin?: string, tracker?: Tracker): Promise<{ state: string }> {
       const c = read()
-      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) => move(port(c, x), key, { id: status }))
+      const r = await each(c, tracker ?? (await ownerOf(c, key, origin)), (x) =>
+        move(port(c, x, origin), key, { id: status }),
+      )
       clear()
       return r
     },
@@ -482,7 +493,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       const r = await each(
         c,
         await ownerOf(c, key, origin),
-        async (x) => (await port(c, x).release(key, version), { version }),
+        async (x) => (await port(c, x, origin).release(key, version), { version }),
       ).catch(absentNull(true))
       views.clear((k) => k.endsWith(`:${key}`))
       return r
@@ -500,7 +511,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         m = repo(c, origin),
         ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x))
       const absent = (e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e))
-      const found = (x: Tracker, k: string) => port(c, x).found(k).catch(absent)
+      const found = (x: Tracker, k: string) => port(c, x, origin).found(k).catch(absent)
       const has = async (k: string) => {
         for (const x of set(c)) if (await found(x, k)) return x
       }
@@ -514,7 +525,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         )
       if (!c[tracker]) throw new Error(`${tracker} is mapped for this repo but not set up`)
       try {
-        return await create(port(c, tracker), items, m)
+        return await create(port(c, tracker, origin), items, m)
       } finally {
         clear()
       }
@@ -523,7 +534,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     async test(tracker: Tracker): Promise<{ user: string }> {
       const c = read()
       if (!c[tracker]) throw new Error(`${tracker} is not set up`)
-      return { user: await port(c, tracker).user() }
+      return { user: await port(c, tracker, undefined).user() }
     },
     clear, // the config changed
     mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's

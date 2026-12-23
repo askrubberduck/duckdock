@@ -6,8 +6,9 @@ import { notify } from '../../client/notices.ts'
 import { labOn, peekLists } from '../../client/scope.ts'
 import { state, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
+import { ticketIdIn } from '../../client/ticket-links.ts'
 import { type Client } from '../../client/types.ts'
-import { workCards } from '../../client/work.ts'
+import { type Card, workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
 import {
   actsOf,
@@ -18,7 +19,7 @@ import {
   type FactoryReview,
   type ProjectId,
 } from '../../protocol.ts'
-import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
+import { parseTicketId, type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
@@ -39,14 +40,17 @@ type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'sav
   popRef: Nav['popRef']
   tickets: Tickets
 }
-// The key's Work card (work.ts), else a bare one.
-export const cardOf = (k: string) =>
-  workCards(state.hosts, peekLists().prs, peekLists().tickets).find((x) => x.key === k) ?? {
-    key: k,
-    workspaces: [],
-    prs: [],
-    projects: [],
-  }
+// The key's Work card (work.ts), else a bare one; origin: the project's the key is read in.
+export const cardOf = (k: string, origin: string | undefined) => {
+  const id = ticketIdIn(k, origin),
+    bare: Pick<Card, 'key' | 'repo' | 'workspaces' | 'prs' | 'projects' | 'costUsd'> = {
+      ...parseTicketId(id),
+      workspaces: [],
+      prs: [],
+      projects: [],
+    }
+  return workCards(state.hosts, peekLists().prs, peekLists().tickets).find((x) => x.id === id) ?? bare
+}
 // The page over these lists; relist: the same page over newer ones (as they are read again while it is open).
 export function lanePop(
   {
@@ -73,8 +77,8 @@ export function lanePop(
   a: LaneActions,
 ): Pop {
   const { showTicket, toLine, editTicket, saveLinks, roundsOf, openLink, tabTo, setPop, call, run, popRef, tickets } = a
-  const c = cardOf(k)
-  const f = itemOf(lists, k, c.projects)
+  const c = cardOf(k, origin)
+  const f = itemOf(lists, k, c.projects, !!c.repo)
   const i = f?.i,
     host = f?.h ?? '',
     tHost = host || line?.host, // the ticket's host: its item's, else its line's
@@ -88,7 +92,7 @@ export function lanePop(
     log: f?.log ?? [],
     reviews,
     kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
-    cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
+    cost: c.costUsd ?? i?.costUsd,
   }
   const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === builderOf(i)?.session)
   const blocker = blockersOf(v, i).list.find((b) => b.open)
@@ -102,7 +106,7 @@ export function lanePop(
       {
         setPop,
         call,
-        relist: (ls) => talk(itemOf(ls, k, c.projects)?.i ?? now, up),
+        relist: (ls) => talk(itemOf(ls, k, c.projects, !!c.repo)?.i ?? now, up),
         again: () => run(talk(now, up).then(setPop)),
       },
     )
@@ -261,7 +265,7 @@ export function lanePop(
     doc: '',
     lane,
     relist: async (ls: Lists) =>
-      lanePop({ k, origin, start, up, v, lists: ls, at, line, reviews: await roundsOf(ls, k) }, a), // its rounds read again, the run's as it is now
+      lanePop({ k, origin, start, up, v, lists: ls, at, line, reviews: await roundsOf(ls, k, origin) }, a), // its rounds read again, the run's as it is now
     hint: [
       `↑↓ ${t('factory.scroll')}`,
       i && `h ${t('talk.title')}`,

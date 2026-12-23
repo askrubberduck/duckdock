@@ -56,8 +56,8 @@ export function useTickets(m: TicketsModel) {
         ),
       ),
     ).then((ls) => ls.filter((x) => x !== null))
-  const roundsOf = (lists: Lists, k: string) =>
-    roundsFor(lists, k, (h, p) => readReviews(call, h, p), cardOf(k).projects)
+  const roundsOf = (lists: Lists, k: string, origin: string | undefined) =>
+    roundsFor(lists, k, (h, p) => readReviews(call, h, p), cardOf(k, origin))
   // Under the menu whose row asked for it (closed by now), or the popup open now; again: in its own place (keep).
   async function showTicket(
     k: string,
@@ -71,7 +71,7 @@ export function useTickets(m: TicketsModel) {
       up = keep ? keep.up : l.up
     const [v, lists] = await Promise.all([tickets.view(k, origin, false, tracker), factoryLists()])
     shown.current = lists
-    const reviews = await roundsOf(lists, k)
+    const reviews = await roundsOf(lists, k, origin)
     l.open(
       lanePop(
         { k, origin, start, up, v, lists, at: Date.now(), line, reviews },

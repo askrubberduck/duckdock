@@ -459,7 +459,10 @@ export const chatBody = (
                 openFile={openFile}
               >
                 <QuestionShown.Provider value={quest?.id}>
-                  <TicketScope items={lane?.items}>
+                  <TicketScope
+                    items={lane?.items}
+                    origin={cur.host.projects.find((p) => p.id === cur.session.workspace.projectId)?.approvedOrigin}
+                  >
                     <LineItem.Provider value={lane?.item}>
                       <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
                         <ReviewAct.Provider

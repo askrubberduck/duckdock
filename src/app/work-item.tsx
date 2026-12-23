@@ -37,7 +37,7 @@ import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { builderOf, reviewerOf, type PullRequest, type Session, type TodoItem, placeOf } from '../protocol.ts'
-import { onLineOf, type Ticket } from '../tickets-shared.ts'
+import { onLineOf, ticketId, type Ticket } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { AmendAct, ForemanNeed } from './factory-foreman.tsx'
@@ -73,7 +73,7 @@ export function Item({
 }: {
   client: WsClient
   c: Card
-  setItem: (key?: string) => void
+  setItem: (id?: string) => void
   openChat: (host: string, s: Session) => void
   head: ReactNode
   title: string
@@ -81,6 +81,8 @@ export function Item({
   acts: ReactNode
 }) {
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  // a ticket this one names is in its repo
+  const openKey = (key: string) => setItem(ticketId({ key, ...(c.repo && { repo: c.repo }) }))
   const link = c.workspaces[0]?.ws.ticket ?? c.ticket
   const tracked = !!link || (!c.key.includes(':') && Object.values(peekLists().tickets).some((l) => !l.unset)) // no tracker set up: nothing to read
   const origin = c.projects.flatMap((g) => g.on)[0]?.p.approvedOrigin ?? undefined
@@ -123,6 +125,7 @@ export function Item({
       Object.entries(lists).map(([h, r]) => ({ h, r })),
       key,
       c.projects,
+      !!c.repo,
     )
   const f = onLine(c.key),
     i = f?.i,
@@ -155,7 +158,7 @@ export function Item({
       key={x.key}
       className="chip"
       data-link={x.key}
-      onClick={() => setItem(x.key)}
+      onClick={() => openKey(x.key)}
     >
       <b className="mono">{x.key}</b>
       <span className="muted trunc">{x.title}</span>
@@ -294,7 +297,7 @@ export function Item({
                   {t('ticket.parent')}{' '}
                   <button
                     className="link mono"
-                    onClick={() => setItem(v.parent)}
+                    onClick={() => openKey(v.parent!)}
                   >
                     {v.parent}
                   </button>
@@ -368,7 +371,7 @@ export function Item({
                   className={`chip ${b.open ? 'err' : 'ok'}`}
                   data-blocker={b.key}
                   data-open={b.open}
-                  onClick={() => setItem(b.key)}
+                  onClick={() => openKey(b.key)}
                 >
                   <b className="mono">{b.key}</b>
                   <span>{b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}</span>
@@ -716,7 +719,7 @@ export function Item({
                             key={x.key}
                             className="btn ghost sub"
                             data-sub={x.key}
-                            onClick={() => setItem(x.key)}
+                            onClick={() => openKey(x.key)}
                           >
                             <b className="mono">{x.key}</b>
                             <span className="t trunc">{x.title}</span>
@@ -797,7 +800,7 @@ export function Item({
                       origin={origin}
                       at={v.ticket.state}
                       done={reload}
-                      open={setItem}
+                      open={openKey}
                     />
                   )}
                 </>

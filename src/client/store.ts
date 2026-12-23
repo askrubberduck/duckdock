@@ -43,6 +43,7 @@ import {
 import { bindHosts } from './host-domain.ts'
 import { checkServe, notify, resetNotices, serveRefused, watchServe } from './notices.ts'
 import { peekPrs, peekTickets, report as lost, scope } from './scope.ts'
+import { ticketIdIn } from './ticket-links.ts'
 import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
 export { key, msg, wsLabel, type Key }
@@ -658,6 +659,11 @@ export async function loadTickets(
   scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
   return peekTickets(origin) ?? r
 }
+const projectOrigin = (host: string, project: ProjectId) =>
+  state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === project)?.approvedOrigin
+// The id of the ticket a factory item's or a post's key names, in its project (ticketIdIn).
+export const ticketIdOf = (host: string, project: ProjectId, key: string) =>
+  ticketIdIn(key, projectOrigin(host, project))
 // The link survives a missing listing, an outage and reassignment.
 export function ticketOf(
   origin: string | null | undefined,

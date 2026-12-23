@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.ts'
 import { originKey, sameTicket, type Workspace } from '../protocol.ts'
-import { keyOf, prefixOf, TRACKER_SCOPE, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { keyOf, prefixOf, prefixOfMap, TRACKERS, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { peekLists } from './scope.ts'
 import { TICKET_KEY } from './ticket-links.ts'
 
@@ -18,7 +18,7 @@ export async function ticketChoices(
   const { tickets } = await list().catch(() => ({ tickets: [] }))
   const key = !w.ticket && keyOf(w.branch)
   const map = origin && peekLists().repos[originKey(origin) ?? '']
-  if (!key || !map || map[TRACKER_SCOPE[map.tracker]]?.toUpperCase() !== prefixOf(key)) return { tickets }
+  if (!key || !map || prefixOfMap(map) !== prefixOf(key)) return { tickets }
   const suggested = await view(key, origin, true, map.tracker).then(
     (v) => v.ticket,
     () => undefined,
@@ -29,9 +29,9 @@ export async function ticketChoices(
 export async function resolveTicket(value: string | Ticket, xs: Ticket[], origin: string | undefined, view: View) {
   const q = typeof value === 'string' ? value.trim() : value.key
   if (!q) throw new Error(t('ticket.refine'))
-  const qualified = /^(jira|linear):(.+)$/i.exec(q)
-  const tracker = qualified?.[1]?.toLowerCase()
-  if (tracker === 'jira' || tracker === 'linear') {
+  const qualified = /^([a-z]+):(.+)$/i.exec(q)
+  const tracker = TRACKERS.find((x) => x === qualified?.[1]?.toLowerCase())
+  if (tracker) {
     const key = qualified![2]!.trim().toUpperCase()
     if (!TICKET_KEY.test(key)) throw new Error(t('ticket.refine'))
     const { ticket } = await view(key, origin, true, tracker)
