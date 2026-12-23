@@ -24,7 +24,7 @@ export type ArchiveModel = {
   root: string // this machine's folder (archiveRoot), with to "mac"
   now: number
   restoring: string | undefined // the host a restore of is under way
-  app: Pick<DockSettings, 'retentionDays' | 'checkpoints'> | undefined // every host's (dock.json)
+  app: Pick<DockSettings, 'retentionDays' | 'archivedDays' | 'checkpoints'> | undefined // every host's (dock.json)
   own: Record<string, HostSettings> // each connected host's own settings, once read
 }
 export type ArchiveActions = {
@@ -48,8 +48,8 @@ const daysOf = (v: string) => {
 // paths, r restores it to another host: picked by number, then y; c, i its own checkpoints on or off and interval, d
 // its own days for agent session files, H for chat history, u all three as on all hosts), where it lies (enter switches
 // this machine and the hub; c, i every host's checkpoints) and the secrets note. From any row: o turns the archive on
-// or off, k sets every host's days for agent session files, h for chat history. With to "hub", a member of the hub
-// reads its status from the hub, and its now is the hub's.
+// or off, k sets every host's days for agent session files, h for chat history, a for archived workspaces. With to
+// "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
   { s, hosts, status, hub, onHub, root, now, restoring, app, own }: ArchiveModel,
   { now: runNow, hubNow, dock, restore, setHost, clock, run, setPop }: ArchiveActions,
@@ -60,13 +60,14 @@ export function archiveItems(
   const days = (v: number | 'off' | undefined) =>
     v === undefined ? '' : v === 'off' ? t('archive.neverBox') : String(v)
   const keep = app?.retentionDays ?? RETENTION_DAYS
+  const orNone = (v: string) => {
+    const d = daysOf(v)
+    return d === 'off' ? null : d
+  }
   const keys = {
     o: toggle,
-    k: () =>
-      ask(t('tui.archive.cleanPrompt'), days(s?.clean), (v) => {
-        const d = daysOf(v)
-        return dock({ archive: { clean: d === 'off' ? null : d } })
-      }),
+    k: () => ask(t('tui.archive.cleanPrompt'), days(s?.clean), (v) => dock({ archive: { clean: orNone(v) } })),
+    a: () => ask(t('tui.archive.workspacesPrompt'), days(app?.archivedDays), (v) => dock({ archivedDays: orNone(v) })),
     h: () => ask(t('tui.archive.historyPrompt'), days(keep), (v) => dock({ retentionDays: daysOf(v) })),
   }
   const toHub = s?.to === 'hub'
@@ -84,6 +85,7 @@ export function archiveItems(
           `  ${t('archive.keepAll')}: ${[
             `${t('archive.chipClean', { v: daysWord(s?.clean) })} (k)`,
             `${t('archive.chipHistory', { v: daysWord(keep) })} (h)`,
+            `${t('archive.chipWorkspaces', { v: daysWord(app?.archivedDays) })} (a)`,
             `${t('archive.chipCp', { v: cpWord(app?.checkpoints) })} (c, i)`,
           ].join(' · ')}`,
           C.dim,

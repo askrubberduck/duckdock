@@ -15,7 +15,20 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { stood, chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
+import {
+  stood,
+  chat,
+  cleanup,
+  client,
+  commit,
+  killable,
+  manual,
+  moveRig,
+  repo,
+  start,
+  temp,
+  until,
+} from './hostd-harness.ts'
 import { createOnce } from './once.ts'
 import { prunable } from './prune.ts'
 
@@ -288,6 +301,76 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
   expect([db.get(ss.idle.id)?.lastSeq, db.turns(ss.idle.id), db.cost(ss.idle.id)]).toEqual([last, 2, 1])
   expect(db.appendEvent(ss.idle.id, { type: 'user', text: 'back' }).seq).toBe(last + 1)
   db.close()
+})
+
+// archivedDays (dock): an archived workspace past it goes whole, its unmerged branch too; unset keeps all.
+test("hostd's start removes a workspace archived past archivedDays; not one in use", async () => {
+  const home = await temp(),
+    dir = await repo()
+  const first = await start(home),
+    c = await client(first.path)
+  const mk = () => chat(c, dir, 'worktree')
+  // live's chat is parent's subchat; reused's branch has a later workspace. gone last: the prune saw the rest.
+  const ss = {
+    fresh: await mk(),
+    live: await mk(),
+    line: await mk(),
+    parent: await mk(),
+    reused: await mk(),
+    gone: await mk(),
+  }
+  await commit(ss.gone.workspace.dir, 'unmerged', '--allow-empty')
+  for (const s of [ss.gone, ss.fresh, ss.line, ss.parent, ss.reused])
+    await c.call('workspace.archive', { id: s.workspace.id })
+  const { projectId: project, branch } = ss.reused.workspace
+  const later = await c.call<Workspace>('workspace.create', { project, mode: 'worktree', branch })
+  await c.call('workspace.archive', { id: later.id })
+  c.close()
+  await first.stop()
+  const seed = (dock: object) => {
+    const db = openDb(home)
+    db.setSettings('dock', dock)
+    const at = Date.now() - 3 * 86_400_000
+    for (const s of [ss.gone, ss.line, ss.parent, ss.reused]) db.setArchived(s.workspace.id, at)
+    db.raw
+      .query("UPDATE sessions SET opts = json_set(coalesce(opts, '{}'), '$.parent', ?) WHERE id = ?")
+      .run(ss.parent.id, ss.live.id)
+    db.raw
+      .query(
+        "INSERT OR REPLACE INTO factory_items (project, key, phase, step, end, prompt, created_at, updated_at) VALUES (?, 'K-1', ?, ?, ?, 'x', 0, 0)",
+      )
+      .run(ss.line.workspace.projectId, ...stood('deferred'))
+    db.raw
+      .query(
+        "INSERT OR REPLACE INTO factory_chats (project, key, run, role, session, created_at) VALUES (?, 'K-1', 1, 'builder', ?, 0)",
+      )
+      .run(ss.line.workspace.projectId, ss.line.id)
+    db.close()
+  }
+  const left = async (pruned: boolean) => {
+    const srv = await start(home)
+    if (pruned)
+      await until(() => {
+        const db = openDb(home),
+          gone = !db.workspace(ss.gone.workspace.id)
+        db.close()
+        return gone
+      })
+    else await Bun.sleep(500) // the start's prune, with nothing to wait for
+    await srv.stop()
+    const db = openDb(home)
+    const has = (s: Session) => [!!db.workspace(s.workspace.id), db.has(s.id)]
+    const r = Object.fromEntries(Object.entries(ss).map(([k, s]) => [k, has(s)]))
+    db.close()
+    return r
+  }
+  const kept = { fresh: [true, true], live: [true, true], line: [true, true], parent: [true, true] }
+  seed({})
+  expect(await left(false)).toEqual({ gone: [true, true], reused: [true, true], ...kept })
+  seed({ archivedDays: 2 })
+  expect(await left(true)).toEqual({ gone: [false, false], reused: [false, false], ...kept })
+  expect(await git(dir, ['branch', '--list', ss.gone.workspace.branch!])).toBe('')
+  expect(await git(dir, ['branch', '--list', branch!])).not.toBe('')
 })
 
 test('prunable: a settled chat with no background task, no message waiting or undelivered, none on the line', () => {

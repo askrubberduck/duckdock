@@ -5094,6 +5094,9 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.history': 'Удалять историю чатов',
   'archive.historyHint':
     'Срок считается от последней активности чата. С хоста удаляются события и картинки чата. Минимум 30 дней.',
+  'archive.workspaces': 'Удалять воркспейсы из архива',
+  'archive.workspacesHint':
+    'Срок один для всех хостов и считается от архивации. Удаляются чаты, чекпойнты и ветка, которую создал duckdock, даже невлитая. Вернуть их нельзя.',
   'archive.own': 'Изменить',
   'archive.neverBox': 'никогда',
   'archive.unitDays': 'дн.',
@@ -5103,6 +5106,7 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.cpOff': 'выкл',
   'archive.chipClean': 'файлы сессий: {v}',
   'archive.chipHistory': 'история чатов: {v}',
+  'archive.chipWorkspaces': 'воркспейсы в архиве: {v}',
   'archive.chipCp': 'чекпойнты: {v}',
   'archive.extra': 'Дополнительные файлы и папки',
   'archive.extraHint': 'Путь от / или от ~/ на этом хосте. Файл копируется как есть, без шифрования.',
@@ -5142,11 +5146,13 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.archive.title': 'Архив · {where}',
   'tui.archive.off': 'Архив выключен · enter включает',
   'tui.archive.keys':
-    'enter копировать сейчас  x хост вкл/выкл  p пути  r восстановить на…  c i d H своё: чекпойнты, интервал, файлы сессий, история  u как на всех  k h общие сроки  o архив вкл/выкл  esc назад',
+    'enter копировать сейчас  x хост вкл/выкл  p пути  r восстановить на…  c i d H своё: чекпойнты, интервал, файлы сессий, история  u как на всех  k h a общие сроки  o архив вкл/выкл  esc назад',
   'tui.archive.pathPrompt': 'пути (через запятую): ',
   'tui.archive.cleanPrompt': 'удалять с хостов файлы сессий через дней (пусто или never: никогда): ',
   'tui.archive.everyPrompt': 'чекпойнты на всех хостах каждые минут (пусто: по умолчанию): ',
   'tui.archive.historyPrompt': 'удалять с хостов историю чатов через дней, от 30 (пусто или never: никогда): ',
+  'tui.archive.workspacesPrompt':
+    'удалять воркспейсы из архива с чатами и веткой, даже невлитой, через дней (пусто или never: никогда): ',
   'tui.archive.ownCleanPrompt': '{host}: удалять файлы сессий через дней (never: никогда, пусто: как на всех): ',
   'tui.archive.ownHistoryPrompt':
     '{host}: удалять историю чатов через дней, от 30 (never: никогда, пусто: как на всех): ',

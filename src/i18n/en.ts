@@ -5080,6 +5080,9 @@ export const en = {
   'archive.history': 'Delete chat history',
   'archive.historyHint':
     'The age counts from the chat’s last activity. The chat’s events and images go from the host. At least 30 days.',
+  'archive.workspaces': 'Delete archived workspaces',
+  'archive.workspacesHint':
+    'One age for all hosts, counted from the archiving. The chats, the checkpoints and the branch that duckdock made go, even if it is not merged. You cannot restore them.',
   'archive.own': 'Change',
   'archive.neverBox': 'never',
   'archive.unitDays': 'days',
@@ -5089,6 +5092,7 @@ export const en = {
   'archive.cpOff': 'off',
   'archive.chipClean': 'session files: {v}',
   'archive.chipHistory': 'chat history: {v}',
+  'archive.chipWorkspaces': 'archived workspaces: {v}',
   'archive.chipCp': 'checkpoints: {v}',
   'archive.extra': 'Extra files and folders',
   'archive.extraHint': 'A path from / or ~/ on this host. A file is copied as it is, without encryption.',
@@ -5127,11 +5131,13 @@ export const en = {
   'tui.archive.title': 'Archive · {where}',
   'tui.archive.off': 'Archive off · enter turns it on',
   'tui.archive.keys':
-    'enter copy now  x host on/off  p paths  r restore to…  c i d H own: checkpoints, interval, session files, history  u as on all hosts  k h all hosts’ ages  o archive on/off  esc back',
+    'enter copy now  x host on/off  p paths  r restore to…  c i d H own: checkpoints, interval, session files, history  u as on all hosts  k h a all hosts’ ages  o archive on/off  esc back',
   'tui.archive.pathPrompt': 'paths (comma-separated): ',
   'tui.archive.cleanPrompt': 'delete agent session files from hosts after days (empty or never: never): ',
   'tui.archive.everyPrompt': 'checkpoints on all hosts every minutes (empty: the default): ',
   'tui.archive.historyPrompt': 'delete chat history from hosts after days, 30 or more (empty or never: never): ',
+  'tui.archive.workspacesPrompt':
+    'delete archived workspaces with their chats and branch, even not merged, after days (empty or never: never): ',
   'tui.archive.ownCleanPrompt':
     '{host}: delete agent session files after days (never: never, empty: as on all hosts): ',
   'tui.archive.ownHistoryPrompt':

@@ -85,6 +85,7 @@ export const TERMS: Record<PageK, () => string[]> = {
     t('archive.keepAll'),
     t('archive.clean'),
     t('archive.history'),
+    t('archive.workspaces'),
     t('archive.checkpoints'),
     'checkpoints retention history cleanup',
   ],

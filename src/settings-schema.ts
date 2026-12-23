@@ -796,13 +796,14 @@ export const archivePath = rule<string>(
   'a path under / or ~/ (not either itself, nor /proc, /sys or /dev), without ..',
   (p) => isStr(p) && /^(\/|~\/)[^/]/.test(p) && !/^\/(proc|sys|dev)(\/|$)/.test(p) && !p.split('/').includes('..'),
 )
+const days = rule<number>('a whole number of days, 1 to 3650', (v) => whole(v) && v >= 1 && v <= 3650)
 const archiveSettings = table({
   on: bool,
   to: oneOf(['mac', 'hub']),
   dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)),
   every: minutes,
   // days: a host's agent session files the archive holds whole are deleted from the host past this age; absent: never
-  clean: rule<number>('a whole number of days, 1 to 3650', (v) => whole(v) && v >= 1 && v <= 3650),
+  clean: days,
   // a host's clean over the one above (off: never there; archive-rule.ts archiveClean)
   hosts: z.record(
     z.string(),
@@ -834,6 +835,7 @@ export const dockSettings = table({
   style, // the answer style on every host; default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
+  archivedDays: days, // an archived workspace is removed this long after its archive (hostd/prune.ts); absent: never
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   spawn, // every host's, under each host's own
   tasks,

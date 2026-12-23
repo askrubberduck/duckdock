@@ -1,6 +1,6 @@
 // What the host drops as it ages: at the start and every PRUNE_MS (server.ts). One run at a time, chained; stop ends one
 // at its next step and waits for that before the DB closes.
-import { type Session, type SessionId, settled } from '../protocol.ts'
+import { isKind, type Session, type SessionId, settled, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
 import type { Once } from './once.ts'
 import type { Sessions } from './sessions.ts'
@@ -17,12 +17,14 @@ export function createPrune({
   sessions,
   once,
   keepMs,
+  archivedDays,
   named,
 }: {
   db: ReturnType<typeof openDb>
-  sessions: Pick<Sessions, 'bgOf' | 'dropFiles'>
+  sessions: Pick<Sessions, 'bgOf' | 'dropFiles' | 'workspaceExpire'>
   once: Pick<Once, 'prune'>
   keepMs: () => number // retentionDays, read at each run; Infinity: kept for good
+  archivedDays: () => number | undefined // read at each run; undefined: kept for good
   named: (id: SessionId) => boolean // the factory line needs the chat
 }) {
   let running = Promise.resolve()
@@ -47,10 +49,29 @@ export function createPrune({
     }
   }
 
+  // A workspace archived longer ago than archivedDays: removed as workspace.remove does, its chats, its checkpoints and
+  // the branch duckdock made with it, merged or not (the human, 2026-12-23). One whose chat the factory line needs or has
+  // a subchat in another workspace (it would go with its parent), or with an open terminal (busy), waits for a later run.
+  const needed = (id: WorkspaceId) =>
+    db.inWorkspace(id).some((s) => named(s.id) || db.subchats(s.id).some((c) => c.workspace.id !== id))
+  async function workspaces() {
+    const days = archivedDays()
+    if (days === undefined) return
+    const before = Date.now() - days * 86_400_000
+    for (const w of db.workspaces()) {
+      if (stopped) break
+      if (!w.archivedAt || w.archivedAt >= before || needed(w.id)) continue
+      await sessions.workspaceExpire(w.id, before).catch((e: Error) => {
+        if (!isKind(e, 'busy')) console.error(`duckdock hostd: prune of workspace ${w.name}: ${e.message}`)
+      })
+    }
+  }
+
+  const failed = (e: Error) => console.error(`duckdock hostd: prune: ${e.message}`)
   return {
     run() {
       once.prune()
-      running = running.then(chats).catch((e: Error) => console.error(`duckdock hostd: prune: ${e.message}`))
+      running = running.then(chats).catch(failed).then(workspaces).catch(failed)
     },
     stop() {
       stopped = true

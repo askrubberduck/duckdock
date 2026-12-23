@@ -531,15 +531,17 @@ export function UnitField({
 export function DaysField({
   value,
   min,
+  first = min,
   label,
   save,
 }: {
   value: number | 'off'
   min: number
+  first?: number // the days it starts at as never is unchecked, which saves them at once
   label: string
   save: (v: number | 'off') => unknown
 }) {
-  const [last, setLast] = useState(value === 'off' ? min : value)
+  const [last, setLast] = useState(value === 'off' ? first : value)
   useEffect(() => void (value !== 'off' && setLast(value)), [value])
   const off = value === 'off'
   return (

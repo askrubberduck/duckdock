@@ -822,7 +822,14 @@ export async function startServer(
       return { env: {}, secrets: {} }
     }
   }
-  const prune = createPrune({ db, sessions, once, keepMs, named: (id) => !line || line.named(id) })
+  const prune = createPrune({
+    db,
+    sessions,
+    once,
+    keepMs,
+    archivedDays: settings.archivedDays,
+    named: (id) => !line || line.named(id),
+  })
   const checkpoints = createCheckpoints({
     db,
     settings: settings.checkpoints,

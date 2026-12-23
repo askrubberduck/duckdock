@@ -190,6 +190,21 @@ export function ArchivePage({
             </span>
           </Row>
           <Row
+            id="archive-workspaces"
+            title={t('archive.workspaces')}
+            desc={t('archive.workspacesHint')}
+          >
+            <span className="hstack gap-2">
+              <DaysField
+                value={dock?.archivedDays ?? 'off'}
+                min={1}
+                first={30}
+                label={t('archive.workspaces')}
+                save={(x) => ds.go(() => save({ archivedDays: x === 'off' ? null : x }))}
+              />
+            </span>
+          </Row>
+          <Row
             id="archive-checkpoints"
             title={t('archive.checkpoints')}
             desc={t('archive.checkpointsHint')}
