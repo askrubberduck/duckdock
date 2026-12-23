@@ -3,10 +3,14 @@ import { z } from 'zod'
 import { n, obj, list, nodes, named } from './external-schema.ts'
 import { bool as b, str as s } from './settings-schema.ts'
 
-// Linear (GraphQL data) and Jira (REST).
+// Linear (GraphQL data), Jira, GitHub Issues and GitLab Issues (REST).
 export const trackerError = obj({
-  errors: z.union([list(obj({ message: s.optional() })), z.record(z.string(), z.unknown())]).optional(),
+  errors: z
+    .union([list(obj({ message: s.optional() })), z.record(z.string(), z.unknown())])
+    .optional()
+    .catch(undefined),
   errorMessages: list(z.unknown()).optional(),
+  message: z.unknown().optional(), // GitHub's and GitLab's, a text or fields
 })
 export type TrackerError = z.infer<typeof trackerError>
 const linearNode = obj({
@@ -140,4 +144,59 @@ export const jira = {
       })
       .nullish(),
   }),
+}
+
+const login = obj({ login: s })
+const githubIssue = obj({
+  id: n,
+  number: n,
+  title: s,
+  body: s.nullish(),
+  html_url: s,
+  state: s,
+  state_reason: s.nullish(),
+  labels: list(z.union([s, obj({ name: s.nullish() })])),
+  assignees: list(login).nullish(),
+  user: login.nullish(),
+  comments: n,
+  created_at: s,
+  updated_at: s,
+  pull_request: z.unknown().optional(), // there: a PR
+  parent_issue_url: s.nullish(),
+  sub_issues_summary: obj({ total: n.nullish() }).nullish(),
+  issue_dependencies_summary: obj({ total_blocked_by: n.nullish(), total_blocking: n.nullish() }).nullish(),
+})
+export type GithubIssue = z.infer<typeof githubIssue>
+export const github = {
+  unread: z.unknown().optional(),
+  user: login,
+  id: obj({ id: n }),
+  issue: githubIssue,
+  list: list(githubIssue),
+  comments: list(obj({ body: s.nullish(), created_at: s, user: login.nullish() })),
+}
+
+const gitlabUser = obj({ id: n, username: s })
+const gitlabIssue = obj({
+  iid: n,
+  project_id: n,
+  title: s,
+  description: s.nullish(),
+  web_url: s,
+  state: s,
+  labels: list(s).nullish(),
+  assignees: list(gitlabUser).nullish(),
+  author: gitlabUser.nullish(),
+  created_at: s,
+  updated_at: s,
+})
+export type GitlabIssue = z.infer<typeof gitlabIssue>
+export const gitlab = {
+  unread: z.unknown().optional(),
+  user: gitlabUser,
+  id: obj({ id: n }),
+  issue: gitlabIssue,
+  list: list(gitlabIssue),
+  notes: list(obj({ body: s.nullish(), created_at: s, system: b.nullish(), author: gitlabUser.nullish() })),
+  links: list(gitlabIssue.extend({ issue_link_id: n, link_type: s })),
 }

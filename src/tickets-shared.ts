@@ -15,7 +15,7 @@ import {
   type Standing,
 } from './protocol.ts'
 
-export const TRACKERS = ['linear', 'jira'] as const
+export const TRACKERS = ['linear', 'jira', 'github', 'gitlab'] as const
 export type Tracker = (typeof TRACKERS)[number]
 export type Category = 'todo' | 'started' | 'done' | 'canceled'
 export interface Ticket {
@@ -89,6 +89,8 @@ export type { Trackers, TrackersPatch }
 export type TrackersView = {
   linear?: { set: true }
   jira?: { site: string; email: string; set: true }
+  github?: { site: string; set: true }
+  gitlab?: { site: string; set: true }
   repos: Record<string, RepoMap>
   agents: AgentsMode
 }
@@ -96,21 +98,68 @@ export type TrackersView = {
 export const trackersView = (c: Trackers): TrackersView => ({
   ...(c.linear && { linear: { set: true } }),
   ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email, set: true } }),
+  ...(c.github && { github: { site: c.github.site, set: true } }),
+  ...(c.gitlab && { gitlab: { site: c.gitlab.site, set: true } }),
   repos: c.repos ?? {},
   agents: c.agents ?? 'relay',
 })
 
-export const TRACKER_NAME: Record<Tracker, string> = { linear: 'Linear', jira: 'Jira' }
+export const hasTracker = (c: Trackers | SyncedTrackers) => TRACKERS.some((x) => c[x])
+// What a host keeps of the client's trackers (tracker.sync): no token. tokenOf's go apart, as secrets (TRACKER_SECRETS).
+export const syncedOf = (c: Trackers): SyncedTrackers => ({
+  ...(c.linear && { linear: {} }),
+  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
+  ...(c.github && { github: { site: c.github.site } }),
+  ...(c.gitlab && { gitlab: { site: c.gitlab.site } }),
+  ...(c.repos && Object.keys(c.repos).length && { repos: c.repos }),
+})
+// before 0.13.0: c for a hostd without the issue trackers; undefined: it has none.
+export const withoutIssues = (c: Trackers): Trackers | undefined => {
+  const { github, gitlab, repos, ...rest } = c,
+    own = Object.entries(repos ?? {}),
+    kept = own.filter(([, m]) => !ISSUE_PREFIX[m.tracker])
+  return github || gitlab || kept.length < own.length ? { ...rest, repos: Object.fromEntries(kept) } : undefined
+}
+export const tokenOf = (c: Trackers): Record<Tracker, string | undefined> => ({
+  linear: c.linear?.apiKey,
+  jira: c.jira?.token,
+  github: c.github?.token,
+  gitlab: c.gitlab?.token,
+})
+// The two back in one, on the host: a tracker without its token is left out.
+export const withTokens = (t: SyncedTrackers, token: (x: Tracker) => string | undefined): Trackers => {
+  const of = (x: Tracker) => (t[x] ? token(x) : undefined),
+    [linear, jira, github, gitlab] = [of('linear'), of('jira'), of('github'), of('gitlab')]
+  return {
+    ...(linear && { linear: { apiKey: linear } }),
+    ...(t.jira && jira && { jira: { ...t.jira, token: jira } }),
+    ...(t.github && github && { github: { ...t.github, token: github } }),
+    ...(t.gitlab && gitlab && { gitlab: { ...t.gitlab, token: gitlab } }),
+    ...(t.repos && { repos: t.repos }),
+  }
+}
+export const TRACKER_NAME: Record<Tracker, string> = {
+  linear: 'Linear',
+  jira: 'Jira',
+  github: 'GitHub Issues',
+  gitlab: 'GitLab Issues',
+}
 // The field of a repo's map that names its tracker's part: a Linear team, a Jira project.
-export const TRACKER_SCOPE = { linear: 'team', jira: 'project' } as const satisfies Record<Tracker, keyof RepoMap>
+// An issue tracker's part is the repo itself: none.
+export const TRACKER_SCOPE: Partial<Record<Tracker, 'team' | 'project'>> = { linear: 'team', jira: 'project' }
 
 // The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
 // Linear team's or Jira project's (a done ticket is no longer listed).
 export const prefixOf = (key: string) => key.split('-')[0]!
 // A tracker whose issues are numbered in each repo: the prefix duckdock gives their keys. The others' keys are unique.
-export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = {}
+export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = { github: 'GH', gitlab: 'GL' }
 // The key prefix of a mapped repo's tickets, upper case; undefined: the mapping names no team or project.
-export const prefixOfMap = (m: RepoMap) => ISSUE_PREFIX[m.tracker] ?? m[TRACKER_SCOPE[m.tracker]]?.toUpperCase()
+export const prefixOfMap = (m: RepoMap) => {
+  const f = TRACKER_SCOPE[m.tracker]
+  return ISSUE_PREFIX[m.tracker] ?? (f && m[f]?.toUpperCase())
+}
+// The issue tracker whose keys have key's prefix.
+export const issueTracker = (key: string) => TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
 // A key with the repo it needs, and the two as one id: what tells tickets apart wherever several repos' meet.
 export type TicketAt = Pick<Ticket, 'key' | 'repo'>
 export const ticketId = (t: TicketAt) => (t.repo ? `${t.repo}#${t.key}` : t.key)
@@ -128,9 +177,10 @@ export const ticketIn = (
   map?: RepoMap,
 ): TicketAt => {
   const own = listed.find((x) => x.key === key)
-  return own
-    ? { key, ...(own.repo && { repo: own.repo }) }
-    : ticketAt(key, map?.tracker ?? TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key)), repo)
+  if (own) return { key, ...(own.repo && { repo: own.repo }) }
+  // a Linear team or a Jira project may be named GH or GL: its listed tickets say so
+  const team = listed.some((x) => !x.repo && prefixOf(x.key) === prefixOf(key))
+  return ticketAt(key, map?.tracker ?? (team ? undefined : issueTracker(key)), repo)
 }
 export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoMap> = {}) =>
   new Set([...[...tickets].map((x) => prefixOf(x.key)), ...Object.values(repos).flatMap((m) => prefixOfMap(m) ?? [])])

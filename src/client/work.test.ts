@@ -241,3 +241,29 @@ test('a workspace links only by its stored ticket, even when the branch names an
     expect(cards.find((c) => c.workspaces.length)?.key).toBe(ticket ? 'ENG-1' : 'ws:local/w')
   }
 })
+
+test("an issue's number is its repo's: two projects' GH-12 are two cards, each with its own workspace, PR and item", () => {
+  const issue = (repo: string, title: string): Ticket => ({ ...tk('GH-12'), title, tracker: 'github', repo })
+  const w = ws('w1', duck, 'gh-12-x', { ticket: { tracker: 'github', key: 'GH-12' } })
+  const tickets = {
+    [duck.origin!]: { tickets: [issue(DUCK, 'Quack')], fetchedAt: 0 },
+    [goose.origin!]: { tickets: [issue(GOOSE, 'Honk')], fetchedAt: 0 },
+  }
+  const prs = { 'local/p2': { prs: [pr(5, 'gh-12-y')], fetchedAt: 0 } },
+    usage = [{ branch: 'gh-12-x', costUsd: 3, turns: 1, estimated: false, unpriced: false }]
+  const cards = workCards([host('local', [duck, goose], [w], [])], prs, tickets, {}, usage)
+  expect(
+    cards.map((c) => [
+      c.id,
+      c.ticket?.title,
+      c.rule,
+      c.projects.map((g) => g.name),
+      c.workspaces.length,
+      c.prs.length,
+      c.costUsd,
+    ]),
+  ).toEqual([
+    [`${DUCK}#GH-12`, 'Quack', 'fixed', ['duck'], 1, 0, undefined],
+    [`${GOOSE}#GH-12`, 'Honk', 'fixed', ['goose'], 0, 1, undefined],
+  ])
+})

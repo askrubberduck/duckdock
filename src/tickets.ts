@@ -2,17 +2,23 @@ import type { z } from 'zod'
 
 import { ttlCache } from './cache.ts'
 import { trackerError, type TrackerError } from './external-tracker-schema.ts'
-// Linear and Jira Cloud tickets for the client (serve, TUI), and for hostd serving agents with trackers a client synced
+// Linear and Jira Cloud tickets, GitHub and GitLab issues, for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
 import { KEY, OP_ARGS, ticketDrafts, type TicketAct } from './params-schema.ts'
 import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp, type TrackerReply } from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
+import { githubTracker } from './tickets-github.ts'
+import { gitlabTracker } from './tickets-gitlab.ts'
+import { repoOn } from './tickets-issues.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import {
+  ISSUE_PREFIX,
+  issueTracker,
   prefixOfMap,
+  TRACKER_NAME,
   TRACKERS,
   type Created,
   type RepoMap,
@@ -56,12 +62,13 @@ export type Req = <S extends z.ZodType>(
 // want: the status type move('started' | 'done') picks; lacks: the refusal when there is none. relations: key's, id
 // the one relate takes for it; issueId: another key's. create: the items in order onto ids and created, before the
 // relations. found: the tracker has key. user: who the credentials are. auth: the Authorization header (s: c's secrets,
-// as req redacts them). absent: a refusal (its status, e: its error fields) is the tracker's own not-found.
+// as req redacts them). limited: a rate limit the port says in its own way than a 429, the seconds to wait. absent: a refusal (its status, e: its error fields) is the tracker's own not-found.
 export interface TrackerPort {
   readonly name: Tracker
   readonly tenant: string
   auth(c: Trackers, s: ReturnType<typeof trackerSecrets>): string
   absent(status: number, e: TrackerError): boolean
+  limited?(status: number, h: Headers): string | undefined
   list(m?: RepoMap): Promise<Ticket[]>
   view(key: string): Promise<Omit<TicketView, 'blockedBy' | 'blocks' | 'related' | 'fetchedAt'> & { rels: Rel[] }>
   editComment(key: string, raw: string, text: string): Promise<unknown>
@@ -91,6 +98,8 @@ export interface TrackerPort {
 const PORTS: Record<Tracker, (c: Trackers, r: Req, origin: string | undefined) => TrackerPort> = {
   linear: (_, r) => linearTracker(r),
   jira: jiraTracker,
+  github: githubTracker,
+  gitlab: gitlabTracker,
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -100,11 +109,27 @@ export const trackerSecrets = (c: Trackers) => ({
   LINEAR: c.linear?.apiKey ?? '',
   JIRA: c.jira?.token ?? '',
   JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : '',
+  GITHUB: c.github?.token ?? '',
+  GITLAB: c.gitlab?.token ?? '',
 })
 
 const str = (v: string | undefined, what: string) => {
   if (!v?.trim() || v.length > 2000) throw new Error(`${what} must be a non-empty string`)
   return v.trim()
+}
+// A tracker's site and token, the patch over the saved ones; site: the one to take when neither names it.
+function siteOf(
+  name: string,
+  was: { site: string; token: string } | undefined,
+  p: { site?: string; token?: string },
+  site?: string,
+) {
+  const at = new URL(str(p.site ?? was?.site ?? site, `${name} site`).replace(/^(?!https?:\/\/)/i, 'https://'))
+  if (at.protocol !== 'https:') throw new Error(`${name} site must be https`)
+  // Who changes the site may not know the saved token: it never goes to another one.
+  if (was && at.origin !== was.site && !p.token)
+    throw new Error(`a new ${name} site needs its API token: enter it again`)
+  return { site: at.origin, token: str(p.token ?? was?.token, `${name} API token`) }
 }
 // trackers.set's patch, as serve got it: parsed here, its door.
 export function patchTrackers(c: Trackers, raw: unknown): Trackers {
@@ -114,13 +139,16 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
   else if (p.linear) out.linear = { apiKey: p.linear.apiKey.trim() }
   if (p.jira === null) delete out.jira
   else if (p.jira) {
-    const j = { ...c.jira, ...Object.fromEntries(Object.entries(p.jira).filter(([, v]) => v !== undefined)) }
-    const site = new URL(str(j.site, 'Jira site').replace(/^(?!https?:\/\/)/i, 'https://'))
-    if (site.protocol !== 'https:') throw new Error('Jira site must be https')
-    // Who changes the site may not know the saved token: it never goes to another one.
-    if (c.jira && site.origin !== c.jira.site && !p.jira.token)
-      throw new Error('a new Jira site needs its API token: enter it again')
-    out.jira = { site: site.origin, email: str(j.email, 'Jira email'), token: str(j.token, 'Jira API token') }
+    const at = siteOf('Jira', c.jira, p.jira)
+    out.jira = { ...at, email: str(p.jira.email ?? c.jira?.email, 'Jira email') }
+  }
+  for (const [x, site] of [
+    ['github', 'https://github.com'],
+    ['gitlab', 'https://gitlab.com'],
+  ] as const) {
+    const v = p[x]
+    if (v === null) delete out[x]
+    else if (v) out[x] = siteOf(TRACKER_NAME[x], c[x], v, site)
   }
   if (p.repos) {
     const repos = { ...c.repos }
@@ -224,8 +252,9 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
         headers: { Authorization: p.auth(c, secrets), Accept: 'application/json', 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20_000),
       })
-      if (r.status !== 429) return r
-      own.refused(r.headers.get('retry-after'))
+      const after = p.limited?.(r.status, r.headers) ?? (r.status === 429 ? r.headers.get('retry-after') : undefined)
+      if (after === undefined) return r
+      own.refused(after)
       return left && read ? send(left - 1) : r
     }
     try {
@@ -235,15 +264,22 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       const why =
         (Array.isArray(e.errors) ? e.errors[0]?.message : undefined)
         ?? e.errorMessages?.[0]
-        ?? Object.values(e.errors ?? {})[0]
+        ?? (Array.isArray(e.errors) ? undefined : Object.values(e.errors ?? {})[0])
+        ?? (r.ok || e.message === undefined || !ISSUE_PREFIX[p.name]
+          ? undefined
+          : typeof e.message === 'string'
+            ? e.message
+            : JSON.stringify(e.message))
       if (!r.ok || why)
         throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), {
           absent: p.absent(r.status, e),
+          status: r.status,
         })
       return parse(schema, j, 'response')
     } catch (e) {
       throw Object.assign(new Error(redact(`${p.name}: ${(e as Error)?.message ?? e}`, secrets)), {
         absent: !!(e as { absent?: boolean } | null)?.absent,
+        status: (e as { status?: number } | null)?.status,
       })
     }
   }
@@ -331,6 +367,10 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   }
 
   const set = (c: Trackers) => TRACKERS.filter((x) => c[x])
+  const on = (c: Trackers, x: Tracker, origin?: string) => {
+    const t = c[x]
+    return !!t && 'site' in t && !!repoOn(t.site, origin)
+  }
   const repo = (c: Trackers, origin?: string) => (origin && c.repos?.[originKey(origin) ?? '']) || undefined
   // The factory line's ops (mapped): the repo's mapped tracker only, and a key of its team or project (a mapping without
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
@@ -354,11 +394,12 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     return (
       repo(c, origin)?.tracker
       ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key && (!x.repo || x.repo === at))?.tracker
+      ?? set(c).find((x) => x === issueTracker(key))
     )
   }
   async function each<T>(c: Trackers, owner: Tracker | undefined, run: (x: Tracker) => Promise<T>): Promise<T> {
     if (owner && !c[owner]) throw new Error(`${owner} is not set up`)
-    const order = owner ? [owner] : set(c)
+    const order = owner ? [owner] : set(c).filter((x) => !ISSUE_PREFIX[x]) // an issue tracker's key names it (ownerOf)
     if (!order.length) throw new Error('no tracker is set up')
     let err: unknown
     for (const x of order) {
@@ -373,22 +414,32 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
 
   return {
     // origin: Project.origin; its repos entry picks the tracker and filter, else every configured tracker's open
-    // tickets assigned to me. q filters the listing by key or title.
+    // tickets assigned to me (an issue tracker's: the repo's, mine and unassigned). q filters the listing by key or title.
     async list(origin?: string, q = '', refresh?: boolean): Promise<TicketList> {
       const c = read(),
         m = repo(c, origin)
-      const which = m ? set(c).filter((x) => x === m.tracker) : set(c)
+      // an issue tracker lists the repo of a project on its site
+      const here = set(c).filter((x) => !ISSUE_PREFIX[x] || on(c, x, origin)),
+        which = m ? set(c).filter((x) => x === m.tracker) : here
       if (m && !which.length)
         return { tickets: [], error: `${m.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() }
-      if (!which.length) return { tickets: [], unset: true, fetchedAt: Date.now() }
-      const r: TicketList = await lists.once(m ? `${originKey(origin!)}` : '*', refresh, async () => {
-        const got = await Promise.allSettled(which.map((x) => port(c, x, origin).list(m)))
-        const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
-        const tickets = got
-          .flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        return { tickets, ...(errs.length && { error: errs.join('; ') }), fetchedAt: Date.now() }
-      })
+      if (!which.length) return { tickets: [], ...(!set(c).length && { unset: true }), fetchedAt: Date.now() }
+      const r: TicketList = await lists.once(
+        m || which.some((x) => ISSUE_PREFIX[x]) ? `${originKey(origin!)}` : '*',
+        refresh,
+        async () => {
+          const got = await Promise.allSettled(
+            which.map((x) =>
+              port(c, x, origin).list(m ?? (ISSUE_PREFIX[x] ? { tracker: x, scope: 'free' } : undefined)),
+            ),
+          )
+          const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
+          const tickets = got
+            .flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          return { tickets, ...(errs.length && { error: errs.join('; ') }), fetchedAt: Date.now() }
+        },
+      )
       const ql = q.trim().toLowerCase()
       return ql ? { ...r, tickets: r.tickets.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(ql)) } : r
     },

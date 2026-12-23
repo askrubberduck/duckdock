@@ -50,7 +50,7 @@ import {
   touchesLine,
   unknownKey,
 } from '../settings-schema.ts'
-import { TRACKERS, type Trackers } from '../tickets.ts'
+import { TRACKERS, type Trackers, withTokens } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
@@ -902,13 +902,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     trackers(strict = false): Trackers {
       const t = db.settings('trackers'),
         v = strict ? secrets.current() : secrets.values()
-      const key = v[TRACKER_SECRETS.linear],
-        token = v[TRACKER_SECRETS.jira]
-      return {
-        ...(t.linear && key && { linear: { apiKey: key } }),
-        ...(t.jira && token && { jira: { ...t.jira, token } }),
-        ...(t.repos && { repos: t.repos }),
-      }
+      return withTokens(t, (x) => v[TRACKER_SECRETS[x]])
     },
     mcp,
     mcpLayers,

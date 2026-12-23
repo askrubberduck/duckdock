@@ -34,7 +34,17 @@ import {
   VERSION,
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
-import { createTickets, runOp, trackerSecrets, TRACKERS, type Trackers } from '../tickets.ts'
+import {
+  createTickets,
+  hasTracker,
+  runOp,
+  syncedOf,
+  tokenOf,
+  trackerSecrets,
+  TRACKERS,
+  withoutIssues,
+  type Trackers,
+} from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
@@ -370,7 +380,7 @@ export function createClient(
         warned(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       if (via) {
         if (via.out?.(name)) return
-        await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn)
+        await rpc('tracker.offer', { on: hasTracker(c) }).catch(warn)
         // removed: the hub stopped meanwhile, and its hostd may have closed the DB servers() reads.
         if (via.mcp && !removed) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
         return
@@ -379,28 +389,23 @@ export function createClient(
         try {
           const had = await rpc('secret.list', {})
           const sync = mode === 'sync' && !hubPlaced(state) // a hub is none's member
-          const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
+          const want = sync ? tokenOf(c) : undefined
           for (const x of TRACKERS) {
             const name = TRACKER_SECRETS[x],
-              value = want[x]
+              value = want?.[x]
             if (value) await rpc('secret.set', { name, value })
             else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
           }
-          const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined
-          await rpc('tracker.sync', {
-            trackers:
-              sync && (c.linear || c.jira)
-                ? {
-                    ...(c.linear && { linear: {} }),
-                    ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
-                    ...(repos && { repos }),
-                  }
-                : null,
+          const send = (t: Trackers) => rpc('tracker.sync', { trackers: sync && hasTracker(t) ? syncedOf(t) : null })
+          await send(c).catch((e) => {
+            // before 0.13.0: a hostd that knows no issue tracker refuses the whole; it keeps the others
+            const old = withoutIssues(c)
+            return old ? send(old) : Promise.reject(e)
           })
         } catch (e) {
           warn(e)
         }
-      await rpc('tracker.offer', { on: mode === 'relay' && !!(c.linear || c.jira) }).catch(warn)
+      await rpc('tracker.offer', { on: mode === 'relay' && hasTracker(c) }).catch(warn)
     }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an
     // id already answered (or under way) gets that answer again: its write is not made twice. Swept: ask ids never repeat.
