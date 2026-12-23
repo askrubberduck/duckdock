@@ -205,6 +205,8 @@ export const en = {
   'term.found': '{i} of {n}',
   'term.theirs': '{by} sets the size: {size}',
   'term.claim': 'Use this size',
+  'term.paste': 'Paste',
+  'term.noPaste': 'The browser did not let duckdock read the clipboard.',
   'tab.retry': 'Retry',
   'native.dropped': 'The connection dropped. {agent} runs on.',
   'toast.editorFallback': '{editor} not found; opened {dir}',
