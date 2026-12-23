@@ -6,7 +6,7 @@ import { notify } from '../client/notices.ts'
 import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
-import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { otherRepo, readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { WsClient } from './app-types.ts'
 import { factRows } from './fact-list.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -376,7 +376,8 @@ export function TicketEdit({
               key={`${l.rel} ${l.key}`}
               className="chip"
               data-elink={`${l.rel} ${l.key}`}
-              title={t('ticket.remove')}
+              disabled={otherRepo(l.key)}
+              title={otherRepo(l.key) ? t('ticket.otherRepo') : t('ticket.remove')}
               onClick={() => setRels((ls) => ls.filter((x) => x !== l))}
             >
               <span>
@@ -384,7 +385,8 @@ export function TicketEdit({
                   l.rel === 'blockedBy' ? 'ticket.blockedBy' : l.rel === 'related' ? 'ticket.related' : 'ticket.blocks',
                 )}
               </span>
-              <b className="mono">{l.key}</b> ×
+              <b className="mono">{l.key}</b>
+              {!otherRepo(l.key) && ' ×'}
             </button>
           ))}
         </div>

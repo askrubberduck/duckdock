@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Status, Ticket, TicketView } from '../../tickets-shared.ts'
+import { originKey } from '../../protocol.ts'
+import { ISSUE_PREFIX, ticketId, type Status, type Ticket, type TicketView } from '../../tickets-shared.ts'
 import type { Tickets } from '../../tickets.ts'
 import { ago } from './seed.ts'
 
@@ -38,17 +39,39 @@ const MOCK_TICKETS: Ticket[] = [
   ticket('API-88', 'Paginate the audit log export', 'To Do', 'todo', 26),
   ticket('API-91', 'Retry failed payouts', 'In Review', 'started', 50),
 ]
+// The issues of a project's own repo: two repos each have a GH-12.
+const issue = (repo: string, n: number, title: string, h: number, o: Partial<Ticket> = {}): Ticket => {
+  const tracker = repo.startsWith('gitlab.com/') ? 'gitlab' : 'github'
+  return ticket(`${ISSUE_PREFIX[tracker]}-${n}`, title, 'Open', 'todo', h, {
+    tracker,
+    repo,
+    url: `https://${repo}/${tracker === 'gitlab' ? '-/' : ''}issues/${n}`,
+    ...o,
+  })
+}
+const MOCK_ISSUES: Ticket[] = [
+  issue('github.com/me/app', 12, 'Show the build number in the footer', 4),
+  issue('github.com/me/app', 15, 'Keep the filter after a reload', 9, { state: 'In progress', category: 'started' }),
+  issue('github.com/me/demo', 12, 'Document the logger options', 70, { assignee: undefined }),
+  issue('gitlab.com/me/legacy', 12, 'Export dates in ISO 8601', 40),
+]
+const issuesOf = (origin?: string) => MOCK_ISSUES.filter((x) => origin && x.repo === originKey(origin))
 // A ticket's view, as the tracker would give it (the line's mock reads it too, for factory.enqueue): with the edits
 // made (mockTickets' edit and link), then those made elsewhere, as <DUCKDOCK_HOME>/duckdock-mock/tracker.json has them
 // ({key: {title?, body?}}: a test's stand-in for someone else's write).
-const mockEdits = new Map<string, { title?: string; body?: string; blockedBy?: Ticket[] }>()
-export const mockView = (key: string): TicketView => {
+type MockEdit = { title?: string; body?: string; blockedBy?: Ticket[] }
+const mockEdits = new Map<string, MockEdit>() // by ticketId
+const edited = (v: TicketView, e: MockEdit) => {
+  const id = ticketId(v.ticket)
+  mockEdits.set(id, { ...mockEdits.get(id), ...e })
+}
+export const mockView = (key: string, origin?: string): TicketView => {
   let ext: { title?: string; body?: string } | undefined
   try {
     ext = JSON.parse(readFileSync(join(process.env.DUCKDOCK_HOME ?? '', 'duckdock-mock', 'tracker.json'), 'utf8'))[key]
   } catch {}
-  const e = { ...mockEdits.get(key), ...ext },
-    v = baseView(key)
+  const v = baseView(key, origin),
+    e = { ...mockEdits.get(ticketId(v.ticket)), ...ext }
   return {
     ...v,
     ticket: { ...v.ticket, ...(e.title !== undefined && { title: e.title }) },
@@ -56,7 +79,23 @@ export const mockView = (key: string): TicketView => {
     ...(e.blockedBy && { blockedBy: e.blockedBy }),
   }
 }
-const baseView = (key: string): TicketView => {
+const baseView = (key: string, origin?: string): TicketView => {
+  const own = issuesOf(origin).find((i) => i.key === key)
+  if (own)
+    return {
+      ticket: own,
+      body: 'Kind: code\n\n## Acceptance criteria\n- it works as the title says',
+      comments: [],
+      labels: ['good first issue'],
+      reporter: 'Dana',
+      createdAt: ago(90),
+      // another repo's issue: opened on its site
+      ...(own.repo === 'github.com/me/app'
+        && key === 'GH-12' && {
+          blockedBy: [{ ...issue('github.com/acme/core', 5, 'Publish the build number', 20), key: 'acme/core#5' }],
+        }),
+      fetchedAt: Date.now(),
+    }
   // an epic a breakdown filled: not in the listing (not assigned), its children are
   if (key === 'ENG-150')
     return {
@@ -117,21 +156,24 @@ const MOCK_STATUSES: Status[] = [
   { id: 's3', name: 'Done', category: 'done' },
 ]
 export const mockTickets = (): Tickets => ({
-  list: async (_origin?: string, q = '') => ({
-    tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())),
+  list: async (origin?: string, q = '') => ({
+    tickets: [...MOCK_TICKETS, ...issuesOf(origin)].filter((x) =>
+      `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase()),
+    ),
     fetchedAt: Date.now(),
   }),
-  view: async (key: string) => mockView(key),
+  view: async (key: string, origin?: string) => mockView(key, origin),
   test: async () => ({ user: 'Me (mock)' }),
   comment: async () => ({ id: 'mock' }),
-  link: async (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }) => {
-    const on = (mockView(key).blockedBy ?? []).filter((x) => !a.unlink.includes(x.key))
-    const add = a.blockedBy.filter((k) => !on.some((x) => x.key === k)).map((k) => baseView(k).ticket)
-    mockEdits.set(key, { ...mockEdits.get(key), blockedBy: [...on, ...add] })
+  link: async (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string) => {
+    const v = mockView(key, origin),
+      on = (v.blockedBy ?? []).filter((x) => !a.unlink.includes(x.key)),
+      add = a.blockedBy.filter((k) => !on.some((x) => x.key === k)).map((k) => baseView(k, origin).ticket)
+    edited(v, { blockedBy: [...on, ...add] })
     return {}
   },
-  edit: async (key: string, e: { title?: string; body?: string }) => (
-    mockEdits.set(key, { ...mockEdits.get(key), ...e }),
+  edit: async (key: string, e: { title?: string; body?: string }, origin?: string) => (
+    edited(mockView(key, origin), e),
     {}
   ),
   release: async (_key: string, version: string) => ({ version }),

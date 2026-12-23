@@ -1,6 +1,7 @@
 import { ttlCache } from '../cache.ts'
 import type { ForgeLanded, ForgePr } from '../forges.ts'
 import {
+  originKey,
   because,
   HostError,
   canMove,
@@ -21,6 +22,7 @@ import {
   type Place,
   isOffLine,
 } from '../protocol.ts'
+import { issueTracker } from '../tickets-shared.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
@@ -365,6 +367,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (
       !transition(r, 'pr', url ? because('pr', { url, n: String(prNumber(url) ?? '') }) : null, {
         comment: v ? tableOf(v) : null,
+        ...(!had && url && ownIssue(r, originKey(to)) && { closes: 1 }),
       })
     ) {
       if (from === 'hold') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
@@ -372,13 +375,38 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     if (isStep(from) && !isOwn(from)) outcomeOf(was, from, 'pass')
     mergeBy(r)
-    if (v) mods().soon(r, () => comment(r)) // a new act: the halt is looked at again first
+    mods().soon(r, () => owed(r)) // a new act: the halt is looked at again first
   }
   // An item with its PR stands at merge while its line merges it ([factory.merge]), else at pr (the human merges it); the
   // rule set or gone since: it moves. Between them it stands at a project's step. false: the item moved meanwhile.
   const mergeBy = (r: ItemRow) => {
     const rule = cx.walks(r, 'merge')
     return rule === (placeOf(r) !== 'pr') || advance(r, rule ? 'pass' : 'off', whyOf(r.why))
+  }
+  // An issue of the repo its PR goes to, by its link: a Jira project may be named GH too.
+  const ownIssue = (r: ItemRow, repo: string | null) =>
+    !!repo && !!r.url && !!issueTracker(r.key) && !!originKey(r.url)?.startsWith(`${repo}/`)
+  // What an item's new PR is still owed, on it once no halt holds the line.
+  async function owed(r: ItemRow) {
+    await closes(r)
+    await comment(r)
+  }
+  // The issue named in the PR's body: the forge links the two and closes the issue with the merge. Owed till written, so
+  // a restart meanwhile writes it; a gh failure is a log note, not retried.
+  async function closes(at: ItemRow) {
+    const r = get(at.project, at.key),
+      n = r && prNumber(store.prOf(r) ?? '')
+    if (!r?.closes || !n || !hasPr(placeOf(r)) || halted(r.project)) return
+    const h = settings.hostEnv(),
+      { f, cx } = forge(r.project, db.workspace(r.workspace!)!.dir, h.env),
+      line = `Closes #${r.key.split('-')[1]}`
+    try {
+      const body = (await f.view(cx, n)).body.trim()
+      if (!body.split('\n').includes(line)) await f.edit(cx, n, { body: [body, line].filter(Boolean).join('\n\n') })
+    } catch (e) {
+      logHere(r, `pr body: ${settings.redact(String((e as Error)?.message ?? e), h.secrets)}`)
+    }
+    patch(r, { closes: null })
   }
   // The reviewer's table on an item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
   // without its table.
@@ -814,7 +842,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
       },
     } satisfies Partial<Effects>,
-    comment,
+    owed,
     forge,
     fetchOf,
     headOf,

@@ -178,10 +178,27 @@ export const githubForge: ForgePort = {
   reviews: (cx, n) => prReviews(cx.cwd, n, envOf(cx)),
   openReview: (cx, n) => prOpenReview(cx.cwd, n, envOf(cx)),
   refspec: (n) => `pull/${n}/head`,
-  // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
+  // github.com only, as the app's login; logins has the other hosts' too (Settings › Trackers). --json never carries the token (only --show-token would); the jq keeps
   // state, account and where the token lives. It asks GitHub: bounded on its own, so a slow API holds no host.status.
   async auth(path, env) {
     if (!path) return { auth: 'unknown', detail: 'gh not found', logins: [] }
+    // On its own, so an Enterprise Server out of reach hides no github.com login.
+    const others = runFile(
+      [
+        ...[path, 'auth', 'status', '--active', '--json', 'hosts', '--jq'],
+        '.hosts | to_entries[] | select(.key != "github.com") | .key as $h | .value[] | select(.state == "success") | [$h, .login, .tokenSource] | @tsv',
+      ],
+      { env, timeoutMs: 5000 },
+    ).then(
+      (r) =>
+        r.code !== 0
+          ? []
+          : r.stdout.split('\n').flatMap((l) => {
+              const [host, account, source] = l.split('\t')
+              return host && account ? [{ host, account, ...(source && { source }) }] : []
+            }),
+      () => [],
+    )
     const r = await runFile(
       [
         path,
@@ -209,12 +226,12 @@ export const githubForge: ForgePort = {
           ['account', login],
           ['credentials', source],
         ],
-        logins: [{ host: 'github.com', account: login, source }],
+        logins: [{ host: 'github.com', account: login, source }, ...(await others)],
       }
     return {
       auth: 'missing',
       detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
-      logins: [],
+      logins: await others,
     }
   },
   owners: repoOwners,

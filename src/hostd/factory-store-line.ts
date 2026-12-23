@@ -391,10 +391,10 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           `SELECT * FROM factory_items WHERE hold = 0 AND ${fastSql('step')} ORDER BY rank, created_at`,
         )
         .all(),
-    owingComment: () =>
+    owingPr: () =>
       raw
         .query<ItemRow, Bind>(
-          `SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)}) AND comment IS NOT NULL`,
+          `SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)}) AND (comment IS NOT NULL OR closes = 1)`,
         )
         .all(),
     roleAccepts: () =>

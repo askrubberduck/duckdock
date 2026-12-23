@@ -12,6 +12,7 @@ import {
   canMove,
   counted,
   type FactoryItem,
+  originKey,
   type Project,
   queueOf,
   type Result,
@@ -82,6 +83,26 @@ describe('enqueue to a PR and its end', () => {
     expect(await c.call<Session[]>('session.list').then((ss) => ss[0]!.plan)).toBeUndefined() // no plan mode: it must commit
     await c.call('session.remove', { session: it.session }) // past its chat, it still lets go of the ref
     await until(async () => ((await list()).items[0]!.session === null ? true : null), 10_000, 'ref dropped')
+  })
+
+  // A Jira project may be named GH too: its number names no issue of the repo.
+  test("an issue of the PR's own repo is named in its body, so the merge closes it; another tracker's GH ticket is not", async () => {
+    const { c, p, reach, list, tk } = await line('commit')
+    ghReset()
+    prIs({ state: 'OPEN', number: 7, title: 't', body: 'the commits', url: 'https://github.com/o/r/pull/7' }, 7)
+    for (const [key, url] of [
+      ['GH-13', 'https://acme.atlassian.net/browse/GH-13'],
+      ['GH-12', `${originKey(p.origin!)}/issues/12`],
+    ] as const) {
+      tk.put(key)
+      tk.views.get(key)!.ticket.url = url
+      await c.call('factory.enqueue', { project: p.id, key })
+      await reach(key, 'pr')
+    }
+    const edits = () => ghCalls().filter((x) => x.startsWith('pr edit'))
+    await until(() => edits()[0] ?? null, 5000, 'its body')
+    expect(edits()).toEqual([expect.stringContaining('pr edit 7')])
+    expect((await list()).log.filter((l) => l.reason?.startsWith('pr body:'))).toEqual([])
   })
 
   test('an empty diff never becomes a PR: sent back, then waiting-human', async () => {

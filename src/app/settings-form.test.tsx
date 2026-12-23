@@ -12,6 +12,8 @@ import { merge, underOf } from '../hostd/settings-layers.ts'
 import { t } from '../i18n/index.ts'
 import { secretRef, type DockSettings } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { trackersView } from '../tickets-shared.ts'
+import { patchTrackers, type Trackers } from '../tickets.ts'
 import { KeyField } from './agent-providers.tsx'
 import { settle } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
@@ -21,12 +23,13 @@ import { EnvTab } from './settings-env.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ForemanSec } from './settings-foreman.tsx'
 import { ConnectionPage, OverviewTab } from './settings-host.tsx'
-import { ForgeTokens } from './settings-integrations.tsx'
+import { ForgeTokens, IssueAccess } from './settings-integrations.tsx'
 import { Ctx, Dirty, KV, Over } from './settings-kit.tsx'
 import { LocalForm } from './settings-project-form.tsx'
 import { ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { ListRow } from './ui/list.tsx'
+import { Select } from './ui/menu.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -948,6 +951,41 @@ test("a forge's token saved on Git lists its repositories; removed, the host say
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).not.toContain('BITBUCKET_TOKEN')
   expect([await repos(), key('BITBUCKET_TOKEN').used]).toEqual([expect.stringContaining('Settings › Git'), false])
   r.done()
+})
+
+test('GitHub Issues: a signed-in host is offered and saved as the way in, the other hosts are not; the token it had goes', async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const sts = Object.fromEntries(
+    await Promise.all(
+      state.hosts
+        .filter((h) => h.connected)
+        .map(async (h) => [h.name, { st: await mock.call(h.name, 'host.status', {}), err: '' }] as const),
+    ),
+  )
+  const had: Trackers = { github: { site: 'https://github.com', token: 'gh-tok' } }
+  let saved: unknown
+  const r = await host(() =>
+    IssueAccess({ x: 'github', v: trackersView(had).github, busy: false, sts, save: async (p) => ((saved = p), true) }),
+  )
+  await act(async () => r.find((e) => e.props.name === 'access-github')[0]!.props.onChange('login'))
+  await r.settle()
+  const pick = r.find((e) => e.type === Select)[0]!.props
+  expect(pick.value).toBe('local')
+  expect(
+    pick.options.filter((o: { disabled?: boolean }) => !o.disabled).map((o: { value: string }) => o.value),
+  ).toEqual(['local'])
+  const form = Object.assign(Object.create(null), { preventDefault() {}, currentTarget: undefined })
+  await act(async () => r.find((e) => e.type === 'form')[0]!.props.onSubmit(form))
+  // another site: no host is signed in there
+  const site = r.find((e) => e.type === 'input' && e.props['aria-label'] === t('trackers.site'))[0]!.props
+  await act(async () => site.onChange({ target: { value: 'https://ghe.corp' } }))
+  await r.settle()
+  expect(r.find((e) => e.type === Select)[0]!.props.value).toBe('')
+  expect(patchTrackers(had, { github: saved }).github).toEqual({ site: 'https://github.com', host: 'local' })
+  r.done()
+  state.hosts = was
 })
 
 // A host's tab Environment: «Same as the group» on its own secret over a shared one deletes the own one

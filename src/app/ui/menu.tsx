@@ -472,16 +472,18 @@ export function Seg<V extends string>({
   onChange,
   name,
   label,
+  className,
 }: {
   value: V
   options: Choice<V>[]
   onChange: (v: V) => void
   name?: string
   label?: string
+  className?: string
 }) {
   return (
     <span
-      className="seg"
+      className={className ? `seg ${className}` : 'seg'}
       role="radiogroup"
       data-name={name}
       aria-label={label}

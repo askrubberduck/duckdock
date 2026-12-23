@@ -112,6 +112,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
       .reduce((n, i) => n + i.costUsd, 0)
   const release = createRelease(cx, fItems, fEvents)
+  const originAt = (host: string, id: string) => H(host).projects.find((x) => x.id === id)?.origin ?? undefined
   const hostOf = (i: LineItem) => cx.hosts.find((h) => h.projects.some((p) => p.id === i.project))!.name // a project is on one host
   const settingsOf = (host: string, i: LineItem) => cx.call(host, 'settings.get', { project: i.project }).effective
   const stepsIn = (i: LineItem) => lineOf(settingsOf(hostOf(i), i)).line ?? LINE
@@ -541,7 +542,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const r = i
         ? readsOf(i)
         : {
-            ...ticketReads(mockView(key), kindsFrom(c), c),
+            ...ticketReads(mockView(key, originAt(host, p.project)), kindsFrom(c), c),
             ...(old && { class: old.class, class_by: old.classBy }),
           }
       const cap = { paused: fPaused.has(p.project), weekSpent: () => weekOf(p.project) }
@@ -552,11 +553,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         no = cx.call(host, 'settings.get', { project: p.project }).effective.factory
           ? ''
           : 'this project has no factory settings ([factory] in its settings)'
-      const v = mockView(p.key),
+      const v = mockView(p.key, originAt(host, p.project)),
         kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})]
       const rowOf = (key: string) => ({
         ...readyRowOf(
-          mockView(key),
+          mockView(key, originAt(host, p.project)),
           kinds,
           onLineOf(fItems.find((i) => i.project === p.project && i.key === key)),
           no,
@@ -637,7 +638,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ...(!here && before && { notes: [{ key: i.key, why: 'gone' as const, before }] }),
         }
       }
-      const v = mockView(p.key)
+      const v = mockView(p.key, originAt(host, p.project))
       if (v.children?.length) {
         // an epic: its open children, each as its own enqueue
         const open = v.children.filter(ticketOpen),

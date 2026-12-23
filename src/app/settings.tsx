@@ -656,7 +656,12 @@ export function Settings({
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
-            {page.k === 'trackers' && <Trackers api={tickets} />}
+            {page.k === 'trackers' && (
+              <Trackers
+                api={tickets}
+                client={client}
+              />
+            )}
             {page.k === 'projects' && (
               <ProjectsPage
                 repos={repos}

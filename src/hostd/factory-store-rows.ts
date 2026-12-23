@@ -94,6 +94,7 @@ export type ItemRow = {
   criteria: string | null
   seat: number
   comment: string | null
+  closes: number | null
   watch: string | null
   ask: string | null
   wait_until: number | null

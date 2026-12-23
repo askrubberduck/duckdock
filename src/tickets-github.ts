@@ -11,7 +11,7 @@ import {
   progressLabels,
   repoOn,
 } from './tickets-issues.ts'
-import type { Ticket, Trackers } from './tickets-shared.ts'
+import { otherRepo, type Ticket, type Trackers } from './tickets-shared.ts'
 // GitHub Issues' side of the tickets' ops (tickets.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
 import type { Rel, Req, TrackerPort } from './tickets.ts'
 
@@ -135,7 +135,11 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
         ...(labels.length && { labels }),
         ...(i.user && { reporter: i.user.login }),
         createdAt: i.created_at,
-        ...(parent && { parent: ticket(parent).key, parentTitle: parent.title }),
+        ...(parent && {
+          parent: ticket(parent).key,
+          parentTitle: parent.title,
+          ...(otherRepo(ticket(parent).key) && { parentUrl: parent.html_url }),
+        }),
         ...(kids.length && { children: kids.map(ticket) }),
         rels,
       }

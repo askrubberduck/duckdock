@@ -25,6 +25,7 @@ import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import {
   ISSUE_PREFIX,
+  ISSUE_SITE,
   ISSUE_TRACKERS,
   type IssueTracker,
   issueTracker,
@@ -158,8 +159,8 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
     out.jira = { ...at, email: str(p.jira.email ?? c.jira?.email, 'Jira email') }
   }
   for (const [x, site] of [
-    ['github', 'https://github.com'],
-    ['gitlab', 'https://gitlab.com'],
+    ['github', ISSUE_SITE.github],
+    ['gitlab', ISSUE_SITE.gitlab],
   ] as const) {
     const v = p[x]
     if (v === null) delete out[x]

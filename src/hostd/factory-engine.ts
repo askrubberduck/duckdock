@@ -191,7 +191,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     mods().probeOuts()
     let items = store.toTick()
     if (unstick(items)) items = store.toTick()
-    for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
+    for (const r of store.owingPr()) void serial(r, () => mods().owed(r))
     for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
     for (const r of store.pastPr()) {
       if (late(r)) continue
