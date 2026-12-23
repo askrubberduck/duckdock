@@ -26,6 +26,7 @@ import {
   usesSecret,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { tipRef } from './checkpoints.ts'
 import { newWorkspaceId, type ProjectRow } from './db.ts'
 import {
   checkBranch,
@@ -36,8 +37,10 @@ import {
   gitLimits,
   hasRef,
   netEnv,
+  refSha,
   tryGit,
   worktreeList,
+  worktreeRemove,
 } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -316,10 +319,16 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const repo = proj.path
     let branch = m.branch
     const tip = await tryGit(repo, ['rev-parse', '-q', '--verify', `refs/heads/${branch}^{commit}`])
+    // old's branch that its archive deleted: the tip kept of it stands for the branch, and goes as the branch comes back.
+    const held = old && (await refSha(repo, tipRef(old.id))),
+      kept = held && old.branch === branch && (!tip || tip === held) ? held : null,
+      was = tip ?? kept
     const diverged =
-      !!tip && tip !== m.headSha && (await tryGit(repo, ['merge-base', '--is-ancestor', tip, m.headSha])) === null
+      !!was && was !== m.headSha && (await tryGit(repo, ['merge-base', '--is-ancestor', was, m.headSha])) === null
     if (diverged && !p.onDiverged)
       throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
+    const overwritten = (x: string, of = m.branch) =>
+      git(repo, ['update-ref', `refs/duckdock/overwritten/${of}-${Date.now()}`, x])
     let undoBranch = async () => {}
     if (diverged && p.onDiverged === 'rename') {
       let n = 1
@@ -332,12 +341,13 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const holder =
         tip !== m.headSha && db.workspaces(proj.id).find((x) => x.archivedAt && x.branch === branch && x.id !== old?.id)
       if (holder) throw new Error(`branch ${branch} belongs to archived workspace ${holder.name} here; not moved`)
-      if (diverged) await git(repo, ['update-ref', `refs/duckdock/overwritten/${branch}-${Date.now()}`, tip])
+      if (diverged) await overwritten(tip)
       if (tip !== m.headSha) {
         await git(repo, ['update-ref', `refs/heads/${branch}`, m.headSha, tip])
         undoBranch = () => git(repo, ['update-ref', `refs/heads/${branch}`, tip]).then(() => {})
       }
     }
+    if (diverged && !tip) await overwritten(was)
     const created = branch !== m.branch || !tip
     if (created) {
       await git(repo, ['branch', branch, m.headSha])
@@ -348,12 +358,23 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       ref = `refs/duckdock-checkpoints/archive-${id}`
     const saved = old && (await tryGit(repo, ['rev-parse', '-q', '--verify', ref]))
     const undo = async () => {
+      const made = db.workspace(id)
+      if (made) await worktreeRemove(repo, made.dir).catch(() => {}) // a restore cut short leaves it, and it holds the branch
       if (!old) db.removeWorkspace(id)
       await git(repo, saved ? ['update-ref', ref, saved] : ['update-ref', '-d', ref]).catch(() => {})
       await undoBranch().catch(() => {})
+      if (!old) return
+      if (old.branch !== branch) db.setBranch(old.id, old.branch!, old.baseBranch)
+      // an archive on the way back may have kept a tip of its own
+      await tryGit(repo, held ? ['update-ref', tipRef(old.id), held] : ['update-ref', '-d', tipRef(old.id)])
     }
     try {
       if (old) {
+        // It comes back on another branch: the tip is the former one's, saved if the moved commits lack it.
+        const former = held && old.branch !== m.branch
+        if (former && (await tryGit(repo, ['merge-base', '--is-ancestor', held, m.headSha])) === null)
+          await overwritten(held, old.branch!)
+        if (kept || former) await git(repo, ['update-ref', '-d', tipRef(old.id)])
         if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch)
       } else {
         const baseBranch = m.baseBranch == null ? null : await checkBranch(repo, m.baseBranch).catch(() => null) // older metas' baseSha: the default

@@ -29,7 +29,7 @@ import {
   type ProjectId,
   DEFAULT_REMOTE,
 } from '../protocol.ts'
-import { dropAuto } from './checkpoints.ts'
+import { dropAuto, tipRef } from './checkpoints.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { newWorkspaceId, type ProjectRow } from './db.ts'
 import { resolveTarget } from './gh.ts'
@@ -628,8 +628,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     return w.mode === 'task' ? w : opWs(id, true)
   }
 
-  // An archived workspace's branch tip, kept while archive deleted the branch (deleteBranchOnArchive).
-  const tipRef = (id: WorkspaceId) => `refs/duckdock-checkpoints/branch-${id}`
   // A worktree's part of its archive: its work saved, the worktree and maybe its branch gone. Whether its terminals ended.
   async function archiveTree(w: Workspace, there: boolean, end: () => Promise<boolean>) {
     // Before teardown: the work as the user left it.

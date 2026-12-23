@@ -170,6 +170,7 @@ test('a task moves to another host whole or not at all, and back into the one it
   for (const p of await a.call<Project[]>('project.list'))
     if (p.origin) await a.call('settings.approveOrigin', { project: p.id, now: p.origin })
 
+  const home1 = await branches(dirs.api)
   const task = await make()
   const [api, web] = await trees(task)
   const s = await a.call<Session>('session.create', { workspace: task.id, agent: 'claude', permission: 'bypass' })
@@ -200,6 +201,9 @@ test('a task moves to another host whole or not at all, and back into the one it
   expect([await onB(), await live()]).toEqual([[], true])
   expect([await branches(mine.api), await branches(mine.web)]).toEqual(before)
 
+  // its archive here deletes the branches: a way back makes them again
+  for (const x of [api, web])
+    await a.call('settings.setLocal', { project: x.projectId, patch: { deleteBranchOnArchive: true } })
   const r = await move(undefined, { onDiverged: 'overwrite' })
   if (!('workspace' in r)) throw new Error('diverged')
   const moved = r.workspace
@@ -213,17 +217,29 @@ test('a task moves to another host whole or not at all, and back into the one it
     archivedAt: expect.any(Number),
     movedTo: { host: 'b', workspace: moved.id },
   })
-  expect(await live()).toBe(false)
+  expect([await live(), await branches(dirs.api)]).toEqual([false, home1])
 
   const [sb] = await b.call<Session[]>('session.list')
   await b.call('session.send', { session: sb!.id, text: 'on b' })
   await waitStatus(b, sb!.id, 'idle')
   await git(at.web, ['add', '-A'])
   await commit(at.web, 'on b')
-  const back = await moveWorkspace(caller(a, b), 'b', 'a', { workspace: moved.id, project: task.projectId, task: true })
+  await commit(at.api, 'on b', '--allow-empty')
+  await git(at.web, ['branch', '-m', 'renamed'])
+  const goBack = () =>
+    moveWorkspace(caller(a, b), 'b', 'a', { workspace: moved.id, project: task.projectId, task: true })
+  // web fails after api is back: the task stays archived here as it was, and the next try takes it
+  const hook = join(dirs.web, '.git/hooks/post-checkout')
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  expect(await failed(goBack())).not.toBe('no refusal')
+  expect([await live(), await branches(dirs.api), await branches(dirs.web)]).toEqual([false, home1, home1])
+  rmSync(hook)
+  const back = await goBack()
   expect(back).toMatchObject({ workspace: { id: task.id, dir: task.dir, revived: true } })
   expect((await trees(task)).map((w) => w.id)).toEqual([api.id, web.id])
-  expect([await live(), await git(web.dir, ['log', '-1', '--format=%s'])]).toEqual([true, 'on b\n'])
+  const last = (d: string) => git(d, ['log', '-1', '--format=%s'])
+  expect([await live(), await last(api.dir), await last(web.dir)]).toEqual([true, 'on b\n', 'on b\n'])
+  expect((await trees(task)).map((w) => w.branch)).toEqual([api.branch, 'renamed'])
   expect((await a.call<Session[]>('session.list')).map((x) => x.id)).toEqual([s.id])
   a.close()
   b.close()
