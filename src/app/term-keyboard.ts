@@ -8,7 +8,8 @@ import { offsetsOf, putBack } from './layout/offsets.ts'
 const SETTLED = 80 // ms: a program that redraws moves the cursor about; only a row it stays on moves the terminal
 const DOWN = 500 // ms: the page may grow back after html.kb goes; its heights on the way are no size
 
-export function underKeyboard(term: Terminal, fit: FitAddon, box: HTMLElement) {
+// more: px an open input panel takes over the key row it stands for; it covers rows too.
+export function underKeyboard(term: Terminal, fit: FitAddon, box: HTMLElement, more: () => number) {
   const root = document.documentElement
   const up = () => root.classList.contains('kb')
   let was = up(),
@@ -19,7 +20,7 @@ export function underKeyboard(term: Terminal, fit: FitAddon, box: HTMLElement) {
   // One row's height, and the room above the first one and below the last.
   const cell = () => box.querySelector('.xterm-screen')!.getBoundingClientRect().height / term.rows
   const pad = () => parseFloat(getComputedStyle(term.element!).paddingTop) || 0
-  // The size the box has without the keyboard: laid out so and measured, before anything paints.
+  // The size the box has without the keyboard and the panel's growth: laid out so and measured, before anything paints.
   const size = () => {
     const kb = up(),
       at = kb ? offsetsOf(document.body) : [] // a chat beside it keeps its end
@@ -28,11 +29,11 @@ export function underKeyboard(term: Terminal, fit: FitAddon, box: HTMLElement) {
       height = box.clientHeight
     if (kb) (root.classList.add('kb'), putBack(at))
     if (!d?.cols || !d.rows) return
-    const cut = kb ? parseFloat(root.style.getPropertyValue('--kb-cut')) || 0 : 0
+    const cut = more() + (kb ? parseFloat(root.style.getPropertyValue('--kb-cut')) || 0 : 0)
     return cut ? { cols: d.cols, rows: Math.floor((height + cut - 2 * pad()) / cell()) } : d
   }
   const target = () => {
-    if (!up()) return 0
+    if (!up() && !more()) return 0
     const b = term.buffer.active,
       back = b.baseY - b.viewportY, // lines scrolled back
       row = Math.min(term.rows - 1, b.cursorY + back),
