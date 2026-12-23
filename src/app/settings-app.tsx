@@ -24,7 +24,7 @@ const REPO = 'https://github.com/askrubberduck/duckdock'
 
 // openFile: a file on serve's machine, in the user's editor.
 // push: serve --remote's, its phrase then follows a language picked here (pushAgain).
-// checkUpdate: the tap asked now; a toast offers a newer one's install, or says this is the newest.
+// checkUpdate: the tap asked now; a toast says a newer one is out, or that this is the newest.
 export function GeneralPage({
   openFile,
   push,

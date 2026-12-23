@@ -72,9 +72,9 @@ export function place(a: Box, w: number, h: number, f: Frame, side = 'down') {
   const up = !beside && (side === 'up' ? h <= above || above >= below : h > below && above > below)
   const room = Math.max(0, Math.min(f.B - f.T, beside ? f.B - f.T : up ? above : below)), // an anchor off the frame: all of it
     fit = Math.min(h, room)
-  let left = beside ? a.right : a.left
-  const flip = left + w > f.R
-  if (flip) left = Math.max(f.L, beside ? a.left - w : f.R - w)
+  const at = beside ? a.right : a.left,
+    flip = at + w > f.R
+  const left = Math.max(f.L, !flip ? at : beside ? a.left - w : f.R - w) // an anchor in a closed drawer is left of the frame
   const top = Math.max(f.T, Math.min(beside ? a.top : up ? a.top - fit : a.bottom, f.B - fit))
   return { left, top, room, side: beside ? (flip ? 'left' : 'right') : up ? 'up' : 'down' }
 }
