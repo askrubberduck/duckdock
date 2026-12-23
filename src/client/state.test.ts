@@ -130,6 +130,12 @@ test('check 2: a watcher blocked by an exclusive lock reads again once it is gon
   await until(() => snaps.length > 1, 5000)
   await Bun.sleep(700) // and no further change
   expect(snaps).toEqual([{}, { x: 1 }])
+  // this store's own commit reaches each of its watchers, not the first to look alone
+  const stop2 = s.watch(() => {}, 20)
+  s.apply(b('c', 1, seen('y', 1)))
+  await until(() => snaps.length > 2, 5000)
+  expect(snaps.at(-1)).toEqual({ x: 1, y: 1 })
+  stop2()
   stop()
 })
 
