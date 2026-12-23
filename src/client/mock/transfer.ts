@@ -3,7 +3,8 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AGENTS, agentOn, HostError, liveEvents, originKey, secretNames } from '../../protocol.ts'
+import { asWorkspaceId } from '../../ids.ts'
+import { AGENTS, agentOn, HostError, landRepos, liveEvents, originKey, secretNames } from '../../protocol.ts'
 import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
@@ -37,8 +38,47 @@ const blobReader = (tokens: string[]) => {
   }
 }
 
-export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, wsRow, termsWhy, busyWhy }: Rows) {
+const made = (text: string): BlobInfo => ({ token: blobHold(text), size: text.length, sha256: 'mock' })
+
+export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, wsRow, termsWhy, busyWhy }: Rows) {
   const { H, ws, proj } = cx
+  // A worktree's state in an export's meta.
+  const gitOut = (w: Workspace, origin: string | null) => ({
+    branch: w.branch!,
+    baseBranch: w.baseBranch,
+    headSha: 'abc1234',
+    checkpoint: 'def5678',
+    tree: '0123abc',
+    ownsBranch: true,
+    origin,
+  })
+  const movedChat = (
+    s: Session,
+    o: Pick<MovedChat, 'title' | 'events'> = { title: s.title, events: mods().events(s.id) },
+  ) => ({
+    id: s.id,
+    agent: s.agent,
+    permission: s.permission,
+    createdAt: s.createdAt,
+    opts: {},
+    ...o,
+  })
+  function landChats(host: string, w: Workspace, chats: MovedChat[], fromHost: string) {
+    for (const c of chats) {
+      const s: Session = {
+        ...session(rid(), c.agent, 'idle', c.title, w),
+        agentSessionId: null,
+        movedFrom: { host: fromHost, session: c.id },
+      }
+      H(host).sessions.push(s)
+      // Not push: a live event for a chat no one subscribed to yet would make the app subscribe past its history.
+      s.lastSeq = (c.events.at(-1)?.seq ?? 0) + 1
+      mods().setEvents(s.id, [
+        ...c.events.map((e) => ({ ...e, session: s.id })),
+        { type: 'moved', fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
+      ])
+    }
+  }
   const api = {
     // Mock blobs are a single chunk each: read returns all of it.
     // A fake bundle; the chats blob is real.
@@ -63,19 +103,15 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, wsRow, term
       if (copied && !copied.some((e) => e.seq === cut)) throw new Error(`seq must be an event of session ${src.id}`)
       if (copied && !liveEvents(copied).some((e) => e.seq === cut))
         throw new Error(`event ${cut} of session ${src.id} was rewound away`) // hostd's eventAt
-      const made = (text: string): BlobInfo => ({ token: blobHold(text), size: text.length, sha256: 'mock' })
       const moved: MovedChat[] =
         p.chats === false
           ? []
-          : chats.map((s) => ({
-              id: s.id,
-              agent: s.agent,
-              permission: s.permission,
-              title: src ? (s.title.endsWith(' · fork') ? s.title : `${s.title} · fork`) : s.title,
-              createdAt: s.createdAt,
-              opts: {},
-              events: copied ?? mods().events(s.id),
-            }))
+          : chats.map((s) =>
+              movedChat(s, {
+                title: src && !s.title.endsWith(' · fork') ? `${s.title} · fork` : s.title,
+                events: copied ?? mods().events(s.id),
+              }),
+            )
       return {
         bundle: made('bundle'),
         chats: made(JSON.stringify(moved)),
@@ -84,13 +120,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, wsRow, term
           name: w.name,
           ...(w.ticket && { ticket: w.ticket }),
           ...(w.label && { label: w.label }),
-          branch: w.branch!,
-          baseBranch: w.baseBranch,
-          headSha: 'abc1234',
-          checkpoint: 'def5678',
-          tree: '0123abc',
-          ownsBranch: true,
-          origin: proj(host, w.projectId).origin ?? null,
+          ...gitOut(w, proj(host, w.projectId).origin),
           secretNames: secretNames(mods().hostOf(host) ?? {}),
           envDropped: [],
           lastSeqs: src ? {} : Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
@@ -183,22 +213,79 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, wsRow, term
         movedFrom: { host: p.fromHost, workspace: p.meta.workspace },
       }
       h.workspaces.push(w)
-      for (const c of chats) {
-        const s: Session = {
-          ...session(rid(), c.agent, 'idle', c.title, w),
-          agentSessionId: null,
-          movedFrom: { host: p.fromHost, session: c.id },
-        }
-        h.sessions.push(s)
-        // Not push: a live event for a chat no one subscribed to yet would make the app subscribe past its history.
-        s.lastSeq = (c.events.at(-1)?.seq ?? 0) + 1
-        mods().setEvents(s.id, [
-          ...c.events.map((e) => ({ ...e, session: s.id })),
-          { type: 'moved', fromHost: p.fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
-        ])
-      }
+      landChats(host, w, chats, p.fromHost)
       wsRow(host, w)
       return w
+    },
+    // The chats and the rows of a task; its trees' bundles are fake too.
+    'workspace.exportTask': (host, p) => {
+      const w = ws(host, p.id)
+      if (w.mode !== 'task') throw new Error(`workspace ${w.name} is a ${w.mode} workspace; this takes a task`)
+      notArchived(w)
+      const why = busyWhy(host, w, termsWhy(host, w.id))
+      if (why) throw new HostError('busy', why)
+      const chats = p.chats === false ? [] : chatsIn(host, w.id)
+      return {
+        trees: treesOf(host, w.id).map((x) => ({
+          workspace: x.id,
+          path: x.dir.slice(w.dir.length + 1),
+          bundle: made('bundle'),
+          ...gitOut(x, proj(host, x.projectId).origin),
+        })),
+        chats: made(JSON.stringify(chats.map((s) => movedChat(s)))),
+        meta: {
+          workspace: w.id,
+          name: w.name,
+          ...(w.ticket && { ticket: w.ticket }),
+          ...(w.label && { label: w.label }),
+          secretNames: secretNames(mods().hostOf(host) ?? {}),
+          envDropped: [],
+          lastSeqs: Object.fromEntries(chatsIn(host, w.id).map((s) => [s.id, s.lastSeq])),
+        },
+      }
+    },
+    // hostd's refusals; no revive.
+    'workspace.importTask': (host, p) => {
+      const h = H(host),
+        x = proj(host, p.project),
+        at = landRepos(x, h.projects, p.trees),
+        none = p.trees.filter((_, i) => !at[i])
+      if (none.length)
+        throw new HostError(
+          'refused',
+          `project ${x.name} here has no repository for ${none.map((t) => (t.origin ? `${t.path} (${t.origin})` : t.path)).join(', ')}; add it there first`,
+        )
+      const id = asWorkspaceId(rid()),
+        dir = `${x.path}/.duckdock/${id}`,
+        movedFrom = { host: p.fromHost, workspace: p.meta.workspace }
+      const task: Workspace = {
+        ...workspace(id, x, null),
+        name: p.meta.name,
+        dir,
+        mode: 'task',
+        ticket: p.meta.ticket ?? null,
+        ...(p.meta.label && { label: p.meta.label }),
+        movedFrom,
+      }
+      const trees = p.trees.map((t, i): Workspace => {
+        const y = at[i]!,
+          there = h.workspaces.find((w) => w.projectId === y.id && w.branch === t.branch)
+        if (there && p.onDiverged !== 'rename')
+          throw new HostError('diverged', `diverged: branch ${t.branch} here has commits the moved one lacks`)
+        return {
+          ...workspace(rid(), y, there ? `${t.branch}-moved-1` : t.branch),
+          name: p.meta.name,
+          dir: dir + y.path.slice(x.path.length),
+          parent: id,
+          movedFrom: { host: p.fromHost, workspace: t.workspace },
+        }
+      })
+      h.workspaces.push(task, ...trees)
+      const chats = JSON.parse(blobOf(p.chats.token).toString()) as MovedChat[]
+      for (const b of [p.chats, ...p.trees.map((t) => t.bundle)]) rmSync(blob(b.token), { force: true })
+      landChats(host, task, chats, p.fromHost)
+      for (const w of [task, ...trees]) wsRow(host, w)
+      return task
     },
     'blob.read': (_, p) => {
       const data = blobOf(p.token).toString('base64')

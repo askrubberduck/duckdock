@@ -223,7 +223,7 @@ export function sharedOp(
         (h, method, p) => client.call(h, method, p),
         m.from,
         m.to,
-        { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
+        { workspace: m.workspace, project: m.project, task: m.task, chats: m.chats, onDiverged: m.onDiverged },
         log,
       )
     case 'chat.copy':

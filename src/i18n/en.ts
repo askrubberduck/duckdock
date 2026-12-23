@@ -2905,6 +2905,10 @@ export const en = {
   'move.secrets': 'Missing on {host}: {names}. Add these secrets there, or what uses them fails.',
   'move.note':
     "Commits, uncommitted and untracked files go along; ignored files (.env) don't, and setup runs there. The original is archived once the copy is ready.",
+  'move.noteTask':
+    "Each repository's commits, uncommitted and untracked files go along. Ignored files (.env) and files outside the repositories don't. Setup runs there. The original is archived once the copy is ready.",
+  'move.noFolder':
+    'No folder project on {host} holds every repository of this task: {repos}. Add the folder and its repositories there first.',
   'move.go': 'Move',
   'move.diverged': '{branch} on {host} has commits this one lacks.',
   'move.rename': 'Import as {branch}-moved-N',
@@ -2922,6 +2926,7 @@ export const en = {
   'tui.moveTo': 'move {name} to: {hosts}',
   'tui.moveKeys': '1-9 host  esc cancel',
   'tui.moveNoHost': 'no other connected host',
+  'tui.moveNoFolder': 'no single folder on {host} holds {repos}; add it there first',
   'tui.moveNoProject': 'no single project for {origin} on {host}; add it there first',
   'attach.add': 'Attach files or images (or paste, or drop them on the chat)',
   'attach.file': 'File',

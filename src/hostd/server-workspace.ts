@@ -77,6 +77,8 @@ export function workspaceHandlers({
     'workspace.switch': sessions.workspaceSwitch,
     'workspace.export': sessions.workspaceExport,
     'workspace.import': (p) => sessions.workspaceImport(p, checkModel),
+    'workspace.exportTask': sessions.workspaceExportTask,
+    'workspace.importTask': sessions.workspaceImportTask,
     'workspace.diff': sessions.workspaceDiff,
     'workspace.revert': sessions.workspaceRevert,
     'workspace.files': sessions.workspaceFiles,

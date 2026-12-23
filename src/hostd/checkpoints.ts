@@ -12,6 +12,8 @@ import { runFile } from './proc.ts'
 import { capRedacted, redact } from './redact.ts'
 
 export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
+// An archived workspace's branch tip, kept while archive deleted the branch (deleteBranchOnArchive).
+export const tipRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/branch-${w}`
 export const restoreRef = (w: WorkspaceId) => `refs/duckdock-restore/auto-${w}` // a restore's copy of it (restore.ts)
 const SNAP_MS = 5 * 60_000 // a snapshot's git add: a hung clean filter or mount does not stop the rounds for good
 

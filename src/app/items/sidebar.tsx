@@ -150,7 +150,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     const k = key(h.name, w.id),
       at = placeOf(shelf(), k),
       grp = shelf().groups.find((x) => x.id === at),
-      to = w.mode === 'worktree' && !w.archivedAt ? state.hosts.filter((x) => x.connected && x.name !== h.name) : []
+      to = w.mode !== 'folder' && !w.archivedAt ? state.hosts.filter((x) => x.connected && x.name !== h.name) : []
     const ticketAction = (detach: boolean) => ({
       label: t(detach ? 'ticket.detach' : w.ticket ? 'ticket.replace' : 'ticket.attach'),
       disabled: !h.connected || w.ticket === undefined,

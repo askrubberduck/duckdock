@@ -120,6 +120,19 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       `project ${repo} is in task pay; remove the task first`,
       `${repo}: branch ${trees[0]!.branch} is workspace pay's`,
     ])
+    // moved to another host: the whole task, into a folder with each of its repositories
+    expect(await refusal(s.call('workspace.exportTask', { id }))).toBe(
+      'workspace pay is a worktree workspace; this takes a task',
+    )
+    const bundle = { token: 'none', size: 0, sha256: '' },
+      git = { headSha: '', checkpoint: '', tree: '', ownsBranch: true }
+    const moved = {
+      trees: [{ workspace: id, path: 'gone', bundle, branch: 'pay', origin: null, ...git }],
+      meta: { workspace: task.id, name: 'pay', secretNames: [], envDropped: [], lastSeqs: {} },
+    }
+    expect(
+      await refusal(s.call('workspace.importTask', { project, ...moved, chats: bundle, fromHost: 'a' })),
+    ).toEndWith(' here has no repository for gone; add it there first')
     const chat = await s.call('session.create', { workspace: task.id, agent: 'claude', permission: 'bypass' })
     await s.call('session.send', { session: chat.id, text: 'go' })
     await s.working(chat.id)
