@@ -80,7 +80,7 @@ export function useWsOps(m: WsOpsModel) {
             ),
         },
       })
-    if (w.mode !== 'worktree' || w.archivedAt) return remove()
+    if (w.mode === 'folder' || w.archivedAt) return remove()
     setPop({
       k: 'choose',
       text: t('tui.archiveOrRemove', { name: wsLabel(w) }),
@@ -114,7 +114,7 @@ export function useWsOps(m: WsOpsModel) {
     const h = state.hosts.find((x) => x.name === host),
       n = h ? runningSubs(h, s.id).length : 0
     const text = [t('tui.archiveChat', { title: s.title }), n && tn('sub.archiveAsk', n)].filter(Boolean).join(' ')
-    if (w?.mode !== 'worktree' || w.archivedAt) return setPop({ k: 'choose', text, opts: { y }, at: Date.now() })
+    if (!w || w.mode === 'folder' || w.archivedAt) return setPop({ k: 'choose', text, opts: { y }, at: Date.now() })
     setPop({
       k: 'choose',
       text,
@@ -132,7 +132,7 @@ export function useWsOps(m: WsOpsModel) {
       )
     setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
   }
-  // r on an archived worktree: workspace.restore after a y, then it opens, as the app's Restore; a refusal (branch gone) is the notice.
+  // r on an archived worktree or task: workspace.restore after a y, then it opens, as the app's Restore; a refusal (branch gone) is the notice.
   // On an archived chat's row: session.restore after a y, then it opens.
   function restoreWs() {
     const s = at?.s
@@ -151,7 +151,7 @@ export function useWsOps(m: WsOpsModel) {
         },
       })
     }
-    if (!at || !w || !onWs() || !w.archivedAt || w.mode !== 'worktree') return false
+    if (!at || !w || !onWs() || !w.archivedAt || w.mode === 'folder') return false
     const host = at.h.name,
       ws = w
     setPop({

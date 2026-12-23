@@ -90,7 +90,7 @@ export type FormPop = {
 // opens one), board (B: the project's posts; q the post typed), host (H: the machine and its hostd, logins,
 // installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), newWs (n's source
 // list: a branch, a PR or a ticket; each pick opens the new-chat form there, the workspace made as the chat starts),
-// newChat (n in a git project: where the chat runs), facSettings (the host popup's factory settings),
+// newChat (n in a git project, or in a folder with repositories: where the chat runs), facSettings (the host popup's factory settings),
 // modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
@@ -165,6 +165,7 @@ export type Pop = { up?: Pop } & (
       all?: true // the board of all projects (DD-239); host and project: the open one's, where a post goes by default
       only?: string // all projects' view of one project (its FeedScope key)
       to?: string // all projects': the project a post goes to (ctrl+p cycles); none: the open one
+      repos?: ProjectId[] // newChat: a new task's repositories (none: all)
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is the filter
       // add's tab (shift+tab cycles; none: folder): folder's q is the path; clone's the source typed; new's the name.
       // root: the folder clone and new make theirs in (folder's dir when it left); owner: the gh owner listed or

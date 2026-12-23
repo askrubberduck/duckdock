@@ -5,6 +5,7 @@ import { holderOf, holdWords, prOf, stackBase, stackGate, stackOf, stackPlace, s
 import { peekPrs, useDomainValue, useGitBusy, usePorts } from '../client/scope.ts'
 import { syncKey, syncPlace, useStackSync } from '../client/stack-sync.ts'
 import { ago, askOf, chatMark, key, setupText } from '../client/store.ts'
+import { checksSum, taskTrees } from '../client/task-folder.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type Artifact, type PullRequest, type Workspace, type WorkspaceStatus } from '../protocol.ts'
@@ -34,6 +35,8 @@ export function WsInfo({
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
   const busy = useGitBusy(h.name, w.id)
+  const trees = taskTrees(h, w),
+    sum = checksSum(trees)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
   const ports = usePorts(h.name, w.id, h.connected)
   const line = (k: string, v: string) => (
@@ -112,6 +115,8 @@ export function WsInfo({
         </text>
       ) : null}
       {line(t('common.path'), w.dir)}
+      {trees.length ? line(t('task.repos'), trees.map((x) => x.path).join(', ')) : null}
+      {sum.checks ? line(t('panel.tab.pr'), `${sum.prs} · ${sum.checks.text}`) : null}
       {ports.length
         ? line(t('tui.portLabel'), ports.map((p) => `:${p.port} ${p.name} · ${portWho(p)}`).join(', '))
         : w.port === undefined

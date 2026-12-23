@@ -18,6 +18,7 @@ import {
   wsActive,
   wsLabel,
 } from '../client/store.ts'
+import { mergedSum, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { VERSION, type Project, type Session, type Workspace } from '../protocol.ts'
@@ -105,7 +106,9 @@ export function reveal(id: string) {
       : undefined
   const s = id.startsWith('c:') ? h?.sessions.find((x) => x.id === id.slice(i + 1)) : undefined
   const archived = id.startsWith('w:') ? w?.archivedAt : s?.archivedAt && !w?.archivedAt
-  if (w) folds.set(archived ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
+  // a task's repository: under its task's row
+  const of = w?.parent ? h?.workspaces.find((x) => x.id === w.parent) : w
+  if (of) folds.set(archived ? `a:${host}/` : `p:${host}/${of.projectId}`, true)
 }
 // A host's archive row's rows (client/sidebar.ts archivedRows): its archived workspaces and chats, latest first.
 const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: p.id, name: p.name, on: [{ h, p }] })))
@@ -114,10 +117,19 @@ const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: 
 // chats (c:host/id); then the host's archived workspaces and chats under one row (a:host/). A filter keeps matching
 // workspaces (chats: by title and branch) and their project, every row open.
 // A workspace of subchats alone (rowless) has a row only while a filter matches it or it is the picked one (pick: its
-// row's id): a chat shows through its workspace's row.
+// row's id): a chat shows through its workspace's row. The picked task's repositories are rows under its own.
 export function wsRows(q: string, pick?: string): Row[] {
   return state.hosts.flatMap((h) => {
     const on = h.connected
+    const at = pick?.startsWith('c:')
+      ? h.sessions.find((s) => chatId(h.name, s.id) === pick)?.workspace.id
+      : h.workspaces.find((w) => wsId(h.name, w.id) === pick)?.id
+    const task = h.workspaces.find((w) => w.id === (h.workspaces.find((x) => x.id === at)?.parent ?? at))
+    const repos = (w: Workspace) =>
+      (w.id === task?.id ? taskTrees(h, w) : []).flatMap((x) => {
+        const p = h.projects.find((y) => y.id === x.w.projectId)
+        return p ? [wsRow(h, p, x.w, x)] : []
+      })
     const hit = (p: Project, w: Workspace) =>
       w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`))
     const projects = hostProjects(h)
@@ -126,12 +138,18 @@ export function wsRows(q: string, pick?: string): Row[] {
           const cs = chatsIn(h, p).filter(
             (r) => !q || fuzzy(q, `${h.name} ${p.name} ${chatTitle(r.s)} ${r.w.branch ?? ''}`),
           )
-          return { p, n: cs.length, rows: () => (cs.length ? cs.map(chatRow) : [noChats(p)]) }
+          // the repositories go under the task's open chat, else its first
+          const mine = cs.filter((r) => r.w.id === task?.id),
+            under = mine.find((r) => r.key === state.selected) ?? mine[0]
+          const rows = () => cs.flatMap((r) => [chatRow(r), ...(r === under ? repos(r.w) : [])])
+          return { p, n: cs.length, rows: () => (cs.length ? rows() : [noChats(p)]) }
         }
         const wss = h.workspaces
-          .filter((w) => !w.archivedAt && hit(p, w) && (!!q || pick === wsId(h.name, w.id) || !rowless(h, w)))
+          .filter(
+            (w) => !w.archivedAt && !w.parent && hit(p, w) && (!!q || pick === wsId(h.name, w.id) || !rowless(h, w)),
+          )
           .sort(wsOrder)
-        return { p, n: wss.length, rows: () => wss.map((w) => wsRow(h, p, w)) }
+        return { p, n: wss.length, rows: () => wss.flatMap((w) => [wsRow(h, p, w), ...repos(w)]) }
       })
       .filter(({ p, n }) => !q || n || fuzzy(q, `${h.name} ${p.name}`))
     const archived = archivedOf(h).filter(({ p, w, s }) =>
@@ -250,7 +268,9 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
   return {
     id: chatId(h.name, s.id),
     node: (sel, f) => {
-      const pr = folder ? undefined : prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+      const pr = folder ? undefined : prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt),
+        trees = taskTrees(h, w),
+        sum = mergedSum(trees)
       const title = chatTitle(s),
         at = lastActive(h.name, s)
       return (
@@ -276,17 +296,18 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
           >
             {isUnread(k) ? <b>{title}</b> : title}
           </text>
-          {folder ? null : (
+          {folder || sum ? null : (
             <text
               fg={C.dim}
               flexShrink={0}
               wrapMode="none"
             >
               {' '}
-              {cut(w.branch ?? wsLabel(w), 16)}
+              {cut(trees[0]?.w.branch ?? w.branch ?? wsLabel(w), 16)}
             </text>
           )}
           {gear([s])}
+          {sum ? <Merged x={sum} /> : null}
           {pr ? (
             <text
               fg={C.dim}
@@ -307,6 +328,17 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
     },
   }
 }
+// A task's row: how many of its PRs are merged.
+const Merged = ({ x }: { x: NonNullable<ReturnType<typeof mergedSum>> }) => (
+  <text
+    fg={C[x.role]}
+    flexShrink={0}
+    wrapMode="none"
+  >
+    {' '}
+    {x.text}
+  </text>
+)
 // A chats-layout project with none: a note under it (n starts one).
 const noChats = (p: Project): Row => ({
   node: () => (
@@ -321,15 +353,17 @@ const noChats = (p: Project): Row => ({
 
 // A workspace row: its chats' mark, label (bold while unread), and at its end the PR (an archived one: its project,
 // or the host it moved to), setup failed, scripts running, unread count, age.
-function wsRow(h: HostState, p: Project, w: Workspace): Row {
+// repo: a task's repository, by its folder, set under the task.
+function wsRow(h: HostState, p: Project, w: Workspace, repo?: TaskRepo): Row {
   const on = h.connected
   return {
     id: `w:${h.name}/${w.id}`,
     node: (sel, f) => {
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
       const { mark: m, unread, ask } = marksOf([{ host: h.name, sessions: ss }])
-      const pr = prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
-      const label = wsLabel(w),
+      const pr = prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt),
+        sum = mergedSum(taskTrees(h, w))
+      const label = repo?.path ?? wsLabel(w),
         at = wsActive(h, w)
       return (
         <box
@@ -344,7 +378,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
             ask={ask}
             on={on}
             none={ss.length ? ' ' : '·'}
-            pre={`${mark(sel)} `}
+            pre={`${mark(sel)} ${repo ? '  ' : ''}`}
             post=" "
           />
           <text
@@ -371,6 +405,8 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
               {on ? prChip(pr) : ` #${pr.number}`}
               {pr.state === 'open' && pr.checks === 'pending' && <span fg={C.dim}>…</span>}
             </text>
+          ) : sum ? (
+            <Merged x={sum} />
           ) : null}
           {w.setup?.state === 'failed' ? (
             <text

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { Workspace } from '../protocol.ts'
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
 
 // n: the places, as the app's New workspace screen, the cursor on a new branch (client defaultPlace). A new branch is
@@ -114,4 +115,55 @@ test("a published document: a line in its chat, a row of the workspace's artifac
     ),
   )
   expect(h.calls.findLast(([, m]) => m === 'session.send')?.[2]).toMatchObject({ session: 'a3f9' })
+})
+
+// A task (client/task-folder.ts): n in a folder with repositories, its repositories as rows under it, each with its own
+// changes. The task's verbs (archive) are not a repository's.
+test('n in a folder with repositories: a task in the checked ones, their changes under it, its archive', async () => {
+  const { createMockClient } = await import('../client/mock.ts') // it reads the harness's env
+  const client = createMockClient()
+  await client.call('local', 'project.add', { path: '/Users/me/code' })
+  const h = await appHarness({ client })
+  const at = (name: string) => new RegExp(`│›[^│]*\\s${name}\\s`)
+  const go = async (name: string, key: string) => {
+    for (let i = 0; i < 20 && !at(name).test(await h.frame()); i++) await h.keys(key)
+    expect(await h.frame()).toMatch(at(name))
+  }
+  await h.until('the folder', (s) => /│[^│]*\scode\s/.test(s))
+  await h.idle()
+  await h.keys('Tab')
+  await go('code', 'Down')
+  await h.keys('n')
+  await h.until('the repositories, all on', (s) => s.includes('[x] demo') && s.includes('[x] legacy'))
+  await h.keys('Down', 'Enter')
+  await h.until('one off', (s) => s.includes('[ ] demo') && s.includes('[x] legacy'))
+  await h.keys('Enter', 'Up', 'Enter')
+  await h.until('its form', (s) => s.includes('New task: demo, legacy'))
+  await h.type('add a flag')
+  await h.keys('Enter')
+  await h.until('its chat', (s) => s.includes('❯ add a flag'))
+  await h.keys('Tab')
+  await go('legacy', 'Down')
+  await h.keys('d')
+  expect(await h.frame()).not.toContain('confirm')
+  await h.keys('Enter')
+  const made = (await client.call('local', 'workspace.list', {})) as Workspace[]
+  const task = made.find((w) => w.mode === 'task')!,
+    legacy = made.find((w) => w.parent === task.id && w.dir.endsWith('/legacy'))!
+  await h.until('its own diff', () =>
+    h.calls.some(([, m, p]) => m === 'workspace.diff' && (p as { id: string }).id === legacy.id),
+  )
+  await h.keys('Tab')
+  await go('add a flag', 'Up')
+  await h.keys('d')
+  await h.until('the question', (s) => s.includes('confirm'))
+  h.later(450) // CONFIRM_DELAY
+  await h.keys('a')
+  await h.until('its agent still runs', (s) => s.includes('stop it and archive'))
+  h.later(450)
+  await h.keys('y')
+  await h.until('archived', () =>
+    h.calls.some(([, m, p]) => m === 'workspace.archive' && (p as { id: string }).id === task.id),
+  )
+  await h.until('one archived entry, no repository of its own', (s) => s.includes('Archived · 1'))
 })

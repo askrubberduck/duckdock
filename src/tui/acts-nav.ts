@@ -96,7 +96,7 @@ export function navActs(m: NavActsModel) {
   const openPalette = () => setPop({ k: 'menu', kind: 'palette', q: '', idx: 0 })
   const ACT: Record<string, (id?: string) => unknown> = {
     // enter on a project row or a host's archive row folds or opens it (panel-ws.tsx)
-    open: () => (w ? focusOn('composer') : wsCur && !filter?.q ? toggleRow(wsCur) : false), // a filter opens every row
+    open: () => (w ? focusOn(w.parent ? 'changes' : 'composer') : wsCur && !filter?.q ? toggleRow(wsCur) : false), // a filter opens every row
     info: () => (w ? setFocus('main') : false),
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
