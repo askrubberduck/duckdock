@@ -1,5 +1,11 @@
 # The remote panel and what it trusts
 
+There are two ways to reach your chats from another device:
+
+- **The remote panel** (this page): the chats of every agent, and most of what the app does. No duckdock server gets
+  your chats. With your own domain, the service that ends TLS can read them.
+- **Remote Control**: a Claude chat alone, on claude.ai. See [below](#remote-control-on-claudeai).
+
 `duckdock remote` (also Settings › Remote access, the TUI's `/devices`) runs a web panel for a paired
 device: a phone or another computer. A device reaches it in one of two ways, or both:
 
@@ -72,3 +78,18 @@ limits, accepted rather than closed:
 
 What does hold: a request without a paired device's token is refused. A pairing code lives for 5 minutes and pairs one device. A
 wrong code does not use it up: there are 31^8 codes, too many to guess in that time.
+
+## Remote Control on claude.ai
+
+Remote Control mirrors one Claude chat to a session on claude.ai. It is off until you turn it on: in the
+chat's menu of the app, or with `/remote` in the TUI.
+Chats of other agents do not have it: use the remote panel.
+
+- **What goes to Anthropic:** the chat's title and folder, its latest history, messages, thinking, tool calls, your own shell
+  commands, and the output of both.
+  hostd masks the secrets it knows first. claude.ai keeps the session in your account.
+- **What comes back:** messages and images, approval answers, interrupts, a model and a title. claude.ai cannot change
+  the chat's permission mode.
+- **The login:** hostd reads the claude.ai login that `claude` keeps on the host. It sends the login only to
+  Anthropic.
+- Turn it off the same way. The session on claude.ai stays there until you delete it.

@@ -253,6 +253,7 @@ export function createLifecycle(
         s.title = handoffTitle(s, p.agent)
         s.permission = p.permission ?? permOf(host, p.agent, s.workspace.projectId)
         s.agent = p.agent
+        if (!AGENT_TRAITS[s.agent].remote) delete s.remote // hostd ends the mirror too
       } else if (p.agent && p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
         if (p[k] === null) delete s[k]

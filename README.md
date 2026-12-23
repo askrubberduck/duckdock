@@ -83,6 +83,15 @@ the model and the permission mode, type, `enter`.
 project is marked unsafe, which forces `ask`. Chats of every agent but opencode start in plan mode unless you turn it off
 in settings or in the composer's `+` menu.
 
+## From a phone or another computer
+
+- **The remote panel** (`duckdock remote`, Settings › Remote access) shows the chats of every agent. No duckdock server
+  gets them.
+- **Remote Control** mirrors one Claude chat to claude.ai, both ways. Turn it on in the chat's menu, in the TUI with `/remote`. Anthropic then gets
+  the chat's text and tool output, with the secrets that hostd knows masked.
+
+[docs/remote.md](docs/remote.md) tells what each way sends and trusts.
+
 ## In the TUI
 
 The composer always types. `tab` moves between it and the lists, whose letters act only while they have
@@ -176,7 +185,7 @@ stop; the chats resume afterwards.
 
 - [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
 - [docs/factory.md](docs/factory.md): the steps, the rules and the hooks that a project adds to the factory line.
-- [docs/remote.md](docs/remote.md): the remote panel for a phone, what a paired device may do, and
+- [docs/remote.md](docs/remote.md): the remote panel for a phone, Remote Control on claude.ai, what a paired device may do, and
   what the panel does not protect against.
 - [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.
 

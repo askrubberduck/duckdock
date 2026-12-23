@@ -89,7 +89,11 @@ test('a step opens in place and closes; a plain click opens a link, a drag, a ri
       await h.mouse.release(dx, dy)
     })
 
-    // Remote Control on: its line's claude.ai link opens on a click
+    // Remote Control on, in a Claude chat (this one is Codex's): its line's claude.ai link opens on a click
+    await h.keys('C-k')
+    await h.type('summarise meeting notes')
+    await h.keys('Enter')
+    await h.until('the Claude chat', (s) => s.includes('Reading the notes folder'))
     await h.type('/remote')
     await h.keys('Enter')
     rows = (

@@ -108,6 +108,8 @@ export interface AgentTraits {
   balance: boolean
   // While its chat waits, hostd can renew the chat's prompt cache with a hidden one-shot request (AdapterFactory.warm).
   keepWarm: boolean
+  // Its chat can be mirrored to claude.ai (Remote Control, session.remote): Claude's own feature, for Claude chats alone.
+  remote: boolean
   // The human picks the release channel its own update follows; hostd writes it into its config (AgentModule.setChannel).
   channel: boolean
   // Its next-message suggestion after a turn (Session.suggestion): free, its own and always on (claude's prompt
@@ -173,6 +175,7 @@ export const AGENT_TRAITS = {
     adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
     balance: false,
     keepWarm: true,
+    remote: true,
     channel: true,
     suggest: 'free',
   },
@@ -230,6 +233,7 @@ export const AGENT_TRAITS = {
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
     keepWarm: false,
+    remote: false,
     channel: false,
     suggest: 'paid',
   },
@@ -281,6 +285,7 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] }, // its provider keys are its sign-in
     balance: false,
     keepWarm: false,
+    remote: false,
     channel: false,
     suggest: 'paid',
   },
@@ -333,6 +338,7 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] },
     balance: true,
     keepWarm: false,
+    remote: false,
     channel: false,
     suggest: null,
   },
@@ -380,6 +386,7 @@ export const AGENT_TRAITS = {
     adv: { base: null, keys: [] },
     balance: false,
     keepWarm: false,
+    remote: false,
     channel: false,
     suggest: null,
   },
@@ -393,6 +400,14 @@ export const keepWarmCheck = (a: AgentKind, p: { keepWarm?: boolean }) => {
   if (Object.keys(p).some((k) => k !== 'session' && k !== 'keepWarm')) throw new Error('keepWarm changes alone')
   if (p.keepWarm && !AGENT_TRAITS[a].keepWarm) throw new HostError('refused', `${a} cannot keep warm`)
 }
+
+// session.remote's on (hostd and the mock); off is never refused.
+export const REMOTE_CLAUDE_ONLY = 'only a Claude chat can use it; open this chat in the duckdock remote panel'
+export const remoteCheck = (a: AgentKind, p: { on: boolean }) => {
+  if (p.on && !AGENT_TRAITS[a].remote) throw new HostError('refused', `Remote Control: ${REMOTE_CLAUDE_ONLY}`)
+}
+// Whether a client shows the Remote Control switch; on for another agent's chat (a hostd before 0.13.0): to turn it off.
+export const canRemote = (s: Pick<Session, 'agent' | 'remote'>) => AGENT_TRAITS[s.agent].remote || !!s.remote
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.
 export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS, t)

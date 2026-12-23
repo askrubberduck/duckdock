@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { canRemote } from '../../agents.ts'
 import { chatAt, complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import {
   askSlash,
@@ -97,7 +98,11 @@ export function useSlash(m: SlashModel) {
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash])
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
   // unlisted (client/slash.ts) reads a command's name; the palette's reads the binding: the lab-gated ones' are alike.
-  const own = () => Object.entries(SLASH).map(([name, id]) => ({ name, description: desc(id) }))
+  // /remote (name and binding alike) only on a chat that takes it: hostd refuses it on another agent's.
+  const hidden = (name: string, q: string) =>
+    unlisted(name, q) || (name === 'remote' && !!cur && !canRemote(cur.session))
+  const own = () =>
+    Object.entries(SLASH).flatMap(([name, id]) => (hidden(name, slashQ ?? '') ? [] : [{ name, description: desc(id) }]))
   const slashOf = (q: string | null, mid: boolean) =>
     (q !== null
       && !formSlash?.handoff // its message is the plan: no command
@@ -229,6 +234,6 @@ export function useSlash(m: SlashModel) {
     mark(shell)
   }
 
-  return { desc, unlisted, slashList, mentionList, mentionQ, slashKey, reslash }
+  return { desc, unlisted: hidden, slashList, mentionList, mentionQ, slashKey, reslash }
 }
 export type Slash = ReturnType<typeof useSlash>

@@ -1,6 +1,6 @@
 // What a chat does besides its turns: shell, compact, tasks, interrupt, and the reads of its events.
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, remoteCheck } from '../../agents.ts'
 import { midTurn, runningBg, SEARCH_BEST, SEARCH_PAGE, settled, snippetOf, liveEvents } from '../../protocol.ts'
 import type { BgTask, MessageHit, Session } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -61,6 +61,7 @@ export function createTools(cx: Deps, mods: () => Ctx, c: Core, q: Queue, t: Tur
     },
     'session.remote': (host, p) => {
       const { s } = find(host, p.session)
+      remoteCheck(s.agent, p)
       if (p.on) s.remote = `https://claude.ai/code/cse_mock${s.id}`
       else delete s.remote
       emit(row(host, s))
