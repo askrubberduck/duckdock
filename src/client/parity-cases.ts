@@ -22,6 +22,7 @@ import { until } from '../test-hostd.ts'
 export interface Side {
   call<M extends Method>(m: M, p: Params<M>): Promise<Result<M>>
   repo(): Promise<string> // a git repo with a commit, not yet a project
+  folder(): Promise<{ path: string; repos: string[] }> // a plain folder with two git repos in it, no projects yet
   dirty(w: Workspace): Promise<void> // uncommitted changes in its tree
   working(session: string): Promise<void> // till the chat is mid-turn (its agent never ends the turn)
   // a project on the factory line, and a ticket its tracker reads (its body and blocked-by links as given); epic: an
@@ -81,6 +82,56 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       `project ${name} already has a folder workspace`,
     )
     expect(await refusal(s.call('board.say', { project: asProjectId('nope'), text: 'hi' }))).toBe('no project nope')
+  })
+
+  on('a task has a worktree of each repository, and archives, restores and goes whole', async (s) => {
+    const at = await s.folder(),
+      add = async (path: string) => (await s.call('project.add', { path })).id
+    const project = await add(at.path),
+      repos = [await add(at.repos[0]!), await add(at.repos[1]!)],
+      other = await add(await s.repo())
+    const make = (extra: object) => s.call('workspace.create', { project, mode: 'task', ...extra })
+    const rows = async () =>
+      (await s.call('workspace.list', {})).filter((w) => w.projectId === project || repos.includes(w.projectId))
+    expect(await refusal(make({}))).toBe('a task takes repos')
+    expect(await refusal(make({ repos: [other] }))).toStartWith(`project ${other} is not a repository in `)
+    expect(await rows()).toEqual([])
+
+    const task = await make({ repos, name: 'pay' })
+    const trees = (await rows()).filter((w) => w.parent === task.id)
+    expect(trees.map((w) => [w.projectId, w.mode, w.name, w.dir.startsWith(`${task.dir}/`)])).toEqual(
+      repos.map((r) => [r, 'worktree', 'pay', true]),
+    )
+    expect(new Set(trees.map((w) => w.branch)).size).toBe(1)
+    const id = trees[0]!.id,
+      repo = at.repos[0]!.split('/').pop()
+    const whole = `workspace pay (${repo}) is part of a task; use the task`
+    expect([
+      await refusal(s.call('session.create', { workspace: id, agent: 'claude' })),
+      await refusal(s.call('workspace.switch', { id, branch: 'dd-other' })),
+      await refusal(s.call('workspace.export', { id })),
+      await refusal(s.call('workspace.archive', { id, force: true })),
+      await refusal(s.call('workspace.restore', { id })),
+      await refusal(s.call('workspace.remove', { id, force: true })),
+      await refusal(s.call('project.remove', { id: repos[0]!, force: true })),
+      await refusal(make({ repos, name: 'pay' })),
+    ]).toEqual([
+      ...Array<string>(6).fill(whole),
+      `project ${repo} is in task pay; remove the task first`,
+      `${repo}: branch ${trees[0]!.branch} is workspace pay's`,
+    ])
+    const chat = await s.call('session.create', { workspace: task.id, agent: 'claude', permission: 'bypass' })
+    await s.call('session.send', { session: chat.id, text: 'go' })
+    await s.working(chat.id)
+    expect(await refusal(s.call('workspace.git', { id, op: 'pull' }))).toStartWith('workspace busy: 1 chat(s) working')
+
+    const archived = async () => (await rows()).map((w) => !!w.archivedAt)
+    await s.call('workspace.archive', { id: task.id, force: true })
+    expect(await archived()).toEqual([true, true, true])
+    await s.call('workspace.restore', { id: task.id })
+    expect(await archived()).toEqual([false, false, false])
+    await s.call('workspace.remove', { id: task.id, force: true })
+    expect(await rows()).toEqual([])
   })
 
   on('feedOff names the widest level that puts a chat out of the feed; a tag of it is refused', async (s) => {

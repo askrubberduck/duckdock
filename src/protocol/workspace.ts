@@ -66,6 +66,7 @@ export interface Workspace {
   repoPath: string // the project path
   dir: string // where the agents run
   mode: WorkspaceMode
+  parent?: WorkspaceId // a task's worktree: the task, which holds the chats and is archived, restored and removed whole
   branch: string | null // checked out in dir as hostd last looked (a turn's end, workspace.list/status); a duck worktree's placeholder may be renamed once, see session.rename
   // Its own base is where HEAD left this branch, computed each time (workspace.diff): a PR's base for one made from or
   // switched to a PR, else the project path's branch a new one was cut from; null (an adopted branch, older rows): the
@@ -89,6 +90,15 @@ export interface Workspace {
   diff?: { added: number; removed: number; ahead: number }
   review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
   views?: ViewState[] // the last builds of views in its dir, this hostd run's (building while one runs); absent: none ran
+}
+// The repositories that a task in folder can take: the host's git projects under its path, none inside another.
+export function taskRepos<P extends Pick<Project, 'path' | 'git'>>(
+  folder: Pick<Project, 'path' | 'git'>,
+  projects: P[],
+) {
+  if (folder.git) return []
+  const under = projects.filter((x) => x.git && x.path.startsWith(`${folder.path}/`))
+  return under.filter((x) => !under.some((y) => x.path.startsWith(`${y.path}/`)))
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {

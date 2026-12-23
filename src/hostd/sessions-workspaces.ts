@@ -1,12 +1,13 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 
 import { flights } from '../cache.ts'
 import { DUCK_NAMES, defaultNamed } from '../ducks.ts'
 import {
   cleanName,
   sameTicket,
+  taskRepos,
   HostError,
   midTurn,
   type Params,
@@ -78,11 +79,22 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     return p
   }
 
+  // Refused for one worktree of a task: its chats, archive, restore, remove, switch and move are the whole task's.
+  const ofTask = (w: Workspace) => {
+    if (w.parent) throw new Error(`workspace ${w.name} (${basename(w.repoPath)}) is part of a task; use the task`)
+    return w
+  }
   const liveWs = (id: WorkspaceId) => {
     const w = mustWs(id)
     if (removingWorkspaces.has(id)) throw new Error(`workspace ${w.name} is being removed`)
     if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-    if (blocking.has(id)) throw new Error(`workspace ${w.name} is being archived, restored or switched; try again`)
+    ofTask(w)
+    const trees = db.treesOf(id)
+    if (trees.some((x) => x.archivedAt))
+      throw new Error(`the archive of task ${w.name} stopped half way; archive it again`)
+    // a task's chat edits its worktrees: an op in one of them holds it too
+    if ([w, ...trees].some((x) => blocking.has(x.id)))
+      throw new Error(`workspace ${w.name} is being archived, restored or switched; try again`)
     return w
   }
   const dirOf = (w: Workspace) => {
@@ -153,7 +165,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     await worktreeRemove(repo, dir).catch(() => {})
     // A dir git could not remove (its admin dir gone, a remove cut short) goes too, unsaved files with it (the human,
     // 2026-12-17). Only one in our wt dir that links into this repo: two projects of one basename share wt names.
-    if (existsSync(dir) && real(join(dir, '..')) === real(join(home, 'wt')) && (await linksInto(repo, dir)))
+    if (
+      existsSync(dir)
+      && `${real(join(dir, '..'))}/`.startsWith(`${real(join(home, 'wt'))}/`)
+      && (await linksInto(repo, dir))
+    )
       await rm(dir, { recursive: true, force: true }).catch(() => {})
     await git(repo, ['worktree', 'prune']).catch(() => {}) // dir deleted by hand: unregister so branch -D works
     if (ownsBranch && branch) await git(repo, ['branch', '-D', branch]).catch(() => {})
@@ -247,6 +263,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
   const syncBranch = (w: Workspace, branch: string | null) => {
     if (branch === w.branch || !db.workspace(w.id)) return w
+    if (w.mode === 'task') return w
     if (w.mode === 'folder') return (db.renameBranch(w.id, branch), wsChanged(w.id))
     if (!branch || w.archivedAt) return w
     void serial(
@@ -279,33 +296,41 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // realpath (the dir, even wt itself, may not exist yet, and /var is /private/var once it does).
   const wtKey = (d: string) => `dir:${basename(d)}`
   const wtDir = (repo: string, n: string) => join(home, 'wt', `${repoDir(repo)}-${n}`)
-  async function duckName(proj: ProjectRow, prefix: string, held: string[], avoid?: string) {
-    const rows = db.workspaces(proj.id)
-    const used = new Set(rows.map((w) => w.name)),
-      taken = new Set(rows.map((w) => w.branch)) // an archived one's too, its branch deleted
-    const o = settings.remote(proj.id)
-    const refs = new Set(
-      (await tryGit(proj.path, ['for-each-ref', '--format=%(refname)', 'refs/heads', `refs/remotes/${o}`]))?.split('\n')
-        ?? [],
+  // More than one project (a task's): free in each. The dir is the first's.
+  async function duckName(projs: ProjectRow[], held: string[], avoid?: string) {
+    const all = await Promise.all(
+      projs.map(async (proj) => {
+        const rows = db.workspaces(proj.id),
+          o = settings.remote(proj.id),
+          heads = ['refs/heads', `refs/remotes/${o}`]
+        const refs = await tryGit(proj.path, ['for-each-ref', '--format=%(refname)', ...heads])
+        return {
+          key: (name: string) => `${proj.id}/${name}`,
+          prefix: settings.effective(proj.id).branchPrefix ?? '',
+          used: new Set(rows.map((w) => w.name)),
+          taken: new Set(rows.map((w) => w.branch)), // an archived one's too, its branch deleted
+          refs: new Set(refs?.split('\n')),
+          heads,
+        }
+      }),
     )
     const start = Math.floor(Math.random() * DUCK_NAMES.length)
     for (let n = 1; ; n++) {
       for (let i = 0; i < DUCK_NAMES.length; i++) {
         const d = DUCK_NAMES[(start + i) % DUCK_NAMES.length]!,
-          name = n === 1 ? d : `${d}-${n}`,
-          b = `${prefix}${name}`
-        if (
-          used.has(name)
-          || picking.has(`${proj.id}/${name}`)
-          || refs.has(`refs/heads/${b}`)
-          || refs.has(`refs/remotes/${o}/${b}`)
-          || taken.has(b)
-          || b === avoid
-          || existsSync(wtDir(proj.path, name))
-        )
-          continue
-        picking.add(`${proj.id}/${name}`)
-        held.push(`${proj.id}/${name}`)
+          name = n === 1 ? d : `${d}-${n}`
+        const busy = all.some((x) => {
+          const b = `${x.prefix}${name}`
+          return (
+            x.used.has(name)
+            || picking.has(x.key(name))
+            || x.heads.some((h) => x.refs.has(`${h}/${b}`))
+            || x.taken.has(b)
+            || b === avoid
+          )
+        })
+        if (busy || existsSync(wtDir(projs[0]!.path, name))) continue
+        for (const x of all) (picking.add(x.key(name)), held.push(x.key(name)))
         return name
       }
     }
@@ -335,12 +360,68 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   async function createWorkspace(p: Params<'workspace.create'>, fork?: Fork) {
     const held: string[] = []
     try {
-      return await makeWorkspace(p, held, fork)
+      return await (p.mode === 'task' ? makeTask(p, held) : makeWorkspace(p, held, fork))
     } finally {
       for (const k of held) picking.delete(k)
     }
   }
-  async function makeWorkspace(p: Params<'workspace.create'>, held: string[], fork?: Fork) {
+  // Its row goes first, then a worktree for each repository: one that fails removes the task, and a hostd killed
+  // between leaves a task that the human removes.
+  async function makeTask(p: Params<'workspace.create'>, held: string[]) {
+    const proj = mods().liveProject(p.project),
+      can = taskRepos(proj, db.projects())
+    const repos = [...new Set(p.repos)].map((id) => {
+      const x = can.find((y) => y.id === id)
+      if (!x) throw new Error(`project ${id} is not a repository in ${proj.name}`)
+      return x
+    })
+    if (!repos.length) throw new Error('a task takes repos')
+    const duck = p.name ? undefined : await duckName([proj, ...repos], held)
+    const task = await makeWorkspace({ ...p, name: p.name || duck }, held, undefined, {
+      dir: wtDir(proj.path, duck ?? newWorkspaceId()),
+    })
+    try {
+      return await serial(task.id, async () => {
+        for (const x of repos) {
+          const at = { parent: task.id, dir: join(task.dir, relative(proj.path, x.path)) }
+          const w = await makeWorkspace(
+            { project: x.id, mode: 'worktree', name: task.name },
+            held,
+            undefined,
+            at,
+          ).catch((e: Error) => {
+            e.message = `${x.name}: ${e.message}`
+            throw e
+          })
+          if (w.parent !== task.id) throw new Error(`${x.name}: branch ${w.branch} is workspace ${w.name}'s`)
+        }
+        taskGuides(task)
+        return db.workspace(task.id)!
+      })
+    } catch (e) {
+      await removeWorkspace(task.id, true, true) // undoImport: nothing of the human's to checkpoint
+      throw e
+    }
+  }
+  // The folder's own instructions for the task's chats. Codex reads the AGENTS.md of its start dir alone, so the
+  // task's names each repository's.
+  function taskGuides({ id, repoPath, dir }: Workspace) {
+    if (existsSync(join(repoPath, 'CLAUDE.md'))) copyFileSync(join(repoPath, 'CLAUDE.md'), join(dir, 'CLAUDE.md'))
+    const file = join(repoPath, 'AGENTS.md'),
+      own = existsSync(file) ? readFileSync(file, 'utf8').trimEnd() : ''
+    const theirs = db.treesOf(id).flatMap((w) => {
+      const f = join(w.dir, 'AGENTS.md')
+      return existsSync(f) ? [`- ${relative(dir, f)}`] : []
+    })
+    const list = theirs.length
+      ? ['This folder holds several repositories. Before you work in one, read its AGENTS.md:', '', ...theirs].join(
+          '\n',
+        )
+      : ''
+    if (own || list) writeFileSync(join(dir, 'AGENTS.md'), `${[own, list].filter(Boolean).join('\n\n')}\n`)
+  }
+  type At = { dir?: string; parent?: WorkspaceId } // a task's dir, or its worktree's
+  async function makeWorkspace(p: Params<'workspace.create'>, held: string[], fork?: Fork, at: At = {}) {
     if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
       throw new Error('pr takes a worktree workspace and no branch')
     const label = p.label === undefined ? undefined : cleanName(redact(p.label), 'label') // redacted first: cleanName joins whitespace
@@ -363,11 +444,23 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         branch,
         baseBranch: null,
       }
+    } else if (p.mode === 'task') {
+      const dir = at.dir!
+      mkdirSync(dir, { recursive: true })
+      w = {
+        id,
+        projectId: proj.id,
+        name: p.name!,
+        repoPath: proj.path,
+        dir,
+        mode: 'task',
+        branch: null,
+        baseBranch: null,
+      }
     } else if (p.mode === 'worktree') {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
       const eff = settings.effective(proj.id)
-      const duck =
-        !p.name && p.pr === undefined ? await duckName(proj, eff.branchPrefix ?? '', held, fork?.avoid) : undefined
+      const duck = !p.name && p.pr === undefined ? await duckName([proj], held, fork?.avoid) : undefined
       const name = p.name || duck || `pr-${p.pr}`
       // An archived workspace whose branch archive deleted still owns the name: a new branch of it would be taken for
       // its work on restore.
@@ -395,6 +488,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const orphan =
         !!t.occupied
         && !fork
+        && !at.parent
         && !picking.has(wtKey(t.occupied))
         && real(join(t.occupied, '..')) === real(join(home, 'wt'))
         && !db.workspaces().some((x) => real(x.dir) === real(t.occupied!))
@@ -405,7 +499,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         if (other) return { ...other, existing: true as const }
         throw new Error(`branch ${branch} is checked out in ${t.occupied}`)
       }
-      const dir = orphan ? t.occupied! : wtDir(proj.path, duck ?? id)
+      const dir = orphan ? t.occupied! : (at.dir ?? wtDir(proj.path, duck ?? id))
       ;(held.push(wtKey(dir)), picking.add(wtKey(dir))) // same tick as the check above
       // Only a branch made here, from HEAD or origin's base, is ours to delete.
       if (!orphan)
@@ -433,7 +527,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         // Best effort: the worktree is usable without them.
         await copyIgnored(proj.path, dir, eff.files, mods().ownFile).catch((e: Error) => void (unfiled = e.message))
       }
-      w = { id, projectId: proj.id, name, repoPath: proj.path, dir, mode: 'worktree', branch, baseBranch }
+      w = {
+        id,
+        projectId: proj.id,
+        name,
+        repoPath: proj.path,
+        dir,
+        mode: 'worktree',
+        branch,
+        baseBranch,
+        parent: at.parent,
+      }
       try {
         mods().liveProject(proj.id) // project.remove may have started (or finished) while git ran
       } catch (e) {
@@ -458,12 +562,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // Why the workspace's tree can't change under it now, or null.
   // Background tasks and shell runs count too: they write to the tree after the turn.
   // terms: what runs in its terminals (termsIn), for an archive, a remove or a move, which end them.
+  // A task's worktree is busy with the task's chats, a task with its worktrees' scripts.
   function busyWhy(ws: WorkspaceId, terms: string | null = null) {
-    const ids = chatsIn(ws)
+    const ids = chatsIn(db.workspace(ws)?.parent ?? ws)
     const chats = ids.filter((s) => midTurn(s.status)).length
     const tasks = ids.reduce((n, s) => n + mods().bgOf(s.id), 0)
     const shells = ids.reduce((n, s) => n + mods().shellsOf(s.id), 0)
-    const runs = scripts.runningIn(ws)
+    const runs = [ws, ...db.treesOf(ws).map((x) => x.id)].reduce((n, x) => n + scripts.runningIn(x), 0)
     if (!chats && !tasks && !shells && !runs && !terms) return null
     return `workspace busy: ${[chats && `${chats} chat(s) working`, tasks && `${tasks} background task(s) running`, shells && `${shells} shell run(s) going`, runs && `${runs} script(s) running`, terms].filter(Boolean).join(', ')}`
   }
@@ -496,19 +601,48 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   // For archive/restore/switch, inside serial: a removal queued before them is done (row gone), one queued
   // after waits.
-  const opWs = (id: WorkspaceId) => {
+  const opWs = (id: WorkspaceId, inTask = false) => {
     const w = mustWs(id)
-    if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
-    return w
+    if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a ${w.mode} workspace; this takes a worktree`)
+    return inTask ? w : ofTask(w)
+  }
+  // For archive and restore: a task goes with its worktrees.
+  const keptWs = (id: WorkspaceId) => {
+    const w = mustWs(id)
+    return w.mode === 'task' ? w : opWs(id, true)
   }
 
   // An archived workspace's branch tip, kept while archive deleted the branch (deleteBranchOnArchive).
   const tipRef = (id: WorkspaceId) => `refs/duckdock-checkpoints/branch-${id}`
+  // A worktree's part of its archive: its work saved, the worktree and maybe its branch gone. Whether its terminals ended.
+  async function archiveTree(w: Workspace, there: boolean, end: () => Promise<boolean>) {
+    // Before teardown: the work as the user left it.
+    if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
+    await scripts.teardown(w)
+    const ended = await end()
+    await dropWorktree(w.repoPath, w.dir, w.branch, false)
+    let drop = false
+    try {
+      drop = !!settings.effective(w.projectId).deleteBranchOnArchive
+    } catch (e) {
+      unread(w, 'branch kept', e) // a broken trusted file: off
+    }
+    // Only a branch duckdock made; its tip kept for restore. One git refuses to delete (checked out elsewhere) stays,
+    // and so does not hold the archive.
+    if (drop && w.branch && db.ownsBranch(w.id) && (await hasRef(w.repoPath, `refs/heads/${w.branch}`))) {
+      await git(w.repoPath, ['update-ref', tipRef(w.id), `refs/heads/${w.branch}`])
+      if ((await tryGit(w.repoPath, ['branch', '-D', w.branch])) === null)
+        await tryGit(w.repoPath, ['update-ref', '-d', tipRef(w.id)])
+    }
+    await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env, settings.remote(w.projectId)) // its archive checkpoint keeps the work
+    return ended
+  }
   // branch (autoArchive): only while the tree still has it checked out, as seen inside the lock.
-  function archiveWorkspace(p: Params<'workspace.archive'>, branch?: string) {
+  function archiveWorkspace(p: Params<'workspace.archive'>, branch?: string): Promise<Workspace> {
     const to = p.movedTo
     return serial(p.id, async () => {
-      const w = opWs(p.id)
+      const w = keptWs(p.id),
+        trees = db.treesOf(w.id).filter((x) => !x.archivedAt) // some archived: an archive of the task cut short goes on
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       if (branch !== undefined && (await checkedOut(w.dir)) !== branch)
         throw new Error(`${branch} is no longer checked out`)
@@ -516,7 +650,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         why = busyWhy(w.id, open.why)
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       const there = existsSync(w.dir)
-      if (there) await notBusy(w.dir, w.dir)
+      for (const x of w.mode === 'task' ? trees : [w]) if (existsSync(x.dir)) await notBusy(x.dir, x.dir)
       if (p.expectTree !== undefined || p.expectHead !== undefined) {
         const now = there ? await snapshot(w.dir, join(home, 'tmp')) : null
         if (now?.tree !== p.expectTree || now?.head !== p.expectHead)
@@ -528,25 +662,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       await endTerms(w, open)
       await stopChats(w.id, 'workspace archived', 'archived')
       for (const s of chatsIn(w.id)) if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // out of its channels
-      // Before teardown: the work as the user left it.
-      if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
-      await scripts.teardown(w)
-      const ended = await endTerms(w, open)
-      await dropWorktree(w.repoPath, w.dir, w.branch, false)
-      let drop = false
-      try {
-        drop = !!settings.effective(w.projectId).deleteBranchOnArchive
-      } catch (e) {
-        unread(w, 'branch kept', e) // a broken trusted file: off
-      }
-      // Only a branch duckdock made; its tip kept for restore. One git refuses to delete (checked out elsewhere) stays,
-      // and so does not hold the archive.
-      if (drop && w.branch && db.ownsBranch(w.id) && (await hasRef(w.repoPath, `refs/heads/${w.branch}`))) {
-        await git(w.repoPath, ['update-ref', tipRef(w.id), `refs/heads/${w.branch}`])
-        if ((await tryGit(w.repoPath, ['branch', '-D', w.branch])) === null)
-          await tryGit(w.repoPath, ['update-ref', '-d', tipRef(w.id)])
-      }
-      await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env, settings.remote(w.projectId)) // its archive checkpoint keeps the work
+      let ended = false
+      if (w.mode === 'task') {
+        await scripts.teardown(w)
+        for (const x of trees) await archiveWorkspace({ id: x.id, force: true })
+        ended = await endTerms(w, open)
+      } else ended = await archiveTree(w, there, () => endTerms(w, open))
       db.setArchived(w.id, Date.now())
       // as a chat's archive (endTui); wsChanged sends them
       if (ended) for (const s of chatsIn(w.id)) if (s.status === 'released') db.setStatus(s.id, 'idle')
@@ -556,61 +677,67 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     })
   }
 
-  function restoreWorkspace(p: Params<'workspace.restore'>) {
-    return serial(p.id, async () => {
-      const w = opWs(p.id)
-      if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`)
-      if (!w.branch) throw new Error(`workspace ${w.name} has no branch`)
-      // Deleted by archive (deleteBranchOnArchive): made again at its kept tip, which goes once the worktree is back. A
-      // branch of that name at another commit is other work's: refused, the tip kept.
-      const [tip, head] = await Promise.all([
-        refSha(w.repoPath, tipRef(w.id)),
-        refSha(w.repoPath, `refs/heads/${w.branch}`),
-      ])
-      if (tip && head && head !== tip)
-        throw new Error(`branch ${w.branch} now holds other work; this workspace's is kept at ${tip.slice(0, 12)}`)
-      if (!head) {
-        if (!tip) throw new Error(`branch ${w.branch} no longer exists`)
-        await git(w.repoPath, ['branch', w.branch, tip])
-      }
-      // A restore that died half way left w.dir a worktree: on the branch it is kept, else dropped and redone.
-      const there = (await git(w.repoPath, ['worktree', 'list', '--porcelain']))
-        .split('\n\n')
-        .map((b) => b.split('\n'))
-        .find((l) => real(l[0]!.slice('worktree '.length)) === real(w.dir))
-      const kept = !!there?.includes(`branch refs/heads/${w.branch}`) && existsSync(w.dir)
-      if (there && !kept) await tryGit(w.repoPath, ['worktree', 'remove', '--force', w.dir])
-      await tryGit(w.repoPath, ['worktree', 'prune'])
-      if (!kept) await worktreeAdd(w.repoPath, w.dir, w.branch) // the same dir: agents resume by cwd
-      await tryGit(w.repoPath, ['update-ref', '-d', tipRef(w.id)])
-      const saved = `refs/duckdock-checkpoints/archive-${w.id}`
-      // A kept tree with changes had the saved work put back already (a fresh worktree is clean); unstaged again.
-      // Its ref stays, in case those changes were not the saved ones; workspace.remove deletes it.
-      if (kept && (await dirty(w.dir))) await git(w.dir, ['reset', '-q'])
-      else if (await hasRef(w.repoPath, saved)) {
-        // ponytail: the saved tree goes back as is, so commits the branch got meanwhile show as unstaged reverts.
-        try {
-          await git(w.dir, ['read-tree', '-u', '-m', `${saved}^{tree}`]) // tracked deletions too
-          await git(w.dir, ['reset', '-q']) // unstaged, as they were
-        } catch (e) {
-          await dropWorktree(w.repoPath, w.dir, null, false)
-          throw e
-        }
-        await git(w.repoPath, ['update-ref', '-d', saved])
-      }
-      scripts.forget(w.id)
-      let files: string[] | undefined
+  // Its branch, worktree, saved work and files back.
+  async function restoreTree(w: Workspace) {
+    if (!w.branch) throw new Error(`workspace ${w.name} has no branch`)
+    // Deleted by archive (deleteBranchOnArchive): made again at its kept tip, which goes once the worktree is back. A
+    // branch of that name at another commit is other work's: refused, the tip kept.
+    const [tip, head] = await Promise.all([
+      refSha(w.repoPath, tipRef(w.id)),
+      refSha(w.repoPath, `refs/heads/${w.branch}`),
+    ])
+    if (tip && head && head !== tip)
+      throw new Error(`branch ${w.branch} now holds other work; this workspace's is kept at ${tip.slice(0, 12)}`)
+    if (!head) {
+      if (!tip) throw new Error(`branch ${w.branch} no longer exists`)
+      await git(w.repoPath, ['branch', w.branch, tip])
+    }
+    // A restore that died half way left w.dir a worktree: on the branch it is kept, else dropped and redone.
+    const there = (await git(w.repoPath, ['worktree', 'list', '--porcelain']))
+      .split('\n\n')
+      .map((b) => b.split('\n'))
+      .find((l) => real(l[0]!.slice('worktree '.length)) === real(w.dir))
+    const kept = !!there?.includes(`branch refs/heads/${w.branch}`) && existsSync(w.dir)
+    if (there && !kept) await tryGit(w.repoPath, ['worktree', 'remove', '--force', w.dir])
+    await tryGit(w.repoPath, ['worktree', 'prune'])
+    if (!kept) await worktreeAdd(w.repoPath, w.dir, w.branch) // the same dir: agents resume by cwd
+    await tryGit(w.repoPath, ['update-ref', '-d', tipRef(w.id)])
+    const saved = `refs/duckdock-checkpoints/archive-${w.id}`
+    // A kept tree with changes had the saved work put back already (a fresh worktree is clean); unstaged again.
+    // Its ref stays, in case those changes were not the saved ones; workspace.remove deletes it.
+    if (kept && (await dirty(w.dir))) await git(w.dir, ['reset', '-q'])
+    else if (await hasRef(w.repoPath, saved)) {
+      // ponytail: the saved tree goes back as is, so commits the branch got meanwhile show as unstaged reverts.
       try {
-        const eff = settings.effective(w.projectId)
-        files = eff.files
-        if (!kept) await upstream(w.projectId, w.repoPath, w.dir, eff.pushUpstream) // its config went with the worktree
+        await git(w.dir, ['read-tree', '-u', '-m', `${saved}^{tree}`]) // tracked deletions too
+        await git(w.dir, ['reset', '-q']) // unstaged, as they were
       } catch (e) {
-        unread(w, 'files not copied, push upstream not set', e) // a broken trusted file: setup skips too
+        await dropWorktree(w.repoPath, w.dir, null, false)
+        throw e
       }
-      if (files?.length)
-        await copyIgnored(w.repoPath, w.dir, files, mods().ownFile).catch((e: Error) =>
-          broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: files not copied: ${e.message}` }),
-        )
+      await git(w.repoPath, ['update-ref', '-d', saved])
+    }
+    scripts.forget(w.id)
+    let files: string[] | undefined
+    try {
+      const eff = settings.effective(w.projectId)
+      files = eff.files
+      if (!kept) await upstream(w.projectId, w.repoPath, w.dir, eff.pushUpstream) // its config went with the worktree
+    } catch (e) {
+      unread(w, 'files not copied, push upstream not set', e) // a broken trusted file: setup skips too
+    }
+    if (files?.length)
+      await copyIgnored(w.repoPath, w.dir, files, mods().ownFile).catch((e: Error) =>
+        broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: files not copied: ${e.message}` }),
+      )
+  }
+  function restoreWorkspace(p: Params<'workspace.restore'>): Promise<Workspace> {
+    return serial(p.id, async () => {
+      const w = keptWs(p.id)
+      if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`)
+      if (w.mode === 'task') {
+        for (const x of db.treesOf(w.id)) if (x.archivedAt) await restoreWorkspace({ id: x.id })
+      } else await restoreTree(w)
       db.setPort(w.id, scripts.allocPort()) // same tick, see allocPort
       db.setArchived(w.id, null)
       db.setMovedTo(w.id, null)
@@ -635,7 +762,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (cx.down) return // a stopping hostd closes the DB without waiting for this (not awaited: a teardown may take a minute)
       for (const w of db.workspaces(project)) {
         if (cx.down) return
-        if (w.mode !== 'worktree' || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue
+        if (w.mode !== 'worktree' || w.parent || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir))
+          continue // a task's worktree: its other repositories may still be at work
         if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue
         if ((await checkedOut(w.dir)) !== pr.head) continue
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? 'uncommitted changes' : null)
@@ -692,7 +820,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>()
   // archivedBefore (the prune): only while it is still archived since before then, as seen inside the lock.
-  function removeWorkspace(id: WorkspaceId, undoImport = false, force = false, archivedBefore?: number) {
+  function removeWorkspace(id: WorkspaceId, undoImport = false, force = false, archivedBefore?: number): Promise<{}> {
     return removingWorkspaces.run(id, () =>
       serial(id, async () => {
         const w = mustWs(id)
@@ -709,6 +837,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         }
         await endTerms(w, open)
         await dropChats()
+        for (const x of db.treesOf(id))
+          await removeWorkspace(x.id, undoImport, true, x.archivedAt ? archivedBefore : undefined)
         // The work as the user left it, as archive saves it; kept after the workspace is gone. A move's rollback
         // skips it: the work is still on the host it came from.
         if (there && !undoImport && (await dirty(w.dir).catch(() => false)))
@@ -739,6 +869,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
               u.tip ? ['update-ref', `refs/heads/${u.branch}`, u.tip] : ['branch', '-D', u.branch],
             ).catch(() => {})
         }
+        if (w.mode === 'task') await rm(w.dir, { recursive: true, force: true })
         await removeCheckpoints(w.repoPath, `revert-${id}`).catch(() => {})
         imported.delete(id)
         await dropChats()
@@ -776,10 +907,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       return wsChanged(w.id)
     },
     workspaceRemove: (p: Params<'workspace.remove'>) =>
-      removeWorkspace(p.id, p.undoImport === true, p.force === true).then(() => ({})),
+      removeWorkspace(ofTask(mustWs(p.id)).id, p.undoImport === true, p.force === true).then(() => ({})),
     workspaceExpire: (id: WorkspaceId, before: number) => removeWorkspace(id, false, false, before),
-    workspaceArchive: (p: Params<'workspace.archive'>) => archiveWorkspace(p),
-    workspaceRestore: restoreWorkspace,
+    workspaceArchive: (p: Params<'workspace.archive'>) => (ofTask(mustWs(p.id)), archiveWorkspace(p)),
+    workspaceRestore: (p: Params<'workspace.restore'>) => (ofTask(mustWs(p.id)), restoreWorkspace(p)),
     // A live worktree's dir deleted by hand: put back at the same dir on its branch (agents resume by cwd). false: a
     // folder workspace, its branch gone too, or the workspace removed: nothing to put back. An archived one is restored
     // on its branch.

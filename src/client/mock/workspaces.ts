@@ -1,8 +1,8 @@
 // The hosts' workspaces: made, archived, switched, reviewed and synced with git. Composed with the modules of their
 // projects, folders, files, PRs, scripts and moves.
 import { DUCKS } from '../../ducks.ts'
-import { chatKind, cleanName, HostError, midTurn, otherAgent, sameTicket } from '../../protocol.ts'
-import type { Review, Workspace } from '../../protocol.ts'
+import { chatKind, cleanName, HostError, midTurn, otherAgent, sameTicket, taskRepos } from '../../protocol.ts'
+import type { Params, Review, Workspace } from '../../protocol.ts'
 import { createFiles } from './files.ts'
 import { createFolders } from './folders.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
@@ -11,13 +11,14 @@ import { createPrs } from './prs.ts'
 import { createScripts } from './scripts.ts'
 import { DEMO_PRS, newPort, rid, workspace } from './seed.ts'
 import { createTransfer } from './transfer.ts'
-import { createRows, isWorktree, notArchived } from './workspaces-core.ts'
+import { createRows, isWorktree, notArchived, ofTask } from './workspaces-core.ts'
 
 export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const { H, ws, proj, emit } = cx
   const rows = createRows(cx, mods),
-    { chatsIn, wsRow, termsWhy, endTerms, busyWhy } = rows
+    { chatsIn, treesOf, wsRow, termsWhy, endTerms, busyWhy } = rows
   const dropWorkspace = (host: string, id: string) => {
+    for (const x of treesOf(host, id)) dropWorkspace(host, x.id)
     endTerms(host, id)
     const h = H(host)
     for (const s of chatsIn(host, id)) mods().forget(s.id)
@@ -32,6 +33,42 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
   const syncs = new Map<string, { ahead: number; behind: number }>() // workspace.git's moves, by host/workspace
   const syncOf = (host: string, w: Workspace) => ({ ...(syncs.get(`${host}/${w.id}`) ?? { ahead: 0, behind: 2 }) })
 
+  // hostd's makeTask: every refusal before a row is made, so nothing goes back.
+  const makeTask = (host: string, p: Params<'workspace.create'>) => {
+    const h = H(host),
+      x = proj(host, p.project),
+      can = taskRepos(x, h.projects)
+    if (p.pr !== undefined) throw new Error('pr takes a worktree workspace and no branch')
+    const repos = [...new Set(p.repos)].map((r) => {
+      const y = can.find((z) => z.id === r)
+      if (!y) throw new Error(`project ${r} is not a repository in ${x.name}`)
+      return y
+    })
+    if (!repos.length) throw new Error('a task takes repos')
+    const id = rid(),
+      ids = new Set([x, ...repos].map((y) => y.id)),
+      used = new Set(h.workspaces.flatMap((w) => (ids.has(w.projectId) ? [w.name] : [])))
+    const name = p.name || (DUCKS.find((d) => !used.has(d)) ?? id),
+      branch = `dd/${name}`
+    for (const y of repos) {
+      const taken = h.workspaces.find((w) => w.projectId === y.id && w.branch === branch)
+      if (taken) throw new Error(`${y.name}: branch ${branch} is workspace ${taken.name}'s`)
+    }
+    const dir = `${x.path}/.duckdock/${id}`
+    const task: Workspace = { ...workspace(id, x, null), name, dir, mode: 'task', ticket: p.ticket ?? null }
+    if (p.label) task.label = cleanName(p.label, 'label')
+    const trees = repos.map((y) => ({
+      ...workspace(rid(), y, branch),
+      name,
+      dir: dir + y.path.slice(x.path.length),
+      parent: task.id,
+    }))
+    h.workspaces.push(task, ...trees)
+    for (const w of trees) setup(host, w)
+    for (const w of [task, ...trees]) wsRow(host, w)
+    return task
+  }
+
   const api = {
     ...createProjects(cx, mods, seed).api,
     ...createFiles(cx, mods, rows).api,
@@ -40,6 +77,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     ...folders,
     ...transfer,
     'workspace.create': (host, p) => {
+      if (p.mode === 'task') return makeTask(host, p)
       if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
         throw new Error('pr takes a worktree workspace and no branch') // hostd's makeWorkspace
       const h = H(host)
@@ -68,6 +106,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
     'workspace.remove': (host, p) => {
       const w = ws(host, p.id)
+      ofTask(w)
       const open = termsWhy(host, w.id),
         why = w.archivedAt ? open : busyWhy(host, w, open)
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to remove anyway`)
@@ -78,6 +117,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     'project.remove': (host, p) => {
       const h = H(host)
       const inside = h.workspaces.filter((w) => w.projectId === p.id)
+      const held = inside.find((w) => w.parent)
+      if (held) throw new Error(`project ${proj(host, p.id).name} is in task ${held.name}; remove the task first`)
       if (inside.length && !p.force) throw new Error('project has workspaces; pass force')
       inside.forEach((w) => dropWorkspace(host, w.id))
       h.projects = h.projects.filter((x) => x.id !== p.id)
@@ -86,7 +127,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
     },
     'workspace.archive': (host, p) => {
       const w = ws(host, p.id)
-      isWorktree(w)
+      if (w.mode !== 'task') isWorktree(w)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       const why = busyWhy(host, w, termsWhy(host, w.id))
       if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
@@ -98,19 +139,26 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, seed: Seed) {
         if (midTurn(s.status)) mods().push(host, s.id, { type: 'error', message: 'stopped: workspace archived' })
         if (midTurn(s.status) || s.status === 'released') mods().push(host, s.id, { type: 'status', status: 'idle' })
       }
-      stopAll(host, w)
-      w.archivedAt = Date.now()
-      delete w.port
+      for (const x of [...treesOf(host, w.id), w]) {
+        stopAll(host, x)
+        x.archivedAt = Date.now()
+        delete x.port
+        if (x !== w) wsRow(host, x)
+      }
       if (p.movedTo) w.movedTo = p.movedTo
       wsRow(host, w)
       return w
     },
     'workspace.restore': (host, p) => {
       const w = ws(host, p.id)
+      ofTask(w)
       if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`)
-      delete w.archivedAt
-      delete w.movedTo
-      w.port = newPort()
+      for (const x of [...treesOf(host, w.id), w]) {
+        delete x.archivedAt
+        delete x.movedTo
+        x.port = newPort()
+        if (x !== w) wsRow(host, x)
+      }
       wsRow(host, w)
       return w
     },

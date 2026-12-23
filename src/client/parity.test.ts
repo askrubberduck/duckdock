@@ -13,6 +13,7 @@ parityCases('mock', async () => {
   return {
     call: (m, p) => c.call('local', m, p),
     repo: async () => '/Users/me/code/tools/lint', // a repo of its tree, no project yet
+    folder: async () => ({ path: '/home/me/src', repos: ['/home/me/src/api', '/home/me/src/worker'] }),
     dirty: async () => {}, // the mock's tree is always dirty
     working: (id) =>
       until(() =>

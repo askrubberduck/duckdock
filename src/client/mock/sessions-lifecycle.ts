@@ -26,7 +26,7 @@ import { type Core, type Later, liveChat, notReleased } from './sessions-core.ts
 import type { Queue } from './sessions-queue.ts'
 import type { Send } from './sessions-send.ts'
 import type { Turns } from './sessions-turns.ts'
-import { notArchived } from './workspaces-core.ts'
+import { notArchived, ofTask } from './workspaces-core.ts'
 
 export function createLifecycle(
   cx: Deps,
@@ -72,6 +72,7 @@ export function createLifecycle(
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       notArchived(w)
+      ofTask(w)
       // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, a decided one's
       // (again) linked unchecked, one from another host (title) neither checked nor linked
       const { handed } = p
@@ -203,6 +204,7 @@ export function createLifecycle(
         .find((h) => h.name === host)!
         .sessions.find((x) => x.archivedAt && x.agent === p.agent && x.agentSessionId === p.agentSessionId)
       if (archived) return (delete archived.archivedAt, emit(row(host, archived)), archived)
+      if (p.workspace) ofTask(ws(host, p.workspace))
       const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)
       const s = session(
         rid(),

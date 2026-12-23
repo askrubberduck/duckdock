@@ -46,6 +46,9 @@ export interface WorkspaceMethods {
   // existing: the branch is checked out in this other workspace already; nothing was created. A branch
   // checked out elsewhere (say, the project dir) is refused.
   // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
+  // task (a project that is a plain folder): a folder of its own with a worktree of each of repos (taskRepos), all on
+  // <branchPrefix><name>; all of them or none. name defaults to a duck species free in every one. Its chats run in the
+  // folder. A worktree of it takes no chat, switch, move, archive, restore or remove of its own.
   'workspace.create': Workspace & { existing?: true }
   'workspace.list': Workspace[]
   // Sets Workspace.label (as session.rename's title); the name and branch stay.
@@ -58,7 +61,7 @@ export interface WorkspaceMethods {
   // runs, unless force, which ends them (a program started in a terminal after that check ends too); uncommitted work is saved to
   // refs/duckdock-checkpoints/removed-<id> first (kept).
   'workspace.remove': {}
-  // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
+  // Worktree or task (each of its worktrees; its folder stays). Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused as workspace.remove is, unless force; and
   // during a merge or rebase.

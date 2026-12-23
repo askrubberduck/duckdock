@@ -310,17 +310,19 @@ test("hostd's start removes a workspace archived past archivedDays; not one in u
   const first = await start(home),
     c = await client(first.path)
   const mk = () => chat(c, dir, 'worktree')
-  // live's chat is parent's subchat; reused's branch has a later workspace. gone last: the prune saw the rest.
+  // live's chat is parent's subchat; reused's branch has a later workspace; tree is a worktree of a task that stays
+  // (line). gone last: the prune saw the rest.
   const ss = {
     fresh: await mk(),
     live: await mk(),
     line: await mk(),
     parent: await mk(),
     reused: await mk(),
+    tree: await mk(),
     gone: await mk(),
   }
   await commit(ss.gone.workspace.dir, 'unmerged', '--allow-empty')
-  for (const s of [ss.gone, ss.fresh, ss.line, ss.parent, ss.reused])
+  for (const s of [ss.gone, ss.fresh, ss.line, ss.parent, ss.reused, ss.tree])
     await c.call('workspace.archive', { id: s.workspace.id })
   const { projectId: project, branch } = ss.reused.workspace
   const later = await c.call<Workspace>('workspace.create', { project, mode: 'worktree', branch })
@@ -331,7 +333,8 @@ test("hostd's start removes a workspace archived past archivedDays; not one in u
     const db = openDb(home)
     db.setSettings('dock', dock)
     const at = Date.now() - 3 * 86_400_000
-    for (const s of [ss.gone, ss.line, ss.parent, ss.reused]) db.setArchived(s.workspace.id, at)
+    for (const s of [ss.gone, ss.line, ss.parent, ss.reused, ss.tree]) db.setArchived(s.workspace.id, at)
+    db.raw.query('UPDATE workspaces SET parent = ? WHERE id = ?').run(ss.line.workspace.id, ss.tree.workspace.id)
     db.raw
       .query("UPDATE sessions SET opts = json_set(coalesce(opts, '{}'), '$.parent', ?) WHERE id = ?")
       .run(ss.parent.id, ss.live.id)
@@ -364,7 +367,8 @@ test("hostd's start removes a workspace archived past archivedDays; not one in u
     db.close()
     return r
   }
-  const kept = { fresh: [true, true], live: [true, true], line: [true, true], parent: [true, true] }
+  const whole = [true, true]
+  const kept = { fresh: whole, live: whole, line: whole, parent: whole, tree: whole }
   seed({})
   expect(await left(false)).toEqual({ gone: [true, true], reused: [true, true], ...kept })
   seed({ archivedDays: 2 })

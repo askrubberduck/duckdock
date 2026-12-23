@@ -78,6 +78,7 @@ type WorkspaceCols = {
 }
 type WorkspaceRow = WorkspaceCols & {
   owns_branch: number
+  parent: WorkspaceId | null
   port: number | null
   setup: string | null
   diff: string | null
@@ -188,7 +189,8 @@ export function openDb(home: string) {
       base_branch TEXT,
       created_at INTEGER,
       feed_off INTEGER NOT NULL DEFAULT 0,
-      rank INTEGER
+      rank INTEGER,
+      parent TEXT
     )
   `,
   )
@@ -755,13 +757,19 @@ export function openDb(home: string) {
       ).map(toWorkspace),
     workspace: (id: WorkspaceId) =>
       one(db.query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE id = ?').get(id), toWorkspace),
+    // A task's worktrees.
+    treesOf: (task: WorkspaceId) =>
+      db
+        .query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE parent = ? ORDER BY rowid')
+        .all(task)
+        .map(toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
       db
         .query(`
           INSERT INTO workspaces (
-            id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at, ticket_key, ticket_tracker
+            id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at, ticket_key, ticket_tracker, parent
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           w.id,
@@ -778,6 +786,7 @@ export function openDb(home: string) {
           w.createdAt ?? Date.now(),
           w.ticket?.key ?? null,
           w.ticket?.tracker ?? null,
+          w.parent ?? null,
         ),
     ports: () =>
       db
@@ -1036,6 +1045,7 @@ const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   repoPath: r.repo_path,
   dir: r.dir,
   mode: r.mode,
+  ...(r.parent && { parent: r.parent }),
   branch: r.branch,
   baseBranch: r.base_branch ?? null,
   ...(r.port != null && { port: r.port }),
