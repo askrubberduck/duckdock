@@ -18,6 +18,7 @@ import { Pair } from './pair.tsx'
 import { mainBar } from './panes/bar.tsx'
 import { windowBanners } from './panes/chat.tsx'
 import { sidePane } from './panes/side.tsx'
+import { childHead } from './panes/sub.tsx'
 import {
   board,
   host,
@@ -356,6 +357,19 @@ async function render() {
         { closeSide() {}, size() {}, foldDock() {} },
       ),
     )
+  const sub = html(
+    <aside
+      className="subpane"
+      style={{ width: 420 }}
+    >
+      {childHead(
+        { s: state.hosts[0]!.sessions[0]!, host: state.hosts[0]!, parent: undefined, what: [], slot: true },
+        { call: (async () => {}) as never, setDialog() {}, close() {}, back() {}, detach() {}, pin() {} },
+      )}
+      <div className="grow" />
+      {createElement('div', { dangerouslySetInnerHTML: { __html: composer } })}
+    </aside>,
+  )
   const [right, rightOpen] = [sideOf(true), sideOf(false)]
   asRemote(true)
   const pair = html(
@@ -398,6 +412,7 @@ async function render() {
     groups,
     right,
     rightOpen,
+    sub,
     pair,
     drawer,
     modal,
@@ -473,6 +488,7 @@ const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string
     chat: pad('', chat),
     ...(w < WIDE && { left: pad('l-open', chat, '<div class="drawer-scrim"></div>') }),
     right: pad('', chat, m.rightOpen),
+    sub: pad('', `${bar}${m.chat}${m.composer}`, m.sub),
     slash: pad('', `${bar}${m.chat}${m.slash}`),
     menu: pad('', `${bar}${m.chat}${m.menu}`),
     metrics: pad('on-work', '', m.metrics),
@@ -498,6 +514,7 @@ async function reach(devices: Record<string, Device>) {
     offline: shell('', m.side, `${m.barPhone}${m.offline}${m.chat}${m.strip}${m.composer}`),
     left: shell('l-open', m.side, `${m.barPhone}${m.chat}${m.composer}`, '<div class="drawer-scrim"></div>'),
     side: shell('pane-side', m.side, '<div class="bar"></div>', m.right),
+    sub: shell('', m.side, chat, m.sub),
     slash: shell('', m.side, `${m.barPhone}${m.chat}${m.slash}`),
     menu: shell('', m.side, `${m.barPhone}${m.chat}${m.menu}`),
     metrics: shell('on-work', m.side, chat, m.metrics),
@@ -522,14 +539,25 @@ async function reach(devices: Record<string, Device>) {
   const FOLD = '.decision.strip .fold-box',
     COMMAND = `${FOLD} > *`,
     STRIP = '.decision.strip',
-    ANSWERS = `${STRIP} > .decision-actions`
-  const L = await layout([FOLD, COMMAND, STRIP, ANSWERS], screens) // one Chrome for the whole matrix
+    ANSWERS = `${STRIP} > .decision-actions`,
+    ROOM = '.subpane, .settings-nav'
+  const L = await layout([FOLD, COMMAND, STRIP, ANSWERS, ROOM], screens) // one Chrome for the whole matrix
   return Object.entries(L).flatMap(([k, f]) => {
     const [g, d] = k.split(' '),
       [box, command, strip, answers] = [FOLD, COMMAND, STRIP, ANSWERS].map((x) => f.boxes[x]![0]),
       dev = devices[d!]!
     return [
       ...unreachable(k, f, dev.safe!, DOCKED.has(g!)),
+      // a phone's settings list and a slim tablet's settings tabs take the whole width; a child pane (up to 900 px) the
+      // whole height too, a phone's under the home bar, as its parent's composer
+      ...((g === 'settings' && dev.w < WIDE) || (g === 'sub' && dev.w <= 900)
+        ? f.boxes[ROOM]!.filter((x) => x.display !== 'none').flatMap((x) => [
+            ...(x.w < dev.w - dev.safe!.l - dev.safe!.r - 0.5 ? [`${k}: ${x.w} px wide of ${dev.w}`] : []),
+            ...(g === 'sub' && x.y + x.h < f.edge - (dev.kb || dev.phone ? 0 : dev.safe!.b) - 0.5
+              ? [`${k}: ends at ${x.y + x.h}, over its parent chat`]
+              : []),
+          ])
+        : []),
       // the human must read what they allow: a short screen scrolls the approval, never squeezes its command
       ...(box && box.h < command!.h - 0.5 ? [`${k}: the approval cuts its command (${box.h} < ${command!.h})`] : []),
       // an upright phone without its keyboard has room for the answers too, a notice above the chat or not
@@ -576,3 +604,9 @@ test('unreachable() reports each way a control is out of reach', async () => {
 test('tablets: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(TABLETS)).toEqual([])
 }, 120_000)
+test("the Mac app's narrow window: a child pane's head clears the window buttons", async () => {
+  const m = await markup()
+  const body = `<div data-tauri style="height: 100%">${shell('', m.side, m.chat, m.sub, '')}</div>`
+  const L = await layout(['.subhead .btn'], { mac: { w: 800, h: 700, phone: false, body } })
+  expect(L.mac!.boxes['.subhead .btn']![0]!.x).toBeGreaterThanOrEqual(80) // --titlebar-left
+}, 30_000)

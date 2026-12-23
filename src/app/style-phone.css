@@ -314,9 +314,6 @@ html.phone .app:not(.pane-side) > aside.right {
 html.phone .app.phone > .main {
   min-width: 0;
 }
-html.phone .subpane {
-  inset: var(--safe-t) var(--safe-r) var(--inset-b) var(--safe-l);
-}
 /* the right column a pane of its own: full width, the panel over the dock, half and half (a folded dock: its tab row) */
 html.phone .app.phone.pane-side > aside.right {
   flex: 1;
@@ -538,8 +535,14 @@ html.phone .composer {
 html.phone .dock-comp {
   padding-bottom: var(--inset-b);
 }
-html.phone .app:not(.pane-side, .on-work):has(.dock-comp) {
+html.phone .app:not(.pane-side, .on-work):has(.dock-comp),
+html.phone .subpane:has(.dock-comp) {
   padding-bottom: 0;
+}
+/* a child pane over the chat runs to the screen's bottom as the chat does; one with no composer pads the home bar itself */
+html.phone .subpane {
+  bottom: 0;
+  padding-bottom: var(--inset-b);
 }
 html.phone .dock-main {
   padding-block: var(--sp-2) var(--sp-1);
@@ -563,6 +566,7 @@ html.phone .settings-screen:not(.listing) > .settings-nav {
 html.phone .settings-nav {
   flex: 1;
   width: auto;
+  max-width: none;
   border-right: 0;
 }
 html.phone .settings-nav .nav-it {
@@ -576,6 +580,7 @@ html.phone .settings-body {
 }
 html.tablet.slim .settings-nav {
   width: auto;
+  max-width: none;
   flex-direction: row;
   align-items: center;
   gap: var(--sp-2);
