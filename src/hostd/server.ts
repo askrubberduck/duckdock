@@ -36,7 +36,6 @@ import {
   agentOn,
   type AgentChannel,
   ONCE,
-  settled,
   HostError,
   hubPlaced,
   secretRef,
@@ -81,6 +80,7 @@ import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, transcriptRoots, userHome, which, within } from './proc.ts'
 import { createPrs } from './prs.ts'
+import { createPrune } from './prune.ts'
 import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
@@ -134,12 +134,6 @@ const NO_SOCK = null as never
 export type Handlers = { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> }
 
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
-// An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
-// no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).
-export const prunable = (
-  s: Pick<Session, 'status' | 'pending'>,
-  { bg, named, queued = false }: { bg: number; named: boolean; queued?: boolean },
-) => settled(s.status) && !s.pending && !queued && !bg && !named
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
@@ -828,6 +822,7 @@ export async function startServer(
       return { env: {}, secrets: {} }
     }
   }
+  const prune = createPrune({ db, sessions, once, keepMs, named: (id) => !line || line.named(id) })
   const checkpoints = createCheckpoints({
     db,
     settings: settings.checkpoints,
@@ -886,7 +881,7 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true, name: 'timer factory list' })
   life.every(limits.usagePollMs, pollUsage, { unref: true, name: 'timer usage' })
-  life.every(PRUNE_MS, prune, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
+  life.every(PRUNE_MS, prune.run, { unref: true, name: 'timer prune' }) // as at the start, on an idle host too
   // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
   const loadTick = async () => {
     const to = [...conns].filter((s) => s.data.load),
@@ -1205,30 +1200,6 @@ export async function startServer(
     conns.clear()
   })
 
-  // An idle chat's events past retentionDays, and its images and attached files: only a prunable one. One chat a step,
-  // yielding between, so a big DB never blocks the loop; one run at a time, chained. Stop ends it at its next step and
-  // waits for that before the DB closes. The first runs once hostd serves.
-  let pruning = Promise.resolve()
-  const pruneChats = async () => {
-    const k = keepMs()
-    if (k === Infinity) return
-    const before = Date.now() - k
-    for (const id of db.idleChats(before)) {
-      if (stopped) break
-      const s = db.get(id)
-      if (
-        s
-        && prunable(s, { bg: sessions.bgOf(id), named: !line || line.named(id), queued: db.queued(id).length > 0 })
-        && db.dropEvents(id, before)
-      )
-        sessions.dropFiles(s)
-      await Bun.sleep(0)
-    }
-  }
-  function prune() {
-    once.prune()
-    pruning = pruning.then(pruneChats).catch((e: Error) => console.error(`duckdock hostd: prune: ${e.message}`))
-  }
   let stopped: Promise<void> | undefined
   const server = {
     path,
@@ -1238,7 +1209,7 @@ export async function startServer(
     stop: () =>
       (stopped ??= (async () => {
         life.stop()
-        await pruning
+        await prune.stop()
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
         const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true)
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))
@@ -1258,7 +1229,7 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
-  prune()
+  prune.run()
   centerOf.push()
   return server
 }
