@@ -50,7 +50,7 @@ import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { fastOf, handOff, loadout, nextEffort, type Slot, switchBy } from '../models.tsx'
 import { undoable } from '../notices.ts'
-import type { Overlay } from '../overlay.ts'
+import type { SetDialog } from '../overlay.ts'
 import type { PlanPick } from '../perm-plan.tsx'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
@@ -88,7 +88,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     setNoted: Dispatch<SetStateAction<Key | null>>
     call: WsClient['call']
     copyChat: WsClient['copyChat']
-    setOverlay: Dispatch<SetStateAction<Overlay | null>>
+    setDialog: SetDialog
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>
     text: string // draftFor's, read as an act runs
@@ -230,7 +230,7 @@ export function chatActs(deps: ChatDeps) {
   function remove(r = deps.cur) {
     if (!r) return
     const { host, session: s } = r
-    deps.setOverlay({
+    deps.setDialog({
       k: 'confirm',
       text: t('confirm.removeChat', { id: s.id, title: s.title }),
       act: () =>
@@ -242,12 +242,12 @@ export function chatActs(deps: ChatDeps) {
     })
   }
   const unlessInTerm = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
-    unlessBusy(go, (act) => deps.setOverlay({ k: 'confirm', text, label, act }))
+    unlessBusy(go, (act) => deps.setDialog({ k: 'confirm', text, label, act }))
   // At once, its agent stopped; Undo in its toast restores it. With subchats at work it asks first: they stop too.
   const archiveChat = (h: HostState, s: Session) => {
     const n = runningSubs(h, s.id).length
     if (!n) return archiveNow(h, s)
-    deps.setOverlay({
+    deps.setDialog({
       k: 'confirm',
       text: tn('sub.archiveAsk', n),
       label: t('sub.archiveAll'),
@@ -327,7 +327,7 @@ export function chatActs(deps: ChatDeps) {
     at: (how, seq) =>
       how === 'review'
         ? review(r.host.name, r.session.workspace.id, r.session.id, seq)
-        : deps.setOverlay({
+        : deps.setDialog({
             k: 'confirm',
             text: t('fork.resetConfirm'),
             label: t('fork.resetBtn'),
@@ -587,7 +587,7 @@ export function chatActs(deps: ChatDeps) {
     if (!r) return
     const k = r.key
     if (action === 'delete')
-      return deps.setOverlay({
+      return deps.setDialog({
         k: 'confirm',
         text: t('queue.deleteAsk'),
         act: () => run(deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action })),

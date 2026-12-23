@@ -11,7 +11,7 @@ import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
-import type { Overlay } from '../overlay.ts'
+import type { LeaveScreen, SetScreen } from '../overlay.ts'
 import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
@@ -19,7 +19,8 @@ type TabDeps = Pick<WorkspaceState, 'cur'> & {
   nextTab: RefObject<number>
   setView: Dispatch<SetStateAction<string>>
   setTabs: Dispatch<SetStateAction<TermTab[]>>
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
+  leaveScreen: LeaveScreen
   client: WsClient
   call: WsClient['call']
   tabsRef: RefObject<TermTab[]>
@@ -31,7 +32,7 @@ export function tabActs(deps: TabDeps) {
   function openTab(t: NewTab, show = true) {
     const id = deps.nextTab.current++
     deps.setTabs((ts) => [...ts, { ...t, id }])
-    if (isHostTab(t)) deps.setOverlay({ k: 'term', pane: `t${id}` })
+    if (isHostTab(t)) deps.setScreen({ k: 'term', pane: `t${id}` })
     else if (show) deps.setView(`t${id}`)
     return id
   }
@@ -91,7 +92,7 @@ export function tabActs(deps: TabDeps) {
       x = tabs.find(gone),
       files = x?.file ? tabs.filter((t) => t.file && t.ws === x.ws) : []
     deps.setTabs((ts) => ts.filter((t) => !gone(t)))
-    deps.setOverlay((o) => (o?.k === 'term' && ids.some((id) => o.pane === `t${id}`) ? null : o))
+    deps.leaveScreen((s) => s.k === 'term' && ids.some((id) => s.pane === `t${id}`))
     // functional: login's onExit holds an old closure
     deps.setView((v) => {
       if (!tabs.some((t) => gone(t) && `t${t.id}` === v)) return v

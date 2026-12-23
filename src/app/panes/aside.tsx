@@ -12,12 +12,12 @@ import type { WsClient } from '../app-types.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { Dialog } from '../overlay.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
 type AsideModel = { host: string; asides: Session[]; connected: boolean }
-type AsideActions = { call: WsClient['call']; open: (k: Key) => void; setOverlay: (o: Overlay) => void }
+type AsideActions = { call: WsClient['call']; open: (k: Key) => void; setDialog: (d: Dialog) => void }
 
 export function AsideCard({
   k,
@@ -43,7 +43,7 @@ export function AsideCard({
     off = !m.connected
   // it deletes the session, its answer with it, and stops a turn under way: asked first, as a chat's Remove
   const dismiss = () =>
-    a.setOverlay({
+    a.setDialog({
       k: 'confirm',
       text: t('btw.dismissAsk'),
       label: t('btw.dismiss'),

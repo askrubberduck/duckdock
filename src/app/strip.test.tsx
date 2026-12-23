@@ -124,7 +124,7 @@ test('a built-in subagent opens in the side pane read-only, with its steps and S
             what: [n?.who, n?.what].filter((x): x is string => !!x),
             slot: true,
           },
-          { call: () => new Promise(none), setOverlay: none, close: none, back: none, detach: none, pin: none },
+          { call: () => new Promise(none), setDialog: none, close: none, back: none, detach: none, pin: none },
         )}
         {NativeBody({
           k,

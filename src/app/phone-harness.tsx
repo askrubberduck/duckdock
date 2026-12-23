@@ -131,6 +131,7 @@ export async function board(item?: string, tickets: object = {}, long = false) {
       start() {},
       factory() {},
       archive: async () => {},
+      confirm() {},
       menu: { on: () => ({}), dots: () => null, at() {} },
     }),
   )

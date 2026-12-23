@@ -451,8 +451,9 @@ test('phone and tablet drawers: left drawer over a scrim, one at a time, closed 
   setPrefs({ leftOpen: false })
   width(1180) // on its side
   let device: 'phone' | 'tablet' | 'desktop' = 'tablet',
-    overlay: unknown = null
-  const r = await host(() => ((d = useDrawers(device, overlay)), null))
+    overlay: unknown = null,
+    dialog: unknown = null
+  const r = await host(() => ((d = useDrawers(device, overlay, dialog)), null))
   try {
     expect([d.leftOpen, d.scrim, d.drawer]).toEqual([true, false, false]) // leftOpen false in prefs: shown anyway
     await step(() => width(820)) // upright
@@ -480,6 +481,9 @@ test('phone and tablet drawers: left drawer over a scrim, one at a time, closed 
     expect([d.leftOpen, d.scrim]).toEqual([true, true])
     await step(() => (overlay = { k: 'factory' }))
     expect([d.leftOpen, d.scrim]).toEqual([false, false])
+    await step(() => (dialog = { k: 'palette' })) // its Toggle sidebar, over the page: the palette closes, the drawer stays
+    await step(() => ((dialog = null), d.toggleLeft()))
+    expect(d.leftOpen).toBe(true)
     await step(() => (overlay = null))
     await step(d.toggleRight)
     await step(() => (overlay = { k: 'settings' }))
@@ -510,7 +514,7 @@ test('phone and tablet drawers: left drawer over a scrim, one at a time, closed 
   }
   // desktop: the sidebar is ⌘B's (prefs leftOpen), the hook's toggle flips it, no drawer
   const desk = async () => {
-    const h = await host(() => ((d = useDrawers('desktop', null)), null))
+    const h = await host(() => ((d = useDrawers('desktop', null, null)), null))
     h.done()
     return [d.leftOpen, d.right, d.scrim, d.drawer]
   }

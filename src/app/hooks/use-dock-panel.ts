@@ -8,7 +8,7 @@ import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import { useDock, type useScripts } from '../dock.tsx'
 import { terminals } from '../models.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { SetDialog } from '../overlay.ts'
 import type { PanelTab } from '../panes/registry.tsx'
 import type { useLayout } from './use-layout.ts'
 import type { Panes } from './use-panes.ts'
@@ -21,7 +21,7 @@ export function useDockPanel({
   scripts,
   setTick,
   setSeen,
-  setOverlay,
+  setDialog,
   panes,
   layout: { phone, tablet, drawers, setUnfold },
 }: {
@@ -31,7 +31,7 @@ export function useDockPanel({
   scripts: ReturnType<typeof useScripts>
   setTick: Dispatch<SetStateAction<number>>
   setSeen: Dispatch<SetStateAction<number>>
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setDialog: SetDialog
   panes: Pick<Panes, 'inMain' | 'setView' | 'show' | 'foldDock' | 'shown' | 'rightOpen' | 'toggleSide'>
   layout: Pick<ReturnType<typeof useLayout>, 'phone' | 'tablet' | 'drawers' | 'setUnfold'>
 }) {
@@ -43,7 +43,7 @@ export function useDockPanel({
     ports.length,
     useTerms(wsRow?.host.name, wsRow?.ws.id, terminals()),
     (name, end) =>
-      setOverlay({
+      setDialog({
         k: 'confirm',
         text: t('term.endAsk', { name }),
         label: t('term.end'),

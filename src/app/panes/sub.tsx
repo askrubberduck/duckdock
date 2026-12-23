@@ -19,7 +19,7 @@ import type { Child } from '../hooks/panes-area.ts'
 import { SLOT } from '../hooks/use-children.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import { ItemView } from '../item-body.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { SetDialog } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Confirm, IconButton, Resizer } from '../ui/ui.tsx'
@@ -38,7 +38,7 @@ export type ChatPaneDeps = {
   setFocus: Dispatch<SetStateAction<string | null>>
   typeIn: MutableRefObject<boolean>
   call: WsClient['call']
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setDialog: SetDialog
   pin: (k: Key) => void
   detach: (c: Child) => void // out of the slot, a pane of the layout
   close: () => void // the slot's
@@ -48,7 +48,7 @@ export type ChatPaneDeps = {
 // Writes are the human's to allow, once (the subchat shares its parent's files); read-only again at once.
 function readOnlyChip(
   { s, host, parent }: Pick<HeadModel, 's' | 'host' | 'parent'>,
-  { call, setOverlay }: Pick<ChatPaneDeps, 'call' | 'setOverlay'>,
+  { call, setDialog }: Pick<ChatPaneDeps, 'call' | 'setDialog'>,
 ) {
   const ro = !!s.readOnly,
     set = (readOnly: boolean) => call(host.name, 'session.configure', { session: s.id, readOnly })
@@ -59,7 +59,7 @@ function readOnlyChip(
       title={t(ro ? 'sub.writeTip' : 'sub.readTip')}
       onClick={() =>
         ro
-          ? setOverlay({
+          ? setDialog({
               k: 'confirm',
               text: t('sub.writeAsk', { title: parent?.title.trim() || parent?.id || '' }),
               label: t('sub.writeOk'),
@@ -82,7 +82,7 @@ type HeadModel = {
   what: string[] // a subagent's who and what (subagentOf)
   slot: boolean
 }
-type HeadActions = Pick<ChatPaneDeps, 'call' | 'setOverlay'> & {
+type HeadActions = Pick<ChatPaneDeps, 'call' | 'setDialog'> & {
   close: () => void
   back: () => void // a moved-out child's: to its parent
   detach: () => void
@@ -257,7 +257,7 @@ export function ChildPane({ c, place, d }: { c: Child; place: string; d: ChatPan
     // pinned: out of the slot into its tab, opened there (Pin and Move out exclude each other)
     {
       call: d.call,
-      setOverlay: d.setOverlay,
+      setDialog: d.setDialog,
       close: d.close,
       back: () => parent && d.toChat(key(host, parent.id)),
       detach: () => d.detach(c),

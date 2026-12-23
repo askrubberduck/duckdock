@@ -18,7 +18,7 @@ import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
-import type { Overlay } from '../overlay.ts'
+import type { Screen } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 // The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
@@ -26,7 +26,7 @@ import { shelf, shelfOp } from '../shared.ts'
 import type { WsRow } from './use-workspace.ts'
 
 export function useSidebar({
-  overlay,
+  screen,
   card,
   setCard,
   peekTimer,
@@ -36,7 +36,7 @@ export function useSidebar({
   curH,
   curHost,
 }: {
-  overlay: Overlay | null
+  screen: Screen | null
   card: { k: string; at: DOMRect } | null
   setCard: Dispatch<SetStateAction<{ k: string; at: DOMRect } | null>>
   peekTimer: RefObject<NodeJS.Timeout | undefined>
@@ -49,7 +49,7 @@ export function useSidebar({
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare // the project ⌘⇧N adds to
   const side = groups(state.hosts, curHost),
     needs = chatsNeedYou(state.hosts, curHost)
-  const working = overlay?.k === 'work',
+  const working = screen?.k === 'work',
     workN = workCards(state.hosts, peekLists().prs, peekLists().tickets).filter((c) => c.column === 'needs').length
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
   const others = state.hosts

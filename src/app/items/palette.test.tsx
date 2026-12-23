@@ -27,7 +27,7 @@ const acts = (did: string[]): PaletteActions => ({
   switchPr: async () => {},
   createWs: async () => {},
   newWsIn: (h, x) => void did.push(`newWs ${h} ${x.id}`),
-  projectSettings: (h, x) => void did.push(`settings ${h} ${x.id}`),
+  projectSettings: (h, id) => void did.push(`settings ${h} ${id}`),
   settings: (tab, x) => void did.push(`${tab} ${x.host}`),
   login: none,
   hostBrowser: (h) => void did.push(`browse ${h}`),

@@ -17,6 +17,10 @@ paths:
 - App derives its state in hooks, one for each concern (`src/app/hooks/`: `useWorkspace`, `useChat`,
   `useWorkspaceGit`, `useSidebar`…). A factory takes the hooks' results spread in, typed as
   `Pick<ReturnType<typeof useX>, …>`.
+- The app has two slots (`src/app/overlay.ts`): a `Screen` and a `Dialog` over it. A dialog never closes the screen
+  under it. A new surface goes into one of the two types, never into a state of its own in `App`.
+- A command opens the same place from everywhere. If it does more than set one slot to a constant, it has one opener
+  in `src/app/hooks/use-openers.ts`, and each button, menu and palette row calls it.
 - Act groups (`src/app/acts/`) and menu sets whose builders call each other (`sidebarMenus`) are factories of their
   deps. App keeps no wrapper that only forwards. Its state, the effects that must keep their place, short
   derivations and the composition stay in it.

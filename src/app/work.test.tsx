@@ -25,8 +25,16 @@ function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (
   keep(f(p))
   return <text>page</text>
 }
+// App's confirm: what the board asked, a yes takes it
+const asked: { label: string; act: () => Promise<unknown> }[] = []
+const yes = (label: string) => {
+  const q = asked.shift()!
+  expect(q.label).toBe(label)
+  return act(async () => void q.act())
+}
 const acts = {
   archive: async () => {},
+  confirm: (_: string, label: string, act: () => Promise<unknown>) => void asked.push({ label, act }),
   menu: { on: (items: () => unknown) => ({ onContextMenu: items }), dots: () => null, at() {} },
 }
 const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
@@ -309,9 +317,8 @@ test('a drop on Merged asks, then merges the PR of that card', async () => {
   expect(prevented).toBe(true)
   await act(async () => colOf('merged').props.onDrop({ preventDefault() {}, clientX: 0, clientY: 0 }))
   await frame()
-  const dialog = all(el).find((e) => e.props.label === 'Merge')!
   expect(calls.some(([m]) => m === 'pr.merge')).toBe(false) // asked first
-  await act(async () => dialog.props.act())
+  await yes('Merge')
   await frame()
   expect(calls.find(([m]) => m === 'pr.merge')?.[1]).toEqual({ project: 'p1', number: 46 })
   s.renderer.destroy()
@@ -337,7 +344,7 @@ test('⌫ on a card archives its workspaces alone, a busy one after one confirm;
   } as never
   const chats: string[] = [],
     archived: string[] = []
-  // a busy workspace: archiveWs asks through the board's confirm, then forces
+  // a busy workspace: archiveWs hands the board its question, then forces
   const archive = async (
     _h: unknown,
     w: { id: string },
@@ -387,22 +394,20 @@ test('⌫ on a card archives its workspaces alone, a busy one after one confirm;
   )
   expect(chats.length).toBe(1)
 
-  // ⌫ on a focused card archives; the busy one asks on the board, which stays
+  // ⌫ on a focused card archives; the busy one asks
   await key('ws:local/b004', { key: 'Backspace' })
   await frame()
-  const dialog = all(el).find((e) => e.props.label === 'Archive anyway')!
-  await act(async () => (dialog.props.close(), dialog.props.act())) // as its button: closed, then the act
+  await yes('Archive anyway')
   await frame()
   expect(archived).toEqual(['b004'])
   // several busy: asked once, all of them forced; a held key's repeats do nothing
   await key('ENG-142', { key: 'Backspace', repeat: true })
   await frame()
-  expect(all(el).some((e) => e.props.label === 'Archive anyway')).toBe(false)
+  expect(asked).toEqual([])
   await key('ENG-142', { key: 'Backspace' })
   await frame()
-  const both = all(el).filter((e) => e.props.label === 'Archive anyway')
-  expect(both.length).toBe(1)
-  await act(async () => (both[0]!.props.close(), both[0]!.props.act()))
+  expect(asked.length).toBe(1)
+  await yes('Archive anyway')
   await frame()
   expect(archived).toEqual(['b004', 'f00d', 'f00d2'])
 
@@ -413,12 +418,7 @@ test('⌫ on a card archives its workspaces alone, a busy one after one confirm;
       .act(),
   )
   await frame()
-  await act(
-    async () =>
-      void all(el)
-        .find((e) => e.props.label === 'Merge')!
-        .props.act(),
-  ) // the merge hangs till merged()
+  await yes('Merge') // the merge hangs till merged()
   await frame()
   const busy = (cardOf('ENG-151').props.onContextMenu() as { label: string; disabled?: boolean }[]).find(
     (x) => x?.label === 'Merge #46…',

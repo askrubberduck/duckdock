@@ -10,7 +10,7 @@ import { chatOf, chatPane } from '../../client/layout.ts'
 import { AGENT_NAME, tabRole } from '../../client/look.ts'
 import { ago, askOf, chatMark, isUnread, lastActive, rows, tilde, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, PullRequest, Session } from '../../protocol.ts'
+import type { Project, ProjectId, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -71,7 +71,7 @@ export type BarActions = {
   closeTab: TabActs['closeTab']
   pinTab: TabActs['pinTab']
   remove: ChatActs['remove']
-  projectSettings: (host: string, p: Project) => void
+  projectSettings: (host: string, id: ProjectId) => void
   newChat: () => void
   menuOn: MenuOn
   wsMenu: SidebarMenus['wsMenu']
@@ -600,7 +600,7 @@ function WsSummaryCrumb({
         {project && (
           <TrustIcon
             p={project}
-            open={() => projectSettings(wsRow.host.name, project)}
+            open={() => projectSettings(wsRow.host.name, project.id)}
           />
         )}
         <button
@@ -660,7 +660,7 @@ function WsSummaryCrumb({
                 <button
                   type="button"
                   className="link hstack"
-                  onClick={() => (setOpen(false), projectSettings(wsRow.host.name, project))}
+                  onClick={() => (setOpen(false), projectSettings(wsRow.host.name, project.id))}
                 >
                   <ProjectIcon name={project.name} />
                   <span className="trunc">{project.name}</span>

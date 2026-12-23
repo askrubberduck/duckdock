@@ -40,10 +40,10 @@ import { useLoad } from './settings-kit.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { type Anchor, type MenuItems, MenuButton, Seg, Select } from './ui/menu.tsx'
-import { ConfirmDialog, Empty, IconButton, Stat } from './ui/ui.tsx'
+import { Empty, IconButton, Stat } from './ui/ui.tsx'
 import { cardUsd, Item } from './work-item.tsx'
 
-// archive: main.tsx's archiveWs (Undo in its toast; ask: its busy confirm, the board's own); menu: its right-click and ⋯ menus (menuOn, dots), at: one at a point.
+// archive: main.tsx's archiveWs (Undo in its toast; ask: takes its busy confirm); menu: its right-click and ⋯ menus (menuOn, dots), at: one at a point.
 export function Work({
   client,
   item,
@@ -54,6 +54,7 @@ export function Work({
   start,
   factory,
   archive,
+  confirm,
   menu,
 }: {
   client: WsClient
@@ -65,6 +66,7 @@ export function Work({
   start: (host: string, p: Project, x: Ticket) => void
   factory: (pre?: Enqueue) => void
   archive: (h: HostState, w: Workspace, ask?: Confirm) => Promise<unknown>
+  confirm: Confirm
   menu: {
     on: (items: () => MenuItems) => object
     dots: (items: () => MenuItems) => ReactNode
@@ -162,17 +164,11 @@ export function Work({
     const x = pending.get(c.key)
     return x?.col === c.column ? x.label : undefined
   }
-  // The board's own confirm: main.tsx's would replace this overlay.
-  const [asking, setAsking] = useState<{
-    text: string
-    label: string
-    danger?: false
-    act: () => Promise<unknown>
-  } | null>(null)
+  // a yes marks the card pending
   const ask =
     (c: Card, label: string): Confirm =>
     (text, l, act, danger) =>
-      setAsking({ text, label: l, danger, act: () => pend(c, label, act()) })
+      confirm(text, l, () => pend(c, label, act()), danger)
   const live = (c: Card) => c.workspaces.filter((w) => !w.ws.archivedAt)
   const openPrs = (c: Card) => c.prs.filter((p) => p.state === 'open')
   // A PR's host and project: a connected one whose pr.list has it.
@@ -690,15 +686,6 @@ export function Work({
           </div>
         )
       })()}
-      {asking && (
-        <ConfirmDialog
-          text={asking.text}
-          label={asking.label}
-          danger={asking.danger}
-          act={() => run(asking.act())}
-          close={() => setAsking(null)}
-        />
-      )}
     </section>
   )
 }

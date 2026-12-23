@@ -148,7 +148,10 @@ export type ChatViewModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phon
   > & {
     replyEdit: (NonNullable<QuoteActs['editing']> & { k: string }) | null // a reply chip clicked, the composer's it is in
   }
-export type ChatViewActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call' | 'settings' | 'mcpLogin'>
+export type ChatViewActions = Pick<
+  ComposerPaneActions,
+  'setScreen' | 'setDialog' | 'setNoted' | 'call' | 'settings' | 'mcpLogin'
+>
   & Pick<ChatBodyActions, 'showChanges' | 'openFile' | 'addProject' | 'addHost'>
   & Pick<ChatBannersActions, 'restoreWs' | 'showPanel'> & {
     install: ToolActs['install']
@@ -204,7 +207,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
             show: (call) => openTool(cur.key, { tool: call }) || notify(t('sub.notLoaded')),
             cont: (x) => acts.subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], x)),
             stop: (x) =>
-              a.setOverlay({
+              a.setDialog({
                 k: 'confirm',
                 text: t('tasks.stopAsk', { name: x.description }),
                 label: t('tasks.stop'),
@@ -245,7 +248,7 @@ export function chatView(p: ChatPaneState, m: ChatViewModel, a: ChatViewActions)
           cur
           && asideCards(
             { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
-            { call: a.call, open: (k) => a.open(cur.key, { sub: k }), setOverlay: a.setOverlay },
+            { call: a.call, open: (k) => a.open(cur.key, { sub: k }), setDialog: a.setDialog },
           ),
       }),
       // a child, or another chat on screen than the selected one: seen as that (store.ts seeBeside), the selected one's

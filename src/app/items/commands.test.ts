@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import type { Screen } from '../overlay.ts'
 import { commandItems } from './commands.tsx'
 
 test('New chat: on with an open workspace, or for a chats-layout project picked without one', () => {
@@ -12,4 +13,11 @@ test('New chat: on with an open workspace, or for a chats-layout project picked 
   expect(
     off({ wsRow: { host: { name: 'h', sessions: [], projects: [] }, ws: { id: 'w', projectId: 'p1', dir: '/w' } } }),
   ).toBe(false)
+  // picked over a page, it closes the page that would hide the new chat; Settings stays
+  let leaves = (_: Screen) => false
+  const acts = fake({ viewsOf: () => [], leaveScreen: (when: typeof leaves) => void (leaves = when) })
+  commandItems({ hostTerms: {} } as never, acts)
+    .find((c) => c.id === 'newChat')!
+    .run()
+  expect([leaves({ k: 'work' }), leaves({ k: 'settings', tab: 'general' })]).toEqual([true, false])
 })

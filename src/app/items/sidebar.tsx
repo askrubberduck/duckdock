@@ -20,6 +20,7 @@ import {
   type FeedOff,
   LAYOUTS,
   type Project,
+  type ProjectId,
   type ProjectLayout,
   type PullRequest,
   type Session,
@@ -30,7 +31,7 @@ import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { kbd } from '../keys.ts'
 import { links } from '../markdown.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { SetDialog } from '../overlay.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -44,9 +45,9 @@ export const chatable = (g: Group) => g.on.filter(({ h }) => h.connected)
 
 // What sidebarMenus reads from App.
 export type SidebarMenuDeps = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setDialog: SetDialog
   openEditor: LinkActs['openEditor']
-  projectSettings: (host: string, p: Project) => void
+  projectSettings: (host: string, id: ProjectId) => void
   newWsIn: WorkspaceActs['newWsIn']
   removeProject: WorkspaceActs['removeProject']
   setRenaming: Dispatch<SetStateAction<string | null>>
@@ -121,7 +122,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !missing.length,
         sub: missing.map((x) => ({ label: x.name, act: () => deps.addTo(g, x.name) })),
       },
-      { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p) },
+      { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p.id) },
       null,
       { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
     ]
@@ -155,7 +156,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       disabled: !h.connected || w.ticket === undefined,
       hint: w.ticket === undefined ? t('ticket.upgrade') : w.ticket?.key,
       act: () =>
-        deps.setOverlay({
+        deps.setDialog({
           k: 'workspaceTicket',
           host: h.name,
           ws: w,
@@ -182,7 +183,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
             ...to.map((x) => ({
               label: t('move.toHost', { host: x.name }),
               disabled: !h.connected,
-              act: () => deps.setOverlay({ k: 'move', host: h.name, ws: w, to: x.name }),
+              act: () => deps.setDialog({ k: 'move', host: h.name, ws: w, to: x.name }),
             })),
           ]
         : []),
@@ -217,7 +218,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         label: t('side.removeWs'),
         danger: true,
         act: () =>
-          deps.setOverlay({
+          deps.setDialog({
             k: 'confirm',
             text: removeWsText(w, ss.length),
             act: () => deps.removeWs(h, w),

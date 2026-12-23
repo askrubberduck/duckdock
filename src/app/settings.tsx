@@ -28,6 +28,7 @@ import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { kbd, keyChar } from './keys.ts'
 import { lab, Loadout, loadout, offHosts } from './models.tsx'
+import type { SettingsLink } from './overlay.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
@@ -120,6 +121,20 @@ const ICON = {
 const pageTitle = (k: PageK) => t(`settings.page.${k}`)
 type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
 
+const hostOf = ({ host, project: pk }: SettingsLink) => {
+  const want = pk ? pk.slice(0, pk.indexOf('/')) : host
+  return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
+}
+const pageOf = ({ tab, project: pk, sec }: SettingsLink): Page => {
+  if (isRemote && REMOTE_OFF.includes(tab as PageK)) return { k: 'general' }
+  if (tab === 'host') return { k: 'host', tab: hostTabOf(sec) }
+  if (tab !== 'project') return { k: tab }
+  const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
+  return g
+    ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id, sub: subOf(sec) }
+    : { k: 'general' }
+}
+
 export function Settings({
   client,
   tickets,
@@ -138,7 +153,7 @@ export function Settings({
 }: {
   client: WsClient
   tickets: TicketsApi
-  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: that host's row on Agents opens; project: "host/projectId"; sec: a section to scroll to
+  init: SettingsLink // a new one while open: the screen goes there
   close: () => void
   login: (host: string, kind: LoginKind, device?: boolean, target?: string) => void // target: an agent's provider
   logout: (host: string, kind: LoginKind, target?: string) => void
@@ -151,20 +166,8 @@ export function Settings({
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
   fileItems: (host: string, path: string) => MenuItems
 }) {
-  const pk = init.project
-  const [host, setHost] = useState(() => {
-    const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host
-    return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
-  })
-  const [page, setPage] = useState<Page>(() => {
-    if (isRemote && REMOTE_OFF.includes(init.tab as PageK)) return { k: 'general' }
-    if (init.tab === 'host') return { k: 'host', tab: hostTabOf(init.sec) }
-    if (init.tab !== 'project') return { k: init.tab }
-    const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
-    return g
-      ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id, sub: subOf(init.sec) }
-      : { k: 'general' }
-  })
+  const [host, setHost] = useState(() => hostOf(init))
+  const [page, setPage] = useState(() => pageOf(init))
   // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
@@ -176,7 +179,7 @@ export function Settings({
   const [q, setQ] = useState('')
   // a phone: the nav list fills the screen, a pick opens its page, the head's back goes to the list
   const phone = usePhone()
-  const [listing, setListing] = useState(() => init.tab === 'general' && !pk)
+  const [listing, setListing] = useState(() => init.tab === 'general')
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [rmOff, setRmOff] = useState<string | null>(null) // an off host's Remove, asked
@@ -202,6 +205,15 @@ export function Settings({
       setLeaving(null)
     })
   }
+  const link = JSON.stringify(init),
+    at = useRef(link)
+  useEffect(() => {
+    if (at.current === link) return
+    at.current = link
+    sec.current = init.sec
+    setListing(false)
+    go(pageOf(init), hostOf(init), init.agent)
+  }, [link])
   const hostEnv = (to: string) => go({ k: 'host', tab: 'env' }, to) // that host's own values
   const leave = () => {
     const f = leaving
@@ -211,7 +223,9 @@ export function Settings({
   }
 
   // The screen takes the keys: what was focused behind it (the composer) would get them (main.tsx makes it inert).
-  useEffect(() => search.current?.focus(), [])
+  useEffect(() => {
+    if (search.current && !document.querySelector('.modal')) search.current.focus() // a dialog opened over it keeps them
+  }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement

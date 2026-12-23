@@ -9,7 +9,7 @@ import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { split } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Workspace, Project, ProjectId, PullRequest } from '../../protocol.ts'
+import type { Workspace, ProjectId, PullRequest } from '../../protocol.ts'
 import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
@@ -19,6 +19,7 @@ import { AddProject } from '../add-project.tsx'
 import type { WsClient } from '../app-types.ts'
 import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
+import type { Confirm } from '../changes.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { ImportModal } from '../import-modal.tsx'
@@ -31,7 +32,16 @@ import { links } from '../markdown.tsx'
 import { lab } from '../models.tsx'
 import { MoveModal } from '../move-modal.tsx'
 import { OpenAsk, linkVia } from '../open-ask.tsx'
-import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings, Overlay, SignInAsk } from '../overlay.ts'
+import type {
+  AddProject as AddProjectAct,
+  MenuOn,
+  OpenFactory,
+  OpenSettings,
+  Dialog as Dialogs,
+  Screen,
+  SetDialog,
+  SetScreen,
+} from '../overlay.ts'
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
 import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
@@ -45,38 +55,41 @@ import { Work } from '../work.tsx'
 import { WorkspaceTicketDialog } from '../workspace-ticket.tsx'
 export type BoardsModel = {
   client: WsClient
-  overlay: Overlay | null
+  screen: Screen | null
   nav?: ReactNode
 }
 export type BoardsActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
   newWsIn: WorkspaceActs['newWsIn']
   facSetUp: (host: string, id?: string) => void
-  facProject: (host: string, id: ProjectId) => void // the project's settings page
+  projectSettings: (host: string, id: ProjectId) => void
+  settings: OpenSettings
+  confirm: Confirm
   openFactory: OpenFactory
   menuOn: MenuOn
   dots: (items: () => MenuItems) => JSX.Element
 }
 export type DialogsModel = {
   client: WsClient
-  overlay: Overlay | null
+  screen: Screen | null
+  dialog: Dialogs | null
   ctx: { at: Anchor; items: MenuItems } | null
   card: { k: string; at: DOMRect } | null
   wsRow: WsRow | undefined
   curStack: PullRequest[] | null
   asks: { url: string; host?: string; pty?: number }[]
-  signin: SignInAsk | null
   hostNames: string[]
   curHost: string
   cmds: Cmd[]
   peekAt: { h: HostState; w: Workspace } | null | undefined
 }
 export type DialogsActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
+  setDialog: SetDialog
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   call: WsClient['call']
   pickWs: WorkspaceActs['pickWs']
@@ -88,9 +101,8 @@ export type DialogsActions = {
   openEditor: LinkActs['openEditor']
   editorItems: FileMenus['editorItems']
   setAsks: Dispatch<SetStateAction<{ url: string; host?: string; pty?: number }[]>>
-  setSignin: (s: SignInAsk | null) => void
   settings: OpenSettings
-  projectSettings: (host: string, p: Project) => void
+  projectSettings: (host: string, id: ProjectId) => void
   login: ToolActs['login']
   logout: ToolActs['logout']
   install: ToolActs['install']
@@ -104,126 +116,129 @@ export type DialogsActions = {
 }
 
 export const boards = (
-  { client, overlay, nav }: BoardsModel,
+  { client, screen, nav }: BoardsModel,
   {
-    setOverlay,
+    setScreen,
     setFacN,
     setCtx,
     pickChat,
     archiveWs,
     newWsIn,
     facSetUp,
-    facProject,
+    projectSettings,
+    settings,
+    confirm,
     openFactory,
     menuOn,
     dots,
   }: BoardsActions,
 ) => (
   <>
-    {overlay?.k === 'work' && (
+    {screen?.k === 'work' && (
       <Boundary
         key="work"
         className="work"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
         <Work
           client={client}
-          item={overlay.item}
-          setItem={(item) => setOverlay({ k: 'work', item })}
-          close={() => setOverlay(null)}
+          item={screen.item}
+          setItem={(item) => setScreen({ k: 'work', item })}
+          close={() => setScreen(null)}
           nav={nav}
           openChat={pickChat}
-          start={(host, project, ticket) => (setOverlay(null), newWsIn(host, project, ticket))}
+          start={(host, project, ticket) => (setScreen(null), newWsIn(host, project, ticket))}
           factory={(pre) => openFactory(undefined, pre)}
           archive={archiveWs}
+          confirm={confirm}
           menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }}
         />
       </Boundary>
     )}
-    {overlay?.k === 'factory' && lab('factory') && (
+    {screen?.k === 'factory' && lab('factory') && (
       <Boundary
         key="factory"
         className="work"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
         <Factory
           client={client}
-          pre={overlay.pre}
-          item={overlay.item}
-          fv={overlay.fv}
+          pre={screen.pre}
+          item={screen.item}
+          fv={screen.fv}
           go={(fv) => openFactory(fv)}
-          close={() => setOverlay(null)}
+          close={() => setScreen(null)}
           nav={nav}
           openChat={pickChat}
-          openTicket={(item) => setOverlay({ k: 'work', item })}
+          openTicket={(item) => setScreen({ k: 'work', item })}
           setUp={facSetUp}
-          openProject={facProject}
+          openProject={projectSettings}
           onCounts={setFacN}
         />
       </Boundary>
     )}
-    {overlay?.k === 'board' && lab('board') && (
+    {screen?.k === 'board' && lab('board') && (
       <Boundary
         key="board"
         className="work"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
-        {overlay.all ? (
+        {screen.all ? (
           <BoardAll
             client={client}
-            host={overlay.host}
-            project={overlay.project}
-            close={() => setOverlay(null)}
+            host={screen.host}
+            project={screen.project}
+            close={() => setScreen(null)}
             nav={nav}
-            go={(o) => setOverlay({ k: 'board', ...o })}
-            openTicket={(item) => setOverlay({ k: 'work', item })}
+            go={(o) => setScreen({ k: 'board', ...o })}
+            openTicket={(item) => setScreen({ k: 'work', item })}
           />
         ) : (
           <Board
-            key={`${overlay.host}/${overlay.project}/${overlay.at ?? ''}`}
-            go={(o) => setOverlay({ k: 'board', ...o })}
+            key={`${screen.host}/${screen.project}/${screen.at ?? ''}`}
+            go={(o) => setScreen({ k: 'board', ...o })}
             client={client}
-            host={overlay.host}
-            project={overlay.project}
-            at={overlay.at}
-            view={overlay.view}
-            close={() => setOverlay(null)}
+            host={screen.host}
+            project={screen.project}
+            at={screen.at}
+            view={screen.view}
+            close={() => setScreen(null)}
             nav={nav}
-            openTicket={(item) => setOverlay({ k: 'work', item })}
-            openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
+            openTicket={(item) => setScreen({ k: 'work', item })}
+            openChat={(h, s) => (setScreen(null), pickChat(h, s))}
             openFactory={
               lab('factory')
-                ? (key) => openFactory(undefined, undefined, `${overlay.host}/${overlay.project}/${key}`)
+                ? (key) => openFactory(undefined, undefined, `${screen.host}/${screen.project}/${key}`)
                 : undefined
             }
           />
         )}
       </Boundary>
     )}
-    {overlay?.k === 'report' && (
+    {screen?.k === 'report' && (
       <Boundary
         key="report"
         className="work"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
         <Report
           client={client}
-          close={() => setOverlay(null)}
+          close={() => setScreen(null)}
           nav={nav}
         />
       </Boundary>
     )}
-    {overlay?.k === 'accounts' && (
+    {screen?.k === 'accounts' && (
       <Boundary
         key="accounts"
         className="work"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
         <Accounts
           client={client}
-          close={() => setOverlay(null)}
+          close={() => setScreen(null)}
           nav={nav}
-          toHost={(agent, host) => setOverlay({ k: 'settings', tab: 'agents', host, agent, row: true })}
+          toHost={(agent, host) => settings('agents', { host, agent, row: true })}
         />
       </Boundary>
     )}
@@ -231,9 +246,10 @@ export const boards = (
 )
 
 export const dialogs = (
-  { client, overlay, ctx, card, wsRow, curStack, asks, signin, hostNames, curHost, cmds, peekAt }: DialogsModel,
+  { client, screen, dialog, ctx, card, wsRow, curStack, asks, hostNames, curHost, cmds, peekAt }: DialogsModel,
   {
-    setOverlay,
+    setScreen,
+    setDialog,
     setCtx,
     call,
     pickWs,
@@ -245,7 +261,6 @@ export const dialogs = (
     openEditor,
     editorItems,
     setAsks,
-    setSignin,
     settings,
     projectSettings,
     login,
@@ -277,21 +292,21 @@ export const dialogs = (
         close={unpeek}
       />
     )}
-    {overlay?.k === 'palette' && (
+    {dialog?.k === 'palette' && (
       <Dialog
         className="palette"
-        onClose={() => setOverlay(null)}
+        onClose={() => setDialog(null)}
       >
         <Palette
           call={call}
-          q={overlay.q}
-          setQ={(q) => setOverlay({ k: 'palette', q })}
-          close={() => setOverlay(null)}
+          q={dialog.q}
+          setQ={(q) => setDialog({ k: 'palette', q })}
+          close={() => setDialog(null)}
           pickChat={pickChat}
-          all={() => setOverlay({ k: 'search', q: overlay.q })}
+          all={() => setDialog({ k: 'search', q: dialog.q })}
           names={(msgs) =>
             paletteItems(
-              overlay.q,
+              dialog.q,
               { curHost, wsRow, curStack, cmds, msgs },
               {
                 addProject,
@@ -311,73 +326,73 @@ export const dialogs = (
         />
       </Dialog>
     )}
-    {overlay?.k === 'search' && (
+    {dialog?.k === 'search' && (
       <Dialog
         className="palette"
-        onClose={() => setOverlay({ k: 'palette', q: overlay.q })}
+        onClose={() => setDialog({ k: 'palette', q: dialog.q })}
       >
         <AllMatches
           call={call}
-          q={overlay.q}
-          setQ={(q) => setOverlay({ k: 'search', q })}
-          close={() => setOverlay(null)}
+          q={dialog.q}
+          setQ={(q) => setDialog({ k: 'search', q })}
+          close={() => setDialog(null)}
           pickChat={pickChat}
         />
       </Dialog>
     )}
-    {overlay?.k === 'decisions' && (
+    {dialog?.k === 'decisions' && (
       <Dialog
         className="palette"
-        onClose={() => setOverlay(null)}
+        onClose={() => setDialog(null)}
       >
         <Decisions
           call={call}
-          q={overlay.q}
-          setQ={(q) => setOverlay({ k: 'decisions', q })}
+          q={dialog.q}
+          setQ={(q) => setDialog({ k: 'decisions', q })}
         />
       </Dialog>
     )}
-    {overlay?.k === 'keys' && (
+    {dialog?.k === 'keys' && (
       <Keymap
         cmds={cmds}
-        close={() => setOverlay(null)}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'notices' && <Notices close={() => setOverlay(null)} />}
-    {overlay?.k === 'labs' && <Labs close={() => setOverlay(null)} />}
-    {overlay?.k === 'installLog' && (
+    {dialog?.k === 'notices' && <Notices close={() => setDialog(null)} />}
+    {dialog?.k === 'labs' && <Labs close={() => setDialog(null)} />}
+    {dialog?.k === 'installLog' && (
       <InstallLog
-        id={overlay.key}
-        close={() => setOverlay(null)}
+        id={dialog.key}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'viewLog' && (
+    {dialog?.k === 'viewLog' && (
       <ViewLog
-        title={overlay.title}
-        log={overlay.log}
-        close={() => setOverlay(null)}
+        title={dialog.title}
+        log={dialog.log}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'settings' && (
+    {screen?.k === 'settings' && (
       <Boundary
         key="settings"
         className="settings-screen"
-        close={() => setOverlay(null)}
+        close={() => setScreen(null)}
       >
         <Settings
           client={client}
           tickets={client.tickets}
-          init={overlay}
-          close={() => setOverlay(null)}
+          init={screen}
+          close={() => setScreen(null)}
           login={login}
           logout={logout}
           install={install}
           kitTerm={kitTerm}
           kitAgent={{
-            open: (host, s) => (setOverlay(null), pickChat(host, s)),
+            open: (host, s) => (setScreen(null), pickChat(host, s)),
             addProject: (host) => addProject(host),
           }}
-          toAccounts={() => setOverlay({ k: 'accounts' })}
+          toAccounts={() => setScreen({ k: 'accounts' })}
           addHost={addHost}
           reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))}
@@ -385,77 +400,77 @@ export const dialogs = (
         />
       </Boundary>
     )}
-    {overlay?.k === 'confirm' && (
+    {dialog?.k === 'confirm' && (
       <ConfirmDialog
-        text={overlay.text}
-        label={overlay.label}
-        danger={overlay.danger}
-        act={() => run(overlay.act())}
-        alt={overlay.alt && { label: overlay.alt.label, act: () => run(overlay.alt!.act()) }}
-        close={() => setOverlay(null)}
+        text={dialog.text}
+        label={dialog.label}
+        danger={dialog.danger}
+        act={() => run(dialog.act())}
+        alt={dialog.alt && { label: dialog.alt.label, act: () => run(dialog.alt!.act()) }}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'project' && (
+    {dialog?.k === 'project' && (
       <AddProject
         call={call}
-        host={overlay.host}
-        q={overlay.q}
-        mode={overlay.mode}
-        set={(host, q, mode) => setOverlay({ k: 'project', host, q, mode })}
+        host={dialog.host}
+        q={dialog.q}
+        mode={dialog.mode}
+        set={(host, q, mode) => setDialog({ k: 'project', host, q, mode })}
         add={addProjectAt}
         open={openProject}
-        openWs={(host, id) => (setOverlay(null), pickWs(host, id))}
-        close={() => setOverlay(null)}
+        openWs={(host, id) => (setScreen(null), pickWs(host, id))}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'workspaceTicket' && (
+    {dialog?.k === 'workspaceTicket' && (
       <WorkspaceTicketDialog
-        key={key(overlay.host, overlay.ws.id)}
-        {...overlay}
+        key={key(dialog.host, dialog.ws.id)}
+        {...dialog}
         client={client}
-        close={() => setOverlay(null)}
+        close={() => setDialog(null)}
       />
     )}
-    {overlay?.k === 'move' && (
+    {dialog?.k === 'move' && (
       <MoveModal
         client={client}
-        host={overlay.host}
-        w={overlay.ws}
-        to={overlay.to}
-        close={() => setOverlay(null)}
+        host={dialog.host}
+        w={dialog.ws}
+        to={dialog.to}
+        close={() => setDialog(null)}
         done={(to, w, warn) => (
-          shelfOp({ t: 'rekey', from: key(overlay.host, overlay.ws.id), to: key(to, w.id) }),
-          setOverlay(null),
-          notify([t('move.done', { name: wsLabel(overlay.ws), host: to }), ...warn].join(' · '), 'ok'),
+          shelfOp({ t: 'rekey', from: key(dialog.host, dialog.ws.id), to: key(to, w.id) }),
+          setDialog(null),
+          notify([t('move.done', { name: wsLabel(dialog.ws), host: to }), ...warn].join(' · '), 'ok'),
           pickWs(to, w.id)
         )}
       />
     )}
-    {overlay?.k === 'import' && (
+    {dialog?.k === 'import' && (
       <ImportModal
         call={call}
         hosts={hostNames}
         host={curHost}
-        close={() => setOverlay(null)}
+        close={() => setDialog(null)}
         done={(h, s) => pickChat(h, s)}
       />
     )}
-    {overlay?.k === 'host' && (
+    {dialog?.k === 'host' && (
       <AddHost
         client={client}
-        close={() => setOverlay(null)}
-        open={(host, tab) => setOverlay({ k: 'settings', tab, host })}
+        close={() => setDialog(null)}
+        open={(host, tab) => settings(tab, { host })}
       />
     )}
-    {signin && (
+    {dialog?.k === 'signIn' && (
       <SignInDialog
-        key={`${signin.host}/${signin.agent}`}
+        key={`${dialog.host}/${dialog.agent}`}
         client={client}
-        host={signin.host}
-        agent={signin.agent}
-        device={signin.device}
-        open={(url) => links.host(url, signin.host)}
-        close={() => setSignin(null)}
+        host={dialog.host}
+        agent={dialog.agent}
+        device={dialog.device}
+        open={(url) => links.host(url, dialog.host)}
+        close={() => setDialog(null)}
       />
     )}
     {asks[0]

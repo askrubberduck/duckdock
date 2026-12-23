@@ -26,7 +26,7 @@ import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { ModelMenu, steers, type Slot } from '../models.tsx'
-import type { OpenSettings, Overlay } from '../overlay.ts'
+import type { OpenSettings, Overlay, SetDialog, SetScreen } from '../overlay.ts'
 import { PermChip, PermLabel, planKey, type PlanPick } from '../perm-plan.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
@@ -80,7 +80,8 @@ export type ComposerPaneModel = {
   >
 }
 export type ComposerPaneActions = {
-  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setScreen: SetScreen
+  setDialog: SetDialog
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
@@ -149,7 +150,7 @@ export const agentMissing = (
 export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { client, overlay, phone, perm, wsRow, cur, composing } = m,
     { pickSel, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer, at } = m
-  const { setOverlay, setPerm, setPlan, setSel, call, setHandoff, settings } = a
+  const { setDialog, setPerm, setPlan, setSel, call, setHandoff, settings } = a
   const planMode = AGENT_TRAITS[agent].plan && !handoff
   return composing && at ? (
     <DraftComposer
@@ -207,7 +208,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
           host={at.host.name}
           agent={pickSel.agent}
           open={overlay?.k === 'usage'}
-          setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+          setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
           keyHint={kbd('u')!}
           details={() => settings('agents', { host: at.host.name, agent: pickSel.agent })}
         />
@@ -227,7 +228,8 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
   const { client, overlay, phone, noted, project, pending, pendingSend, bang, composer } = m
   const {
-    setOverlay,
+    setScreen,
+    setDialog,
     call,
     chatPlan,
     chatSel,
@@ -379,9 +381,9 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             session={cur.session}
             cost={prefs().showCost ? cost : undefined}
             used={used}
-            report={() => setOverlay({ k: 'report' })}
+            report={() => setScreen({ k: 'report' })}
             open={overlay?.k === 'usage'}
-            setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+            setOpen={(o) => setDialog(o ? { k: 'usage' } : null)}
             keyHint={kbd('u')!}
             compact={
               busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))

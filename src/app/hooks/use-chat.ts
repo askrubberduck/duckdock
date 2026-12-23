@@ -14,7 +14,7 @@ import type { WsClient, Row } from '../app-types.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
-import type { Overlay } from '../overlay.ts'
+import type { Screen } from '../overlay.ts'
 import { defaultPerm, type PlanPick, useHostSettingsValue, hasReviewer, usePlanDefault } from '../perm-plan.tsx'
 import type { SlashOf } from '../slash.tsx'
 import { useComposer } from './use-composer.ts'
@@ -35,7 +35,7 @@ export const composingOf = (
 export function useChat({
   client,
   setView,
-  overlay,
+  screen,
   compose,
   setCompose,
   setPerm,
@@ -56,7 +56,7 @@ export function useChat({
 }: {
   client: WsClient
   setView: Dispatch<SetStateAction<string>>
-  overlay: Overlay | null
+  screen: Screen | null
   compose: boolean
   setCompose: Dispatch<SetStateAction<boolean>>
   setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
@@ -118,7 +118,7 @@ export function useChat({
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
   wsRef.current = wsKey
-  const hostView = useHostSettingsValue(call, host?.name, overlay?.k === 'settings')
+  const hostView = useHostSettingsValue(call, host?.name, screen?.k === 'settings')
   const why = useAvailability(call, host?.name, !!host?.connected, project?.id)
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: 'claude', model: '' }
@@ -139,7 +139,7 @@ export function useChat({
   const hostSettings = hostView && hostView.host
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
   const reviewer = hasReviewer(hostView) // an auto chat's (null: loading)
-  const defPlan = usePlanDefault(call, host?.name, project?.id, overlay?.k === 'settings')
+  const defPlan = usePlanDefault(call, host?.name, project?.id, screen?.k === 'settings')
   // what a new chat gets: the pick, else the project's setting (unread: hostd's default); a plan handed off, none
   const newPlan = !handoff && (plan ? plan === 'on' : (defPlan ?? planOn()))
   const chatPlan = (on: boolean) =>
