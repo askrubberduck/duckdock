@@ -283,7 +283,7 @@ const TOOLS = [
     args: PARAMS['session.start'].omit(noRid),
     send: withToken,
     text: (s) =>
-      `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver.' : 'Your prompt is on its way.'} Its answer comes to you as a message: end your turn when nothing else is left.`,
+      `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : s.workspace.mode === 'task' ? ` (a task of the same repositories: ${s.workspace.dir})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver.' : 'Your prompt is on its way.'} Its answer comes to you as a message: end your turn when nothing else is left.`,
   }),
   tool({
     name: 'session_send',

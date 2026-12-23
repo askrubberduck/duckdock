@@ -9,6 +9,7 @@ import type {
   Adapter,
   AdapterFactory,
   AdapterStart,
+  ProjectId,
   Result,
   Session,
   SessionEvent,
@@ -58,8 +59,8 @@ async function rig(files: Record<string, string> = {}, git = true) {
   const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: git ? 'worktree' : 'folder' })
   const bounds = (spawn: object) => c.call('settings.setHost', { patch: { spawn } })
   // A chat whose agent ran a turn that ended: it holds a token.
-  const chat = async (permission = 'ask', plan = false, agent = 'claude') => {
-    const x = await c.call<Session>('session.create', { workspace: ws.id, agent, permission, plan })
+  const chat = async (permission = 'ask', plan = false, agent = 'claude', workspace = ws.id) => {
+    const x = await c.call<Session>('session.create', { workspace, agent, permission, plan })
     const n = agents.length
     await c.call('session.send', { session: x.id, text: 'hi' })
     const ag = await until(() => (agents[n]?.sends.length ? agents[n] : null), 10_000, 'the agent')
@@ -634,6 +635,20 @@ test("write: a worktree of its own, the parent's rights and no more; none from p
   const x = await plain.chat()
   await expect(plain.go(x.token, { write: true })).rejects.toThrow('not a git repo')
   expect((await plain.go(x.token)).workspace.id).toBe(plain.ws.id)
+  // a task's chat: a task of its own, of the same repositories
+  const path = plain.ws.dir,
+    repos: ProjectId[] = []
+  for (const n of ['api', 'web'])
+    repos.push((await plain.c.call<{ id: ProjectId }>('project.add', { path: await repo({}, join(path, n)) })).id)
+  const task = await plain.c.call<Workspace>('workspace.create', { project: plain.p.id, mode: 'task', repos })
+  const lead = await plain.chat('ask', false, 'claude', task.id),
+    mine = (await plain.go(lead.token, { write: true })) as Session
+  expect([mine.workspace.mode, mine.workspace.id === task.id]).toEqual(['task', false])
+  const trees = (await plain.c.call<Workspace[]>('workspace.list')).filter((w) => w.parent === mine.workspace.id)
+  expect(trees.map((w) => w.projectId).sort()).toEqual([...repos].sort())
+  for (const w of trees) writeFileSync(join(w.dir, 'new.txt'), 'new\n')
+  const seen = await plain.c.call<Result<'session.read'>>('session.read', { token: lead.token, session: mine.id })
+  expect(seen.stat!.map((f) => f.path).sort()).toEqual(['api/new.txt', 'web/new.txt'])
 }, 30_000)
 
 test('a restart loses no news and repeats none', async () => {
