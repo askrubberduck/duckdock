@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import {
@@ -333,6 +333,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if (b.mode === 'off') throw new HostError('refused', "the human's settings let no chat start a subchat")
     return b
   }
+  // Whether its subchat can have files of its own: a new worktree, or a new task of a task's repositories.
+  const ownsTree = (from: Session) => !!db.project(from.workspace.projectId)?.git || from.workspace.mode === 'task'
   // Why a chat's subchat may not write.
   const noWrite = (b: SpawnBounds, from: Session) =>
     !b.write
@@ -341,7 +343,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         ? 'this chat only reads: so do its subchats'
         : from.plan
           ? 'this chat is in plan mode: its subchats only read'
-          : db.project(from.workspace.projectId)?.git
+          : ownsTree(from)
             ? ''
             : NO_GIT
   const inBudget = (b: SpawnBounds, id: SessionId) => {
@@ -383,15 +385,18 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   }
   // A worktree made for this start alone, on the ticket's branch or a free name of its slug: createWorkspace gives an
   // existing workspace back for a branch that one has, which is never a subchat's to write in, nor a rollback's to drop.
-  async function ownTree(project: ProjectId, x?: Ticket): Promise<Workspace> {
+  // A task's chat: a new task of the same repositories, on a name (a ticket's branch is one repository's).
+  async function ownTree(of: Workspace, x?: Ticket): Promise<Workspace> {
+    const project = of.projectId,
+      task = of.mode === 'task' && { mode: 'task' as const, repos: db.treesOf(of.id).map((w) => w.projectId) }
     const label = x?.title.trim() ? { label: x.title.slice(0, 100) } : {}
-    const taken = new Set(db.workspaces(project).map((w) => w.branch))
     const slug = x && ticketSlug(x),
       prefix = settings.effective(project).branchPrefix
+    const taken = new Set(db.workspaces(project).map((w) => (task ? `${prefix}${w.name}` : w.branch)))
     const at = !x
       ? [{}]
       : [
-          ...(x.branch && !taken.has(x.branch) ? [{ branch: x.branch }] : []),
+          ...(x.branch && !task && !taken.has(x.branch) ? [{ branch: x.branch }] : []),
           ...Array.from({ length: 20 }, (_, i) => ({ name: i ? `${slug}-${i + 1}` : slug! })).filter(
             (y) => !taken.has(`${prefix}${y.name}`),
           ),
@@ -401,7 +406,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       try {
         const w = await mods().createWorkspace({
           project,
-          mode: 'worktree',
+          ...(task || { mode: 'worktree' }),
           ...y,
           ...label,
           ...(x && { ticket: { key: x.key, tracker: x.tracker } }),
@@ -479,7 +484,6 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     check?: Check,
     own?: string,
   ): Promise<Result<'session.start'>> {
-    const project = from.workspace.projectId
     const x = p.ticket === undefined ? undefined : (await view(p.ticket.trim()))?.ticket
     if (p.ticket !== undefined && !x) throw new Error(`no ticket ${p.ticket.trim()} in this project's tracker`)
     const fresh = !!p.write || p.workspace === 'new'
@@ -487,8 +491,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const tree =
       fresh
       && (trees = trees.then(
-        () => ownTree(project, x),
-        () => ownTree(project, x),
+        () => ownTree(from.workspace, x),
+        () => ownTree(from.workspace, x),
       ))
     const w = (await tree) || from.workspace
     let s: Session | undefined
@@ -602,8 +606,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const no = write && noWrite(b, from)
       if (no) throw new HostError('refused', no)
       if (write && p.workspace === 'same') throw new HostError('refused', 'a subchat that writes gets a new workspace')
-      if ((write || p.workspace === 'new') && !db.project(from.workspace.projectId)?.git)
-        throw new HostError('refused', NO_GIT)
+      if ((write || p.workspace === 'new') && !ownsTree(from)) throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together. The agent's own subagents that run count too, while hostd checks them (subagentWhy).
@@ -694,12 +697,22 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         s = peer(p.session)
       if (s.workspace.projectId !== me.workspace.projectId)
         throw new Error(`no session ${p.session} in this chat's project`)
-      const stat = await mods()
-        .workspaceDiff({ id: s.workspace.id })
-        .then(
-          (d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })),
-          () => null,
-        )
+      // a task's: its repositories', each path under its folder there
+      const trees = db.treesOf(s.workspace.id),
+        at = (w: Workspace) => (w.parent ? `${relative(s.workspace.dir, w.dir)}/` : '')
+      const stat = await Promise.all(
+        (trees.length ? trees : [s.workspace]).map(async (w) =>
+          (await mods().workspaceDiff({ id: w.id })).stat.map(({ path, added, removed, from }) => ({
+            path: at(w) + path,
+            added,
+            removed,
+            ...(from && { from: at(w) + from }),
+          })),
+        ),
+      ).then(
+        (all) => all.flat(),
+        () => null,
+      )
       // A turn a private channel's post started is its members' to read (DD-224): its text stays out for any other chat.
       // Its origin is the user event just before its turn_start (a message sent mid-turn comes after that).
       return {

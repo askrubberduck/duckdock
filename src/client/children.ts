@@ -31,12 +31,12 @@ export const isAsideOf = (s: Session, id: string) => !!s.aside && s.parent === i
 // A chat's live subchats, oldest first (hostd lists by creation).
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && isSubchat(s) && !s.archivedAt)
-// The lists of workspaces leave it out: a task's worktree (Workspace.parent: the task shows it), or a live worktree that
-// holds only subchats (and their checkers), each opened from its parent, a live chat of another workspace. A parent
+// The lists of workspaces leave it out: a task's worktree (Workspace.parent: the task shows it), or a live worktree or
+// task that holds only subchats (and their checkers), each opened from its parent, a live chat of another workspace. A parent
 // archived or gone: listed, else nothing leads to its changes.
 export function rowless(h: Pick<HostState, 'sessions' | 'workspaces'>, w: Workspace) {
   if (w.parent) return true
-  if (w.mode !== 'worktree' || w.archivedAt) return false
+  if (w.mode === 'folder' || w.archivedAt) return false
   const all = h.sessions.filter((s) => s.workspace.id === w.id)
   return (
     all.length > 0
