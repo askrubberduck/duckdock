@@ -4,13 +4,20 @@
 
 # duckdock
 
-[English](README.md) · [Русский](README.ru.md)
+[English](README.md) · [Русский](README.ru.md) · [duckdock.dev](https://duckdock.dev)
 
 **One dock for every agent you let loose.**
 
 Run Claude Code, Codex, opencode, Antigravity and Grok sessions on your own SSH hosts. Watch, approve, steer, hand off and
 move them from one TUI, desktop app or web UI. A small daemon, `hostd`, lives on each host and keeps the
 sessions, the secrets and the logins there, where the work is.
+
+<p align="center">
+  <img src="assets/work-en.webp" alt="The Work board: tasks from all projects and hosts, by state">
+</p>
+
+**Before 1.0.** duckdock changes fast. A version works with the previous minor version only, so update your hosts and
+clients together.
 
 Rubber duck debugging started with one developer explaining one bug to one duck. Now there is a Claude on
 your laptop, a Codex on the build box, an opencode on the big machine, and six terminal tabs that all say
@@ -36,6 +43,11 @@ work stays where it runs.
 | "give me the terminal" | `/native` hands the chat to the agent's own TUI on the host, then takes it back. `!` in the composer runs a shell command in the workspace. |
 
 [`src/protocol.ts`](src/protocol.ts) is the contract: every row above is a method there, and every client follows it.
+
+## Before you install
+
+**An agent acts as you.** By default it runs commands and changes files on the host and does not ask first. Choose the
+`ask` mode if you want approvals. Use a host where you accept that, and keep backups.
 
 ## Install
 
@@ -124,6 +136,19 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
   them there.
 - To protect the vault, encrypt the source's disk and its backups.
 - Setup and teardown scripts run unasked, so they run without secrets.
+
+## Privacy
+
+There is no duckdock account, no telemetry and no crash reports. Your chats, code and secrets never reach duckdock's
+makers. Data leaves your hosts only for the services that you use:
+
+- **Agents** send your prompts and your code to their providers, as they do without duckdock.
+- **Git remotes, forges and trackers** get what your work with them needs.
+- **Updates:** once an hour the app asks duckdock.dev, or GitHub, for the newest version. The request carries only the
+  version of the app.
+- **Remote Control** shows a Claude chat on claude.ai. It is off until you turn it on.
+
+The full list is at [duckdock.dev/privacy](https://duckdock.dev/privacy).
 
 ## duckdock's MCP server
 
