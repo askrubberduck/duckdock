@@ -5,6 +5,7 @@ import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'r
 import { type Attention, noteOf, switchOf, watchAttention } from '../../client/attention.ts'
 import { scriptDone } from '../../client/scripts.ts'
 import { beside, key, loadPrs, rows, state, type Key } from '../../client/store.ts'
+import { rowWs, taskTrees } from '../../client/task-folder.ts'
 import { setTicketRepos } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
 import type { Project, Session } from '../../protocol.ts'
@@ -35,6 +36,7 @@ export function useWsEvents({
   wsRef,
   wsKey,
   wsRow,
+  runs,
   project,
   tick,
   setTick,
@@ -44,6 +46,7 @@ export function useWsEvents({
   wsRef: RefObject<string | null>
   wsKey: string | null
   wsRow: WsRow | undefined
+  runs: WsRow | undefined // whose scripts show: wsRow, or a task's picked repository
   project: Project | undefined
   tick: number
   setTick: Dispatch<SetStateAction<number>>
@@ -53,7 +56,8 @@ export function useWsEvents({
     const off = client.on((u) => {
       if (u.type === 'scriptExit') {
         onScriptExit(u)
-        return void (key(u.host, u.workspace) === wsRef.current && setTick((n) => n + 1))
+        const h = state.hosts.find((x) => x.name === u.host)
+        return void (key(u.host, rowWs(h, u.workspace)) === wsRef.current && setTick((n) => n + 1))
       }
       if (u.type !== 'event') return
       const k = key(u.host, u.event.session)
@@ -73,14 +77,18 @@ export function useWsEvents({
   const wsHost = wsRow?.host.connected ? wsRow.host.name : null
   const scripts = useScripts(
     client,
-    wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null,
+    wsHost && runs ? { host: wsHost, id: runs.ws.id, running: runs.ws.running } : null,
     tick,
   )
   // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
   // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
   const open = wsHost && project ? key(wsHost, project.id) : undefined
   useListsPoll(client, client.tickets.list, true, () => document.hasFocus(), open)
-  useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey])
+  useEffect(() => {
+    if (!wsHost) return
+    const repos = wsRow!.ws.mode === 'task' ? taskTrees(wsRow!.host, wsRow!.ws).map((x) => x.w.projectId) : []
+    for (const id of project?.git ? [project.id] : repos) void loadPrs(client, wsHost, id)
+  }, [wsKey])
   // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
   useEffect(
     () =>

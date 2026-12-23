@@ -13,20 +13,21 @@ export type PlaceRow = {
   sel?: boolean
   act: () => void
 }
-type PlacesModel = { p: Project; dir: string; value: Placed }
+type PlacesModel = { p: Project; repos: Project[]; dir: string; value: Placed } // repos: a new task's (task-folder.ts reposIn)
 
 // The screen's order (new-chat-ws.html): a new branch first, its keys 1–5 by it. The TUI's n keeps spots()'s order and
 // has no keys.
-const ORDER: Spot[] = ['new', 'folder', 'branch', 'pr', 'ticket']
+const ORDER: Spot[] = ['task', 'new', 'folder', 'branch', 'pr', 'ticket']
 const HINT: Record<Exclude<Spot, 'folder'>, MsgKey> = {
+  task: 'newWs.hint.task',
   new: 'newWs.hint.new',
   branch: 'newWs.hint.branch',
   pr: 'newWs.hint.pr',
   ticket: 'newWs.hint.ticket',
 }
 // mono: the hint is the folder's path; a source picked: its name in the hint
-export const placeRows = ({ p, dir, value }: PlacesModel, { pick }: { pick: (s: Spot) => void }) => {
-  const ss = spots(p)
+export const placeRows = ({ p, repos, dir, value }: PlacesModel, { pick }: { pick: (s: Spot) => void }) => {
+  const ss = spots(p, repos)
   return ORDER.filter((s) => ss.includes(s)).map((s, i): PlaceRow => ({
     id: s,
     label: t(SPOT_LABEL[s]),

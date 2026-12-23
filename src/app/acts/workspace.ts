@@ -11,7 +11,18 @@ import { notify, run } from '../../client/notices.ts'
 import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { scope } from '../../client/scope.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import { chatMark, folderWs, key, rows, select, wsLabel, removeProjectText, type WsParams } from '../../client/store.ts'
+import {
+  chatMark,
+  folderWs,
+  key,
+  rows,
+  select,
+  state,
+  wsLabel,
+  removeProjectText,
+  type WsParams,
+} from '../../client/store.ts'
+import { reposIn, rowWs } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
 import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -44,10 +55,15 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'wsRow'>
     setRenaming: Dispatch<SetStateAction<string | null>>
     setCompose: Dispatch<SetStateAction<boolean>>
     setPreset: (t: Ticket | null) => void
+    setRepo: Dispatch<SetStateAction<string | null>> // the task's repository the panel shows
   }
 
 export function workspaceActs(deps: WorkspaceDeps) {
-  function pickWs(host: string, wsId: string) {
+  const hostOf = (host: string) => state.hosts.find((h) => h.name === host)
+  // A task's worktree (a branch or a PR that it holds) opens its task, on that repository.
+  function pickWs(host: string, id: string) {
+    const wsId = rowWs(hostOf(host), id)
+    if (wsId !== id) deps.setRepo(key(host, id))
     const k = key(host, wsId)
     leaveWork()
     deps.picked()
@@ -175,10 +191,11 @@ export function workspaceActs(deps: WorkspaceDeps) {
     pickProject(host, p.id)
     if (ticket) deps.setPreset(ticket)
   }
-  // New chat in a project of the chats layout: a git one's New workspace screen; outside git, the composer at once in
+  // New chat in a project of the chats layout: a git one's New workspace screen, a folder's with repositories (a new
+  // task) too; else the composer at once in
   // the project's folder workspace (made if it has none).
   const newChatIn = (host: string, p: Project) => {
-    if (p.git) return newWsIn(host, p)
+    if (p.git || reposIn(hostOf(host), p).length) return newWsIn(host, p)
     return run(folderWs(deps.call, host, p.id).then((w) => (pickWs(host, w.id), deps.setCompose(true))))
   }
   const removeProject = (h: HostState, p: Project) => {

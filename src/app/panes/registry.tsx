@@ -17,6 +17,7 @@ import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { Artifacts, Files } from '../panel-files.tsx'
 import { Status } from '../panel-status.tsx'
+import { TaskRepos } from '../panel-task.tsx'
 import { TicketView } from '../panel-ticket.tsx'
 import type { PanelProps } from '../panel.tsx'
 import { Checks, ChecksMeta } from '../pr-checks.tsx'
@@ -39,25 +40,30 @@ const ChangesView = lazy(loadDiff)
 
 // The main area's All changes.
 export const diffPane = (
-  { changes, drafts, prThreads, focus }: ChangesAndTermsModel,
+  { changes, drafts, prThreads, focus, noRepo }: ChangesAndTermsModel,
   { comment, fileMenu, dots }: ChangesAndTermsActions,
-) => (
-  <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
-    <ChangesView
-      c={changes}
-      menu={{ dots, items: (f) => fileMenu(f.path, f) }}
-      comment={comment}
-      threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
-      focus={focus}
-    />
-  </Suspense>
-)
+) =>
+  noRepo ? (
+    <div className="grow">
+      <Empty>{t('task.pick')}</Empty>
+    </div>
+  ) : (
+    <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
+      <ChangesView
+        c={changes}
+        menu={{ dots, items: (f) => fileMenu(f.path, f) }}
+        comment={comment}
+        threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
+        focus={focus}
+      />
+    </Suspense>
+  )
 
 // A main-area tab's body but All changes (diffPane). here: its workspace when it is the shown one; on: its group shows
 // it.
 export function mainPane(
   x: TermTab,
-  { client, tabs, phone, tick, prActs, drafts, focus }: ChangesAndTermsModel,
+  { client, tabs, phone, tick, prAt, drafts, focus }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
   here: WsRow | undefined,
   on: boolean,
@@ -104,24 +110,25 @@ export function mainPane(
       )
     )
   }
-  if (x.pr)
+  if (x.pr) {
+    const at = here && prAt(x.pr.project)
     // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
     return (
-      here
-      && prActs && (
+      at && (
         <PrPage
           active={on}
           client={client}
-          host={here.host.name}
-          ws={here.ws}
-          others={here.host.workspaces}
+          host={at.row.host.name}
+          ws={at.row.ws}
+          others={at.row.host.workspaces}
           tick={tick}
           project={x.pr.project}
           number={x.pr.number}
-          acts={prActs}
+          acts={at.acts}
         />
       )
     )
+  }
   if (x.view)
     return (
       <ViewPane
@@ -172,6 +179,7 @@ type PanelCtx = Pick<
   | 'open'
   | 'menu'
   | 'openFile'
+  | 'task'
 > & {
   client: Client
   list: PanelProps['pr']['list']
@@ -188,25 +196,32 @@ type PanelCtx = Pick<
 
 export function panelPanes(c: PanelCtx): Record<PanelTab, Pane> {
   const { client, host, ws, tick, git, refresh, ticket, lane, branch, list, thePr, v, vErr, again } = c
-  const count = c.changes.count
+  const count = c.changes.count,
+    taskList = c.task && !c.task.at ? c.task : undefined // a task with no repository picked: Changes lists them
   return {
     changes: {
-      title:
-        count !== null ? (
-          <>
-            {t('panel.tab.changes')} <span className="meta">{count}</span>
-          </>
-        ) : (
-          t('panel.tab.changes')
-        ),
-      listed: git,
-      render: () => (
-        <ChangesList
-          c={c.changes}
-          open={c.open}
-          menu={{ on: c.menu.on, dots: c.menu.dots, items: (f) => c.menu.file(f.path, f) }}
-        />
+      title: taskList ? (
+        <>
+          {t('task.repos')} <span className="meta">{taskList.trees.length}</span>
+        </>
+      ) : count !== null ? (
+        <>
+          {t('panel.tab.changes')} <span className="meta">{count}</span>
+        </>
+      ) : (
+        t('panel.tab.changes')
       ),
+      listed: git || !!taskList,
+      render: () =>
+        taskList ? (
+          <TaskRepos {...taskList} />
+        ) : (
+          <ChangesList
+            c={c.changes}
+            open={c.open}
+            menu={{ on: c.menu.on, dots: c.menu.dots, items: (f) => c.menu.file(f.path, f) }}
+          />
+        ),
     },
     checks: {
       title: c.v?.checks.length ? (
@@ -351,12 +366,13 @@ export function dockPanes({ client, d, host, ws, ports, tick, phone, may }: Dock
       listed: true,
       render: () =>
         host
-        && ws && (
+        && ws
+        && d.runs && (
           <Scripts
             ports={ports}
             client={client}
             host={host}
-            ws={ws}
+            ws={d.runs}
             tick={tick}
             run={d.run}
             stop={d.stop}

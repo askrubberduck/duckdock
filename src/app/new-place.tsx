@@ -1,11 +1,23 @@
 /** @jsxImportSource react */
 // The New workspace screen's place, under the duck and above the composer: a new branch (the default), the project's
 // folder, or a branch, PR or ticket from its list (in the rows' place; Esc goes back). A ticket fills the
-// draft; with breakdown, a draft to break it into tickets.
+// draft; with breakdown, a draft to break it into tickets. In a folder with repositories: a new task (the default) with
+// the repositories it takes, all at first.
 import { type Dispatch, type KeyboardEvent, type SetStateAction, useEffect, useRef, useState } from 'react'
 
-import { defaultPlace, FOLDER, NEW_BRANCH, nextDraft, ticketDraft, type Placed, type Spot } from '../client/new-ws.ts'
+import {
+  defaultPlace,
+  FOLDER,
+  NEW_BRANCH,
+  nextDraft,
+  placeRepos,
+  taskPlace,
+  ticketDraft,
+  type Placed,
+  type Spot,
+} from '../client/new-ws.ts'
 import { tilde } from '../client/store.ts'
+import { repoPath, reposIn, toggleRepo } from '../client/task-folder.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, Workspace } from '../protocol.ts'
@@ -34,6 +46,7 @@ export function NewPlace({
   open: (w: Workspace) => void
   setText: (f: (was: string) => string) => void
 }) {
+  const repos = reposIn(host, p)
   const s = useSources(client, host.name, p, preset ?? undefined)
   const phone = usePhone()
   const [breakdown, setBreakdown] = useState(false)
@@ -46,15 +59,18 @@ export function NewPlace({
       (d) => n === seq.current && (setText((was) => nextDraft(was, last.current, d)), (last.current = d)),
     )
   }
-  useEffect(() => set({ ...defaultPlace(p) }), []) // its own object: another project's start under way leaves it (acts/chat.ts)
+  useEffect(() => set({ ...defaultPlace(p, repos) }), []) // its own object: another project's start under way leaves it (acts/chat.ts)
   // another place: a ticket's draft still loading is dropped
   const pick = (spot: Spot) =>
-    spot === 'folder'
-      ? (seq.current++, set(FOLDER))
-      : spot === 'new'
-        ? (seq.current++, set(NEW_BRANCH))
-        : s.setSrc(spot)
-  const rows = placeRows({ p, dir: tilde(host.name, p.path), value }, { pick })
+    spot === 'task'
+      ? value.spot === spot || set(defaultPlace(p, repos))
+      : spot === 'folder'
+        ? (seq.current++, set(FOLDER))
+        : spot === 'new'
+          ? (seq.current++, set(NEW_BRANCH))
+          : s.setSrc(spot)
+  const rows = placeRows({ p, repos, dir: tilde(host.name, p.path), value }, { pick })
+  const on = placeRepos(value)
   const picked = (x: SourcePick) => {
     s.setSrc('new')
     if (x.w) return open(x.w)
@@ -98,6 +114,7 @@ export function NewPlace({
         {r.key && <kbd>{r.key}</kbd>}
       </div>
     ))
+  const where = phone ? t('newWs.placePhone') : t('newWs.place', { n: rows.length })
   return (
     <div
       className="new-place"
@@ -125,16 +142,39 @@ export function NewPlace({
         </>
       ) : (
         <>
-          <div className="section-label">{t(phone ? 'newWs.placePhone' : 'newWs.place')}</div>
+          <div className="section-label">{where}</div>
           <div
             className="place-list"
             role="listbox"
             tabIndex={0}
-            aria-label={t(phone ? 'newWs.placePhone' : 'newWs.place')}
+            aria-label={where}
             onKeyDown={keys}
           >
             {list(rows)}
           </div>
+          {value.spot === 'task' && (
+            <div
+              className="place-repos"
+              role="group"
+              aria-label={t('task.repos')}
+            >
+              {repos.map((r) => (
+                <label
+                  key={r.id}
+                  className="check"
+                >
+                  <input
+                    className="cb"
+                    type="checkbox"
+                    checked={on.includes(r.id)}
+                    disabled={on.length === 1 && on.includes(r.id)}
+                    onChange={() => set(taskPlace(toggleRepo(on, r.id)))}
+                  />
+                  <span className="mono trunc">{repoPath(p, r)}</span>
+                </label>
+              ))}
+            </div>
+          )}
           {value.spot === 'ticket' && ticket && (
             <label className="check xs muted">
               <input

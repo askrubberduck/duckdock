@@ -16,6 +16,7 @@ import { LinkHost } from './markdown.tsx'
 import { lab } from './models.tsx'
 import type { RowMenu } from './panel-files.tsx'
 import { PrHead } from './panel-pr.tsx'
+import { TaskBack, TaskHead, type TaskPanel } from './panel-task.tsx'
 import type { TicketView } from './panel-ticket.tsx'
 import { PANEL_ORDER, panelPanes, type PanelTab } from './panes/registry.tsx'
 import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
@@ -38,6 +39,7 @@ export type PanelProps = {
   // a linked ticket: its Work item, atop the Ticket tab, else in the ⋯ menu
   work?: { key: string; open: () => void }
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
+  task?: TaskPanel // the workspace is a task: its repositories; ws, git, st… are the shown one's (task.at)
   confirm: Confirm
   st: WorkspaceStatus | null
   stErr: unknown // the failure itself, for the Status panel
@@ -133,21 +135,31 @@ export function usePanel(client: Client, c: PanelProps | undefined, key: string 
 }
 export type PanelView = NonNullable<ReturnType<typeof usePanel>>
 
-// The right column's head: the PR's, over its groups (layout/main-area.tsx).
-export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed, st }: PanelView) => (
+// The right column's head: the PR's, a task's or the way back to it from one repository, over its groups (layout/main-area.tsx).
+export const panelHead = ({ host, ws, pr, thePr, stack, branch, v, failed, st, task }: PanelView) => (
   <LinkHost.Provider value={host}>
-    <PrHead
-      host={host}
-      ws={ws}
-      pr={thePr}
-      sum={thePr ? viewSum(thePr, v) : null}
-      failed={failed}
-      stack={stack}
-      st={st}
-      others={pr.others}
-      branch={branch}
-      acts={pr.acts}
-    />
+    {task?.at && (
+      <TaskBack
+        at={task.at}
+        pick={task.pick}
+      />
+    )}
+    {task && !task.at ? (
+      <TaskHead trees={task.trees} />
+    ) : (
+      <PrHead
+        host={host}
+        ws={ws}
+        pr={thePr}
+        sum={thePr ? viewSum(thePr, v) : null}
+        failed={failed}
+        stack={stack}
+        st={st}
+        others={pr.others}
+        branch={branch}
+        acts={pr.acts}
+      />
+    )}
   </LinkHost.Provider>
 )
 

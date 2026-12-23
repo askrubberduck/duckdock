@@ -242,8 +242,9 @@ test('Changes: a file hostd cut says it is too large; a big file starts folded',
   v.done()
 })
 
-test('Changes: a file picked is scrolled to', async () => {
-  const v = await mount(() => PATCH())
+test('Changes: a file picked is scrolled to; a commit of another workspace is kept as that one opens', async () => {
+  const shown = { at: { host: 'box', ws: asWorkspaceId('w1') } }
+  const v = await mount(() => PATCH(), [], shown)
   const to: { id: string }[] = []
   view(v).ref.current = { scrollTo: (x: { id: string }) => to.push(x) }
   await act(async () => v.c().show('README.md'))
@@ -251,6 +252,14 @@ test('Changes: a file picked is scrolled to', async () => {
   await act(async () => v.c().show('src/app/main.ts'))
   await v.frame()
   expect(to.map((x) => x.id)).toEqual(['README.md', 'src/app/main.ts'])
+  await act(async () => {
+    v.c().choose('c:abc', 'w2')
+    shown.at = { host: 'box', ws: asWorkspaceId('w2') }
+    v.c().show('README.md', true, 'w2')
+  })
+  await v.frame()
+  expect(v.c().pick).toBe('c:abc')
+  expect(sel(v.html())).toBe('README.md')
   v.done()
 })
 

@@ -75,6 +75,7 @@ async function mount(at: DockWs) {
       list,
       (name, end) => asked.push([name, end]),
       (p) => revealed.push(p),
+      { id: cur.id } as never,
     )
     return <text>dock</text>
   }

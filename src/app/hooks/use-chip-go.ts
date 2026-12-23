@@ -25,6 +25,7 @@ export function useChipGo({
   cur,
   setView,
   showChanges,
+  inRepo,
   late,
 }: {
   quotes: ChatState['quotes']
@@ -34,12 +35,13 @@ export function useChipGo({
   cur: Row | undefined
   setView: (v: string) => void
   showChanges: ShowChanges
+  inRepo: (path: string) => string // a path of the shown diff as the chat names it (a task's: its repository first)
   late: { openWsFile: (f: TabFile, pin?: boolean) => unknown } // composed after: its tabs
 }) {
   // A line comment: a chip in the chat's draft (a new chat's when composing), after what is typed there; its card stays
   // on its lines until it goes (file: the file view's, else the diff's).
   const comment = (path: string, range: LineRange, text: string, file?: true) => {
-    quotes.comment({ path, range, text, ...(file && { file }) })
+    quotes.comment({ path: file ? path : inRepo(path), range, text, ...(file && { file }) })
     notify(t('diff.commentAdded'), 'ok')
   }
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).

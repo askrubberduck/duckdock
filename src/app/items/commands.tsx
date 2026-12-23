@@ -186,7 +186,7 @@ export const commandItems = (
       key: 'A',
       label: t('cmd.archive'),
       run: () => wsRow && archiveWs(wsRow.host, wsRow.ws),
-      off: !wsRow || wsRow.ws.mode !== 'worktree' || !!wsRow.ws.archivedAt,
+      off: !wsRow || wsRow.ws.mode === 'folder' || !!wsRow.ws.archivedAt,
     },
     {
       id: 'pin',

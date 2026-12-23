@@ -6,6 +6,7 @@ import { run } from '../../client/notices.ts'
 import { holderOf } from '../../client/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { ago, find, hitPath, key, marksOf, state, wsLabel, type WsParams } from '../../client/store.ts'
+import { reposIn } from '../../client/task-folder.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, ProjectId, PullRequest, Session, Workspace } from '../../protocol.ts'
@@ -55,9 +56,10 @@ export interface Cmd {
   over?: boolean // runs over an open overlay too (the window's zoom)
 }
 
-// A new workspace in the project: any in a git one; in a folder, only while it has no folder workspace.
+// A new workspace in the project: any in a git one; in a folder, a task in its repositories, else only while it has no
+// folder workspace.
 export const canAddWs = (h: HostState, p: Project) =>
-  p.git || !h.workspaces.some((w) => w.projectId === p.id && w.mode === 'folder')
+  p.git || reposIn(h, p).length > 0 || !h.workspaces.some((w) => w.projectId === p.id && w.mode === 'folder')
 
 // Palette: everything findable, in group order; recent workspaces first.
 export function paletteItems(

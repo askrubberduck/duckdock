@@ -17,9 +17,10 @@ import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
+import { inTree, taskTrees, type TaskRepo } from '../client/task-folder.ts'
 import { due } from '../client/update-offer.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type PermissionMode, type Project, type ProjectLayout } from '../protocol.ts'
+import { type PermissionMode, type Project, type ProjectId, type ProjectLayout } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import { linkActs } from './acts/links.ts'
 import { prActs } from './acts/pr.ts'
@@ -52,7 +53,7 @@ import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useViews } from './hooks/use-views.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
-import { useWorkspace } from './hooks/use-workspace.ts'
+import { useWorkspace, type WsRow } from './hooks/use-workspace.ts'
 import { useWsEvents } from './hooks/use-ws-events.ts'
 import { HostTermPages } from './host-terms.tsx'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
@@ -126,6 +127,7 @@ function App({ client }: { client: WsClient }) {
   tabsRef.current = tabs
   const [wsSel, setWsSel] = useState<string | null>(null) // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
+  const [repoSel, setRepo] = useState<string | null>(null) // "host/workspaceId": the task's repository the panel shows
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
   const layout = useLayout(screen, dialog)
   const { phone, tablet, drawers, leftOpen } = layout
@@ -173,6 +175,12 @@ function App({ client }: { client: WsClient }) {
   const call: WsClient['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
   const { wsKey, bare, wsRow, project, pinnedChat, pinChat, chats, chatTabs, tops, checked, orderChat, cur } = workspace
+  // A task's repositories, and the one the panel and All changes show; gitRow, gitProject: it, else the workspace itself.
+  const task = wsRow?.ws.mode === 'task' ? taskTrees(wsRow.host, wsRow.ws) : undefined,
+    repo = task?.find((x) => key(wsRow!.host.name, x.w.id) === repoSel)
+  const rowOf = (x: TaskRepo) => ({ host: wsRow!.host, ws: x.w }),
+    gitRow = repo ? rowOf(repo) : wsRow,
+    gitProject = repo ? wsRow!.host.projects.find((p) => p.id === repo.w.projectId) : project
   const chatKeys = new Set(chats.map((c) => c.key))
   const mainTabs = tabs.filter((x) => !isHostTab(x))
   const wsTabs = mainTabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
@@ -247,7 +255,7 @@ function App({ client }: { client: WsClient }) {
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
     [view, state.selected, composing],
   )
-  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, project, tick, setTick, setNoted })
+  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, runs: gitRow, project, tick, setTick, setNoted })
   const git = useWorkspaceGit({
     client,
     onChanges,
@@ -258,8 +266,9 @@ function App({ client }: { client: WsClient }) {
     seen,
     setSeen,
     call,
-    wsRow,
-    project,
+    wsRow: gitRow,
+    project: gitProject,
+    main: { ...(wsRow && { ws: wsRow.ws }), ...(project && { project }) },
     cur,
   })
   const {
@@ -279,17 +288,32 @@ function App({ client }: { client: WsClient }) {
     changes,
   } = git
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showChanges: ShowChanges = (path, pick, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) => (
-    pick !== undefined && changes.choose(pick),
-    path && changes.show(path),
-    phone
-      ? (panes.show(panelPane('changes')), drawers.close())
-      : showPanel(
-          'changes',
-        ), // a phone's right pane hides the main area
-    at && openChanges(at.host, at.ws)
-  )
-  const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
+  const showRepo: ShowChanges = (path, pick, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) =>
+    // a turn is the whole task's: its repositories have none
+    (
+      pick !== undefined && !(task && pick.startsWith('t:')) && changes.choose(pick),
+      path && changes.show(path),
+      phone
+        ? (panes.show(panelPane('changes')), drawers.close())
+        : showPanel(
+            'changes',
+          ), // a phone's right pane hides the main area
+      at && (!task || repo || path) && openChanges(at.host, at.ws)
+    )
+  // As a task's chat names a path: its repository's first, which the panel then shows.
+  const inRepo = (path: string) => (repo ? `${repo.path}/${path}` : path)
+  const showIn = (x: TaskRepo, path?: string, pick?: string) => {
+    setRepo(key(wsRow!.host.name, x.w.id))
+    if (pick !== undefined && !pick.startsWith('t:')) changes.choose(pick, x.w.id) // a turn is the whole task's
+    showRepo()
+    if (path) changes.show(path, true, x.w.id)
+    openChanges(wsRow!.host.name, wsRow!.ws.id)
+  }
+  const showChanges: ShowChanges = (path, pick, at) => {
+    const x = task && path && inTree(task, path)
+    return x ? showIn(x.at, x.path, pick) : showRepo(path, pick, at)
+  }
+  const drafts = useDraftThreads(quotes, draftFor, t('thread.you'), repo?.path)
   const { comment, goChip, focus, replyEdit, setReplyEdit, artComment } = useChipGo({
     quotes,
     draftFor,
@@ -298,6 +322,7 @@ function App({ client }: { client: WsClient }) {
     cur,
     setView,
     showChanges,
+    inRepo,
     late: { openWsFile: (f, pin) => openWsFile(f, pin) },
   })
 
@@ -309,7 +334,7 @@ function App({ client }: { client: WsClient }) {
   useEffect(() => bindForwards((id) => client.unforwardPort(id)), []) // a workspace port's forward, once it stops
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
-  const ports = usePorts(wsRow?.host.name, wsRow?.ws.id, !isRemote)
+  const ports = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote)
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   const { viewsOn, viewFailed, viewsOf } = useViews({ setDialog })
@@ -320,6 +345,7 @@ function App({ client }: { client: WsClient }) {
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
+    runs: gitRow,
     ports,
     scripts,
     setTick,
@@ -423,6 +449,7 @@ function App({ client }: { client: WsClient }) {
     setRenaming,
     setCompose,
     setPreset,
+    setRepo,
   })
   // A click on a chat's notification (desktop notes.rs): that chat, once its row is here (a click that launched the
   // app comes before the hosts' sync).
@@ -545,7 +572,7 @@ function App({ client }: { client: WsClient }) {
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
   const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
   const behind = screen?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
-  const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
+  const { editorItems, fileMenu } = fileMenus({ wsRow: gitRow, ...git, openEditor })
   const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
     setDialog,
@@ -806,27 +833,36 @@ function App({ client }: { client: WsClient }) {
     tab: (c) => (kids.slot && childPane(kids.slot) === childPane(c) && kids.close(), panes.detach(childPane(c))),
   }
   const { composerEl, body: chatEl, banners } = chatView(chat, chatViewModel, chatViewActs)
-  const thePrActs = prActs({
-    client,
-    call,
-    confirm,
-    setTick,
-    hard: prHard,
-    setHard: setPrHard,
-    wsRow,
-    project,
-    cur,
-    pickWs,
-    switchPr,
-    createWs,
-    archiveWs,
-    openPr,
-    showChanges,
-  })
+  const prActsOf = (row: WsRow | undefined, p: Project | undefined, x?: TaskRepo) =>
+    prActs({
+      client,
+      call,
+      confirm,
+      setTick,
+      hard: prHard,
+      setHard: setPrHard,
+      wsRow: row,
+      project: p,
+      cur,
+      pickWs,
+      switchPr,
+      createWs,
+      archiveWs,
+      openPr,
+      showChanges: x ? (path, pick) => showIn(x, path, pick) : showRepo,
+    })
+  const thePrActs = prActsOf(gitRow, gitProject)
+  // the workspace and the acts of a PR tab's project: a task has one for each repository
+  const prAt = (id: ProjectId) => {
+    const x = task?.find((y) => y.w.projectId === id),
+      row = x ? rowOf(x) : wsRow
+    const acts = prActsOf(row, x ? row?.host.projects.find((p) => p.id === id) : project, x)
+    return row && acts && { row, acts }
+  }
   const prThreads = usePrThreads(
     client,
     wsRow?.host.name ?? '',
-    project?.id,
+    gitProject?.id,
     thePr,
     tick,
     thePrActs,
@@ -841,7 +877,8 @@ function App({ client }: { client: WsClient }) {
     changes,
     composerEl,
     tick,
-    prActs: thePrActs,
+    prAt,
+    noRepo: !!task && !repo,
     drafts,
     prThreads,
     focus,
@@ -861,15 +898,22 @@ function App({ client }: { client: WsClient }) {
     work = curTicket ? () => setScreen({ k: 'work', item: curTicket }) : undefined
   const panelView = usePanel(
     client,
-    wsRow && thePrActs
+    gitRow && thePrActs
       ? {
-          host: wsRow.host.name,
-          ws: wsRow.ws,
+          host: gitRow.host.name,
+          ws: gitRow.ws,
           shown: rightOpen || panelShown.length > 0,
           tick,
           wantArts: panelShown.includes('artifacts'),
-          openFile: openWsFile,
-          git: !!project?.git,
+          openFile: (f, pin) => openWsFile({ ...f, path: inRepo(f.path) }, pin),
+          git: !!gitProject?.git,
+          ...(task && {
+            task: {
+              trees: task,
+              ...(repo && { at: repo }),
+              pick: (x) => setRepo(x && key(gitRow.host.name, x.w.id)),
+            },
+          }),
           confirm,
           st: wst,
           stErr: wstErr,
@@ -877,10 +921,10 @@ function App({ client }: { client: WsClient }) {
           thePr,
           stack: thePrStack,
           changes,
-          open: showChanges,
+          open: showRepo,
           menu: { on: menuOn, dots, file: fileMenu },
           refresh: thePrActs.refresh,
-          pr: { list: prList, others: wsRow.host.workspaces, acts: thePrActs },
+          pr: { list: prList, others: gitRow.host.workspaces, acts: thePrActs },
           ticket:
             curTicket && (wsRow?.ws.ticket || (tl && !tl.unset))
               ? {
@@ -905,7 +949,7 @@ function App({ client }: { client: WsClient }) {
           ),
         }
       : undefined,
-    wsKey,
+    gitRow ? key(gitRow.host.name, gitRow.ws.id) : wsKey,
   )
   const l = panes.final(dock, panelView)
   const mainAreaActs: MainAreaActions = {

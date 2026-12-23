@@ -87,15 +87,17 @@ export function workCards(
     for (const ws of h.workspaces) {
       const g = groupOf.get(`${h.name}/${ws.projectId}`)
       if (!g) continue
-      const pr = prOf(prsOf.get(g)!, ws.branch, ws.createdAt)
-      const c = card(ws.ticket?.key ?? `ws:${h.name}/${ws.id}`)
+      const pr = prOf(prsOf.get(g)!, ws.branch, ws.createdAt),
+        of = h.workspaces.find((w) => w.id === ws.parent) ?? ws // a task's worktree: its PR is on the task's card
+      const c = card(of.ticket?.key ?? `ws:${h.name}/${of.id}`)
       fix(c, g)
-      c.workspaces.push({
-        host: h,
-        ws,
-        sessions: h.sessions.filter((s) => s.workspace.id === ws.id),
-        ...(pr && { pr }),
-      })
+      if (of === ws)
+        c.workspaces.push({
+          host: h,
+          ws,
+          sessions: h.sessions.filter((s) => s.workspace.id === ws.id),
+          ...(pr && { pr }),
+        })
       if (pr && !used.has(pr)) (used.add(pr), c.prs.push(pr))
     }
   // PRs no workspace has (closed ones are no work): their key's card, else their own.

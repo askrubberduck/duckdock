@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { settled } from '../protocol.ts'
 import type { TicketList } from '../tickets-shared.ts'
+import { workProjects } from './children.ts'
 import { key, loadPrs, loadTickets, state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -57,9 +58,9 @@ export function useListsPoll(
     ticking,
     ([h, p]) =>
       openRef.current === key(h, p)
-      || !!state.hosts
-        .find((x) => x.name === h)
-        ?.sessions.some((s) => s.workspace.projectId === p && !settled(s.status)),
+      || state.hosts.some(
+        (x) => x.name === h && x.sessions.some((s) => !settled(s.status) && workProjects(x, s.workspace).includes(p)),
+      ),
   )
   usePoll(
     [...new Set(up.flatMap((h) => h.projects.flatMap((p) => (p.approvedOrigin ? [p.approvedOrigin] : []))))],

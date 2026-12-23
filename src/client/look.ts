@@ -58,7 +58,7 @@ import { ago, type Ask, timer, tokens, type Mark } from './store.ts'
 import { capped } from './tools.ts'
 import type { HostState } from './types.ts'
 
-type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
+export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
 // text: the foreground (bold where a screen marks it).
 export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'muted' | 'text' | GhRole
 

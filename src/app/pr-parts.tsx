@@ -78,7 +78,7 @@ type PrMain = {
 }
 export function prMain(
   pr: PullRequest,
-  ws: Pick<Workspace, 'branch' | 'createdAt' | 'mode' | 'archivedAt'>,
+  ws: Pick<Workspace, 'branch' | 'createdAt' | 'mode' | 'parent' | 'archivedAt'>,
   stack?: PullRequest[] | null,
 ): PrMain {
   const st = prState(pr)
@@ -90,7 +90,7 @@ export function prMain(
   }
   return {
     act:
-      st === 'merged' && ws.mode === 'worktree' && !ws.archivedAt && prOf([pr], ws.branch, ws.createdAt)
+      st === 'merged' && ws.mode === 'worktree' && !ws.parent && !ws.archivedAt && prOf([pr], ws.branch, ws.createdAt)
         ? 'archive'
         : null,
   }

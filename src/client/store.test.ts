@@ -283,7 +283,7 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
     asked: unknown[] = []
   const s = (id: string, projectId: string) =>
     ({ id, status: 'working', workspace: { id: `w${id}`, projectId } }) as Session
-  const ss = [s('a', 'g'), s('b', 'n'), s('c', 'g')]
+  const ss = [s('a', 'g'), s('b', 'n'), s('c', 'g'), s('d', 'n')] // d: a task's chat, its folder outside git
   const client = {
     hosts: () => [
       {
@@ -293,7 +293,7 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
           { id: 'g', git: true },
           { id: 'n', git: false },
         ],
-        workspaces: [],
+        workspaces: [{ id: 'nested', projectId: 'g', parent: 'wd' }],
         sessions: [...ss], // as the wire: a list of its own
       },
     ],
@@ -317,6 +317,9 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
     { project: 'g', refresh: true },
     { project: 'g', refresh: true },
   ])
+  status(3, 'idle') // a task: its repositories' PRs
+  expect(asked).toHaveLength(3)
+  expect(asked[2]).toEqual({ project: 'g', refresh: true })
 })
 
 // A host with one long chat; session.events honours since/limit/before like hostd.

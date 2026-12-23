@@ -104,7 +104,7 @@ export function prActs(d: PrDeps): PrActs | undefined {
     switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),
     newWs: (pr) => run(d.createWs(host, project, { mode: 'worktree', pr: pr.number })),
     confirm: d.confirm,
-    openPr: (n) => d.openPr(host, wsRow.ws.id, project.id, n),
+    openPr: (n) => d.openPr(host, wsRow.ws.parent ?? wsRow.ws.id, project.id, n),
     diff: ({ pr, path, commit }) => d.showChanges(path, commit ? `c:${commit}` : defaultPick(pr)),
     fix:
       cur && wsRow.host.connected
