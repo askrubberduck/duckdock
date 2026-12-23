@@ -161,7 +161,7 @@ export function useMenus(d: {
     const host = m.host!,
       p = findProject(host, m.project!)
     if (!p) return []
-    if (m.kind === 'newChat') return newChatMenu(host, p)
+    if (m.kind === 'newChat') return newChatMenu(host, p, m.repos)
     const start = startIn(host, p.id),
       fromTicket: typeof tk.fromTicket = (h, p, x, b) => tk.fromTicket(h, p, x, b, start)
     return newWsItems(
@@ -188,12 +188,13 @@ export function useMenus(d: {
   // The new-chat form at a place of the project's (n's places), sent through startChat.
   const startIn = (host: string, project: ProjectId) => (at: ChatPlace, label: string, prompt?: string) =>
     form.openForm('new', undefined, prompt, { host, project, at, label })
-  // n in a git project: where the chat runs (items/new-chat.ts); a source opens its list, each pick the form there.
-  const newChatMenu = (host: string, p: Project): Item[] =>
+  // n in a git project or a folder with repositories: where the chat runs (items/new-chat.ts); a source opens its list, each pick the form there.
+  const newChatMenu = (host: string, p: Project, on?: ProjectId[]): Item[] =>
     newChatItems(
-      { host, p },
+      { host, p, on },
       {
         start: startIn(host, p.id),
+        setRepos: (repos) => setPop((x) => (x?.k === 'menu' ? { ...x, repos } : x)),
         src: (src) => setPop({ k: 'menu', kind: 'newWs', host, project: p.id, q: '', idx: 0, src }),
       },
     )

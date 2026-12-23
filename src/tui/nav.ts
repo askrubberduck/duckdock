@@ -46,7 +46,7 @@ export const chatsIn = (h: HostState, p: Project) =>
 // so its latest chat's, else its project's (an empty project: its "no chats" line under it).
 export function shownRow(id: string) {
   const x = id[0] === 'w' ? place(id) : undefined
-  if (!x?.w || x.p.layout !== 'chats' || x.w.archivedAt) return id
+  if (!x?.w || x.w.parent || x.p.layout !== 'chats' || x.w.archivedAt) return id // a task's repository: a row under it
   const r = chatsIn(x.h, x.p).find((c) => c.w.id === x.w!.id)
   return r ? chatId(x.h.name, r.s.id) : `p:${x.h.name}/${x.p.id}`
 }
@@ -86,7 +86,7 @@ export const chatOrigin = (c: { host: { name: string }; session: { workspace: { 
 export const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
 export function wsChoices(host: string) {
   const h = state.hosts.find((x) => x.name === host)
-  return (h?.workspaces ?? []).map((w) => ({
+  return (h?.workspaces.filter((w) => !w.parent) ?? []).map((w) => ({
     id: w.id,
     projectId: w.projectId,
     label: `${h!.projects.find((p) => p.id === w.projectId)?.name ?? '?'}/${w.name}`,

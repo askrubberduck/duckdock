@@ -322,7 +322,7 @@ test("the new chat's places: folder, new branch, sources, workspaces; a pick sta
     srcs: string[] = []
   const rows = newChatItems(
     { host: 'local', p },
-    { start: (at, label) => void started.push([at, label]), src: (s) => void srcs.push(s) },
+    { start: (at, label) => void started.push([at, label]), src: (s) => void srcs.push(s), setRepos() {} },
   )
   expect(rows.map((r) => r.left)).toEqual([
     'Project folder',

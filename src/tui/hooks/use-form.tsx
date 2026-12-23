@@ -49,8 +49,11 @@ export function useForm(m: FormModel) {
   } = m
   const { reslash } = m.late
   const w = at?.w
+  // the picked row's workspace; a task's repository: its task, which has the chats
   const defaultWs = (host: string) =>
-    wsChoices(host).find((c) => at?.h.name === host && c.id === w?.id)?.label ?? wsChoices(host)[0]?.label ?? NEW()
+    wsChoices(host).find((c) => at?.h.name === host && c.id === (w?.parent ?? w?.id))?.label
+    ?? wsChoices(host)[0]?.label
+    ?? NEW()
 
   // The new-chat form with its first message focused: the slash menu works there.
   function formPrompt(m: Pop | null): boolean {

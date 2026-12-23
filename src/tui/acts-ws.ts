@@ -6,6 +6,7 @@ import { notify, run } from '../client/notices.ts'
 import { readDock } from '../client/prefs.ts'
 import { labOn } from '../client/scope.ts'
 import { dockHub, loadTickets, wsLabel } from '../client/store.ts'
+import { reposIn } from '../client/task-folder.ts'
 import { type Client } from '../client/types.ts'
 import { ticketChoices, resolveTicket, linkOf } from '../client/workspace-ticket.ts'
 import { t } from '../i18n/index.ts'
@@ -88,18 +89,19 @@ export function wsActs(m: WsActsModel) {
     turnStep,
   } = m
   const w = at?.w
-  // A new chat in a project (the app's New workspace screen): a git one's places (items/new-chat.ts); outside git, the
-  // new-chat form in the project's folder at once (startChat makes its workspace if it has none).
+  // A new chat in a project (the app's New workspace screen): the places of a git one, or of a folder with repositories
+  // in it (items/new-chat.ts); else the new-chat form in the project's folder at once (startChat makes its workspace if it has none).
   const chatIn = () => {
     if (!at?.h.connected) return false
     const host = at.h.name,
       project = at.p.id
-    if (at.p.git)
+    const places = spots(at.p, reposIn(at.h, at.p))
+    if (places.length > 1)
       return setPop({
         k: 'menu',
         kind: 'newChat',
         q: '',
-        idx: spots(at.p).indexOf(defaultPlace(at.p).spot),
+        idx: places.indexOf(defaultPlace(at.p, reposIn(at.h, at.p)).spot),
         host,
         project,
         // as the footer's n names it: a new chat in the chats layout, else a new workspace

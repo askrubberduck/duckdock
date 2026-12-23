@@ -62,6 +62,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     navACT: NavActs['ACT']
     wsACT: WsActs['ACT']
   }
+const TASK_ONLY = ['removeWs', 'rename', 'moveWs', 'newWs', 'layout']
 // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
 // The table joins the contexts' (acts-nav, acts-ws, acts-chat) and the help and host popups', which list it.
 // live: the bindings that act now.
@@ -157,10 +158,14 @@ export function acts(m: ActsModel) {
       }),
   }
 
+  // A task's repository (Workspace.parent) has none of the verbs of a whole workspace: its task has them.
+  if (w?.parent) for (const id of TASK_ONLY) ACT[id] = () => false
+
   // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
   const stack = w ? wsStack(at.h, w, st) : undefined
   const live = (b: Binding) =>
-    (cur
+    !(w?.parent && TASK_ONLY.includes(b.id))
+    && (cur
       || (ctx !== 'chats' && ctx !== 'main')
       || !b.ctx.includes('chats')
       || b.id === 'newChat'
