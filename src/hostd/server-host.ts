@@ -20,6 +20,7 @@ import type { HostOps } from './host-ops.ts'
 import { homeEnv, hostInfo, hostStatus } from './host-status.ts'
 import type { createHubMember } from './hub-member.ts'
 import type { createHub } from './hub.ts'
+import { issuesApi } from './issues-api.ts'
 import type { createKitLibrary } from './kit-library.ts'
 import { watchLoginLoss } from './login-loss.ts'
 import { workspacePorts } from './ports.ts'
@@ -157,6 +158,7 @@ export function hostHandlers(d: HostDeps) {
     },
     'fs.mkdir': sessions.fsMkdir,
     'forge.repos': sessions.forgeRepos,
+    'issues.api': (p) => issuesApi(p, settings.hostEnv().env),
     'fs.list': listDirs,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {

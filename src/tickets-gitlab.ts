@@ -37,7 +37,7 @@ export function gitlabTracker(c: Trackers, req: Req, origin: string | undefined)
     updatedAt: i.updated_at,
     createdAt: i.created_at,
   })
-  const issue = (key: string) => gl(GL.issue, at(key))
+  const issue = async (key: string) => keys.own(await gl(GL.issue, at(key)), pathOf, (x) => x.web_url)
   // A link's id: the issue it was read on and its own.
   const relsOf = async (key: string): Promise<Rel[]> =>
     (await gl(GL.links, `${at(key)}/links`)).map((x) => ({
@@ -79,15 +79,17 @@ export function gitlabTracker(c: Trackers, req: Req, origin: string | undefined)
         scope: m?.scope ? 'all' : 'assigned_to_me',
       }
       const got = await pages((p) => gl(GL.list, `${own}/issues?${new URLSearchParams({ ...q, page: String(p) })}`))
+      if (got[0]) keys.own(got[0], pathOf, (x) => x.web_url)
       return got
         .filter((i) => free === undefined || !i.assignees?.length || i.assignees.some((x) => x.id === free))
         .map(ticket)
     },
 
     async view(key) {
+      const to = at(key) // refused before a request is under way
       const [i, notes, rels] = await Promise.all([
         issue(key),
-        gl(GL.notes, `${at(key)}/notes?sort=desc&order_by=created_at&per_page=100`),
+        gl(GL.notes, `${to}/notes?sort=desc&order_by=created_at&per_page=100`),
         relsOf(key),
       ])
       return {

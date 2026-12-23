@@ -144,6 +144,13 @@ export function createHub(
   // The members to relay to now: on line, joined in the epoch.
   const live = () =>
     (client?.hosts() ?? []).filter((h) => h.connected && line.isJoined(h.name) && !out(h.name)).map((h) => h.name)
+  // A member's gh or glab login, for this host's own chats and factory; undefined: it is no member here now.
+  const login = (name: string) => {
+    const c = client
+    return c && live().includes(name)
+      ? (p: Params<'issues.api'>): Promise<Result<'issues.api'>> => c.call(name, 'issues.api', p)
+      : undefined
+  }
   const members = () => (membersNow ??= existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
   const setConfig = (text: string) => {
     writeFileSync(config, text, { mode: 0o600 })
@@ -203,7 +210,7 @@ export function createHub(
     const names = members()
     since = Date.now()
     client = names.length
-      ? createClient(names, { read: trackers }, log, {
+      ? createClient(names, { read: trackers, here: (p) => own('issues.api', p) }, log, {
           config,
           ask: line.ask,
           post: (host, p) => feed.take(host, p, live()),
@@ -322,6 +329,7 @@ export function createHub(
   dropKey()
   connect()
   return {
+    login,
     async set(p: Params<'hub.set'>) {
       const seen = new Set<string>()
       for (const m of p.members) {

@@ -92,7 +92,7 @@ export const HUB_PARAMS = {
   }),
   'tracker.offer': P({ on: bool }),
   'tracker.sync': P({ trackers: syncedTrackers.nullable() }),
-  'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
+  'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional(), pass: bool.optional() }),
   'tracker.call': P({
     ...token,
     ...rid, // create's and comment's: the agent's id for the write, the same on its retry (trackers.ts)

@@ -8,6 +8,7 @@ import type { Socket } from 'bun'
 
 import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
+import { syncedOf } from '../tickets-shared.ts'
 import type { Trackers } from '../tickets.ts'
 import { createClient } from './conn.ts'
 
@@ -19,6 +20,7 @@ const secrets = new Map<string, string>()
 let synced: SyncedTrackers | null = null
 const offers: boolean[] = [],
   answers: any[] = [],
+  issued: string[] = [],
   docks: DockSettings[] = [],
   labs: unknown[] = []
 let sock: Socket<{ buf: string }> | undefined
@@ -39,6 +41,10 @@ const handlers: Record<string, (p: any) => unknown> = {
   'tracker.sync': (p) => ((synced = p.trackers), {}),
   'tracker.offer': (p) => (offers.push(p.on), {}),
   'tracker.answer': (p) => (answers.push(p), {}),
+  'issues.api': (p) => (
+    issued.push(`${p.method} ${p.path}`),
+    { status: 200, headers: {}, body: p.path === '/user' ? '{"login":"me","id":1}' : '[]' }
+  ),
   'settings.dock': (p) => (docks.push(p.dock), {}),
   'settings.labs': (p) => (labs.push(p), {}),
 }
@@ -210,6 +216,33 @@ test('relay: what sync left is removed, the client offers and answers asks with 
   expect(answers.at(-1)).toEqual(answers[0])
   expect(fetched.length).toBe(1)
   answers.splice(3) // the next tests count from a3
+})
+
+test('sync, a login on a host: no secret goes out, the client answers through that host, or passes while it is off', async () => {
+  const n = offers.length,
+    a = answers.length
+  const repos = { 'github.com/a/b': { tracker: 'github' as const } },
+    args = { origin: 'https://github.com/a/b.git' }
+  cfg = { agents: 'sync', github: { site: 'https://github.com', host: 'local' }, repos }
+  await client.trackersChanged!()
+  expect(secrets.size).toBe(0)
+  expect(synced).toEqual({ github: { site: 'https://github.com', host: '' }, repos })
+  ask({ id: 'g1', op: 'search', args, trusted: false })
+  await until(() => answers.length === a + 1)
+  expect(answers.at(-1)).toMatchObject({ id: 'g1', result: { tickets: [] } })
+  expect(issued.at(-1)).toStartWith('GET /repos/a/b/issues?')
+
+  cfg = { ...cfg, github: { site: 'https://github.com', host: 'box' } }
+  await client.trackersChanged!()
+  expect(synced).toMatchObject({ github: { host: 'box' } })
+  // a hub's own login is no member's own
+  expect(syncedOf({ github: { site: 'https://github.com', host: '' } }, 'm').github?.host).toBe('the hub')
+  expect(offers.slice(n)).toEqual([true, true])
+  ask({ id: 'g2', op: 'comment', args: { ...args, key: 'GH-1', text: 'x' }, trusted: true })
+  await until(() => answers.length === a + 2)
+  expect(answers.at(-1)).toEqual({ id: 'g2', error: expect.stringContaining('box'), pass: true })
+  offers.length = n // the next test counts its own
+  answers.length = a
 })
 
 test('off: no offer, nothing synced, asks refused', async () => {

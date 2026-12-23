@@ -54,7 +54,7 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
   }
   // GitHub numbers issues and PRs as one: a PR's number is no ticket.
   const issue = async (key: string) => {
-    const i = await gh(GH.issue, at(key))
+    const i = keys.own(await gh(GH.issue, at(key)), pathOf, (x) => x.html_url)
     if (i.pull_request) throw keys.none(key, 'a pull request, no issue:')
     return i
   }
@@ -111,6 +111,7 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
       const got = await pages((p) =>
         gh(GH.list, `/repos/${repo}/issues?${new URLSearchParams({ ...q, page: String(p) })}`),
       )
+      if (got[0]) keys.own(got[0], pathOf, (x) => x.html_url)
       return got
         .filter((i) => !i.pull_request)
         .filter((i) => !me || !i.assignees?.length || i.assignees.some((x) => x.login === me))
@@ -140,8 +141,11 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
       }
     },
 
-    editComment: async (_key, raw, text) =>
-      (await gh(GH.id, `/repos/${keys.repo()}/issues/comments/${encodeURIComponent(raw)}`, 'PATCH', { body: text })).id,
+    async editComment(key, raw, text) {
+      await issue(key)
+      const to = `/repos/${keys.repo()}/issues/comments/${encodeURIComponent(raw)}`
+      return (await gh(GH.id, to, 'PATCH', { body: text })).id
+    },
     async addComment(key, text) {
       await issue(key)
       return (await gh(GH.id, `${at(key)}/comments`, 'POST', { body: text })).id

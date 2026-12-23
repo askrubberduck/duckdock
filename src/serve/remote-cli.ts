@@ -12,7 +12,7 @@ import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { deviceName, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
-import { TRACKERS } from '../tickets-shared.ts'
+import { loginHost, TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { doubtWhy } from './front-proxy.ts'
@@ -300,12 +300,16 @@ async function trackersFail(t: Trackers): Promise<string[]> {
   const kinds = TRACKERS.filter((k) => t[k])
   return (
     await Promise.all(
-      kinds.map((k) =>
-        tk.test(k).then(
+      kinds.map(async (k) => {
+        const host = loginHost(t, k)
+        // "local" is the machine the panel leaves; another host's login is checked once the panel has reached it
+        if (host !== undefined)
+          return host === 'local' ? `${k}: signs in on this computer: choose another host or a token` : ''
+        return tk.test(k).then(
           () => '',
           (e) => `${k}: ${String((e as Error)?.message ?? e)}`,
-        ),
-      ),
+        )
+      }),
     )
   ).filter(Boolean)
 }

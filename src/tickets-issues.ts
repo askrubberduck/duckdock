@@ -12,6 +12,12 @@ export function repoOn(site: string, origin: string | null | undefined): string 
   return key && key.startsWith(host) ? key.slice(host.length) : undefined
 }
 
+// The path of a port's URL as gh and glab take it: under the API's root.
+export const apiPath = (url: string) => {
+  const u = new URL(url)
+  return u.pathname.replace(/^\/api\/v[34](?=\/)/, '') + u.search
+}
+
 // By id, as statuses lists them and setStatus takes them; type: what move('started' | 'done') wants.
 export const ISSUE_STATUS = {
   open: { id: 'open', name: 'Open', category: 'todo', type: 'open' },
@@ -34,6 +40,7 @@ export const progressLabels = (labels: readonly string[]) => labels.filter((x) =
 export function issueKeys(tracker: Tracker, site: string, path: string | undefined) {
   const host = new URL(site).hostname,
     prefix = `${ISSUE_PREFIX[tracker]}-`,
+    moved = (to: string) => new Error(`${tracker}: moved to ${to}: set the project's origin to it`),
     none = (key: string, why = 'no issue') => Object.assign(new Error(`${tracker}: ${why} ${key}`), { absent: true })
   const repo = () => {
     if (!path) throw new Error(`${tracker}: this project is not on ${host}`)
@@ -42,6 +49,11 @@ export function issueKeys(tracker: Tracker, site: string, path: string | undefin
   return {
     none,
     repo,
+    // What the server answered for this repo is this repo's: gh and glab follow a moved one's redirect.
+    own<I>(i: I, of: (i: I) => string, url: (i: I) => string): I {
+      if (of(i).toLowerCase() !== repo()) throw moved(url(i))
+      return i
+    },
     // The issue's number; a key of another tracker, or a project on another server, has none here.
     num(key: string): string {
       if (!path || !key.startsWith(prefix)) throw none(key)
