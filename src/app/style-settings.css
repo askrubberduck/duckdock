@@ -219,6 +219,10 @@ fieldset.host-page {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--border);
 }
+/* the key field stays readable: the row wraps instead */
+.repo-row .input {
+  min-width: 8em;
+}
 /* a host's system facts: a grid of tiles */
 .sys-grid {
   display: grid;
