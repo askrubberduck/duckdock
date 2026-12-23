@@ -79,10 +79,10 @@ WantedBy=default.target
 
 // Remote access as Settings › Remote access shows it (RemoteStatus, serve-schema.ts): on, its service file written;
 // running, launchd or systemd runs it; why, the reason it serves no phone while on, in English for the CLI; cause, the same as a
-// kind both UIs translate (look.ts panelDown, wayDown): stopped (log: its log file), udp and port (port: taken by another
-// program), address (the proxy's is not set); at, the machine it runs on (panel.ts: "local" or a host alias); ways, each
-// way (front.ts) with its own origin, why and cause, and doubt (the proxy's address not seen to lead here). The flat why
-// and cause are the panel's own (stopped). port: the UDP one in use; own: the prefs' own (setAddr), absent: not set.
+// kind both UIs translate (look.ts panelDown, troubles): stopped (log: its log file), udp and port (port: taken by another
+// program); at, the machine it runs on (panel.ts: "local" or a host alias); ways, each
+// way (front.ts) with its own origin, why and cause, and doubt (the domain not seen to lead here). The flat why
+// and cause are the panel's own (stopped). port: the one in use; own: the prefs' own (setAddr), absent: not set.
 export type { RemoteCause, RemoteStatus } from '../serve-schema.ts'
 const gui = () => `gui/${process.getuid?.() ?? 0}`
 const spawn = (argv: string[]) => {
@@ -109,7 +109,7 @@ const ours = () => {
 export function remoteStatus(): RemoteStatus {
   const on = ours(),
     r = readRemote(),
-    own = { port: r.ownPort, host: r.host, proxy: r.proxy, proxyPort: r.ownProxyPort },
+    own = { port: r.ownPort, host: r.host, proxy: r.proxy },
     up = on && (!!process.env.DUCKDOCK_MOCK || running()),
     ways = allFronts().map((f) => {
       const live = r.ways.includes(f.id)
@@ -117,7 +117,6 @@ export function remoteStatus(): RemoteStatus {
         way: f.id,
         on: live,
         ...(live && { origin: f.address().origin }),
-        ...(f.id === 'proxy' && { port: r.proxyPort }),
         ...(live && up && !process.env.DUCKDOCK_MOCK && f.status()),
       }
     }),
@@ -169,7 +168,8 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
   }
   return remoteStatus()
 }
-// The panel's addresses and ports in the prefs: only the keys given, null drops one. serve --remote reads them at its
+// How phones reach the panel, in the prefs: only the keys given, null drops one. Without a domain direct access is on.
+// serve --remote reads them at its
 // start: a running one restarts when one changed, so it serves and checks what the status shows.
 export function setAddr(a: RemoteAddr): RemoteStatus {
   const v: Record<string, unknown> = {},
@@ -177,27 +177,18 @@ export function setAddr(a: RemoteAddr): RemoteStatus {
   if (a.port !== undefined) v.remotePort = a.port
   if (a.host !== undefined) v.remoteHost = a.host // read at each code: no restart
   if (a.proxy !== undefined) v.remoteProxy = a.proxy?.replace(/\/$/, '') ?? null
-  if (a.proxyPort !== undefined) v.remoteProxyPort = a.proxyPort
+  if (!(a.proxy === undefined ? was.proxy : a.proxy)) v.remoteDirect = null
+  else if (a.direct !== undefined) v.remoteDirect = a.direct ? null : false
   writePrefs(v)
   const now = readRemote()
-  if ((['port', 'proxy', 'proxyPort'] as const).some((k) => now[k] !== was[k]) && ours() && !process.env.DUCKDOCK_MOCK)
-    restart()
-  return remoteStatus()
-}
-// One way (front.ts) on or off; a running panel restarts with it, and every page connects again by itself.
-export function setWay(way: WayId, on: boolean): RemoteStatus {
-  const was = readRemote().ways,
-    now = WAYS.filter((w) => (w === way ? on : was.includes(w)))
-  if (now.length !== was.length) {
-    writePrefs({ remoteWays: now })
-    if (ours() && !process.env.DUCKDOCK_MOCK) restart()
-  }
+  const changed = now.port !== was.port || now.proxy !== was.proxy || now.ways.length !== was.ways.length
+  if (changed && ours() && !process.env.DUCKDOCK_MOCK) restart()
   return remoteStatus()
 }
 // A new pairing code (devices.ts) with a way's address and link; none given: the first one on. name: '', the device's own.
 export function issue(name: string, way?: WayId): Issued {
   const f = fronts().find((x) => !way || x.id === way)
-  if (!f) throw new Error(way ? `the way ${way} is off` : 'no way to connect is on')
+  if (!f) throw new Error(`the way ${way} is off`)
   const now = Date.now(),
     d = openDevices()
   try {
@@ -209,14 +200,13 @@ export function issue(name: string, way?: WayId): Issued {
 }
 
 // What a panel takes to another machine (panel.ts): remote.db, the ways' keys by way (base64; "": none) and
-// the ways on, always (a panel before 0.12.0: the first); to a host
+// its domain, port and direct access; to a host
 // also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
 // trackers.json and dock.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
 export type Bundle = {
   devices: string
   keys?: Partial<Record<WayId, string>>
-  ways?: WayId[]
-  proxy?: { remoteProxy: string | null; remoteProxyPort: number | null } // its devices know that address
+  proxy?: { remoteProxy: string | null; remotePort: number | null; remoteDirect: false | null } // its devices know them
   vapid?: string
   prefs?: Record<string, unknown>
   hosts?: string[]
@@ -234,8 +224,8 @@ const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
     throw e
   }
 }
-// A stopped panel's devices, keys and ways.
-export type Exported = Pick<Bundle, 'devices' | 'keys' | 'ways' | 'proxy' | 'vapid'>
+// What a stopped panel gives.
+export type Exported = Pick<Bundle, 'devices' | 'keys' | 'proxy' | 'vapid'>
 export function exportPanel(): Exported {
   let devices = ''
   try {
@@ -243,8 +233,12 @@ export function exportPanel(): Exported {
   } catch {}
   const keys = Object.fromEntries(allFronts().map((f) => [f.id, f.keys.export()]))
   const r = readRemote(),
-    proxy = { remoteProxy: r.proxy ?? null, remoteProxyPort: r.ownProxyPort ?? null }
-  return { devices, keys, ways: r.ways, proxy, vapid: vapidSecret() }
+    proxy = {
+      remoteProxy: r.proxy ?? null,
+      remotePort: r.ownPort ?? null,
+      remoteDirect: r.ways.includes('rtc') ? null : (false as const),
+    }
+  return { devices, keys, proxy, vapid: vapidSecret() }
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
 // back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.
@@ -297,8 +291,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
     put(dockCopyMark(dock), '') // first: a client here sends what it sees
     put(dock, b.dock)
   }
-  if (b.prefs || b.ways)
-    writePrefs({ ...b.prefs, ...(b.ways && { remoteWays: b.ways }), ...b.proxy }, join(dir, 'prefs.json'))
+  if (b.prefs || b.proxy) writePrefs({ ...b.prefs, ...b.proxy }, join(dir, 'prefs.json'))
   return on ? setRemote(true) : Promise.resolve(remoteStatus())
 }
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
@@ -325,13 +318,13 @@ const say = (s: RemoteStatus) =>
           ...(s.cause?.kind === 'stopped' && !s.running ? [`not serving: ${s.why}`] : []),
           ...(s.ways ?? []).map(
             (w) =>
-              `${w.way}: ${w.on ? `on${w.origin ? `, ${w.origin}` : ''}${w.port ? `, from http://127.0.0.1:${w.port}` : `, UDP port ${s.port}`}${w.why ? `, not serving: ${w.why}` : w.doubt ? `, not checked: ${doubtWhy(w.doubt)}` : ''}` : 'off'}`,
+              `${w.way}: ${w.on ? `on${w.origin ? `, ${w.origin}` : ''}${w.way === 'proxy' ? `, from http://127.0.0.1:${s.port}` : `, UDP port ${s.port}`}${w.why ? `, not serving: ${w.why}` : w.doubt ? `, not checked: ${doubtWhy(w.doubt)}` : ''}` : 'off'}`,
           ),
         ].join('\n'),
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] [--way rtc|proxy] | way rtc|proxy on|off | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, proxyPort?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way rtc|proxy] | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, direct?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
@@ -381,12 +374,6 @@ export async function main(argv: string[]) {
       if (!id || (v !== 'on' && v !== 'off')) break
       if (!openDevices().setTerm(id, v === 'on')) return void (console.error(`no device ${id}`), (process.exitCode = 1))
       return out({}, () => console.log(v === 'on' ? `${id} may open terminals` : `${id} may open no terminal`))
-    }
-    case 'way': {
-      const way = asWay(rest[0])
-      if (!way || (rest[1] !== 'on' && rest[1] !== 'off')) break
-      const s = setWay(way, rest[1] === 'on')
-      return out(s, () => say(s))
     }
     case 'log': {
       for (const a of openDevices().actions(50, rest[0]).reverse())

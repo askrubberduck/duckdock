@@ -1,24 +1,32 @@
 # The remote panel and what it trusts
 
 `duckdock remote` (also Settings › Remote access, the TUI's `/devices`) runs a web panel for a paired
-device, a phone. A device reaches it by one of the ways that you turn on, several at once if you like:
+device: a phone or another computer. A device reaches it in one of two ways, or both:
 
-- **Direct** (`rtc`, on by default): WebRTC from the browser to one UDP port of this machine. A request needs the device's token
+- **Direct** (`rtc`): WebRTC from the browser to one UDP port of this machine. A request needs the device's token
   alone. The page itself is static, from `app.duckdock.dev`: it never sees your data. For a device outside your
-  networks, use a VPN such as Tailscale on both sides. Or forward the UDP port on your router and set the external
-  address in Advanced.
-- **Own address** (`proxy`): your own HTTPS proxy or tunnel, for example Caddy, Cloudflare Tunnel or ngrok. Point it at
-  the port on `127.0.0.1` that `duckdock remote status` shows, 7788 by default. **Anyone on the internet who knows the address reaches this way.** They see the page where a
+  networks, use a VPN such as Tailscale on both sides. Or forward the UDP port on your router and set the external IP.
+- **Own domain** (`proxy`): your own HTTPS proxy or tunnel, for example Caddy, Cloudflare Tunnel or ngrok. It leads to
+  the port on `127.0.0.1`. **Anyone on the internet who knows the domain reaches this way.** They see the page where a
   device pairs. A request needs the device's token alone, and a new device needs a pairing code. The service that
-  ends TLS, such as Cloudflare or ngrok, can read the traffic. For an address in your tailnet alone, run
-  `tailscale serve --bg 7788` and set the address that it prints.
+  ends TLS, such as Cloudflare or ngrok, can read the traffic. For a domain in your tailnet alone, run
+  `tailscale serve --bg 7787` and set the domain that it prints.
+
+Direct access is on by default. You can turn it off only while a domain is set. If you clear the domain, direct access
+comes back on.
+
+Both ways use one port number, 7787 by default: UDP for direct access, TCP on `127.0.0.1` for the proxy. A stranger who
+finds the UDP port can read this machine's name and duckdock version, and try a pairing code. Only a code or a token
+gets in.
 
 The panel listens on `127.0.0.1` only, on a port of its own for each way. It knows a request's way by that port, never
 by what the request says. A device's token works only by the way it paired by. Turn a way off, and its
 devices stay paired but can't connect.
 
-The direct way also opens its UDP port, 7787 by default, on every network of this machine. A stranger who finds it can
-read this machine's name and duckdock version, and try a pairing code. Only a code or a token gets in.
+The panel runs as you: a LaunchAgent on a Mac, a systemd user unit on a Linux host. When the Mac sleeps, its panel stops.
+A move to a host that stays on keeps the pairings.
+
+A device names itself when it pairs. `duckdock remote rename <id> <name>` or the device's row changes the name.
 
 ## What a paired device may do
 

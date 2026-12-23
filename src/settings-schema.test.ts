@@ -127,5 +127,5 @@ test('remote.addr: an https origin, lowercase, without a path; null unsets', () 
     else expect(run).toThrow(error)
   }
   // A port that needs root would end the panel, its other ways too.
-  expect(() => parse(remoteAddr, { proxyPort: 443 }, 'addr')).toThrow('addr.proxyPort must be an integer from 1024 to')
+  expect(() => parse(remoteAddr, { port: 443 }, 'addr')).toThrow('addr.port must be an integer from 1024 to')
 })

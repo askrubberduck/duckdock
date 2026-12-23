@@ -95,6 +95,26 @@ export const Facts = ({ rows }: { rows: [string, string | undefined][] }) => (
   </div>
 )
 
+// A code in its eight cells, on both sides of the pairing. label: its name, where no input beside it says it.
+export const cells = (c: string, { cur = false, label }: { cur?: boolean; label?: string } = {}) => (
+  <div
+    className="pair-cells"
+    role={label && 'img'}
+    aria-label={label}
+    aria-hidden={!label}
+  >
+    {[...Array(8)].map((_, i) => [
+      i === 4 && <i key="gap" />,
+      <b
+        key={i}
+        className={cur && i === c.length ? 'cur' : undefined}
+      >
+        {c[i] ?? ''}
+      </b>,
+    ])}
+  </div>
+)
+
 export function Pair({
   who: w,
   init,
@@ -138,22 +158,6 @@ export function Pair({
       setBusy(false)
     }
   }
-  const cells = (c: string, cur = false) => (
-    <div
-      className="pair-cells"
-      aria-hidden="true"
-    >
-      {[...Array(8)].map((_, i) => [
-        i === 4 && <i key="gap" />,
-        <b
-          key={i}
-          className={cur && i === c.length ? 'cur' : undefined}
-        >
-          {c[i] ?? ''}
-        </b>,
-      ])}
-    </div>
-  )
   const mac = w?.node ?? undefined
   const hero = (icon: 'check' | 'x' | 'key' | null, title: string, note: string) =>
     Hero({
@@ -175,7 +179,7 @@ export function Pair({
           <>
             {hero(null, t('pair.title'), t(initCode && direct ? 'direct.codeNote' : 'pair.note'))}
             <label className="pair-entry">
-              {cells(code, true)}
+              {cells(code, { cur: true })}
               <input
                 className="input"
                 name="pair-code"

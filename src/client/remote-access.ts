@@ -5,10 +5,24 @@
 // stale: a write that failed counts too, as the panel may have applied it.
 import { useEffect, useRef, useState } from 'react'
 
-import type { RemoteStatus } from '../serve-schema.ts'
+import { t } from '../i18n/index.ts'
+import type { RemoteAddr, RemoteStatus } from '../serve-schema.ts'
+import { isHttpsOrigin, panelPortOk } from './https-origin.ts'
 import { notServing } from './look.ts'
 
 const POLL_MS = 3000
+
+// Connection's typed fields as remote.addr takes them; empty: unset. Refused: why, in the human's words.
+export function typedPort(v: string): RemoteAddr {
+  if (v && !panelPortOk(Number(v))) throw new Error(t('devices.port.bad'))
+  return { port: v ? Number(v) : null }
+}
+// A domain, kept as its origin; a whole origin is taken too.
+export function typedDomain(v: string): RemoteAddr {
+  const proxy = !v || v.includes('://') ? v : `https://${v}`
+  if (proxy && !isHttpsOrigin(proxy)) throw new Error(t('devices.proxy.bad'))
+  return { proxy: proxy || null }
+}
 
 export function useRemoteAccess(status: () => Promise<RemoteStatus>, open: boolean) {
   const [access, put] = useState<RemoteStatus | string | null>(null)

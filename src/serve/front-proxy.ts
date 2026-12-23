@@ -38,7 +38,7 @@ function keep(_port: number, life: Lifetime) {
     due = 0,
     said = '',
     asking = false
-  tell('proxy', origin ? { doubt: { kind: 'checking' } } : {})
+  tell('proxy', { doubt: { kind: 'checking' } })
   const tick = async () => {
     if (!origin || over || asking || Date.now() < due) return
     asking = true
@@ -60,7 +60,7 @@ function keep(_port: number, life: Lifetime) {
 
 export const proxy: Front = {
   id: 'proxy',
-  port: () => readRemote().proxyPort,
+  port: () => readRemote().port,
   taken: () => tell('proxy', { busy: true }),
   address: () => ({ origin: readRemote().proxy, panel: ID }),
   link(code) {
@@ -68,10 +68,9 @@ export const proxy: Front = {
     return origin && `${origin}/#pair=${code}`
   },
   status() {
-    const { proxy: origin, proxyPort: port } = readRemote(),
+    const { port } = readRemote(),
       s = told('proxy')
     if (s?.busy) return { why: `another program has port ${port}`, cause: { kind: 'port', port } }
-    if (!origin) return { why: 'its address is not set', cause: { kind: 'address' } }
     if (s) return { doubt: s.doubt }
     return stopped('the panel does not listen for it yet')
   },

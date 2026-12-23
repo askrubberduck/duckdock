@@ -5,13 +5,13 @@ import { z } from 'zod'
 import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { clipboardFiles, loadout } from './client-schema.ts'
 import { PREP_STEPS } from './client/host-prep.ts'
-import { isHttpsOrigin } from './client/https-origin.ts'
+import { isHttpsOrigin, panelPortOk } from './client/https-origin.ts'
 import type { Op } from './client/journal.ts'
 import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links, remoteHostOk, proxyPortOk, remotePortOk, WAYS } from './client/prefs.ts'
+import { BROWSER_IDS, type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Method } from './protocol.ts'
@@ -67,7 +67,8 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
-// prefs.json's remotePort, remoteHost, remoteProxy and remoteProxyPort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
+// prefs.json's remotePort, remoteHost, remoteProxy and remoteDirect (remote-cli.ts setAddr): remote.addr's, and
+// `duckdock remote addr`'s stdin.
 // An origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
 const httpsOrigin = rule<string>(
   'https://host or https://host:port, lowercase, without a path',
@@ -75,14 +76,12 @@ const httpsOrigin = rule<string>(
 )
 const panelPort = rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
 export const remoteAddr = z.object({
-  port: panelPort.nullable().optional(),
+  port: rule<number>('an integer from 1024 to 65535', panelPortOk).nullable().optional(),
   host: rule<string>('an IPv4 or IPv6 address', (v) => isStr(v) && remoteHostOk(v))
     .nullable()
     .optional(),
   proxy: httpsOrigin.nullable().optional(),
-  proxyPort: rule<number>('an integer from 1024 to 65535', (v) => proxyPortOk(v) && v > 0)
-    .nullable()
-    .optional(),
+  direct: bool.optional(),
 })
 export type RemoteAddr = z.infer<typeof remoteAddr>
 
@@ -91,7 +90,6 @@ export type RemoteAddr = z.infer<typeof remoteAddr>
 const remoteCause = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stopped'), log: str }),
   z.object({ kind: z.literal('udp'), port: panelPort }),
-  z.object({ kind: z.literal('address') }),
   z.object({ kind: z.literal('port'), port: panelPort }),
 ])
 export type RemoteCause = z.infer<typeof remoteCause>
@@ -118,7 +116,6 @@ export const remoteStatus = z.object({
     port: panelPort.optional(),
     host: str.optional(),
     proxy: str.optional(),
-    proxyPort: panelPort.optional(),
   }),
   why: str.optional(),
   cause: remoteCause.optional(),
@@ -132,7 +129,6 @@ export const remoteStatus = z.object({
       why: str.optional(),
       cause: remoteCause.optional(),
       doubt: remoteDoubt.optional(),
-      port: panelPort.optional(), // the proxy's: where it leads
     }),
   ),
 })
@@ -269,10 +265,9 @@ const request = z.discriminatedUnion(
     // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
     req('remote.status', {}),
     req('remote.set', { on: bool }),
-    // Its address and port in that machine's prefs (remoteAddr), then the same status. Denied to a device.
+    // Its port, domain, external IP and direct access in that machine's prefs (remoteAddr), then the same status. Denied to
+    // a device.
     req('remote.addr', remoteAddr.shape),
-    // One way on or off (front.ts), then the same status. Its devices stay paired while it is off.
-    req('remote.way', { way, on: bool }),
     // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
     // missing, what the target lacks (then nothing moved), else the status there.
     req('remote.move', { to: str }),

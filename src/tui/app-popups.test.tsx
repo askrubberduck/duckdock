@@ -260,7 +260,7 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
   const db = openDevices(PREFS_DIR)
   db.pair(db.issue('Old phone', 'proxy'), 'proxy')
   const h = await appHarness({
-    prefs: { remoteWays: ['proxy'], remoteProxy: 'https://duck.example.com' },
+    prefs: { remoteDirect: false, remoteProxy: 'https://duck.example.com' },
   })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('C-k')
@@ -268,19 +268,26 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
   await h.until('the devices row', (s) => /│› Remote access: pair a device, revoke one\s+\/devices│/.test(s))
   await h.keys('Enter')
   await h.until(
-    'access off: devices, then the advanced rows last',
+    'access off: the devices alone',
     (s) =>
       /›\s*Access\s+off/.test(s) // the cursor opens on the access row, not a heading
-      && s.includes('Turn access on to pair a device.')
-      && /── Devices ──[\s\S]*Old phone {2}Own address\s+never seen[\s\S]*── Advanced ──/.test(s)
-      && /Runs on\s+This Mac/.test(s),
+      && /── Devices ──[\s\S]*Old phone\s+never seen/.test(s)
+      && !s.includes('+ Add a device')
+      && !s.includes('── Connection ──'),
   )
+  await h.keys('Enter') // the access row: on (mock: the service's file beside the prefs only)
+  await h.until(
+    'access on',
+    (s) => /Access\s+on/.test(s) && s.includes('+ Add a device') && /Own domain\s+duck\.example\.com/.test(s),
+  )
+  const unit = process.platform === 'linux' ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist'
+  expect(existsSync(join(PREFS_DIR, unit))).toBe(true)
   await h.type('Runs on') // the filter: its row alone
   await h.keys('Enter')
   await h.until('the places', (s) => /› This Mac\s+✓/.test(s) && s.includes('server-1'))
   await h.type('server-1')
   await h.keys('Enter')
-  await h.until('the question', (s) => s.includes('Move the remote panel to server-1?'))
+  await h.until('the question', (s) => s.includes('Move access to server-1?'))
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')
   // Not in this client's hosts file (the mock's hosts are made up): refused, listed, nothing moved.
@@ -291,17 +298,13 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
       && s.includes('server-1 is not one of the hosts')
       && /Runs on\s+This Mac/.test(s),
   )
-  await h.keys('Enter') // the access row: on (mock: the service's file beside the prefs only)
-  await h.until('access on', (s) => /Access\s+on · This Mac/.test(s) && s.includes('+ Add a device'))
-  const unit = process.platform === 'linux' ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist'
-  expect(existsSync(join(PREFS_DIR, unit))).toBe(true)
 
   await h.type('Add a device')
   await h.keys('Enter')
   const s = await h.until('the code', (s) =>
     /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one device, for 5 minutes\./.test(s),
   )
-  expect(s).toContain('On the device, open https://duck.example.com/.')
+  expect(s).toContain('https://duck.example.com/#pair=')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
   expect(db.pair(code, 'proxy', 'iPhone')).toBeDefined() // the one the TUI just issued
 
@@ -309,8 +312,11 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
   await h.keys('C-k')
   await h.type('devices')
   await h.keys('Enter')
-  await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}Own address/.test(s))
+  await h.until('both', (s) => s.includes('Old phone') && s.includes('iPhone'))
   await h.type('Old phone')
+  await h.keys('Enter')
+  await h.until('its acts', (s) => s.includes('Terminal') && s.includes('Revoke'))
+  await h.type('Revoke')
   await h.keys('Enter')
   await h.until('the question', (s) => s.includes('Revoke Old phone?'))
   h.later(400) // CONFIRM_DELAY
@@ -332,7 +338,7 @@ test('/devices: not serving, then serving with no key pressed: the Add row comes
   await h.keys('C-k')
   await h.type('devices')
   await h.keys('Enter')
-  await h.until('not serving', (s) => s.includes('The device pairs once access works.') && !s.includes('Add a device'))
+  await h.until('not serving', (s) => /Access\s+not serving/.test(s) && !s.includes('Add a device'))
   up = true
   await h.until('the Add row', (s) => s.includes('+ Add a device'))
 })
@@ -359,7 +365,7 @@ test('/devices: a slow status answer after access went off does not bring "not s
   await Promise.resolve()
   const s = await h.frame()
   expect(s).toMatch(/Access\s+off/)
-  expect(s).not.toContain('The device pairs once access works.')
+  expect(s).not.toContain('not serving')
 })
 
 // → on a /factory ticket opens its ticket page; the builder's question to the human is the needs-you bar, a answers it in

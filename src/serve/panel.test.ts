@@ -104,7 +104,6 @@ async function tests() {
         JSON.stringify({
           devices: box.devices,
           keys: { rtc: box.node },
-          ways: box.bundle?.ways,
           proxy: box.bundle?.proxy,
         }),
       )
@@ -147,7 +146,7 @@ async function tests() {
     const phone = d.pair(d.issue('iPhone', 'rtc'), 'rtc')!
     d.close()
     writeFileSync(IDENTITY(), 'NODE-KEYS')
-    writePrefs({ remoteWays: ['rtc', 'proxy'], remoteProxy: 'https://duck.example.com' })
+    writePrefs({ remotePort: 9000, remoteProxy: 'https://duck.example.com', remoteDirect: false })
     await setRemote(true)
     expect(existsSync(service())).toBe(true)
     writeFileSync(join(conf, 'dock.json'), '{"branchPrefix":"mine/"}')
@@ -168,12 +167,12 @@ async function tests() {
     expect(box.calls.some((c) => c.includes('"$t/p" remote trackers <'))).toBe(true) // the trackers tried from there
     expect(Buffer.from(box.node, 'base64').toString()).toBe('NODE-KEYS') // the fingerprint every direct device knows
     expect(existsSync(IDENTITY())).toBe(false) // and gone here
-    writePrefs({ remoteWays: null, remoteProxy: null }) // the host's are its own from now on
+    writePrefs({ remotePort: null, remoteDirect: null, remoteProxy: null }) // the host's are its own from now on
     expect(box.bundle.ssh).toBe(OWN)
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
     expect(box.bundle.dock).toBe('{"branchPrefix":"mine/"}')
-    expect(box.bundle.prefs).toMatchObject({ remotePort: 7787 })
+    expect(box.bundle.proxy).toMatchObject({ remotePort: 9000 })
     expect(box.bundle.prefs.remoteHost).toBeUndefined() // this network's
     expect(existsSync(service())).toBe(false) // stopped here
     expect(readRemote().at).toBe('box')
@@ -184,8 +183,8 @@ async function tests() {
     expect(back.status).toMatchObject({ on: true, at: 'local' })
     expect([box.on, box.node]).toEqual([false, ''])
     expect(readFileSync(IDENTITY(), 'utf8')).toBe('NODE-KEYS')
-    expect(readRemote()).toMatchObject({ ways: ['rtc', 'proxy'], proxy: 'https://duck.example.com' })
-    writePrefs({ remoteWays: null, remoteProxy: null })
+    expect(readRemote()).toMatchObject({ port: 9000, ways: ['proxy'], proxy: 'https://duck.example.com' })
+    writePrefs({ remotePort: 7787, remoteDirect: null, remoteProxy: null })
     expect(existsSync(service())).toBe(true)
     expect(readRemote().at).toBeUndefined()
     const again = openDevices(conf)
@@ -374,7 +373,7 @@ async function tests() {
         stderr: 'pipe',
       })
     const st = JSON.parse(cli('status', '--json').stdout.toString())
-    expect([st.on, st.running, st.ways[0]]).toMatchObject([
+    expect([st.on, st.running, st.ways.at(-1)]).toMatchObject([
       true,
       true,
       { way: 'rtc', on: true, cause: { kind: 'stopped' } },
@@ -422,7 +421,7 @@ async function tests() {
       st = await older.status()
     expect(st).toMatchObject({ on: true, ways: [], why: 'update duckdock on box' })
     // Its devices still get in: here to revoke, and not said to be shut out.
-    expect((await older.list()).map((d) => [d.id, wayOff(st, d.way)])).toEqual([['d1', false]])
+    expect((await older.list()).map((d) => [d.id, wayOff(st, d.way)])).toEqual([['d1', undefined]])
     const log: string[] = []
     await f.follow([{ name: 'box', connected: true, version: '0.0.1+old' }], (s) => log.push(s)) // its hostd not replaced yet
     await f.follow(
