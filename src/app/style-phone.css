@@ -364,6 +364,10 @@ html.phone .app.pane-side .panel + .dock.min {
   flex: none;
   min-height: 0;
 }
+/* a finger up or down scrolls the terminal (term-touch.ts), not the page */
+html:is(.phone, .tablet) .term {
+  touch-action: pan-x pinch-zoom;
+}
 /* a terminal has the whole pane, its name in the head */
 html.phone .term-keys {
   display: flex;

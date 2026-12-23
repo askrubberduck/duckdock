@@ -388,7 +388,8 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
   }
 })
 
-test("a phone's terminal Ctrl makes the next letter its control code", () => {
+test("a phone's terminal Ctrl makes the next letter its control code, an arrow its word jump", () => {
+  expect([ctrled('\x1b[D'), ctrled('\x1bOC'), ctrled('\x1b[Z')]).toEqual(['\x1b[1;5D', '\x1b[1;5C', '\x1b[Z'])
   expect([ctrled('c'), ctrled('C'), ctrled('['), ctrled('1'), ctrled('ab')]).toEqual([
     '\x03',
     '\x03',

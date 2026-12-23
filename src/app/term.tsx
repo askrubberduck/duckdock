@@ -17,6 +17,7 @@ import type { WsClient } from './app-types.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
+import { touchScroll } from './term-touch.ts'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
@@ -44,22 +45,28 @@ function theme(box: HTMLElement) {
 }
 const DARK = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
 // A phone's key row (no Esc, Tab, Ctrl or arrows on its keyboard): what each sends; an arrow as the app asked (DECCKM).
-type Send = string | ((app: boolean) => string) // "": Ctrl, held for the next key
+type Send = string | ((app: boolean) => string) | null // "": Ctrl, held for the next key; null: the clipboard's text
 const arrow = (c: string) => (app: boolean) => `\x1b${app ? 'O' : '['}${c}`
 const KEYS: [string, Send][] = [
   ['Esc', '\x1b'],
   ['Tab', '\t'],
+  ['⇧Tab', '\x1b[Z'],
   ['Ctrl', ''],
+  ['^C', '\x03'],
   ['↑', arrow('A')],
   ['↓', arrow('B')],
   ['←', arrow('D')],
   ['→', arrow('C')],
+  ['', null],
   ['|', '|'],
   ['~', '~'],
 ]
-// Ctrl held for the next key typed: a letter (or @[\\]^_) as its control code
+// Ctrl held for the next key typed: a letter (or @[\\]^_) as its control code, an arrow in xterm's form with Ctrl
 export const ctrled = (d: string) =>
-  d.length === 1 && /[@-_a-z]/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d
+  d.length === 1 && /[@-_a-z]/i.test(d)
+    ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31)
+    : // oxlint-disable-next-line no-control-regex -- the arrows' own escapes
+      d.replace(/^\x1b[O[]([A-D])$/, '\x1b[1;5$1')
 
 // An xterm in box, with the terminal's look and its copy. A left-button selection made here copies itself on mouseup,
 // even released outside (user activation for WebKit); a click that leaves a stale selection unchanged copies nothing.
@@ -329,6 +336,7 @@ export function Term({
     )
     const search = new SearchAddon()
     term.loadAddon(search)
+    const finger = touchScroll(term, el.current!)
     fit.fit()
     let asked: [cols: number, rows: number] = [term.cols, term.rows]
     // A duckdock terminal's size is asked for, not taken: another client may hold it (theirs), till typing here claims it.
@@ -404,16 +412,17 @@ export function Term({
     }
     open(argv)
     const subs = [
-      term.onData(
-        (d) => (
-          theirs.current
-            && typed(d)
-            && ref.current?.claim(), // typed here: the terminal takes this size
-          ctrlOn.current && !d.startsWith('\x1b') && ((d = ctrled(d)), setCtrl(false)),
-          pty.current?.write(d),
-          settle.current && d.includes('\r') && ((armed = true), wait())
-        ),
-      ),
+      term.onData((d) => {
+        if (finger.sending()) return pty.current?.write(d) // a scroll's: it takes no size and no held Ctrl
+        finger.stop()
+        if (theirs.current && typed(d)) ref.current?.claim() // typed here: the terminal takes this size
+        if (ctrlOn.current) {
+          const c = ctrled(d)
+          if (c !== d || !d.startsWith('\x1b')) ((d = c), setCtrl(false))
+        }
+        pty.current?.write(d)
+        if (settle.current && d.includes('\r')) ((armed = true), wait())
+      }),
       ...(back ? tmuxAnswers(term) : [term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))]),
     ]
     const ro = new ResizeObserver(() => el.current?.offsetWidth && ref.current?.fit())
@@ -423,6 +432,7 @@ export function Term({
       clearTimeout(quiet)
       ro.disconnect()
       subs.forEach((s) => s.dispose())
+      finger.dispose()
       if (re.waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
       pty.current?.close()
       if (keys) keys.current = null
@@ -452,7 +462,13 @@ export function Term({
   const press = (send: Send) => {
     const term = ref.current?.term
     if (!term) return
-    if (!send) setCtrl(!ctrl)
+    if (send === null) {
+      ;((ctrlOn.current = false), setCtrl(false)) // the text goes as it is
+      navigator.clipboard?.readText().then(
+        (s) => ref.current?.term.paste(s),
+        () => notify(t('term.noPaste'), 'error'),
+      ) ?? notify(t('term.noPaste'), 'error') // no clipboard on a page without https
+    } else if (!send) setCtrl(!ctrl)
     else term.input(typeof send === 'string' ? send : send(term.modes.applicationCursorKeysMode))
     term.focus()
   }
@@ -493,7 +509,7 @@ export function Term({
               aria-pressed={label === 'Ctrl' ? ctrl : undefined}
               onClick={() => press(send)}
             >
-              {label}
+              {label || t('term.paste')}
             </button>
           ))}
         </div>

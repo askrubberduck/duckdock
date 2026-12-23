@@ -205,6 +205,8 @@ export const ru: Record<keyof typeof en, string> = {
   'term.found': '{i} из {n}',
   'term.theirs': 'Размер задаёт {by}: {size}',
   'term.claim': 'Занять размер',
+  'term.paste': 'Вставить',
+  'term.noPaste': 'Браузер не дал прочитать буфер обмена.',
   'tab.retry': 'Повторить',
   'native.dropped': 'Связь прервалась. {agent} работает дальше.',
   'toast.editorFallback': '{editor} не найден; открыт {dir}',
