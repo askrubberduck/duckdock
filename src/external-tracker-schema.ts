@@ -163,8 +163,6 @@ const githubIssue = obj({
   updated_at: s,
   pull_request: z.unknown().optional(), // there: a PR
   parent_issue_url: s.nullish(),
-  sub_issues_summary: obj({ total: n.nullish() }).nullish(),
-  issue_dependencies_summary: obj({ total_blocked_by: n.nullish(), total_blocking: n.nullish() }).nullish(),
 })
 export type GithubIssue = z.infer<typeof githubIssue>
 export const github = {
