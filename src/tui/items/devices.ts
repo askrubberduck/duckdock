@@ -62,8 +62,8 @@ export function devicesItems(
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
-  const pair = (name: string, way: WayId) =>
-    remotePanel.pair(name, way).then(
+  const pair = (way: WayId) =>
+    remotePanel.pair(way).then(
       ({ code, origin, link }) =>
         setPop({
           k: 'choose',
@@ -212,14 +212,7 @@ export function devicesItems(
             left: `+ ${t('devices.add')}`,
             right: serving.length > 1 ? wayName(way) : '',
             keep: true,
-            run: () =>
-              setPop((m) => ({
-                k: 'rename',
-                text: t('devices.name'),
-                q: 'iPhone',
-                up: m ?? undefined,
-                save: async (v) => void (await pair(v, way)),
-              })),
+            run: () => void pair(way),
           }))),
     ...(list.length
       ? list.flatMap((d): Item[] => [

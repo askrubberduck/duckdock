@@ -119,7 +119,8 @@ export function openDevices(dir = dirname(PREFS)) {
   }).immediate()
 
   return {
-    // A new code replaces any earlier one: one pending at a time, good for its way alone.
+    // A new code replaces any earlier one: one pending at a time, good for its way alone. name: the device's, as given
+    // here; '': the device says it.
     issue(name: string, way: WayId, now = Date.now()) {
       let code = ''
       while (code.length < 8) for (const b of random(16)) if (b < 248 && code.length < 8) code += ALPHABET[b % 31] // 248 = 8 * 31: unbiased
@@ -133,7 +134,13 @@ export function openDevices(dir = dirname(PREFS)) {
     },
     // A wrong code leaves the pending one: 31^8 codes and CODE_MS make a guess hopeless, and one that spent it would let
     // any local user stop a pairing (docs/remote.md).
-    pair(code: string, way: WayId, now = Date.now()): { device: string; token: string; name: string } | undefined {
+    // said: what the device calls itself, for a code without a name; one that is taken gets a number.
+    pair(
+      code: string,
+      way: WayId,
+      said = '',
+      now = Date.now(),
+    ): { device: string; token: string; name: string } | undefined {
       return db
         .transaction(() => {
           const row = db
@@ -144,12 +151,16 @@ export function openDevices(dir = dirname(PREFS)) {
             .get(sha(normal(code)), way)
           if (!row || row.expires <= now) return
           db.run('DELETE FROM codes')
+          const taken = db.query<{ name: string }, []>('SELECT name FROM devices').all(),
+            own = said.trim() || 'device'
+          let name = row.name || own
+          for (let n = 2; !row.name && taken.some((x) => x.name === name); n++) name = `${own} ${n}`
           const device = Buffer.from(random(6)).toString('hex'),
             token = Buffer.from(random(32)).toString('hex')
           // login: the tailnet's, before 0.12.0
-          db.run("INSERT INTO devices VALUES (?, ?, '', ?, ?, NULL)", [device, row.name, sha(token), now])
+          db.run("INSERT INTO devices VALUES (?, ?, '', ?, ?, NULL)", [device, name, sha(token), now])
           db.run('INSERT INTO device_ways VALUES (?, ?)', [device, way])
-          return { device, token, name: row.name }
+          return { device, token, name }
         })
         .immediate()
     },
@@ -171,6 +182,9 @@ export function openDevices(dir = dirname(PREFS)) {
           ),
         )
         .immediate(),
+    // false: no such device
+    rename: (id: string, name: string) =>
+      db.run('UPDATE devices SET name = ? WHERE id = ?', [name.trim(), id]).changes > 0,
     term: (id: string) => !!db.query('SELECT 1 FROM terminals WHERE device = ?').get(id),
     // false: no such device
     setTerm: (id: string, on: boolean) =>

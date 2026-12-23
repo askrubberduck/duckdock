@@ -13,6 +13,13 @@ export type Who = { node: string | null; paired: boolean }
 // code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; offline: the Mac does not answer (asleep, serve --remote down).
 type PairState = 'code' | 'done' | 'error' | 'revoked' | 'offline'
 const ALPHABET = /[^A-HJKMNP-Z2-9]/g // devices.ts's: no 0/O, 1/I/L
+// What this device calls itself when it pairs: a browser does not tell the model. An iPad says it
+// is a Mac.
+export const isIPad = () =>
+  /iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+// Android's names Linux as well, and before itself.
+export const deviceName = () =>
+  isIPad() ? 'iPad' : ['iPhone', 'Android', 'Mac', 'Windows', 'Linux'].find((x) => navigator.userAgent.includes(x))
 const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
 
 // What fails throws: the human's proxy answers 502 while serve --remote is down.
@@ -93,7 +100,11 @@ export function Pair({
   init,
   code: initCode = '',
   post = (code) =>
-    fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }),
+    fetch('/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, name: deviceName() }),
+    }),
   open = () => location.reload(),
   again = open,
   keep = (token) => localStorage.setItem(TOKEN, token),

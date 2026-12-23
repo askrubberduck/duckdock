@@ -519,9 +519,12 @@ export async function main() {
         await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub, m.own, undefined, m.behind)
         return {}
       case 'devices.pair':
-        return remotePanel.pair(m.name, m.way)
+        return remotePanel.pair(m.way)
       case 'devices.list':
         return remotePanel.list()
+      case 'devices.rename':
+        await remotePanel.rename(m.device, m.name)
+        return {}
       case 'devices.revoke':
         await remotePanel.revoke(m.device)
         return {}

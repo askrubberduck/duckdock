@@ -385,8 +385,9 @@ export function createWsClient(
     },
     // serve --remote's paired devices (Settings › Remote access).
     devices: {
-      pair: (name: string, way?: WayId): Promise<Issued> => rpc({ op: 'devices.pair', name, way }),
+      pair: (way?: WayId): Promise<Issued> => rpc({ op: 'devices.pair', way }),
       list: (): Promise<Device[]> => rpc({ op: 'devices.list' }),
+      rename: (device: string, name: string): Promise<unknown> => rpc({ op: 'devices.rename', device, name }),
       revoke: (device: string): Promise<unknown> => rpc({ op: 'devices.revoke', device }),
       term: (device: string, on: boolean): Promise<unknown> => rpc({ op: 'devices.term', device, on }),
       status: (): Promise<RemoteStatus> => rpc({ op: 'remote.status' }),

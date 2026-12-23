@@ -296,16 +296,14 @@ test("/devices: access off, then on; pair shows the code and the link as text; a
   const unit = process.platform === 'linux' ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist'
   expect(existsSync(join(PREFS_DIR, unit))).toBe(true)
 
-  await h.type('Add a device') // its name first
-  await h.keys('Enter')
-  await h.until('the name', (s) => s.includes('Device name') && s.includes('iPhone'))
+  await h.type('Add a device')
   await h.keys('Enter')
   const s = await h.until('the code', (s) =>
     /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one device, for 5 minutes\./.test(s),
   )
   expect(s).toContain('On the device, open https://duck.example.com/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
-  expect(db.pair(code, 'proxy')!.name).toBe('iPhone') // the one the TUI just issued
+  expect(db.pair(code, 'proxy', 'iPhone')).toBeDefined() // the one the TUI just issued
 
   await h.keys('Escape')
   await h.keys('C-k')

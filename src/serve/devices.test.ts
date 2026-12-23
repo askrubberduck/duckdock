@@ -30,6 +30,19 @@ test('a code: one device, for five minutes, whatever wrong ones come; a token ke
   expect(d.valid(ok.device)).toBe(false)
 })
 
+test('a device names itself, the second of a name with a number; a name given with the code wins', () => {
+  const n = openDevices(join(dir, 'names'))
+  const pair = (given: string, said?: string) => n.pair(n.issue(given, 'rtc'), 'rtc', said)!.name
+  expect([pair('', 'iPhone'), pair('', 'iPhone'), pair('', 'iPhone'), pair('Work phone', 'iPhone'), pair('')]).toEqual([
+    'iPhone',
+    'iPhone 2',
+    'iPhone 3',
+    'Work phone',
+    'device',
+  ])
+  n.close()
+})
+
 test('a device that 0.11 paired by the tailnet is gone, its push with it; one of a way stays', () => {
   const at = join(dir, 'old'),
     was = openDevices(at)

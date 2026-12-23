@@ -10,7 +10,7 @@ import { PREFS, dockCopied, dockCopyMark, readRemote, type WayId, WAYS, writePre
 import { self } from '../hostd/bridge.ts'
 import { configHome } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
-import { type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
+import { deviceName, type RemoteAddr, remoteAddr, type RemoteStatus } from '../serve-schema.ts'
 import { parse } from '../settings-schema.ts'
 import { TRACKERS } from '../tickets-shared.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
@@ -194,14 +194,14 @@ export function setWay(way: WayId, on: boolean): RemoteStatus {
   }
   return remoteStatus()
 }
-// A new pairing code (devices.ts) with a way's address and link; none given: the first one on.
+// A new pairing code (devices.ts) with a way's address and link; none given: the first one on. name: '', the device's own.
 export function issue(name: string, way?: WayId): Issued {
   const f = fronts().find((x) => !way || x.id === way)
   if (!f) throw new Error(way ? `the way ${way} is off` : 'no way to connect is on')
   const now = Date.now(),
     d = openDevices()
   try {
-    const code = d.issue(name.trim().slice(0, 64) || 'device', f.id, now)
+    const code = d.issue(name.trim().slice(0, 64), f.id, now)
     return { code, expires: now + CODE_MS, origin: f.address().origin, link: f.link(code) }
   } finally {
     d.close()
@@ -331,7 +331,7 @@ const say = (s: RemoteStatus) =>
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] [--way rtc|proxy] | way rtc|proxy on|off | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, proxyPort?}, null: unset)  [--json]'
+  'usage: duckdock remote pair [name] [--way rtc|proxy] | way rtc|proxy on|off | devices | rename <id> <name> | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {port?, host?, proxy?, proxyPort?}, null: unset)  [--json]'
 const asWay = (s?: string) => WAYS.find((w) => w === s)
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
@@ -363,6 +363,13 @@ export async function main(argv: string[]) {
             `${x.id}  ${x.name}  ${x.way}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}`,
           )
       })
+    }
+    case 'rename': {
+      const [id, ...words] = rest,
+        name = deviceName.safeParse(words.join(' '))
+      if (!id || !name.success) break
+      if (!openDevices().rename(id, name.data)) return void (console.error(`no device ${id}`), (process.exitCode = 1))
+      return out({}, () => console.log(`${id} is ${name.data}`))
     }
     case 'revoke': {
       if (!rest[0]) break

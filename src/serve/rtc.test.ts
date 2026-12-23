@@ -180,7 +180,7 @@ test('refused: another certificate, a long first message', async () => {
 test('the app over it: its client connects by the QR, asks a host, comes back after a loss, is told of a revoke; its page keeps the machine and its token from other links', async () => {
   const { installPolyfill } = (await import(BROWSER)) as { installPolyfill(o: object): () => void }
   installPolyfill({ mediaRegister: [] })
-  const code = devices.issue('phone', 'rtc')
+  const code = devices.issue('', 'rtc')
   const invite = {
     fingerprint: rtc.fingerprint,
     port: rtc.port,
@@ -194,8 +194,9 @@ test('the app over it: its client connects by the QR, asks a host, comes back af
   // Cut anywhere, a link is none of ours or lacks its last addresses: never a throw.
   for (let n = 0; n < text.length; n++) expect(readInvite(text.slice(0, n))?.addrs.length ?? 0).toBeLessThan(3)
   machine.addrs = ['127.0.0.1'] // the rest are nobody's
-  const paired = await askMachine(machine, { op: 'pair', code })
+  const paired = await askMachine(machine, { op: 'pair', code, name: 'iPad' })
   const { token, device } = (paired as { body: { token: string; device: string } }).body
+  expect(devices.list().find((d) => d.id === device)!.name).toBe('iPad')
   let revoked = false,
     ups = 0,
     sock: SocketLike | undefined

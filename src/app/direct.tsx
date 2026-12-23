@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts'
 import { VERSION } from '../protocol.ts'
 import { readInvite } from '../serve/rtc-wire.ts'
 import type { WsClient } from './app-types.ts'
-import { Facts, Hero, Pair, type Who } from './pair.tsx'
+import { deviceName, Facts, Hero, isIPad, Pair, type Who } from './pair.tsx'
 import { unsubscribed } from './settings-app.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -35,10 +35,8 @@ const known = (): Known | undefined => {
 const keep = (k: Known) => localStorage.setItem(KNOWN, JSON.stringify(k))
 const linkIn = (text: string) => /#p=([\w-]+)/.exec(text)?.[1]
 // An iPhone's Safari and the app on its Home Screen keep their data apart: a code spent in one pairs nothing in the other.
-// An iPad says it is a Mac.
 const inSafari = () =>
-  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
-  && !matchMedia('(display-mode: standalone)').matches
+  (/iPhone|iPod/.test(navigator.userAgent) || isIPad()) && !matchMedia('(display-mode: standalone)').matches
 
 const Screen = ({ children, dock }: { children: ReactNode; dock?: ReactNode }) => (
   <div className="pair-screen">
@@ -310,7 +308,7 @@ export function directBoot(
         init={revoked && !m.code ? 'revoked' : 'code'}
         code={m.code}
         post={async (code) => {
-          const x = await askMachine(m, { op: 'pair', code })
+          const x = await askMachine(m, { op: 'pair', code, name: deviceName() })
           if (x.op !== 'pair') throw new Error('no answer')
           return { ok: x.status === 200, status: x.status, json: async () => x.body }
         }}
