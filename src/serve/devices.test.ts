@@ -48,7 +48,16 @@ test('a device that 0.11 paired by the tailnet is gone, its push with it; one of
     was = openDevices(at)
   const [old, now] = ['old', 'now'].map((n) => was.pair(was.issue(n, 'rtc'), 'rtc')!.device) as [string, string]
   for (const device of [old, now])
-    was.subscribe({ device, endpoint: 'https://push', p256dh: 'p', auth: 'a', lang: 'en' })
+    was.subscribe({
+      device,
+      endpoint: 'https://push',
+      p256dh: 'p',
+      auth: 'a',
+      lang: 'en',
+      approval: 1,
+      turn: 1,
+      error: 1,
+    })
   was.close()
   mkdirSync(join(at, 'tsnode')) // its node's keys
   const db = new Database(join(at, 'remote.db'))

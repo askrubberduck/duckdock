@@ -10,6 +10,7 @@ import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
 import { hostForward, hostUnforward } from '../client/forward.ts'
 import { endLogins, loginLog } from '../client/held.ts'
+import { tellHere } from '../client/here.ts'
 import { hostLogin, type Relay } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
@@ -133,6 +134,8 @@ export async function main() {
   const life = lifetime() // its subscriptions, stopped as it exits
   let seq = 0 // the last host-state frame's (wire.ts)
   life.add(client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u))) // ptyExit: ws.ts's own
+  const here = tellHere(client, life.every)
+  life.add(here.off)
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
@@ -275,6 +278,9 @@ export async function main() {
       case 'call':
         known(client, m.host)
         return relay(client, m.host, m.method, m.params)
+      case 'here':
+        m.on ? here.input() : here.left()
+        return {}
       case 'host.add': {
         alias(m.alias)
         // A second add of one alias is refused: its block would be the first one's to roll back.
@@ -598,6 +604,7 @@ export async function main() {
     closePtys(ws)
     ws.data.checks.forEach((c) => c.abort())
     ws.data.checks.clear()
+    here.left()
   }
   async function onFrame(ws: Sock, raw: string | Buffer) {
     if (!pages.has(ws)) return

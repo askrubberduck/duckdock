@@ -92,7 +92,11 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
       model: undefined,
     }),
   )
-  const push = { key: async () => ({ key: '' }), subscribe: async () => ({}), unsubscribe: async () => ({}) }
+  const push = {
+    key: async () => ({ key: '' }),
+    subscribe: async () => ({}),
+    unsubscribe: async () => ({}),
+  }
   const notifications = await until(
     await host(() =>
       Settings({

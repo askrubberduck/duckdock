@@ -59,6 +59,7 @@ type HostDeps = Pick<
   ops: HostOps
   restored: ReturnType<typeof takeRestore>
   conns: Set<Sock>
+  presence: () => { here: boolean }
   outLast: ReturnType<typeof ttlCache<Promise<AgentKind[]>>>
   broadcast: Broadcast
   stop: () => Promise<void> // the server's: it is made after the handlers
@@ -93,6 +94,7 @@ export function hostHandlers(d: HostDeps) {
     ops,
     restored,
     conns,
+    presence,
     stop,
     outLast,
     broadcast,
@@ -227,6 +229,7 @@ export function hostHandlers(d: HostDeps) {
       return termKill(p)
     },
     'host.load': (p, s) => ((s.data.load = p.on), {}),
+    'host.here': (p, s) => ((s.data.here = p.on), presence()),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,
     'agent.commands': agentCommands,

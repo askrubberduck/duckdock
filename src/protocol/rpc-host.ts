@@ -74,6 +74,8 @@ export interface HostMethods {
   'term.kill': {}
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
   'host.load': {}
+  // on: the human is at this connection's computer (client/here.ts). here: at some connection's. A drop clears it.
+  'host.here': { here: boolean }
   'git.signing': GitSigning
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent

@@ -79,7 +79,7 @@ export function setLinks(v: Links) {
   changed()
   saveLinks(v)
 }
-// langSet: the language that the file's lang resolves to changed (serve --remote's push phrase follows it, pushLang).
+// langSet: the language that the file's lang resolves to changed (serve --remote's push phrase follows it, pushAgain).
 export function syncLoadout(
   client: Pick<Client, 'on'> & {
     setLoadout(l: Slot[]): Promise<unknown>

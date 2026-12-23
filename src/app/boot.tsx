@@ -13,7 +13,7 @@ import { imeKey } from './keys.ts'
 import { syncLoadout } from './models.tsx'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import { phoneDoc, useDevice } from './phone.tsx'
-import { pushLang } from './settings-app.tsx'
+import { pushAgain } from './settings-app.tsx'
 import { startShared } from './shared.ts'
 import { endpoint, isDirect, isRemote } from './tauri.ts'
 import { Boundary } from './ui/ui.tsx'
@@ -28,6 +28,21 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
     // spinner or pulse runs.
     const hidden = () => document.documentElement.toggleAttribute('data-hidden', document.hidden)
     document.addEventListener('visibilitychange', hidden)
+    // Whether this page has the human: a device's, visible (serve/push.ts); the desktop's, input in its window
+    // (client/here.ts), told once a minute.
+    let told = 0
+    const here = () => {
+      told = Date.now()
+      void client.here(isRemote ? !document.hidden : document.hasFocus()).catch(() => {})
+    }
+    client.on((u) => void (u.type === 'hosts' && !u.host && client.connected() && here())) // each connect
+    document.addEventListener('visibilitychange', here)
+    if (!isRemote) {
+      addEventListener('focus', here)
+      addEventListener('blur', here)
+      for (const e of ['keydown', 'pointermove', 'wheel'])
+        addEventListener(e, () => void (Date.now() - told > 60_000 && here()), { capture: true, passive: true })
+    }
     // The desktop's WKWebView hands an Esc the page left alone to the window, whose cancelOperation leaves native full
     // screen. So the page takes every Esc, after its own handlers: a bubble listener added while the event is in its
     // capture phase runs after every other (settings and the factory skip a prevented Esc). An IME's Esc and a search
@@ -45,7 +60,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
       },
       true,
     )
-    syncLoadout(client, isRemote ? () => void pushLang(client.push).catch(() => {}) : undefined)
+    syncLoadout(client, isRemote ? () => void pushAgain(client.push).catch(() => {}) : undefined)
     root.render(
       <Boundary>
         <App client={client} />
@@ -70,7 +85,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
           token,
           revoked: () => remote(true),
           paired: () => stillPairs(token),
-          up: () => void pushLang(c.push).catch(() => {}),
+          up: () => void pushAgain(c.push).catch(() => {}),
         })
         boot(c)
       },
@@ -80,7 +95,7 @@ export function startApp(App: ComponentType<{ client: WsClient }>) {
     directBoot(
       (el) => root.render(<PhonePage>{el}</PhonePage>),
       boot,
-      (c) => void pushLang(c.push).catch(() => {}),
+      (c) => void pushAgain(c.push).catch(() => {}),
     )
   else if (isRemote) remote()
   else

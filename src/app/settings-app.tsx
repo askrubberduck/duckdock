@@ -23,7 +23,7 @@ import { Switch } from './ui/ui.tsx'
 const REPO = 'https://github.com/askrubberduck/duckdock'
 
 // openFile: a file on serve's machine, in the user's editor.
-// push: serve --remote's, its phrase then follows a language picked here (pushLang).
+// push: serve --remote's, its phrase then follows a language picked here (pushAgain).
 // checkUpdate: the tap asked now; a newer one shows in the status bar (its install), else a toast says this is newest.
 export function GeneralPage({
   openFile,
@@ -46,7 +46,7 @@ export function GeneralPage({
           label={t('settings.app.language')}
           name="lang"
           value={l.lang}
-          onChange={(lang) => (setLinks({ lang }), push && void pushLang(push).catch(() => {}))}
+          onChange={(lang) => (setLinks({ lang }), push && void pushAgain(push).catch(() => {}))}
           options={PREF_LANGS.map((value) => ({ value, label: langLabel(value) }))}
         />
       </Row>
@@ -229,6 +229,16 @@ export function GeneralPage({
   )
 }
 
+const asSub = (j: PushSubscriptionJSON) => {
+  const { approval, turn, error } = prefs().notify
+  return {
+    endpoint: j.endpoint!,
+    p256dh: j.keys!.p256dh!,
+    auth: j.keys!.auth!,
+    lang: locale(),
+    notify: { approval, turn, error },
+  }
+}
 // Web Push to this device (DD-53; serve --remote, push.ts): the browser's subscription, told to the panel. Needs the
 // service worker and a push manager: on iOS only in the app added to the Home Screen.
 async function pushOn(api: WsClient['push']) {
@@ -242,18 +252,17 @@ async function pushOn(api: WsClient['push']) {
       userVisibleOnly: true,
       applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
     }))
-  const j = sub.toJSON()
-  await api.subscribe({ endpoint: j.endpoint!, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() })
+  await api.subscribe(asSub(sub.toJSON()))
 }
 
-// The push phrase's language is the subscription's: told again, the same endpoint, when the app's changes.
-export async function pushLang(
+// The push phrase's language and the kinds it comes for are the subscription's: told again, the same endpoint, when
+// the app's change.
+export async function pushAgain(
   api: Pick<WsClient['push'], 'subscribe'>,
   reg = globalThis.navigator?.serviceWorker?.getRegistration('/'),
 ) {
   const j = (await (await reg)?.pushManager.getSubscription())?.toJSON()
-  if (j?.endpoint)
-    await api.subscribe({ endpoint: j.endpoint, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() })
+  if (j?.endpoint) await api.subscribe(asSub(j))
 }
 
 export const unsubscribed = async () =>
@@ -340,7 +349,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
   return (
     <>
       {push && <PushSec api={push} />}
-      <p className="muted">{t('settings.app.notificationsNote')}</p>
+      <p className="muted">{t(push ? 'settings.app.notificationsPushNote' : 'settings.app.notificationsNote')}</p>
       {(
         [
           ['approval', t('settings.app.notifyApproval')],
@@ -359,7 +368,10 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
             name={`notify-${k}`}
             aria-label={label}
             checked={p.notify[k]}
-            onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })}
+            onChange={(e) => {
+              setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })
+              if (push) void pushAgain(push).catch(() => {})
+            }}
           />
         </Row>
       ))}

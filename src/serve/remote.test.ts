@@ -139,8 +139,10 @@ test('pair a device: who may, its admission and push; revoke closes its pages an
   }) // no endpoint or key journaled
   await a.rpc({ op: 'push.unsubscribe' })
   expect(devices.subs().some((s) => s.device === device)).toBe(false)
-  await a.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys })
-  expect(devices.subs().some((s) => s.device === device)).toBe(true)
+  const notify = { approval: true, turn: false, error: true }
+  await a.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys, notify })
+  expect(devices.subs().find((s) => s.device === device)).toMatchObject({ approval: 1, turn: 0, error: 1 })
+  expect((await a.rpc({ op: 'here', on: true })).result).toEqual({})
 
   expect([a.closed(), b.closed()]).toEqual([undefined, undefined])
 
@@ -193,6 +195,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   // nor does a vault's entry go from one: it replaces a secret's value alone (the human, 2026-12-04)
   await refused({ op: 'call', host: 'local', method: 'vault.delete', params: { id: 'x' } })
   await refused({ op: 'call', host: 'local', method: 'session.shell', params: {} })
+  await refused({ op: 'call', host: 'local', method: 'host.here', params: { on: true } })
   await refused({ op: 'pty.open', host: 'local', argv: ['sh'], cols: 80, rows: 24 })
   // Terminal frames carry no id: each answered with a refusal frame, journaled.
   for (const m of [

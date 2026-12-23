@@ -26,6 +26,7 @@ import {
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
 import { type Ticket, type TicketList } from '../tickets-shared.ts'
+import { unread } from './attention.ts'
 import { tabbed } from './children.ts'
 import {
   append,
@@ -396,7 +397,7 @@ export function marksOf(on: readonly { host: string; sessions: readonly Session[
   }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
-const unreadOf = (k: Key, s?: Session) => !!s?.pending || (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
+const unreadOf = (k: Key, s?: Session) => unread(s, state.seen.get(k))
 export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
 // A factory builder's open question to the human (Session.asking, not answered yet) asks as
 // an approval does.

@@ -1,13 +1,14 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, onTestFinished, test } from 'bun:test'
 
+import { asProjectId } from '../ids.ts'
 import { CODEX_PLAN, type Session } from '../protocol.ts'
-import { type Attention, watchAttention } from './attention.ts'
+import { type Attention, WAKE_MS, watchAttention } from './attention.ts'
 import { createMockClient } from './mock.ts'
 import type { ClientUpdate } from './types.ts'
 
 test("a chat's rows tell each thing once: a second approval in a turn, not the older one shown again; a subchat's or factory chat's turn end calls nobody; a snapshot is silent", () => {
   const h = createMockClient().hosts()[0]!
-  const { approval: _, question: __, pending: ___, ...base } = h.sessions[0]!
+  const { approval: _, question: __, pending: ___, bg: ____, ...base } = h.sessions[0]!
   let host = { ...h, sessions: [{ ...base, status: 'idle' } as Session] },
     emit = (_: ClientUpdate) => {}
   const told: Attention[] = []
@@ -34,14 +35,48 @@ test("a chat's rows tell each thing once: a second approval in a turn, not the o
   expect(row({ status: 'idle', pending: 1 })).toEqual(['message'])
   expect(row({ status: 'error' })).toEqual(['error'])
   expect(row({ status: 'error' })).toEqual([])
-  // a subchat's and a factory chat's turn ends call nobody, their asks and errors do
-  for (const not of [{ parent: 'p' as never }, { kind: 'builder' as const }]) {
-    row({ ...not, status: 'working' })
-    expect(row({ ...not, status: 'idle' })).toEqual([])
-    expect(row({ ...not, status: 'needs-approval', approval: ask(8) })).toEqual(['approval'])
-    expect(row({ ...not, status: 'error' })).toEqual(['error'])
-    row({ status: 'idle' })
+  // a turn that ends while background work runs is silent; the drop of bg is the quiet
+  expect(row({ status: 'working' })).toEqual([])
+  expect(row({ status: 'idle', bg: 1 })).toEqual([])
+  const later = () => (told.splice(0), jest.advanceTimersByTime(WAKE_MS), told.splice(0))
+  jest.useFakeTimers()
+  onTestFinished(() => void jest.useRealTimers())
+  expect(row({ status: 'idle' })).toEqual([]) // the agent may wake on it
+  expect(later()).toEqual(['turn'])
+  row({ status: 'idle', bg: 1 })
+  row({ status: 'idle' })
+  row({ status: 'working' }) // it woke: the end of that turn alone
+  expect(row({ status: 'idle' })).toEqual(['turn'])
+  expect(later()).toEqual([])
+  row({ status: 'released' })
+  expect(row({ status: 'idle' })).toEqual([]) // taken back from its CLI
+  expect(row({ status: 'working' })).toEqual([])
+  expect(row({ status: 'error', bg: 2 })).toEqual([])
+  row({ status: 'error' })
+  expect(later()).toEqual(['error'])
+  // a factory question to the human, on the human's own chat
+  const asked = {
+    kind: 'question' as const,
+    by: 'human' as const,
+    id: '1',
+    since: 1,
+    text: 'keep?',
+    project: asProjectId('p1'),
+    key: 'DD-1',
   }
+  expect(row({ status: 'idle', asking: asked })).toEqual(['question'])
+  expect(row({ status: 'idle', asking: asked })).toEqual([])
+  // a subchat's turn end and error call nobody; its ask does. A factory chat is silent on ask and error too
+  row({ parent: 'p' as never, status: 'working' })
+  expect(row({ parent: 'p' as never, status: 'idle' })).toEqual([])
+  expect(row({ parent: 'p' as never, status: 'needs-approval', approval: ask(8) })).toEqual(['approval'])
+  expect(row({ parent: 'p' as never, status: 'error' })).toEqual([])
+  row({ status: 'idle' })
+  row({ kind: 'builder' as const, status: 'working' })
+  expect(row({ kind: 'builder' as const, status: 'idle' })).toEqual([])
+  expect(row({ kind: 'builder' as const, status: 'needs-approval', approval: ask(8) })).toEqual([])
+  expect(row({ kind: 'builder' as const, status: 'error' })).toEqual([])
+  row({ status: 'idle' })
   // A reconnect: what came meanwhile is where it starts.
   host = { ...h, sessions: [at({ status: 'needs-approval', approval: ask(9) })] }
   told.length = 0

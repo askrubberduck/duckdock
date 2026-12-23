@@ -62,6 +62,7 @@ export const HOST_PARAMS = {
   ),
   'term.kill': P({ workspace: workspaceId.optional(), n: nonNeg, force: bool.optional() }),
   'host.load': P({ on: bool }),
+  'host.here': P({ on: bool }),
   'git.signing': P({}),
   'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),

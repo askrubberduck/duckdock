@@ -152,6 +152,8 @@ export type RtcAsk = z.infer<typeof rtcAsk>
 const method = str.refine((m): m is Method => Object.hasOwn(PARAMS, m), { error: 'a known method' })
 const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
   z.object({ op: z.literal(op), ...shape })
+const notify = z.object({ approval: bool, turn: bool, error: bool })
+export type PushKinds = z.infer<typeof notify>
 // Requests: each gets exactly one {id, result} | {id, error}.
 const request = z.discriminatedUnion(
   'op',
@@ -271,10 +273,12 @@ const request = z.discriminatedUnion(
     // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
     // missing, what the target lacks (then nothing moved), else the status there.
     req('remote.move', { to: str }),
+    // This page has the human: the desktop's, input in its window (client/here.ts); a device's, visible (push.ts). {}.
+    req('here', { on: bool }),
     // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
-    // PushSubscription's endpoint and keys, base64url; lang: its phrase's), replacing an earlier one, {}; none, {}.
+    // PushSubscription's endpoint and keys, base64url; lang: its phrase's; notify: what it wants, absent before 0.13.0: all), replacing an earlier one, {}; none, {}.
     req('push.key', {}),
-    req('push.subscribe', { endpoint: str, p256dh: str, auth: str, lang: str }),
+    req('push.subscribe', { endpoint: str, p256dh: str, auth: str, lang: str, notify: notify.optional() }),
     req('push.unsubscribe', {}),
   ],
   { error: 'a serve op' },
