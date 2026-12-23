@@ -367,6 +367,7 @@ html.phone .app.pane-side .panel + .dock.min {
 /* a finger up or down scrolls the terminal (term-touch.ts), not the page */
 html:is(.phone, .tablet) .term {
   touch-action: pan-x pinch-zoom;
+  overflow: clip; /* moved up over the keyboard (term-keyboard.ts); hidden would let the browser scroll it too */
 }
 /* a terminal has the whole pane, its name in the head */
 html.phone .term-keys {

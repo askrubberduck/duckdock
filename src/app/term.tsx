@@ -17,6 +17,7 @@ import type { WsClient } from './app-types.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
+import { underKeyboard } from './term-keyboard.ts'
 import { touchScroll } from './term-touch.ts'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
@@ -337,12 +338,17 @@ export function Term({
     const search = new SearchAddon()
     term.loadAddon(search)
     const finger = touchScroll(term, el.current!)
-    fit.fit()
+    const room = underKeyboard(term, fit, el.current!)
+    const refit = () => {
+      const d = room.size()
+      if (d && (d.cols !== term.cols || d.rows !== term.rows)) term.resize(d.cols, d.rows)
+    }
+    refit()
     let asked: [cols: number, rows: number] = [term.cols, term.rows]
     // A duckdock terminal's size is asked for, not taken: another client may hold it (theirs), till typing here claims it.
     const claim = () => {
-      const d = fit.proposeDimensions()
-      if (!d?.cols || !d.rows) return
+      const d = room.size()
+      if (!d) return
       ;((theirs.current = null), setOther(null), term.resize(d.cols, d.rows))
       asked = [d.cols, d.rows]
       pty.current?.resize(d.cols, d.rows)
@@ -350,8 +356,8 @@ export function Term({
     // Whose size it is, not told yet (it opens): nothing is asked for.
     let known = false
     const fitNow = () => {
-      if (!back) return fit.fit()
-      const d = fit.proposeDimensions()
+      if (!back) return refit()
+      const d = room.size()
       if (d && known && !theirs.current && (d.cols !== asked[0] || d.rows !== asked[1])) claim()
     }
     ref.current = { term, search, fit: fitNow, claim }
@@ -396,8 +402,8 @@ export function Term({
     const open = (a: string[]) => {
       if (disposed) return
       // another client may hold the size it is drawn at; hidden: the size last asked for
-      const d = back && fit.proposeDimensions()
-      const [cols, rows] = d && d.cols && d.rows ? [d.cols, d.rows] : asked
+      const d = back && room.size()
+      const [cols, rows] = d ? [d.cols, d.rows] : asked
       ;((known = false), (asked = [cols, rows]))
       void client.openPty(host, a, cols, rows, onData, onPtyExit, relay, back && onSize).then(
         (p) => {
@@ -425,7 +431,7 @@ export function Term({
       }),
       ...(back ? tmuxAnswers(term) : [term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))]),
     ]
-    const ro = new ResizeObserver(() => el.current?.offsetWidth && ref.current?.fit())
+    const ro = new ResizeObserver(() => el.current?.offsetWidth && room.changed(() => ref.current?.fit()))
     ro.observe(el.current!)
     return () => {
       disposed = true
@@ -433,6 +439,7 @@ export function Term({
       ro.disconnect()
       subs.forEach((s) => s.dispose())
       finger.dispose()
+      room.dispose()
       if (re.waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
       pty.current?.close()
       if (keys) keys.current = null
