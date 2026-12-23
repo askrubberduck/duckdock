@@ -27,7 +27,7 @@ import {
 import { shownCommand } from '../shell-words.ts'
 import { type Ticket, type TicketList } from '../tickets-shared.ts'
 import { unread } from './attention.ts'
-import { tabbed } from './children.ts'
+import { tabbed, workProjects } from './children.ts'
 import {
   append,
   attachEvents,
@@ -846,8 +846,9 @@ export function connect(client: Client, seen?: SeenStore) {
       const was = turned.get(k),
         ws = session.workspace
       turned.set(k, session.status)
-      if (was && midTurn(was) && settled(session.status) && host.projects.some((p) => p.id === ws.projectId && p.git))
-        void loadPrs(client, host.name, ws.projectId, true)
+      if (was && midTurn(was) && settled(session.status))
+        for (const id of workProjects(host, ws))
+          if (host.projects.some((p) => p.id === id && p.git)) void loadPrs(client, host.name, id, true)
       if (!host.connected) (subscribed.delete(k), reading.delete(k))
       else if (subscribed.has(k) ? behind(k, session.lastSeq) : k === state.selected || state.events.has(k)) read(k)
     }

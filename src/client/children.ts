@@ -1,6 +1,6 @@
 // A chat's children (one rule for hostd's links, the app and the TUI): its checkers (Session.reviewOf, itemReviewOf),
 // subchats (Session.parent), asides (/btw) and its agent's subagents (Session.tasks), and which chats get a tab.
-import { midTurn, type Session, type Workspace } from '../protocol.ts'
+import { midTurn, type ProjectId, type Session, type Workspace } from '../protocol.ts'
 import type { HostState } from './types.ts'
 
 // A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
@@ -48,6 +48,11 @@ export function rowless(h: Pick<HostState, 'sessions' | 'workspaces'>, w: Worksp
       return !(h.workspaces.find((x) => x.id === p.workspace.id) ?? p.workspace).archivedAt
     })
   )
+}
+// The projects a workspace's chats work in: a task's repositories (each its own worktree), else its own project.
+export function workProjects(h: Pick<HostState, 'workspaces'>, w: Pick<Workspace, 'id' | 'projectId'>): ProjectId[] {
+  const nested = h.workspaces.filter((x) => x.parent === w.id)
+  return nested.length ? nested.map((x) => x.projectId) : [w.projectId]
 }
 // The chat's subchats its agent started that still work (Session.child), and whether one waits for the human: an ask, or
 // a first task held for Deliver.
