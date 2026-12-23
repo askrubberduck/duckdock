@@ -236,7 +236,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
     }
   }
 
-  let dirty = true // a snapshot is due: data_version does not move for this connection's own commits
+  let own = 0 // this connection's own commits: data_version does not move for them
   const writable = () => {
     if (readonly) throw new Error('state.db is from a newer duckdock: read-only')
   }
@@ -262,7 +262,7 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         return top
       })
       .immediate()
-    dirty = true
+    own++
     return hi
   }
   const snapshot = (): Snapshot =>
@@ -313,14 +313,16 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       .deferred()
   // fn(snapshot) on every change, whoever made it, polling every ms; a failed read (BUSY) is tried again next tick.
   function watch(fn: (s: Snapshot) => void, ms = 250) {
-    let last = -1
+    let last = -1,
+      lastOwn = own // each watcher its own count: one that looks first takes no change from the others
     const ver = db.query<{ data_version: number }, []>('PRAGMA data_version')
     const timer = setInterval(() => {
       try {
-        const v = ver.get()!.data_version
-        if (v === last && !dirty) return
+        const v = ver.get()!.data_version,
+          o = own
+        if (v === last && o === lastOwn) return
         const s = snapshot()
-        ;((last = v), (dirty = false))
+        ;((last = v), (lastOwn = o))
         fn(s)
       } catch {}
     }, ms)
