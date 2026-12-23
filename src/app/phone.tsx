@@ -65,7 +65,7 @@ const standalone = () =>
   || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 // The page's state for the stylesheet (main.tsx's effect, the pairing screen's; returns its undo): html.phone or
-// html.tablet (and html.slim below WIDE), and on either the visual viewport as --vvh/--vvt (the keyboard shrinks it, not 100dvh) and html.kb while the keyboard is
+// html.tablet (and html.slim below WIDE), and on either the visual viewport as --vvh/--vvt (the keyboard shrinks it, not 100dvh), --kb-cut, what the keyboard took off innerHeight (iOS 26 standalone), and html.kb while the keyboard is
 // up (kbNext); the stylesheet sizes to --vvh only then.
 // The document is held at the top: what it scrolled to a focused field stayed scrolled once the keyboard went.
 export function phoneDoc(d: Device) {
@@ -86,6 +86,7 @@ export function phoneDoc(d: Device) {
     })
     root.style.setProperty('--vvh', `${vv.height}px`)
     root.style.setProperty('--vvt', `${vv.offsetTop ?? 0}px`)
+    root.style.setProperty('--kb-cut', `${s.kb ? Math.max(0, s.tallest - innerHeight) : 0}px`)
     root.classList.toggle('kb', s.kb)
     root.classList.toggle(
       'cut',
@@ -113,6 +114,7 @@ export function phoneDoc(d: Device) {
     clearTimeout(later)
     root.style.removeProperty('--vvh')
     root.style.removeProperty('--vvt')
+    root.style.removeProperty('--kb-cut')
     root.classList.remove('phone', 'tablet', 'slim', 'kb', 'cut')
   }
 }

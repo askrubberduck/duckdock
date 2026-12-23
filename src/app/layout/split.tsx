@@ -28,6 +28,7 @@ import {
 } from '../../client/layout.ts'
 import { t } from '../../i18n/index.ts'
 import { Resizer } from '../ui/ui.tsx'
+import { type Offsets, offsetsOf, putBack } from './offsets.ts'
 
 const MIN = 160 // px, a group's least size
 
@@ -168,10 +169,7 @@ function hostOf(k: string) {
 
 // A host that leaves its place loses its boxes' scroll (a transcript's): read before a move, or as its Slot goes (a
 // layout effect's cleanup runs before React removes the Slot's element), and put back after the append.
-type Offsets = [Element, number, number][]
 const kept = new Map<HTMLDivElement, Offsets>()
-const offsetsOf = (h: HTMLDivElement): Offsets =>
-  [...h.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollTop, e.scrollLeft])
 
 // Where keys' bodies show; enter: a press or the focus inside (a body's events reach React through its portal, not here).
 export function Slot({
@@ -196,7 +194,7 @@ export function Slot({
       if (h.parentElement === el) continue
       const at = h.isConnected ? offsetsOf(h) : (kept.get(h) ?? [])
       el.append(h)
-      for (const [e, top, left] of at) ((e.scrollTop = top), (e.scrollLeft = left))
+      putBack(at)
       kept.delete(h)
     }
   })
