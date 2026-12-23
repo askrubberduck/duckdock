@@ -466,6 +466,7 @@ describe('the merge facts', () => {
     const script = (command: string) =>
       c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
     await script('exit 4')
+    view({ statusCheckRollup: [] }, 7) // before the view of every PR: a poll between the two would read ENG-1 as green
     // ENG-0 ranks first, has its reviewer's pass and no builder chat (its copy takes no binding); ENG-1 waits for its CI
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
     db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
@@ -481,7 +482,6 @@ describe('the merge facts', () => {
     pass('ENG-0')
     pass('ENG-1')
     view()
-    view({ statusCheckRollup: [] }, 7)
     const stuck = {
       state: 'merge',
       waits: [{ kind: 'merge', why: { code: 'M3test', args: { sha: sha.slice(0, 12), how: 't: exit 4' } } }],
@@ -502,7 +502,9 @@ describe('the merge facts', () => {
 
   test('a head waiting on pending checks past its deadline yields: the PR behind it merges first', async () => {
     const { view, merges, sha, db, item, fresh } = await atPr({})
-    // ENG-0 ranks first; its CI never ends: it heads the queue and holds ENG-1
+    // ENG-0 ranks first; its CI never ends: it heads the queue and holds ENG-1. Its view comes before the view of every
+    // PR: a poll between the two would read it as green.
+    view({ statusCheckRollup: [] }, 8)
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
     db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
       JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
@@ -512,7 +514,6 @@ describe('the merge facts', () => {
       "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, 'ENG-0', run, round, sha, pass, criteria, ts FROM factory_verdicts",
     )
     await fresh()
-    view({ statusCheckRollup: [] }, 8)
     view()
     await until(
       async () => (waitOf(await item('ENG-1'), 'merge')?.why?.args.key === 'ENG-0' ? true : null),
