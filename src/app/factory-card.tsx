@@ -37,7 +37,7 @@ import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
 import { Select } from './ui/menu.tsx'
-import { Empty, IconButton, Tabs } from './ui/ui.tsx'
+import { IconButton, Tabs, Loading } from './ui/ui.tsx'
 
 // The inspector (factory.html): the floor's right column; head its mono line, title its name in bold.
 export function drawer(
@@ -94,7 +94,7 @@ function CardDiff({ client, host, ws }: { client: WsClient; host: string; ws: Wo
     canRevert: false,
   })
   return (
-    <Suspense fallback={<Empty>{t('common.loading')}</Empty>}>
+    <Suspense fallback={<Loading />}>
       <ChangesView
         c={c}
         menu={{ dots: () => null, items: () => [] }}

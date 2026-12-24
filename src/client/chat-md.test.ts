@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asSessionId } from '../ids.ts'
 import { chatMarkdown } from './chat-md.ts'
 import { logged, mapped } from './recorded-fixture.ts'
 
@@ -9,7 +10,8 @@ test('a chat exports its live turns, subagent steps nested, fences intact', asyn
     edit = await mapped('claude-edit')
   const fenced = 'README.md:\n```ts\nconst x = 1\n```'
   const evs = logged([
-    { type: 'user', text: 'write about ducks' },
+    { type: 'forked', from: asSessionId('src'), at: 1, agent: 'claude' },
+    { type: 'user', text: 'write about ducks', context: 'You continue a chat' },
     ...sub,
     { type: 'user', text: 'now edit the file' },
     ...edit,
@@ -20,7 +22,7 @@ test('a chat exports its live turns, subagent steps nested, fences intact', asyn
   ])
   const md = chatMarkdown({ title: 'Ducks', agent: 'claude', host: 'mac', at: 0 }, evs)
 
-  expect(md).toContain('write about ducks')
+  expect(md).toContain('> ↪ Forked from src\n\nwrite about ducks')
   // the rewound turn: its message and its agent's work are gone, the rewind's line stays
   expect(md).not.toContain('now edit the file')
   const editText = edit.findLast((e) => e.type === 'assistant_text')

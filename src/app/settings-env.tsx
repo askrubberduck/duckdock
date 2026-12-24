@@ -10,11 +10,11 @@ import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { WsClient } from './app-types.ts'
 import { useHostSettings } from './settings-host.tsx'
-import { AutoField, ChipFold, Err, Loading, Mark, Sec, useSave } from './settings-kit.tsx'
+import { AutoField, ChipFold, Err, Mark, Sec, useSave } from './settings-kit.tsx'
 import { EnvAdd, SecretValue, useVault } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { List, ListRow } from './ui/list.tsx'
-import { ConfirmDialog } from './ui/ui.tsx'
+import { ConfirmDialog, Loading } from './ui/ui.tsx'
 
 // The host's environment: one list of its group's shared names and its own (hostRows), each saved at once, one add
 // form, then its shell under Advanced. toEnv: the Environment page, where the shared values are edited.

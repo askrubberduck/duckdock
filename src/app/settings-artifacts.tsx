@@ -8,9 +8,10 @@ import { t } from '../i18n/index.ts'
 import { ARTIFACT_COPY, ARTIFACT_DIR, COMMENT_WAKE, type DockSettings, type ProjectSettings } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { LabRow } from './settings-app.tsx'
-import { AutoField, Err, Loading, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
+import { Loading } from './ui/ui.tsx'
 
 type Own = Pick<ProjectSettings, 'feed' | 'artifactCopy' | 'artifactDir' | 'commentWake'>
 type Copy = Group['on'][number]

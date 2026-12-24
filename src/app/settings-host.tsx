@@ -35,7 +35,6 @@ import {
   Mark,
   Err,
   Dirty,
-  Loading,
   AutoField,
   ChipFold,
   DaysField,
@@ -49,7 +48,7 @@ import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
+import { ConfirmDialog, IconButton, Switch, Loading } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
 // HOST pages. A disconnected host shows its last known values; its form controls are disabled.

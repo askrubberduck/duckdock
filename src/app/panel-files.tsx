@@ -14,7 +14,7 @@ import { Link } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, Loading } from './ui/ui.tsx'
 
 // A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, f a changed file's (its
 // revert).
@@ -143,7 +143,7 @@ export function Artifacts({
   return (
     <div className="art-list">
       {!list ? (
-        <Empty>{t('common.loading')}</Empty>
+        <Loading />
       ) : !list.length ? (
         <Empty>{t('panel.noArtifacts')}</Empty>
       ) : (
@@ -238,7 +238,7 @@ export function Files({
   return (
     <div className="files">
       {!list ? (
-        <Empty>{t('common.loading')}</Empty>
+        <Loading />
       ) : !list.files.length ? (
         <Empty>{t('panel.noFiles')}</Empty>
       ) : (

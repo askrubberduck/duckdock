@@ -34,7 +34,7 @@
   text-align: center;
 }
 /* a card's head muted once it is closed */
-.chat .decision:has(.url-actions) {
+.decision.url-ask {
   border-left-color: var(--border-strong);
 }
 .decision.settled > .decision-head {
@@ -151,17 +151,31 @@
 .note > * {
   min-width: 0;
 }
-.note-h {
+/* .fold-line: where a chat came from, its ticket, a run's brief: one line, the rest on a click */
+:is(.note-h, .fold-line) {
   display: flex;
   gap: var(--sp-2);
   align-items: baseline;
   color: var(--fg-muted);
   white-space: nowrap;
+  min-width: 0;
 }
-.note-h > * {
+summary.fold-line {
+  cursor: pointer;
+}
+:is(.note-h, .fold-line) > * {
   flex: none;
 }
-.note-h > .name {
+.fold-line > svg {
+  align-self: center;
+}
+.fold-line > .facts {
+  flex: 0 1 auto;
+}
+[open] > .fold-line > .name {
+  white-space: normal;
+}
+:is(.note-h, .fold-line) > .name {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
@@ -172,7 +186,7 @@
 .note-h > .state:not(.name ~ *) {
   flex: 0 1 auto;
 }
-.note-h b {
+:is(.note-h, .fold-line) b {
   color: var(--fg);
 }
 .note .g,
@@ -513,24 +527,6 @@ html.phone .working .narrow {
 .live-off > .todos {
   max-height: 40vh;
   overflow: auto;
-}
-.ctx-card > summary {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  cursor: pointer;
-  color: var(--fg-muted);
-}
-.ctx-card .ctx-title {
-  color: var(--fg);
-}
-.ctx-card > pre {
-  margin: var(--sp-2) 0 0;
-  max-height: 320px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font: var(--t-sm)/var(--lh-sm) var(--font-mono);
-  color: var(--fg-muted);
 }
 button.link.omitted {
   display: block;

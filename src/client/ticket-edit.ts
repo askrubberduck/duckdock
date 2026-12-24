@@ -47,6 +47,15 @@ function parse(body: string) {
   }
   return { lines, kindAt, at, end }
 }
+// The description for a view that shows these criteria apart: less its section, unless that says more than they do
+// (an introduction, an item of several lines).
+export function textLess(body: string, crits: readonly string[]): string {
+  const { lines, at, end } = parse(body)
+  const plain = lines.slice(at + 1, end).every((l) => !l.trim() || /^\s*(?:[-*+]|\d+[.)])\s+/.test(l))
+  return at < 0 || !plain || !acceptanceOf(body).every((c) => crits.includes(c))
+    ? body
+    : [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim()
+}
 const blankEdges = (s: string) => s.replace(/^([ \t]*\n)+/, '').replace(/(\n[ \t]*)+$/, '') // blank lines only: a line's own spaces stay
 
 // kind: "" none; crits: acceptanceOf's; rest: the text without the Kind line and the criteria section (and a blank

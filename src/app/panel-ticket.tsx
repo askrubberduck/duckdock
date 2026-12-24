@@ -5,7 +5,7 @@ import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { copy } from './tauri.ts'
-import { Empty, SplitAction } from './ui/ui.tsx'
+import { SplitAction, Loading } from './ui/ui.tsx'
 
 // Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
 // ticketOf): its key only.
@@ -46,7 +46,7 @@ export function TicketView({
         />
       </div>
     )
-  if (!v) return <Empty>{t('common.loading')}</Empty>
+  if (!v) return <Loading />
   const x = v.ticket
   return (
     <div className="panel-pane">

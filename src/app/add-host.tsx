@@ -16,7 +16,7 @@ import { useLoad } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Dialog, DialogX, Empty, Switch } from './ui/ui.tsx'
+import { Dialog, DialogX, Switch, Loading } from './ui/ui.tsx'
 
 // deploy's errors lead with the ssh argv ("ssh -o … box uname -sm: ssh: Could not resolve …"): the reason only.
 export const sshReason = (e: string) =>
@@ -304,7 +304,7 @@ function AddHostForm({
             }
           />
         ) : !list ? (
-          <Empty>{t('common.loading')}</Empty>
+          <Loading />
         ) : !aliases.length ? (
           <div className="card items-start">
             <b>{t('host.noConfig')}</b>

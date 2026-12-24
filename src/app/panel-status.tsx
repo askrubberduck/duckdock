@@ -13,7 +13,7 @@ import { isKind, type Workspace, type WorkspaceStatus } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { prefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
-import { Empty, Stat } from './ui/ui.tsx'
+import { Stat, Loading } from './ui/ui.tsx'
 
 // A label and its value in one row (pr-panel.html Status); a long value is cut, its title keeps it all.
 const Ctx = ({ label, title, children }: { label: string; title?: string; children: ReactNode }) => (
@@ -193,7 +193,7 @@ export function Status({
       </button>
     </div>
   )
-  if (!st) return failure || <Empty>{t('common.loading')}</Empty>
+  if (!st) return failure || <Loading />
   const n = (x: number | null) => (x === null ? '—' : String(x))
   // The chats as they are now (the host's live rows, as the sidebar's); st only for their cost.
   const ss = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === ws.id) ?? []

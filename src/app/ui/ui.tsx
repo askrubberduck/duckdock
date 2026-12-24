@@ -583,6 +583,7 @@ export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => (
 
 // Nothing to show yet, or at all: a quiet line in place of the content.
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>
+export const Loading = ({ on = true }: { on?: boolean }) => (on ? <Empty>{t('common.loading')}</Empty> : null)
 
 // A page's render error stays in the page: its message, Retry, and Close when the page has one; the rest of the app runs on.
 // hidden: a background terminal's, shown when its tab is.

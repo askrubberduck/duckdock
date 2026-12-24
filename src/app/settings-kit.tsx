@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Empty, IconButton, ScopeControl } from './ui/ui.tsx'
+import { IconButton, ScopeControl } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -296,8 +296,6 @@ export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
       )}
     </div>
   ) : null
-
-export const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t('common.loading')}</Empty> : null)
 
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
 // the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go

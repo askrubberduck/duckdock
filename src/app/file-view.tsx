@@ -16,7 +16,7 @@ import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
 import { type ThreadActs, Threads } from './threads.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Loading } from './ui/ui.tsx'
 import { hasSource, type LineComment, Viewer } from './viewer.tsx'
 
 // A file a main-area tab shows (acts/tabs.ts openFile). art: an artifact (the Artifacts list, a transcript card):
@@ -181,7 +181,7 @@ export function FileView({
       )}
       {note && <div className="art-note">{note}</div>}
       {!file ? (
-        <Empty>{t('common.loading')}</Empty>
+        <Loading />
       ) : file.binary && file.data === undefined ? (
         <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
       ) : (

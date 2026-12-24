@@ -286,6 +286,16 @@ html.phone .decision.strip > * {
 html.phone:not(.kb) .chat-wrap:has(~ .decision.strip) {
   min-height: var(--touch);
 }
+/* the text above its actions */
+html.phone .banner:not(.flat) {
+  flex-wrap: wrap;
+}
+html.phone .banner:not(.flat) > .grow {
+  flex-basis: 100%;
+}
+html.phone .composer > .agent-missing {
+  padding-inline: var(--sp-3);
+}
 html.phone.kb .banner.flat {
   padding-block: 0; /* its button is 44 px: the composer stays above the keyboard */
 }
@@ -780,7 +790,7 @@ html.phone .report > .topbar {
   row-gap: var(--sp-1);
 }
 html.phone .app.phone kbd,
-html.phone .app.phone .decision-actions:not(.url-actions) > .muted,
+html.phone .app.phone .decision-actions > .muted:not(.hint),
 html.phone .decision > .meta,
 html.phone .decision.strip > .decision-head .meta,
 html.phone .decision-actions > .grow,
