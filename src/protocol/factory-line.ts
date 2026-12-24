@@ -34,16 +34,6 @@ export const FACTORY_DEFAULTS = {
   heldDays: 7,
   weekUsd: 20 as number | false,
 }
-// The merge queue's head yields to the next PR past these (factory-policy.ts headHeldOf): others' checks or GitHub's
-// review pending, GitHub's merge blocked (not a conflict), the PR's update, gh failures in a row. same: a wait seen
-// again within it continues its step.
-export const FACTORY_HEAD = {
-  pendingMs: 30 * 60_000,
-  blockedMs: 10 * 60_000,
-  updatingMs: 15 * 60_000,
-  ghFails: 3,
-  sameMs: 10 * 60_000,
-}
 export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
 // An item's loop: retries, defects (no commits, uncommitted work, no result document), failed checks, reviews or
 // acceptances sent back to its builder before the human; stallTurns, a code item's turns in a row that change no file
@@ -64,7 +54,7 @@ type Ranked = Standing & { hold?: unknown } & ({ blocked: unknown } | { waits: r
 export const rankable = (x: Ranked) => placeOf(x) === 'queued' && !('blocked' in x ? x.blocked : waitOf(x, 'blockers'))
 export const queueOf = <T extends Ranked & { rank: number }>(items: readonly T[], at: (x: T) => number) =>
   items.filter(rankable).sort(rankThen(at))
-// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's
+// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, the first ready one first): each project's
 // keys with an open PR, by rank, then as put on (at, as queueOf's).
 export const mergeQueueOf = <T extends { project: ProjectId; key: string; rank: number } & Standing>(
   items: readonly T[],

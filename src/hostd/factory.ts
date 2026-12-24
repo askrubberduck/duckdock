@@ -280,6 +280,7 @@ export type Ctx = Deps & {
   mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
   setWait(r: ItemRow, wait: FactoryWhy | null, head?: string): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
+  mergeHeads(): Partial<Record<ProjectId, string>> // whose turn it is to merge, read once a poll
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string

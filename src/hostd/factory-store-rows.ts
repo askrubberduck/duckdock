@@ -127,7 +127,6 @@ export type ItemRow = {
   parent_title: string | null
   seen_at: string | null
   signed: string | null
-  merge_step: string | null
   writes: string | null
   rows: string | null
   class: string | null
@@ -387,18 +386,6 @@ export const whyTextOf = (s: string | null | undefined) => {
   const w = whyOf(s)
   return w && whyText(w)
 }
-// A pr item's merge wait as the queue head's deadline reads it (mergeStepOf): at sha, its step's code since when (as
-// the head), gh failures in a row, whether it heads the queue and is held, the step before it till at.
-export type MergeStep = {
-  sha: string
-  code: string | null
-  since: number
-  fails: number
-  head: boolean
-  held: boolean
-  was?: { code: string; since: number; fails: number; at: number }
-}
-export const stepOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as MergeStep) : null)
 export const said = (w: FactoryWhy | null) => ({ reason: w && whyText(w), why: w && JSON.stringify(w) })
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const diffOf = (s: string | null | undefined) =>

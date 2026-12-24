@@ -86,7 +86,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     }
     if (isEnd(to)) return void advance(r, outcome, why)
     if (ahead(r, at, to)) return goOn(r, outcome)
-    const merge = { merge_why: null, merge_step: null }
+    const merge = { merge_why: null }
     if (to !== 'build') {
       // a step that judges it, before its review or at it: a round of its own. One past its PR keeps the PR as its why.
       const again = indexIn(r, to) <= indexIn(r, 'review')
