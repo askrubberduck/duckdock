@@ -22,7 +22,7 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
-import { dockInput, dockSettings, parse } from '../settings-schema.ts'
+import { dockInput, dockSettings, dropRetired, parse } from '../settings-schema.ts'
 import { copyIgnored } from './copy-ignored.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -899,6 +899,13 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' }, review: { skip: ['diverge'] } } } },
     'ignored project.factory.retries (retired); project.factory.product (retired); project.factory.decide (retired)',
   ])
+  // before 0.14.0: the built-in step plan; a step of the project's by that name stays
+  const plan = { off: true, minutes: 5 },
+    x = { steps: { plan, look: { after: 'plan', ask: 'human' } }, hooks: [{ on: ['step:plan'], run: ['r'] }] }
+  expect(dropRetired({ factory: x }, 'project')).toEqual(['project.factory.steps.plan (retired)'])
+  expect(x).toEqual({ steps: { look: { before: 'build', ask: 'human' } }, hooks: [] } as never)
+  const own = { steps: { plan: { before: 'build', ask: 'human' }, look: { after: 'plan', ask: 'human' } } }
+  expect([dropRetired({ factory: own }, 'project'), own.steps.look.after]).toEqual([[], 'plan'])
   expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')
   expect(() => s.setLocal({ project: id, patch: { factory: { watch: { votes: 3 } } } })).toThrow(
     'local.factory.watch is retired',

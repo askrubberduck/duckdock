@@ -38,7 +38,6 @@ import {
   type FactoryWhy,
   type FactoryWriteOp,
   type LineModel,
-  type Params,
   type Result,
   type Session,
   type SessionEvent,
@@ -76,7 +75,6 @@ import { createMachine, type Machine } from './factory-machine.ts'
 import { createMerge } from './factory-merge.ts'
 import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
-import { createPlan } from './factory-plan.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createRoles } from './factory-roles.ts'
@@ -226,12 +224,6 @@ export type Ctx = Deps & {
   bgWaits(id: SessionId): boolean
   watch(r: ItemRow): void
   workChat(r: ItemRow): Session | null // the one that works on it where it stands
-  // factory-plan.ts: a deep item's planning stage.
-  plannerOf(r: ItemRow): Session | null
-  byPlanner(id: SessionId, planning?: boolean): ItemRow | null
-  planPick(r: ItemRow, c: FactoryConfig): Promise<{ pick: AgentConfig } | { why: string } | null>
-  plan(r: ItemRow, c: FactoryConfig): Promise<void>
-  plannerGone(r: ItemRow): void
   // factory-seats.ts: protected paths, risk seats, a seat's review entry.
   riskOf(
     r: ItemRow,
@@ -302,8 +294,6 @@ export type Ctx = Deps & {
   recheck(r: ItemRow): Promise<void>
   sync(r: ItemRow, read: Deps['ticketOf']): Promise<void>
   fpKey(project: ProjectId): string
-  splitPlan(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null
-  subtasksWhy(r: ItemRow, tasks: NonNullable<Params<'factory.plan'>['subtasks']>): string | null
   // factory-writes.ts: a line chat's tracker writes, the write batch's go and its apply.
   applyBatch(r: ItemRow): Promise<void>
   goRows(r: ItemRow, picked: number[] | undefined): Promise<void>
@@ -349,7 +339,7 @@ export type Ctx = Deps & {
   // factory-foreman.ts: the advice on a parked item.
   foreman(r: ItemRow): void
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
-  routeOf(project: ProjectId): Omit<FactoryRoute, 'reviewers'>
+  routeOf(project: ProjectId): FactoryRoute
 }
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
@@ -603,7 +593,6 @@ export function createFactory({
   const { api: review, ...rv } = createReview(deps, mods)
   const { api: viewApi, gateViews, ...vw } = createViews(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
-  const { api: plans, ...pl } = createPlan(deps, mods)
   const st = createSeats(deps, mods)
   const { api: human, acts: humanActs, ...hu } = createHuman(deps, mods)
   const out = createOutage(deps, mods)
@@ -635,7 +624,6 @@ export function createFactory({
     ...rv,
     ...vw,
     ...ch,
-    ...pl,
     ...st,
     ...hu,
     ...out,
@@ -712,7 +700,6 @@ export function createFactory({
     ...review,
     ...viewApi,
     ...chats,
-    ...plans,
     ...human,
     ...acts,
     ...roles,

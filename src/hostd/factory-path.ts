@@ -81,7 +81,6 @@ export const ticketReads = (v: TicketView, kinds: Kinds, c: FactoryConfig): Read
     max_turns: null,
     reviewers: null,
     risk: 0,
-    plan: null,
     diff: null,
     went: null,
     rules: null,

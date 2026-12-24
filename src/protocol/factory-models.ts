@@ -1,4 +1,4 @@
-// The factory's classes and the models it picks: builder, planner and reviewers. Free of zod and node imports: the app bundles it.
+// The factory's classes and the models it picks: builder and reviewers. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import type { AgentConfig, FactorySettings, TaskRow } from '../settings-schema.ts'
 import { AGENTS, type AgentKind } from './base.ts'
@@ -12,22 +12,20 @@ export const FACTORY_ROUTE = { minN: 5, days: 30 }
 // The built-in classes, in order (a raise goes up it): an item's budget (maxUsd, maxTurns; none: the project's) and
 // its reviewers, how many pass it in turn (0: none, a built commit goes straight to its PR; a document always gets one). The gate
 // sets an item's class once (a rule's, else FACTORY_CLASS); a branch touching a protected path raises
-// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: plan, a plan stage before
-// the build (plannerPick); rows.build, the matrix row its builder comes from
-// (builderModels; none: code).
+// it to FACTORY_PROTECTED_CLASS. Hostd's limits and both clients' choices. Its stages as data: rows.build, the matrix row
+// its builder comes from (builderModels; none: code).
 export const FACTORY_CLASSES: Record<
   string,
   {
     maxUsd?: number
     maxTurns?: number
     reviewers?: number
-    plan?: boolean
     rows?: { build?: 'routine' }
   }
 > = {
   light: { maxUsd: 3, maxTurns: 10, reviewers: 1, rows: { build: 'routine' } },
   standard: { reviewers: 2 },
-  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3, plan: true },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
 }
 // A project's reviewers when neither its line nor the matrix names any.
 const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
@@ -45,7 +43,7 @@ export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: L
 }
 // A factory with its tasks resolved (lineConfig): what the line reads.
 export type LineConfig = Pick<FactorySettings, 'tasks'> & {
-  tasks?: { routine?: LineModel[]; plan?: TaskRow; opinion?: TaskRow }
+  tasks?: { routine?: LineModel[]; opinion?: TaskRow }
 }
 // A matrix row as the line reads it: its models and other.
 const rowOf = (r: TaskRow) => ({ models: r.models ?? [], ...(r.other && { other: true }) })
@@ -56,7 +54,6 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     code: lineModels({ factory: f, tasks }, 'code'),
     review: lineModels({ factory: f, tasks }, 'review'),
     routine: lineModels({ factory: f, tasks }, 'routine'),
-    plan: rowOf(taskRows(tasks).plan!), // plannerPick's
     opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-stage-review.ts diverge)
   },
 })
@@ -94,39 +91,24 @@ export const linePick = (
   if ('pick' in r) return r.pick
   return models.some((e) => x.on(e.agent)) ? null : (models[0] ?? null)
 }
-// The planner of a run of class cls, before its builder (the human, 2026-12-16): only a class with plan (deep) plans (null: none,
-// no plan stage). taskPick over the matrix row plan's models (none: any agent), only those that enforce read-only
-// (AGENT_TRAITS roles: plan mode and denied write tools), in the human's spawn bounds, of another family than the
-// builder (author) when the row says other; one not out (out), else the first (it waits for its provider). why: none
-// fits, the item is built without a plan.
-export const plannerPick = (
-  c: LineConfig | null | undefined,
-  cls: string | null,
-  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
-): { pick: AgentConfig } | { why: string } | null => {
-  if (!FACTORY_CLASSES[cls ?? '']?.plan) return null
-  const row = c?.tasks?.plan ?? {},
-    models = (row.models?.length ? row.models : AGENTS.map((agent) => ({ agent }))).filter(
-      (e) => AGENT_TRAITS[e.agent].roles,
-    )
-  if (!models.length) return { why: 'no model of the plan row can be held read-only' }
-  return rowPick({ ...row, models }, x)
-}
-const rowPick = (
-  row: TaskRow,
-  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
-) => pickOrWait((out) => taskPick(row, { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author }), x.out)
-// The agent of a project's step (stepModels), picked as a planner is: in the human's spawn bounds, of another family
+// The agent of a project's step (stepModels), taskPick over them: in the human's spawn bounds, of another family
 // than the builder (author) when its row says other, one not out, else the first. why: none fits.
 export const stepPick = (
   s: Pick<StepRow, 'agent' | 'row' | 'write'>,
   tasks: EffectiveSettings['tasks'],
-  x: Parameters<typeof rowPick>[1],
+  x: { bounds: SpawnBounds; on: (a: AgentKind) => boolean; out?: ReadonlySet<AgentKind>; author: AgentConfig },
 ): { pick: AgentConfig } | { why: string } => {
   const models = stepModels(s, tasks),
     other = !s.agent && taskRows(tasks)[s.row ?? '']?.other
   return models.length
-    ? rowPick({ models, ...(other && { other }) }, x)
+    ? pickOrWait(
+        (out) =>
+          taskPick(
+            { models, ...(other && { other }) },
+            { bounds: x.bounds, on: AGENTS.filter(x.on), out, author: x.author },
+          ),
+        x.out,
+      )
     : { why: 'none of its models can be held read-only' }
 }
 // Why linePick gave none: every entry off, else none in the human's bounds.

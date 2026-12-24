@@ -1,7 +1,14 @@
 import type { Database } from 'bun:sqlite'
 
 import { chatsFromColumns } from './factory-store-chats.ts'
-import { codesFromReasons, decideGone, productGone, racesOver, standingFromState } from './factory-store-line.ts'
+import {
+  codesFromReasons,
+  decideGone,
+  planGone,
+  productGone,
+  racesOver,
+  standingFromState,
+} from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -9,7 +16,7 @@ export function factoryTables(raw: Database) {
   // phase, step, end, hold: where it stands (ItemRow).
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: the round (one per
   // claim), dirty and base at its start, the criteria (null from a claim till its round opens). Its chats (builder,
-  // reviewers, planner, roles): factory_chats.
+  // reviewers, roles): factory_chats.
   // comment: the verdict table its PR is still owed (posted by step, never under a halt).
   // closes: 1 while its PR's body is still owed "Closes #n". watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
@@ -56,9 +63,6 @@ export function factoryTables(raw: Database) {
   // the base, a pass ends the item already.
   // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
-  // plan: a deep run's plan (factory_plan, redacted), its builder's first prompt's;
-  // subtasks: the plan's split of the task (Params<'factory.plan'>['subtasks'], JSON, redacted), put on the gate at its turn's end;
-  // split: 1 on an item a plan's split made (it may plan, never split again).
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
   // race: a race's twin, before 0.12.0: the key of the item it raced, the same run; its own key <key>-RACE<run>.
   // ver: its transitions so far, on across its runs (factory-machine.ts): a decision made on a row of another ver is
@@ -158,9 +162,6 @@ export function factoryTables(raw: Database) {
       rank REAL NOT NULL DEFAULT 5,
       already TEXT,
       chain TEXT,
-      plan TEXT,
-      subtasks TEXT,
-      split INTEGER,
       risk INTEGER NOT NULL DEFAULT 0,
       race TEXT,
       labels TEXT,
@@ -421,6 +422,7 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_talk_key ON factory_talk (project, key)')
+  planGone(raw)
   // The foreman's advice (factory-foreman.ts): AdviceRow.
   table(
     raw,

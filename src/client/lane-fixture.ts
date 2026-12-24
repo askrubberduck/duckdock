@@ -5,7 +5,6 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // building after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import {
   type AgentKind,
-  FACTORY_CLASSES,
   type FactoryItem,
   type FactoryLog,
   LINE,
@@ -118,7 +117,6 @@ export const stand = (p: Place, step: StepId = 'build'): Standing & { hold: 0 | 
 // hostd's lineFacts of it, its project's rules from its settings.
 export const factsIn = (i: LineItem, rules: { check: boolean; merge: boolean }): LineFacts => ({
   doc: !!i.doc,
-  plan: i.step === 'plan' || !!FACTORY_CLASSES[i.class ?? '']?.plan,
   reviewers: i.limits.reviewers,
   ...rules,
   about: {

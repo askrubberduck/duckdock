@@ -25,7 +25,6 @@ import {
   isOwn,
   LINE,
   nameOf,
-  type Params,
   type ProviderOut,
   type Question,
   type ViewState,
@@ -151,9 +150,6 @@ export type ItemRow = {
   rank: number
   already: string | null
   chain: string | null
-  plan: string | null
-  subtasks: string | null
-  split: number | null
   risk: number
   race: string | null
   labels: string | null
@@ -167,7 +163,7 @@ export type ItemRow = {
 }
 // What the agent of a project's step answered (factory_outcome), till its turn's end takes the item on.
 export type StepOutcome = { outcome: string; note: string }
-// A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), planner, or
+// A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), or
 // role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
 // (ItemChat's). sent, turns: the messages the line sent it for the matter open now, and its
 // turns counted (fewer turns than messages: a turn a restart cut short). judged: a builder's, the seq of the chat's last
@@ -452,8 +448,6 @@ export const wentAt = (s: string, from: string | null, to: string) =>
 export const answeredAs = (r: { step: StepId | null; went?: string | null }) =>
   r.step && isOwn(r.step) ? wentOf(r.went)[nameOf(r.step)]?.outcome : undefined
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
-export const subtasksOf = (s: string | null | undefined) =>
-  s ? (JSON.parse(s) as NonNullable<Params<'factory.plan'>['subtasks']>) : null
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const amendedOf = (s: string | null | undefined) =>

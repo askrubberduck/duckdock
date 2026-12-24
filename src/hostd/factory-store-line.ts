@@ -70,7 +70,7 @@ type Stood = Pick<ItemRow, keyof Standing | 'hold'>
 // else queued. A claimed one stands at its first judging step, its round not open: step opens it (openRound), or passes a
 // check that its project does not have.
 const WAS: Record<string, Place> = {
-  planning: 'plan',
+  planning: 'queued',
   working: 'build',
   claimed: 'check',
   reviewing: 'review',
@@ -164,6 +164,43 @@ export function decideGone(raw: StoreCtx['raw']) {
   raw.transaction(() => {
     raw.run("UPDATE factory_items SET class_by = 'default' WHERE class_by = 'decide'")
     for (const t of ['factory_defects', 'factory_late', 'factory_watch_evals']) raw.run(`DROP TABLE IF EXISTS ${t}`)
+  })()
+}
+
+// The line's plan step and its subtasks, before 0.14.0, one time. An item that stood at the plan, also parked there, is
+// queued again, a parked one still the human's: its next start takes it to its first step. The journal shows a plan as
+// a step of its own before the build, as it shows a project's step that has left the settings.
+export function planGone(raw: StoreCtx['raw']) {
+  const cols = raw.query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_items')").all()
+  if (!cols.some((c) => c.name === 'subtasks')) return
+  raw.transaction(() => {
+    raw.run(`
+      UPDATE factory_items SET
+        phase = 'queued', step = NULL, line = NULL, rules = NULL, wait_until = NULL, watch = NULL, ver = ver + 1
+      WHERE step = 'plan'
+    `)
+    // the steps that a run began with: without the plan, a project's before the build by its new word
+    raw.run(`
+      UPDATE factory_items SET line = replace(
+        json_remove(line, (SELECT fullkey FROM json_each(line) WHERE json_extract(value, '$.id') = 'plan')),
+        '"id":"plan/',
+        '"id":"build/'
+      )
+      WHERE EXISTS (SELECT 1 FROM json_each(line) WHERE json_extract(value, '$.id') = 'plan')
+    `)
+    const own = (c: string) => `${c} = 'build/' || substr(${c}, 6) WHERE ${c} GLOB 'plan/*'`
+    raw.run(`UPDATE factory_items SET ${own('step')}`)
+    raw.run(`UPDATE factory_chats SET ${own('role')}`)
+    for (const c of ['from_state', 'to_state']) {
+      raw.run(`UPDATE factory_log SET ${own(c)}`)
+      raw.run(`UPDATE factory_log SET ${c} = 'build/plan' WHERE ${c} = 'plan'`)
+    }
+    raw.run(`
+      UPDATE factory_items SET why = json_object('code', 'other', 'args', json_object('text', reason))
+      WHERE json_extract(why, '$.code') IN ('planSplit', 'noPlan', 'plannerChat')
+    `)
+    raw.run("DELETE FROM factory_talk WHERE kind = 'plan'")
+    for (const c of ['plan', 'subtasks', 'split']) raw.run(`ALTER TABLE factory_items DROP COLUMN ${c}`)
   })()
 }
 
@@ -495,18 +532,15 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       kind: string,
       done: string,
       now: number,
-      f: Record<string, SQLQueryBindings> = {},
-    ) => {
-      const ks = Object.keys(f)
+    ) =>
       raw
         .query(`
           INSERT INTO factory_items (
-            project, key, phase, prompt, run, source, spawned_from, kind, done, created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
+            project, key, phase, prompt, run, source, spawned_from, kind, done, created_at, updated_at
           )
-          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})
+          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)
         `)
-        .run(project, key, prompt, from, kind, done, now, now, ...Object.values(f))
-    },
+        .run(project, key, prompt, from, kind, done, now, now),
     // A line chat's write batch: the open one of its item, a new one.
     openBatch: (project: string, from: string) =>
       raw
@@ -681,8 +715,7 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
       const m = raw
         .query<Pick<LogRow, 'by' | 'from_state'>, Bind>(`
           SELECT by, from_state FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} = 'build'
-            AND ${baseSql('from_state')} IS NOT ${baseSql('to_state')}
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'build' AND from_state IS NOT 'build'
           ORDER BY rowid DESC
           LIMIT 1
         `)
@@ -733,13 +766,14 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(isBegun)})
         `)
         .get(r.project, r.key, r.run),
-    movedSince: (r: Run, to: (p: Place) => boolean, ts: number) =>
+    // Whether the run was at its build: a project's step before it is done then.
+    wasBuilt: (r: Run) =>
       !!raw
         .query(`
           SELECT 1 FROM factory_log
-          WHERE project = ? AND key = ? AND run = ? AND ${baseSql('to_state')} IN (${inPlaces(to)}) AND ts > ?
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'build'
         `)
-        .get(r.project, r.key, r.run, ts),
+        .get(r.project, r.key, r.run),
     // The week cap's runs: those a rule let go since, before 0.14.0 the decide model, before 0.12.0 the product with
     // its research and the races' twins.
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.

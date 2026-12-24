@@ -876,7 +876,8 @@ export type DockSettings = z.infer<typeof dockSettings>
 export const dockInput = z.preprocess((v) => (dropRetired(v, 'dock'), v), dockSettings.loose())
 // [factory] keys retired, by table (kinds: each kind's): their values are constants or built in now. A shim
 // before 0.11.0: a repo's file or a 0.10 client's dock.json that sets one still parses (dropRetired), a patch that sets
-// one is refused (refuseRetired). project: before 0.14.0, a project's own layers alone (its file, repos, local).
+// one is refused (refuseRetired). project: before 0.14.0, a project's own layers alone (its file, repos, local);
+// the built-in step plan too, in each layer (setsPlan).
 const RETIRED = {
   factory: [
     'classes',
@@ -894,6 +895,9 @@ const RETIRED = {
   decide: ['pass', 'admit', 'admitN', 'votes'],
   kind: ['class', 'builder'],
 }
+// [factory.steps.plan] as a built-in step's settings: a project's own step of that name says what it is.
+const setsPlan = (steps: Record<PropertyKey, unknown>) =>
+  isObj(steps.plan) && Object.keys(steps.plan).every((k) => ['off', 'when', 'minutes', 'use'].includes(k))
 // Each retired key of v's [factory] tables (repos.<origin>.factory too): its table and its path from at.
 const retiredIn = (v: unknown, at: string) => {
   const out: [Record<PropertyKey, unknown>, string, string][] = []
@@ -908,6 +912,7 @@ const retiredIn = (v: unknown, at: string) => {
   ]) {
     if (!isObj(f)) continue
     scan(f, p, RETIRED.factory)
+    if (isObj(f.steps) && setsPlan(f.steps)) scan(f.steps, `${p}.steps`, ['plan'])
     if (own) scan(f, p, RETIRED.project)
     else scan(f.decide, `${p}.decide`, RETIRED.decide)
     for (const [k, x] of isObj(f.kinds) ? Object.entries(f.kinds) : []) scan(x, `${p}.kinds.${k}`, RETIRED.kind)
@@ -927,11 +932,28 @@ const fromRace = (f: Record<PropertyKey, unknown>) => {
   s.skip = s.skip.filter((x) => x !== 'race')
   if (!(s.skip as unknown[]).length) delete s.skip // a list is never empty
 }
+// The built-in step plan before 0.14.0: a step after it stands before the build, and no hook hears of it.
+const fromPlan = (f: Record<PropertyKey, unknown>) => {
+  const steps = isObj(f.steps) ? f.steps : {}
+  if (Object.hasOwn(steps, 'plan') && !setsPlan(steps)) return
+  for (const s of Object.values(steps))
+    if (isObj(s) && s.after === 'plan') {
+      delete s.after
+      s.before = 'build'
+    }
+  if (!Array.isArray(f.hooks)) return
+  f.hooks = f.hooks.filter((x) => {
+    if (!isObj(x) || !Array.isArray(x.on)) return true
+    const was = x.on.length
+    x.on = x.on.filter((e) => !/^step:plan(:|$)/.test(String(e)))
+    return !was || (x.on as unknown[]).length > 0 // a list is never empty
+  })
+}
 // Deletes each from v; their paths, said as retired.
 export const dropRetired = (v: unknown, at: string) => {
   if (isObj(v))
     for (const x of [v, ...(isObj(v.repos) ? Object.values(v.repos) : [])])
-      if (isObj(x) && isObj(x.factory)) (fromProduct(x.factory), fromRace(x.factory))
+      if (isObj(x) && isObj(x.factory)) (fromProduct(x.factory), fromRace(x.factory), fromPlan(x.factory))
   return retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
 }
 // A patch's: one set (not null, which a 0.10 client's clear sends) refuses it.

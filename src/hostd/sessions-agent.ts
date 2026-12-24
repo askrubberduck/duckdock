@@ -7,8 +7,6 @@ import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   ROLE_DENIED_TOOLS,
-  PLANNER_ROLE,
-  PLANNER_DENIED_TOOLS,
   HostError,
   HOOK_MS,
   ROUTE_MS,
@@ -201,7 +199,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...(readsOnly(o) && { disallowedTools: o.role === PLANNER_ROLE ? PLANNER_DENIED_TOOLS : ROLE_DENIED_TOOLS }),
+        ...(readsOnly(o) && { disallowedTools: ROLE_DENIED_TOOLS }),
         ...(sandboxed(o) && { readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,

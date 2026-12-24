@@ -14,7 +14,7 @@ import type { EffectiveSettings } from './settings.ts'
 export const PHASES = ['proposed', 'deferred', 'queued', 'running', 'ended'] as const
 export type Phase = (typeof PHASES)[number]
 
-type BuiltIn = 'plan' | 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accept'
+type BuiltIn = 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accept'
 // A project's own step ([factory.steps.<name>]): the built-in step whose place it shares (its base), then its name. The
 // word alone says what its place means, in hostd's SQL too.
 export type OwnStep = `${BuiltIn}/${string}`
@@ -31,8 +31,8 @@ export interface StepRow {
   // item's attempts, unless free.
   on?: Readonly<Record<string, { to: StepId | EndId | 'hold'; free?: true }>>
   // The item walks the step only with all of these. kind: what its work ends in (code: commits, a PR; doc: a document).
-  // class: its class's plan stage, or at least one reviewer. rule: [factory] check, [factory.merge].
-  when?: { kind?: 'code' | 'doc'; class?: 'plan' | 'reviewers'; rule?: 'check' | 'merge' }
+  // class: at least one reviewer. rule: [factory] check, [factory.merge].
+  when?: { kind?: 'code' | 'doc'; class?: 'reviewers'; rule?: 'check' | 'merge' }
   // As [factory.steps] sets it (lineOf). only: its when, with the one above. off: passed over. minutes: how long an item
   // may stand there before it is the human's. skip: the review's.
   only?: When
@@ -53,23 +53,16 @@ export interface StepRow {
   instruction?: string
   write?: true
 }
-// plan: a deep item's read-only plan (plannerPick). build: its builder's turns. check: the project's check, before the
+// build: its builder's turns. check: the project's check, before the
 // reviewers. review: the reviewers' factory_verdict. pr: its PR made, its merge the human's. merge: its PR merged by
 // [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: its acceptor's word on a document (the
 // act choose, or a role's factory_outcome).
-// split: its plan made it subtasks. already: its task was done on the base (factory.already), as its builder claims,
+// already: its task was done on the base (factory.already), as its builder claims,
 // then as its review agrees. diverge: a review loop that goes to another builder, with retries of its own. unchecked: a
 // check set since the round began. merged, closed: as the forge has its PR; moved: the PR's head is past the judged
 // commit; behind: its builder merges the moved base in, with no conflict (each round needs a move of the
 // base); off: no rule merges it any more.
 export const LINE: readonly (StepRow & { id: BuiltIn })[] = [
-  {
-    id: 'plan',
-    type: 'use',
-    outcomes: ['pass', 'split'],
-    on: { split: { to: 'dropped' } },
-    when: { class: 'plan' },
-  },
   { id: 'build', type: 'use', outcomes: ['pass', 'already'] },
   {
     id: 'check',
@@ -220,7 +213,7 @@ export const placesWhere = (f: (p: Place) => boolean) => PLACES.filter(f)
 const MOVES: Partial<Record<Place, readonly Place[]>> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['build', 'plan', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed: its kind changed at its start
+  queued: ['build', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed: its kind changed at its start
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
   accepted: ['escaped'], // a role's acceptance, in its held window
 }
@@ -242,7 +235,6 @@ export const canMove = (from: Place, to: Place): boolean =>
 // What an item's own line is made of: its kind's work, its class, its project's rules.
 export interface LineFacts {
   doc: boolean
-  plan: boolean
   reviewers: number
   check: boolean // [factory] check is set
   merge: boolean // [factory.merge] is set
@@ -250,7 +242,7 @@ export interface LineFacts {
   more?: boolean // a raise may still give it a reviewer (factory.line)
 }
 // Whether the item walks the step, and what passes it over. now: what the line goes by (readWhen). by: off; work (code or a
-// document); class (no plan stage, no reviewer); rule ([factory] check, [factory.merge]); merge (it stands between the
+// document); class (no reviewer); rule ([factory] check, [factory.merge]); merge (it stands between the
 // PR and a merge that the line does not make); when, its keys the ones that say so; went (it stands
 // behind the item, which did not walk it, though it would now).
 export interface Walk extends Holds {
@@ -262,13 +254,12 @@ function walkAt(line: readonly StepRow[], s: StepRow, f: LineFacts): Walk & { no
     ? 'off'
     : s.when?.kind && (s.when.kind === 'doc') !== f.doc
       ? 'work'
-      : s.when?.class && !(s.when.class === 'plan' ? f.plan : f.reviewers > 0)
+      : s.when?.class && !f.reviewers
         ? 'class'
         : s.when?.rule && !f[s.when.rule]
           ? 'rule'
           : null
-  if (by === 'class' && s.when?.class === 'reviewers' && f.more && w.is !== 'no')
-    return { is: 'unknown', by, now: false }
+  if (by === 'class' && f.more && w.is !== 'no') return { is: 'unknown', by, now: false }
   if (by) return { is: 'no', by, now: false }
   const own = { ...w, ...(w.is !== 'yes' && { by: 'when' as const }) }
   if (w.is === 'no' || !(isOwn(s.id) && baseOf(s.id) === 'pr')) return own
@@ -364,9 +355,9 @@ const TAKEN = ['merged', 'moved', 'closed', 'off', 'kept', 'escaped']
 export const wordsIn = (s: Pick<StepRow, 'outcomes'>) => s.outcomes.filter((x) => !TAKEN.includes(x))
 // A built-in step's settings: where each key holds. No place of it, no type: those are its code's.
 const SETS: Record<string, readonly BuiltIn[]> = {
-  off: ['plan', 'check', 'review', 'merge'],
-  when: ['plan', 'check', 'review', 'merge'],
-  minutes: ['plan', 'build', 'check', 'review'],
+  off: ['check', 'review', 'merge'],
+  when: ['check', 'review', 'merge'],
+  minutes: ['build', 'check', 'review'],
   skip: ['review'],
   row: ['review'],
   ask: ['accept'],
@@ -449,8 +440,8 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
       const side = sides[0]!,
         to = s[side]!
       if (!built(to) && !own.includes(to)) bad(name, side, 'a step of the line')
-      if (side === 'after' ? to === 'window' || to === 'accept' : to === 'plan' || to === 'accept')
-        bad(name, side, side === 'after' ? 'a step up to merge' : 'a step after plan')
+      if (side === 'after' ? to === 'window' || to === 'accept' : to === 'accept')
+        bad(name, side, side === 'after' ? 'a step up to merge' : 'a step up to window')
       if (!at.has(to)) at.set(to, { before: [], after: [] })
       at.get(to)![side].push(name)
     }
@@ -463,8 +454,8 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
     for (const s of LINE) put(s.id)
     const lost = own.find((k) => !order.includes(k))
     if (lost) bad(lost, steps[lost]!.after === undefined ? 'before' : 'after', 'a step that does not stand by this one')
-    // each step's word: an own one takes the built-in step that it shares its place with
-    let base: BuiltIn = 'plan'
+    // each step's word: an own one takes the built-in step that it shares its place with, before the build the build
+    let base: BuiltIn = 'build'
     const ids = new Map<string, StepId>()
     for (const name of order) {
       const b = built(name)

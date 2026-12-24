@@ -63,7 +63,6 @@ export function createTrackers<S>(o: {
   builder?: (session: SessionId) => boolean // a factory line's builder chat: its MCP server lists factory_propose
   doc?: (session: SessionId) => boolean // a builder of a document kind: also factory_result
   role?: (session: SessionId) => boolean // a factory line's role chat: factory_answer
-  planner?: (session: SessionId) => boolean // a deep item's planner chat: factory_plan alone
 
   ask: (s: S, p: Notifications['tracker.ask']) => void
   hub?: (s: S) => boolean // the connection of this host's current hub: asked before any client
@@ -228,12 +227,11 @@ export function createTrackers<S>(o: {
           DUCKDOCK_HOME: o.home,
           DUCKDOCK_MCP_TOKEN: token,
           ...(tickets && { DUCKDOCK_MCP_TICKETS: '1' }),
-          ...(write && !o.reviewer?.(session) && !o.planner?.(session) && { DUCKDOCK_MCP_WRITE: '1' }),
+          ...(write && !o.reviewer?.(session) && { DUCKDOCK_MCP_WRITE: '1' }),
           ...(o.verdict?.(session) && { DUCKDOCK_MCP_REVIEWER: '1' }),
           ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: '1' }),
           ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: '1' }),
           ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: '1' }),
-          ...(o.planner?.(session) && { DUCKDOCK_MCP_PLANNER: '1' }),
 
           ...(feed && { DUCKDOCK_MCP_BOARD: '1' }),
           ...(artifacts && { DUCKDOCK_MCP_ARTIFACTS: '1' }),

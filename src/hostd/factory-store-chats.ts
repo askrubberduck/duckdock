@@ -100,11 +100,6 @@ const CHATS_OF_ITEMS = `
     updated_at
   FROM factory_items WHERE state != 'planning' AND (reviewer IS NOT NULL OR review_sent > 0)
   UNION ALL
-  SELECT project, key, run, 'planner', 0, planner, NULL, NULL,
-    CASE state WHEN 'planning' THEN review_sent ELSE 0 END, CASE state WHEN 'planning' THEN review_turns ELSE 0 END,
-    updated_at
-  FROM factory_items WHERE planner IS NOT NULL OR (state = 'planning' AND review_sent > 0)
-  UNION ALL
   SELECT i.project, i.key, i.run, 'role:' || j.key, 0, j.value, NULL, NULL,
     CASE WHEN ${OPEN_ROLE} THEN i.role_sent ELSE 0 END, CASE WHEN ${OPEN_ROLE} THEN i.role_turns ELSE 0 END,
     i.updated_at
@@ -114,11 +109,9 @@ const CHATS_OF_ITEMS = `
   UNION ALL
   SELECT project, key, run, 'reviewer', 0, reviewer, NULL, NULL, 0, 0, ts FROM factory_runs WHERE reviewer IS NOT NULL
   UNION ALL
-  SELECT project, key, run, 'planner', 0, planner, NULL, NULL, 0, 0, ts FROM factory_runs WHERE planner IS NOT NULL
-  UNION ALL
   SELECT r.project, r.key, r.run, 'role:' || j.key, 0, j.value, NULL, NULL, 0, 0, r.ts
   FROM factory_runs r, json_each(r.roles) j WHERE r.roles IS NOT NULL`
-// Each column with its type: one a DB of 0.10.0 lacks (planner) is added first, so the one copy reads every column.
+// Each column with its type: one that a DB lacks is added first, so the one copy reads every column.
 const OLD_CHAT_COLUMNS = {
   factory_items: {
     session: 'TEXT',
@@ -130,9 +123,8 @@ const OLD_CHAT_COLUMNS = {
     roles: 'TEXT',
     role_sent: 'INTEGER NOT NULL DEFAULT 0',
     role_turns: 'INTEGER NOT NULL DEFAULT 0',
-    planner: 'TEXT',
   },
-  factory_runs: { session: 'TEXT', reviewer: 'TEXT', roles: 'TEXT', planner: 'TEXT' },
+  factory_runs: { session: 'TEXT', reviewer: 'TEXT', roles: 'TEXT' },
 }
 export function chatsFromColumns(raw: StoreCtx['raw']) {
   const colsOf = (t: string) =>

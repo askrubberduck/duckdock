@@ -31,7 +31,7 @@ import { lineFacts, retryLeft } from './factory-policy-rules.ts'
 import { gist, isDoc } from './factory-policy.ts'
 import { createPrompt, REMIND_STEP } from './factory-prompt.ts'
 import type { Fetched } from './factory-release.ts'
-import { OUT_MAX, outOf, planOf } from './factory-steps.ts'
+import { OUT_MAX, outOf, askOf } from './factory-steps.ts'
 import { alreadyOf, answeredAs, wentOf, whyOf, type By, type ItemRow, type StepOutcome } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { detached, GIT_SHA, gitLimits } from './git.ts'
@@ -229,7 +229,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
   const same = (r: ItemRow) =>
     takesWip(placeOf(r)) ? apply(r) : !cx.down && get(r.project, r.key)?.ver === r.ver && !halted(r.project)
   // The step's agent: a new chat for none or a failed one, then its brief, a reminder, two turns with no outcome the
-  // human's, as a planner's. What it answered (said) takes the item on once its turn is over. One that commits works
+  // human's. What it answered (said) takes the item on once its turn is over. One that commits works
   // alone in the tree, once for each build: its builder idle, and passed over where no commit is to be added.
   async function agentStep(was: ItemRow, at: StepRow) {
     const r = get(was.project, was.key) // as its chat is now: an answer may have come while the claim was read
@@ -243,10 +243,10 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
         : wentOf(r.went)[name]?.outcome
     if (done && ahead(r, at, leads(r, done))) return mods().onward(r, undefined, done)
     let s = bindings.chatOf(r, role)
-    const act = planOf(
+    const act = askOf(
       {
         chat: s && bindings.chatFacts(s),
-        plan: !!r.outcome,
+        answered: !!r.outcome,
         waitUntil: r.wait_until,
       },
       Date.now(),
@@ -256,7 +256,7 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       if (sessions.bgOf(s.id)) return mods().waitBg(s.id)
       if (mods().bgWaits(s.id)) return // the turn that their end starts may not show yet
     }
-    if (act === 'planned') return answered(r, at, JSON.parse(r.outcome!))
+    if (act === 'answered') return answered(r, at, JSON.parse(r.outcome!))
     const c = config(r.project),
       b = at.write ? chat(r) : null
     if (b && (midTurn(b.status) || sessions.bgOf(b.id))) return // the next tick looks again

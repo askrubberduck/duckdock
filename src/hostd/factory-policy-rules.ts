@@ -43,15 +43,13 @@ export type Reads = Own
     | 'priority'
     | 'class_by'
     | 'risk'
-    | 'plan'
     | 'diff'
     | 'went'
     | 'rules'
   >
-// What its own line is made of (protocol.ts walkOf). plan: a class with one till it builds, then whether it got one.
+// What its own line is made of (protocol.ts walkOf).
 export const lineFacts = (r: Reads, c: FactoryConfig | null): LineFacts => ({
   doc: isDoc(r),
-  plan: !!r.plan || (!r.step && !r.end && !!FACTORY_CLASSES[r.class ?? '']?.plan),
   reviewers: c ? seatsOf(r, c) : 0,
   check: !!c?.check?.length,
   merge: !!c?.merge,

@@ -10,12 +10,13 @@ import {
   baseOf,
   placeOf,
   isJudging,
+  isOwn,
   type Standing,
 } from '../protocol.ts'
 import type { ItemRow } from './factory-store.ts'
 
-// The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and a planning one with
-// its worktree, step; a built one with no chat, and a planning one, start (a restart between worktree and chat); a
+// The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and one at a project's
+// step before its build with its worktree, step; a built one with no chat, and one at such a step, start (a restart between worktree and chat); a
 // working one whose chat the line owes a judgment (owed, read only then) is judged; one asking or disputing goes to its
 // roles; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
 export const tickOf = (
@@ -26,8 +27,9 @@ export const tickOf = (
   now: number,
 ): 'step' | 'start' | 'judge' | 'role' | 'resume' | 'file' | null => {
   const at = placeOf(r)
-  if (isJudging(at) || (baseOf(at) === 'plan' && r.workspace)) return 'step'
-  if (baseOf(at) === 'plan' || (at === 'build' && !r.session)) return 'start'
+  const before = isOwn(at) && baseOf(at) === 'build'
+  if (isJudging(at) || (before && r.workspace)) return 'step'
+  if (before || (at === 'build' && !r.session)) return 'start'
   if (at === 'queued') return r.file ? 'file' : null
   if (at !== 'build') return null
   if (r.asking || r.dispute) return 'role'
@@ -35,16 +37,20 @@ export const tickOf = (
   return owed() ? 'judge' : null
 }
 
-// A planning item's step on its planner chat (factory-plan.ts): a turn under way or a limit, wait (its end comes back);
-// its plan in, planned; an outage's wait, wait; else its chat (none or failed: a new one) and its brief.
-export const planOf = (
-  x: { chat: { settled: boolean; error: boolean; limited: boolean } | null; plan: boolean; waitUntil: number | null },
+// The step of a project's agent on its chat (factory-stage-run.ts): a turn under way or a limit, wait (its end comes
+// back); its outcome in, answered; an outage's wait, wait; else its chat (none or failed: a new one) and its brief.
+export const askOf = (
+  x: {
+    chat: { settled: boolean; error: boolean; limited: boolean } | null
+    answered: boolean
+    waitUntil: number | null
+  },
   now: number,
-): 'wait' | 'planned' | 'chat' | 'ask' =>
+): 'wait' | 'answered' | 'chat' | 'ask' =>
   x.chat && (!x.chat.settled || x.chat.limited)
     ? 'wait'
-    : x.plan
-      ? 'planned'
+    : x.answered
+      ? 'answered'
       : x.waitUntil! > now
         ? 'wait'
         : !x.chat || (x.chat.error && !x.waitUntil)
@@ -118,7 +124,7 @@ export const reviewOf = (
 // chat of the run takes, the run's builder, else the human's pick at enqueue. wrote: the agent that wrote the work, its
 // chat's, else the run's builder, its model as its builder reported it (else as asked), else picked. null: none of
 // these, the line's pick (factory-stage-build.ts builderOf). A review seat takes the other family
-// of wrote, the diverge's chain ends with it; the planner takes the other family of picked.
+// of wrote, the diverge's chain ends with it.
 export const authorOf = (
   r: Pick<ItemRow, 'builder_agent' | 'builder_model' | 'builder_asked' | 'pick_agent' | 'pick_model'>,
   rule: 'picked' | 'wrote',

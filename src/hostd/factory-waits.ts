@@ -158,9 +158,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
       by: unread ? 'ticket' : 'provider',
       id,
       ...(f.waitUntil !== null && { until: f.waitUntil }),
-      agent:
-        stepChatOf(f)?.agent
-        ?? (isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : placeOf(f) === 'plan' ? null : agentOf(f)),
+      agent: stepChatOf(f)?.agent ?? (isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : agentOf(f)),
     }
   },
   blockers: (f, id) =>

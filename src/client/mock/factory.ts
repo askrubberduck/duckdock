@@ -493,7 +493,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         max_turns: i.maxTurns,
         reviewers: i.limits.reviewers,
         risk: 0,
-        plan: i.step === 'plan' ? '' : null,
         diff: null,
         went: null,
         rules: JSON.stringify(c.rules ?? []),
@@ -909,9 +908,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       throw new Error('no line agents in the demo')
     },
     'factory.role_answer': () => {
-      throw new Error('no line agents in the demo')
-    },
-    'factory.plan': () => {
       throw new Error('no line agents in the demo')
     },
     'factory.dispute_open': () => {

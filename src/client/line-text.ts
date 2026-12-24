@@ -65,7 +65,7 @@ export function stepWhy(s: WayStep, of: readonly WayStep[]): string {
     return s.when ? t('line.why.holds', { what: whenText(s.when, of) }) : stepAbout(s.id) || t('line.why.always')
   if (s.is === 'unknown') return s.by === 'class' ? t('line.why.seats') : t('line.why.later', { what })
   if (s.by === 'when') return t('line.why.unmet', { what })
-  if (s.by === 'class') return t(s.id === 'plan' ? 'line.why.plan' : 'line.why.review')
+  if (s.by === 'class') return t('line.why.review')
   if (s.by === 'rule') return t(s.id === 'merge' ? 'line.why.merge' : 'line.why.check')
   if (s.by === 'work') return t(s.id === 'accept' ? 'line.why.doc' : 'line.why.code')
   if (s.by === 'went') return t('line.why.went')

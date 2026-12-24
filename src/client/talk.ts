@@ -14,7 +14,7 @@ type Entry = {
   who: string
   mark?: Seg[] // what it did, before its text
   text?: string
-  md?: true // the text is markdown (a plan, a builder's message)
+  md?: true // the text is markdown (a builder's message)
   crits?: { id: string; evidence: string }[] // what a verdict failed
 }
 type Row = Entry | { id: string; round: number }
@@ -29,13 +29,7 @@ const TABLE_FROM = 3 // rounds
 const seatName = (n: number, agent: AgentKind | null) =>
   t('talk.seat', { n: n + 1, agent: agent ? AGENT_NAME[agent] : '' }).replace(/ · $/, '')
 const chatName = (role: FactoryItem['chats'][number]['role'], seat: number, agent: AgentKind | null) =>
-  role === 'builder'
-    ? t('talk.builder')
-    : role === 'planner'
-      ? t('talk.planner')
-      : role === 'reviewer'
-        ? seatName(seat, agent)
-        : role.replace(/^role:/, '')
+  role === 'builder' ? t('talk.builder') : role === 'reviewer' ? seatName(seat, agent) : role.replace(/^role:/, '')
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const you = () => cap(t('factory.by.human'))
 const byName = (by: string) => (by === 'the human' ? you() : byText(by))
@@ -63,8 +57,6 @@ const disputeMark = (x: Talk<'dispute'>): Seg => [t('talk.disputed', { id: x.cri
 function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Omit<Entry, 'id' | 'ts'> {
   const builder = t('talk.builder')
   switch (x.kind) {
-    case 'plan':
-      return { who: t('talk.planner'), text: x.text, md: true }
     case 'done':
       return { who: builder, text: x.text, md: true }
     case 'ask':

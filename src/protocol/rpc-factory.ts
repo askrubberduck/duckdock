@@ -142,12 +142,6 @@ export interface FactoryMethods {
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
   'factory.role_answer': {}
-  // The MCP server's factory_plan, token as tracker.call's: only the planner chat of an item at its plan, before its
-  // plan is in. plan: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted; the builder's first
-  // prompt gets it as another agent's text. Its turn's end moves the item to its build. subtasks (2 to MAX_SUBTASKS, in
-  // order; refused when one repeats a task on the line): the task is too big for one PR. Its turn's end then puts each on the
-  // gate as an FP-<n>, each blocked by the one before, and drops the item (why planSplit), as an epic's split.
-  'factory.plan': {}
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
   // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
