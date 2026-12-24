@@ -81,6 +81,21 @@ export const goingOn = (toks: readonly ScreenTok[]): FeedRow[] =>
       : []
   })
 
+// The open tickets that a project's queue waits for and nobody put on the line, of this host or of
+// another copy of the repository: it never moves until someone does.
+export type OffLine = { k: string; p: ScreenTok['p']; keys: string[] }
+export const offLine = (toks: readonly ScreenTok[]): OffLine[] =>
+  [...new Set(toks.map((x) => x.p))].flatMap((p) => {
+    const on = new Set([
+        ...p.items.map((i) => i.key),
+        ...toks.flatMap((x) => (p.repo && x.p.repo === p.repo ? [x.i.key] : [])),
+      ]),
+      keys = new Set(toks.flatMap((x) => (x.p === p ? (waitOf(x.i, 'blockers')?.off ?? []) : [])))
+    const off = [...keys].filter((k) => !on.has(k))
+    return off.length ? [{ k: `${p.host}/${p.id}/off`, p, keys: off }] : []
+  })
+export const offText = (x: OffLine) => t('factory.feed.off', { keys: x.keys.join(', ') })
+
 // How a run got done, by the place that it entered.
 const DONE = {
   window: 'factory.feed.done.merged',

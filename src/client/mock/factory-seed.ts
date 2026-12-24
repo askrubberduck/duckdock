@@ -183,7 +183,7 @@ export function seedFactory(
     item('ENG-165', 'queued', {
       blockedBy: ['ENG-160'],
       blocked: true,
-      why: because('blockers', { keys: 'ENG-160 (pr)' }),
+      why: because('blockers', { keys: 'ENG-160 (pr)', off: '' }),
     }),
     // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
     // chat's ticket lane: pin, task card, the answer)

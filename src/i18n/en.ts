@@ -3402,6 +3402,8 @@ export const en = {
   'factory.feed.none': 'Nothing waits for you',
   'factory.feed.noneHint': 'When a decision is needed, its question comes here.',
   'factory.feed.leads': 'The foreman leads',
+  'factory.feed.off': 'The queue waits for tickets that nobody put on the line: {keys}',
+  'factory.feed.offAll': 'Queue all',
   'factory.feed.done': 'Done today',
   'factory.feed.before': 'What happened',
   'factory.feed.best': 'Advised',

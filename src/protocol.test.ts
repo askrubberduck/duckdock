@@ -28,7 +28,8 @@ test('whyText is total over FACTORY_WHY and drops no arg', () => {
     pr: ['n'],
     landedOutside: ['n'],
     M3red: ['failing'],
-  } // for the board: R2's first key, a PR's number (its URL's), the count of the jobs that M3red names; landedOutside's reason is its SHA alone (the held check)
+    blockers: ['off'],
+  } // for the board: the blockers off the line (`keys` names them too), R2's first key, a PR's number (its URL's), the count of the jobs that M3red names; landedOutside's reason is its SHA alone (the held check)
   for (const code of Object.keys(FACTORY_WHY) as FactoryWhyCode[]) {
     const args = Object.fromEntries(FACTORY_WHY[code].map((a: string) => [a, `<${a}>`]))
     const text = whyText({ code, args })

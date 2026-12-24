@@ -1,6 +1,16 @@
 import { t } from '../i18n/index.ts'
-import { adviceFor, type FactoryAct, type FactoryItem, HostError, isKind, type Session, waitIdOf } from '../protocol.ts'
+import {
+  adviceFor,
+  type FactoryAct,
+  type FactoryItem,
+  HostError,
+  isKind,
+  type ProjectId,
+  type Session,
+  waitIdOf,
+} from '../protocol.ts'
 import { readFactory } from './factory-reads.ts'
+import { whyLine } from './lane.ts'
 import type { Client } from './types.ts'
 
 // The human's act on an item, at: the item, or its builder chat's question, as the screen shows it. Pass the one it
@@ -40,3 +50,17 @@ export const orStale = <T>(
     for (const p of [undefined, at.project]) void readFactory(call, host, p).catch(() => {})
     throw new HostError('stale', t('factory.stale', { key: at.key }))
   })
+// Puts tickets on the line one after another, each as the human's own enqueue; those refused, skipped or not ready are
+// told in one error.
+export async function enqueueAll(call: Client['call'], host: string, project: ProjectId, keys: readonly string[]) {
+  const refused: string[] = []
+  for (const key of keys)
+    await call(host, 'factory.enqueue', { project, key }).then(
+      (r) => {
+        for (const x of r.skipped) refused.push(`${x.key}: ${x.reason}`)
+        for (const i of r.items) if (i.why?.code === 'notReady') refused.push(`${i.key}: ${whyLine(i.why)}`)
+      },
+      (e: Error) => refused.push(`${key}: ${e.message}`),
+    )
+  if (refused.length) throw new Error(refused.join('; '))
+}

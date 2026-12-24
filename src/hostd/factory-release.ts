@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 
 import { ttlCache } from '../cache.ts'
 import type { ForgeLanded, ForgePr } from '../forges.ts'
+import { KEY } from '../params-base-schema.ts'
 import {
   originKey,
   because,
@@ -582,7 +583,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     let dead: FactoryWhy | undefined
     // Its ticket as the tracker has it: null when cleared, else what it waits for.
-    const cat = (x: Ticket) => (blockerCleared(x) ? null : `${x.state || x.category} in the tracker`)
+    // todo: those that nobody works on yet.
+    const todo = new Set<string>()
+    const idle = (x: Ticket) => x.category === 'todo' && KEY.test(x.key) && !get(r.project, x.key.toUpperCase())
+    const cat = (x: Ticket) => {
+      if (idle(x)) todo.add(x.key.toUpperCase())
+      return blockerCleared(x) ? null : `${x.state || x.category} in the tracker`
+    }
     const tracked = async (k: string) => {
       const l = links?.get(k)
       return l
@@ -622,6 +629,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         else if (settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {}))) // a set-url since
       }
     }
+    // Those that the human may put on the line: tickets of its own tracker, an epic by its children.
+    const off = new Set<string>()
+    for (const k of todo) {
+      const v = await read(r.project, k).catch(() => null)
+      for (const x of v ? (v.children?.filter(idle) ?? [v.ticket]) : []) off.add(x.key.toUpperCase())
+    }
     let now = get(r.project, r.key)
     const parked = !!now && placeOf(now) === 'hold' && DEAD_BLOCKER.includes(whyOf(now.why)?.code ?? '')
     if (
@@ -656,8 +669,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         patch(now, { blocked: 0, ...said(null), blocked_by: by }),
         void setTimeout(mods().tick)
       )
-    const wait = because('blockers', { keys: [...why].map(([k, w]) => `${k} (${w})`).join(', ') })
-    if (whyText(wait) !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, wait, by) // no updated_at: the item did not move
+    const wait = because('blockers', {
+      keys: [...why].map(([k, w]) => `${k} (${w})`).join(', '),
+      off: [...off].filter((k) => !get(r.project, k)).join(', '),
+    })
+    if (JSON.stringify(wait) !== now.why || by !== now.blocked_by) store.setBlockers(now.project, now.key, wait, by) // no updated_at: the item did not move
   }
   // Its work merged outside the line (DD-150): a PR from the workspace's branch or from its own PR's head, not its own,
   // into the base, since the run started. pr: its own PR as prPoll read it; else read here. Read only: null, none;

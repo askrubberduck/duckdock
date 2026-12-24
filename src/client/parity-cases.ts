@@ -346,7 +346,7 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect([b && placeOf(b), b && waitOf(b, 'blockers')?.keys, b?.why]).toEqual([
       'queued',
       ['API-88'],
-      { code: 'blockers', args: { keys: 'API-88' } },
+      { code: 'blockers', args: { keys: 'API-88', off: '' } },
     ]) // toLine's
     await gated(s, project, 'API-88', /^not ready: blockers: blockedBy makes a cycle: API-88 → ENG-142 → API-88$/)
   })

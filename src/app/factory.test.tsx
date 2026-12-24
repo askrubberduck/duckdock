@@ -968,7 +968,8 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const p1 = asProjectId('p1'),
-    sent: any[] = []
+    sent: any[] = [],
+    queued: string[] = []
   const ask = (key: string, ts: number) =>
     factoryItem(p1, key, 'build', ts, { asking: { to: 'human', question: `${key}?`, ts } })
   const others = ['DD-7', 'DD-8'].map((k) => factoryItem(p1, k, 'window', 1, { prompt: `${k} done` }))
@@ -976,11 +977,21 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
     ask('DD-1', 5),
     ask('DD-2', 6),
     factoryItem(p1, 'DD-6', 'build', 1, { prompt: 'DD-6 goes on' }),
+    factoryItem(p1, 'DD-9', 'queued', 1, {
+      blocked: true,
+      blockedBy: ['DD-6', 'DD-20', 'DD-21'],
+      why: because('blockers', { keys: 'DD-6 (build), DD-20 (Backlog), DD-21 (Backlog)', off: 'DD-6, DD-20, DD-21' }),
+    }),
     ...others,
   ]
   const row = (key: string, o: object) => ({ project: p1, key, run: 1, ts: 1, from: 'build', to: 'check', ...o })
   const call = (async (h: string, m: string, a: any) => {
     if (m === 'factory.act') return void sent.push(a)
+    if (m === 'factory.enqueue') {
+      queued.push(a.key)
+      const why = because('notReady', { fact: 'criteria', text: 'none' })
+      return { items: [factoryItem(p1, a.key, 'proposed', 1, a.key === 'DD-21' ? { why } : {})], skipped: [] }
+    }
     const r = await mock.call(h as never, m as never, a as never)
     if (m !== 'factory.list') return r
     return {
@@ -1008,6 +1019,17 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   const card = (k: string) => m.find((e) => e.props['data-you'] === k)
   const feed = html(m.find((e) => 'data-feed' in e.props))
   expect(feed).toContain('Waiting for you · 2')
+  // tickets that hold the queue and nobody put on the line: one press queues them (DD-6 is on it by now)
+  const off = m.find((e) => e.props['data-off'] === 'DD-20 DD-21')
+  await act(
+    async () =>
+      void (await all(off)
+        .find((e) => e.type === 'button')!
+        .props.onClick()),
+  )
+  expect(queued).toEqual(['DD-20', 'DD-21'])
+  await m.settle()
+  expect(html(m.v.el)).toContain('DD-21: ') // not ready: told, never silent
   // what goes on without the human, and what got done today alone
   expect(['DD-6 goes on', 'DD-7 done', 'DD-8 done'].filter((k) => feed.includes(k))).toEqual([
     'DD-6 goes on',

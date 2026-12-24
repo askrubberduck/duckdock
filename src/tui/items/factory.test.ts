@@ -41,7 +41,9 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
     setPop: (p) => void ((p = typeof p === 'function' ? p(pops.at(-1) ?? null) : p) && pops.push(p)),
     call: (...a) => (
       calls.push(a),
-      Promise.resolve(a[1] === 'workspace.list' ? [] : a[1] === 'factory.list' ? list([]) : { id: 'w1' }) as never
+      Promise.resolve(
+        a[1] === 'workspace.list' ? [] : a[1] === 'factory.list' ? list([]) : { id: 'w1', items: [], skipped: [] },
+      ) as never
     ),
     run: (p) => p.catch(none),
     tabTo: none,
@@ -129,6 +131,20 @@ test("the board's YOU: Needs you whole, an entry each", async () => {
   // settings that do not read, on no line yet: still an entry
   const unread = { box: list([], { projects: { [p1]: lineProject({ settingsError: 'line 2' }) } }) }
   expect(screen(unread, 160, 'feed').order.map((c) => c.other?.what)).toEqual(['settings'])
+  // tickets that hold the queue off the line: an entry of the feed, l queues them
+  const why = because('blockers', { keys: 'DD-20 (Backlog)', off: 'DD-20' })
+  const stuck = {
+    box: list([factoryItem(p1, 'DD-9', 'queued', 1, { blocked: true, blockedBy: ['DD-20'], why })], {
+      projects: { [p1]: lineProject({ config: {} }) },
+    }),
+  }
+  const asked: Pop[] = [],
+    sent: unknown[][] = []
+  factoryItems({ ...m, fac: stuck, fv: 'feed' }, acts(asked, sent)).at(-1)!.run!()
+  const put = asked.at(-1)
+  if (put?.k !== 'choose') throw new Error(`the tickets to queue, not ${put?.k}`)
+  put.opts.l!()
+  expect(sent).toContainEqual(['box', 'factory.enqueue', { project: p1, key: 'DD-20' }])
   // a low screen: a window of it, the selected entry in view, each still one of j/k's
   const low = factoryLayout({ ...m, lines: 12, all: true, sel: 'you/more' }, a)
   expect(low.rows.map((r) => txt(paint(r))).join()).toContain(t('factory.you.less'))

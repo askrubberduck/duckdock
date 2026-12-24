@@ -351,7 +351,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         patch(now, {
           blocked: 1,
           blocked_by: JSON.stringify(by),
-          ...said(because('blockers', { keys: open.join(', ') })),
+          ...said(because('blockers', { keys: open.join(', '), off: '' })),
           wait_until: null,
           waits: 0,
         }),
@@ -516,7 +516,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const toLine = (r: ItemRow, reason: FactoryWhy, w?: By) => {
     go(r, reason, {}, w)
     const by = keysOf(r.blocked_by)
-    patch(r, said(r.blocked ? because('blockers', { keys: by.join(', ') }) : null))
+    patch(r, said(r.blocked ? because('blockers', { keys: by.join(', '), off: '' }) : null))
     mods().advise(r)
     return mods().view(must(r.project, r.key))
   }
