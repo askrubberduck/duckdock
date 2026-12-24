@@ -283,17 +283,37 @@ test("a process hostd started (an agent's shell) gets only its chat token's meth
   writeFileSync(
     js,
     `let buf = "", n = 0;
-const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(c, d) { process.stdout.write(d); const ls = (buf += d).split("\\n"); buf = ls.pop(); for (const l of ls) if (JSON.parse(l).id) n++; if (n === 4) c.end(); } } });
+const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(c, d) { process.stdout.write(d); const ls = (buf += d).split("\\n"); buf = ls.pop(); for (const l of ls) if (JSON.parse(l).id) n++; if (n === 5) c.end(); } } });
 s.write(JSON.stringify({ id: 1, method: "factory.act", params: { project: "p", key: "ENG-1", act: { do: "requeue" } } }) + "\\n" + JSON.stringify({ id: 2, method: "session.send", params: { session: "s", text: "as the user" } }) + "\\n" + JSON.stringify({ id: 3, method: "session.peers", params: { token: "t" } }) + "\\n" + JSON.stringify({ id: 4, method: "board.say", params: { project: "p", text: "as the human" } }) + "\\n");
-setTimeout(() => process.exit(1), 10_000).unref(); // the 4 answers never came
+for await (const _ of Bun.stdin.stream()) { s.write(JSON.stringify({ id: 5, method: "session.peers", params: { token: "t" } }) + "\\n"); break; }
+setTimeout(() => process.exit(1), 10_000).unref(); // the answers never came
 `,
   )
   // Through a shell, so the caller's parent is not hostd itself; "; true" keeps sh from exec'ing bun.
-  const p = Bun.spawn(['sh', '-c', `"$0" "$1"; true`, process.execPath, js], { stdout: 'pipe' })
-  const out = (await new Response(p.stdout).text())
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l))
+  const p = Bun.spawn(['sh', '-c', `"$0" "$1"; true`, process.execPath, js], { stdout: 'pipe', stdin: 'pipe' })
+  const pipe = p.stdout.getReader(),
+    utf8 = new TextDecoder()
+  let text = ''
+  const lines = () =>
+    text
+      .split('\n')
+      .slice(0, -1)
+      .map((l) => JSON.parse(l))
+  const answers = async (n: number) => {
+    while (lines().filter((m) => m.id).length < n) {
+      const { value, done } = await pipe.read()
+      if (done) break
+      text += utf8.decode(value, { stream: true })
+    }
+  }
+  await answers(4)
+  // Refused the human's methods, it hears nothing of the host either: a broadcast would come before its next answer.
+  await (await client(s.path)).call('host.here', { on: true })
+  await p.stdin.write('go\n')
+  await p.stdin.end()
+  await answers(5)
+  const out = lines()
+  expect(out.filter((m) => !m.id)).toEqual([])
   expect(out.find((m) => m.id === 1).error.message).toContain("factory.act is the human's")
   expect(out.find((m) => m.id === 2).error.message).toContain("session.send is the human's")
   expect(out.find((m) => m.id === 3).error.message).not.toContain("the human's") // past the guard: the token is wrong
