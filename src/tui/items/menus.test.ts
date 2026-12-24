@@ -270,7 +270,7 @@ test("the project popup's layout: default ✓ from the default; a pick writes th
     { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
   )
   expect(trust.some((r) => r.left === '── Factory ──')).toBe(false)
-  expect(by(line, 'Failed review').right).toBe('It advises, I confirm · default')
+  expect(by(line, 'Failed review').right).toBe('It acts by a rule · default')
   expect(by(line, 'Change or drop a criterion').run).toBeUndefined()
   by(line, 'Failed review').run!()
   expect(d.calls.at(-1)![2]).toEqual({

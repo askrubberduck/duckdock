@@ -54,7 +54,7 @@ export interface Advice {
   quotes: Quote[]
 }
 // The kinds of decision that it may advise on, each with the human's level for it (factory.foreman.levels): human, no
-// advice is asked; advise, the default; rule, hostd takes RULED's act by itself where its facts allow it, and the rest is
+// advice is asked; advise; rule, hostd takes RULED's act by itself where its facts allow it, and the rest is
 // advised. The other decisions of the line have no level: they are never the foreman's.
 export const FOREMAN_KINDS = ['gate', 'question', 'dispute', 'review', 'hold'] as const
 export type ForemanKind = (typeof FOREMAN_KINDS)[number]
@@ -71,7 +71,10 @@ export const foremanKind = (n: Need | undefined): ForemanKind | null =>
         : null
 export const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
-export const FOREMAN_LEVEL: ForemanLevel = 'advise'
+// A kind's level, and the one it has unset: a failed review goes back by the rule (the human, 2026-12-24), unless the
+// foreman has no model; the rest is advised on.
+export const foremanLevel = (f: FactorySettings['foreman'], kind: ForemanKind): ForemanLevel =>
+  f?.levels?.[kind] ?? (kind === 'review' && f?.model !== false ? 'rule' : 'advise')
 // The acts that a rule may take on a kind: each goes on with the same work under the same criteria. A dispute's is
 // hostd's own; a failed review's is the one that the foreman's model picks of them (rework: its note goes with it). A kind
 // without one has no such level: a ticket's go has its own rules ([[factory.rules]]), and the rest changes what the human
@@ -88,9 +91,9 @@ export const levelsOf = (k: ForemanKind): ForemanLevel[] => FOREMAN_LEVELS.filte
 export const RULE_REST = { bad: 2, days: 7 }
 // Whether it advises on a kind: a foreman without a model advises on none.
 export const advisesOn = (f: FactorySettings['foreman'], kind: ForemanKind) =>
-  f?.model !== false && (f?.levels?.[kind] ?? FOREMAN_LEVEL) !== 'human'
+  f?.model !== false && foremanLevel(f, kind) !== 'human'
 // Whether hostd acts by a rule on a kind; it asks no model.
 export const actsOn = (f: FactorySettings['foreman'], kind: ForemanKind): kind is RuledKind =>
-  isRuled(kind) && f?.levels?.[kind] === 'rule'
+  isRuled(kind) && foremanLevel(f, kind) === 'rule'
 // Its dollars a day in a project, when factory.foreman.maxUsd is unset.
 export const FOREMAN_USD = 5

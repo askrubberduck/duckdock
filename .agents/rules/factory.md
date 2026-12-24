@@ -70,7 +70,7 @@ paths:
   (`factory.foreman.levels`: `human`, `advise`, `rule`), and hostd and the mock read it through `advisesOn`. A new kind goes into
   that list only with the advice behind it: a control that changes nothing is a defect. Merge, release, a change of a
   criterion and the foreman's own rights have no level.
-- The level `rule` (the human, 2026-12-22): hostd takes an act of `RULED` by itself, and `mayRule` says when, from hostd's
+- The level `rule` (the human, 2026-12-22; the default of a failed review since 2026-12-24, `foremanLevel`): hostd takes an act of `RULED` by itself, and `mayRule` says when, from hostd's
   own facts. A run's first dispute keeps its criterion. After any failed review the foreman leads: its model picks
   `rework` (its note goes to the builder) or `swap` (a builder of another model on the same branch), and hostd does it.
   Never at the limit of rounds, never past the week cap, never an act that accepts work or changes a criterion. After
