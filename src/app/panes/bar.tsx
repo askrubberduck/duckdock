@@ -507,6 +507,12 @@ export const tabRow = (
                   size={14}
                 />
               )}
+              {x.screen && (
+                <Icon
+                  name="globe"
+                  size={14}
+                />
+              )}
               {t(...x.title)}
             </Tab>,
           ]),

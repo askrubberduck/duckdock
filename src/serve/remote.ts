@@ -395,6 +395,7 @@ export async function main() {
           const { m } = f
           if (!('id' in m)) {
             if (m.op === 'pong') return void ws.data.silence?.refresh()
+            if (m.op === 'screen.input' || m.op === 'screen.close') return refuse(m.op)
             if (m.op === 'ssh.host.check.cancel' || denied(REMOTE_DENIED_OPS, m.op, device)) return refuse(m.op)
             const term = ws.data.ptys.get(m.pty) // none: it ended meanwhile
             return m.op === 'pty.input'

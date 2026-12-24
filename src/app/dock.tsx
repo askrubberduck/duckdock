@@ -548,6 +548,13 @@ export function Ports({ client, host, ports }: { client: WsClient; host: string;
             >
               :{p.port}
             </SplitAction>
+            {links.screen && (
+              <IconButton
+                icon="globe"
+                label={t('ports.screen')}
+                onClick={() => links.screen?.(portUrl(p))}
+              />
+            )}
             <span className="muted trunc">
               {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
             </span>

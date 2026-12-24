@@ -6,6 +6,7 @@ import type {
   Project,
   ProjectId,
   Result,
+  ScreenInput,
   Session,
   SessionEvent,
   SessionId,
@@ -143,6 +144,17 @@ export type Terminal = {
   close(): void
 }
 
+export type ScreenOpts = {
+  host: string
+  params: Params<'screen.attach'>
+  data: (b: Uint8Array) => void // the stream's bytes, first once the caller has its Screen
+  exit: () => void // the stream ended, close's too
+}
+export type Screen = {
+  input(x: ScreenInput): void
+  close(): void
+}
+
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
   hosts(): HostState[]
@@ -155,6 +167,9 @@ export interface Client {
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>
   // Opens or attaches to a duckdock terminal for a window that draws it (terms.ts); none over serve (its openPty).
   terminal?(o: TerminalOpts): Terminal
+  // Looks at a workspace's screen (screens.ts); none over serve (its openScreen). kind browser, sandbox: no Chrome there,
+  // or one that may not start its sandbox.
+  screen?(o: ScreenOpts): Promise<Screen>
   // Runs argv on the host hidden (duckdock's own update, client/installs.ts SELF): no terminal for the human, its output to
   // onData; resolves to its exit code, -1 when the exit is lost.
   hidden(host: string, argv: string[], onData: (s: string) => void): Promise<number>

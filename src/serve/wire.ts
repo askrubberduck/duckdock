@@ -36,7 +36,8 @@ export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: num
   ...(e instanceof Refused && { what: e.what }),
 })
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
-// A PTY's output is the one binary frame: its pty id (u32, big-endian), then the raw bytes. No base64, no JSON.
+// A PTY's output or a screen's stream (protocol/screen.ts) is a binary frame: its id (u32, big-endian; one count for
+// both), then the raw bytes. No base64, no JSON.
 export function ptyFrame(pty: number, b: Uint8Array) {
   const f = new Uint8Array(4 + b.length)
   new DataView(f.buffer).setUint32(0, pty)
@@ -53,7 +54,7 @@ export type Issued = { code: string; expires: number; origin?: string; link?: st
 
 // serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
 // its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
-// the dock's hub; a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
+// the dock's hub; a workspace's screen; a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
 export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
   'devices.pair',
   'devices.list',
@@ -96,6 +97,9 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'pty.input',
   'pty.resize',
   'pty.close',
+  'screen.open',
+  'screen.input',
+  'screen.close',
 ])
 
 // Of the denied ops and methods, those a device gets while its terminals are on (devices.ts term).
@@ -113,7 +117,7 @@ export type { ToServe }
 export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string; kind?: ErrorKind; what?: string; host?: string }
-  | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
+  | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.*, screen.*)
   // The host state (hostsFrame, handlers.ts): all hosts on connect and when one is added or removed, one host when it
   // changed whole, one row of a host. seq: one more each frame; a page that sees a gap reconnects for a snapshot.
   | { type: 'hosts'; seq: number; hosts: HostState[] }
@@ -132,6 +136,7 @@ export type FromServe =
   // a duckdock terminal's size, set by another client (by) or this one
   | { type: 'pty.size'; pty: number; cols: number; rows: number; by?: string }
   | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow'; why?: string } // overflow: serve ended it, the page fell behind
+  | { type: 'screen.exit'; screen: number } // its stream ended: the page may open it again
   // serve's and serve --remote's, to each page every ALIVE.pingMs: answer pong. A page with no pong for ALIVE.deadMs is
   // closed (with its PTYs and checks). Other frames don't count.
   | { type: 'ping' }

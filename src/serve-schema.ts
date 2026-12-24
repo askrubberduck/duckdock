@@ -14,6 +14,7 @@ import type { CopyOpts, MoveOpts } from './client/move.ts'
 import { BROWSER_IDS, type Links, remoteHostOk, remotePortOk, WAYS } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
+import { SCREEN_PARAMS, screenInput } from './params-screen-schema.ts'
 import type { Method } from './protocol.ts'
 import type { Prep } from './serve/prep.ts'
 import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings-schema.ts'
@@ -199,6 +200,8 @@ const request = z.discriminatedUnion(
       relay: bool.optional(),
       hidden: bool.optional(),
     }),
+    // A look at a workspace's screen. Result {screen}: its stream comes as binary frames of that number (wire.ts ptyFrame).
+    req('screen.open', { host: str, ...SCREEN_PARAMS['screen.attach'].shape }),
     // A webview can get only names on a Finder paste. Read local files only when those names still match.
     req('clip.files', clipboardFiles.shape),
     // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
@@ -293,6 +296,8 @@ const signal = z.discriminatedUnion(
     sig('pty.input', { pty: num, data: str }),
     sig('pty.resize', { pty: num, cols: size, rows: size }),
     sig('pty.close', { pty: num }),
+    sig('screen.input', { screen: num, input: screenInput }),
+    sig('screen.close', { screen: num }),
     sig('ssh.host.check.cancel', { check: num }), // its UI is gone: the check's ssh is killed, it answers {ok: false}
     sig('pong', {}), // the answer to serve's ping
   ],

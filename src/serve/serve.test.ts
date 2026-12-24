@@ -11,8 +11,8 @@ import { loginCmd } from '../client/native.ts'
 import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
-import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { SCREEN_FRAME, screenFrames, type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { tmuxNew } from '../tmux.ts'
 import { openDevices } from './devices.ts'
@@ -672,6 +672,33 @@ test('pty and login relay (mock): a local shell for tmux, logins as asks, a drop
   await until(() => ended.length > 0)
   expect([ended.length, exit]).toEqual([1, -1])
 }, 30_000)
+
+// A page's screen (mock): its frames down, its input up, an address of the host's own files never; it ends with its socket.
+test('screen: a refusal with its kind, a page opened, a dropped socket ends it', async () => {
+  const c = await connect(s.url)
+  await until(() => c.hosts().length > 1)
+  let ends = 0
+  const read = screenFrames(),
+    pages: string[] = []
+  const open = (host: string) => {
+    const at = { workspace: asWorkspaceId('a3f9'), width: 400, height: 600, touch: false, codecs: [] }
+    const frames = (b: Uint8Array) => {
+      for (const f of read(b)) if (f.kind === SCREEN_FRAME.state) pages.push(JSON.parse(`${Buffer.from(f.data)}`).url)
+    }
+    return c.openScreen(host, at, frames, () => ends++)
+  }
+  expect(await open('server-1').catch((e: unknown) => e)).toMatchObject({ kind: 'browser' })
+  const a = await open('local')
+  await until(() => pages.length > 0)
+  for (const url of ['file:///etc/passwd', 'http://localhost:5173/']) a.input({ do: 'open', url })
+  await until(() => pages.length > 1)
+  expect(pages).toEqual(['', 'http://localhost:5173/'])
+  a.close()
+  await until(() => ends === 1)
+  await open('local')
+  c.disconnect()
+  await until(() => ends === 2)
+})
 
 // The app's settings go to the files a TUI on this machine reads (mock: under TMPDIR, never the human's config), and a
 // TUI's edit comes back to the app.

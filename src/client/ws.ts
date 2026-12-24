@@ -32,7 +32,15 @@ import type { DockRead, Links, WayId } from './prefs.ts'
 import type { SocketLike } from './rtc-socket.ts'
 import type { MoveOk } from './scope.ts'
 import type { SetupSelection } from './setup-kit.ts'
-import { type Client, type ClientUpdate, type HostState, type Passthrough, passes, type SelfUpdate } from './types.ts'
+import {
+  type Client,
+  type ClientUpdate,
+  type HostState,
+  type Passthrough,
+  passes,
+  type Screen,
+  type SelfUpdate,
+} from './types.ts'
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
 export interface Pty {
@@ -83,6 +91,7 @@ export function createWsClient(
       onSize?: (cols: number, rows: number, by?: string) => void
     }
   >()
+  const screens = new Map<number, { onData: (b: Uint8Array) => void; onExit: () => void }>()
   const send = (m: ToServe) => sock?.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
   const rpc = <R>(m: Req) =>
@@ -97,7 +106,7 @@ export function createWsClient(
   const onMessage = (ws: SocketLike, e: MessageEvent) => {
     if (e.data instanceof ArrayBuffer) {
       const { pty, data } = readPtyFrame(new Uint8Array(e.data))
-      return void ptys.get(pty)?.onData(data)
+      return void (ptys.get(pty) ?? screens.get(pty))?.onData(data)
     }
     const m = JSON.parse(e.data) as FromServe
     if (!('type' in m)) {
@@ -154,6 +163,9 @@ export function createWsClient(
       ptys.get(m.pty)?.onExit(m.code, m.reason, m.why)
       ptys.delete(m.pty)
       emit({ type: 'ptyExit', pty: m.pty })
+    } else if (m.type === 'screen.exit') {
+      screens.get(m.screen)?.onExit()
+      screens.delete(m.screen)
     }
   }
 
@@ -180,6 +192,8 @@ export function createWsClient(
         pending.clear()
         for (const [pty, p] of ptys) (p.onExit(-1, 'offline'), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
         ptys.clear()
+        screens.forEach((s) => s.onExit()) // serve closes them with the socket
+        screens.clear()
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })
         if (remote && e.code === REVOKED.code) return void ((stopped = true), remote.revoked())
@@ -298,6 +312,20 @@ export function createWsClient(
         write: (data) => send({ op: 'pty.input', pty, data }),
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),
         close: () => send({ op: 'pty.close', pty }),
+      }
+    },
+    // A workspace's screen; onData: the stream's bytes. onExit: it ended, by close too or with serve's socket.
+    async openScreen(
+      host: string,
+      params: Params<'screen.attach'>,
+      onData: (b: Uint8Array) => void,
+      onExit: () => void,
+    ): Promise<Screen> {
+      const { screen } = await rpc<{ screen: number }>({ op: 'screen.open', host, ...params })
+      screens.set(screen, { onData, onExit })
+      return {
+        input: (input) => send({ op: 'screen.input', screen, input }),
+        close: () => send({ op: 'screen.close', screen }),
       }
     },
     // serve's Client.hidden (pty.open hidden): no terminal there, its output as pty frames, decoded.

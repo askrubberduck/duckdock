@@ -85,7 +85,7 @@ export function useKeys(
       if (imeKey(e)) return // Enter/Escape confirm or cancel the IME, wherever its field sits
       const t = e.target as HTMLElement
       if (t.closest?.('.menu, .open-ask')) return // the open menu (an ask) has the keys
-      const inTerm = !!t.closest?.('.xterm')
+      const inTerm = !!t.closest?.('.xterm, .screen-keys') // a workspace's screen too: its page has the keys
       const modal = document.querySelector('.modal, .lightbox')
       const mod = isMod(e, MAC, inTerm)
       const editable = t.isContentEditable || !!t.matches?.('input, textarea, select')

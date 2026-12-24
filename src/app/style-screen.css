@@ -1,0 +1,70 @@
+/* a workspace's screen (screen.tsx): its address bar over the page, which fits the room left */
+.screen {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.screen .flip {
+  transform: scaleX(-1);
+}
+.screen-room {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-1);
+}
+.screen-room > canvas {
+  touch-action: none;
+  cursor: default;
+}
+.screen-room > canvas[hidden] {
+  display: none;
+}
+/* over the page: a bar of its own would change the page's size */
+.screen-say {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 0;
+  background: var(--bg);
+}
+/* the keyboard's field: focused for the page, never seen */
+.screen-keys {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+.screen-room:has(.screen-keys:focus-visible) {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.screen-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 560px;
+  padding: var(--sp-4);
+  text-align: center;
+}
+.screen-note > code {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  font: var(--t-code) var(--font-mono);
+  overflow-wrap: anywhere;
+  text-align: left;
+  user-select: text;
+}

@@ -35,7 +35,7 @@ import {
 import { relay } from '../client/relay.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
-import type { SelfUpdate, Terminal } from '../client/types.ts'
+import type { Screen, SelfUpdate, Terminal } from '../client/types.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
@@ -109,6 +109,7 @@ export async function main() {
   // Every live page is served; a page owns its PTYs and checks, which go with it.
   type Page = {
     ptys: Set<number>
+    screens: Map<number, Screen>
     checks: Map<number, AbortController> // ssh.host.check's in flight, by the page's id
     stateSent?: Snapshot // what its state was built from
     silence?: Timer // ALIVE.deadMs without its pong: closed; each pong restarts it
@@ -218,6 +219,7 @@ export async function main() {
   const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
   const terms = new Map<number, Terminal>() // the pages' duckdock terminals, by pty id
   const closePtys = (ws: Sock) => {
+    ws.data.screens.forEach((s) => s.close())
     for (const id of ws.data.ptys) {
       terms.get(id)?.close()
       const p = ptys.get(id)
@@ -478,6 +480,20 @@ export async function main() {
         })
         return { pty: id }
       }
+      case 'screen.open': {
+        known(client, m.host)
+        const id = ++ptyId,
+          { id: _, op: _op, host, ...params } = m
+        const screen = await client.screen!({
+          host,
+          params,
+          data: (b) => sendFrame(by, ptyFrame(id, b)),
+          exit: () => void (by.data.screens.delete(id) && to(by, { type: 'screen.exit', screen: id })),
+        })
+        by.data.screens.set(id, screen)
+        if (!pages.has(by)) screen.close() // its page went while it opened
+        return { screen: id }
+      }
       case 'clip.files':
         return clipAtts(m)
       case 'editor.open':
@@ -615,6 +631,8 @@ export async function main() {
     if (!('id' in m)) {
       // Only a pong answers a ping: a page whose other frames still go out (a timer) may hang otherwise.
       if (m.op === 'pong') return void ws.data.silence?.refresh()
+      if (m.op === 'screen.input') return void ws.data.screens.get(m.screen)?.input(m.input)
+      if (m.op === 'screen.close') return void ws.data.screens.get(m.screen)?.close()
       if (m.op === 'ssh.host.check.cancel') return void ws.data.checks.get(m.check)?.abort()
       const term = ws.data.ptys.has(m.pty) ? terms.get(m.pty) : undefined
       if (term)
@@ -642,7 +660,7 @@ export async function main() {
     fetch(req, srv) {
       const origin = req.headers.get('origin')
       const ok = new URL(req.url).searchParams.get('token') === token && (!origin || ORIGIN.test(origin))
-      return ok && srv.upgrade(req, { data: { ptys: new Set(), checks: new Map() } })
+      return ok && srv.upgrade(req, { data: { ptys: new Set(), screens: new Map(), checks: new Map() } })
         ? undefined
         : new Response('forbidden', { status: 403 })
     },

@@ -117,8 +117,9 @@ test.skipIf(!chrome)(
       await until(() => did.length === 13, 10_000, 'every click')
       expect(new Set(did)).toEqual(new Set(['click50']))
       click(110)
+      a.say({ do: 'key', type: 'down', key: ' ', code: 'Space', keyCode: 32, text: ' ' })
       a.say({ do: 'text', text: 'утка' })
-      await until(() => did.includes('утка'), 5000, 'the text')
+      await until(() => did.includes(' утка'), 5000, 'a space and the text')
 
       // a page at rest: a new viewer gets a key frame and the still, though nothing on it moves
       const b = await look()

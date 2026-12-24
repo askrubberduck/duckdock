@@ -57,6 +57,7 @@ type CommandItemsModel = {
   hostTerms: Pick<HostTerms, 'host' | 'up' | 'add'>
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
+  screens: boolean // the workspace's screen: its lab is on, and this is no paired device
   canSplit: boolean // the focused group has another tab to keep (client/layout.ts split); never on a phone
 }
 type CommandItemsActions = {
@@ -73,6 +74,7 @@ type CommandItemsActions = {
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   archiveWs: WorkspaceActs['archiveWs']
   showChanges: ShowChanges
+  openScreen: () => void
   busy: ChatActs['busy']
   continueWith: ChatActs['continueWith']
   cycleEffort: ChatActs['cycleEffort']
@@ -119,6 +121,7 @@ export const commandItems = (
     hostTerms,
     here,
     hereChats,
+    screens,
     canSplit,
   }: CommandItemsModel,
   {
@@ -135,6 +138,7 @@ export const commandItems = (
     chatPlan,
     archiveWs,
     showChanges,
+    openScreen,
     busy,
     continueWith,
     cycleEffort,
@@ -263,6 +267,17 @@ export const commandItems = (
       off: !wsRow,
       keywords: 'diff review all changes',
     },
+    ...(screens
+      ? [
+          {
+            id: 'screen',
+            label: t('cmd.screen'),
+            run: openScreen,
+            off: !wsRow,
+            keywords: 'browser chrome page preview',
+          },
+        ]
+      : []),
     { id: 'sidebar', key: 'b', label: t('bar.left'), run: toggleLeft },
     ...(tauri
       ? [

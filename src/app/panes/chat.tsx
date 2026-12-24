@@ -189,6 +189,7 @@ export type ChangesAndTermsModel = {
   drafts: { diff: LineThread[]; file: LineThread[] } // the composer's line comments, as cards on their lines
   prThreads: LineThread[] // the held PR's review threads on their lines (hooks/use-pr-threads.ts)
   focus: Focus // a card to scroll to and open to edit (a chip's click)
+  ports: string[] // the workspace's listening ports as addresses on its host (its screen offers them)
 }
 export type ChangesAndTermsActions = {
   comment: (path: string, r: LineRange, text: string, file?: true) => void

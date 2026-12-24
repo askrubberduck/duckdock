@@ -176,8 +176,9 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
       b.close()
       if (p.pid) killGroup(p.pid, 'SIGKILL')
       await gone // else its end would drop the next one's entry
-      const why = /No usable sandbox/i.test(said) ? 'its sandbox cannot start here' : 'it gave no answer'
-      throw new HostError('browser', `${exe} does not start: ${why}`)
+      if (/No usable sandbox/i.test(said))
+        throw new HostError('sandbox', `${exe} does not start: its sandbox cannot start here`)
+      throw new Error(`${exe} does not start: it gave no answer`)
     }
   }
 
@@ -254,7 +255,7 @@ export function createWebScreens(o: { dir: string; projects(): ProjectId[] }): S
       if (h?.entries[h.currentIndex]?.url) return { target: targetId, session: sessionId }
     }
     void quiet(cdp.call('Target.closeTarget', { targetId }))
-    throw new HostError('browser', 'Chrome opened no tab')
+    throw new Error('Chrome opened no tab')
   }
 
   // The project's Chrome with a place for one more tab.

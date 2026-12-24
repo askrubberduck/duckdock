@@ -31,12 +31,14 @@ import { IconButton } from './ui/ui.tsx'
 // How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
 // open, which use-link-asks.ts swaps for its ask (Settings › Links).
 // ticket: a ticket's panel in duckdock, by its ticketId (main.tsx swaps in the Work item).
+// screen: a page of the host in the workspace's screen (main.tsx); undefined: no screens here.
 export const links = {
   go: (url: string, _kind: LinkKind, _host?: string) => void window.open(url, '_blank', 'noopener'),
   app: (url: string) => links.go(url, 'app'),
   host: (url: string, host: string | undefined) => links.go(url, 'host', host),
   git: (url: string, host: string | undefined) => links.go(url, 'git', host),
   ticket: (_id: string): void => {},
+  screen: undefined as ((url: string) => void) | undefined,
 }
 export const LinkHost = createContext<string | undefined>(undefined)
 // Opens a file or a published document in a main-area tab (main.tsx); none: no link (a chat of another host).

@@ -14,6 +14,7 @@ import { useLastOpen } from '../client/last.ts'
 import { chatPane, isPanel, panelPane } from '../client/layout.ts'
 import { FOLDER, type Placed } from '../client/new-ws.ts'
 import { bindForwards } from '../client/port-forwards.ts'
+import { portUrl } from '../client/ports.ts'
 import { defaultPick } from '../client/prs.ts'
 import { keepHidden, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { key, marksOf, rows, waitingAfter, select, state, type Key } from '../client/store.ts'
@@ -363,17 +364,18 @@ function App({ client }: { client: WsClient }) {
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
 
   const { openEditor } = linkActs({ client })
-  const { openTab, restoreTab, closeTab, openFile, pinTab, openPr, openChanges, openEvent, patchTab } = tabActs({
-    ...workspace,
-    nextTab,
-    setView,
-    setTabs,
-    setScreen,
-    leaveScreen,
-    client,
-    call,
-    tabsRef,
-  })
+  const { openTab, restoreTab, closeTab, openFile, pinTab, openPr, openChanges, openScreen, openEvent, patchTab } =
+    tabActs({
+      ...workspace,
+      nextTab,
+      setView,
+      setTabs,
+      setScreen,
+      leaveScreen,
+      client,
+      call,
+      tabsRef,
+    })
   const { login, logout, mcpLogin, install, opSteps, kitTerm, selfUpdate, checkUpdate } = toolActs({
     client,
     call,
@@ -465,6 +467,13 @@ function App({ client }: { client: WsClient }) {
     ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => ((clicked = k), go())
     go()
   })
+  const screens = lab('browser') && !isRemote
+  const showScreen = (url?: string) => {
+    if (!wsRow) return
+    if (phone) drawers.close()
+    openScreen(wsRow.host.name, wsRow.ws.id, url)
+  }
+  links.screen = screens ? showScreen : undefined
   links.ticket = (item) => setScreen({ k: 'work', item })
   const {
     continueWith,
@@ -692,6 +701,7 @@ function App({ client }: { client: WsClient }) {
       hostTerms,
       here,
       hereChats,
+      screens,
       canSplit: panes.canSplit,
     },
     {
@@ -708,6 +718,7 @@ function App({ client }: { client: WsClient }) {
       chatPlan,
       archiveWs,
       showChanges,
+      openScreen: () => showScreen(),
       busy,
       continueWith,
       cycleEffort,
@@ -873,6 +884,7 @@ function App({ client }: { client: WsClient }) {
     drafts,
     prThreads,
     focus,
+    ports: ports.map(portUrl),
   }
   const changesAndTermsActs: ChangesAndTermsActions = {
     comment,

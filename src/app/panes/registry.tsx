@@ -15,6 +15,7 @@ import { type Dock, type Docked, Ports, Scripts, TermState } from '../dock.tsx'
 import { FileView } from '../file-view.tsx'
 import type { OpenTerm } from '../hooks/use-term-list.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
+import { lab } from '../models.tsx'
 import { Artifacts, Files } from '../panel-files.tsx'
 import { Status } from '../panel-status.tsx'
 import { TaskRepos } from '../panel-task.tsx'
@@ -23,6 +24,7 @@ import type { PanelProps } from '../panel.tsx'
 import { Checks, ChecksMeta } from '../pr-checks.tsx'
 import { PrPage } from '../pr-page.tsx'
 import type { usePrView } from '../pr-parts.tsx'
+import { ScreenPane } from '../screen.tsx'
 import { Err } from '../settings-kit.tsx'
 import { Term } from '../term.tsx'
 import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
@@ -62,7 +64,7 @@ export const diffPane = (
 // it.
 export function mainPane(
   x: TermTab,
-  { client, tabs, phone, tick, prAt, drafts, focus }: ChangesAndTermsModel,
+  { client, tabs, phone, tick, prAt, drafts, focus, ports }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
   here: WsRow | undefined,
   on: boolean,
@@ -128,6 +130,21 @@ export function mainPane(
       )
     )
   }
+  if (x.screen)
+    // a stored layout's tab starts no Chrome with the lab off
+    return !lab('browser')
+      ? on && <Empty>{t('screen.off')}</Empty>
+      : here && (
+          <ScreenPane
+            client={client}
+            host={here.host.name}
+            workspace={here.ws.id}
+            ask={x.screen}
+            active={on}
+            ports={ports}
+            named={(at) => patchTab(x.id, { title: at ? ['tab.screenAt', { at }] : ['tab.screen'] })}
+          />
+        )
   return x.argv ? commandPane(x, on, { client, patchTab }) : null // null: All changes, diffPane
 }
 

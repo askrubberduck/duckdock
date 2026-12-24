@@ -12,6 +12,7 @@ import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { LeaveScreen, SetScreen } from '../overlay.ts'
+import type { ScreenAsk } from '../screen.tsx'
 
 // What tabActs reads from App.
 type TabDeps = Pick<WorkspaceState, 'cur'> & {
@@ -72,6 +73,13 @@ export function tabActs(deps: TabDeps) {
       { k: null, ws: k, host, title: ['diff.allChanges'], changes: true },
     )
   }
+  // A workspace's one screen (screen.tsx); url: the page it goes to, else it shows the one it has.
+  function openScreen(host: string, ws: WorkspaceId, url?: string) {
+    const k = key(host, ws),
+      had = deps.tabsRef.current.find((x) => x.ws === k && x.screen)
+    if (had && url) deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.screen ? { ...x, screen: { url } } : x)))
+    showTab(had, { k: null, ws: k, host, title: ['tab.screen'], screen: { url } })
+  }
   // A shown file's tab gives the view to its workspace's next open file (else the one before), not to the chat. ids:
   // all at once (the bar's Files ×), as tabsRef lags a render behind.
   function closeTab(...ids: number[]) {
@@ -109,6 +117,7 @@ export function tabActs(deps: TabDeps) {
       kind = pane.slice(0, i),
       rest = pane.slice(i + 1)
     if (pane === 'changes') return openTab({ k: null, ws: k, host, title: ['diff.allChanges'], changes: true }, false)
+    if (pane === 'screen') return openTab({ k: null, ws: k, host, title: ['tab.screen'], screen: {} }, false)
     if (kind === 'file')
       return openTab({ k: null, ws: k, host, title: ['tab.file', { name: rest }], file: { path: rest } }, false)
     if (kind === 'pr') {
@@ -138,6 +147,7 @@ export function tabActs(deps: TabDeps) {
     pinTab,
     openPr,
     openChanges,
+    openScreen,
     openEvent,
     patchTab,
   }
@@ -148,6 +158,7 @@ export type TabActs = ReturnType<typeof tabActs>
 // command's terminal, an artifact's file with its chat).
 export function stableOf(x: TermTab) {
   if (x.changes) return 'changes'
+  if (x.screen) return 'screen'
   if (x.file) return x.file.art ? null : `file:${x.file.path}`
   if (x.pr) return `pr:${x.pr.project}:${x.pr.number}`
   return null
@@ -172,12 +183,13 @@ type TabBase = {
   onExit?: (code: number) => void
   retry?: () => void
 }
-// A tab has exactly one body: a terminal's command, a file, a PR or All changes.
+// A tab has exactly one body: a terminal's command, a file, a PR, the screen or All changes.
 type Bodies = {
   argv: string[]
   file: TabFile
   pr: { project: ProjectId; number: number }
   changes: true
+  screen: ScreenAsk
 }
 type TabBody = {
   [K in keyof Bodies]: Pick<Bodies, K> & { [O in Exclude<keyof Bodies, K>]?: never }
