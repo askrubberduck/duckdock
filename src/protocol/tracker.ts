@@ -87,8 +87,9 @@ export type McpRelayAsk = { name: string; was?: { layer: McpLayer; command: stri
   | NonNullable<HostSettings['mcp']>[string]
   | { remove: true }
 )
-// What the adapters let through unasked: the reads, and the writes hostd asks itself.
-export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
+// What the adapters let through unasked: the reads, the writes hostd asks itself, and a command in
+// the sandbox: it reaches nothing of the host, and hostd refuses its one write (take) to a chat whose edits are asked for.
+export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS, 'sandbox_run'] as const
 // A create's answer: the tickets made. unlinked: it did all else, and error names only the links the tracker refused;
 // without it an error stopped the create where it stood.
 export type CreateReply = { created: Created[]; error?: string; unlinked?: true }

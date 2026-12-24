@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
-import { copyFile, mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 
@@ -207,10 +207,12 @@ export const gitBusy = async (dir: string) => !!(await gitOp(dir))
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
+// but: a file that it names is in the tree as HEAD has it, or not at all.
 export async function snapshot(
   dir: string,
   tmpRoot: string,
   timeoutMs?: number,
+  but?: (path: string) => boolean,
 ): Promise<{ tree: string; head: string | null } | null> {
   // Every git here is a process spawn (~10 ms on macOS): HEAD is read alongside the add.
   const gitDir = gitDirs(dir)?.own ?? (await tryGit(dir, ['rev-parse', '--absolute-git-dir']))
@@ -219,11 +221,30 @@ export async function snapshot(
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index') }
     const indexPath = join(gitDir, 'index')
-    if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE) // seed: fast stat cache
-    const [tree, h] = await Promise.all([
-      git(dir, ['add', '-A', '--', '.'], env, timeoutMs).then(() => git(dir, ['write-tree'], env, timeoutMs)),
-      head(dir),
-    ])
+    if (existsSync(indexPath)) {
+      // Seed: fast stat cache. With the index's own time: git reads again a file as young as its index, and a later
+      // time hides an edit of the same size in the second of the checkout.
+      const { mtimeMs } = await stat(indexPath)
+      await copyFile(indexPath, env.GIT_INDEX_FILE)
+      await utimes(env.GIT_INDEX_FILE, Math.floor(mtimeMs / 1000), Math.floor(mtimeMs / 1000))
+    }
+    const add = async () => {
+      await git(dir, ['add', '-A', '--', '.'], env, timeoutMs)
+      if (but) {
+        const raw = await git(dir, ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '-z'], env, timeoutMs)
+        const f = raw.split('\0')
+        let back = ''
+        for (let i = 0; i + 1 < f.length; i += 2) {
+          const [mode, now, sha] = f[i]!.slice(1).split(' ') // mode 000000 takes the path out
+          if (now !== '000000' && but(f[i + 1]!)) back += `${mode} ${sha}\t${f[i + 1]}\0`
+        }
+        const put = ['git', 'update-index', '-z', '--index-info']
+        const r = back ? await runFile(put, { cwd: dir, env, stdin: back, timeoutMs }) : null
+        if (r && r.code !== 0) throw new Error(`git update-index: ${r.stderr}`)
+      }
+      return git(dir, ['write-tree'], env, timeoutMs)
+    }
+    const [tree, h] = await Promise.all([add(), head(dir)])
     return { tree: tree.trim(), head: h }
   } finally {
     await rm(tmp, { recursive: true, force: true })

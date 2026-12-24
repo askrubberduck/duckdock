@@ -123,7 +123,9 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
   // duckdock's MCP server for the chat's agent, with a fresh token, and the project's servers beside it.
   const mcpFor = (s: Session, trusted: boolean, inFeed: boolean) => {
     const labs = settings.nativeOn(s.workspace.projectId) && (AGENT_TRAITS[s.agent].longMcp ? 'wait' : 'start')
-    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs)
+    // A command there takes minutes: only for an agent whose MCP client waits for it.
+    const sandbox = mods().sandboxOn() && AGENT_TRAITS[s.agent].longMcp
+    const server = mcp?.spec(s.id, trusted, inFeed, mods().artifactsFor(s), labs, sandbox)
     return { server, servers: server && mcp?.servers?.(s.id, server) }
   }
 

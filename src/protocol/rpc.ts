@@ -67,6 +67,7 @@ export const AGENT_METHODS = [
   'artifact.threads_of',
   'artifact.reply',
   'url.ask',
+  'sandbox.run',
   'kit.agent_list',
   'kit.agent_read',
   'kit.agent_save',

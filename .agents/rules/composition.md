@@ -35,10 +35,11 @@ hostd's factory and sessions are context modules that a root composes:
   `factory.ts` keeps config, the machine's own listeners (status, chat rows, board wakes) and the startup. The
   machine is part of `Deps`; a module registers its own listener (`on`) as it is created. So are the bindings
   (`factory-bindings.ts`): an item's chat for each role (builder, reviewer seat) and the binding of a chat id (`bindingOf`).
-- `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
+- `createSessions` (`src/hostd/sessions.ts`) composes eleven: `sessions-turns.ts` (live chats, their events and turns),
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published
-  files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags).
+  files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags),
+  `sessions-sandbox.ts` (a workspace's sandbox: its files, its life; the containers are `sandbox-docker.ts`).
 - `createTurns` keeps the live chats (`lives`), their events and turns. It builds six parts. Five read `lives`
   through a typed port, never by a global: `sessions-asks.ts` (approvals, questions, dead asks, plans, the auto
   reviewer), `sessions-agent.ts` (the adapter's start, resume and stop, configure), `sessions-output.ts` (streamed
