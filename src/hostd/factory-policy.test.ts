@@ -21,7 +21,6 @@ import {
   type AgentKind,
   type Place,
   type LineModel,
-  type FactoryRule,
   type FactorySettings,
   type FactoryWhy,
   type FactoryVerdict,
@@ -38,6 +37,7 @@ import type { Ticket, TicketView } from '../tickets.ts'
 const said = (w: FactoryWhy | null) => w && whyText(w)
 import { closestLesson } from './factory-lessons.ts'
 import { pathView } from './factory-path.ts'
+import { limitsOf, overOf, seatOf, seatsOf, RISK, risksOf, overWeek } from './factory-policy-line.ts'
 import {
   blockerWhy,
   mergeFirstWait,
@@ -50,19 +50,6 @@ import {
 } from './factory-policy-merge.ts'
 import { heldOf, landedOutside, releaseHeldOf, releaseNext } from './factory-policy-release.ts'
 import { routeFrom } from './factory-policy-router.ts'
-import {
-  autopassOf,
-  raiseOf,
-  rulesOn,
-  limitsOf,
-  overOf,
-  seatOf,
-  seatsOf,
-  RISK,
-  risksOf,
-  goUsd,
-  overWeek,
-} from './factory-policy-rules.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
 import {
   checkCriteria,
@@ -95,7 +82,7 @@ import {
   type Kinds,
 } from './factory-policy.ts'
 import { placeSql } from './factory-store-rows.ts'
-import type { ItemRow, MergeStep, Out } from './factory-store.ts'
+import type { MergeStep, Out } from './factory-store.ts'
 
 const DAY = 86_400_000
 const c: FactoryConfig = { ...FACTORY_DEFAULTS }
@@ -143,36 +130,29 @@ test("the line's times stop at the merge: a step after it, its hold and the wind
 })
 
 describe('limits', () => {
-  test("the class's limits under a rule's own", () => {
-    expect(limitsOf({ class: null, max_usd: null, max_turns: null, reviewers: null }, c)).toMatchObject({
+  test("the class's limits, the project's where it has none", () => {
+    expect(limitsOf({ class: null }, c)).toMatchObject({
       maxUsd: 10,
       maxTurns: 30,
     })
-    expect(limitsOf({ class: 'light', max_usd: null, max_turns: null, reviewers: null }, c)).toMatchObject({
+    expect(limitsOf({ class: 'light' }, c)).toMatchObject({
       maxUsd: 3,
       maxTurns: 10,
     })
-    expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100, reviewers: null }, c)).toMatchObject({
-      maxUsd: 4,
+    expect(limitsOf({ class: 'deep' }, c)).toMatchObject({
+      maxUsd: 25,
       maxTurns: 60,
     })
   })
   test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
     const k = (cls: string, risk = 0, done = 'commits') => ({
       class: cls,
-      max_usd: null,
-      max_turns: null,
-      reviewers: null,
       risk,
       done,
     })
     expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c))).toEqual([1, 2, 3])
     // A9: a seat a risk signal over the class's
     expect([seatsOf(k('standard', 2), c), seatsOf(k('light', 1, 'document'), c)]).toEqual([4, 2])
-    // reviewers = 0 is for code: a document is still reviewed by one
-    expect(['commits', 'document'].map((done) => seatsOf({ ...k('standard', 0, done), reviewers: 0 }, c))).toEqual([
-      0, 1,
-    ])
     const no: Parameters<typeof risksOf>[0] = {
       hit: null,
       lines: 10,
@@ -272,7 +252,6 @@ describe('limits', () => {
     expect(said(overOf({ ...lim, cost_usd: 10.01 }, c))).toBe('over $10')
     expect(overOf(lim, c, 2)).toBeNull()
     expect(said(overOf(lim, c, 3))).toBe('3 turns without a file change')
-    expect(said(overOf({ ...lim, max_turns: 0 }, c))).toBe('0 turns') // a limit of 0 turns allows none
   })
 })
 
@@ -420,119 +399,16 @@ describe('wip room', () => {
     ])
     expect(rerank(q, 'A', 'X')).toBeNull()
   })
-  const go = (x: Partial<ItemRow>) => ({ source: 'agent', class: null, class_by: null, ...x }) as ItemRow
-  const ruled = (weekUsd: number | false = 20): FactoryConfig => ({
-    ...c,
-    weekUsd,
-    rules: [
-      { when: { source: ['agent', 'tracker'] }, go: true },
-      { when: { source: 'tracker' }, set: { maxUsd: 2, maxTurns: 5 }, go: true },
-    ],
-  })
-  test('the last rule with go that matches, under the week cap', () => {
-    const pass = (p: ReturnType<typeof autopassOf>) => ('why' in p ? whyText(p.why) : p.rule)
-    let reads = 0
-    const spent = (n: number) => () => (reads++, n)
-    const todo = go({ source: 'tracker:Todo' }),
-      none = 'no rule lets it go'
-    expect(pass(autopassOf(todo, null, false, spent(0)))).toBe(none)
-    expect(pass(autopassOf(go({ source: 'human' }), ruled(), false, spent(0)))).toBe(none)
-    expect(reads).toBe(0) // no rule: the week is not read
-    expect(pass(autopassOf(todo, ruled(), false, spent(18)))).toBe(2)
-    expect(pass(autopassOf(todo, ruled(), false, spent(18.004)))).toBe('week cap ($18 of $20)')
-    expect(pass(autopassOf(go({}), ruled(), false, spent(10.5)))).toBe('week cap ($10.5 of $20)') // the project's $10
-    expect(pass(autopassOf(go({}), ruled(), true, spent(0)))).toBe('autopass paused')
-    reads = 0
-    expect(pass(autopassOf(go({}), ruled(false), false, spent(1e9)))).toBe(1)
-    expect(reads).toBe(0) // no cap: the week is not read
-    expect(pass(autopassOf(todo, ruled(0), false, spent(0)))).toBe('week cap ($0 of $0)') // 0: a cap, not none
-    // what a ticket is not says nothing of an item that has none
-    for (const not of [{ labels: 'risky' }, { parent: 'ENG-9' }, { priority: 'urgent' }]) {
-      const safe = { ...c, rules: [{ when: { source: 'agent' as const, not }, go: true as const }] }
-      expect(pass(autopassOf(go({ key: 'FP-1' }), safe, false, spent(0)))).toBe(none)
-      expect(pass(autopassOf(go({ key: 'ENG-1' }), safe, false, spent(0)))).toBe(1)
-    }
-    // the dollars of the class that the rules give, not the project's
-    const deep = { ...ruled(), rules: [...ruled().rules!, { set: { class: 'deep' } }] }
-    expect(pass(autopassOf(go({}), deep, false, spent(0)))).toBe('week cap ($0 of $20)')
-  })
-  // a go counts the dollars (goUsd) of the item's class's, not the project's
+  // counted by the dollars of the item's class, not the project's
   test.each([
     ['light', 17, null],
     ['light', 17.5, 17.5],
     ['standard', 10, null],
     ['standard', 12, 12],
     ['deep', 0, 0],
-  ] as const)('a %s go at $%d of the week: over by %p', (cls, n, over) =>
-    expect(overWeek({ cap: 20, spent: () => n, usd: goUsd(go({ class: cls, class_by: 'human' }), c) })).toBe(over),
+  ] as const)('a %s item at $%d of the week: over by %p', (cls, n, over) =>
+    expect(overWeek({ cap: 20, spent: () => n, usd: limitsOf({ class: cls }, c).maxUsd })).toBe(over),
   )
-})
-
-describe('rules', () => {
-  const row = (x: Partial<ItemRow> = {}) =>
-    ({ kind: 'code', source: 'human', class: 'standard', class_by: 'default', labels: '["auth"]', ...x }) as ItemRow
-  const diff = JSON.stringify({ paths: ['db/a.sql'], lines: 40 })
-  const rules = (...rules: FactoryRule[]): FactoryConfig => ({ ...c, rules })
-  const on = (w: FactoryRule['when'], set: FactoryRule['set']): FactoryRule => ({ when: w, set })
-  const auth = on({ labels: 'auth' }, { class: 'deep', reviewers: 2 }),
-    db = on({ paths: 'db/**' }, { class: 'deep' }),
-    notDb = on({ not: { paths: 'db/**' } }, { class: 'light', reviewers: 1 })
-  test.each<[string, Partial<ItemRow>, FactoryRule[], object]>([
-    [
-      'a later rule wins, key by key',
-      {},
-      [auth, on({}, { class: 'light', maxUsd: 1 })],
-      { class: 'light', reviewers: 2, maxUsd: 1 },
-    ],
-    [
-      'a rule reads the class that an earlier one set',
-      {},
-      [auth, on({ class: 'deep' }, { rank: 'first' })],
-      { class: 'deep', reviewers: 2, rank: 'first' },
-    ],
-    [
-      "the human's class stays, and is what a rule reads",
-      { class: 'light', class_by: 'human' },
-      [auth, on({ class: 'deep' }, { maxTurns: 1 })],
-      { reviewers: 2 },
-    ],
-    [
-      "a protected path's class goes no lower",
-      { class: 'deep', class_by: 'protected' },
-      [on({}, { class: 'light' })],
-      {},
-    ],
-    [
-      'what reads the work says nothing yet, its not neither',
-      {},
-      [db, notDb, on({ steps: { scan: 'pass' } }, { maxUsd: 1 })],
-      {},
-    ],
-  ])('on the line: %s', (_, x, rs, want) => expect(rulesOn(row(x), rules(...rs), true).set).toEqual(want))
-  test('a rule that reads the class is certain once it holds: a raise to come takes nothing back', () => {
-    const rs = [on({ class: 'standard' }, { maxTurns: 1 }), on({ class: 'deep' }, { maxTurns: 2 })]
-    expect(rulesOn(row({}), rules(...rs), true).rules.map((x) => x.is)).toEqual(['yes', 'unknown'])
-  })
-  test.each<[string, Partial<ItemRow>, FactoryRule[], object]>([
-    ['a path raises the class', { diff }, [db], { class: 'deep' }],
-    ['and no commit, nothing', {}, [db, notDb], {}],
-    ['nothing goes down', { class: 'deep', diff: '{"paths":[],"lines":1}' }, [notDb], {}],
-    ['one that the gate set is set still', { class: 'deep', class_by: 'rule', reviewers: 2, diff }, [auth], {}],
-    [
-      "its own reviewers give way to a higher class's",
-      { class: 'light', reviewers: 1, diff },
-      [db],
-      { class: 'deep', reviewers: 3 },
-    ],
-    [
-      "the human's class stays, its reviewers go up",
-      { class: 'light', class_by: 'human', diff },
-      [db, auth],
-      { reviewers: 2 },
-    ],
-  ])('on a started item: %s', (_, x, rs, want) => {
-    expect(raiseOf(row({ ...x, rules: JSON.stringify(rs) }), c)).toEqual(want)
-  })
 })
 
 describe('watchdog', () => {
@@ -1541,14 +1417,13 @@ test.each<[string, 'build' | 'pr', Run, string, string, string?]>([
       ...stand(place),
       ...({ key: 'ENG-1', kind: 'code', done: 'commits', source: 'human', hold: 0, risk: 0 } as const),
       ...{ labels: null, parent: null, priority: null, class: null, class_by: null, diff: null },
-      ...{ max_usd: null, max_turns: null, reviewers: 2, rules: null },
       went: run.own === undefined ? null : JSON.stringify({ spec: said('ok'), fix: said('pass'), scan: said('pass') }),
       ...{ sha: SHA, round: 1, check_out: run.checked ? '' : null, why: run.why ? JSON.stringify(run.why) : null },
     },
     c = { ...FACTORY_DEFAULTS, check: ['test'] },
     { line } = lineOf({ factory: { steps: ownSteps }, scripts: { run: { scan: { command: 'scan' } } } }),
     went = wentSo(r, c, (_, seat) => (seat === undefined ? run.verdicts?.at(-1) : run.verdicts?.[seat]))
-  const path = pathView('ENG-1', r, true, c, { paused: false, weekSpent: () => 0 }, line, went).steps
+  const path = pathView('ENG-1', r, true, c, line, went).steps
   const of = (id: string) => ((s) => [s.mark, s.outcome].filter(Boolean).join(' '))(path.find((s) => s.id === id)!)
   expect([of('check'), of('review')]).toEqual([check, review])
   const ours = path.filter((s) => isOwn(s.id) && s.mark && s.mark !== 'ahead')

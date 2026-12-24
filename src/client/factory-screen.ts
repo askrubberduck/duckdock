@@ -32,7 +32,7 @@ export type ScreenHosts = {
   viewsOf?: (host: string, id: ProjectId) => string[]
 }
 
-// A project on the line: set up, with items, halted or paused (lineProjects); r: its host's list.
+// A project on the line: set up, with items or halted (lineProjects); r: its host's list.
 const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: ScreenHosts) => ({
   host,
   id,

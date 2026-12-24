@@ -4,8 +4,6 @@ import {
   HostError,
   whyText,
   FACTORY_CLASS,
-  classLimits,
-  FACTORY_PROTECTED_CLASS,
   type FactoryClassBy,
   type FactoryItem,
   type FactoryWhy,
@@ -32,8 +30,8 @@ import {
 } from '../protocol.ts'
 import { blockerCleared, draftOf, ticketOpen, rankOf, type TicketView } from '../tickets.ts'
 import { still, type Effects } from './factory-acts.ts'
+import { raisedTo } from './factory-policy-line.ts'
 import { openBlockers } from './factory-policy-merge.ts'
-import { autopassOf, raiseOf, limitsOf, ruledOf, rulesOn } from './factory-policy-rules.ts'
 import {
   classIn,
   cycleIn,
@@ -72,7 +70,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     transition,
     must,
     hold,
-    paused,
     raw,
     sessions,
     patch,
@@ -83,87 +80,29 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // The one write of an item's class: the human's is never changed by the line.
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
     if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
-    patch(r, { class: cls, class_by: by, ...(by === 'human' && { reviewers: null }) }) // the human's: its own count again
+    patch(r, { class: cls, class_by: by })
     if (by !== 'default') logHere(r, `class ${cls} (${by})`) // the default's: no news
   }
   // An item with no class gets the default one.
   const fixClass = (r: ItemRow) => {
     if (must(r.project, r.key).class == null) setClass(r, FACTORY_CLASS, 'default')
   }
-  // A started item raised (raiseOf): by the rules as its commits and its steps now have it, before its review opens on
-  // them, or to what a protected path asks for.
-  const raise = (r: ItemRow, to?: Parameters<typeof raiseOf>[2], by: FactoryClassBy = 'rule') => {
-    const c = config(r.project),
-      up = c ? raiseOf(must(r.project, r.key), c, to) : {}
-    if (up.reviewers) setReviewers(r, up.reviewers, by)
-    if (up.class) setClass(r, up.class, by)
-  }
-  const setReviewers = (r: ItemRow, n: number, by: FactoryClassBy) => {
-    patch(r, { reviewers: n })
-    logHere(r, `reviewers ${n} (${by})`)
-  }
-  // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS and its reviewers, the human's class kept.
+  // A branch touching a protected path: at least FACTORY_PROTECTED_CLASS, the human's class kept.
   const raiseClass = (r: ItemRow) => {
-    if (must(r.project, r.key).class_by === 'human') return
-    const { reviewers } = classLimits(FACTORY_PROTECTED_CLASS)
-    raise(r, { class: FACTORY_PROTECTED_CLASS, reviewers }, 'protected')
+    const up = raisedTo(must(r.project, r.key))
+    if (up) setClass(r, up, 'protected')
   }
-  // A class that a rule set the last time goes before the rules are read again: they may have changed. With no
-  // rule for the item any more, it gets the default one.
-  const unrule = (r: ItemRow) => r.class_by === 'rule' && patch(r, { class: null, class_by: null })
-  // As its run starts: the rules of now, which the run then keeps. They may be other ones than it went on the line with,
-  // or none had a say then (an error in the settings). The human's class stays, with its own count of reviewers. Not read
-  // here: rank = "first". The item is at its start, and its place until then may be the human's.
-  // One that the week cap let go gets no more dollars than the cap counted.
-  const startRules = (r: ItemRow) => {
-    const dollars = () => limitsOf(must(r.project, r.key), config(r.project)!).maxUsd,
-      capped = store.goesSince(r.project, 0).some((x) => x.key === r.key && x.run === r.run),
-      usd = capped ? dollars() : Infinity
-    const { class: cls, class_by: by, reviewers } = r,
-      { set } = rulesOn(by === 'rule' ? { ...r, class: null, class_by: null } : r, config(r.project), true),
-      n = by === 'human' ? reviewers : (set.reviewers ?? null)
-    patch(r, { max_usd: set.maxUsd ?? null, max_turns: set.maxTurns ?? null, reviewers: n })
-    if (n && n !== reviewers) logHere(r, `reviewers ${n} (rule)`)
-    if (by !== 'rule' || set.class !== cls) {
-      unrule(r)
-      if (set.class) setClass(r, set.class, 'rule')
-      fixClass(r)
-    }
-    if (dollars() > usd) patch(r, { max_usd: usd })
-  }
-  // What the rules set on an item that goes on the line (rulesOn), each time anew: none, its class's limits again.
-  const ruled = (r: ItemRow) => {
-    unrule(r)
-    const now = must(r.project, r.key),
-      { set } = rulesOn(now, config(r.project), true),
-      { max_usd, max_turns } = ruledOf(now, set)
-    patch(r, { max_usd, max_turns, reviewers: null })
-    if (set.reviewers) setReviewers(r, set.reviewers, 'rule')
-    if (set.class) setClass(r, set.class, 'rule')
-    if (!set.rank) return
-    const q = queueOf(store.queuedRanks(r.project), (x) => x.created_at),
-      first = q.find((x) => x.key !== r.key)
-    for (const x of (first && rerank(q, r.key, first.key)) || []) store.setRank(r.project, x.key, x.rank)
-  }
-  // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
+  // The gate's go: queued, its ticket owed first if it is still FP-<n>.
   const go = (r: ItemRow, reason: FactoryWhy, f: ItemPatch = {}, w?: By) =>
     raw.transaction(
       () =>
         transition(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }, w)
-        && (r.writes || ruled(r), fixClass(r), setTimeout(mods().tick), true),
+        && (fixClass(r), setTimeout(mods().tick), true),
     )()
-  // The last rule with go that matches lets a proposal go, within the week's cap,
-  // unless the autopass is paused; else reason says why it waits.
-  const autopass = (r: ItemRow) => {
-    unrule(r)
-    if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
-    if (isDrafted(r.prompt)) return void patch(r, said(because('drafted', {}))) // no rule confirms what the foreman wrote
-    const p = autopassOf(r, config(r.project), paused(r.project), () => mods().weekSpent(r.project))
-    if ('rule' in p) return go(r, because('goByRule', { rule: p.rule }), {}, { by: `rule ${p.rule}` })
-    patch(r, said(p.why))
-  }
+  // A proposal with nothing against it: the human's, told of the criteria that the foreman wrote.
+  const ready = (r: ItemRow) => patch(r, said(isDrafted(r.prompt) ? because('drafted', {}) : null))
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
-  // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
+  // goes on under its key, its log rows along (one transaction); none, a failure (a log
   // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
   // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate.
   const file = (r: ItemRow) =>
@@ -209,7 +148,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       setTimeout(mods().tick)
     })
   // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
-  // transaction. Then the owner's rules (autopass), once the caller's writes are done.
+  // transaction.
   const putFp = (from: ItemRow, prompt: string, kind: string, done: string, by: string) => {
     const key = fpKey(from.project)
     store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now())
@@ -227,8 +166,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // ticket's updatedAt, spec and desc; never run on an older or empty text. Unreadable (a tracker failure, relay with no
   // client, the key gone): it stays queued with why, no attempt spent, skipped by tick for a wait (1 minute, doubling
   // to 15), holding no place. Not ready (read but unfit): to the human, with what to fix in the ticket (a retry cannot).
-  // Its kind or done changed since it was put on the line: back to the gate, which decided on the old one (class,
-  // autopass), its class the line's set again on the next go. A blocker not cleared now (a new link, one reopened): it
+  // Its kind or done changed since it was put on the line: back to the gate, which decided on the old one, its class
+  // the line's set again on the next go. A blocker not cleared now (a new link, one reopened): it
   // waits for it (blocks). true: it starts.
   async function fresh(r: ItemRow) {
     let t: ReturnType<typeof readOf> | null = null,
@@ -267,7 +206,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         human ? {} : { class: null, class_by: null },
       )
       mods().status(now.project, now.key)
-      if (!regate(now, v)) autopass(now)
+      regate(now, v)
       return false
     }
     if (now.desc && t.desc !== now.desc)
@@ -499,10 +438,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     return must(project, key)
   }
   // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any
-  // source's; ready, the gate's (autopass), else it waits with why till its ticket changes.
+  // source's; ready, it waits for the human, else with why till its ticket changes.
   function intake(project: ProjectId, v: TicketView, status: string) {
     const r = toGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
-    if (!regate(r, v)) autopass(r)
+    if (!regate(r, v)) ready(r)
   }
   // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
   // failed (or a tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound
@@ -564,7 +503,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (human?.verdict === 'go' && !isDrafted(now.prompt))
       return void toLine(now, because('readyHuman', {}), { by: 'the human' }) // the human's go, waiting for the ticket
     logHere(now, 'ready: back to the gate')
-    autopass(now)
+    ready(now)
   }
 
   // Lines only tell an FP-<n> apart by its text: one task proposed twice would run twice. A ticket's duplicate is by key.
@@ -662,7 +601,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           r,
           note ? because('byNote', { ...w, note }) : because('by', w),
           {
-            ...kind, // the rules read it
+            ...kind,
             ...(blockers.length && {
               blocked_by: JSON.stringify(blockers),
               gate_by: JSON.stringify(blockers),
@@ -687,7 +626,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           const key = fpKey(r.project),
             now = Date.now()
           store.putResearch(r.project, key, prompt, r.key, now)
-          ruled(must(r.project, key))
           log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}`, w)
           const after = because('after', { key })
           if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)
@@ -768,7 +706,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         }
       },
       // A builder's task for the gate: only its item's own chat in a live place (isLive), at most [factory] proposals a run (counted
-      // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
+      // from the log). The text is untrusted: stored to be read, never acted on before a go.
       propose(p: Params<'factory.propose'>): Result<'factory.propose'> {
         const from = mods().byChat(sessions.caller(p.token))
         if (!from) throw new Error('factory_propose: this chat builds no item now')
@@ -787,11 +725,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (same) throw new Error(`factory_propose: the same task is ${same.key} (${placeOf(same)})`)
         // one write: the run's count of proposals (the log row) never misses an item
         const key = raw.transaction(() => putFp(from, prompt, kind.kind, kind.done, by))()
-        autopass(must(from.project, key))
         return { key }
       },
       // A dispatcher chat's ticket for the gate (protocol.ts factory.submit): proposed as a builder's proposal is, under
-      // the ticket's own key, read as enqueue reads it; then the owner's rules (autopass). Never queued here by the agent's word.
+      // the ticket's own key, read as enqueue reads it. Never queued here by the agent's word.
       // ponytail: a key the line has had is refused, not run again (enqueue's factory_runs move); the human enqueues it.
       async submit(p: Params<'factory.submit'>): Promise<Result<'factory.submit'>> {
         const s = db.get(sessions.chatCaller(p.token))!
@@ -816,7 +753,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           never()
           fence()
           const r = toGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
-          if (!regate(r, v)) autopass(r)
+          if (!regate(r, v)) ready(r)
         })
         const now = must(project, key)
         return {
@@ -867,9 +804,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     readTicket,
     fresh,
     file,
-    raise,
     raiseClass,
-    startRules,
     cycleOf,
     intakePoll,
     recheck,

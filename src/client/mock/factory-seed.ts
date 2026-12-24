@@ -153,7 +153,6 @@ export function seedFactory(
       views: [{ name: 'floorplan', state: 'building', stage: 'gate' }],
       source: 'agent',
       spawnedFrom: 'ENG-163',
-      why: because('noRule', {}),
       advice: {
         id: 4,
         wait: '1',

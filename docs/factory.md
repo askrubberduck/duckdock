@@ -9,7 +9,7 @@ never of the branch that an agent works on. The file applies after you trust it.
 ## Check the line first
 
 ```bash
-duckdock factory line <project>          # the steps, the rules, the hooks and the errors
+duckdock factory line <project>          # the steps and the errors
 duckdock factory line <project> ENG-12   # the way of one ticket: + walks it, - passes it over, ? not known yet
 ```
 
@@ -17,7 +17,7 @@ The command starts nothing and writes nothing. It exits with 1 when the line has
 of `[factory]`, so you can use it in a script. An ignored key of another table, such as `[scripts]`, shows as a warning
 only. The command also shows the errors of a file that you do not trust yet.
 
-With an error in the line, no new task starts. A task that runs keeps the steps and the rules that it started with.
+With an error in the line, no new task starts. A task that runs keeps the steps that it started with.
 
 ## A command: `run`
 
@@ -105,64 +105,6 @@ minutes = 90
 `off` and `when` work on check, review and merge. `minutes` works on build, check and review.
 `skip = ["diverge"]` keeps the builder when a review does not converge.
 
-## A rule: `[[factory.rules]]`
-
-A rule decides ahead for the tasks that its `when` describes. The last rule that matches wins, key by key.
-
-```toml
-[[factory.rules]]
-when = { labels = "hotfix" }
-set = { class = "light", rank = "first" }
-
-[[factory.rules]]
-when = { paths = "migrations/**", lines = { over = 400 } }
-set = { class = "deep", reviewers = 3 }
-
-[[factory.rules]]
-when = { source = "agent", kind = "bug" }
-set = { maxUsd = 3, maxTurns = 10 }
-go = true
-
-[factory.kinds.bug]
-done = "commits"
-instruction = "Reproduce the bug first, then fix it."
-```
-
-- `set` takes `class` (`light`, `standard`, `deep`), `reviewers`, `maxUsd`, `maxTurns` and `rank = "first"`.
-- The class and the place that you give by hand win over each rule. Your class brings its own number of reviewers, but a
-  rule can add reviewers at a new commit.
-- The rules apply when a task goes on the line, and again when its run starts. A later edit is for new runs.
-- A new commit can raise the class and the number of reviewers. It never lowers them.
-- `go = true` lets a proposal start without you, within the week's cap (`weekUsd`). It needs `source`: `agent`, `chat`
-  or `tracker`. With no such rule, a proposal waits at the gate.
-
-**A rule on a label gives power to each person who can label a ticket.** The same is true for a priority and a parent.
-Before you write `go = true` or a lighter class on a label, check who can set it in your tracker.
-
-## A hook: `[[factory.hooks]]`
-
-A hook runs a command on an event of the line. It never holds or moves a task.
-
-```toml
-[scripts.run.notify]
-command = "./scripts/notify.sh"
-
-[[factory.hooks]]
-on = ["held", "merged", "step:check:fail", "ended:escaped"]
-run = ["notify"]
-```
-
-- The events are `held`, `queued`, `started`, `pr`, `merged`, `ended`, `ended:<end>`, `step:<step>` and
-  `step:<step>:<outcome>`.
-- The command also gets `DUCKDOCK_EVENT`, and `DUCKDOCK_WHY` with the code of the reason.
-- It has one minute. A failure is a line in the task's log.
-- duckdock sends an event at most once. It does not repeat an event that came while hostd was down.
-- Two hooks of a project run at one time. When 50 more wait, duckdock leaves out the next one.
-- No hook runs while the line is halted or while its settings have an error. duckdock does not send the event later.
-
-**A hook runs in the project's own checkout, beside your uncommitted work.** Let it send messages. Do not let it change
-files.
-
 ## What `when` reads
 
 All the keys must match. In a list, one match is enough. `not = { … }` holds when its keys do not all match.
@@ -211,7 +153,7 @@ say, write a command that gives a fact.
 | `DUCKDOCK_BASE` | what the branch started from: a commit or a branch |
 | `DUCKDOCK_CLASS` | the class of the task |
 | `DUCKDOCK_RUN_ID` | the same for the repeats after 75 and after a restart of hostd, new when you run the step again |
-| `DUCKDOCK_OUT` | the file for the outcome and the facts; a hook has none |
+| `DUCKDOCK_OUT` | the file for the outcome and the facts |
 
 This step waits for a staging server after the merge:
 
@@ -250,16 +192,3 @@ off = true
 ```
 
 duckdock removes such a step from its own saved settings and writes this same key there. Clear it to let the line merge.
-
-## `factory.auto` is gone
-
-Write each `[[factory.auto]]` again as a rule with `go = true`. Until then duckdock ignores it, and each proposal waits at
-the gate. `duckdock factory line` shows it and exits with 1.
-
-| Before | Now |
-|---|---|
-| `from = "agent"` | `when = { source = "agent" }` |
-| `maxUsd = 3` | `set = { maxUsd = 3 }` |
-| `maxTurns = 10` | `set = { maxTurns = 10 }` |
-
-The first match won before. Now the last one wins, so put the most important rule last.

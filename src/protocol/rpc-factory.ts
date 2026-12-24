@@ -145,8 +145,6 @@ export interface FactoryMethods {
   'factory.dispute_open': {}
   // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
   'factory.decisions': FactoryDecision[]
-  // The human resumes a project's autopass that the watch paused before 0.12.0.
-  'factory.resume': {}
   // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
   'factory.providerResume': {}
   // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one

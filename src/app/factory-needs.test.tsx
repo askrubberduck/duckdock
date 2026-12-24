@@ -68,30 +68,6 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
   }
 })
 
-// The mock never pauses autopass (hostd does on a defect it let through): factory.list's paused is stubbed.
-test("a paused autopass: its badge in its project's submenu of the menu, and Resume (factory.resume)", async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const calls: [string, any][] = []
-  const call = (h: string, m: string, p: any) => (
-    calls.push([m, p]),
-    m === 'factory.list'
-      ? mock.call(h, m as never, p as never).then((r: any) => ({
-          ...r,
-          projects: h === 'local' ? { ...r.projects, p1: { ...r.projects.p1, paused: true } } : r.projects,
-        }))
-      : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
-  )
-  const m = await mount({ tickets: mockTickets(), call } as never)
-  try {
-    expect((await m.lineMenu()).find((x) => x?.label === 'demo · local')!.hint).toBe('autopass paused')
-    await m.lineMenu('demo · local › Resume autopass')
-    expect(calls.some(([x, p]) => x === 'factory.resume' && p.project === 'p1')).toBe(true)
-  } finally {
-    m.done()
-  }
-})
-
 test('an out provider: its cell CLAUDE OUT, its next probe the tip; a click brings it back (factory.providerResume)', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()

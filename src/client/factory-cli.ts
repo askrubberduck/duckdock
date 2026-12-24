@@ -106,12 +106,6 @@ export const lineReport = (name: string, v: FactoryLineView) => {
     ways = new Map(i?.steps.map((s) => [s.id, s]))
   // an item keeps the line it started with: a step that is not of this one any more
   const gone = i?.steps.filter((s) => !v.steps.some((x) => x.id === s.id)) ?? []
-  // an item that started has the rules of its start
-  const rules = (i?.rules.map((h) => h.rule) ?? v.rules.map(({ from: _, ...x }) => x)).map((x, n) => {
-    const { from, ...now } = v.rules[n] ?? { from: '' },
-      text = JSON.stringify(x)
-    return [`  ${mark(i?.rules[n])}rule ${n + 1}`, text === JSON.stringify(now) ? from : 'as its run started', text]
-  })
   const lines: string[][] = [
     [`${name}${v.on ? '' : ': no factory settings ([factory] in its settings)'}`],
     ...v.steps.map((s) => [
@@ -130,8 +124,6 @@ export const lineReport = (name: string, v: FactoryLineView) => {
       'not in the settings any more',
       ...(whyNot(s) ? [whyNot(s)] : []),
     ]),
-    ...rules,
-    ...v.hooks.map((x) => ['  hook', x.from, x.on.join(', '), x.run.join(', ')]),
     ...(i
       ? [
           [
@@ -143,8 +135,6 @@ export const lineReport = (name: string, v: FactoryLineView) => {
             `${i.limits.reviewers} reviewers`,
             `$${i.limits.maxUsd}`,
             `${i.limits.maxTurns} turns`,
-            ...(i.rank ? ['first in the queue'] : []),
-            ...(i.go ? [`rule ${i.go} ${i.waits ? `does not let it go now: ${whyText(i.waits)}` : 'lets it go'}`] : []),
           ],
         ]
       : []),
@@ -294,8 +284,7 @@ export async function main(argv: string[]) {
       ...(q.words.length && { query: q.words.join(' ') }),
     }))
       console.log(decisionLine(d))
-  } else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
-  else if (cmd === 'lessons' && !rest.length)
+  } else if (cmd === 'lessons' && !rest.length)
     for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
   else if (
     cmd === 'lesson'

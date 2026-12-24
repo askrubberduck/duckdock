@@ -22,8 +22,8 @@ export function factoryTables(raw: Database) {
   // closes: 1 while its PR's body is still owed "Closes #n". watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
   // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
-  // GitHub's merge time, the held window's start. source, spawned_from, max_usd, max_turns: FactoryItem's
-  // (source, spawnedFrom, ...). reviewers: as many as a rule of the project wants (rulesOn, raiseOf), null: its class's.
+  // GitHub's merge time, the held window's start. source, spawned_from: FactoryItem's
+  // source, spawnedFrom.
   // file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: Asking, JSON; answer: its answer in, not yet sent to the builder
@@ -32,8 +32,7 @@ export function factoryTables(raw: Database) {
   // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
   // order, from: its words till then).
   // accepted_by: FactoryItem's acceptedBy.
-  // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn). rules: its project's
-  // [[factory.rules]] of that moment (FactoryRule[], JSON), which raise it (rulesOn).
+  // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn).
   // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
   // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
   // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
@@ -76,7 +75,6 @@ export function factoryTables(raw: Database) {
       end TEXT,
       hold INTEGER NOT NULL DEFAULT 0,
       line TEXT,
-      rules TEXT,
       step_at INTEGER,
       prompt TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0,
@@ -107,9 +105,6 @@ export function factoryTables(raw: Database) {
       merged_at INTEGER,
       source TEXT NOT NULL DEFAULT 'human',
       spawned_from TEXT,
-      max_usd REAL,
-      max_turns INTEGER,
-      reviewers INTEGER,
       file INTEGER NOT NULL DEFAULT 0,
       kind TEXT NOT NULL DEFAULT 'code',
       doc INTEGER,

@@ -762,19 +762,15 @@ describe('lessons', () => {
     expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
   }, 30_000)
 
-  test('a ticket without a kind and criteria: the foreman writes them once for its text; no rule lets them go, the human does, and the builder gets them', async () => {
+  test('a ticket without a kind and criteria: the foreman writes them once for its text; the human lets them go, and the builder gets them', async () => {
     advises = () => JSON.stringify({ kind: 'code', criteria: ['the login works', `no ${SECRET} in the log`] })
-    const l = await line('held', {
-      foreman: LESSONS,
-      intake: { status: 'Todo' },
-      rules: [{ when: { source: 'tracker' }, go: true }],
-    })
+    const l = await line('held', { foreman: LESSONS, intake: { status: 'Todo' } })
     await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
     const none = { kind: null, criteria: null }
     const drafted = (key: string) =>
       until(async () => ((await l.item(key))?.why?.code === 'drafted' ? l.item(key) : null), 10_000, `${key} drafted`)
     l.tk.put('ENG-2', 'Fix the logout.', none)
-    expect((await drafted('ENG-2')).prompt).toContain('- the login works') // the intake's, past the rule
+    expect((await drafted('ENG-2')).prompt).toContain('- the login works') // the intake's
     const i = await l.enqueue('ENG-1', 'Fix the login.', none)
     expect([i.state, i.why?.code]).toEqual(['proposed', 'drafted']) // the human's own enqueue: they have not seen them
     expect(i.prompt).not.toContain(SECRET)
@@ -787,7 +783,7 @@ describe('lessons', () => {
   test("a run starts only on the foreman's criteria that the item showed before the human's go", async () => {
     let writes = (): string => JSON.stringify({ kind: 'code', criteria: ['version 1'] })
     advises = () => writes()
-    const l = await line('held', { foreman: LESSONS, wip: 1, rules: [{ when: { source: 'agent' }, go: true }] })
+    const l = await line('held', { foreman: LESSONS, wip: 1 })
     const none = { kind: null, criteria: null }
     const go = (key: string) => act(l.c, l.p.id, key, { do: 'go' })
     const drafted = (key: string, text: string) =>
@@ -808,7 +804,7 @@ describe('lessons', () => {
     expect((await drafted('ENG-3', '- version 1')).state).toBe('proposed')
     await go('ENG-3')
     await l.reach('ENG-3', 'queued')
-    // an edit while it is queued, and a proposal that a rule let go: neither starts on what nobody saw
+    // an edit while it is queued, and a proposal that the human let go: neither starts on what nobody saw
     writes = () => JSON.stringify({ kind: 'code', criteria: ['version 2'] })
     l.tk.put('ENG-3', 'Fix the login now.', none)
     await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // a proposal's ticket is made in a trusted one
@@ -817,7 +813,8 @@ describe('lessons', () => {
       { created: [{ ref: 'p', key: 'ENG-9', url: 'https://tracker.test/ENG-9' }] }
     )
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
-    await l.c.call('factory.propose', { token, title: 'more', prompt: 'Do more.' })
+    const { key } = await l.c.call<{ key: string }>('factory.propose', { token, title: 'more', prompt: 'Do more.' })
+    await go(key)
     await l.reach('ENG-9', 'queued')
     await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })

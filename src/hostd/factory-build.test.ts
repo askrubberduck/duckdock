@@ -884,18 +884,18 @@ describe('the factory notification', () => {
     writeFileSync(join(src, '.duckdock/settings.toml'), '[factory]\nwip = 3\n') // its configured wip moves
     await until(() => (said() > n ? true : null), 5_000, 'the file edit said')
     n = said()
-    openDb(home).setSettings(`factory:${p.id}`, { paused: true }) // a write hostd did not make
+    openDb(home).setSettings(`factory:${p.id}`, { halted: { at: 1, by: 'the human' } }) // a write hostd did not make
     await until(() => (said() > n ? true : null), 5_000, 'the other connection said')
-    // a fact that no item carries: the spent of a run in factory_runs, let go by a rule
+    // a fact that no item carries: the spent of a run in factory_runs, sent back by the foreman
     const { raw } = openDb(home)
     raw.run(
       "INSERT INTO factory_runs (project, key, run, phase, step, spent, ts) VALUES (?, 'FP-9', 1, 'running', 'window', 1, ?)",
       [p.id, Date.now()],
     )
-    raw.run(
-      "INSERT INTO factory_log (project, key, run, from_state, to_state, reason, code, ts) VALUES (?, 'FP-9', 1, 'proposed', 'queued', 'go by rule 1', 'goByRule', ?)",
-      [p.id, Date.now()],
-    )
+    raw.run("INSERT INTO factory_ruled (project, key, run, kind, ts) VALUES (?, 'FP-9', 1, 'review', ?)", [
+      p.id,
+      Date.now(),
+    ])
     await until(async () => ((await list()).projects[p.id]?.week === 1 ? true : null), 5_000, 'the spend listed')
     await aTick()
     await aTick()

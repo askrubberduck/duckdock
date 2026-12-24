@@ -5,9 +5,8 @@ import type { Deps } from './factory.ts'
 
 // The journal of decisions and the week cap's count.
 export function createJournal(cx: Deps) {
-  const { db, flip, raw, settings, store } = cx
-  // The spent of the runs that a rule let go in the last 7 days (the log's rows; a key renamed by
-  // its ticket took them along).
+  const { db, raw, settings, store } = cx
+  // The spent of the runs that went on without the human in the last 7 days.
   const weekSpent = (project: ProjectId) =>
     store
       .goesSince(project, Date.now() - 7 * 86_400_000)
@@ -50,11 +49,6 @@ export function createJournal(cx: Deps) {
               ),
           )
           .slice(0, limit)
-      },
-      resume(p: Params<'factory.resume'>) {
-        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-        flip(p.project, { paused: false })
-        return {}
       },
     },
     weekSpent,

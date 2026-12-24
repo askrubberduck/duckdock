@@ -253,8 +253,6 @@ export const lineItem = (
   blockedBy: [],
   blocked: false,
   acceptedBy: null,
-  maxUsd: null,
-  maxTurns: null,
   class: null,
   classBy: null,
   limits: { maxUsd: 10, maxTurns: 30, reviewers: 1 },

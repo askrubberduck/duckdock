@@ -162,11 +162,11 @@ export const spark = (v: (number | null)[], range?: [number, number]) => {
     .join('')
 }
 
-// The projects a host's line shows: set up, with items, halted or paused.
+// The projects a host's line shows: set up, with items, halted.
 export const lineProjects = (r: Result<'factory.list'>) => {
-  const having = (k: 'config' | 'halted' | 'paused') =>
+  const having = (k: 'config' | 'halted') =>
     Object.entries(r.projects).flatMap(([id, p]) => (p[k] ? [asProjectId(id)] : []))
-  return [...new Set([...having('config'), ...r.items.map((i) => i.project), ...having('halted'), ...having('paused')])]
+  return [...new Set([...having('config'), ...r.items.map((i) => i.project), ...having('halted')])]
 }
 // A halt as the line shows it: who, and when.
 export const haltText = (h: FactoryHalt) => `${byText(h.by)} · ${fmtTime(h.at)}`

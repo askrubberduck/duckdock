@@ -1,7 +1,7 @@
 // The words of a project's line: its steps, their conditions (the keys of a when) and why a ticket walks a step or not.
 // Made from the settings' data, for each screen that shows them.
 import { kindName, t, type MsgKey } from '../i18n/index.ts'
-import { type FactoryRule, isOwn, nameOf, type StepId, type WayStep, type When } from '../protocol.ts'
+import { isOwn, nameOf, type StepId, type WayStep, type When } from '../protocol.ts'
 import { outcomeText, stepWord } from './lane.ts'
 
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -73,17 +73,4 @@ export function stepWhy(s: WayStep, of: readonly WayStep[]): string {
   if (s.by === 'work') return t(s.id === 'accept' ? 'line.why.doc' : 'line.why.code')
   if (s.by === 'went') return t('line.why.went')
   return t('line.why.off')
-}
-
-// A rule that holds for a ticket: its condition, then what it sets.
-export const ruleText = ({ when, set, go }: FactoryRule, of: Titled) => {
-  const to = [
-    set?.class && t('line.set.class', { v: set.class }),
-    set?.reviewers !== undefined && t('line.set.reviewers', { n: set.reviewers }),
-    set?.maxUsd !== undefined && t('line.set.usd', { n: set.maxUsd }),
-    set?.maxTurns !== undefined && t('line.set.turns', { n: set.maxTurns }),
-    set?.rank && t('line.set.first'),
-    go && t('line.set.go'),
-  ].filter(Boolean)
-  return `${when ? whenText(when, of) : t('line.why.always')} · ${to.join(', ')}`
 }

@@ -147,7 +147,6 @@ export const FACTORY_PARAMS = {
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
   }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
-  'factory.resume': P(project),
   'factory.providerResume': P({ key: str }),
   'factory.lessons': P(project),
   'factory.lesson': P({ ...project, id: num, verdict: oneOf(['approve', 'reject', 'retire']), text: str.optional() }),

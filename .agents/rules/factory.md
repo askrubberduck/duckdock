@@ -76,8 +76,8 @@ paths:
   the same commit again (`sameWork`) only `swap`: no round is counted, so more words would never end (`leadsBy`). While it
   reads or acts, the hold is the line's (`led`): the human owes nothing, and no push goes out. It leaves the ticket to
   the human only for what the product must do, or a known defect or risk to accept. `factory_ruled` has each act and its result. Two bad results in a
-  row rest the rule for `RULE_REST.days`. All else is advised on. A ticket's go has no such level: `[[factory.rules]]`
-  owns it. The journal's `by` is `foreman`.
+  row rest the rule for `RULE_REST.days`. All else is advised on. A ticket's go has no such level:
+  it is the human's. The journal's `by` is `foreman`.
 - A project's Factory tab in the app and its rows in the TUI's project popup draw `foremanTab`
   (`src/client/foreman-settings.ts`). It names the layer of each value. A key that the trusted project file sets is
   read-only there. The limits and the foreman in a copy's local layer turn no line on (`effective`).
@@ -87,7 +87,7 @@ paths:
   only the human drops it. The row `opinion` picks a diverged run's next builder alone.
 - No agent decides for the human: the product role and its watch (the human, 2026-12-22), the line's decide model and the
   roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's. The journal
-  keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
+  keeps the old rows for the history and the costs.
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
   way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
   answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
@@ -155,13 +155,7 @@ paths:
   into it.
 - An item has no stored line while it is queued. The line is written at its first step.
 - Past the PR, the item's limits stop nothing.
-- `[[factory.rules]]` sets class, reviewers, limits and place as an item goes on the line. The last match wins, and the
-  human's class and place win over all. They apply again as a run starts, and the run keeps them (`ItemRow.rules`), also
-  under a settings error. A new commit can only raise the class and the reviewers. `go = true` needs a `source`, and reads
-  nothing that the gate does not know.
-- `[[factory.hooks]]` (`factory-hooks.ts`) runs from the machine's listeners `log` and `outcome`, after the write. It
-  never holds or moves an item. Code that takes a built-in step's outcome without `advance` calls `outcomeOf`.
-- `factory.line` shows the engine's own verdicts (`pathOf`, `rulesOn`, `readWhen`). Add a reason there, never in a second
+- `factory.line` shows the engine's own verdicts (`pathOf`, `readWhen`). Add a reason there, never in a second
   evaluator.
 - What an item's agents and the human say is one thread, `factory.talk` (the human, 2026-12-22). hostd writes each word
   into `factory_talk` as it is said (`store.talk`, in the act's transaction when it has one). The thread adds the

@@ -348,7 +348,8 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
   const raw = openDb(await temp()).raw
   const store = () => createFactoryStore(raw)
   store()
-  for (const c of ['plan TEXT', 'subtasks TEXT', 'split INTEGER']) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c}`)
+  for (const c of ['plan TEXT', 'subtasks TEXT', 'split INTEGER', 'rules TEXT'])
+    raw.run(`ALTER TABLE factory_items ADD COLUMN ${c}`)
   const steps = (...ids: string[]) => JSON.stringify(ids.map((id) => ({ id })))
   const old = steps('plan', 'plan/scan', 'build', 'check')
   for (const [key, phase, step, hold, code] of [
@@ -403,7 +404,7 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
 test("a 0.13 database's roles and its steps with ask or agent go: no item waits for them, no chat of theirs works for the line", async () => {
   const raw = openDb(await temp()).raw
   createFactoryStore(raw)
-  for (const c of ['asked', 'acceptor', 'report', 'outcome', 'lowered'])
+  for (const c of ['asked', 'acceptor', 'report', 'outcome', 'lowered', 'rules'])
     raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} TEXT`)
   const line = JSON.stringify([
     { id: 'build/spec', type: 'ask', outcomes: ['pass', 'fail'] },
@@ -616,7 +617,6 @@ test('the metrics and the week cap count the same over a journal from before its
   const go = (why: FactoryLogWhy): [Place | null, Place, FactoryLogWhy] => ['proposed', 'queued', why]
   const DECIDE = 'decide:typesafe:small'
   const runs: Record<string, [Place | null, Place, FactoryLogWhy][]> = {
-    RULE: [[null, 'proposed', 'from A-1 run 1'], go(because('goByRule', { rule: 2 }))],
     PRODUCT: [go(because('goBy', { by: 'product:pm' }))],
     DECIDE: [go(because('goByNote', { by: DECIDE, note: 'small' }))],
     HUMAN: [go(because('byNote', { by: 'the human', note: 'go by rule 2' }))],
@@ -683,7 +683,7 @@ test('the metrics and the week cap count the same over a journal from before its
   }
   const coded = await counts(one.c)
   expect(coded).toMatchObject({
-    week: 1 + 2 + 4 + 16 + 64, // the rule's, the product's, decide's, the product's research, the race's
+    week: 1 + 2 + 8 + 32, // the product's, decide's, the product's research, the race's
     metrics: { limited: { k: 3 }, released: 1, humanMin: 4, fpy: { k: 1, n: 2 } },
     gate: ['clarify', 'research', undefined, 'go'],
     pr: 'https://github.com/me/x/pull/7',

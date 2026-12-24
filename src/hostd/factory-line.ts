@@ -19,7 +19,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // What the line shows before a ticket goes on it: its steps and a ticket's way on them, and the readiness card.
 export function createLine(cx: Deps, mods: () => Ctx) {
-  const { config, db, get, halted, kindsOf, paused, settings, store } = cx
+  const { config, db, get, halted, kindsOf, settings, store } = cx
   return {
     api: {
       async line(p: Params<'factory.line'>): Promise<FactoryLineView> {
@@ -47,8 +47,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           r = on ?? {
             ...ticketReads(await mods().readTicket(p.project, key), kindsOf(p.project), c),
             ...(old?.class && { class: old.class, class_by: old.class_by }),
-          },
-          cap = { paused: paused(p.project), weekSpent: () => mods().weekSpent(p.project) }
+          }
         // a run under way has the line it started with
         return {
           ...view,
@@ -57,7 +56,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             r,
             !!on,
             c,
-            cap,
             cx.stepsIn({ project: p.project, line: on?.line ?? null }),
             on ? went(on) : undefined,
           ),

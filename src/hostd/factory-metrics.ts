@@ -18,16 +18,16 @@ import {
   isJudging,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
+import { OVER } from './factory-policy-line.ts'
 import { nextTag } from './factory-policy-release.ts'
 import { byKind, routeFrom } from './factory-policy-router.ts'
-import { OVER } from './factory-policy-rules.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
 import { logOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // What the line shows: its list, an item's thread, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
-  const { config, db, halted, paused, settings, store, switches } = cx
+  const { config, db, halted, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId) =>
     routeFrom(project, store.movesIn(project), [...store.runsIn(project), ...store.itemsIn(project)], Date.now())
@@ -61,7 +61,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       return {
         ...(c && { config: c }),
         ...(halt && { halted: halt }),
-        ...(paused(id) && { paused: true }),
         held: held[id] ?? 0,
         week: c ? mods().weekSpent(id) : 0,
         mergeQueue: queues[id] ?? [],

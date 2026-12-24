@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react'
 import { useLineView } from '../client/factory-reads.ts'
 import { questionOf } from '../client/factory-screen.ts'
 import { outcomeText, titleOf } from '../client/lane.ts'
-import { ruleText, stepAbout, stepTitle, stepWhy, whenText } from '../client/line-text.ts'
+import { stepAbout, stepTitle, stepWhy, whenText } from '../client/line-text.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   baseOf,
@@ -525,7 +525,6 @@ function path(s: Screen, steps: ReturnType<typeof drawn>, way: WayStep[] | undef
     i = s.one,
     read = steps.find((y) => y.id === s.step)
   if (!read && !way) return null
-  const rules = (i?.rules ?? []).filter((r) => r.is === 'yes').map((r) => ruleText(r.rule, way!))
   return (
     <article
       ref={s.path as Ref<HTMLElement>}
@@ -553,14 +552,7 @@ function path(s: Screen, steps: ReturnType<typeof drawn>, way: WayStep[] | undef
             </span>
           </header>
           {x?.f.cond === 'YOU' && questionOf(x) !== titleOf(x.i) && <p>{questionOf(x)}</p>}
-          {i && (
-            <p className="muted">
-              {t('line.class', { cls: i.class, n: i.limits.reviewers })}
-              {rules.map((r) => (
-                <span key={r}> {t('line.rule', { rule: r })}</span>
-              ))}
-            </p>
-          )}
+          {i && <p className="muted">{t('line.class', { cls: i.class, n: i.limits.reviewers })}</p>}
           <ol data-path={s.key}>
             {way.map((y) => {
               const state = stateOf(y)

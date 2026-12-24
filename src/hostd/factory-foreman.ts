@@ -41,7 +41,7 @@ import {
   ruledWent,
   stopText,
 } from './factory-policy-foreman.ts'
-import { goUsd, overWeek } from './factory-policy-rules.ts'
+import { limitsOf, overWeek } from './factory-policy-line.ts'
 import { repeatOf } from './factory-policy-verdict.ts'
 import { DAY, descOf } from './factory-policy.ts'
 import { adviceOf, whyOf, type AdviceRow, type Dispute, type ItemRow } from './factory-store.ts'
@@ -154,7 +154,8 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       return act
         && actsOf(i, Date.now()).includes(act)
         && (kind !== 'review'
-          || overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: goUsd(x, c) }) === null)
+          || overWeek({ cap: c.weekUsd, spent: () => mods().weekSpent(x.project), usd: limitsOf(x, c).maxUsd })
+            === null)
         ? act
         : null
     }
@@ -279,7 +280,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       shas: [...new Map(vs.map((v) => [v.round, { round: v.round, sha: v.sha }])).values()],
       repeat: repeatOf(vs),
       stop: clean(stopText(n, whyOf(r.why))),
-      spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${r.max_usd ?? c.maxUsd}` : ''}.`,
+      spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${c.maxUsd}` : ''}.`,
       open,
       leads,
       own,

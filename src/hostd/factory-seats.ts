@@ -9,7 +9,7 @@ import {
   type ProjectId,
   readsDiff,
 } from '../protocol.ts'
-import { fallbackOf, RISK, risksOf, rulesIn, seatOf, seatsOf } from './factory-policy-rules.ts'
+import { fallbackOf, RISK, risksOf, seatOf, seatsOf } from './factory-policy-line.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import { chainOf, type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -66,7 +66,7 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
     } satisfies ReturnType<typeof diffOf>
   }
   const diffAt = async (r: ItemRow, st: Result<'workspace.status'>, sha: string | null | undefined) => {
-    const asks = cx.stepsIn(r).some((s) => readsDiff(s.only)) || rulesIn(r).some((x) => readsDiff(x.when))
+    const asks = cx.stepsIn(r).some((s) => readsDiff(s.only))
     if (isDoc(r) || !asks) return {}
     const diff = await changed(r, st, sha)
     return diff && { diff: JSON.stringify(diff) }

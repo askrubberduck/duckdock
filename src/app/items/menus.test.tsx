@@ -123,14 +123,13 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     ...r,
     items: [run],
     projects: {
-      [id]: lineProject({ paused: true, config: {} }),
+      [id]: lineProject({ config: {} }),
     },
   })
   if (!p) throw new Error('no project')
   const acts: LineMenuActions = {
     toggleForm: () => void did.push(['form']),
     halt: (ps, on) => void did.push(['halt', ps.map((x) => x.name), on]),
-    resumeAuto: (x) => void did.push(['resumeAuto', x.name]),
     setUp: (h, x) => void did.push(['setUp', h, x]),
   }
   const items = lineMenu({ projects: [p], form: true }, acts)
@@ -139,7 +138,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   press(items, t('factory.putOnGate'))
   const sub = items.at(-1)!.sub!
   press(sub, t('factory.halt'))
-  expect(labels(sub)).toEqual([t('factory.halt'), t('factory.resumeAuto'), null, t('factory.settings')])
+  expect(labels(sub)).toEqual([t('factory.halt'), null, t('factory.settings')])
   press(sub, t('factory.settings'))
   expect(did).toEqual([['form'], ['halt', ['demo'], true], ['setUp', 'local', 'p1']])
 })

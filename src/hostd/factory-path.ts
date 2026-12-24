@@ -1,11 +1,9 @@
 import {
-  atGate,
   FACTORY_CLASS,
   isStep,
   lineOf,
   LINE,
   nameOf,
-  notStarted,
   pathMarks,
   pathOf,
   placeOf,
@@ -18,7 +16,7 @@ import {
   type Went,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
-import { autopassOf, limitsOf, lineFacts, mayRise, ruledOf, rulesOn, type Reads } from './factory-policy-rules.ts'
+import { limitsOf, lineFacts, mayRise, type Reads } from './factory-policy-line.ts'
 import { readOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { effective } from './settings-layers.ts'
 
@@ -56,8 +54,6 @@ export function lineView(v: SettingsView): FactoryLineView {
         ...(spendsAt(line, s.id, id) && { spends: true as const }),
       })),
     })),
-    rules: ((own?.error ? null : f?.rules) ?? []).map((x) => ({ ...x, from: from('rules') })),
-    hooks: ((own?.error ? null : f?.hooks) ?? []).map((x) => ({ ...x, from: from('hooks') })),
   }
 }
 
@@ -77,38 +73,26 @@ export const ticketReads = (v: TicketView, kinds: Kinds, c: FactoryConfig): Read
     source: c.intake?.status?.toLowerCase() === state.toLowerCase() ? `tracker:${state}` : 'human',
     class: null,
     class_by: null,
-    max_usd: null,
-    max_turns: null,
-    reviewers: null,
     risk: 0,
     diff: null,
     went: null,
-    rules: null,
   }
 }
 
-// Where an item goes on its line, as the engine reads it now: what is at the gate under the rules as they would set
-// it, any other as it stands. cap: what may hold back a rule with go (autopassOf).
+// Where an item goes on its line, as the engine reads it now.
 export function pathView(
   key: string,
-  now: Reads,
+  r: Reads,
   onLine: boolean,
   c: FactoryConfig,
-  cap: { paused: boolean; weekSpent: () => number },
   line: readonly StepRow[] = LINE,
   went: Went & { said: Said } = { verdict: null, checkFailed: false, said: { check: null, review: null, own: [] } },
 ): NonNullable<FactoryLineView['item']> {
-  const at = placeOf(now),
-    gate = notStarted(at),
-    anew = atGate(at),
-    r = anew && now.class_by === 'rule' ? { ...now, class: null, class_by: null } : now, // as hostd reads it there
-    { set, go, rules } = rulesOn(r, c, gate),
-    i = anew ? ruledOf(r, set) : r,
-    { maxUsd, maxTurns, reviewers } = limitsOf(i, c),
-    pass = anew && go !== null ? autopassOf(r, c, cap.paused, cap.weekSpent) : null,
-    up = mayRise(i, c),
-    facts = lineFacts(i, c),
-    about = facts.about && { ...facts.about, yet: { ...facts.about.yet, class: up.classes } },
+  const at = placeOf(r),
+    { maxUsd, maxTurns, reviewers } = limitsOf(r, c),
+    up = mayRise(r, c),
+    facts = lineFacts(r, c),
+    about = facts.about && { ...facts.about, yet: { ...facts.about.yet, class: up ? [up] : [] } },
     stands = isStep(at) ? at : r.step,
     marks = pathMarks(line, { ...r, step: stands }, { ...facts, ...went })
   return {
@@ -116,13 +100,10 @@ export function pathView(
     at: onLine ? at : null,
     kind: r.kind,
     source: r.source,
-    class: i.class ?? FACTORY_CLASS,
-    classBy: anew && set.class ? 'rule' : (r.class_by ?? 'default'),
+    class: r.class ?? FACTORY_CLASS,
+    classBy: r.class_by ?? 'default',
     limits: { maxUsd, maxTurns, reviewers },
-    ...(anew && set.rank && { rank: set.rank }),
-    ...(pass && go !== null && { go, ...('why' in pass && { waits: pass.why }) }),
-    rules,
-    steps: pathOf(line, { ...facts, ...(about && { about }), more: up.seats }, stands).map((s, n) => ({
+    steps: pathOf(line, { ...facts, ...(about && { about }), more: !!up }, stands).map((s, n) => ({
       ...s,
       ...(line[n]!.title && { title: line[n]!.title }),
       ...(line[n]!.only && { when: line[n]!.only }),
@@ -131,12 +112,12 @@ export function pathView(
   }
 }
 
-// Each ticket on its line, for factory.line without a key. Its steps read no cap of a rule with go.
+// Each ticket on its line, for factory.line without a key.
 export const waysView = (
   rows: readonly { r: Reads; line: readonly StepRow[]; went: Went & { said: Said } }[],
   c: FactoryConfig,
 ) =>
   rows.map(({ r, line, went }) => ({
     key: r.key,
-    steps: pathView(r.key, r, true, c, { paused: true, weekSpent: () => 0 }, line, went).steps,
+    steps: pathView(r.key, r, true, c, line, went).steps,
   }))

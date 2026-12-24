@@ -77,7 +77,7 @@ export const foremanLevel = (f: FactorySettings['foreman'], kind: ForemanKind): 
   f?.levels?.[kind] ?? (kind === 'review' && f?.model !== false ? 'rule' : 'advise')
 // The acts that a rule may take on a kind: each goes on with the same work under the same criteria. A dispute's is
 // hostd's own; a failed review's is the one that the foreman's model picks of them (rework: its note goes with it). A kind
-// without one has no such level: a ticket's go has its own rules ([[factory.rules]]), and the rest changes what the human
+// without one has no such level: a ticket's go is the human's, and the rest changes what the human
 // asked for.
 export const RULED = { dispute: ['keep'], review: ['rework', 'swap'] } as const satisfies Partial<
   Record<ForemanKind, readonly AdvisedAct[]>

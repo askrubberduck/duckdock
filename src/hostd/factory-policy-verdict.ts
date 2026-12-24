@@ -11,7 +11,7 @@ import {
   type FactoryCriterion,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { seatsOf } from './factory-policy-rules.ts'
+import { seatsOf } from './factory-policy-line.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
 import type { VerdictRow } from './factory-store-rows.ts'
 import { amendedOf, droppedOf, type ItemRow, whyOf, wentOf } from './factory-store.ts'
