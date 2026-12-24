@@ -127,7 +127,6 @@ export const KEYS: Binding[] = [
   { id: 'shell', ctx: ['chats'], keys: [], label: 'tui.k.shell', desc: 'tui.d.shell' },
   { id: 'shellNext', ctx: ['chats', 'global'], keys: ['ctrl+]'], label: 'tui.k.shellNext', desc: 'tui.d.shellNext' },
   { id: 'shellNew', ctx: ['chats'], keys: [], label: 'tui.k.shellNew', desc: 'tui.d.shellNew' },
-  { id: 'views', ctx: ['chats'], keys: [], label: 'tui.k.views', desc: 'tui.d.views' }, // the workspace's views (ViewSettings): a chooser
   { id: 'remote', ctx: ['chats'], keys: [], label: 'tui.k.remote', desc: 'tui.d.remote' },
   { id: 'keepWarm', ctx: ['chats'], keys: [], label: 'agents.keepWarm', desc: 'chat.keepWarmTip' }, // AGENT_TRAITS keepWarm only
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
@@ -257,7 +256,6 @@ export const SLASH: Record<string, string> = {
   subchats: 'subchats',
   statusline: 'statusline',
   prefs: 'prefs',
-  views: 'views',
   top: 'top',
   search: 'search',
   latest: 'bottom', // the transcript's (or the main view's) oldest loaded and newest

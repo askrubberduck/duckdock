@@ -3,7 +3,6 @@ import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { AgentConfig } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
-import type { ViewState } from './board.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type Place, placeOf, type Standing } from './factory-steps.ts'
@@ -76,7 +75,6 @@ export interface FactoryItem extends Standing {
   classBy: FactoryClassBy | null
   rank: number // its place among its project's queued items: lower starts first, then createdAt (the act rank)
   limits: { maxUsd: number; maxTurns: number; reviewers: number }
-  views?: ViewState[] // its views' last builds, this run's; absent: none ran
   createdAt: number
   updatedAt: number
 }
@@ -95,12 +93,9 @@ export const stepChatOf = (
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
   builderOf(i)?.agent ?? i.pick ?? null
 // What the Factory's counts read while it is closed (factory.counts): factory.list's items, lessons and
-// projects cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
+// projects cut to the fields that lane.ts factoryCounts and serve's needsOf read. A factory.list result
 // is one too.
-export type CountedItem = Pick<
-  FactoryItem,
-  'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review' | 'workspace' | 'views'
->
+export type CountedItem = Pick<FactoryItem, 'project' | 'key' | 'run' | keyof Standing | 'waits' | 'chats' | 'review'>
 export type CountedProject = Pick<LineProject, 'signoff' | 'settingsError'>
 export interface FactoryCounted {
   items: CountedItem[]
@@ -123,8 +118,6 @@ export const counted = (r: {
     waits: i.waits,
     chats: i.chats,
     ...(i.review && { review: i.review }),
-    workspace: i.workspace,
-    ...(i.views && { views: i.views }),
   })),
   lessons: r.lessons.map((l) => ({ id: l.id })),
   projects: Object.fromEntries(

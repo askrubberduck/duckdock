@@ -155,7 +155,6 @@ export function popKeys(m: PopKeysModel) {
       else if (pop.kind === 'subs' && id === 'tab' && it?.add) (setPop(parentOf(pop) ?? null), it.add()) // as enter: closed first
       else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
-      else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
       else if (fac && k.sequence === 'A') toggleLine()
       else if (fac && k.sequence === 'R') resumeProviders()
       else if (LETTERS.has(pop.kind) && it?.keys?.[id]) it.keys[id]!()

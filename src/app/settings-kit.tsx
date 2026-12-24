@@ -645,7 +645,6 @@ export function Dirty({
   s,
   label = t('common.save'),
   blocked,
-  at,
 }: {
   on: boolean
   save: () => void
@@ -653,7 +652,6 @@ export function Dirty({
   s: Save
   label?: string
   blocked?: string
-  at?: ReactNode
 }) {
   const c = useContext(Ctx)
   const ref = useRef(save)
@@ -674,7 +672,6 @@ export function Dirty({
             <span className="grow">
               {t('settings.unsaved')}
               {blocked && ` · ${blocked}`}
-              {blocked && at && <> · {at}</>}
             </span>
             <button
               className="btn"

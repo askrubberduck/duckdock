@@ -315,7 +315,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       merge_why: null,
       comment: null,
     })
-    if (seats) mods().viewsAt(now, 'accept')
     mods().again(now)
     return true
   }

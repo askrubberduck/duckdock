@@ -21,7 +21,6 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { DockBanner } from './settings-dock.tsx'
 import { EnvTab } from './settings-env.tsx'
-import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ForemanSec } from './settings-foreman.tsx'
 import { ForgeTokens } from './settings-forges.tsx'
 import { ConnectionPage, OverviewTab } from './settings-host.tsx'
@@ -81,7 +80,6 @@ test("a save on the project page leaves what it has no field for alone: [factory
           setup: 'make',
         },
         files: [],
-        views: { map: { serve: 'serve $PORT', prompt: 'p', at: [] } },
       },
       save: (p) => void (saved = p),
       discard() {},
@@ -177,53 +175,6 @@ test('Connection: an edit made while a save is out stays a draft once that save 
   await settle(r)
   expect(form().raw).toBe(B)
   expect(dirty().on).toBe(true)
-})
-
-test("Views: the file's read only, a preset added and saved as a local view, no $PORT blocks the save", async () => {
-  let el: ReactNode, saved: unknown
-  const file = { serve: 'node s.mjs --port $PORT', prompt: 'p', at: ['gate'] },
-    mine = { serve: 'python3 -m http.server $PORT', prompt: 'q' }
-  function Host() {
-    const s = { busy: false, ok: false, err: null, go() {} } as never
-    el = LocalForm({
-      ...copyForm(),
-      sub: 'chats',
-      cur: { views: { mine } },
-      save: (p) => void (saved = p),
-      discard() {},
-      s,
-      host: 'local',
-      toEnv() {},
-      effective: { views: { floorplan: file, mine } } as never,
-    })
-    return <text>form</text>
-  }
-  setLinks({ labs: ['views'] })
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const sec = () => all(el).find((e) => e.props.file !== undefined && e.props.views)?.props
-  const dirty = () => all(el).find((e) => e.props.discard && 'blocked' in e.props)!.props
-  await settle(r)
-  expect(sec()!.file.map(([n]: [string]) => n)).toEqual(['floorplan'])
-  expect(sec()!.views.map((v: { name: string }) => v.name)).toEqual(['mine'])
-  await act(async () => sec()!.set([...sec()!.views, { name: 'graphify', ...VIEW_PRESETS.graphify }]))
-  await settle(r)
-  expect(dirty().blocked).toBeUndefined()
-  dirty().save()
-  expect(saved).toEqual({
-    views: {
-      graphify: {
-        at: ['accept'],
-        agent: 'claude',
-        keep: 'graphify-out',
-        serve: VIEW_PRESETS.graphify.serve,
-        prompt: VIEW_PRESETS.graphify.prompt,
-      },
-    },
-  })
-  await act(async () => sec()!.set([{ ...sec()!.views[0], serve: 'python3 -m http.server 8000' }]))
-  await settle(r)
-  expect(dirty().blocked).toBe(t('settings.views.serveBad'))
-  setLinks({ labs: [] })
 })
 
 // Regression: a two-way switch could not set false over the app layer's true.
@@ -403,7 +354,6 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
         workspaces: 0,
         removed() {},
         toEnv() {},
-        toChats() {},
         dock,
         layer: d, // dock.json: the patches merged
       })
@@ -543,7 +493,6 @@ test("a repo's setting: own on the repository, over it on the copy; both reset t
       workspaces: 0,
       removed() {},
       toEnv() {},
-      toChats() {},
       dock: async (patch) => (sent.push(patch), (d = merge(d, patch) as DockSettings), await mock.dockChanged!(), d),
       layer: d,
     })
@@ -854,7 +803,6 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
       workspaces: 0,
       removed() {},
       toEnv() {},
-      toChats() {},
     })
     const e = all(page).find((x) => x.type === LocalForm)
     return e ? (

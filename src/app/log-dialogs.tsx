@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Dialogs that show a log or a list: recent notices, a failed install's log, a view's failed build.
+// Dialogs that show a log or a list: recent notices, a failed install's log.
 import { installOf } from '../client/installs.ts'
 import { run } from '../client/notices.ts'
 import { useDomainValue } from '../client/scope.ts'
@@ -80,26 +80,6 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
           onClick={() => (close(), void run(x.retry()))}
         >
           {t('install.retry')}
-        </button>
-      </div>
-    </Dialog>
-  )
-}
-
-// A view's failed build (ViewState.log, hostd's redacted tail).
-export function ViewLog({ title, log, close }: { title: string; log: string; close: () => void }) {
-  return (
-    <Dialog onClose={close}>
-      <h2 className="title">{title}</h2>
-      <LogView text={log} />
-      <div className="dialog-foot">
-        <button
-          type="button"
-          className="btn solid"
-          autoFocus
-          onClick={close}
-        >
-          {t('labs.done')} <kbd>esc</kbd>
         </button>
       </div>
     </Dialog>

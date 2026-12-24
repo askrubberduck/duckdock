@@ -3,7 +3,6 @@ import type { WorkspaceTicket } from '../params-base-schema.ts'
 import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
 import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
 import type { AgentKind, WorkspaceMode } from './base.ts'
-import type { ViewState } from './board.ts'
 import type { ForgeInfo } from './forge.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import { SECRET_REF } from './secret-ref.ts'
@@ -35,8 +34,7 @@ export interface Project {
   // absent: origin.
   remote?: string
   forge?: ForgeInfo // the approved origin's forge (hostd's forges.ts); absent: a local origin
-  layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
-  views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
+  layout: ProjectLayout // hostd's layoutOf of the gated layers' layout; a change is sent as a project notification
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
   // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed
   feed?: false
@@ -90,7 +88,6 @@ export interface Workspace {
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number }
   review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
-  views?: ViewState[] // the last builds of views in its dir, this hostd run's (building while one runs); absent: none ran
 }
 // The repositories that a task in folder can take: the host's git projects under its path, none inside another.
 export function taskRepos<P extends Pick<Project, 'path' | 'git'>>(

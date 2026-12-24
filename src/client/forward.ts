@@ -5,11 +5,11 @@ import { t } from '../i18n/index.ts'
 import { ending, logins } from './held.ts'
 import { tunnel } from './tunnel.ts'
 
-// A host's port here (a view's iframe, a loopback link opened in this machine's browser): one ssh -L per host and
-// port, shared by refs (each hostForward one, given back by hostUnforward with its id) and closed when the last is;
+// A host's port here (a loopback link opened in this machine's browser): one ssh -L per host and port,
+// shared by refs (each hostForward one, given back by hostUnforward with its id) and closed when the last is;
 // registered as a login is, so a client exiting closes it too. Resolves with the local port once ssh listens on it
 // (tunnel.ts), and the forward's id. The same number as the host's where free: a page may check its Host header
-// (floorplan's serve answers 403 to another). A forward dead after sleep exits, and the next open starts another. v6:
+// (some answer 403 to another). A forward dead after sleep exits, and the next open starts another. v6:
 // to the host's ::1, for a server that listens there only (sshd resolves localhost to 127.0.0.1 alone on some hosts).
 type Forward = { id: number; refs: number; up: Promise<number>; close(): Promise<void> }
 const forwards = new Map<string, Forward>()

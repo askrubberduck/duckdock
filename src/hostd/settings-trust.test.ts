@@ -587,7 +587,7 @@ test('settings.useRepo: an untrusted fileless copy opts in to its repo layer alo
 
 test("a set-url off the approved origin holds the repo layer, the new origin's MCP servers and tracker scope till confirmed", async () => {
   const { a, pa } = await repoHosts()
-  const [x, y] = [{ branchPrefix: 'x/' }, { branchPrefix: 'y/', views: { map: { serve: 'serve $PORT', prompt: 'p' } } }]
+  const [x, y] = [{ branchPrefix: 'x/' }, { branchPrefix: 'y/', feed: false }]
   await a.call('settings.dock', { dock: { repos: { 'github.com/me/x': x, 'github.com/me/y': y } } })
   const mcp = (repo: string) => ({
     command: process.execPath,
@@ -622,16 +622,16 @@ test("a set-url off the approved origin holds the repo layer, the new origin's M
     originChanged: { was: expect.stringContaining('Me/x'), now: 'https://github.com/me/y.git' },
     effective: { branchPrefix: 'duckdock/' },
   })
-  expect([v.effective.views, v.from?.views]).toEqual([undefined, undefined])
+  expect([v.effective.feed, v.from?.feed]).toEqual([undefined, undefined])
   expect(await chat()).toEqual(before)
-  // The project shows its new origin (broadcast), its views none.
+  // The project shows its new origin (broadcast), its feed on.
   const shown = a.notes.filter((n) => n.method === 'project' && n.params.id === pa.id).at(-1)
   expect(shown?.params.origin).toBe('https://github.com/me/y.git')
-  expect(shown?.params.views).toBeUndefined()
+  expect(shown?.params.feed).toBeUndefined()
   // Confirmed: all three follow y.
   await a.call('settings.approveOrigin', { project: pa.id, now: 'https://github.com/me/y.git' })
   const w = await get()
-  expect(w).toMatchObject({ repo: y, effective: y, from: { views: 'repo', 'views.map': 'repo' } })
+  expect(w).toMatchObject({ repo: y, effective: y, from: { feed: 'repo' } })
   expect([w.repoHeld, w.originChanged]).toEqual([undefined, undefined])
   expect(await chat()).toEqual({ servers: ['my'], tracker: 'github.com/me/y' })
 })

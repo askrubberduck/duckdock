@@ -37,7 +37,7 @@ import { Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { AmendAct, ForemanCard } from './factory-foreman.tsx'
 import { lessonActs } from './factory-lessons.tsx'
-import { ItemVerdict, ViewButtons, type FactoryProject } from './factory-parts.tsx'
+import { ItemVerdict, type FactoryProject } from './factory-parts.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {
@@ -355,11 +355,6 @@ export const inboxOf = (
                 {t('work.openChat')}
               </button>
             )}
-            <ViewButtons
-              host={p.host}
-              i={i}
-              names={p.views}
-            />
           </div>
         </>
       )

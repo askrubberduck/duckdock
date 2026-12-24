@@ -3,7 +3,7 @@
 // Panes (layout.ts keys): each of the workspace's chats with a tab ("chat:<key>"), its panel tabs ("panel:<kind>") and
 // dock tabs ("dock:<kind>", "term:<n>"), all placed by layout.ts fit, "t<id>" (a tab of acts/tabs.ts), a chat's child
 // moved out (childPane). The focused chat is the selected one. Kept in localStorage by what each tab shows (stableOf): a
-// file, a PR, All changes and a view come back with their workspace; a command's terminal does not.
+// file, a PR and All changes come back with their workspace; a command's terminal does not.
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 
 import { focusIn, sideIn, type WsLayout } from '../../client/layout-domain.ts'

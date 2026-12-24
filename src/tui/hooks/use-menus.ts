@@ -51,7 +51,6 @@ import { SEP, selAt, statusSegs } from '../keys.ts'
 import { connectedHosts, findProject, wsId } from '../nav.ts'
 import { saveLinks } from '../prefs-feed.ts'
 import { statusInput } from '../screen/chat.tsx'
-import { type viewsLab } from '../views-lab.ts'
 import { type useAddProject } from './use-add-project.ts'
 import { type useArchiveHub } from './use-archive-hub.ts'
 import { type useAway } from './use-away.ts'
@@ -105,7 +104,6 @@ export function useMenus(d: {
   palHits: ReturnType<typeof useMessageSearch>
   openMsg: (x: MsgRow) => void
   actsChat: ReturnType<typeof chatActs>
-  views: ReturnType<typeof viewsLab>
   act: ReturnType<typeof acts>
   archive: AppDeps['archive']
   call: Client['call']
@@ -143,7 +141,6 @@ export function useMenus(d: {
     palHits,
     openMsg,
     actsChat,
-    views,
     act,
     archive,
     call,
@@ -245,9 +242,6 @@ export function useMenus(d: {
           pickWs: nav.pickWs,
           focusOn: nav.focusOn,
           dump: actsChat.dump,
-          viewsOf: views.viewsOf,
-          openP: views.openP,
-          rebuildP: views.rebuildP,
           unlisted: slash.unlisted,
           desc: slash.desc,
           slashRun: wsOps.slashRun,
@@ -342,10 +336,6 @@ export function useMenus(d: {
           findProject,
           sessionsOf,
           showTicket: tk.showTicket,
-          viewsOf: views.viewsOf,
-          openView: views.openView,
-          viewsPop: views.viewsPop,
-          rebuildView: views.rebuildView,
         },
       ),
     facSettings: (m) =>
@@ -606,7 +596,6 @@ export function useMenus(d: {
     subSteps: (m) => (cur && m.call ? stepsItems(cur, m.call) : []),
     log: () => activity.map((a) => ({ left: a, right: '' })),
     statuses: given,
-    views: given,
     decisions: given,
     subs: given,
     arts: given,

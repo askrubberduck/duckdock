@@ -134,7 +134,6 @@ export type Pop = { up?: Pop } & (
         | 'prefs'
         | 'findings'
         | 'statuses'
-        | 'views'
         | 'search'
         | 'decisions'
         | 'board'

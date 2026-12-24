@@ -73,7 +73,6 @@ import type {
   Talk,
   TalkBody,
   TalkSaid,
-  ViewState,
 } from '../../protocol.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
 import { factsIn, lineItem, type LineItem, shownItem, stand } from '../lane-fixture.ts'
@@ -917,37 +916,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ...(p.text?.trim() && { text: p.text.trim() }),
         updatedAt: Date.now(),
       })
-    },
-    // A view builds at once here, its end told as hostd's; its serve is the workspace's last port (else 20009).
-    'view.run': (host, p) => {
-      const i = fItems.find((x) => x.project === p.project && x.key === p.key),
-        s = {
-          name: p.name,
-          state: 'ready' as const,
-          stage: i ? (placeOf(i) === 'proposed' ? ('gate' as const) : ('accept' as const)) : ('manual' as const),
-        }
-      const put = (vs: ViewState[] = []) => [...vs.filter((x) => x.name !== p.name), s]
-      if (i) i.views = put(i.views)
-      // its dir's workspace's views: the workspace's own, or an item's at accept (built in its workspace)
-      const wid = p.workspace ?? (s.stage === 'accept' ? i?.workspace : null),
-        w = wid ? cx.ws(host, wid) : undefined
-      if (w) (Object.assign(w, { views: put(w.views) }), cx.emit({ type: 'hosts', host }))
-      cx.emit({
-        type: 'view',
-        host,
-        at: p.workspace ? { workspace: p.workspace } : { project: p.project!, key: p.key! },
-        ws: p.workspace ?? i?.workspace ?? null,
-        v: s,
-      })
-      return s
-    },
-    // Built first unless ready, as hostd's.
-    'view.open': (host, p) => {
-      const vs = p.workspace
-        ? cx.ws(host, p.workspace).views
-        : fItems.find((x) => x.project === p.project && x.key === p.key)?.views
-      if (vs?.find((x) => x.name === p.name)?.state !== 'ready') cx.call(host, 'view.run', p)
-      return { port: (H(host).workspaces.find((w) => w.id === p.workspace)?.port ?? 20000) + 9 }
     },
   } satisfies Partial<Handlers>
   return {

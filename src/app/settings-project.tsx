@@ -7,7 +7,6 @@ import { useContext, useEffect, useRef, useState } from 'react'
 
 import { foremanTab } from '../client/foreman-settings.ts'
 import { projectInherit, TRUST_LOOK } from '../client/look.ts'
-import { notify } from '../client/notices.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readHost } from '../client/scope.ts'
 import { spawnUnder } from '../client/spawn.ts'
@@ -82,7 +81,6 @@ export const SUBS = {
     'artifactCopy',
     'artifactDir',
     'commentWake',
-    'views',
     'spawn',
     'tasks',
   ],
@@ -165,7 +163,6 @@ export function ProjectPage({
   workspaces,
   removed,
   toEnv,
-  toChats,
   dock,
   layer,
   locked,
@@ -177,7 +174,6 @@ export function ProjectPage({
   workspaces: number
   removed: () => void
   toEnv: () => void
-  toChats: () => void
   sub: Sub
   dock?: (patch: unknown) => Promise<unknown> // a merge patch into the app layer (Settings' saveDock)
   layer?: DockSettings // dock.json, whose repos entry the repository's layer shows (not the host's copy)
@@ -225,10 +221,6 @@ export function ProjectPage({
     mode.go(() => client.call(host, 'project.setTrust', { project: p.id, mode: m }))
   )
   const tr = v?.trust
-  // A view built now in the project's own folder workspace (its main checkout), else its first worktree; a toast says how it went.
-  const buildIn = h?.workspaces
-    .filter((w) => w.projectId === p.id && !w.archivedAt)
-    .sort((a, b) => Number(b.mode === 'folder') - Number(a.mode === 'folder'))[0]
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
@@ -302,9 +294,6 @@ export function ProjectPage({
   const lack = v?.repoMissing
   const lackVars = lacking(v?.repo?.env, lack),
     lackShared = lacking(v?.app?.env, v?.sharedMissing)
-  // its end hostd's to say (useViewEnds)
-  const buildView = (name: string) =>
-    buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notify)
   // Every tab but Overview: what hostd sends and the layer's own values.
   const formTab = sub !== 'overview',
     under = v?.under,
@@ -508,10 +497,8 @@ export function ProjectPage({
             origin={!!repoKey(p.approvedOrigin)}
             copy={copy}
             feedLabsOff={!lab('board')}
-            toChats={toChats}
             git={p.git}
             branches={br?.remote}
-            build={buildIn && ((name) => buildView(name))}
             save={save}
           />
         )}

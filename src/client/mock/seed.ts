@@ -490,7 +490,7 @@ export function usageReportOf(
 }
 
 export function seedHosts() {
-  const demo = { ...project('p1', '/Users/me/code/demo'), views: ['floorplan', 'graphify'] }
+  const demo = project('p1', '/Users/me/code/demo')
   const app = project('p2', '/srv/app')
   const wa = workspace('a3f9', demo, 'dd/a3f9')
   const wb = workspace('b004', demo, null)

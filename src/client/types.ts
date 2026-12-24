@@ -68,7 +68,6 @@ const PASSTHROUGH = [
   'live',
   'usage',
   'login',
-  'view',
   'notice',
   'factory',
   'post',

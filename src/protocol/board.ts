@@ -1,14 +1,6 @@
-// The board: posts, channels, tags, refs, peers, subchats and their bounds, views. Free of zod and node imports: the app bundles it.
+// The board: posts, channels, tags, refs, peers, subchats and their bounds. Free of zod and node imports: the app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
-import type {
-  AskOption,
-  ChannelId,
-  ProjectId,
-  RelayAuthor,
-  RelayChat,
-  SessionId,
-  WorkspaceId,
-} from '../params-schema.ts'
+import type { AskOption, ChannelId, ProjectId, RelayAuthor, RelayChat, SessionId } from '../params-schema.ts'
 import type { AgentConfig, SpawnSettings, TaskRow } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 import { type Session, liveIn } from './session.ts'
@@ -286,13 +278,3 @@ export interface Child {
   as?: string // session.start as: it acts as this own agent of its parent's agent
   wait?: true // its parent's turn waits for it (session.wait); held in hostd's memory
 }
-export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/
-// A view's last build in a directory; log: its chat's output tail on a failure.
-export interface ViewState {
-  name: string
-  state: 'building' | 'ready' | 'failed'
-  stage: 'gate' | 'accept' | 'manual'
-  log?: string
-}
-// Where a view built: an item's (its gate or accept build) or a workspace's (view.run of one).
-export type ViewAt = { project: ProjectId; key: string } | { workspace: WorkspaceId }

@@ -110,7 +110,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       bindings.round(r, fresh)
     })()
     mods().status(r.project, r.key) // its round
-    mods().viewsAt(r, 'accept')
     return mods().again(r)
   }
   // read: the review pool, its seat's chat, verdict and limit (the provider only when a settled

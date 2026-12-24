@@ -19,7 +19,6 @@ import {
   MAX_GOAL,
   PERMISSIONS,
   STYLES,
-  VIEW_NAME,
   type AgentKind,
   type ForemanKind,
   type Style,
@@ -241,9 +240,10 @@ const taskRow = table({
   write: bool,
 })
 export type TaskRow = z.infer<typeof taskRow>
+const TASK_NAME = /^[a-z][a-z0-9-]{0,30}$/
 const tasks = z.record(
   rule<string>(': a task is named in lower case letters, digits and -, 1 to 31 of them', (k) =>
-    VIEW_NAME.test(k as string),
+    TASK_NAME.test(k as string),
   ),
   taskRow,
   TABLE,
@@ -623,34 +623,6 @@ const runScript = z.strictObject(
   },
   TABLE,
 )
-// A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
-// (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
-// the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
-// host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
-// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering its review, in its
-// worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
-// with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
-// by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
-// (FactoryItem.views) says so. What it writes must be
-// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during review").
-const viewSettings = z.strictObject(
-  {
-    at: rule<('gate' | 'accept')[]>(
-      `a list of "gate", "accept"`,
-      (a) => Array.isArray(a) && a.every((y) => y === 'gate' || y === 'accept'),
-    ).optional(),
-    agent: agentKind.optional(),
-    model: str.optional(),
-    keep: rule<string>(
-      'a directory relative to the repo, without ..',
-      (d) => isStr(d) && !!d && !isAbsolute(d) && !d.split('/').includes('..'),
-    ).optional(),
-    serve: rule<string>('a shell command with $PORT', (s) => isStr(s) && s.includes('$PORT'), 'set'),
-    prompt: rule<string>('a string', (s) => isStr(s) && !!s.trim(), 'set'),
-  },
-  TABLE,
-)
-export type ViewSettings = z.infer<typeof viewSettings>
 export const projectSettings = table({
   scripts: table({
     setup: str,
@@ -689,14 +661,6 @@ export const projectSettings = table({
   permissions, // rules over the host's: a repo's file may only ask or deny
   tasks, // over the host's
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
-  // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
-  views: z.record(
-    rule<string>(': a view is named in lower case letters, digits and -, 1 to 31 of them', (k) =>
-      VIEW_NAME.test(k as string),
-    ),
-    viewSettings,
-    { error: 'a table of views' },
-  ),
 })
 export type ProjectSettings = z.infer<typeof projectSettings>
 // The hosts' archive (src/archive.ts, client/archive-run.ts): off by default. to: where it lies, this client's disk
@@ -729,6 +693,7 @@ const archiveSettings = table({
   ),
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
+const repoSettings = projectSettings.extend({ env: repoEnvSchema.optional() })
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
 // layer (hostd/settings-layers.ts effective). Its factory holds limits and gates' picks: no on (a line is turned
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
@@ -761,7 +726,7 @@ export const dockSettings = table({
   // the host's and the project file (hostd/settings-layers.ts effective). Every project key: the file may set each of them, so
   // none is a host's by nature; a host's own (a checkout's trust, its local layer) stays on the host. It applies to a copy
   // its host trusts only. on included: a line turns on per repository, by on alone. Its env: repoEnvSchema's names.
-  repos: z.record(z.string(), projectSettings.extend({ env: repoEnvSchema.optional() }), TABLE),
+  repos: z.record(z.string(), repoSettings, TABLE),
   archive: archiveSettings,
   // Every host's variables, under each host's own (hostd/settings.ts envOver). A value may name a secret
   // (${secret:…}), which each host resolves from its own; one that a host lacks leaves the variable out there.
@@ -770,12 +735,17 @@ export const dockSettings = table({
 export type DockSettings = z.infer<typeof dockSettings>
 // dock.json as hostd takes it (settings.dock): a top-level key this build does not know (a newer client's) is left
 // out and named (knownDock), never a refusal of the rest. A known key's bad value still refuses.
-export const dockInput = dockSettings.loose()
+// repos' views: a client before 0.14.0 sends them; left out too.
+export const dockInput = dockSettings
+  .extend({ repos: z.record(z.string(), repoSettings.extend({ views: z.unknown().optional() }), TABLE).optional() })
+  .loose()
 export const knownDock = (d: z.infer<typeof dockInput>): { dock: DockSettings; unknown: string[] } => {
   const unknown = Object.keys(d).filter((k) => !Object.hasOwn(dockSettings.shape, k))
-  const dock = { ...d }
+  const { repos, ...dock } = d
   for (const k of unknown) delete dock[k]
-  return { dock, unknown }
+  if (!repos) return { dock, unknown }
+  const kept = Object.entries(repos).map(([k, { views: _, ...s }]) => [k, s])
+  return { dock: { ...dock, repos: Object.fromEntries(kept) }, unknown }
 }
 
 type Issue = { path: PropertyKey[]; message: string }

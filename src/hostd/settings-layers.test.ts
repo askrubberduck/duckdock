@@ -404,6 +404,8 @@ test('settings read again only when moved stay fresh: another connection, a file
   // a repo layer's secret this host lacks, then gets: seen at the next read
   s.setDock({ dock: { repos: { 'github.com/me/x': { env: { NPM_TOKEN: '${secret:NPM}' } } } } })
   expect(s.get({ project: id }).repoMissing).toEqual(['NPM'])
+  s.setLabs({ board: true, artifacts: false })
+  expect(s.copy().labs).toEqual({ board: true, artifacts: false, views: false }) // a member before 0.14.0 needs views
   s.secretSet({ name: 'NPM', value: 'n' })
   expect(s.get({ project: id }).repoMissing).toBeUndefined()
   // a project notice where view() sent it: not from repoLayers, at the next read of the view
@@ -668,7 +670,8 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
   const folder = await a.call<Project>('project.add', { path: await temp() })
   const x = { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true }, plan: true }
   const dock = { branchPrefix: 'app/', plan: false, repos: { 'github.com/me/x': x } }
-  for (const h of [a, b]) await h.call('settings.dock', { dock })
+  const old = { ...dock, repos: { 'github.com/me/x': { ...x, views: { map: { prompt: 'p' } } } } } // before 0.14.0
+  for (const h of [a, b]) await h.call('settings.dock', { dock: h === a ? old : dock })
   // Untrusted: defaults < app < host < local, the repo layer held.
   const held = await a.call<SettingsView>('settings.get', { project: pa.id })
   const base = { ...UNSET, plan: false, branchPrefix: 'app/', scripts: { runMode: 'concurrent' } },
@@ -679,6 +682,7 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
     effective: { branchPrefix: 'app/' },
     under: { repo: { plan: false }, local: { plan: false } },
   })
+  expect(held.repo).not.toHaveProperty('views')
   expect([held.effective.env, held.effective.scripts, held.effective.factory, held.from?.branchPrefix]).toEqual([
     undefined,
     undefined,

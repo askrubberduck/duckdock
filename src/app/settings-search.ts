@@ -264,9 +264,8 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
           t('settings.project.commentWake'),
         ]
       : []),
-    t('settings.sec.views'),
     t('spawn.title'),
     t('settings.project.effective'),
-    'prompt instructions views plan style layout feed',
+    'prompt instructions plan style layout feed',
   ],
 }

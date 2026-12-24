@@ -3,20 +3,17 @@ import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
 import { useMetrics } from '../../client/metrics.ts'
 import { run } from '../../client/notices.ts'
 import { type Client } from '../../client/types.ts'
-import { useViewEnds } from '../../client/views.ts'
 import { type Result } from '../../protocol.ts'
 import { connectedHosts } from '../nav.ts'
-import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
 
-type FactoryModel = Pick<Nav, 'pop'>
-  & Pick<ViewsLab, 'viewSaid' | 'viewsOn'> & {
-    call: Client['call']
-    client: Client
-  }
+type FactoryModel = Pick<Nav, 'pop'> & {
+  call: Client['call']
+  client: Client
+}
 
 export function useFactory(m: FactoryModel) {
-  const { call, client, pop, viewSaid, viewsOn } = m
+  const { call, client, pop } = m
 
   // /factory: every connected host's line (factory.list, read while open: factory-reads.ts), by project: its andon, then its
   // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
@@ -32,8 +29,6 @@ export function useFactory(m: FactoryModel) {
   const fac = useFactoryLists(client, connectedHosts(), facOpen)
   // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
   const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
-  // The views lab: each build's end that hostd says (as the app's toast), whichever client started it.
-  useViewEnds(client, viewsOn(), ({ host, v, target }) => viewSaid(host, v.name, target, v))
 
   // each connected host's calls (calls: its list's), then its list again
   const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>

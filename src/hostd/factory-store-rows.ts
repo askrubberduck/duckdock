@@ -24,7 +24,6 @@ import {
   LINE,
   type ProviderOut,
   type Question,
-  type ViewState,
   type SessionId,
   standsFast,
   type WorkspaceId,
@@ -131,8 +130,6 @@ export type ItemRow = {
   merge_step: string | null
   writes: string | null
   rows: string | null
-  views: string | null
-  view_dir: string | null
   class: string | null
   class_by: FactoryClassBy | 'decide' | null // read through classByOf
   rank: number
@@ -418,7 +415,6 @@ export const wentAt = (s: string, from: string | null, to: string) =>
 export const classByOf = ({ class_by: by }: Pick<ItemRow, 'class_by'>): FactoryClassBy | null =>
   by === 'decide' ? 'default' : by
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
-export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const amendedOf = (s: string | null | undefined) =>
   JSON.parse(s ?? '[]') as { id: string; from: string; to: string }[] // amended
@@ -426,7 +422,7 @@ export const amendedOf = (s: string | null | undefined) =>
 export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{}])
 // The round after which the human last queued the run or asked for its review.
 export const askedAt = (r: Pick<ItemRow, 'chain'>) => chainOf(r).findLast((x) => x.why === undefined)?.round ?? 0
-// chats: the run's as the wire has them (factory-views.ts chatsShown).
+// chats: the run's as the wire has them (factory-shown.ts chatsShown).
 export const toItem = (
   r: ItemRow,
   chats: ItemChat[],
@@ -471,7 +467,6 @@ export const toItem = (
     class: r.class ?? null,
     classBy: classByOf(r),
     rank: r.rank,
-    ...(r.views && { views: viewStates(r.views) }),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }

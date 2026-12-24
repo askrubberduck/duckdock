@@ -267,9 +267,9 @@ type UsageDbRow = {
   project_state: UsageRow['projectState']
 }
 type AccountRow = { id: string; agent: UsageAgent; kind: Account['kind']; label: string | null; email: string | null }
-// A row's cwd under hostd's own worktree or gate dirs (?3, ?4), and under a live workspace's dir: a hand-run agent there
-// is outside duckdock, not a chat gone.
-const OWN_DIR = '(substr(u.cwd, 1, length(?3)) = ?3 OR substr(u.cwd, 1, length(?4)) = ?4)'
+// A row's cwd under hostd's own worktree dir (?3), and under a live workspace's dir: a hand-run agent
+// there is outside duckdock, not a chat gone.
+const OWN_DIR = 'substr(u.cwd, 1, length(?3)) = ?3'
 const LIVE_DIR = `EXISTS (
   SELECT 1 FROM workspaces lw
   WHERE lw.archived_at IS NULL AND (u.cwd = lw.dir OR substr(u.cwd, 1, length(lw.dir) + 1) = lw.dir || '/')
@@ -281,7 +281,7 @@ export function usageReport(
   names?: Record<string, { name?: string }>,
 ): Omit<UsageReport, 'missing' | 'scanning'> {
   // State is read now: session gone → removed, it or its workspace archived → archived. No session in hostd's own
-  // worktree or gate dirs, outside a live workspace: a chat or factory run whose session row is gone → removed.
+  // worktree dir, outside a live workspace: a chat or factory run whose session row is gone → removed.
   // Project state: the project's own.
   const rows = db
     .query<UsageDbRow, Bind>(`
@@ -302,7 +302,7 @@ export function usageReport(
       WHERE u.ts >= ?1 AND u.ts < ?2
       ORDER BY u.ts
     `)
-    .all(p.from, p.to, `${home}/wt/`, `${home}/views/`) // no node:path: the app bundles this module
+    .all(p.from, p.to, `${home}/wt/`) // no node:path: the app bundles this module
   // An account is assumed only where the agent has more than one real account to choose from.
   const choice = new Set(
     db

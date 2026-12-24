@@ -2,7 +2,6 @@
 import type { BlobInfo, DiffAt, MovedTree, MoveMeta, TaskMeta } from '../params-schema.ts'
 import type { Artifact, ArtifactThread, FileContent } from './artifact.ts'
 import type { AgentKind } from './base.ts'
-import type { ViewState } from './board.ts'
 import type { PrDetail, PullRequest } from './pr.ts'
 import type { ChatKind, DiffCommit, DiffSides, DiffStat, Review, Session } from './session.ts'
 import type { Project, ScriptState, Workspace, WorkspaceStatus } from './workspace.ts'
@@ -221,12 +220,6 @@ export interface WorkspaceMethods {
   'artifact.threads_of': ArtifactThread[]
   // The MCP server's artifact_reply: the agent's answer in a thread of its own chat; resolve closes it.
   'artifact.reply': ArtifactThread
-  // A view (ViewSettings) of a workspace (its dir, stage manual) or of a factory item (project and key: at the gate its
-  // gate worktree, else its workspace). run builds it again, answered once built (a failure: state failed, log its
-  // tail); a build under way is joined. open answers once its serve listens: built first unless its last build is
-  // ready; a serve still running is reused. port: a workspace's last (Workspace.port + 9), else one the OS gives.
-  'view.run': ViewState
-  'view.open': { port: number }
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +

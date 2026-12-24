@@ -45,7 +45,6 @@ import {
   REVIEW_ROLE,
   REWORK_GLYPH,
   type Role,
-  VIEW_LOOK,
   WAIT_GLYPH,
   itemWord,
 } from './look.ts'
@@ -56,7 +55,6 @@ const INSPECT = [
   'kind',
   'class',
   'agent',
-  'views',
   'reviewer',
   'ready',
   'blockers',
@@ -154,14 +152,6 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
               },
             ]
           : [],
-    },
-    {
-      id: 'views',
-      rows: (i.views ?? []).map((v) => ({
-        text: v.name,
-        mark: VIEW_LOOK[v.state].glyph,
-        tone: VIEW_LOOK[v.state].role,
-      })),
     },
     {
       id: 'reviewer',

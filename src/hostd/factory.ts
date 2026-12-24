@@ -74,6 +74,7 @@ import { createOutage } from './factory-outage.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
 import { createSeats } from './factory-seats.ts'
+import { createShown } from './factory-shown.ts'
 import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
 import { createReview } from './factory-stage-review.ts'
@@ -81,7 +82,6 @@ import { createStepRun } from './factory-stage-run.ts'
 import {
   askOf,
   createFactoryStore,
-  viewStates,
   type By,
   type ItemPatch,
   type ItemRow,
@@ -89,14 +89,12 @@ import {
   type Out,
   type RunRow,
 } from './factory-store.ts'
-import { createViews } from './factory-views.ts'
 import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
-import type { Views } from './views.ts'
 import { mark } from './watchdog.ts'
 
 // Each live line's ticks and PR polls run so far: a test waits for a count of them (hostd-harness.ts aTick, polls),
@@ -109,7 +107,6 @@ export type Deps = {
   store: Omit<ReturnType<typeof createFactoryStore>, 'moveItem'> // its moveItem: the machine's alone
   settings: Settings
   sessions: Sessions
-  views: Views
   // createFactory's tracker callbacks; track, fileTicket, tell and released as mine (factory-writes.ts) wraps them.
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
@@ -131,7 +128,6 @@ export type Deps = {
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
   halted(project: ProjectId): boolean
-  effectiveOr<T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T
   config(project: ProjectId): FactoryConfig | null
   lineOf(project: ProjectId): OwnLine // its line as its settings make it now, or what is wrong with them
   // The steps of an item's line: its own from its run's start, else its project's as it is now.
@@ -195,11 +191,11 @@ export type Ctx = Deps & {
   unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse?: boolean): Promise<boolean>
   reviewerOf(r: ItemRow): Session | null
   byReviewer(id: SessionId): ItemRow | null
-  // factory-views.ts: an item's views (the wire's FactoryItem) and its preview builds.
+  // factory-shown.ts: an item as shown (the wire's FactoryItem).
   view(r: ItemRow): FactoryItem
   // view for its waits: no verdict, no document's result.
   lightView(r: ItemRow): FactoryItem
-  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // views of a list, its bindings in one read
+  listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // a list's items, their bindings in one read
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
   waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
@@ -250,8 +246,6 @@ export type Ctx = Deps & {
     similar: string
   }
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): ItemPatch
-  viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
-  dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-answers.ts: the builder's questions and disputes answered, a document's acceptance.
   replyStep(at: ItemRow): Promise<void>
   disputeBy(p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string }, by: string): FactoryItem
@@ -329,7 +323,6 @@ type FactoryArgs = Pick<
   | 'ticketOf'
   | 'released'
   | 'listOf'
-  | 'views'
   | 'writeOf'
   | 'probe'
   | 'member'
@@ -346,7 +339,6 @@ export function createFactory({
   ticketOf,
   released,
   listOf,
-  views,
   writeOf,
   probe,
   member,
@@ -370,13 +362,6 @@ export function createFactory({
   const mods = (): Ctx => cx
   const machine = createMachine({ store, settings, raw, moveItem, stepsIn: (r) => stepsIn(r) }, mods),
     { logHere, hold } = machine
-  // A build hostd's stop cut short: failed, its button builds again.
-  for (const r of store.building()) {
-    const vs = viewStates(r.views).map((v) =>
-      v.state === 'building' ? { ...v, state: 'failed' as const, log: 'hostd restarted during its build' } : v,
-    )
-    store.setViews(r.project, r.key, vs)
-  }
   // A project's value read once per synchronous pass (a microtask clears it): a tick and factory.list ask for every
   // item, and each read costs queries or files.
   const perPass = <V>(read: (p: ProjectId) => V) => {
@@ -517,7 +502,6 @@ export function createFactory({
     store,
     settings,
     sessions,
-    views,
     track,
     fileTicket,
     tell,
@@ -535,7 +519,6 @@ export function createFactory({
     switches,
     flip,
     halted,
-    effectiveOr,
     config,
     lineOf: ownLine,
     stepsIn,
@@ -554,7 +537,7 @@ export function createFactory({
   const ck = createCheck(deps, mods)
   const { acts: stepActs, ...sr } = createStepRun(deps, mods)
   const { api: review, ...rv } = createReview(deps, mods)
-  const { api: viewApi, gateViews, ...vw } = createViews(deps, mods)
+  const shown = createShown(deps, mods)
   const { api: chats, ...ch } = createChats(deps, mods)
   const st = createSeats(deps, mods)
   const { api: human, acts: humanActs, ...hu } = createHuman(deps, mods)
@@ -584,7 +567,7 @@ export function createFactory({
     ...ck,
     ...sr,
     ...rv,
-    ...vw,
+    ...shown,
     ...ch,
     ...st,
     ...hu,
@@ -601,10 +584,10 @@ export function createFactory({
     ...fm,
   }
   const cx: Ctx = Object.assign(deps, helpers)
-  // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
-  // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
+  // The machine's listeners that the root owns: the ticket's status after a logged move; the chat rows
+  // (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
   const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'watch', 'signed', 'merge_why']
-  machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
+  machine.on('log', (r) => cx.status(r.project, r.key))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
     // sent again, after the caller's transaction (a chat its binding leaves: factory-bindings.ts)
@@ -647,7 +630,6 @@ export function createFactory({
     ...engine,
     ...build,
     ...review,
-    ...viewApi,
     ...chats,
     ...human,
     ...acts,

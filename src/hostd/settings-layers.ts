@@ -316,7 +316,6 @@ const SOURCED = [
   'style',
   'layout',
   'subchats',
-  'views',
   'feed',
   'artifactCopy',
   'artifactDir',

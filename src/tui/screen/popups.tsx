@@ -78,7 +78,6 @@ const MENU_TITLE: Partial<Record<Menu['kind'], MsgKey>> = {
   devices: 'settings.page.remote',
 }
 const MENU_KEYS: Partial<Record<Menu['kind'], MsgKey>> = {
-  views: 'view.keysHint',
   help: 'tui.helpKeys',
   subs: 'tui.subsKeys',
   tickets: 'tui.ticketKeys',

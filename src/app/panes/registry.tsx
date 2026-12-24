@@ -26,7 +26,6 @@ import type { usePrView } from '../pr-parts.tsx'
 import { Err } from '../settings-kit.tsx'
 import { Term } from '../term.tsx'
 import { Empty, IconButton, Tabs, Loading } from '../ui/ui.tsx'
-import { ViewPane } from '../view.tsx'
 import { fileTabs } from './bar.tsx'
 import type { ChangesAndTermsActions, ChangesAndTermsModel } from './chat.tsx'
 
@@ -129,14 +128,6 @@ export function mainPane(
       )
     )
   }
-  if (x.view)
-    return (
-      <ViewPane
-        client={client}
-        v={x.view}
-        active={on}
-      />
-    )
   return x.argv ? commandPane(x, on, { client, patchTab }) : null // null: All changes, diffPane
 }
 

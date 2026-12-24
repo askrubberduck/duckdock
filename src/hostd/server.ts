@@ -104,7 +104,6 @@ import { createUpdates, readChannel, versionNumber } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending } from './usage.ts'
 import { createVault } from './vault.ts'
-import { createViews } from './views.ts'
 import { lastMark, mark } from './watchdog.ts'
 
 interface Conn {
@@ -298,16 +297,9 @@ export async function startServer(
   }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
-  let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
   let folderSync: ReturnType<typeof createFolderSync> | undefined // as remote
-  // Workspace.views: its dir's builds, while not archived.
-  const withViews = (w: Workspace): Workspace => {
-    const v = w.archivedAt ? [] : (viewsAt?.inDir(w.dir) ?? [])
-    return v.length ? { ...w, views: v } : w
-  }
   const broadcast: Broadcast = (method, params, clients) => {
-    if (method === 'workspace') params = withViews(params as Workspace) as typeof params
     if (method === 'output' || method === 'pending' || method === 'live') {
       const id = (params as Notifications['output']).session
       return notify((s) => s.data.subs.has(id), { method, params })
@@ -326,9 +318,6 @@ export async function startServer(
       review?.onRemoved(id)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
-    // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
-    if (method === 'workspace' && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir)
-    if (method === 'workspaceRemoved') viewsAt?.stopGone()
     if (method === 'session') line?.onSession(params as Session)
   }
   const settings = createSettings(db, home, broadcast)
@@ -581,12 +570,6 @@ export async function startServer(
     held,
   })
   remote = createRemote(db, sessions)
-  const views = (viewsAt = createViews(settings, factory, home, {
-    changed: (dir) => {
-      for (const w of db.workspaces()) if (w.dir === dir && !w.archivedAt) broadcast('workspace', scripts.withRuns(w))
-    },
-    ended: (n) => broadcast('view', n),
-  }))
   line = createFactory({
     db,
     sessions,
@@ -597,7 +580,6 @@ export async function startServer(
     ticketOf: trackers.get,
     released: trackers.release,
     listOf: trackers.list,
-    views,
     writeOf: trackers.write,
     // An out provider's probe: its usage read now with the project's env (uncached: agent.usage's is the host's), as
     // it comes; factory-policy's probed judges it.
@@ -1016,7 +998,7 @@ export async function startServer(
       agentProviders,
       signins,
     }),
-    ...workspaceHandlers({ db, settings, sessions, scripts, views, line, review, prs, withViews, trusted, checkModel }),
+    ...workspaceHandlers({ settings, sessions, scripts, line, review, prs, trusted, checkModel }),
     ...sessionHandlers({
       tmp,
       db,
@@ -1202,7 +1184,6 @@ export async function startServer(
   life.add(() => {
     line!.stop()
     review!.stop()
-    views.stop()
     listener.stop(true)
     // Now, not after stopAll: no client connects to a hostd that winds down (a successor starts once the lock is free).
     if (existsSync(path)) unlinkSync(path)

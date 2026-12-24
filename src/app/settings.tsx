@@ -1041,7 +1041,6 @@ export function Settings({
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => hostEnv(host)}
-                      toChats={() => go({ ...page, sub: 'chats' })}
                       dock={isRemote ? undefined : saveDock}
                       layer={layer}
                       locked={locked}

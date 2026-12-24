@@ -27,18 +27,15 @@ import { TRACKER_NAME } from '../tickets-shared.ts'
 import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
-import type { ShownView } from './view.tsx'
 
 // How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
 // open, which use-link-asks.ts swaps for its ask (Settings › Links).
-// view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
 // ticket: a ticket's panel in duckdock, by its ticketId (main.tsx swaps in the Work item).
 export const links = {
   go: (url: string, _kind: LinkKind, _host?: string) => void window.open(url, '_blank', 'noopener'),
   app: (url: string) => links.go(url, 'app'),
   host: (url: string, host: string | undefined) => links.go(url, 'host', host),
   git: (url: string, host: string | undefined) => links.go(url, 'git', host),
-  view: (_: ShownView): void => {},
   ticket: (_id: string): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)

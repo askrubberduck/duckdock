@@ -96,7 +96,7 @@ const Acts = ({ acts }: { acts: InspectAct[] }) =>
     </div>
   )
 
-// A ticket card's details (its details ›): its facts a row each (inspectHead), then its sections (views, readiness,
+// A ticket card's details (its details ›): its facts a row each (inspectHead), then its sections (readiness,
 // criteria, reviews, merge, release, path), read while it is open.
 export function InspectBody({
   client,

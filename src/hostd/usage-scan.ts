@@ -43,9 +43,9 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
+import { repoDir } from './git.ts'
 import { type Bind, sqlIn } from './schema.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
-import { repoDir } from './views.ts'
 
 interface ParsedTurn {
   turn: number
@@ -593,7 +593,7 @@ export function createScanner(o: {
   })
 
   // A folder outside duckdock's chats: the workspace or project it is in, a claude scratchpad of a project's session,
-  // a dir in hostd's wt or views (a gate's, less its gate- prefix) or beside a project named after it
+  // a dir in hostd's wt or beside a project named after it
   // (<project dir>-<suffix>), else a project of its own name.
   function projectOf(cwd: string): UsageInsert['project'] {
     const longest = <T>(xs: T[], k: (x: T) => string) => xs.sort((a, b) => k(b).length - k(a).length)[0]
@@ -626,11 +626,10 @@ export function createScanner(o: {
       )
     if (s) return { id: s.id, name: s.name, path: s.path }
     const top = (dir: string) => (under(cwd, dir) && cwd !== dir ? cwd.slice(dir.length + 1).split('/')[0] : undefined)
-    const wt = join(o.home, 'wt'),
-      gate = /^gate-(.+)/.exec(top(join(o.home, 'views')) ?? '')?.[1] // views.gateDir: gate-<project dir>-XXXXXX
+    const wt = join(o.home, 'wt')
     const dirName = (p: { path: string }) => repoDir(p.path)
     const q = longest(
-      ps.filter((p) => [top(wt), gate, top(dirname(p.path))].some((n) => n?.startsWith(dirName(p) + '-'))),
+      ps.filter((p) => [top(wt), top(dirname(p.path))].some((n) => n?.startsWith(dirName(p) + '-'))),
       dirName,
     )
     if (q) return { id: q.id, name: q.name, path: q.path }

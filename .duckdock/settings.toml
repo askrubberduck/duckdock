@@ -99,27 +99,3 @@ signoff = true
 # Open DD tickets in To Do enter the gate by themselves.
 [factory.intake]
 status = "To Do"
-
-# A map of the code, built by the floorplan plugin (Claude Code on the host), shown through the host's tunnel. The base
-# map lives in the main checkout; a worktree copies it and refreshes.
-[views.floorplan]
-at = ["gate", "accept"]
-agent = "claude"
-keep = "floorplan"
-serve = "node floorplan/serve.mjs --port $PORT --no-open --idle-exit 120"
-prompt = """
-Run /floorplan:floorplan --refresh in this directory (a full map if none exists).
-{stage}-specific: gate: write floorplan/recent-work.json with the cards this ticket will touch, planned.
-accept: mark recent work from {range}. Ticket: {ticket}
-"""
-
-# A knowledge graph of the repo, built by the graphify skill (Claude Code on the host) at acceptance.
-[views.graphify]
-at = ["accept"]
-agent = "claude"
-keep = "graphify-out"
-serve = "python3 -m http.server $PORT -b 127.0.0.1 -d graphify-out"
-prompt = """
-Run /graphify . --update.
-Stage: {stage}. Ticket: {ticket}. Changes: {range}.
-"""

@@ -411,12 +411,6 @@ export const id = { id: projectId },
   token = { token: str },
   workspace = { workspace: workspaceId }
 export const refresh = { refresh: bool.optional() }
-export const view = P({
-  workspace: workspaceId.optional(),
-  project: projectId.optional(),
-  key: str.optional(),
-  name: str,
-})
 
 // session.create's (and a moved chat's) own layer; other params pass.
 export const sessionOpts = z.object({

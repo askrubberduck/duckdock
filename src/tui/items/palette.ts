@@ -1,7 +1,6 @@
 import { decisionRow, type journal } from '../../client/decisions.ts'
 import { AGENT_NAME, MARK_LOOK, markGlyph } from '../../client/look.ts'
 import { mcpText } from '../../client/look.ts'
-import { run } from '../../client/notices.ts'
 import { portUrl } from '../../client/ports.ts'
 import { peekPorts } from '../../client/scope.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
@@ -12,7 +11,6 @@ import { type Nav } from '../hooks/use-nav.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Ctx, type Binding, KEYS, keyText, SLASH, helpKeys } from '../keys.ts'
 import { wsId } from '../nav.ts'
-import { type ViewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { updateItems, type Ver, type VerActs, verItems } from './host.ts'
 import { type Cur, type Item } from './pop.ts'
@@ -47,9 +45,6 @@ export function paletteItems(
     pickWs,
     focusOn,
     dump,
-    viewsOf,
-    openP,
-    rebuildP,
     unlisted,
     desc,
     slashRun,
@@ -64,7 +59,6 @@ export function paletteItems(
     openLink: (url: string) => void // as a chat's link opens (use-links.ts): through the chat's host, or forwarded
     mcp: (server: McpTrouble) => void // the open chat's MCP server: started again, or signed in to (Session.mcp)
   } & Pick<Nav, 'setFilter' | 'tabTo' | 'pickWs' | 'focusOn'>
-    & Pick<ViewsLab, 'viewsOf' | 'openP' | 'rebuildP'>
     & Pick<Slash, 'unlisted' | 'desc'>,
 ): Item[] {
   const found = find(q.toLowerCase())
@@ -97,25 +91,6 @@ export function paletteItems(
           right: p.name,
           run: () => openLink(portUrl(p)),
         }))
-      : []),
-    // the open chat's workspace's views, by name (the app's palette's)
-    ...(cur
-      ? viewsOf(cur.host.name, cur.session.workspace.projectId).flatMap((name): Item[] => {
-          const h = cur.host.name,
-            ws = cur.session.workspace
-          return [
-            {
-              left: t('view.cmd', { name }),
-              right: '/views',
-              run: () => void run(openP(h, { workspace: ws.id, name })),
-            },
-            {
-              left: t('view.cmdRebuild', { name }),
-              right: '/views',
-              run: () => void run(rebuildP(h, { workspace: ws.id, name })),
-            },
-          ]
-        })
       : []),
     ...Object.entries(SLASH)
       .filter(([, id]) => !keyed.some((b) => b.id === id) && !unlisted(id, q))

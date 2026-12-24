@@ -104,7 +104,7 @@ test('removed, archived and external rows stay and are told apart; model without
   })
 })
 
-test("a project's state is its own; a row with no session in hostd's wt or views dir is removed", () => {
+test("a project's state is its own; a row with no session in hostd's wt dir is removed", () => {
   const d = db()
   d.run("INSERT INTO projects VALUES ('p1')")
   d.run("INSERT INTO workspaces VALUES ('w1', '/h/wt/duck-live', NULL)") // a hand-run agent in it is outside duckdock
@@ -119,13 +119,11 @@ test("a project's state is its own; a row with no session in hostd's wt or views
     usage: [{ model: 'm', tokens: T(1, 1) }],
   }
   recordUsage(d, { ...base, agentSession: 'L', project: proj, cwd: '/h/wt/duck-x' })
-  recordUsage(d, { ...base, agentSession: 'G', project: { ...proj, id: 'p2' }, cwd: '/h/views/gate-duck-abc' })
   recordUsage(d, { ...base, agentSession: 'E', project: { id: null, name: 'e', path: '/e' }, cwd: '/h/wtx' })
   recordUsage(d, { ...base, agentSession: 'W', project: proj, cwd: '/h/wt/duck-live/src' })
   const rows = usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }, H).rows
   expect(rows.map((x) => [x.sessionIds[0], x.state, x.projectState]).sort()).toEqual([
     ['E', 'external', 'external'],
-    ['G', 'removed', 'removed'],
     ['L', 'removed', 'live'],
     ['W', 'external', 'live'],
   ])
