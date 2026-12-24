@@ -160,8 +160,8 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
         handoff && (
           <PlanBlock
             at="p:0"
-            head={planName(handoff)}
-            text={handoff.plan}
+            from={planName(handoff)}
+            plan={handoff.plan}
             cancel={composer.sending ? undefined : () => setHandoff(draftFor, null)}
           />
         )

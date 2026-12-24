@@ -26,7 +26,7 @@ import {
   stepOf,
 } from '../client/steps.ts'
 import { isAgentTool, key, report, sessionOf, summary } from '../client/store.ts'
-import { changeAt, planDoc, planHead, toolArg, toolLabel } from '../client/tools.ts'
+import { changeAt, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
   type Group,
@@ -379,29 +379,23 @@ export const Entry = memo(
         return (
           <PlanBlock
             top={1}
-            head={planHead(plan, i.ans)}
-            body={planDoc(plan).body}
+            plan={plan}
+            ans={i.ans}
             open={!d || !!open}
             toggle={d ? () => toggle?.(own) : undefined}
-            state={!d ? 'plan' : d === 'deny' && !to ? 'denied' : 'plan-done'}
+            denied={d === 'deny' && !to}
             width={width}
             syntax={syntax}
-            notes={
-              <>
-                {to && (
-                  <text
-                    fg={C.dim}
-                    wrapMode="none"
-                  >
-                    {'  '}
-                    {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
-                    {far && ` · ${far}`}
-                    {runs && ` · ${t(`status.${runs.status}`)}`}
-                  </text>
-                )}
-                {i.ans?.message && <text fg={C.dim}>{`  «${i.ans.message}»`}</text>}
-              </>
+            run={
+              to && (
+                <>
+                  {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                  {far && ` · ${far}`}
+                  {runs && ` · ${t(`status.${runs.status}`)}`}
+                </>
+              )
             }
+            say={i.ans?.message}
           />
         )
       }

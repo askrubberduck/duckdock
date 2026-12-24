@@ -9,6 +9,7 @@ import { fmtTime, stepLook } from '../client/look.ts'
 import { type Note, noteArrow } from '../client/note.ts'
 import { liveLines, runEnd, type StepKind } from '../client/steps.ts'
 import { type liveBlocks, state } from '../client/store.ts'
+import { planHead } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type SessionId } from '../protocol.ts'
 import { cut, spinFrame } from './keys.ts'
@@ -315,54 +316,72 @@ export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: stri
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
-// A plan in the transcript: its head, then its body on a rule. plan: awaiting an answer or handed here, in the plan
-// colour; plan-done and denied dim. toggle: a click folds it (▸/▾); without one it stays open.
+// A plan in the transcript, two lines (planHead), then its body on a rule. from: where it came from, said in place of
+// "Plan"; run: who runs it; say: the refusal's comment. toggle: a click folds it (▸/▾); without one it stays open.
 export function PlanBlock({
-  head,
-  body,
+  plan,
+  ans,
+  from,
+  run,
+  say,
   open,
   toggle,
-  state: s = 'plan',
+  denied,
   width,
   syntax,
-  notes,
   top = 0,
 }: {
-  head: string
-  body: string
+  plan: string
+  ans?: Parameters<typeof planHead>[1]
+  from?: string
+  run?: ReactNode
+  say?: string
   open: boolean
   toggle?: () => void
-  state?: 'plan' | 'plan-done' | 'denied'
+  denied?: boolean
   width: number
   syntax: SyntaxStyle
-  notes?: ReactNode
   top?: number
 }) {
+  const h = planHead(plan, ans),
+    done = h.outcome && `${h.outcome.glyph} ${h.outcome.text}`,
+    facts = [from ?? h.kind, h.steps].filter(Boolean).join(' · ')
   return (
     <box
       flexDirection="column"
       marginTop={top}
       flexShrink={0}
     >
-      <Click click={(m) => m.button === MouseButton.LEFT && !!toggle && toggle()}>
-        <text
-          fg={s === 'plan' ? C.plan : C.dim}
-          wrapMode="none"
-        >
-          {toggle && (open ? '▾ ' : '▸ ')}
-          <b>{cut(head, width - 4)}</b>
+      <Click
+        flexDirection="column"
+        click={(m) => m.button === MouseButton.LEFT && toggle?.()}
+      >
+        <text wrapMode="none">
+          <span fg={denied ? C.dim : C.plan}>{toggle ? (open ? '▾' : '▸') : '◇'}</span>{' '}
+          <b fg={C.text}>{cut(h.title, width - 4 - (done?.length ?? 0))}</b>
+          {h.outcome && <span fg={C[h.outcome.role]}>{`  ${done}`}</span>}
         </text>
+        {(facts || run) && (
+          <text
+            fg={C.dim}
+            wrapMode="none"
+          >
+            {`  ${facts}`}
+            {facts && run && ' · '}
+            {run}
+          </text>
+        )}
+        {say && <text fg={C.dim}>{`  «${say}»`}</text>}
       </Click>
-      {notes}
       {open && (
         <box
           border={['left']}
-          borderColor={s === 'denied' ? C.dim : C.plan}
+          borderColor={denied ? C.dim : C.plan}
           paddingLeft={1}
           flexShrink={0}
         >
           <Md
-            text={body}
+            text={h.body}
             syntax={syntax}
           />
         </box>

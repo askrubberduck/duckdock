@@ -490,7 +490,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ap.planDenied': 'отклонён',
   'ap.planHanded': 'передан',
   'ap.planRunBy': 'выполняет',
-  'ap.planFrom': 'план из чата',
+  'ap.planFrom': 'План из чата',
   'ap.planComment': 'Комментарий к плану, можно оставить пустым',
   'ap.hostTo': 'Передать план на: {hosts}',
   'ap.handoffCancel': 'Отменить передачу',
