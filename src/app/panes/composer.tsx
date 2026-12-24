@@ -5,7 +5,7 @@ import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued, steersNow } from '../../agents.ts'
 import type { PendingSend } from '../../client/composer-domain.ts'
-import { type Handoff, planName } from '../../client/handoff.ts'
+import { fromChat, type Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
 import { notify, run } from '../../client/notices.ts'
@@ -160,7 +160,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
         handoff && (
           <PlanBlock
             at="p:0"
-            from={planName(handoff)}
+            from={fromChat(handoff.title)}
             plan={handoff.plan}
             cancel={composer.sending ? undefined : () => setHandoff(draftFor, null)}
           />

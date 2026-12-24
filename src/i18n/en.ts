@@ -510,7 +510,6 @@ export const en = {
   'ap.planDenied': 'denied',
   'ap.planHanded': 'handed off',
   'ap.planRunBy': 'run by',
-  'ap.planFrom': 'Plan from chat',
   'ap.planComment': 'Comment on the plan (optional)',
   'ap.hostTo': 'Hand the plan off to: {hosts}',
   'ap.handoffCancel': 'Cancel the hand-off',

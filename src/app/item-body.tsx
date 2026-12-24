@@ -330,7 +330,7 @@ function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: 
       plan={i.plan?.text ?? i.e.text}
       from={
         <>
-          {`${t('ap.planFrom')} `}
+          {`${t('msg.fromChat')} `}
           <ChatName
             title={title}
             open={l?.open}

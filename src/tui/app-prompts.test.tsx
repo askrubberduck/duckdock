@@ -157,7 +157,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
       s.includes('1 Approve')
       && s.includes('3 Hand off')
       && s.includes('1. Wrap fetch in src/app.ts')
-      && /◇ Plan .*\n.* 1 step /.test(s),
+      && s.includes('◇ Plan · 1 step'),
   ) // the plan drawn too, a block of its own
   expect(s).not.toContain('**Wrap**')
   expect(s).not.toContain('"plan"')
@@ -165,7 +165,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.keys('2')
   await h.until(
     'denied: the block folds to its head',
-    (s) => s.includes('▸ Plan  ✕ denied') && !s.includes('1. Wrap fetch') && !s.includes('⎿  denied'),
+    (s) => s.includes('▸ Plan · 1 step  ✕ denied') && !s.includes('1. Wrap fetch') && !s.includes('⎿  denied'),
   )
   await h.until('the turn over', (s) => s.includes('OK, leaving the build dir alone.'))
   // the denied plan handed off all the same: /handoff picks it, c opens the form with it; nothing starts
@@ -176,7 +176,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.until('chat, workspace or host', (s) => s.includes('c New chat  w New workspace'))
   h.later(400)
   await h.keys('c')
-  await h.until('the form', (s) => s.includes('Plan from chat') && s.includes('Comment on the plan'))
+  await h.until('the form', (s) => s.includes('from chat ') && s.includes('Comment on the plan'))
   expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
   await h.keys('Escape')
   await h.until('the chat again', (s) => !s.includes('Comment on the plan'))
@@ -188,7 +188,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.until('chat, workspace or host', (s) => s.includes('c New chat  w New workspace'))
   h.later(400)
   await h.keys('c')
-  const form = await h.until('the form', (s) => s.includes('Plan from chat') && s.includes('Comment on the plan'))
+  const form = await h.until('the form', (s) => s.includes('from chat ') && s.includes('Comment on the plan'))
   expect(form).not.toMatch(/ plan +‹/) // no plan mode here
   expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
   await h.keys('Escape')
@@ -202,7 +202,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat
   await h.type('use sqlite')
   await h.keys('Enter')
   // the new chat starts with the plan's mirror, folded, not a "Continued from" row
-  const n = await h.until('the new chat implementing it', (s) => s.includes('Plan from chat «'))
+  const n = await h.until('the new chat implementing it', (s) => /▸ Plan · 1 step .*\n.* from chat /.test(s))
   expect(n).not.toContain('Continued from')
   expect(n).toContain('❯ use sqlite')
   const made = h.calls.filter(([, m]) => /workspace\.create|session\.create|approve/.test(m)).slice(1)
@@ -220,10 +220,10 @@ test('the TUI confirms a completed Codex plan and starts a new turn', async () =
   await h.until('the Codex chat', (s) => s.includes('explain build'))
   await h.type('plan logging')
   await h.keys('Enter')
-  await h.until('plan approval', (s) => s.includes('1 Approve') && /◇ Plan .*\n.* 1 step /.test(s))
+  await h.until('plan approval', (s) => s.includes('1 Approve') && s.includes('◇ Plan · 1 step'))
   h.later(400)
   await h.keys('1')
-  await h.until('the approved plan', (s) => s.includes('▸ Plan  ✓ approved'))
+  await h.until('the approved plan', (s) => s.includes('▸ Plan · 1 step  ✓ approved'))
   expect(approvals(h)).toEqual([['local', 'session.approve', expect.objectContaining({ decision: 'allow' })]])
 })
 

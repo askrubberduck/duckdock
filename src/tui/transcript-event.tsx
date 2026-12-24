@@ -6,7 +6,7 @@ import { type ReactNode } from 'react'
 
 import { artName } from '../client/artifacts.ts'
 import { contextLine, forkLine } from '../client/context.ts'
-import { planName } from '../client/handoff.ts'
+import { fromChat } from '../client/handoff.ts'
 import { AGENT_NAME, msgHead, msgState, stepLook } from '../client/look.ts'
 import { heldNote, originNote, sentNote } from '../client/note.ts'
 import { commentAt, msgSegs } from '../client/quotes.ts'
@@ -192,7 +192,7 @@ export function eventEntry({
             // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
             // another host by the title it had then
             <PlanBlock
-              from={planName({ title: plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom })}
+              from={fromChat(plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom)}
               plan={plan.text}
               open={!!planOpen}
               toggle={() => toggle?.(planKey(i))}

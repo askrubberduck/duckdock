@@ -390,8 +390,8 @@ export function CtxRow({
     </box>
   )
 }
-// A plan in the transcript, two lines (planHead), then its body on a rule. from: where it came from, said in place of
-// "Plan"; run: who runs it; say: the refusal's comment. toggle: a click folds it (▸/▾); without one it stays open.
+// A plan in the transcript, two lines (planHead), then its body on a rule. from: where it came from;
+// run: who runs it; say: the refusal's comment. toggle: a click folds it (▸/▾); without one it stays open.
 export function PlanBlock({
   plan,
   ans,
@@ -419,7 +419,7 @@ export function PlanBlock({
 }) {
   const h = planHead(plan, ans),
     done = h.outcome && `${h.outcome.glyph} ${h.outcome.text}`,
-    facts = [from ?? h.kind, h.steps].filter(Boolean).join(' · ')
+    facts = cut([from, h.name].filter(Boolean).join(' · '), width - 2)
   return (
     <box
       flexDirection="column"

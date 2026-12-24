@@ -49,10 +49,10 @@ export const C = {
   err: tok('--err'),
   ok: tok('--ok'),
   shell: tok('--tag-5'),
-  plan: tok('--tag-1'),
+  plan: tok('--mode-plan'),
   // by their token names: look.ts FROM_LOOK's tones (a received message's source)
-  'tag-1': tok('--tag-1'),
   'tag-2': tok('--tag-2'),
+  'tag-5': tok('--tag-5'),
   'tag-6': tok('--tag-6'),
   bg: tok('--bg'),
   bright: tok('--ansi-15'),
