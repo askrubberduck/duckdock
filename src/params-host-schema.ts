@@ -1,7 +1,7 @@
 // hostd's RPC params of the host domain (params-schema.ts PARAMS).
 import { z } from 'zod'
 
-import { INSTALLABLE } from './install-cmd.ts'
+import { INSTALLS } from './install-cmd.ts'
 import {
   P,
   chars,
@@ -140,9 +140,9 @@ export const HOST_PARAMS = {
       .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
       .max(ARCHIVE_CLEAN_MAX),
   }),
-  'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
-  'tool.terminal': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
-  'tool.terminalDone': P({ tool: oneOf(INSTALLABLE), run: str, code: int }),
+  'tool.install': P({ tool: oneOf(INSTALLS), up: bool.optional() }),
+  'tool.terminal': P({ tool: oneOf(INSTALLS), up: bool.optional() }),
+  'tool.terminalDone': P({ tool: oneOf(INSTALLS), run: str, code: int }),
   'host.ops': P({}),
   'host.opLog': P({ key: str }),
   'host.opDrop': P({ key: str }),

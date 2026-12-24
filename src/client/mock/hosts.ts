@@ -43,7 +43,6 @@ import type {
   Project,
   ProjectSettings,
   SettingsSource,
-  Tool,
   ToolStatus,
   Trust,
 } from '../../protocol.ts'
@@ -244,7 +243,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       emit({ type: 'hostOps', host, ops: opList(host) })
     )
     set({})
-    const via: ToolStatus['via'] = p.up ? api['host.status'](host).tools[p.tool]?.via : undefined
+    const via: ToolStatus['via'] = p.up && p.tool !== 'gvisor' ? api['host.status'](host).tools[p.tool]?.via : undefined
     return {
       set,
       say: (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG)),
@@ -252,7 +251,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         p.up ? updateCmd(p.tool, via, { hidden }) : installCmd(p.tool, { hidden }),
     }
   }
-  const put = new Map<string, Set<Tool>>()
+  const put = new Map<string, Set<Installable>>()
+  // hostd's: gvisor is no tool of host.status, the sandbox engine's state has it
+  const isThere = (host: string, t: Installable): boolean =>
+    t === 'gvisor' ? putOf(host).has(t) : !!api['host.status'](host).tools[t]
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
   const api = {
@@ -567,7 +569,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 gitlab: { auth: 'unknown', detail: 'glab not found', logins: [] },
               },
             }
-      for (const t of putOf(host)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
+      for (const t of putOf(host)) if (t !== 'gvisor') tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
       return st
     },
@@ -582,7 +584,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         const code = a ? await mockInstall.run(host, a, say).catch((e: Error) => (say(`${e.message}\n`), -1)) : -1
         if (code === SUDO_EXIT) return set({ state: 'password', code })
         if (code === 0) putOf(host).add(p.tool)
-        set({ state: installResult(!!api['host.status'](host).tools[p.tool], code, !!p.up), code })
+        set({ state: installResult(isThere(host, p.tool), code, !!p.up), code })
       }
       enqueue(host, run)
       return { key: p.tool }
@@ -608,7 +610,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
               terms.set(k, { run, up: !!p.up, end: (c) => (clearTimeout(timer), end(c)) })
               res({ key: p.tool, run, argv: a })
             })
-            set({ state: installResult(!!api['host.status'](host).tools[p.tool], code, !!p.up), code })
+            set({ state: installResult(isThere(host, p.tool), code, !!p.up), code })
           },
           true,
         ),
@@ -620,7 +622,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (w?.run !== p.run) throw new Error(`${p.tool} has no terminal run ${p.run}`)
       terms.delete(k)
       if (p.code === 0) putOf(host).add(p.tool)
-      const state = installResult(!!api['host.status'](host).tools[p.tool], p.code, w.up)
+      const state = installResult(isThere(host, p.tool), p.code, w.up)
       w.end(p.code)
       return { state }
     },

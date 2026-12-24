@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { versionLook } from '../../client/installs.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import type { ToolStatus } from '../../protocol.ts'
+import type { Tool, ToolStatus } from '../../protocol.ts'
 
 const GLYPH = {
   up: 'M8 10.8V5.4M5.7 7.6 8 5.3l2.3 2.3',
@@ -51,7 +51,7 @@ export function Version({
   short = (v) => v,
 }: {
   host: string
-  tool: Installable
+  tool: Tool
   x: ToolStatus | null | undefined
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   short?: (v: string) => string // the number as the list shows it; the tip keeps it whole

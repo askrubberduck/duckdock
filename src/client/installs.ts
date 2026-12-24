@@ -5,7 +5,7 @@
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
+import { type HostOp, isV1, OP_DONE, type Tool, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
 import type { OpAt } from './installs-domain.ts'
 import { clear, notify } from './notices.ts'
@@ -273,7 +273,7 @@ export const toInstall = (tool: string, x: { version?: string | null } | null | 
 type VersionState = 'none' | 'avail' | 'run' | 'done' | 'fail' | 'missing' | 'v2'
 export function versionLook(
   host: string,
-  tool: Installable,
+  tool: Tool,
   x: { version?: string | null } | null | undefined,
   now = Date.now(),
 ) {
