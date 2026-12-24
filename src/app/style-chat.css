@@ -60,6 +60,7 @@
 }
 .chat-col {
   max-width: var(--chat-col);
+  min-height: 100%; /* an empty chat's words stand in the middle */
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -577,11 +578,20 @@ button.link.omitted {
   bottom: var(--sp-3);
   box-shadow: var(--shadow-pop);
 }
-.chat-col > .chat-loading {
-  margin: 12vh auto 0;
-  padding: 0 var(--sp-4);
+/* an existing chat whose events have not come yet: over the log, so nothing moves once they do; a quick load shows none */
+.chat-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: chat-loading 0s 150ms both;
 }
-/* an existing chat whose events have not come yet */
+@keyframes chat-loading {
+  from {
+    visibility: hidden;
+  }
+}
 .chat-loading .spin {
   width: 24px;
   height: 24px;
@@ -612,7 +622,14 @@ button.link.omitted {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 14vh var(--sp-6) var(--sp-6);
+  padding: var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+.empty > :not(.card) {
+  align-self: center;
+  text-align: center;
 }
 .empty .actions {
   margin: var(--sp-1) 0 var(--sp-3);

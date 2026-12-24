@@ -573,12 +573,14 @@ export function Chat({
     const c = el.current
     if (at && c) [...c.querySelectorAll(at())].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [open])
-  // the view shrinking (a phone's keyboard up, the composer growing) keeps the end in view; no scroll event says so
+  // the view shrinking (a phone's keyboard up, the composer growing) or its content growing (the ticket's text come from
+  // the tracker) keeps the end in view; no scroll event says so
   useEffect(() => {
     const c = el.current
     if (!c || !stuck || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => void (c.scrollTop = c.scrollHeight))
     ro.observe(c)
+    if (c.firstElementChild) ro.observe(c.firstElementChild)
     return () => ro.disconnect()
   }, [stuck])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
@@ -631,7 +633,8 @@ export function Chat({
   useEffect(() => setInView(k, callsInView(turns.at(-1), groupOpen)))
   useEffect(() => () => setInView(k, new Set()), [k])
   const start = events.findLast((e) => e.type === 'turn_start')
-  const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
+  const wait = !!loading && !events.length // nothing but the spinner: a card drawn now would move once the events come
+  const src = from && !wait && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
   const hostDown = useContext(HostDown)
   const line = turnLine({ status, ...session }, !hostDown, cleared.events.at(-1))
@@ -685,15 +688,7 @@ export function Chat({
                     open={src.open}
                   />
                 )}
-                {!events.length && loading && (
-                  <div
-                    className="chat-loading"
-                    role="status"
-                    aria-label={t('chat.loading')}
-                  >
-                    <span className="spin" />
-                  </div>
-                )}
+                {!wait && lane?.head}
                 {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <b>
@@ -708,7 +703,6 @@ export function Chat({
                     <span className="xs muted">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</span>
                   </div>
                 )}
-                {lane?.head}
                 {turns.map(({ turn, shown, prev }, n) => {
                   const live = busy && n === turns.length - 1
                   const node = (c: { key: string; node: ReactNode }) => <Fragment key={c.key}>{c.node}</Fragment>
@@ -808,14 +802,13 @@ export function Chat({
                     </Fragment>
                   )
                 })}
-                {placed
-                  .filter((x) => x.at.n === turns.length)
-                  .map((x) => (
-                    <Fragment key={x.c.key}>{x.c.node}</Fragment>
-                  ))}
+                {!wait
+                  && placed
+                    .filter((x) => x.at.n === turns.length)
+                    .map((x) => <Fragment key={x.c.key}>{x.c.node}</Fragment>)}
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
-                {asides}
-                {line && !loading && (
+                {!wait && asides}
+                {line && !wait && (
                   // its own status, not a row of the log; it reads out each change, so its clocks and files do not
                   <div
                     className="live-off"
@@ -840,6 +833,15 @@ export function Chat({
                 )}
               </div>
             </div>
+            {wait && (
+              <div
+                className="chat-loading"
+                role="status"
+                aria-label={t('chat.loading')}
+              >
+                <span className="spin" />
+              </div>
+            )}
             {target && !target.ready && (
               <div
                 className="finding"
