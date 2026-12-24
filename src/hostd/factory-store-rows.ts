@@ -87,8 +87,6 @@ export type ItemRow = {
   ask: string | null
   wait_until: number | null
   waits: number
-  held_until: number | null
-  held_days: number | null
   spent: number
   pr_base: string | null
   merged_at: number | null
@@ -131,7 +129,7 @@ export type ItemRow = {
   writes: string | null
   rows: string | null
   class: string | null
-  class_by: FactoryClassBy | 'decide' | null // read through classByOf
+  class_by: FactoryClassBy | null
   rank: number
   already: string | null
   chain: string | null
@@ -178,7 +176,6 @@ export type RunRow = Pick<
   | 'workspace'
   | 'pr_base'
   | 'merged_at'
-  | 'held_until'
   | 'kind'
   | 'accepted_by'
   | 'lessons'
@@ -188,7 +185,6 @@ export type RunRow = Pick<
   | 'builder_asked'
   | 'ticket_at'
   | 'spec'
-  | 'held_days'
 > & { ts: number; prompt: string | null; writes?: undefined; ask?: undefined; asking?: undefined } // read off either row: a run has none
 export type LogRow = {
   project: ProjectId
@@ -411,9 +407,6 @@ export const wentAt = (s: string, from: string | null, to: string) =>
   JSON.stringify(
     Object.fromEntries(Object.entries(wentOf(s)).map(([k, x]) => [k, x.sha && x.sha === from ? { ...x, sha: to } : x])),
   )
-// decide: a stored row may name a model that picked its class; the class stands as the line's own.
-export const classByOf = ({ class_by: by }: Pick<ItemRow, 'class_by'>): FactoryClassBy | null =>
-  by === 'decide' ? 'default' : by
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const amendedOf = (s: string | null | undefined) =>
@@ -428,7 +421,7 @@ export const toItem = (
   chats: ItemChat[],
   verdict?: FactoryVerdict,
   result: string | null = null,
-): Omit<FactoryItem, 'limits' | 'waits' | 'steps'> => {
+): Omit<FactoryItem, 'limits' | 'waits' | 'steps' | 'heldUntil'> => {
   const why = whyOf(r.why),
     pr = prOfWhy(why)
   return {
@@ -454,7 +447,6 @@ export const toItem = (
     why,
     ...(pr && { pr }),
     run: r.run,
-    heldUntil: r.held_until ?? null,
     sha: r.sha ?? null,
     signed: r.signed ?? null,
     release: r.release ?? null,
@@ -465,7 +457,7 @@ export const toItem = (
     blockedBy: keysOf(r.blocked_by),
     acceptedBy: r.accepted_by ?? null,
     class: r.class ?? null,
-    classBy: classByOf(r),
+    classBy: r.class_by ?? null,
     rank: r.rank,
     createdAt: r.created_at,
     updatedAt: r.updated_at,

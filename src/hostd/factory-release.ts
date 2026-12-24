@@ -6,7 +6,6 @@ import { KEY } from '../params-base-schema.ts'
 import {
   originKey,
   because,
-  FACTORY_DEFAULTS as DEFAULTS,
   HostError,
   canMove,
   whyText,
@@ -28,7 +27,7 @@ import { issueTracker } from '../tickets-shared.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
-import { heldOf, heldUntil, landedOutside } from './factory-policy-release.ts'
+import { heldOf, landedOutside, windowEnd } from './factory-policy-release.ts'
 import { tableOf } from './factory-policy-verdict.ts'
 import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
@@ -84,7 +83,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
-  const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
   // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
   // The project's forge and a call's context on it in dir, pinned to its repository (settings.forge).
@@ -117,6 +115,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           verdict: verdictOf(r),
           pr: store.movedTo(r, 'pr'),
           merged: store.movedTo(r, 'window'),
+          heldUntil: r.merged_at && windowEnd(r.merged_at, config(r.project)),
           runs: store.runStates(r.project, r.key),
           why: whyOf(r.why),
         }),
@@ -539,8 +538,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (out.code !== 0) return failed('git log', out)
       reverts = out.stdout
     }
-    // Its end as heldDays is now, after the git calls above: a change during them moves the row's held_until only.
-    const d = heldOf(r, reverts, heldUntil(r, heldDaysOf(r.project)), Date.now()) // held_until: never null on a merged row
+    const d = heldOf(r, reverts, windowEnd(r.merged_at!, config(r.project)), Date.now())
     if (d && !settings.isMoved(r.project)) decide(r, d.to, d.to === 'escaped' ? d.reason : null) // a set-url since: undecided
   }
   // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
@@ -725,8 +723,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (
       !transition(now, leads(now, 'merged', 'merge'), because('landedOutside', { n: l.n, sha: l.sha }), {
         merged_at: l.at,
-        held_until: l.at + heldDaysOf(r.project) * 86_400_000,
-        held_days: heldDaysOf(r.project),
         pr_base: l.base,
       })
     )
@@ -759,8 +755,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       tags: Tags = new Map() // a project's tags, once a poll
     for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
       once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched, seen))
-    // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
-    store.reholdAll(heldDaysOf)
     for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs, tags))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
@@ -811,8 +805,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           return void (
             advance(r, 'merged', v.mergeSha !== null ? because('landed', { sha: v.mergeSha }) : null, {
               merged_at: at,
-              held_until: at + heldDaysOf(r.project) * 86_400_000,
-              held_days: heldDaysOf(r.project),
               pr_base: v.base || null,
             }) && ticket(r, 'done')
           )
@@ -856,7 +848,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs).
       escape(it, { reason }) {
         const r = store.heldOf(it.project, it.key)
-        if (!r || r.held_until! <= Date.now())
+        if (!r || windowEnd(r.merged_at!, config(r.project)) <= Date.now())
           throw new Error(
             `${it.key} is ${r ? 'past its held window' : placeOf(it)}; only a merged run in its held window escapes`,
           )
@@ -869,7 +861,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     headOf,
     pr,
     ticket,
-    decide,
     status,
     prPoll,
   }

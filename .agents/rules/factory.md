@@ -11,7 +11,7 @@ paths:
 # Factory
 
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`) and its parts `src/hostd/factory-store-*.ts`, the one place that holds factory SQL. They own the schema, the row
-  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). An item's chats are
+  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `keepRun`). An item's chats are
   rows of `factory_chats`, one for each binding (run, role, seat), never columns of the item or its run. The factory
   modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. Only
   `factory-machine.ts` calls `moveItem`.

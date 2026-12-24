@@ -182,7 +182,7 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
         const lost = !chat(r) // its chat gone: start makes a new one
         const f = { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0 }
         const moved = transition(r, 'queued', HUMAN, { ...f, chain: chainMark(r) }, BY)
-        if (moved && lost) bindings.unbind(r, 'builder')
+        if (moved && lost) bindings.unbind(r)
         setTimeout(mods().tick)
       },
       drop: (r) => void transition(r, 'dropped', HUMAN, {}, BY),

@@ -33,8 +33,7 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-metrics.ts`.
   `factory.ts` keeps config, the machine's own listeners (status, chat rows, board wakes) and the startup. The
   machine is part of `Deps`; a module registers its own listener (`on`) as it is created. So are the bindings
-  (`factory-bindings.ts`): an item's chat for each role (builder, reviewer seat), a reviewer's brief,
-  reminder and hold (`ask`), and the binding of a chat id (`bindingOf`).
+  (`factory-bindings.ts`): an item's chat for each role (builder, reviewer seat) and the binding of a chat id (`bindingOf`).
 - `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published

@@ -18,7 +18,6 @@ import {
 import type { TicketView } from '../tickets.ts'
 import { limitsOf, lineFacts, mayRise, type Reads } from './factory-policy-line.ts'
 import { readOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
-import { classByOf } from './factory-store.ts'
 import { effective } from './settings-layers.ts'
 
 // factory.line, pure, hostd's and the mock's: the line as a project's settings make it, with what is wrong with them.
@@ -102,7 +101,7 @@ export function pathView(
     kind: r.kind,
     source: r.source,
     class: r.class ?? FACTORY_CLASS,
-    classBy: classByOf(r) ?? 'default',
+    classBy: r.class_by ?? 'default',
     limits: { maxUsd, maxTurns, reviewers },
     steps: pathOf(line, { ...facts, ...(about && { about }), more: !!up }, stands).map((s, n) => ({
       ...s,

@@ -1,13 +1,5 @@
-import {
-  type AgentConfig,
-  type FactoryWhy,
-  type Session,
-  type SessionId,
-  type WorkspaceId,
-  settled,
-} from '../protocol.ts'
+import { type AgentConfig, type SessionId, type WorkspaceId } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { chatNext } from './factory-policy.ts'
 import type { ChatPatch, ChatRole, ChatRow, ItemRow } from './factory-store.ts'
 import type { Deps } from './factory.ts'
 
@@ -19,7 +11,7 @@ const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) => !!(role ===
 
 // The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
 // here, and found by its session (bindingOf: the turn router's one lookup).
-export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat' | 'send'>) {
+export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat'>) {
   const { db, store, sessions, get, ownedChat } = cx
   // A reviewer's binding is its seat's; a builder has one.
   const seatOf = (r: Pick<ItemRow, 'seat'>, role: ChatRole) => (role === 'reviewer' ? r.seat : 0)
@@ -41,7 +33,7 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
   // A new chat for the binding: none of its turns judged yet (a builder's). f: its other columns (a reviewer's agent, fallback).
   const bind = (r: Run, role: ChatRole, seat: number, id: SessionId, f: ChatPatch = {}) =>
     put(r, role, seat, { ...f, session: id, judged: 0 })
-  const unbind = (r: Run, role: ChatRole) => put(r, role, 0, { session: null, agent: null, fallback: null })
+  const unbind = (r: Run) => put(r, 'builder', 0, { session: null, agent: null, fallback: null })
   // A new review round: each seat's counts from none, and a new chat for each seat past the first; seat 0's too when
   // fresh (the last round ended past it). ponytail: a chat a seat a round; reuse past seat 0 if it matters.
   const round = (r: Run, fresh: boolean) => {
@@ -69,42 +61,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     const old = bs.find((b) => (get(b.project, b.key)?.run ?? 0) > b.run)
     return old ? { b: old, r: null } : null
   }
-  // What a step's decide reads of its chat (factory-steps.ts).
-  const chatFacts = (s: Session) => ({
-    settled: settled(s.status),
-    error: s.status === 'error',
-    limited: !!sessions.limitOf(s.id),
-  })
-  // The verdict that the reviewer of r's seat owes, asked of its settled chat s: the brief, one reminder, then hold
-  // after two turns without it; a turn a restart cut short counts as one. answered: it is in (true back: settle it).
-  // sent+1 before the send: a verdict counts only within a sent turn. sending: the item's own writes with sent+1.
-  async function ask(
-    r: ItemRow,
-    s: Session,
-    o: {
-      answered: boolean
-      brief: () => string | Promise<string>
-      remind: string
-      hold: (why: FactoryWhy) => void
-      sending: () => void
-    },
-  ) {
-    const { seat } = r,
-      sent = () => of(r, 'reviewer', seat)?.sent ?? 0
-    const n = chatNext(
-      { sent: sent(), turns: of(r, 'reviewer', seat)?.turns ?? 0 },
-      o.answered,
-      () => !!db.lastEvent(s.id, 'user'),
-    )
-    if ('cut' in n) put(r, 'reviewer', seat, { turns: sent() })
-    if (n.to === 'settle') return true
-    if (n.to === 'park') return (o.hold(n.reason), false)
-    const text = n.text === 'remind' ? o.remind : await o.brief()
-    o.sending()
-    put(r, 'reviewer', seat, { sent: sent() + 1 })
-    await cx.send(r, s.id, text, n.text === 'remind' ? 'remind' : 'review')
-    return false
-  }
   // A new chat of the line in a workspace, on the model picked for it.
   const make = (workspace: WorkspaceId, e: AgentConfig, link: NonNullable<Parameters<typeof sessions.create>[2]>) =>
     sessions.create(
@@ -120,6 +76,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
       undefined,
       { factory: true, ...link },
     )
-  return { make, of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, chatFacts, ask }
+  return { make, of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf }
 }
 export type Bindings = ReturnType<typeof createBindings>

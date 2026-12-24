@@ -1181,7 +1181,7 @@ describe('lessons', () => {
     )
     await merged(l, 'ENG-1', 'fix 1\n\nLessons: L12')
     expect(db.query('SELECT lessons FROM probe').all()).toEqual([{ lessons: '[12]' }])
-    openDb(l.home).raw.run("UPDATE factory_items SET held_until = 1 WHERE key = 'ENG-1'")
+    openDb(l.home).raw.run("UPDATE factory_items SET merged_at = 1 WHERE key = 'ENG-1'")
     await l.reach('ENG-1', 'kept')
     expect(await counts(l)).toEqual({ L12: 'active +1 -0', L1: 'active +0 -0' })
     await merged(l, 'ENG-2', 'fix 2\n\nlessons: l1, L120')

@@ -11,8 +11,9 @@ export function factoryTables(raw: Database) {
   // comment: the verdict table its PR is still owed (posted by step, never under a halt).
   // closes: 1 while its PR's body is still owed "Closes #n". watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
-  // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
-  // GitHub's merge time, the held window's start. source, spawned_from: FactoryItem's
+  // spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into
+  // (GitHub's); merged_at:
+  // GitHub's merge time, the held window's start (windowEnd). source, spawned_from: FactoryItem's
   // source, spawnedFrom.
   // file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
@@ -86,8 +87,6 @@ export function factoryTables(raw: Database) {
       ask TEXT,
       wait_until INTEGER,
       waits INTEGER NOT NULL DEFAULT 0,
-      held_until INTEGER,
-      held_days INTEGER,
       spent REAL NOT NULL DEFAULT 0,
       pr_base TEXT,
       merged_at INTEGER,
@@ -210,7 +209,6 @@ export function factoryTables(raw: Database) {
       workspace TEXT,
       pr_base TEXT,
       merged_at INTEGER,
-      held_until INTEGER,
       kind TEXT NOT NULL DEFAULT 'code',
       accepted_by TEXT,
       lessons TEXT,
@@ -220,8 +218,7 @@ export function factoryTables(raw: Database) {
       builder_model TEXT,
       builder_asked TEXT,
       ticket_at TEXT,
-      spec TEXT,
-      held_days INTEGER
+      spec TEXT
     )
   `,
   )
