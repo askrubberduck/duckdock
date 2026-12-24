@@ -290,7 +290,9 @@ function hello(n: number) {
 }
 
 test('strangers: first packets without a handshake keep no page out, nor does a message past the bytes before a login', async () => {
-  const sockets = Array.from({ length: 48 }, () => createSocket('udp4'))
+  // Over the 32 pages that may wait. With the pages of this second (the test before, `p`, `q`) under the 50 new ones:
+  // past them `p` must ask again in the next second, and werift stops after 0.75 s, unlike a browser.
+  const sockets = Array.from({ length: 40 }, () => createSocket('udp4'))
   try {
     // All in before the page's own first packet: one that comes after it may push the page out as the oldest.
     await Promise.all(
