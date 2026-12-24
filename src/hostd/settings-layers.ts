@@ -284,6 +284,7 @@ export const underOf = (
       teardown: e.scripts?.teardown,
       runMode: e.scripts?.runMode ?? RUN_MODE_DEFAULT,
     },
+    sandbox: e.sandbox,
   })
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
@@ -310,6 +311,7 @@ const SOURCED = [
   'pushUpstream',
   'env',
   'scripts',
+  'sandbox',
   'files',
   'prompt',
   'plan',
@@ -337,7 +339,7 @@ export const layersFrom = (
   }
   const layers: [SettingsLayer, Sourced | null | undefined][] = [
     ['app', app],
-    ['host', { ...host, factory: hostFactory(host) }],
+    ['host', { ...host, factory: hostFactory(host), sandbox: undefined }],
     ['repo', repo],
     ['file', project],
     ['local', local],

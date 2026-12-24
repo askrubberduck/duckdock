@@ -13,7 +13,7 @@ import { lifetime } from '../lifetime.ts'
 import { lineBuffer, rpcLine } from '../lines.ts'
 import {
   ALIVE,
-  dockBefore010,
+  dockBefore014,
   type DockSettings,
   HostError,
   type HostInfo,
@@ -486,7 +486,7 @@ export function createClient(
       else
         dockError = await rpc('settings.dock', { dock: d })
           .catch((e: unknown) => {
-            const old = state.outdated === 'hostd' && dockBefore010(d)
+            const old = state.outdated === 'hostd' && dockBefore014(d)
             if (!old) throw e
             return rpc('settings.dock', { dock: old })
           })

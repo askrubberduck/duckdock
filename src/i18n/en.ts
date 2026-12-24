@@ -947,6 +947,12 @@ export const en = {
   'settings.project.setup': 'Setup',
   'settings.project.teardown': 'Teardown',
   'settings.project.teardownPlaceholder': 'Before a workspace is removed.',
+  'settings.project.sandbox': 'Sandbox',
+  'settings.project.sandboxImage': 'Image',
+  'settings.project.sandboxImageHint': 'The Docker image in which the chats of this project run code.',
+  'settings.project.sandboxSetup': 'Sandbox setup',
+  'settings.project.sandboxSetupHint':
+    'For example, to install the dependencies. The next sandboxes start with its result.',
   'settings.project.runMode': 'Run mode',
   'settings.project.runModeHint': '“One at a time”: a start stops the same script in other workspaces.',
   'settings.project.runModeDefault': 'concurrent',

@@ -393,12 +393,12 @@ export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: Agent
 // the agent's config decides.
 export const channelOf = (dock: DockSettings, host: HostSettings, agent: AgentKind): ChannelPick =>
   host.agents?.[agent]?.channel ?? dock.agents?.[agent]?.channel ?? 'unset'
-// dock.json for a hostd that refuses it whole for a key it does not know (agents): sent again without it. undefined:
-// nothing of that kind in it. Shim: before 0.10.0.
-export const dockBefore010 = (d: DockSettings): DockSettings | undefined => {
-  if (!d.agents) return undefined
-  const { agents: _, ...rest } = d
-  return rest
+// dock.json for a hostd that refuses it whole for a key it does not know (a repository's sandbox): sent again without
+// it. undefined: nothing of that kind in it. Shim: before 0.14.0.
+export const dockBefore014 = (d: DockSettings): DockSettings | undefined => {
+  const repos = Object.entries(d.repos ?? {})
+  if (!repos.some(([, r]) => r.sandbox)) return undefined
+  return { ...d, repos: Object.fromEntries(repos.map(([k, { sandbox: _, ...r }]) => [k, r])) }
 }
 export interface UsageLimit {
   seq: number // the usage_limit history event and the identity checked by both actions

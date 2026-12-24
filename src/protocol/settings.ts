@@ -33,6 +33,7 @@ export type Inherited = Required<
 export type InheritedText = Pick<EffectiveSettings, 'branchPrefix' | 'baseBranch' | 'files' | 'layout'> & {
   artifactDir: string
   scripts: Pick<NonNullable<ProjectSettings['scripts']>, 'setup' | 'teardown'> & { runMode: string }
+  sandbox?: ProjectSettings['sandbox'] // absent: not set, or a hostd before 0.14.0
 }
 export const RUN_MODE_DEFAULT = 'concurrent' // scripts.runMode unset; the other value is 'nonconcurrent'
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null

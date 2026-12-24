@@ -953,6 +953,12 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.setup': 'Подготовка (setup)',
   'settings.project.teardown': 'Очистка (teardown)',
   'settings.project.teardownPlaceholder': 'Перед удалением воркспейса.',
+  'settings.project.sandbox': 'Песочница',
+  'settings.project.sandboxImage': 'Образ',
+  'settings.project.sandboxImageHint': 'Docker-образ, в котором чаты этого проекта запускают код.',
+  'settings.project.sandboxSetup': 'Подготовка песочницы',
+  'settings.project.sandboxSetupHint':
+    'Например, установка зависимостей. Следующие песочницы стартуют уже с её результатом.',
   'settings.project.runMode': 'Режим запуска',
   'settings.project.runModeHint': '«По одному»: запуск останавливает тот же скрипт в других воркспейсах.',
   'settings.project.runModeDefault': 'параллельно',

@@ -240,8 +240,11 @@ export const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.project.teardown'),
     t('settings.project.runMode'),
     t('settings.project.runScripts'),
+    t('settings.project.sandbox'),
+    t('settings.project.sandboxImage'),
+    t('settings.project.sandboxSetup'),
     t('settings.sec.variables'),
-    'settings.toml conductor setup teardown run variables env secret',
+    'settings.toml conductor sandbox docker image setup teardown run variables env secret',
   ],
   factory: () => [
     t('foreman.deciders'),

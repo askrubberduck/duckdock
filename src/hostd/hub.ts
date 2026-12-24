@@ -18,7 +18,7 @@ import { memberBridge } from '../client/route.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
 import {
-  dockBefore010,
+  dockBefore014,
   type GroupId,
   HostError,
   type Method,
@@ -175,7 +175,7 @@ export function createHub(
           ...(d
             ? [
                 c.call(name, 'settings.dock', { dock: d }).catch((e: unknown) => {
-                  const old = dockBefore010(d)
+                  const old = dockBefore014(d)
                   if (!old) throw e
                   return c.call(name, 'settings.dock', { dock: old })
                 }),
