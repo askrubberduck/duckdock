@@ -32,4 +32,5 @@ them is not a vulnerability. A way around a protection that the documentation pr
 - **The remote panel gives a paired device wide control.** [docs/remote.md](docs/remote.md) tells what a device can do
   and what the panel does not protect against.
 
-[README.md](README.md) has more in "Trust, secrets, approvals".
+[docs/security.md](docs/security.md) has the full model: each boundary, what closes it and what stays open.
+[README.md](README.md) tells how to use it in "Trust, secrets, approvals".

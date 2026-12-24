@@ -237,6 +237,7 @@ stop; the chats resume afterwards.
 - [docs/factory.md](docs/factory.md): the steps that a project adds to the factory line.
 - [docs/remote.md](docs/remote.md): the remote panel for a phone, Remote Control on claude.ai, what a paired device may do, and
   what the panel does not protect against.
+- [docs/security.md](docs/security.md): what duckdock trusts, what it protects and what stays open.
 - [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.
 
 ## Known limits
