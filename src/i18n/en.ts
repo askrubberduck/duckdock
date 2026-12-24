@@ -4050,7 +4050,7 @@ export const en = {
   'lane.subtasks': 'Subtasks',
   'lane.page': 'Open the ticket page',
   'lane.startDraft': '{key}: {title}\n\nRead the ticket {key} with the duckdock ticket_get tool, then do it.',
-  'settings.page.devices': 'Remote access',
+  'settings.page.remote': 'Remote access',
   'devices.cmd': 'Remote access: pair a device, revoke one',
   'devices.add': 'Add a device',
   'devices.code': 'Code',

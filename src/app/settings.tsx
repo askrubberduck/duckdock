@@ -57,13 +57,13 @@ import { Seg, Select, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 // The nav's groups, in its order (the design's settings-all): the fleet's projects and hosts one item each, a table.
-const PERSONAL = ['general', 'appearance', 'notifications'] as const
+const PERSONAL = ['general', 'appearance', 'notifications', 'remote'] as const
 const AGENTS_PAGES = ['agents', 'models', 'subchats', 'permissions', 'mcp'] as const
 const WORK = ['git', 'trackers', 'factory', 'board', 'artifacts'] as const
-const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'devices', 'archive'] as const
+const FLEET = ['projects', 'hosts', 'hub', 'groups', 'env', 'kits', 'archive'] as const
 const PAGES = [...PERSONAL, ...AGENTS_PAGES, ...WORK, ...FLEET]
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices', 'mcp']
+const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'remote', 'mcp']
 const EXPERIMENTAL: readonly string[] = ['factory']
 export type PageK = (typeof PAGES)[number]
 // Pages of each host's data.
@@ -72,9 +72,9 @@ const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'subchats', 
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'subchats', 'git']
 const APP_ROWS: readonly Page['k'][] = ['permissions', 'subchats', 'git']
 // Factory only with the "factory" lab. A paired phone has
-// every page but the Mac's own (archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
+// every page but the Mac's own (archive, remote) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
-const REMOTE_OFF: readonly PageK[] = ['hub', 'archive', 'devices']
+const REMOTE_OFF: readonly PageK[] = ['hub', 'archive', 'remote']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
@@ -109,7 +109,7 @@ const ICON = {
   groups: 'layers',
   kits: 'archive',
   archive: 'trash',
-  devices: 'plug',
+  remote: 'plug',
   agents: 'terminal',
   env: 'lock',
   permissions: 'lock',
@@ -749,7 +749,7 @@ export function Settings({
                 />
               </fieldset>
             )}
-            {page.k === 'devices' && shown(['devices']).length > 0 && (
+            {page.k === 'remote' && shown(['remote']).length > 0 && (
               <DevicesPage
                 api={client.devices}
                 hosts={client

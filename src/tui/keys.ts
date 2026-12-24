@@ -154,7 +154,7 @@ export const KEYS: Binding[] = [
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
-  { id: 'devices', ctx: G, keys: [], label: 'settings.page.devices', desc: 'devices.cmd' }, // serve --remote's paired devices
+  { id: 'devices', ctx: G, keys: [], label: 'settings.page.remote', desc: 'devices.cmd' }, // serve --remote's paired devices
   { id: 'groups', ctx: G, keys: [], label: 'settings.page.groups', desc: 'tui.d.groups' }, // the host groups
   { id: 'kits', ctx: G, keys: [], label: 'settings.page.kits', desc: 'tui.d.kits' }, // the kit library and the hosts' kits
   { id: 'env', ctx: G, keys: [], label: 'settings.page.env', desc: 'tui.d.env' }, // the hosts' variables and the vault
