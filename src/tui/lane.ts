@@ -177,7 +177,6 @@ const NEED_KEYS: Record<Exclude<Shown['kind'], Acted>, [string, string][]> = {
   ],
   approval: [['c', 'work.openChat']],
   step: [], // stepKeys
-  report: [['n', 'factory.seen']],
   hold: [], // resolveKeys
   watch: [['c', 'work.openChat']],
   push: [],

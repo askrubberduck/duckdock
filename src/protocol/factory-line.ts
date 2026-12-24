@@ -19,11 +19,11 @@ import type { Holds, When } from './factory-when.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { SettingsLayer } from './settings.ts'
 
-export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
-export const MAX_ROLE_BRIEF = 4000,
+export const READ_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a read-only chat's
+export const MAX_GOAL = 4000,
   MAX_ASK = 4000,
   MAX_ASKS = 3,
-  MAX_ASK_OPTIONS = 6 // a brief's and a question's characters; questions an attempt
+  MAX_ASK_OPTIONS = 6 // the goal's and a question's characters; questions an attempt
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/
 export const MAX_KIND_INSTRUCTION = 2000,
   MAX_KIND_CRITERIA = 10,

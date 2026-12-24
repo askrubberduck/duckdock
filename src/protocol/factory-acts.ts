@@ -20,7 +20,7 @@ import type { ErrorKind, Params } from './rpc.ts'
 export type FactoryAct = Params<'factory.act'>['act']
 export type ActId = FactoryAct['do']
 
-// An item of a run held still: merged, or a document a role accepted, in its window. A kept one is past it.
+// An item of a run held still: merged, in its window. A kept one is past it.
 export const inWindow = (i: Standing & Pick<FactoryItem, 'heldUntil'>, now: number) =>
   hasWindow(placeOf(i)) && !!i.heldUntil && i.heldUntil > now
 const by = (i: FactoryItem, kind: WaitKind): WaitBy | undefined => waitOf(i, kind)?.by
@@ -36,7 +36,7 @@ interface ActRow {
   when?: (i: FactoryItem) => boolean
   offer?: (i: FactoryItem, now: number) => boolean
 }
-// The question or the dispute is the human's; not a role's, nor one answered.
+// The question or the dispute waits for the human; not one answered.
 const asksHuman = (kind: 'question' | 'dispute') => (i: FactoryItem) => by(i, kind) === 'human'
 // A go wait is open in other places too (a ticket's fact failed): only the gate takes a verdict.
 const gate = { on: 'go', from: atGate, only: 'only a proposed or deferred item is at the gate' } as const
@@ -50,8 +50,7 @@ export const ACTS: Record<ActId, ActRow> = {
   answer: { on: 'question', when: asksHuman('question'), offer: (i) => by(i, 'question') === 'human' },
   keep: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
   dropCriterion: { on: 'dispute', when: asksHuman('dispute'), offer: (i) => by(i, 'dispute') === 'human' },
-  choose: { on: 'step', offer: (i) => by(i, 'step') === 'human' },
-  seen: { on: 'report' },
+  choose: { on: 'step' },
   go: { ...gate, offer: gated },
   kill: { ...gate, offer: gated },
   defer: { ...gate, offer: isProposed },

@@ -148,11 +148,8 @@ export function laneAnswer(
       text: `${i.key}: ${needText(n)}`,
       card: titleOf(i),
       doc: i.result ?? '',
-      hint: `↑↓ ${t('factory.scroll')} · ${n.kind === 'report' ? `s ${t('factory.seen')}` : keyWords(stepKeys(n))}`,
-      opts:
-        n.kind === 'report'
-          ? { s: send({ do: 'seen' }) }
-          : Object.fromEntries(stepKeys(n).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })])),
+      hint: `↑↓ ${t('factory.scroll')} · ${keyWords(stepKeys(n))}`,
+      opts: Object.fromEntries(stepKeys(n).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })])),
     })
   return true
 }

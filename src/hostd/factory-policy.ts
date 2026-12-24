@@ -1,6 +1,5 @@
 // The factory's decisions that need no I/O (factory.ts createFactory reads their inputs and performs what they decide):
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
-import { AGENT_TRAITS } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
@@ -21,7 +20,6 @@ import {
   FACTORY_CLASSES,
   type FactoryItem,
   type AgentKind,
-  type FactoryAcceptor,
   whyText,
   type FactoryReview,
   type FactoryVerdict,
@@ -315,25 +313,6 @@ export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 // The PR its why names (FactoryItem.pr).
 export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
   w?.code === 'pr' ? { url: String(w.args.url), ...(Number(w.args.n) && { n: Number(w.args.n) }) } : undefined
-
-// role:<name> or role+report:<name>: the role; else (the human) null.
-export const roleAcceptor = (a: string | null | undefined) => {
-  const m = /^role(\+report)?:(.+)$/.exec(a ?? '')
-  return m ? { name: m[2]!, report: !!m[1] } : null
-}
-// An item's acceptor: the level for its kind ([factory.accept]: accept, read only for a document), unless it was
-// lowered to the human; code, and a role not in [roles] (roles, read only then) or not claude's: the human.
-export const acceptorFor = (
-  r: Pick<ItemRow, 'done' | 'lowered' | 'kind'>,
-  accept: () => FactorySettings['accept'],
-  roles: () => Record<string, { agent: AgentKind }>, // a row past the settings may name another agent
-): FactoryAcceptor => {
-  if (!isDoc(r) || r.lowered) return 'human'
-  const a = accept(),
-    v = (Object.hasOwn(a ?? {}, r.kind) ? a![r.kind] : undefined) ?? a?.default ?? 'human'
-  const role = v !== 'human' ? roles()[roleAcceptor(v)!.name] : undefined
-  return role && AGENT_TRAITS[role.agent].roles ? v : 'human'
-}
 
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 // w: its why, decoded.

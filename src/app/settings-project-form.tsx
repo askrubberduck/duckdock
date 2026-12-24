@@ -146,7 +146,6 @@ export function LocalForm({
     views: viewsNext(views),
     // not edited in this form: kept as they are
     factory: base.factory,
-    roles: base.roles,
     permissions: base.permissions,
     spawn: base.spawn,
     tasks: base.tasks,

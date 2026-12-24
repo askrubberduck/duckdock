@@ -76,7 +76,6 @@ import {
   settleOf,
 } from './factory-policy-verdict.ts'
 import {
-  acceptorFor,
   actAfter,
   covers,
   maybeOut,
@@ -1183,29 +1182,6 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
   expect(landedOutside([pr({ number: 7 }), pr({ number: 9 })], 7, 'main', start)?.n).toBe(9)
 })
 
-describe('acceptor', () => {
-  test("a document's level by its kind, else default; code, lowered and a role [roles] lacks or not claude's: the human", () => {
-    let reads = 0
-    const doc = { done: 'document', lowered: 0, kind: 'research' },
-      accept = (a: FactoryConfig['accept']) => () => (reads++, a),
-      roles = () => ({ architect: { agent: 'claude' as const }, coder: { agent: 'codex' as const } })
-    expect(acceptorFor({ ...doc, done: 'commits', kind: 'code' }, accept({ default: 'role:architect' }), roles)).toBe(
-      'human',
-    )
-    expect(acceptorFor({ ...doc, lowered: 1 }, accept({ default: 'role:architect' }), roles)).toBe('human')
-    expect(reads).toBe(0) // code or lowered: the settings are not read
-    expect(acceptorFor(doc, accept(undefined), roles)).toBe('human')
-    expect(acceptorFor(doc, accept({ research: 'role:architect' }), roles)).toBe('role:architect')
-    expect(acceptorFor(doc, accept({ default: 'role+report:architect' }), roles)).toBe('role+report:architect')
-    expect(acceptorFor(doc, accept({ research: 'human', default: 'role:architect' }), roles)).toBe('human') // its kind's wins
-    expect(acceptorFor(doc, accept({ research: 'role:reviewer' }), roles)).toBe('human') // [roles] lacks it
-    expect(acceptorFor(doc, accept({ research: 'role:coder' }), roles)).toBe('human') // not claude's: not read-only
-    expect(acceptorFor({ ...doc, kind: 'constructor' }, accept({ default: 'role:architect' }), roles)).toBe(
-      'role:architect',
-    ) // own keys only
-  })
-})
-
 describe('lessons', () => {
   test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
     const one = { id: 1, text: 'Use Bun, not npm.' },
@@ -1532,8 +1508,8 @@ test("a verdict's criteria: each asked one once, in the asked order, evidence on
 const ok = (sha: string) => ({ pass: true, sha }),
   no = (sha: string) => ({ pass: false, sha })
 const ownSteps: FactorySettings['steps'] = {
-  spec: { before: 'build', ask: 'human', outcomes: ['ok', 'no'] },
-  fix: { after: 'build', agent: { agent: 'claude', model: 'haiku' }, instruction: 'x', write: true },
+  spec: { before: 'build', run: ['scan'], outcomes: ['ok', 'no'] },
+  fix: { after: 'build', run: ['scan'] },
   scan: { after: 'fix', run: ['scan'] },
 }
 // verdicts: by seat, the latest last. checked: the check passed on the commit (check_out).
@@ -1550,14 +1526,14 @@ test.each<[string, 'build' | 'pr', Run, string, string, string?]>([
   ['its review failed an older commit', 'pr', { verdicts: [no(SHA2)] }, 'none', 'none'],
   ['one of its two reviewers passed', 'pr', { checked: true, verdicts: [ok(SHA)] }, 'done pass', 'none'],
   ["its project's steps spoke of it", 'pr', { own: SHA }, 'none', 'none', 'spec ok, fix pass, scan pass'],
-  ["its project's steps spoke of an older one", 'pr', { own: SHA2 }, 'none', 'none', 'spec ok, fix pass, scan none'],
+  ["its project's steps spoke of an older one", 'pr', { own: SHA2 }, 'none', 'none', 'spec ok, fix none, scan none'],
   [
     "its row keeps no commit of its project's steps",
     'pr',
     { own: null },
     'none',
     'none',
-    'spec ok, fix pass, scan none',
+    'spec ok, fix none, scan none',
   ],
 ])("a ticket's path: what its steps say of its commit, %s", (_, place, run, check, review, own = '') => {
   const said = (outcome: string) => ({ outcome, ...(run.own && { sha: run.own }) })

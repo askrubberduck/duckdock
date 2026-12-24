@@ -43,11 +43,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
     }
   return {
     label,
-    text: f.ok
-      ? ''
-      : f.detail === 'report'
-        ? t('factory.ready.lineReport')
-        : t('factory.ready.lineOn', { state: placeWord(f.detail as Place) }),
+    text: f.ok ? '' : t('factory.ready.lineOn', { state: placeWord(f.detail as Place) }),
   }
 }
 // A fact's mark: held, failed, or (open blockers, what the foreman writes) waited for.

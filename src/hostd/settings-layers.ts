@@ -47,7 +47,7 @@ export type Obj = Record<PropertyKey, unknown>
 
 // JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings: a T patched
 // with an object of its own keys is a T. An AgentConfig (a gate's model) is one value: it replaces whole, so
-// a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a role, its brief merging):
+// a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a view, its prompt merging):
 // a layer that sets any part of its pick sets all of it.
 const ATOMIC = new Set(['model']),
   PICK = ['model', 'effort', 'fast']
@@ -60,7 +60,7 @@ export function merge(a: unknown, b: unknown): unknown {
 function mergeAt(a: unknown, b: unknown, at: string): unknown {
   if (!isObj(b)) return b
   const out: Obj = isObj(a) ? { ...a } : {}
-  const tasks = at === 'tasks' || (/^repos\..+\.tasks$/.test(at) && !/\.(roles|factory\.kinds)\.tasks$/.test(at)) // keyed by the human's names: none is a pick's key
+  const tasks = at === 'tasks' || (/^repos\..+\.tasks$/.test(at) && !at.endsWith('.factory.kinds.tasks')) // keyed by the human's names: none is a pick's key
   if (!tasks && 'agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
   for (const [k, v] of Object.entries(b)) {
     if (k === '__proto__') continue
@@ -288,13 +288,12 @@ export const underOf = (
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
 
-// SettingsView.file: the file's factory, roles, permissions and tasks, none when it has none of them; its scripts with
+// SettingsView.file: the file's factory, permissions and tasks, none when it has none of them; its scripts with
 // them, which its factory names.
 export const fileLayer = (s: ProjectSettings | null | undefined) =>
-  s?.factory || s?.roles || s?.permissions || s?.tasks
+  s?.factory || s?.permissions || s?.tasks
     ? {
         ...(s.factory && { factory: s.factory }),
-        ...(s.roles && { roles: s.roles }),
         ...(s.permissions && { permissions: s.permissions }),
         ...(s.tasks && { tasks: s.tasks }),
         ...(s.scripts && { scripts: s.scripts }),
@@ -304,7 +303,6 @@ export const fileLayer = (s: ProjectSettings | null | undefined) =>
 // SettingsView.from: the layers in effective's order, each path's last setter wins.
 const SOURCED = [
   'factory',
-  'roles',
   'branchPrefix',
   'autoArchiveOnMerge',
   'baseBranch',
@@ -347,7 +345,6 @@ export const layersFrom = (
   ]
   for (const [l, s] of layers) for (const k of SOURCED) walk(s?.[k], k, l)
   delete from.factory
-  delete from.roles
   return from
 }
 

@@ -319,7 +319,7 @@ describe('a document kind', () => {
     }
   }, 40_000)
 
-  test("the document is stored redacted, and shown and sent redacted with today's secrets too, the acceptor's note too", async () => {
+  test("the document is stored redacted, and shown and sent redacted with today's secrets too, the human's note too", async () => {
     const { c, hand, end, judge, reach, accept, mapped, home } = await doc()
     await mapped()
     await c.call('secret.set', { name: 'OLD_TOKEN', value: 'old-s3cr3t-4417' })
@@ -446,7 +446,6 @@ describe('the route', () => {
     const { c, p, a, reach, enqueueText } = await line('held', {
       ...seats(1),
       kinds,
-      accept: { 'security-review': 'human' },
     })
     await enqueueText('ENG-1', 'ENG-1: audit the login\n\n## Acceptance criteria\n- every endpoint is listed', {
       kind: 'security-review',
@@ -467,7 +466,7 @@ describe('the route', () => {
       criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'read it' })),
     })
     i.emits.at(-1)!({ type: 'turn_complete' })
-    expect(await reach('ENG-1', 'accept')).toMatchObject({ kind: 'security-review', acceptor: 'human' })
+    expect(await reach('ENG-1', 'accept')).toMatchObject({ kind: 'security-review' })
     await act(c, p.id, 'ENG-1', { do: 'choose', outcome: 'accept' })
     const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
     expect(m!.kinds).toEqual([{ kind: 'security-review', accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }])
@@ -1274,7 +1273,7 @@ describe('lessons', () => {
     const l = await line('held')
     await l.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
-    await l.c.call('factory.ask', { token, to: 'human', question: 'Which keycloak realm?' })
+    await l.c.call('factory.ask', { token, question: 'Which keycloak realm?' })
     await act(l.c, l.p.id, 'ENG-1', { do: 'stop' })
     await act(l.c, l.p.id, 'ENG-1', { do: 'drop' })
     await l.enqueue('ENG-2', 'x', { title: 'keycloak setup' })

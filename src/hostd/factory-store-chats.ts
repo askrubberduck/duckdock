@@ -2,12 +2,15 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 
 import { isOffLine, type AgentKind, type ProjectId, type SessionId } from '../protocol.ts'
 import { type ChatRole, type ChatRow, inPlaces, placeSql, type Run, type StoreCtx } from './factory-store-rows.ts'
-import type { Bind } from './schema.ts'
+import { type Bind, sqlIn } from './schema.ts'
 
 // A run's binding as its list shows it. own: its chat's agent, null once the chat is gone.
 export type ShownChat = ChatRow & { own: AgentKind | null }
 // A binding's columns that a write sets (putChat); the key's are the binding's own.
 export type ChatPatch = Partial<Pick<ChatRow, 'session' | 'agent' | 'fallback' | 'sent' | 'turns' | 'judged'>>
+
+// The roles that the line has. Others (a role's, before 0.14.0) keep their rows for namesChat alone.
+const ROLES = sqlIn(['builder', 'reviewer'] satisfies ChatRole[])
 
 // factory_chats: each chat of a run in one role (factory-bindings.ts), one row a binding.
 export function chatStore({ raw }: StoreCtx) {
@@ -23,7 +26,7 @@ export function chatStore({ raw }: StoreCtx) {
         .query<ShownChat, Bind>(`
           SELECT c.*, s.agent AS own FROM factory_chats c
           LEFT JOIN sessions s ON s.id = c.session
-          WHERE c.project = ? AND c.key = ? AND c.run = ?
+          WHERE c.project = ? AND c.key = ? AND c.run = ? AND c.role IN (${ROLES})
           ORDER BY c.rowid
         `)
         .all(r.project, r.key, r.run),
@@ -34,13 +37,15 @@ export function chatStore({ raw }: StoreCtx) {
           SELECT c.*, s.agent AS own FROM factory_chats c
           JOIN factory_items i ON i.project = c.project AND i.key = c.key AND i.run = c.run
           LEFT JOIN sessions s ON s.id = c.session
-          WHERE ?1 IS NULL OR c.project = ?1
+          WHERE (?1 IS NULL OR c.project = ?1) AND c.role IN (${ROLES})
           ORDER BY c.rowid
         `)
         .all(project ?? null),
     // The bindings of a chat, the newest run's first.
     chatsOn: (id: SessionId) =>
-      raw.query<ChatRow, Bind>('SELECT * FROM factory_chats WHERE session = ? ORDER BY run DESC').all(id),
+      raw
+        .query<ChatRow, Bind>(`SELECT * FROM factory_chats WHERE session = ? AND role IN (${ROLES}) ORDER BY run DESC`)
+        .all(id),
     // A binding made, or its columns f set.
     putChat: (r: Run, role: ChatRole, seat: number, f: ChatPatch) => {
       const ks = Object.keys(f)
@@ -88,9 +93,6 @@ const ANSWERED = `coalesce((
   WHERE e.session_id = x.session AND e.type = 'turn_end'
     AND e.seq < (SELECT max(u.seq) FROM events u WHERE u.session_id = x.session AND u.type = 'user')
 ), 0)`
-// A role chat's counts: the open question's role, or the role that accepts a delivered document.
-const OPEN_ROLE = `(json_extract(i.asking, '$.to') = j.key
-  OR i.acceptor IN ('role:' || j.key, 'role+report:' || j.key))`
 const CHATS_OF_ITEMS = `
   SELECT project, key, run, 'builder' AS role, 0 AS seat, session, NULL AS agent, NULL AS fallback, 0 AS sent,
     0 AS turns, updated_at AS ts
@@ -100,9 +102,7 @@ const CHATS_OF_ITEMS = `
     updated_at
   FROM factory_items WHERE state != 'planning' AND (reviewer IS NOT NULL OR review_sent > 0)
   UNION ALL
-  SELECT i.project, i.key, i.run, 'role:' || j.key, 0, j.value, NULL, NULL,
-    CASE WHEN ${OPEN_ROLE} THEN i.role_sent ELSE 0 END, CASE WHEN ${OPEN_ROLE} THEN i.role_turns ELSE 0 END,
-    i.updated_at
+  SELECT i.project, i.key, i.run, 'role:' || j.key, 0, j.value, NULL, NULL, 0, 0, i.updated_at
   FROM factory_items i, json_each(i.roles) j WHERE i.roles IS NOT NULL
   UNION ALL
   SELECT project, key, run, 'builder', 0, session, NULL, NULL, 0, 0, ts FROM factory_runs WHERE session IS NOT NULL

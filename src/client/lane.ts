@@ -173,7 +173,7 @@ export const haltText = (h: FactoryHalt) => `${byText(h.by)} · ${fmtTime(h.at)}
 
 const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 type Lane = (typeof LANES)[number]
-// Held at release now: merged (it waits for its window to keep it), or a document a role accepted, in its window.
+// Held at release now: merged (it waits for its window to keep it).
 const heldNow = (i: FactoryItem) => baseOf(placeOf(i)) === 'window' || inWindow(i, Date.now())
 
 // An enqueue's refusal as the line says it: a key the hub's claim gives another host names that host.
@@ -273,10 +273,6 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   })
   return open.length ? open : i.blockedBy
 }
-// An acceptor or acceptedBy as the screens name it: role:<name> and role+report:<name> its name; acceptorText: the
-// human "you".
-export const roleName = (a: string) => a.replace(/^role(\+report)?:/, '')
-export const acceptorText = (a: string) => (a === 'human' ? t('factory.human') : roleName(a))
 // What its card shows the human to act on: its need (needOf), or its To PR under way, shown and never counted.
 export type Shown = Need | WaitOf<'push'>
 // A To PR that a screen has sent, before the item's list says it.
@@ -291,7 +287,6 @@ export const needText = (n: Shown): string =>
       dispute: (n) => t('lane.need.dispute', { id: n.criterion }),
       approval: () => t('lane.need.approval'),
       step: (n) => n.question ?? t('lane.need.step'),
-      report: () => t('lane.need.report'),
       hold: ({ why }) =>
         why?.code === 'protected'
           ? t('lane.need.paths', { paths: String(why.args.paths) })
@@ -346,19 +341,15 @@ export function standing(
                   ? [t(`factory.lane.${at}`), whyLine(i.why)].filter(Boolean).join(' · ')
                   : hasPr(at)
                     ? t('factory.lane.pr')
-                    : at === 'accept'
-                      ? t('factory.roleAccepts', { role: roleName(i.acceptor) })
-                      : at === 'window'
-                        ? held
-                          ? t('factory.lane.held', { left: ago(held.left), days: held.days })
-                          : t('factory.at.window')
-                        : at === 'kept'
-                          ? t('factory.lane.kept')
-                          : at === 'accepted' && i.acceptedBy?.startsWith('role:')
-                            ? t('factory.acceptedBy', { who: i.acceptedBy.slice(5) })
-                            : at === 'escaped'
-                              ? t('factory.lane.escaped', { why: whyLine(i.why) })
-                              : itemWord(i)
+                    : at === 'window'
+                      ? held
+                        ? t('factory.lane.held', { left: ago(held.left), days: held.days })
+                        : t('factory.at.window')
+                      : at === 'kept'
+                        ? t('factory.lane.kept')
+                        : at === 'escaped'
+                          ? t('factory.lane.escaped', { why: whyLine(i.why) })
+                          : itemWord(i)
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
@@ -558,7 +549,6 @@ const CARD = [
   'keep',
   'dropCriterion',
   'choose',
-  'seen',
   'go',
   'goAll',
   'kill',
@@ -835,7 +825,7 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
 // A journal move's by as the screens say it: the human → you, decide:<spec> (a model before 0.14.0) → decide, opinion:<spec> → second
-// opinion, product:<role> (a role before 0.12.0) → product, role:<name> → the name, foreman (a rule of its level) → the foreman, a rule as is. null, the line's own move: ''.
+// opinion, product:<role> (a role before 0.12.0) → product, role:<name> (before 0.14.0) → the name, foreman (a rule of its level) → the foreman, a rule as is. null, the line's own move: ''.
 export function byText(by: string | null): string {
   if (!by) return ''
   const [k, name] = by.split(/:(.*)/)
@@ -960,7 +950,7 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
     .join(' · ')
 // The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
 // provider, till the outage's until) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
-// and the entry that was out; a project's step, its agent and wait.
+// and the entry that was out.
 export const nowOf = (
   i: FactoryItem,
   now: number,
@@ -973,9 +963,7 @@ export const nowOf = (
     ? { agent: agentOf(i), ...(wait || ((q?.by === 'human' || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
     : placeOf(i) === 'review'
       ? { agent: at?.agent ?? null, ...wait, fallback: at?.fallback ?? null }
-      : at
-        ? { agent: at.agent, ...wait }
-        : null
+      : null
 }
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (merge,

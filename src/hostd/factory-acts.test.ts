@@ -18,7 +18,7 @@ const act = (id: ActId) => ({ do: id, outcome: 'accept', text: 'x', class: 'deep
 const p = asProjectId('p1'),
   on = (state: Place, o: Partial<LineItem> = {}) => factoryItem(p, 'DD-1', state, 0, o),
   IDS = Object.keys(ACTS) as ActId[]
-const ask = { to: 'human', question: 'q?', ts: 5 },
+const ask = { question: 'q?', ts: 5 },
   dispute = { criterion: 'c1', text: 't', why: 'w', evidence: '', ts: 6 }
 const ANY: ActId[] = ['settle', 'escape'], // an older run of the key may take them: hostd finds it
   HOLD: ActId[] = ['rework', 'already', 'reviewAgain', 'requeue', 'toPr', 'drop'],
@@ -41,11 +41,9 @@ type Row = [name: string, item: FactoryItem, taken: ActId[]]
 const rows: Row[] = [
   ...PLACES.map((s): Row => [s, on(s), bare[s] ?? []]),
   ['a question', on('build', { asking: ask }), ['answer', 'stop', 'class']],
-  ["a role's", on('build', { asking: { ...ask, to: 'architect' } }), ['stop', 'class']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
   ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
   ['one ruled', on('build', { dispute: { ...dispute, verdict: 'keep' } }), ['stop', 'class']],
-  ['a report', on('accepted', { report: true }), ['seen']],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
   ['a To PR under way', on('hold', { busy: true }), ['class']],

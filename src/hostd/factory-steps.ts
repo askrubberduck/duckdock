@@ -17,45 +17,25 @@ import type { ItemRow } from './factory-store.ts'
 
 // The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and one at a project's
 // step before its build with its worktree, step; a built one with no chat, and one at such a step, start (a restart between worktree and chat); a
-// working one whose chat the line owes a judgment (owed, read only then) is judged; one asking or disputing goes to its
-// roles; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
+// working one whose chat the line owes a judgment (owed, read only then) is judged; one asking or disputing gets its
+// answer; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
 export const tickOf = (
   r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'dispute' | 'wait_until' | 'file'> & {
     session: SessionId | null
   },
   owed: () => boolean,
   now: number,
-): 'step' | 'start' | 'judge' | 'role' | 'resume' | 'file' | null => {
+): 'step' | 'start' | 'judge' | 'reply' | 'resume' | 'file' | null => {
   const at = placeOf(r)
   const before = isOwn(at) && baseOf(at) === 'build'
   if (isJudging(at) || (before && r.workspace)) return 'step'
   if (before || (at === 'build' && !r.session)) return 'start'
   if (at === 'queued') return r.file ? 'file' : null
   if (at !== 'build') return null
-  if (r.asking || r.dispute) return 'role'
+  if (r.asking || r.dispute) return 'reply'
   if (r.wait_until) return r.wait_until <= now ? 'resume' : null
   return owed() ? 'judge' : null
 }
-
-// The step of a project's agent on its chat (factory-stage-run.ts): a turn under way or a limit, wait (its end comes
-// back); its outcome in, answered; an outage's wait, wait; else its chat (none or failed: a new one) and its brief.
-export const askOf = (
-  x: {
-    chat: { settled: boolean; error: boolean; limited: boolean } | null
-    answered: boolean
-    waitUntil: number | null
-  },
-  now: number,
-): 'wait' | 'answered' | 'chat' | 'ask' =>
-  x.chat && (!x.chat.settled || x.chat.limited)
-    ? 'wait'
-    : x.answered
-      ? 'answered'
-      : x.waitUntil! > now
-        ? 'wait'
-        : !x.chat || (x.chat.error && !x.waitUntil)
-          ? 'chat'
-          : 'ask'
 
 // A builder's idle turn judged (factory-stage-build.ts judgeNow), on its claim's defect: none, claimed; background
 // tasks run, their end judges; a turn judged already (judged: its seq at the mark, the message never went) sent again
@@ -138,9 +118,6 @@ export const authorOf = (
   // effort and fast: its last chat's (factory-stage-build.ts start)
   return agent ? { agent, ...(model && { model }) } : null
 }
-
-// The minutes of a role or an agent at a project's step that sets none.
-export const STEP_MIN = 60
 
 // What a project's command wrote to $DUCKDOCK_OUT (factory-stage-run.ts): lines of outcome=<one of words> and
 // fact.<name>=<value>, each at most once, an empty one skipped. Untrusted: anything else is an error, never a guess.

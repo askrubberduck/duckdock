@@ -21,6 +21,7 @@ import {
   type SettingsView,
   type Trust,
   type Workspace,
+  lineOf,
 } from '../protocol.ts'
 import { dockInput, dockSettings, dropRetired, parse } from '../settings-schema.ts'
 import { copyIgnored } from './copy-ignored.ts'
@@ -472,10 +473,9 @@ test("host [factory] reaches every project; its on turns the line on in all, a p
   expect(effective({ factory: { maxUsd: 3 } }, { factory: { on: false, wip: 2 } }).factory).toBeUndefined()
 })
 
-test("host [factory] without on fills in a project's own and turns no line on; host [roles] sit under the project's", () => {
+test("host [factory] without on fills in a project's own and turns no line on", () => {
   const host = checkHost({
     factory: { maxUsd: 3, wip: 1 },
-    roles: { pm: { agent: 'claude', brief: 'host pm' }, qa: { agent: 'claude', brief: 'host qa' } },
   })
   expect(effective(host).factory).toBeUndefined()
   expect(effective(host, {}).factory).toBeUndefined()
@@ -490,23 +490,7 @@ test("host [factory] without on fills in a project's own and turns no line on; h
     wip: 2,
     maxTurns: 9,
   })
-  expect(
-    effective(
-      host,
-      { roles: { pm: { agent: 'claude', brief: 'project pm' } } },
-      { roles: { pm: { agent: 'claude', brief: 'local pm' } } },
-    ).roles!.pm!.brief,
-  ).toBe('local pm')
-  const r = effective(host, {
-    roles: { pm: { agent: 'claude', brief: 'project pm' }, ux: { agent: 'claude', brief: 'ux' } },
-  }).roles!
-  expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({
-    pm: 'project pm',
-    qa: 'host qa',
-    ux: 'ux',
-  })
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow('factory.wipp')
-  expect(() => checkHost({ roles: { pm: { agent: 'codex', brief: 'x' } } })).toThrow('"claude"')
 })
 
 // One table of the layer rule (effective, layersFrom, repoLayer): default < app < host < repo < file < local, and
@@ -624,25 +608,15 @@ test('layers: each value from its highest layer, and from names that layer; a re
     })
   }
   {
-    // layersFrom: the layer of each effective factory and roles value; the host wip is no project's
+    // layersFrom: the layer of each effective factory value; the host wip is no project's
     const host = checkHost({
       factory: { maxUsd: 3, wip: 4, tasks: { review: [{ agent: 'codex' }] } },
-      roles: { pm: { agent: 'claude', brief: 'h' } },
     })
-    expect(
-      layersFrom(
-        host,
-        { factory: { maxUsd: 5, proposals: 1 } },
-        { factory: { proposals: 2 }, roles: { pm: { agent: 'claude', brief: 'l' } } },
-      ),
-    ).toEqual({
+    expect(layersFrom(host, { factory: { maxUsd: 5, proposals: 1 } }, { factory: { proposals: 2 } })).toEqual({
       'factory.maxUsd': 'file',
       'factory.tasks': 'host',
       'factory.tasks.review': 'host',
       'factory.proposals': 'local',
-      'roles.pm': 'local',
-      'roles.pm.agent': 'local',
-      'roles.pm.brief': 'local',
     })
   }
 })
@@ -873,7 +847,7 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     id = asProjectId('p1')
   const src = await repo({
     '.duckdock/settings.toml':
-      '[factory]\nwip = 1\nretries = 5\n[factory.decide.model]\nagent = "typesafe"\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n',
+      '[factory]\nwip = 1\nretries = 5\n[factory.decide.model]\nagent = "typesafe"\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n[roles.pm]\nagent = "claude"\nbrief = "b"\n',
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
   db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
@@ -892,19 +866,19 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     { factory: {} },
     { factory: { kinds: { code: {} } } },
   ])
-  expect(db.settings('local:p2')).toEqual({ factory: { steps: { look: { ask: 'human' }, review: { minutes: 9 } } } })
+  expect(db.settings('local:p2')).toEqual({ factory: { steps: { review: { minutes: 9 }, merge: { off: true } } } })
   const v = s.get({ project: id })
   expect([v.file, v.warning]).toEqual([
-    // before 0.12.0: the product's goal is the project's, its step asks the human, and no item races
-    { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' }, review: { skip: ['diverge'] } } } },
-    'ignored project.factory.retries (retired); project.factory.product (retired); project.factory.decide (retired)',
+    // before 0.12.0: the product's goal is the project's, and no item races
+    { factory: { wip: 1, goal: 'Ship', steps: { review: { skip: ['diverge'] }, merge: { off: true } } } },
+    'ignored project.factory.steps.look (retired: the line has no ask or agent steps, each merge waits for you until you remove them); project.roles (retired); project.factory.retries (retired); project.factory.product (retired); project.factory.decide (retired)',
   ])
   // before 0.14.0: the built-in step plan; a step of the project's by that name stays
   const plan = { off: true, minutes: 5 },
-    x = { steps: { plan, look: { after: 'plan', ask: 'human' } }, hooks: [{ on: ['step:plan'], run: ['r'] }] }
+    x = { steps: { plan, look: { after: 'plan', run: ['r'] } }, hooks: [{ on: ['step:plan'], run: ['r'] }] }
   expect(dropRetired({ factory: x }, 'project')).toEqual(['project.factory.steps.plan (retired)'])
-  expect(x).toEqual({ steps: { look: { before: 'build', ask: 'human' } }, hooks: [] } as never)
-  const own = { steps: { plan: { before: 'build', ask: 'human' }, look: { after: 'plan', ask: 'human' } } }
+  expect(x).toEqual({ steps: { look: { before: 'build', run: ['r'] } }, hooks: [] } as never)
+  const own = { steps: { plan: { before: 'build', run: ['r'] }, look: { after: 'plan', run: ['r'] } } }
   expect([dropRetired({ factory: own }, 'project'), own.steps.look.after]).toEqual([[], 'plan'])
   expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')
   expect(() => s.setLocal({ project: id, patch: { factory: { watch: { votes: 3 } } } })).toThrow(
@@ -920,6 +894,68 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
   })
 })
 
+test('before 0.14.0: a step with ask or agent goes with a warning, and each merge waits for the human', async () => {
+  const home = await temp(),
+    db = openDb(home),
+    id = asProjectId('p1'),
+    gate = '(retired: the line has no ask or agent steps, each merge waits for you until you '
+  const src = await repo({
+    '.duckdock/settings.toml': `
+[scripts.run.r]
+command = "true"
+[factory.steps.legal]
+after = "review"
+ask = "human"
+[factory.steps.docs]
+after = "legal"
+agent = { agent = "claude" }
+instruction = "x"
+[factory.steps.scan]
+after = "docs"
+run = ["r"]
+outcomes = ["ok", "odd"]
+on = { odd = "legal" }
+when = { labels = "ui", not = { steps = { legal = "redo" } } }
+[factory.steps.merge]
+when = { labels = "ui" }
+[[factory.rules]]
+when = { steps = { legal = "redo" } }
+set = { class = "deep" }
+[[factory.rules]]
+set = { maxUsd = 2 }
+[[factory.hooks]]
+on = ["held", "step:legal", "step:docs:pass"]
+run = ["r"]
+`,
+  })
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  db.setSettings(`local:${id}`, {
+    factory: { wip: 1, steps: { ask: { before: 'review', ask: 'role:pm' }, near: { after: 'legal', run: ['r'] } } },
+  } as never)
+  const s = createSettings(db, home, () => {})
+  s.setTrust({ project: id, mode: 'trusted' })
+  const v = s.get({ project: id })
+  expect(db.settings(`local:${id}`)).toEqual({
+    factory: { wip: 1, steps: { near: { after: 'legal', run: ['r'] }, merge: { off: true } } },
+  })
+  expect(v.file?.factory).toEqual({
+    steps: {
+      scan: { after: 'review', run: ['r'], outcomes: ['ok', 'odd'], on: { odd: 'hold' }, when: { labels: 'ui' } },
+      merge: { off: true },
+    },
+    rules: [{ set: { maxUsd: 2 } }],
+    hooks: [{ on: ['held'], run: ['r'] }],
+  })
+  for (const x of ['steps.legal', 'steps.docs', 'steps.scan.when', 'rules[0]'])
+    expect(v.warning).toContain(`project.factory.${x} ${gate}remove them)`)
+  expect(v.warning).toContain(`local.factory.steps.ask ${gate}clear factory.steps.merge.off)`)
+  // a saved step beside one that the repo's file has lost: the error names it
+  expect(lineOf(v.effective).error).toBe('factory.steps.near.after must be a step of the line')
+  expect(() => s.setLocal({ project: id, patch: { factory: { steps: { ask: { ask: 'human' } } } } as never })).toThrow(
+    'local.factory.steps.ask is retired',
+  )
+})
+
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {
   const host = checkHost({
     factory: { decide: { model: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } },
@@ -933,16 +969,6 @@ test("an agent config replaces whole across layers and in a patch: a project's a
     agent: 'claude',
     model: 'sonnet',
   })
-  // a role's pick inside its table: a project's model drops the host's effort and fast; a brief alone keeps them
-  const pm = { agent: 'claude', model: 'opus', effort: 'high', fast: true, brief: 'host' } as const
-  const roles = (r: object) =>
-    effective(checkHost({ roles: { pm } }), null, checkProject({ roles: { pm: r } }, 'local')).roles?.pm
-  expect(roles({ agent: 'claude', model: 'haiku', brief: 'here' })).toEqual({
-    agent: 'claude',
-    model: 'haiku',
-    brief: 'here',
-  })
-  expect(roles({ agent: 'claude', brief: 'here' })).toEqual({ ...pm, brief: 'here' })
 })
 
 test("Project.layout: a folder's chats, a repo's workspaces, unless the gated layers set it; a change is broadcast", async () => {

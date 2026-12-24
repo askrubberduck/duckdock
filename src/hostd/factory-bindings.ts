@@ -1,6 +1,5 @@
 import {
   type AgentConfig,
-  type FactoryNote,
   type FactoryWhy,
   type Session,
   type SessionId,
@@ -13,30 +12,16 @@ import type { ChatPatch, ChatRole, ChatRow, ItemRow } from './factory-store.ts'
 import type { Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
-// What a matter put to a chat counts (ask): the messages sent for it and the turns counted, read anew each time; and
-// its send. A binding's (side).
-export type Tally = {
-  sent: () => number
-  turns: () => number
-  count: (f: { sent?: number; turns?: number }) => void
-  send: (id: SessionId, text: string, note: FactoryNote) => Promise<unknown>
-}
 
 // The chat's mark its role gave it (sessions.create's): a chat under a returned id, or of another role, is not the
 // binding's.
-const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) =>
-  role === 'builder'
-    ? !!o.factory
-    : role === 'reviewer'
-      ? !!o.reviewer
-      : o.role === (role.startsWith('role:') ? role.slice('role:'.length) : role)
+const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) => !!(role === 'builder' ? o.factory : o.reviewer)
 
 // The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
-// here, and found by its session (bindingOf: the turn router's one lookup). ask is the one brief, remind and hold
-// path of a chat that owes the line an answer (a reviewer, a role, a project's step's agent).
+// here, and found by its session (bindingOf: the turn router's one lookup).
 export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat' | 'send'>) {
   const { db, store, sessions, get, ownedChat } = cx
-  // A reviewer's binding is its seat's; every other role has one.
+  // A reviewer's binding is its seat's; a builder has one.
   const seatOf = (r: Pick<ItemRow, 'seat'>, role: ChatRole) => (role === 'reviewer' ? r.seat : 0)
   const of = (r: Run & Pick<ItemRow, 'seat'>, role: ChatRole, seat = seatOf(r, role)): ChatRow | null =>
     store.chatOf(r, role, seat)
@@ -84,60 +69,50 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     const old = bs.find((b) => (get(b.project, b.key)?.run ?? 0) > b.run)
     return old ? { b: old, r: null } : null
   }
-  // The binding's counts as a Tally (ask).
-  const side = (r: ItemRow, role: ChatRole, seat = seatOf(r, role)): Tally => ({
-    sent: () => of(r, role, seat)?.sent ?? 0,
-    turns: () => of(r, role, seat)?.turns ?? 0,
-    count: (f) => put(r, role, seat, f),
-    send: (id, text, note) => cx.send(r, id, text, note),
-  })
   // What a step's decide reads of its chat (factory-steps.ts).
   const chatFacts = (s: Session) => ({
     settled: settled(s.status),
     error: s.status === 'error',
     limited: !!sessions.limitOf(s.id),
   })
-  // The matter a chat owes (a verdict, an answer) asked of its settled chat s: the brief, one reminder, then
-  // hold after two turns without it; a turn a restart cut short counts as one. answered: it is in (true back: settle
-  // it). sent+1 before the send: an answer counts only within a sent turn. open:
-  // the matter is still the chat's after the brief's await; sending: the item's own writes with sent+1.
+  // The verdict that the reviewer of r's seat owes, asked of its settled chat s: the brief, one reminder, then hold
+  // after two turns without it; a turn a restart cut short counts as one. answered: it is in (true back: settle it).
+  // sent+1 before the send: a verdict counts only within a sent turn. sending: the item's own writes with sent+1.
   async function ask(
-    t: Tally,
+    r: ItemRow,
     s: Session,
     o: {
       answered: boolean
       brief: () => string | Promise<string>
       remind: string
-      note: FactoryNote
       hold: (why: FactoryWhy) => void
-      open?: () => boolean
-      sending?: () => void
+      sending: () => void
     },
   ) {
-    const n = chatNext({ sent: t.sent(), turns: t.turns() }, o.answered, () => !!db.lastEvent(s.id, 'user'))
-    if ('cut' in n) t.count({ turns: t.sent() })
+    const { seat } = r,
+      sent = () => of(r, 'reviewer', seat)?.sent ?? 0
+    const n = chatNext(
+      { sent: sent(), turns: of(r, 'reviewer', seat)?.turns ?? 0 },
+      o.answered,
+      () => !!db.lastEvent(s.id, 'user'),
+    )
+    if ('cut' in n) put(r, 'reviewer', seat, { turns: sent() })
     if (n.to === 'settle') return true
     if (n.to === 'park') return (o.hold(n.reason), false)
     const text = n.text === 'remind' ? o.remind : await o.brief()
-    if (o.open && !o.open()) return false
-    o.sending?.()
-    t.count({ sent: t.sent() + 1 })
-    await t.send(s.id, text, n.text === 'remind' ? 'remind' : o.note)
+    o.sending()
+    put(r, 'reviewer', seat, { sent: sent() + 1 })
+    await cx.send(r, s.id, text, n.text === 'remind' ? 'remind' : 'review')
     return false
   }
-  // A new chat of the line in a workspace, on the model picked for it. reads: it has no write tools (a plan mode's).
-  const make = (
-    workspace: WorkspaceId,
-    e: AgentConfig,
-    link: NonNullable<Parameters<typeof sessions.create>[2]>,
-    reads = false,
-  ) =>
+  // A new chat of the line in a workspace, on the model picked for it.
+  const make = (workspace: WorkspaceId, e: AgentConfig, link: NonNullable<Parameters<typeof sessions.create>[2]>) =>
     sessions.create(
       {
         workspace,
         agent: e.agent,
-        permission: reads ? 'ask' : 'bypass',
-        plan: reads,
+        permission: 'bypass',
+        plan: false,
         ...(e.model && { model: e.model }),
         ...(e.effort && { effort: e.effort }),
         ...(e.fast && { fast: true }),
@@ -145,6 +120,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
       undefined,
       { factory: true, ...link },
     )
-  return { make, of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, side, chatFacts, ask }
+  return { make, of, chatOf, bind, unbind, put, shown, round, lastTurn, bindingOf, chatFacts, ask }
 }
 export type Bindings = ReturnType<typeof createBindings>

@@ -43,7 +43,6 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('keep'), note }),
     z.strictObject({ do: z.literal('dropCriterion'), note }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
-    z.strictObject({ do: z.literal('seen'), note }),
     // rows: a write batch's checked rows
     z.strictObject({
       do: z.literal('go'),
@@ -81,10 +80,6 @@ export const FACTORY_PARAMS = {
   'factory.enqueue': P({
     ...project,
     key: ticketKey,
-    acceptor: rule<'human'>(
-      ` can only be "human" (an item's acceptor is only lowered)`,
-      (v) => v === 'human',
-    ).optional(),
     agent: agent.optional(),
     model: chars(1, 200).optional(),
     before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (as the act rank's)
@@ -136,11 +131,6 @@ export const FACTORY_PARAMS = {
   'factory.result': P({ ...token, text: result.describe('The document, markdown') }),
   'factory.ask': P({
     ...token,
-    to: typed(
-      (e) => z.string(e),
-      `a role's name or "human"`,
-      (v) => !!v.trim(),
-    ).describe('A role\'s name, or "human"; a role the project does not have asks the human'),
     question: ask.describe(`Up to ${MAX_ASK} characters, with what the answer needs`),
     options: askOptions
       .describe('The choices, if the answer is one of a few; a pick answers with its label')
@@ -151,17 +141,10 @@ export const FACTORY_PARAMS = {
     ref: chars(1, 200).describe('What did it, up to 200 characters: a PR, commit or ticket (#189, say)'),
     evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
   }),
-  'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
   'factory.dispute_open': P({
     ...token,
     criterion: str.describe('Its id, as the review named it (c2, say)'),
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
-  }),
-  'factory.outcome': P({
-    ...token,
-    outcome: str.describe('One of the outcomes that the step names').optional(),
-    note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).describe(`Up to ${MAX_ASK} characters`).optional(),
-    revert: bool.describe('Revert the document you accepted (outcome is then ignored)').optional(),
   }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.resume': P(project),

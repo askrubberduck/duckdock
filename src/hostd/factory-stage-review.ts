@@ -171,11 +171,10 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // one with its verdict waits for nothing.
     if (act === 'wait') return
     // a new chat (a fallback's) gets the brief
-    const answered = await bindings.ask(bindings.side(r, 'reviewer'), s!, {
+    const answered = await bindings.ask(r, s!, {
       answered: !!v,
       brief: () => briefOf(r),
       remind: REMIND,
-      note: 'review',
       hold: (why) => hold(r, why),
       sending: () => {
         patch(r, { wait_until: null })

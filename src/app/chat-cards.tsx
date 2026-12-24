@@ -215,15 +215,13 @@ export function Dispute({
 }
 
 // A factory line builder's question (factory_ask), in its chat and in the Factory's Needs you alike, as the agent's
-// questions' card: whom it asks, its text (the agent's: untrusted) and, while it asks the human (answer), the answer
+// questions' card: its text (the agent's: untrusted) and, while it asks the human (answer), the answer
 // field; then the answer sent or come (an agent's: untrusted). live: still open. One send at a time: the field is shut
 // while it is under way, empty after it. prim: the send handed to the Factory's ⌘↵. options: the builder's choices, as
 // a question card's rows (1–9 pick): a pick sends its label, the typed answer stands in for it.
 export function LineQuestion({
-  to,
   question,
   options = [],
-  unanswered,
   live,
   answer,
   sent,
@@ -233,11 +231,9 @@ export function LineQuestion({
   advice,
   wait,
 }: {
-  to: string
   wait?: string // its wait's id: an unsent answer is kept by it, never shown on another item's same question
   question: string
   options?: AskOption[]
-  unanswered?: string
   live?: boolean
   answer?: (text: string) => unknown
   sent?: boolean
@@ -247,7 +243,7 @@ export function LineQuestion({
   advice?: string // its line, where no card of its own stands beside
 }) {
   const off = useContext(HostDown)
-  const k = `${to}/${wait ?? question}`,
+  const k = wait ?? question,
     kept = useRef(keptAnswer(k)).current,
     of = options.findIndex((o) => o.label === draft)
   const [text, setText] = useState(kept ? (kept.typed[0] ?? '') : of < 0 ? draft : ''),
@@ -282,14 +278,12 @@ export function LineQuestion({
   latest.current = send
   if (answer) prim?.(fire)
   const Field = draft && of < 0 ? 'textarea' : 'input' // a draft is read before it goes: whole
-  const who = to === 'human' ? t('factory.human') : to
   return (
     <AskCard
       className="q-card line-q"
       done={!live}
       label={question}
-      head={t(answer ? 'factory.asksTo' : 'factory.asked', { to: who })}
-      aside={unanswered && <span className="muted">{t('factory.unanswered', { role: unanswered })}</span>}
+      head={t(answer ? 'factory.asksYou' : 'factory.askedYou')}
       foot={
         answer && (
           <>

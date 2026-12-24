@@ -74,7 +74,6 @@ export function questionOf({ i }: Pick<ScreenTok, 'i'>) {
       dispute: (n) => `${n.criterion}: ${n.text}`,
       approval: (n) => n.questions[0]?.text ?? needText(n),
       step: (n) => n.question ?? t('factory.q.accept', { title: titleOf(i) }),
-      report: needText,
       hold: needText,
       go: () => t('factory.q.gate', { title: titleOf(i) }),
       watch: needText,

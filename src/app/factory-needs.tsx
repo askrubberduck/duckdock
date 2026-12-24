@@ -169,20 +169,6 @@ export const inboxOf = (
               }
             />
           )}
-          {n?.kind === 'report' && (
-            <DocCard
-              head={titleOf(i)}
-              doc={i.result}
-              foot={
-                <button
-                  className="btn sm solid"
-                  onClick={prim(() => send(p.host, i, { do: 'seen' }))}
-                >
-                  {t('factory.seen')}
-                </button>
-              }
-            />
-          )}
           {n?.kind === 'dispute' && (
             <Dispute
               criterion={n.criterion}
@@ -218,11 +204,9 @@ export const inboxOf = (
             <LineQuestion
               key={`${k}/${n.id}/${advised?.note ?? ''}`} // the foreman's draft comes later
               draft={advised?.note}
-              to="human"
               wait={n.id}
               question={n.text}
               options={n.options}
-              unanswered={n.unanswered}
               live
               prim={prim}
               answer={(text) => {

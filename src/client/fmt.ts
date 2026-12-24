@@ -15,7 +15,7 @@ import {
   type BasePlace,
   baseOf,
 } from '../protocol.ts'
-import { heldWindow, openBlockers, queueIn, roleName } from './lane.ts'
+import { heldWindow, openBlockers, queueIn } from './lane.ts'
 // The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
 // projection of its Place and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
@@ -125,7 +125,6 @@ function youOf(i: FactoryItem): string | null {
           dispute: (n) => `keep ${n.criterion}?`,
           approval: () => 'answer',
           step: (n) => (n.question ? 'answer' : `accept ${i.kind}`),
-          report: () => `seen ${i.kind}`,
           hold: (n) => (n.why?.code === 'protected' ? 'protected paths' : 'resolve'),
           go: () => 'put on line?',
           watch: (n) => `watch ${n.note}`,
@@ -149,8 +148,6 @@ function heldOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
       out = x.providers?.find((p) => p.agent === agent)
     return { obj: agent, detail: out ? `probe ${clock(out.until)}` : `retry ${clock(until)}` }
   }
-  const q = waitOf(i, 'question')
-  if (q?.by === 'role') return { obj: q.who ?? '', detail: `question ${dur(now - q.since)}` }
   if (placeOf(i) === 'queued' && !rankable(i)) {
     const open = openBlockers(i, x.items ?? [])
     return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
@@ -228,7 +225,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
       case 'INSPECT':
         return `${reviewerOf(i)?.agent ?? 'reviewer'} ${since}`
       case 'REVIEW':
-        return `${roleName(i.acceptor)} ${since}`
+        return `human ${since}`
       case 'MERGE':
         return `merging ${prN(i)}`
       case 'HELD': {
@@ -241,7 +238,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return i.release ?? (i.pr ? prN(i) : 'kept')
       default: // DONE
         return placeOf(i) === 'accepted'
-          ? `by ${i.acceptedBy === 'human' ? 'you' : roleName(i.acceptedBy ?? 'human')}`
+          ? `by ${i.acceptedBy === 'human' ? 'you' : (i.acceptedBy ?? 'human').replace(/^role:/, '')}`
           : placeOf(i) === 'applied'
             ? 'applied'
             : placeOf(i) === 'already'

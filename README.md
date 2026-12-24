@@ -183,7 +183,7 @@ env = { FIGMA_TOKEN = "${secret:FIGMA_TOKEN}" }
 repos = ["git@github.com:acme/app.git"]
 ```
 
-A chat whose project's git origin is in `repos` gets the server under its name. Reviewer and role chats do not.
+A chat whose project's git origin is in `repos` gets the server under its name. Reviewer chats do not.
 The host starts the server at the first call and keeps one process for all chats. Only tools pass through:
 resources, prompts and sampling do not. On a hub (`duckdock host hub`), the hub runs the servers it declares and
 its members' chats call them through it, with no client open.

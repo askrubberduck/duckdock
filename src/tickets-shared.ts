@@ -7,8 +7,6 @@ import {
   type SyncedTrackers,
   type Trackers,
   type TrackersPatch,
-  type Wait,
-  waitOf,
   placeOf,
   atGate,
   isOffLine,
@@ -161,7 +159,7 @@ export function sessionTicket(
 ) {
   return (
     s.factoryKey
-    ?? (s.kind === 'role' || s.kind === 'builder' || (s.kind === 'reviewer' && !s.reviewOf)
+    ?? (s.kind === 'builder' || (s.kind === 'reviewer' && !s.reviewOf)
       ? keyOf(s.workspace.branch)
       : s.workspace.ticket?.key)
   )
@@ -218,15 +216,9 @@ export const blockerCleared = (t: Pick<Ticket, 'category'>) => t.category === 'd
 export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo' || t.category === 'started' // to do or under way
 
 // readyRowOf's onLine for the key's item: its place while on the line and not at the gate (the human's go there takes
-// it on); "report" for one a role accepted the human has yet to see (factory.enqueue refuses both); "" free.
-export const onLineOf = (
-  i?: (Standing & { hold?: unknown } & ({ report: boolean | number } | { waits: readonly Wait[] })) | null,
-) =>
-  i && !isOffLine(placeOf(i)) && !atGate(placeOf(i))
-    ? placeOf(i)
-    : i && ('report' in i ? i.report : waitOf(i, 'report'))
-      ? 'report'
-      : ''
+// it on); "" free.
+export const onLineOf = (i?: (Standing & { hold?: unknown; waits?: unknown }) | null) =>
+  i && !isOffLine(placeOf(i)) && !atGate(placeOf(i)) ? placeOf(i) : ''
 
 // A red fact that keeps a ticket off the line. Blockers are waited for, a kind is found, and the foreman writes criteria.
 export const stopsReady = (f: FactoryFact) => f.id !== 'blockers' && f.id !== 'kind' && !f.writes

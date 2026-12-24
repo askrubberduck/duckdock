@@ -78,7 +78,7 @@ test('lineCall: the latest ask that succeeded; one still running only when none 
     type: 'tool_call',
     id,
     name: 'mcp__duckdock__factory_ask',
-    input: { to: 'human', question: id },
+    input: { question: id },
   })
   const ok = (id: string, isError = false): AgentEvent => ({ type: 'tool_result', id, output: '{}', isError })
   expect(

@@ -5,7 +5,7 @@ import { stand } from '../client/lane-fixture.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type AgentKind } from '../protocol.ts'
 import { stopsPush } from './factory-policy-verdict.ts'
-import { askOf, authorOf, claimOf, judgeOf, outOf, reviewOf, tickOf } from './factory-steps.ts'
+import { authorOf, claimOf, judgeOf, outOf, reviewOf, tickOf } from './factory-steps.ts'
 
 describe('stage decide', () => {
   test('the builder identity a stage reads: picked for a new chat, wrote for the work under review', () => {
@@ -90,8 +90,8 @@ describe('stage decide', () => {
       ['building with no chat starts (a restart between worktree and chat)', { session: null }, true, 'start'],
       ['building, owed a judgment', {}, true, 'judge'],
       ['building, owed nothing', {}, false, null],
-      ['building, asking: its roles', { asking: '{}' }, true, 'role'],
-      ['building, disputing: its roles', { dispute: '{}' }, true, 'role'],
+      ['building, asking: its answer', { asking: '{}' }, true, 'reply'],
+      ['building, disputing: its verdict', { dispute: '{}' }, true, 'reply'],
       ['building, its outage wait over', { wait_until: NOW }, true, 'resume'],
       ['building, its outage wait on', { wait_until: NOW + 1 }, true, null],
       ['queued write batch files', { ...stand('queued'), file: 1 }, false, 'file'],
@@ -103,24 +103,6 @@ describe('stage decide', () => {
     let read = 0
     tickOf({ ...item, asking: '{}' }, () => !!++read, NOW)
     expect(read).toBe(0) // owed is read only for a building item with nothing else open
-  })
-  test("the step of a project's agent on its chat", () => {
-    const idle = { settled: true, error: false, limited: false }
-    const cases: [string, Parameters<typeof askOf>[0], ReturnType<typeof askOf>][] = [
-      ['no chat: a new one', { chat: null, answered: false, waitUntil: null }, 'chat'],
-      ['a turn under way', { chat: { ...idle, settled: false }, answered: true, waitUntil: null }, 'wait'],
-      ['a limit', { chat: { ...idle, limited: true }, answered: false, waitUntil: null }, 'wait'],
-      ['its outcome in', { chat: idle, answered: true, waitUntil: null }, 'answered'],
-      ['an outage wait on', { chat: idle, answered: false, waitUntil: NOW + 1 }, 'wait'],
-      ['a failed chat: a new one', { chat: { ...idle, error: true }, answered: false, waitUntil: null }, 'chat'],
-      [
-        'a failed chat past its wait: asked again',
-        { chat: { ...idle, error: true }, answered: false, waitUntil: NOW },
-        'ask',
-      ],
-      ['an idle chat: asked', { chat: idle, answered: false, waitUntil: null }, 'ask'],
-    ]
-    for (const [name, x, want] of cases) expect([name, askOf(x, NOW)]).toEqual([name, want])
   })
   test("a builder's idle turn judged", () => {
     const base: Parameters<typeof judgeOf>[0] = {

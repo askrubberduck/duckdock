@@ -17,7 +17,6 @@ import {
   LINE,
   type LineFacts,
   lineOf,
-  movedOf,
   nextOf,
   notStarted,
   pathOf,
@@ -64,17 +63,15 @@ test('what each place means, from its position on the line', () => {
     isEnd: 'kept escaped closed dropped accepted already applied',
     isOffLine: 'window kept escaped closed dropped accepted already applied',
     isDead: 'escaped closed dropped',
-    hasWindow: 'window accepted',
+    hasWindow: 'window',
     isAfterMerge: 'window kept escaped',
   })
 })
 
-test('each place reads back from its fields, and an ended one moves only by a revert', () => {
+test('each place reads back from its fields, and an ended one moves nowhere', () => {
   for (const p of PLACES) if (p !== 'hold') expect(placeOf(standingAt(p))).toBe(p)
   expect(placeOf({ ...standingAt('review'), hold: 1 })).toBe('hold')
-  expect(PLACES.filter(isEnd).flatMap((a) => PLACES.filter((b) => canMove(a, b)).map((b) => `${a} ${b}`))).toEqual([
-    'accepted escaped',
-  ])
+  expect(PLACES.filter(isEnd).flatMap((a) => PLACES.filter((b) => canMove(a, b)).map((b) => `${a} ${b}`))).toEqual([])
 })
 
 const code: LineFacts = { doc: false, reviewers: 1, check: true, merge: true }
@@ -135,7 +132,7 @@ test('no step is skipped: an item reaches a place only by its line', () => {
   expect(to('build', { check: false, reviewers: 0 })).toBe('pr window hold dropped')
   expect(to('check')).toBe('build review window hold dropped')
   expect(to('review', { retryLeft: false })).toBe('build check pr window hold dropped already')
-  // A document comes to its acceptor only from its review.
+  // A document comes to the human only from its review.
   expect(to('build', { doc: true })).toBe('review window hold dropped')
   expect(to('review', { doc: true })).toBe('build review window accept hold dropped already')
   expect(to('pr', { merge: false })).toBe('check window closed dropped')
@@ -167,11 +164,9 @@ test.each<[string, Exclude<Place, 'hold'>, Partial<Went>, string]>([
 })
 
 type Steps = NonNullable<FactorySettings['steps']>
-const docs = { agent: { agent: 'claude' as const, model: 'haiku' }, instruction: 'Check the docs.' }
 const project = (steps: Steps) => ({
   factory: { merge: {}, steps },
   scripts: { run: { scan: { command: 'scan' }, risk: { command: 'risk' } } },
-  roles: { designer: { agent: 'claude' as const, brief: 'b' } },
 })
 const made = (steps: Steps) => lineOf(project(steps))
 const scan = { run: ['scan'] }
@@ -192,7 +187,7 @@ test.each<[string, Steps, string]>([
   [
     'before, and by another own step, in the order of the settings',
     {
-      legal: { after: 'risk', ask: 'human' },
+      legal: { after: 'risk', ...scan },
       risk: { before: 'review', run: ['risk'] },
       x: { after: 'risk', ...scan },
       y: { before: 'legal', ...scan },
@@ -210,26 +205,8 @@ test.each<[string, Steps, string]>([
 test.each<[Steps, string]>([
   [{ docs: { after: 'lint', ...scan } }, 'docs.after must be a step of the line'],
   [{ docs: { ...scan } }, 'docs must be a step with one of after and before'],
-  [{ docs: { after: 'build' } }, 'docs must be a step with one of run, ask and agent'],
-  [{ docs: { after: 'build', ...scan, ...docs } }, 'docs must be a step with one of run, ask and agent'],
-  [{ docs: { after: 'build', ...docs, row: 'plan' } }, 'docs.row must be left out: agent names its model'],
-  [{ docs: { after: 'build', row: 'none', instruction: 'x' } }, 'docs.row must be a row of the model matrix'],
-  [{ docs: { after: 'build', agent: docs.agent } }, 'docs.instruction must be what its agent does'],
-  [{ docs: { after: 'build', ...scan, write: true } }, 'docs.write must be left out: a step with run has none'],
-  [{ docs: { after: 'build', ...docs, question: 'x' } }, 'docs.question must be left out: a step with agent has none'],
-  [
-    { docs: { before: 'build', ...docs, write: true } },
-    'docs.write must be left out before the build: the builder makes the first commit',
-  ],
-  // a new commit after the verdict would void it
-  [
-    { docs: { after: 'review', ...docs, write: true } },
-    'docs.write must be left out after the review: a new commit would void its verdict',
-  ],
-  [
-    { docs: { after: 'build', agent: { agent: 'opencode' }, instruction: 'x' } },
-    'docs.agent must be an agent that can be held read-only, or the step one with write = true',
-  ],
+  [{ docs: { after: 'build' } }, 'docs must be a step with run'],
+  [{ docs: { after: 'build', ...scan, question: 'x' } }, 'docs.question must be left out: only accept has it'],
   [{ docs: { after: 'window', ...scan } }, 'docs.after must be a step up to merge'],
   [{ docs: { before: 'accept', ...scan } }, 'docs.before must be a step up to window'],
   [
@@ -237,17 +214,15 @@ test.each<[Steps, string]>([
     'a.after must be a step that does not stand by this one',
   ],
   [{ sec: { after: 'check', run: ['rm -rf /'] } }, 'sec.run must be names of [scripts.run]'],
-  [{ sec: { after: 'check', ask: 'role:boss' } }, 'sec.ask must be a role of [roles]'],
   [{ build: { off: true } }, 'build.off must be left out: the line always has build'],
   [{ pr: { off: true } }, 'pr.off must be left out: the line always has pr'],
   [{ check: { run: ['scan'] } }, 'check.run must be left out: check is a built-in step'],
   [{ review: { row: 'none' } }, 'review.row must be a row of the model matrix'],
-  [{ accept: { ask: 'role:boss' } }, 'accept.ask must be a role of [roles]'],
   [{ accept: { outcomes: ['ok'] } }, 'accept.outcomes must be left out: accept is a built-in step'],
   // Z1: no merge of work that no one reviewed
   [{ review: { off: true } }, 'review.off must be false: [factory.merge] merges reviewed work alone'],
   [
-    { d: { after: 'review', ask: 'human', outcomes: ['ok', 'redo'], on: { redo: 'nowhere' } } },
+    { d: { after: 'review', ...scan, outcomes: ['ok', 'redo'], on: { redo: 'nowhere' } } },
     'd.on.redo must be a step, "hold" or "end"',
   ],
   [
@@ -302,20 +277,12 @@ test("a hook names events and scripts of the project's line", () => {
   expect(hook('held', ['nope'])).toBe('factory.hooks[0].run must be names of [scripts.run]')
 })
 
-test('who accepts a document is set in one place', () => {
-  const s = project({ accept: { ask: 'role:designer' } })
-  expect(lineOf(s).line?.at(-1)).toMatchObject({ id: 'accept', ask: 'role:designer' })
-  expect(lineOf({ ...s, factory: { ...s.factory, accept: { default: 'human' } } }).error).toBe(
-    'factory.steps.accept must be left out while [factory.accept] is set',
-  )
-})
-
 test("a project's steps on the way: an outcome's goal, a step passed over, the attempts and the forge", () => {
   const { line } = made({
     sec: { after: 'build', ...scan, when: { labels: 'auth' } },
     risk: { before: 'review', run: ['risk'], outcomes: ['low', 'high'] },
-    legal: { after: 'risk', ask: 'human', when: { steps: { risk: 'high' } } },
-    design: { after: 'review', ask: 'role:designer', outcomes: ['ok', 'redo', 'stop'], on: { stop: 'end' } },
+    legal: { after: 'risk', ...scan, when: { steps: { risk: 'high' } } },
+    design: { after: 'review', ...scan, outcomes: ['ok', 'redo', 'stop'], on: { redo: 'build', stop: 'end' } },
     pre: { after: 'pr', ...scan },
     stage: { after: 'merge', ...scan },
   })
@@ -350,50 +317,7 @@ test("a project's steps on the way: an outcome's goal, a step passed over, the a
     stepsOf({ phase: 'running', step: 'review/design', end: null }, { ...f(), ...none }, line).find(
       (s) => s.mark === 'now',
     ),
-  ).toMatchObject({ id: 'review/design', title: 'design', type: 'ask' })
-})
-
-test("an agent's commit goes back to the first step that judged the one before, for free", () => {
-  const { line } = made({
-    lint: { after: 'build', ...scan },
-    docs: { before: 'review', ...docs, write: true },
-    legal: { after: 'docs', ...docs, write: true },
-  })
-  const f = { ...code, retryLeft: false, about: facts }
-  expect(nextOf(line!, 'check/docs', 'moved', f)).toEqual({ to: 'check/lint', spends: false })
-  expect(nextOf(line!, 'check/legal', 'moved', f)).toEqual({ to: 'check/lint', spends: false })
-  // a document has no commit to add
-  expect(walkOf({ ...f, doc: true }, null, line).map((s) => s.id)).not.toContain('check/docs')
-})
-
-test("an agent's commit and its outcome: the earlier of the two goals, the outcome's attempt spent", () => {
-  const { line } = made({
-    a: { after: 'build', ...scan },
-    lint: { after: 'a', ...scan },
-    docs: {
-      before: 'review',
-      ...docs,
-      write: true,
-      outcomes: ['ok', 'redo', 'again', 'late', 'stop'],
-      on: { redo: 'build', again: 'lint', late: 'docs', stop: 'hold' },
-    },
-  })
-  const f = { ...code, retryLeft: true, about: facts }
-  const to = (outcome: string, x = f, of = line!) => {
-    const m = movedOf(of, 'check/docs', outcome, x)
-    return `${m.to}${m.spends ? '!' : ''}${m.back ? ' back' : ''}`
-  }
-  expect(['ok', 'redo', 'again', 'late', 'stop'].map((o) => to(o))).toEqual([
-    'check/a back',
-    'build!',
-    'check/a! back',
-    'check/a! back',
-    'hold',
-  ])
-  expect(to('again', { ...f, retryLeft: false })).toBe('hold')
-  // the first judge of the line itself goes on
-  const alone = made({ check: { off: true }, docs: { after: 'build', ...docs, write: true } }).line!
-  expect(to('pass', f, alone)).toBe('review')
+  ).toMatchObject({ id: 'review/design', title: 'design', type: 'run' })
 })
 
 const facts: WhenFacts = {
@@ -463,8 +387,8 @@ test('the way on a line: what passes each step over, and what is not known yet',
     check: { off: true },
     sec: { after: 'build', ...scan, when: { labels: 'auth' } },
     risk: { before: 'review', run: ['risk'], outcomes: ['low', 'high'] },
-    legal: { after: 'risk', ask: 'human', when: { steps: { risk: 'high' } } },
-    audit: { after: 'legal', ask: 'human', when: { steps: { sec: 'fail' } } },
+    legal: { after: 'risk', ...scan, when: { steps: { risk: 'high' } } },
+    audit: { after: 'legal', ...scan, when: { steps: { sec: 'fail' } } },
     review: { when: { paths: 'src/**' } },
     pre: { after: 'pr', ...scan },
   })

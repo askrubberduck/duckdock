@@ -39,6 +39,7 @@ import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
   dropRetired,
+  isGate,
   refuseRetired,
   hostSettings,
   mcpName,
@@ -90,15 +91,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
-  // goes silently.
+  // goes silently, but a step that held the line (isGate) is said.
   const gone = new Map<string, string>()
   const badLine = new Map<string, string>() // a stored layer's factory line that does not parse, by scope (dock:<repo>: one repository's of dock.json's), till a write puts it right
   const old = db.settings('host')
   if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
-  // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go, silently.
+  // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go.
   const stored = db.settings('dock'),
     was = JSON.stringify(stored)
-  dropRetired(stored, 'dock')
+  const said = dropRetired(stored, 'dock').filter(isGate)
+  if (said.length) gone.set('dock', `dropped from app settings: ${said.join('; ')}`)
   if (JSON.stringify(stored) !== was) db.setSettings('dock', stored)
   const { repos, ...all } = stored
   for (const [scope, v] of [
@@ -115,9 +117,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   ] as const) {
     const v = db.settings(scope),
       was = JSON.stringify(v),
-      dropped: string[] = [],
+      dropped = dropRetired(v, at).filter(isGate),
       line: string[] = []
-    dropRetired(v, at)
     parse(schema, v, at, dropped, line)
     if (line.length) badLine.set(scope, line[0]!)
     if (JSON.stringify(v) === was) continue
@@ -265,7 +266,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       else if (!file.settings) badPrefix = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`
     }
     const warning =
-      [file.warning, badPrefix, gone.get('host'), gone.get(`local:${p.id}`)].filter(Boolean).join('; ') || undefined
+      [file.warning, badPrefix, gone.get('dock'), gone.get('host'), gone.get(`local:${p.id}`)]
+        .filter(Boolean)
+        .join('; ') || undefined
     // The repo layer of its approved origin's repository (a moved copy's too: the one its editor shows, held): the human's
     // own, but for a copy trusted or opted in here, not moved (usesRepo); its env without what names a secret this host
     // lacks (repoEnv).
@@ -604,6 +607,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           { missing } = mcp(),
           run = shared()
         const warning = [
+          gone.get('dock'),
           gone.get('host'),
           secrets.error(),
           ...trackerGaps(),

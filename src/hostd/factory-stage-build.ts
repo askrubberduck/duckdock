@@ -282,7 +282,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
             ),
           ),
         }
-      // No step judges it: it goes from its build to its PR, or a document to its acceptor. Cut short (a restart, a halt), the turn is judged but the
+      // No step judges it: it goes from its build to its PR, or a document to the human. Cut short (a restart, a halt), the turn is judged but the
       // item still builds: the tick judges it again (owed).
       const direct = !isJudging(leads(r, outcome))
       const claim = () =>

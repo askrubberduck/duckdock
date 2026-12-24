@@ -29,7 +29,7 @@ export function createMcpRelay<S>(o: {
   run: McpRunner
   who: (token: string) => SessionId | undefined // the chat whose agent holds a duckdock token
   origin: (session: SessionId) => string | null | undefined // its project's git origin
-  allowed: (session: SessionId) => boolean // false: a read-only chat (a role, a reviewer)
+  allowed: (session: SessionId) => boolean // false: a read-only chat (a reviewer)
   skipped: () => (Server & { missing: string[] })[] // this host's servers not run: the secrets they lack
   note: (session: SessionId, text: string) => void
   ask: (

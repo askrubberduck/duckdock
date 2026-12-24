@@ -1,5 +1,4 @@
 import {
-  isOwn,
   midTurn,
   type Account,
   type AgentKind,
@@ -67,12 +66,8 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     }
     return maybeOut(store.providersOut(), agent, a?.id)
   }
-  // The chat an item runs on now: the one that works on it (workChat), till its verdict or its outcome.
-  const runsOn = (r: ItemRow) => {
-    const at = placeOf(r)
-    const answered = isOwn(at) ? r.outcome : inRound(r) ? verdictOf(r, r.round, r.seat) : null
-    return answered ? null : mods().workChat(r)
-  }
+  // The chat an item runs on now: the one that works on it (workChat), till its verdict.
+  const runsOn = (r: ItemRow) => (inRound(r) && verdictOf(r, r.round, r.seat) ? null : mods().workChat(r))
   // Items whose chat runs on the provider (runsOn).
   // A chat with no live account yet is looked up once per agent and project.
   const riding = async (e: Out) => {

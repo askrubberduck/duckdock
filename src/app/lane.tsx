@@ -156,7 +156,7 @@ export function KindPin({
       {line.round && <span>· {line.round}</span>}
       {line.of && (
         <span>
-          {t(`kind.${line.of.how}`)} {chat(line.of)}
+          {t('kind.checks')} {chat(line.of)}
         </span>
       )}
       {line.state && <span className={`badge fac-state ${roleClass(line.state.role)}`}>{line.state.text}</span>}
@@ -637,15 +637,6 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           ))}
         </>
       )}
-      {n.kind === 'report' && (
-        <button
-          disabled={busy}
-          className="btn sm solid"
-          onClick={() => fire({ do: 'seen' })}
-        >
-          {t('factory.seen')}
-        </button>
-      )}
     </>
   )
   return (
@@ -657,11 +648,9 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         <LineQuestion
           key={`${n.id}/${f?.note ?? ''}`}
           draft={f?.note}
-          to="human"
           wait={n.id}
           question={n.text}
           options={n.options}
-          unanswered={n.unanswered}
           live
           answer={(x) => lane.act({ do: 'answer', text: x })}
         />
@@ -674,7 +663,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           live
           foot={foot}
         />
-      ) : n.kind === 'step' || n.kind === 'report' ? (
+      ) : n.kind === 'step' ? (
         <DocCard
           head={needText(n)}
           doc={compact ? undefined : i.result}

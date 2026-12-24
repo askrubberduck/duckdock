@@ -4,7 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { verdictOf } from '../client/lane.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import {
   type FactoryItem,
   type FactoryLogCode,
@@ -233,7 +233,7 @@ test("a 0.10.0 database's chat columns move to factory_chats; a second start cha
     [1, 'role:qa', 0, 'q0', null, 0, 0, 0],
     [2, 'builder', 0, 'b1', null, 0, 0, 3],
     [2, 'reviewer', 1, 'r1', 'codex', 1, 0, 0],
-    [2, 'role:qa', 0, 'q1', null, 2, 1, 0],
+    [2, 'role:qa', 0, 'q1', null, 0, 0, 0],
   ]
   expect(chats()).toEqual(want)
   const cols = (t: string) => raw.query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${t}')`).all()
@@ -248,6 +248,7 @@ test("a 0.11 database's open product matters become the human's; its settled one
   const raw = openDb(await temp()).raw
   createFactoryStore(raw)
   raw.run('CREATE TABLE factory_product (project TEXT PRIMARY KEY, session TEXT)')
+  for (const c of ['asked', 'acceptor']) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} TEXT`)
   const put = (key: string, o: Record<string, string>) =>
     raw
       .query(
@@ -275,17 +276,17 @@ test("a 0.11 database's open product matters become the human's; its settled one
       )
       .run(outcome, pending)
   const now = () => [
-    raw.query('SELECT asked, asking, dispute, answer, line, acceptor FROM factory_items ORDER BY key').values(),
+    raw.query('SELECT asking, dispute, answer FROM factory_items ORDER BY key').values(),
     raw.query('SELECT outcome, pending FROM factory_decisions ORDER BY id').values(),
   ]
   createFactoryStore(raw)
   const want = [
     [
-      ['human', null, null, null, null, 'human'],
-      ['role:qa', '{"to":"human","question":"q?"}', null, null, null, 'human'],
-      [null, null, '{"criterion":"c1"}', null, null, 'human'],
-      [null, '{"to":"human","question":"q?"}', null, null, null, 'human'],
-      [null, null, null, null, '[{"id":"accept","ask":"human"}]', 'human'],
+      [null, null, null],
+      ['{"question":"q?"}', null, null],
+      [null, '{"criterion":"c1"}', null],
+      ['{"question":"q?"}', null, null],
+      [null, null, null],
     ],
     [
       ['void', 0],
@@ -342,7 +343,7 @@ test("a 0.13 database's decide model and late defects go: a disputed item is the
 }, 30_000)
 
 // Before 0.14.0: an item at the line's plan step goes on, a parked one stays the human's, and the project's own step
-// before the build keeps its place, its journal and its chat.
+// before the build keeps its place and its journal.
 test("a 0.13 database's plan step goes: its items are queued again, a project's step before the build keeps its place", async () => {
   const raw = openDb(await temp()).raw
   const store = () => createFactoryStore(raw)
@@ -362,7 +363,6 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
         VALUES ('p', ?, 'x', 0, 0, ?, ?, ?, ?, 9, ?, 'was')`,
       )
       .run(key, phase, step, hold, old, code && JSON.stringify({ code, args: {} }))
-  raw.run("INSERT INTO factory_chats (project, key, run, role, created_at) VALUES ('p', 'ENG-3', 1, 'plan/scan', 0)")
   raw.run("INSERT INTO factory_talk VALUES ('p', 'ENG-1', 1, 0, 'plan', '{}')")
   for (const [from, to] of [
     ['queued', 'plan'],
@@ -374,7 +374,6 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
     ])
   const now = () => [
     raw.query('SELECT key, phase, step, hold, line, wait_until, why FROM factory_items ORDER BY key').values(),
-    raw.query('SELECT role FROM factory_chats').values(),
     raw.query('SELECT from_state, to_state FROM factory_log').values(),
     raw.query('SELECT count(*) FROM factory_talk').values(),
   ]
@@ -387,7 +386,6 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
         ['ENG-3', 'running', 'build/scan', 0, line, 9, null],
         ['ENG-4', 'running', 'build', 0, line, 9, null],
       ],
-      [['build/scan']],
       [
         ['queued', 'build/plan'],
         ['build/plan', 'build/scan'],
@@ -398,6 +396,120 @@ test("a 0.13 database's plan step goes: its items are queued again, a project's 
   const run = { project: asProjectId('p'), key: 'ENG-3', run: 1 }
   expect([!!s.startedRun(run), s.wasBuilt(run)]).toEqual([true, false]) // its ticket moves once, its step is not over
   store()
+  expect(now()).toEqual(want)
+})
+
+// Before 0.14.0: what waited for a role or at a project's step with ask or agent is the human's or goes on.
+test("a 0.13 database's roles and its steps with ask or agent go: no item waits for them, no chat of theirs works for the line", async () => {
+  const raw = openDb(await temp()).raw
+  createFactoryStore(raw)
+  for (const c of ['asked', 'acceptor', 'report', 'outcome', 'lowered'])
+    raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} TEXT`)
+  const line = JSON.stringify([
+    { id: 'build/spec', type: 'ask', outcomes: ['pass', 'fail'] },
+    { id: 'build', type: 'use', outcomes: ['pass'] },
+    { id: 'check/risk', type: 'run', outcomes: ['pass', 'high'], on: { high: { to: 'check/docs' } } },
+    { id: 'check/docs', type: 'agent', outcomes: ['pass'] },
+    { id: 'review', type: 'use', outcomes: ['pass'] },
+    { id: 'pr', type: 'use', outcomes: ['pass', 'moved'], on: { moved: { to: 'check/docs', free: true } } },
+    { id: 'pr/legal', type: 'ask', outcomes: ['ok'] },
+    { id: 'merge', type: 'use', outcomes: ['merged'], on: { merged: { to: 'window/tell' } } },
+    { id: 'window/tell', type: 'agent', outcomes: ['pass'] },
+    { id: 'window', type: 'use', outcomes: ['kept'] },
+  ])
+  const put = (key: string, o: Record<string, string | number>) =>
+    raw
+      .query(
+        `INSERT INTO factory_items (project, key, prompt, created_at, updated_at, reason, ${Object.keys(o).join(', ')})
+        VALUES ('p', ?, 'x', 0, 0, 'was', ${Object.keys(o).map(() => '?')})`,
+      )
+      .run(key, ...Object.values(o))
+  for (const [key, step] of [
+    ['ENG-1', 'build/spec'],
+    ['ENG-2', 'check/docs'],
+    ['ENG-3', 'pr/legal'],
+    ['ENG-4', 'window/tell'],
+    ['ENG-5', 'review'],
+  ] as const)
+    put(key, { phase: 'running', step, line, asked: 'role:pm' })
+  put('ENG-6', {
+    phase: 'running',
+    step: 'build',
+    asking: '{"to":"pm","question":"q?","ts":1,"unanswered":"pm"}',
+    answer: 'not told yet',
+  })
+  put('ENG-7', { phase: 'running', step: 'accept', acceptor: 'role:pm' })
+  // its gate stands before its review: the merge is by hand too
+  put('ENG-9', {
+    phase: 'running',
+    step: 'build',
+    line: '[{"id":"build"},{"id":"check/ok","type":"ask"},{"id":"merge"}]',
+  })
+  put('ENG-8', {
+    phase: 'ended',
+    end: 'accepted',
+    acceptor: 'role:pm',
+    accepted_by: 'role:pm',
+    held_until: 9,
+    held_days: 7,
+  })
+  raw.run(
+    "INSERT INTO factory_chats (project, key, run, role, session, created_at) VALUES ('p', 'ENG-6', 1, 'role:pm', 's1', 0)",
+  )
+  raw.run('PRAGMA foreign_keys = OFF')
+  raw.run(
+    `INSERT INTO sessions (id, workspace_id, agent, status, permission, title, created_at, opts)
+    VALUES ('s1', 'w', 'claude', 'idle', 'ask', 't', 0, '{"factory":true,"role":"role:pm","write":true}')`,
+  )
+  const now = () => ({
+    items: raw.query('SELECT key, phase, step, hold, line IS NULL FROM factory_items ORDER BY key').values(),
+    why: raw.query('SELECT key, why FROM factory_items WHERE why IS NOT NULL ORDER BY key').values(),
+    line: JSON.parse(
+      raw.query<{ line: string }, []>("SELECT line FROM factory_items WHERE key = 'ENG-5'").get()!.line,
+    ) as unknown,
+    asking: raw.query("SELECT asking, answer FROM factory_items WHERE key = 'ENG-6'").values(),
+    early: raw.query("SELECT line FROM factory_items WHERE key = 'ENG-9'").values(),
+    held: raw.query("SELECT accepted_by, held_until FROM factory_items WHERE key = 'ENG-8'").values(),
+    chat: raw.query('SELECT opts FROM sessions').values(),
+  })
+  const s = createFactoryStore(raw),
+    left = (name: string) => JSON.stringify({ code: 'other', args: { text: `its step ${name} has left the line` } })
+  const want = {
+    items: [
+      ['ENG-1', 'queued', null, 1, 1],
+      ['ENG-2', 'running', 'check', 1, 0],
+      ['ENG-3', 'running', 'pr', 0, 0],
+      ['ENG-4', 'running', 'window', 0, 0],
+      ['ENG-5', 'running', 'review', 0, 0],
+      ['ENG-6', 'running', 'build', 0, 1],
+      ['ENG-7', 'running', 'accept', 0, 1],
+      ['ENG-8', 'ended', null, 0, 1],
+      ['ENG-9', 'running', 'build', 0, 0],
+    ],
+    why: [
+      ['ENG-1', left('spec')],
+      ['ENG-2', left('docs')],
+    ],
+    line: [
+      { id: 'build', type: 'use', outcomes: ['pass'] },
+      { id: 'check/risk', type: 'run', outcomes: ['pass', 'high'], on: { high: { to: 'hold' } } },
+      { id: 'review', type: 'use', outcomes: ['pass'] },
+      { id: 'pr', type: 'use', outcomes: ['pass', 'moved'], on: { moved: { to: 'review', free: true } } },
+      { id: 'merge', type: 'use', outcomes: ['merged'], on: { merged: { to: 'window' } }, off: true }, // a gate is gone: by hand
+      { id: 'window', type: 'use', outcomes: ['kept'] },
+    ],
+    asking: [['{"question":"q?","ts":1}', null]],
+    early: [['[{"id":"build"},{"id":"merge","off":true}]']],
+    held: [['role:pm', null]],
+    chat: [['{"factory":true,"reviewer":true,"readOnly":true}']],
+  }
+  expect(now()).toEqual(want)
+  // the role's chat is none of the item's now
+  expect([s.chatsOf({ project: asProjectId('p'), key: 'ENG-6', run: 1 }), s.chatsOn(asSessionId('s1'))]).toEqual([
+    [],
+    [],
+  ])
+  createFactoryStore(raw)
   expect(now()).toEqual(want)
 })
 
@@ -539,7 +651,7 @@ test('the metrics and the week cap count the same over a journal from before its
       ['build', 'build', 'answered by qa after 1m: that one'],
     ],
     SETTLED: [
-      ['window', 'escaped', because('reverted', { by: 'the human' })],
+      ['window', 'escaped', because('revert', { sha: 'abc1234' })],
       ['escaped', 'escaped', { code: 'settled', text: 'settled by the human' }],
     ],
     GATE: [

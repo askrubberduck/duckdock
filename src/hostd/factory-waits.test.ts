@@ -2,11 +2,11 @@ import { expect, test } from 'bun:test'
 
 import { lineItem } from '../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
-import { because, needOf, needsHuman, WAITS, waitOf, type Place, LINE, type StepRow } from '../protocol.ts'
+import { because, needOf, needsHuman, WAITS, waitOf, type Place, LINE } from '../protocol.ts'
 import { waitsOf, type WaitFacts, asksOf } from './factory-waits.ts'
 
 const SHA = '7c41d0e2a9b8',
-  asking = { to: 'human', question: 'which?', ts: 5 },
+  asking = { question: 'which?', ts: 5 },
   dispute = { criterion: 'c2', text: 't', why: 'w', evidence: 'e', ts: 6 },
   ask = { id: 'q1', questions: [], ts: 7 },
   limit = { kind: 'session', resetAt: 50, resume: 'auto', session: asSessionId('s1'), agent: 'claude' } as never,
@@ -18,48 +18,24 @@ const SHA = '7c41d0e2a9b8',
 
 // Each fact a wait comes of and who holds it. need: what every screen asks the human for (needOf), '' for nothing.
 type Row = [name: string, state: Place, facts: Partial<WaitFacts>, waits: string, need: string]
-const own: StepRow[] = [{ id: 'review/design', type: 'ask', outcomes: ['ok', 'redo'], ask: 'role:designer' }]
 const rows: Row[] = [
   // the order of the kinds
   [
-    'a provider out and a question of a role',
+    'a provider out and a question',
     'build',
-    { waitUntil: 60, asking: { ...asking, to: 'architect' } },
-    'outage provider 3, question role:architect 5',
-    '',
+    { waitUntil: 60, asking },
+    'outage provider 3, question human 5',
+    'question',
   ],
   ['nothing', 'build', {}, '', ''],
   ['a To PR under way hides the rest', 'hold', { busy: true, asking }, 'push line 3', ''],
   ['a question to the human', 'build', { asking }, 'question human 5', 'question'],
   ['an answered one', 'build', { asking: { ...asking, answered: true } }, 'question line 5', ''],
-  ['one to a role', 'build', { asking: { ...asking, to: 'architect' } }, 'question role:architect 5', ''],
   ['a dispute', 'build', { dispute }, 'dispute human 6', 'dispute'],
   ['one ruled, its builder not told yet', 'build', { dispute: { ...dispute, verdict: 'keep' } }, 'dispute line 6', ''],
   ['a question and a dispute', 'build', { asking, dispute }, 'question human 5, dispute human 6', 'question'],
   ["its chat's question", 'build', { ask }, 'approval human q1', 'approval'],
-  ['a document', 'accept', { asks: asksOf({ step: 'accept', acceptor: 'human' }, LINE) }, 'step human 3', 'step'],
-  [
-    "a role's document",
-    'accept',
-    { asks: asksOf({ step: 'accept', acceptor: 'role:architect' }, LINE) },
-    'step role:architect 3',
-    '',
-  ],
-  [
-    "a project's step, a role's",
-    'review',
-    { asks: asksOf({ step: 'review/design', acceptor: 'human' }, own) },
-    'step role:designer 3',
-    '',
-  ],
-  [
-    'one given to the human',
-    'review',
-    { asks: asksOf({ step: 'review/design', acceptor: 'human', asked: 'human' }, own) },
-    'step human 3',
-    'step',
-  ],
-  ["a role's report", 'accepted', { report: true }, 'report human 3', 'report'],
+  ['a document', 'accept', { asks: asksOf({ step: 'accept' }, LINE) }, 'step human 3', 'step'],
   ['a park', 'hold', { why: because('stopped', {}) }, 'hold human 3', 'hold'],
   ['a park that the foreman reads', 'hold', { led: true }, 'hold line 3', ''],
   ['a park of a commit', 'hold', { sha: SHA }, `hold human 3-${SHA}`, 'hold'],
@@ -103,7 +79,7 @@ const facts = (state: Place, o: Partial<WaitFacts>): WaitFacts => ({
 test('waitsOf: each fact, its wait, who holds it and its id; the one the human owes', () => {
   const read = rows.map(([name, state, o]) => {
     const waits = waitsOf(facts(state, o))
-    const said = waits.map((w) => `${w.kind} ${w.by}${w.who ? `:${w.who}` : ''} ${w.id}`).join(', ')
+    const said = waits.map((w) => `${w.kind} ${w.by} ${w.id}`).join(', ')
     expect(needsHuman({ waits })).toBe(!!needOf({ waits }))
     return [name, said, needOf({ waits })?.kind ?? '']
   })
@@ -111,9 +87,8 @@ test('waitsOf: each fact, its wait, who holds it and its id; the one the human o
   // every kind has its row
   const seen = new Set(rows.flatMap((r) => r[3].split(', ').map((w) => w.split(' ')[0])).filter(Boolean))
   expect([...seen].toSorted()).toEqual([...WAITS].toSorted())
-  // an outage at a project's agent step is its agent's; a building one's is its builder's
+  // an outage of a building one is its builder's
   const agent = (at: Place, chats: WaitFacts['chats']) =>
     waitOf({ waits: waitsOf(facts(at, { waitUntil: 60, pick: 'claude', chats })) }, 'outage')?.agent
-  expect(agent('build/scan', [{ role: 'build/scan', seat: 0, agent: 'codex' }])).toBe('codex')
   expect(agent('build', [{ role: 'builder', seat: 0, agent: 'grok' }])).toBe('grok')
 })

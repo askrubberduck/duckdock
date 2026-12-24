@@ -366,7 +366,6 @@ export function Factory({
           act: call(x, { do: 'choose', outcome }),
           ...(!n && { primary: true }),
         })),
-      seen: () => [{ label: t('factory.seen'), act: call(x, { do: 'seen' }), primary: true }],
       go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
       goAll: () => [
         {
@@ -586,7 +585,6 @@ export function Factory({
             dispute: card,
             approval: card,
             step: card,
-            report: () => ({ label: t('factory.seen'), act: call(x, { do: 'seen' }) }),
             hold: card,
             go: () => (i.writes ? card() : { label: t('factory.enqueue'), act: () => verdict(x, 'go') }),
             watch: card,

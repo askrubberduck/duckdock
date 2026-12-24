@@ -571,10 +571,8 @@ export function popupView(m: PopupViewModel) {
             <>
               {a && (
                 <LineQuestion
-                  to={a.who ?? 'human'}
                   question={a.text}
                   options={a.options}
-                  unanswered={a.unanswered}
                   live
                 />
               )}
@@ -645,10 +643,8 @@ export function popupView(m: PopupViewModel) {
         <text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
         {a && (
           <LineQuestion
-            to={a.who ?? 'human'}
             question={a.text}
             options={a.options}
-            unanswered={a.unanswered}
             live
           />
         )}

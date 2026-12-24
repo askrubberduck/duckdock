@@ -62,7 +62,6 @@ export function createTrackers<S>(o: {
   reviewer?: (session: SessionId) => boolean // a read-only reviewer chat (workspace.review): no ticket writes
   builder?: (session: SessionId) => boolean // a factory line's builder chat: its MCP server lists factory_propose
   doc?: (session: SessionId) => boolean // a builder of a document kind: also factory_result
-  role?: (session: SessionId) => boolean // a factory line's role chat: factory_answer
 
   ask: (s: S, p: Notifications['tracker.ask']) => void
   hub?: (s: S) => boolean // the connection of this host's current hub: asked before any client
@@ -231,7 +230,6 @@ export function createTrackers<S>(o: {
           ...(o.verdict?.(session) && { DUCKDOCK_MCP_REVIEWER: '1' }),
           ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: '1' }),
           ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: '1' }),
-          ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: '1' }),
 
           ...(feed && { DUCKDOCK_MCP_BOARD: '1' }),
           ...(artifacts && { DUCKDOCK_MCP_ARTIFACTS: '1' }),

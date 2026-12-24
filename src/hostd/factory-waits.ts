@@ -20,35 +20,22 @@ import {
   isReviewFail,
   type Standing,
   hasPr,
-  isOwn,
-  nameOf,
   needOf,
   foremanKind,
-  type StepId,
   type StepRow,
   stepChatOf,
   WAITS,
   wordsIn,
 } from '../protocol.ts'
-import { notReady, roleAcceptor } from './factory-policy.ts'
-import { type Asking, type Dispute, answeredAs } from './factory-store-rows.ts'
+import { notReady } from './factory-policy.ts'
+import { type Asking, type Dispute } from './factory-store-rows.ts'
 
-// What its step asks now, and whom (who: the role): null where its step asks nothing or has its answer, or it is parked.
-type Asks = Pick<WaitOf<'step'>, 'by' | 'who' | 'question' | 'outcomes'>
-export const asksOf = (
-  r: { step: StepId | null; acceptor: string; asked?: string | null; hold?: number; went?: string | null },
-  line: readonly StepRow[],
-): Asks | null => {
+// What its step asks the human now: null where its step asks nothing, or it is parked.
+type Asks = Pick<WaitOf<'step'>, 'question' | 'outcomes'>
+export const asksOf = (r: Pick<Standing, 'step'> & { hold?: number }, line: readonly StepRow[]): Asks | null => {
   const at = line.find((s) => s.id === r.step)
-  if (at?.type !== 'ask' || r.hold || answeredAs(r)) return null
-  const to = at.id === 'accept' ? r.acceptor : (r.asked ?? at.ask!),
-    who = roleAcceptor(to)?.name
-  return {
-    by: who ? 'role' : 'human',
-    ...(who && { who }),
-    ...((at.question || isOwn(at.id)) && { question: at.question ?? at.title ?? nameOf(at.id) }),
-    outcomes: wordsIn(at),
-  }
+  if (at?.type !== 'ask' || r.hold) return null
+  return { ...(at.question && { question: at.question }), outcomes: wordsIn(at) }
 }
 // The facts, as the item's row and its project hold them.
 export interface WaitFacts extends Pick<
@@ -67,7 +54,6 @@ export interface WaitFacts extends Pick<
   dispute: Dispute | null
   ask: { id: string; questions: Question[]; ts: number } | null
   watch: string | null
-  report: boolean
   blocked: boolean
   waitUntil: number | null
   limit: (UsageLimit & { session: SessionId; agent: AgentKind }) | null // of the chat it runs or waits on now
@@ -84,11 +70,6 @@ const mergeBy = (f: WaitFacts, w: FactoryWhy | null): WaitBy => {
   if (m === 'M7' || m === 'M8') return 'ticket'
   return w.code === 'mergeQueue' || w.code === 'headHeld' ? 'line' : 'forge'
 }
-// A question or a dispute: the role's or the human's.
-const asked = (a: Asking & { answered?: boolean }): { by: WaitBy; who?: string } => {
-  const role = a.to !== 'human' && { who: a.to }
-  return { by: a.answered ? 'line' : role ? 'role' : 'human', ...role }
-}
 
 // A park's id. Its sha too: a To PR that failed changed it with no move, and the next one signs the sha shown.
 export const holdId = (f: { ver: number; sha?: string | null }) => (f.sha ? `${f.ver}-${f.sha}` : String(f.ver))
@@ -97,12 +78,11 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
   question: ({ asking: a }) =>
     a && {
       kind: 'question',
-      ...asked(a),
+      by: a.answered ? 'line' : 'human',
       id: String(a.ts),
       since: a.ts,
       text: a.question,
       ...(a.options && { options: a.options }),
-      ...(a.unanswered && { unanswered: a.unanswered }),
     },
   dispute: ({ dispute: d }) =>
     d && {
@@ -117,8 +97,7 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
     },
   approval: ({ ask }) =>
     ask && { kind: 'approval', by: 'human', id: ask.id, since: ask.ts, ask: ask.id, questions: ask.questions },
-  step: (f, id) => f.asks && { kind: 'step', id, ...f.asks },
-  report: (f, id) => f.report && { kind: 'report', by: 'human', id },
+  step: (f, id) => f.asks && { kind: 'step', by: 'human', id, ...f.asks },
   hold: (f) => {
     if (!f.hold) return null
     const id = holdId(f),

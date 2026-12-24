@@ -611,7 +611,7 @@ test('tool arguments parse with the zod schema before hostd; rid is required of 
     ['ticket_link', { unlink: Array(31).fill('ENG-1') }, 'unlink must be up to 30 ticket keys'],
     [
       'factory_ask',
-      { to: 'human', question: 'q', options: [{ label: '' }] },
+      { question: 'q', options: [{ label: '' }] },
       'options must be up to 6, each a label of 1 to 80 characters and a description of up to 300',
     ],
     ['factory_propose', { title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],

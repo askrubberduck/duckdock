@@ -31,7 +31,7 @@ export interface FactoryMethods {
   // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). Every source's item is proposed first:
   // the human's enqueue is the human's go on it at once (a key proposed or deferred already, from another source: the
   // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
-  // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
+  // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
   // notes: with before, each ticket that did not take the place asked, and why (PlaceNote). hub, epoch: the placing
   // hub's (hub.join's), from its connection; another hub, epoch or connection is refused with kind hub. rid: a placing's id: the
@@ -80,7 +80,7 @@ export interface FactoryMethods {
   //   dropCriterion takes the criterion out of this run's reviews from the next round on.
   //   choose: an outcome of a delivered document (the wait's outcomes). accept: to accepted (its ticket, with the tracker
   //   on, gets the document as a comment and goes to done). reject: back to its build in the same chat with the note, an
-  //   attempt (past retries: a hold). Refused while the line is halted. seen: a role's acceptance seen.
+  //   attempt (past retries: a hold). Refused while the line is halted.
   //   At the gate: go queues it (an agent's FP-<n> gets a ticket in the repo's mapped tracker first, and its key; none
   //   or a failure: it goes as FP-<n>); clarify leaves it proposed with the note; defer to deferred; kill to dropped.
   //   research: a new research item FP-<n> (spawnedFrom: this one; its prompt asks to look into this one's text first)
@@ -131,7 +131,7 @@ export interface FactoryMethods {
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
   'factory.result': {}
   // The MCP server's factory_ask, token as tracker.call's: only a working item's builder chat, one open at a time, at
-  // most MAX_ASKS an attempt, question 1 to MAX_ASK characters. to: a role of [roles], else (or "human") the human.
+  // most MAX_ASKS an attempt, question 1 to MAX_ASK characters.
   // options: up to MAX_ASK_OPTIONS, label 1 to 80 characters, description up to 300.
   // The answer comes as the builder's next message, once its turn is over.
   'factory.ask': {}
@@ -139,17 +139,10 @@ export interface FactoryMethods {
   // no commits. ref (the PR, commit or ticket that did it) and evidence: untrusted, stored redacted. Its turn's end
   // claims the base as the candidate; a reviewer's pass ends the item in already (no PR), a fail sends it back.
   'factory.already': {}
-  // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
-  // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
-  'factory.role_answer': {}
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
   // 1 to MAX_ASK characters, untrusted, stored redacted (its dispute wait).
   'factory.dispute_open': {}
-  // The MCP server's factory_outcome, token as tracker.call's: only the chat of the role that the item's step asks now
-  // (outcome: one of the step's, as the human's choose, by role:<name>), or of the step's agent, within its turn; revert: the document it accepted, in its held window,
-  // to escaped. note: untrusted, stored redacted.
-  'factory.outcome': {}
   // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
   'factory.decisions': FactoryDecision[]
   // The human resumes a project's autopass that the watch paused before 0.12.0.

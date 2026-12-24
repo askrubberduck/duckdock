@@ -28,7 +28,7 @@ export type AdvisedAct = (typeof ADVISED)[number]
 // A fact that the advice rests on, in the words of the one who gave it (untrusted): the model names it by its number,
 // hostd quotes it from its own records. id: a criterion's.
 export interface Quote {
-  from: 'review' | 'builder' | 'role' | 'human' | 'line' | 'ticket'
+  from: 'review' | 'builder' | 'human' | 'line' | 'ticket'
   round?: number
   id?: string
   text: string

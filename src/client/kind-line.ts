@@ -1,9 +1,9 @@
 // A chat's kind line (DD-173), for the app and the TUI alike: under the chat bar, in a line chat where the ticket pin
 // sits (it takes the pin's place and its needs-you). What the line chat is (Session.kind, a review's reviewer by
-// reviewOf), its ticket, its review round and state, the chat it checks or the builder whose question it must answer,
+// reviewOf), its ticket, its review round and state, the chat it checks,
 // and the chats that check it. Each chat named is a link, but a gone one.
 import { t } from '../i18n/index.ts'
-import { builderOf, isOwn, nameOf, type Session, type SessionId, placeOf } from '../protocol.ts'
+import { builderOf, type Session, type SessionId, placeOf } from '../protocol.ts'
 import { checkOf, checkTitle, lastRound, withRound } from './children.ts'
 import { roundLine, type Shown } from './lane.ts'
 import { itemWord, placeLook, type Role } from './look.ts'
@@ -16,7 +16,7 @@ export interface KindLine {
   ticket?: string // a builder's ticket key
   round?: string // its review round under way (roundLine)
   state?: { text: string; role: Role }
-  of?: ChatRef & { how: 'checks' | 'asks' } // the chat it checks; a role's: the builder asking it
+  of?: ChatRef // the chat it checks
   by: ChatRef[] // the chats that check it in their latest round, archived ones too, each with its verdict
   need?: Shown | null // a line chat's: its pin's needs-you (lane.pin.need)
 }
@@ -40,10 +40,7 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
     return {
       glyph: s.reviewOf ? '◇' : '⚙',
       label: ofS ? checkTitle(s, ofS) : withRound(cut > 0 ? s.title.slice(0, cut) : s.title || s.id, s),
-      of: {
-        ...(ofS ? ref(ofS) : { id: of, name: cut > 0 ? s.title.slice(cut + 2) : t('kind.removed'), gone: true }),
-        how: 'checks',
-      },
+      of: ofS ? ref(ofS) : { id: of, name: cut > 0 ? s.title.slice(cut + 2) : t('kind.removed'), gone: true },
       by,
     }
   }
@@ -61,18 +58,6 @@ function lineOf(s: Session, ss: readonly Session[], own: LaneData['item']): Kind
       }),
       by,
     }
-  if (s.kind === 'role') {
-    const asker = ss.find(
-      (x) => x.asking?.by === 'role' && x.asking.who === s.role && x.asking.project === s.workspace.projectId,
-    )
-    return {
-      glyph: '⚙',
-      label:
-        s.role && isOwn(s.role) ? t('kind.step', { name: nameOf(s.role) }) : t('kind.role', { name: s.role ?? '' }),
-      ...(asker && { of: { ...ref(asker), how: 'asks' }, state: { text: t('kind.waits'), role: 'warn' } }),
-      by,
-    }
-  }
   if (s.kind === 'reviewer') return { glyph: '⚙', label: t('kind.reviewer'), by }
   return by.length ? { by } : null
 }

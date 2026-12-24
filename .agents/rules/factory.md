@@ -85,8 +85,8 @@ paths:
   (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
 - A dispute goes straight to the human (the human, 2026-12-24). A rule of the foreman's level may keep the criterion:
   only the human drops it. The row `opinion` picks a diverged run's next builder alone.
-- No agent decides for the human in place of a role (the human, 2026-12-22): the product role and its watch are gone, and so
-  is the line's decide model (the human, 2026-12-24). A role answers its step, and the rest is the human's. The journal
+- No agent decides for the human: the product role and its watch (the human, 2026-12-22), the line's decide model and the
+  roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's. The journal
   keeps the old rows for the history and the costs. The gate's pause (`paused`, `factory.resume`) stays.
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
   way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
@@ -112,7 +112,7 @@ paths:
   (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
   only shows the item; no stage reads it.
 - Each turn end of a builder chat is judged once (the human, 2026-12-17). Its binding's `judged` holds the seq of the
-  last turn it judged; the other roles count their answers (`sent`, `turns`) instead. The mark commits in the same
+  last turn it judged; a reviewer's binding counts its answers (`sent`, `turns`) instead. The mark commits in the same
   transaction as the act (`judge` in `factory-machine.ts`). The tick judges an item at `build` whose idle builder chat
   has a turn past `judged`: a restart, or a trigger that is lost, leaves no turn unjudged.
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus a branch in `waitsOf`
@@ -145,22 +145,16 @@ paths:
 - A project shapes its line in `[factory.steps]`. `lineOf` (`src/protocol/factory-steps.ts`) is the one place that orders
   it and refuses it, as `<path> must be <what>`. A project's step is `<built-in>/<name>`: what its place means comes from
   the built-in part. A settings error stops new starts only.
-- `factory-stage-run.ts` runs a project's command and takes the outcome of any project's step (`take`). It reads the
+- `factory-stage-run.ts` runs a project's command and takes its outcome (`take`). It reads the
   command from the trusted settings at each run, never from the item's line.
-- `askStep` (`factory-roles.ts`) puts the question of a step. The column `asked` holds whom it went to, and a move clears
-  it. `asksOf` (`factory-waits.ts`) makes its wait. A role answers with `factory_outcome` alone.
 - A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun` and
   `skip`.
-- A client draws a project's step from its title, its question and its outcomes, as plain text. It has no code for one
+- A client draws a project's step from its title and its outcomes, as plain text. It has no code for one
   step.
 - Past the PR, `reason` is the PR's URL, and after the merge it is the landed sha. A step there never writes its own why
   into it.
-- An answer to a step counts only after that step's question or brief went to that chat in the present stay.
-- A step's agent is an `ItemChat` whose role is the step's id. Pick its model with `stepPick`. Only a step before the
-  review may have `write`.
 - An item has no stored line while it is queued. The line is written at its first step.
-- An agent step of a project has 60 minutes unless `minutes` is set (`STEP_MIN`), as a role has. One with `write` stands
-  after the build and before the review. Past the PR, the item's limits stop nothing.
+- Past the PR, the item's limits stop nothing.
 - `[[factory.rules]]` sets class, reviewers, limits and place as an item goes on the line. The last match wins, and the
   human's class and place win over all. They apply again as a run starts, and the run keeps them (`ItemRow.rules`), also
   under a settings error. A new commit can only raise the class and the reviewers. `go = true` needs a `source`, and reads

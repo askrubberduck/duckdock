@@ -19,7 +19,7 @@ import {
 import { serialHolds } from './factory-policy-merge.ts'
 import { overOf, seatsOf } from './factory-policy-rules.ts'
 import { buildersIn, holds, isDoc, nextStart, picks, type FactoryConfig } from './factory-policy.ts'
-import { STEP_MIN, tickOf } from './factory-steps.ts'
+import { tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
@@ -30,7 +30,7 @@ import { limits } from './limits.ts'
 // factory-stage-build.ts's, the project's check factory-stage-check.ts's.
 export function createEngine(cx: Deps, mods: () => Ctx) {
   const { advance, bindings, chat, config, db, get, halted, hold, leads, sessions, stepsIn, store, walks } = cx
-  // The item's chats mid-turn (builder, its seat's reviewer, roles): what a stop interrupts.
+  // The item's chats mid-turn (builder, its seat's reviewer): what a stop interrupts.
   const midChats = (r: ItemRow) =>
     store
       .chatsOf(r)
@@ -64,7 +64,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     const r = get(was.project, was.key)
     if (!r) return
     const at = stepsIn(r).find((s) => s.id === placeOf(r))
-    if (at?.id === 'accept') return mods().roleStep(r) // its acceptor's answer: the role's own limits
     const own = !!at && isOwn(at.id),
       fast = own && standsFast(at.id)
     if (!at || (!own && !isJudging(at.id))) return
@@ -76,8 +75,8 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (fast || (own && baseOf(at.id) === 'build')) return mods().runStep(r, at)
     const seats = seatsNow(r, c!),
       due = walks(r, 'check') && r.check_out === null // the project's check, once a round
-    // built, its round not open yet; an agent that commits works first: the round opens on its commit
-    if (r.criteria === null && !at.write) {
+    // built, its round not open yet
+    if (r.criteria === null) {
       if (seats) return mods().openRound(r, c!)
       if (!maybeReviewed(r) && !(await mods().unreviewed(r, c!, due))) return
     }
@@ -88,17 +87,17 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     // passed, or its check or its reviewers gone from the settings meanwhile
     return onward(r)
   }
-  // Its step passed: to the next one, its PR made or its document given to its acceptor on the way there.
+  // Its step passed: to the next one, its PR made on the way there.
   async function onward(r: ItemRow, v?: FactoryVerdict, outcome = 'pass'): Promise<void> {
     const to = leads(r, outcome, r.step ?? 'build')
-    const wrote = stepsIn(r).find((s) => s.id === r.step)?.write // its claim not judged since (step)
-    if ((to === 'pr' || to === 'accept') && r.criteria === null && (wrote || maybeReviewed(r))) {
+    if ((to === 'pr' || to === 'accept') && r.criteria === null && maybeReviewed(r)) {
       const c = config(r.project)
       if (!c || !(await mods().unreviewed(r, c, false))) return // its review passed over after all
     }
     if (to === 'pr') return mods().pr(r, v)
-    if (to === 'accept') return mods().deliver(r, outcome)
-    if (advance(r, outcome, whyOf(r.why))) again(r) // in the item's lock: an act (skip, choose) comes here without it
+    // A document waits for the human's word (the act choose), holding no wip place; nothing is pushed.
+    if (to === 'accept') return void advance(r, outcome, null)
+    if (advance(r, outcome, whyOf(r.why))) again(r) // in the item's lock: an act (skip) comes here without it
   }
   // Its review still ahead, for the outcomes of the project's steps to say: no claim of an unreviewed item yet.
   const maybeReviewed = (r: ItemRow) => {
@@ -111,16 +110,13 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   // The reviewers its round takes: none where its line has no review.
   const seatsNow = (r: ItemRow, c: FactoryConfig) => (walks(r, 'review') ? seatsOf(r, c) : 0)
   // Past its step's minutes: the human's, its chats stopped. A wait (the human's, a provider's) and a halt stop the
-  // clock: it starts again after them. A project's agent always has a limit. The check has its minutes as its run's limit.
+  // clock: it starts again after them. The check has its minutes as its run's limit.
   const late = (r: ItemRow) => {
     const at = stepsIn(r).find((s) => s.id === placeOf(r)),
-      minutes = at?.minutes ?? (at?.type === 'agent' ? STEP_MIN : 0)
-    if (!at || !minutes || at.type === 'run' || at.type === 'ask') return false // a command's and a question's: their own limits
-    const now = Date.now(),
-      s = mods().stepChat(r),
-      waits =
-        at.type === 'agent' ? r.wait_until! > now || (s && sessions.limitOf(s.id)) : mods().lightView(r).waits.length
-    if (!r.step_at || halted(r.project) || waits) return (store.setStepAt(r, now), false)
+      minutes = at?.minutes
+    if (!at || !minutes || at.type === 'run') return false // a command's: its own limit
+    const now = Date.now()
+    if (!r.step_at || halted(r.project) || mods().lightView(r).waits.length) return (store.setStepAt(r, now), false)
     if (now - r.step_at < minutes * 60_000) return false
     const chats = midChats(r)
     hold(r, because('late', { step: nameOf(at.id), n: minutes }))
@@ -160,7 +156,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       && !store.providersOut().length
       && !mods().midChats(r).length
       && !store.chatsOf(r).some((b) => bindings.chatOf(r, b.role, b.seat)?.status === 'released') // the human has it
-      && ![chat(r), mods().stepChat(r)].some((s) => s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))
+      && !((s) => s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))(chat(r))
       && !mods().lightView(r).waits.length
     )
   }
@@ -191,7 +187,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     let items = store.toTick()
     if (unstick(items)) items = store.toTick()
     for (const r of store.owingPr()) void serial(r, () => mods().owed(r))
-    for (const r of store.roleAccepts()) void serial(r, () => step(r)) // a role accepts: no wip place
     for (const r of store.pastPr()) {
       if (late(r)) continue
       mods().watch(r)
@@ -205,7 +200,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       if (act === 'step') void serial(r, () => step(r))
       else if (act === 'start') void mods().start(r)
       else if (act === 'judge') void serial(r, () => mods().judgeNow(r))
-      else if (act === 'role') void serial(r, () => mods().roleStep(r))
+      else if (act === 'reply') void serial(r, () => mods().replyStep(r))
       else if (act === 'resume') void mods().resume(r)
       else if (act === 'file') void mods().file(r)
     }
@@ -247,8 +242,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     api: {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A chat an item on the line works or reviews with: session.archive refuses it.
-      onLine: (session: SessionId) =>
-        !!mods().byChat(session) || !!mods().byReviewer(session) || !!mods().byStep(session),
+      onLine: (session: SessionId) => !!mods().byChat(session) || !!mods().byReviewer(session),
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
       // A workspace an item still on the line works in: session.start never puts a user's chat there, and an archive or a
       // remove of it asks first.

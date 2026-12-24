@@ -1456,14 +1456,11 @@ describe('a task done already', () => {
 })
 
 // The factory talks through the board (stage 3): its message to a line chat is a factory post tagging the chat and the
-// item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a role only
-// once it answered.
+// item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a reviewer
+// only once it gave its verdict.
 describe('the talk on the board', () => {
-  const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
-
   test("the builder's task is a factory post tagging its chat and ticket, woke it; its factory_ask is its own post", async () => {
     const l = await line('held')
-    await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ARCHITECT } })
     await l.enqueue('ENG-1', 'x', { title: 'split the router' })
     await l.reach('ENG-1', 'build')
     const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -1483,13 +1480,13 @@ describe('the talk on the board', () => {
     expect(task.note).toBe('task')
     // the builder reads the board and posts; its factory_ask is on the board as its post
     expect((await l.c.call<{ posts: Post[] }>('board.read', { token })).posts).toEqual([task])
-    await l.c.call('factory.ask', { token, to: 'architect', question: 'Is the router split right?' })
+    await l.c.call('factory.ask', { token, question: 'Is the router split right?' })
     const ask = (await posts()).find((p) => p.author.kind === 'chat' && p.text.startsWith('factory.ask'))!
     expect(ask.tags).toEqual([{ kind: 'ticket', ref: 'ENG-1' }])
     // the call itself, for a client to draw: no token, no rid
     expect(ask.call).toEqual({
       method: 'factory.ask',
-      args: { to: 'architect', question: 'Is the router split right?' },
+      args: { question: 'Is the router split right?' },
     })
     expect(ask.woke).toEqual([])
     // the builder keeps hostd's title past its first turn, and its posts carry it
@@ -1498,35 +1495,7 @@ describe('the talk on the board', () => {
     const mine0 = await l.c.call<Post>('board.post', { token, text: 'split done' })
     expect(mine0.author).toMatchObject({ title: 'ENG-1 split the router' })
     expect(mine0.tags).toEqual([{ kind: 'ticket', ref: 'ENG-1' }])
-    // the role's chat got the question as a factory post; till it answers, it reads no board (its look its own)
-    const role = await until(() => (l.a.roles[0]?.sends.length ? l.a.roles[0] : null), 10_000, "the role's chat")
-    expect((await posts()).find((p) => p.text === role.sends[0])?.note).toBe('ask')
-    await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow('only after its verdict or answer')
-    const roleChat = (await l.c.call<{ chats: BoardChat[] }>('board.read', { token })).chats.find(
-      (x) => x.kind === 'role',
-    )
-    // a judge is called into no channel: it judges on its own (DD-224)
-    const no = await l.c
-      .call('channel.create', { token, name: 'arch', purpose: 'x', members: [roleChat!.id] })
-      .catch((e: { kind?: string; message: string }) => e)
-    expect(no).toMatchObject({ kind: 'channel', message: expect.stringContaining('judges for the factory') })
-    // once it answered: its ticket's posts alone, and the live chats
-    await l.c.call<Post>('board.say', { project: l.p.id, text: 'another thing #ENG-9' })
-    await l.c.call('factory.role_answer', { token: role.token, text: 'Yes.' })
-    const r = await l.c.call<{ posts: Post[]; chats: { id: string; kind: string }[] }>('board.read', {
-      token: role.token,
-    })
-    expect(r.posts.length).toBeGreaterThan(0)
-    expect(r.posts.every((p) => p.tags.some((t) => t.kind === 'ticket' && t.ref === 'ENG-1'))).toBe(true)
-    expect(r.chats).toContainEqual(expect.objectContaining({ id: builder, kind: 'builder' }))
-    // a line chat's tag names any chat of the project: the builder too
-    const mine = await l.c.call<Post>('board.post', { token: role.token, text: `looking @${builder} @human` })
-    expect([mine.author.kind, mine.tags]).toEqual([
-      'chat',
-      [{ kind: 'ticket', ref: 'ENG-1' }, { kind: 'chat', ref: builder }, { kind: 'human' }],
-    ]) // its item's ticket first
-    expect(mine.author).toMatchObject({ line: true }) // a factory chat's post: the board's Factory filter shows it
-  }, 40_000)
+  }, 20_000)
 
   // The human's decision (2026-11-17): a reviewer judges blind, then talks with its builder on the board. A tag of it
   // before its verdict waits; after it, a reply to its verdict post wakes it, and its reply wakes the builder.
@@ -1540,7 +1509,12 @@ describe('the talk on the board', () => {
     const builder = (await l.item('ENG-1')).session!
     await l.c.call('board.post', { token, text: `@${reviewer} early-question` })
     await l.c.call('board.say', { project: l.p.id, text: `@${builder} ping-in-review` }) // its tree is under review
-    await expect(read(i.token)).rejects.toThrow('only after its verdict or answer')
+    await expect(read(i.token)).rejects.toThrow('only after its verdict')
+    // a judge is called into no channel: it judges on its own (DD-224)
+    const no = await l.c
+      .call('channel.create', { token, name: 'arch', purpose: 'x', members: [reviewer] })
+      .catch((e: { kind?: string; message: string }) => e)
+    expect(no).toMatchObject({ kind: 'channel', message: expect.stringContaining('judges for the factory') })
     await aTick()
     expect(i.sends.some((x) => x.includes('early-question'))).toBe(false) // held: its first look its own
     expect(l.a.sends.some((x) => x.includes('ping-in-review'))).toBe(false)

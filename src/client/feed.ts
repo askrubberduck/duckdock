@@ -19,7 +19,6 @@ export function feedQuestion(i: FactoryItem): string {
             dispute: (n) => t('factory.feed.q.dispute', { text: n.text }),
             approval: (n) => n.questions[0]?.text ?? t('factory.feed.q.approval'),
             step: (n) => n.question ?? t('factory.feed.q.step'),
-            report: () => t('factory.feed.q.report'),
             hold: ({ why }) =>
               t(
                 isReviewFail(why)
@@ -51,7 +50,6 @@ function goesOn({ p, i }: ScreenTok, phase: Work) {
   if (p.halted) return t('factory.feed.on.halted')
   if (placeOf(i) === 'hold') return t('factory.feed.on.led')
   if (waitOf(i, 'outage')) return t('factory.feed.on.outage')
-  if (waitOf(i, 'question')) return t('factory.feed.on.role')
   switch (phase) {
     case 'BUILD':
       return t(failed(i) ? 'factory.feed.on.fix' : 'factory.feed.on.build')
@@ -60,7 +58,6 @@ function goesOn({ p, i }: ScreenTok, phase: Work) {
     case 'INSPECT':
       return t('factory.feed.on.review')
     case 'REVIEW':
-      return t(placeOf(i) === 'pr' ? 'factory.feed.on.merge' : 'factory.feed.on.accept')
     case 'MERGE':
       return t('factory.feed.on.merge')
   }

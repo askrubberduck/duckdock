@@ -1,8 +1,6 @@
 // The factory line as data: its steps in order, where an item stands, and what each place means. Free of zod and node
 // imports: the app bundles it.
-import { AGENT_TRAITS } from '../agents.ts'
-import type { AgentConfig, FactorySettings } from '../settings-schema.ts'
-import { AGENTS } from './base.ts'
+import type { FactorySettings } from '../settings-schema.ts'
 import { taskRows } from './board.ts'
 import { readsDiff, readWhen, type Holds, type When, type WhenFacts } from './factory-when.ts'
 import type { EffectiveSettings } from './settings.ts'
@@ -19,9 +17,8 @@ type BuiltIn = 'build' | 'check' | 'review' | 'pr' | 'merge' | 'window' | 'accep
 // word alone says what its place means, in hostd's SQL too.
 export type OwnStep = `${BuiltIn}/${string}`
 export type StepId = BuiltIn | OwnStep
-// use: a step of the line's own code; run: a command of the project; ask: a decision that a role or the human makes;
-// agent: a chat of the project's own instruction.
-type StepType = 'use' | 'run' | 'ask' | 'agent'
+// use: a step of the line's own code; run: a command of the project; ask: a decision that the human makes.
+type StepType = 'use' | 'run' | 'ask'
 export interface StepRow {
   id: StepId
   type: StepType
@@ -40,23 +37,16 @@ export interface StepRow {
   minutes?: number
   skip?: readonly 'diverge'[]
   // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
-  // between two runs of one that says not yet. Its ask: who answers, and the question it puts (a built-in accept's too).
+  // between two runs of one that says not yet.
   run?: readonly string[]
   every?: number
-  ask?: 'human' | `role:${string}`
-  question?: string
-  // Its agent: the model, or the matrix row it comes from (stepPick; the review's row too), and the human's instruction.
-  // It only reads, unless write: then its commit is the item's, and goes back to the first step that judged the one
-  // before (the outcome moved).
-  agent?: AgentConfig
-  row?: string
-  instruction?: string
-  write?: true
+  question?: string // the accept's: what it asks the human
+  row?: string // the review's: the matrix row of its reviewers
 }
 // build: its builder's turns. check: the project's check, before the
 // reviewers. review: the reviewers' factory_verdict. pr: its PR made, its merge the human's. merge: its PR merged by
-// [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: its acceptor's word on a document (the
-// act choose, or a role's factory_outcome).
+// [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: the human's word on a document (the
+// act choose).
 // already: its task was done on the base (factory.already), as its builder claims,
 // then as its review agrees. diverge: a review loop that goes to another builder, with retries of its own. unchecked: a
 // check set since the round began. merged, closed: as the forge has its PR; moved: the PR's head is past the judged
@@ -122,7 +112,7 @@ export const LINE: readonly (StepRow & { id: BuiltIn })[] = [
 ]
 
 // How a run ended. dead: none of its code is kept. kept, escaped: the window over, or a revert of its landed sha in it
-// (the act escape too; a document's, after a role accepted it). closed: its PR, unmerged. dropped: by the human,
+// (the act escape too). closed: its PR, unmerged. dropped: by the human,
 // or a split. already: its task was done on the base (factory.already), no PR. applied: a batch of
 // tracker writes (FactoryItem.writes) let go, never run on the line.
 const ENDS = {
@@ -198,8 +188,8 @@ export const isEnd = (p: Place) => isEndId(p)
 export const isOffLine = (p: Place) => baseOf(p) === 'window' || isEndId(p)
 // It ended with none of its code kept.
 export const isDead = (p: Place) => isEndId(p) && 'dead' in ENDS[p]
-// Its held window may be open (the act escape): merged, or a document that a role accepted.
-export const hasWindow = (p: Place) => baseOf(p) === 'window' || p === 'accepted'
+// Its held window may be open (the act escape).
+export const hasWindow = (p: Place) => baseOf(p) === 'window'
 // A merged run: its release may wait.
 export const isAfterMerge = (p: Place) => baseOf(p) === 'window' || p === 'kept' || p === 'escaped'
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
@@ -215,7 +205,6 @@ const MOVES: Partial<Record<Place, readonly Place[]>> = {
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
   queued: ['build', 'hold', 'dropped', 'applied', 'proposed', 'window'], // dropped: its ticket closed outside before it starts; applied: a write batch; proposed: its kind changed at its start
   hold: ['queued', 'dropped', 'pr', 'already', 'build', 'window'], // pr: the human's, over the reviewer (the act toPr); already: the human's accept of a done-already claim; build: the human's rework, in the builder chat; also a judging step (canMove): the human's review again of its work (the act reviewAgain)
-  accepted: ['escaped'], // a role's acceptance, in its held window
 }
 // hold: from each step before the PR, from accept and from a project's step. dropped: the human, or a split.
 // window: its work landed, also outside the line (prPoll's landed check), on a step after the merge first. A project's step: run again as it stands; after the merge a
@@ -334,15 +323,6 @@ export function nextOf(
   if (n < 0 || !to) throw new Error(`the line ends at ${step}: ${outcome} leads nowhere`)
   return spends && !f.retryLeft ? { to: 'hold', spends: false } : { to: to.id, spends }
 }
-// Where a step's agent that committed takes the item: where its outcome leads, or to the first step that judged the
-// commit before (back) if that one is earlier. A build is judged again anyway. The outcome spends its attempt either way.
-export function movedOf(line: readonly StepRow[], step: StepId, outcome: string, f: Parameters<typeof nextOf>[3]) {
-  const goal = nextOf(line, step, outcome, f)
-  if (!isStep(goal.to) || goal.to === 'build') return { ...goal, back: false }
-  const n = (p: Place) => line.findIndex((s) => s.id === p),
-    { to } = nextOf(line, step, 'moved', f)
-  return n(to) < Math.min(n(goal.to), n(step)) ? { to, spends: goal.spends, back: true } : { ...goal, back: false }
-}
 // Whether the item may go there: by the fixed moves, or by an outcome of its step (hostd's machine refuses any other: a
 // bug, not an input).
 export const reaches = (line: readonly StepRow[], from: Place, to: Place, f: Parameters<typeof nextOf>[3]) =>
@@ -360,22 +340,8 @@ const SETS: Record<string, readonly BuiltIn[]> = {
   minutes: ['build', 'check', 'review'],
   skip: ['review'],
   row: ['review'],
-  ask: ['accept'],
   question: ['accept'],
   use: LINE.map((s) => s.id),
-}
-// The key of each type of a project's step that no other type has.
-const OF = { every: 'run', question: 'ask', row: 'agent', instruction: 'agent', write: 'agent' } as const
-// The models of a project's agent: its own, or its matrix row's (none: any agent); without write, those that can be held
-// read-only, as a reviewer's.
-export const stepModels = (
-  s: { agent?: AgentConfig; row?: string; write?: boolean },
-  tasks: EffectiveSettings['tasks'],
-): AgentConfig[] => {
-  const own = s.agent ? [s.agent] : taskRows(tasks)[s.row ?? '']?.models
-  return (own?.length ? own : AGENTS.map((agent) => ({ agent }))).filter(
-    (e) => s.write || AGENT_TRAITS[e.agent].reviews,
-  )
 }
 // What is wrong with an event that a hook names (hostd's factory-hooks.ts eventsOf tells them); null: nothing.
 const EVENTS = ['held', 'queued', 'started', 'pr', 'merged', 'ended', ...Object.keys(ENDS).map((x) => `ended:${x}`)]
@@ -390,22 +356,17 @@ function notEvent(line: readonly StepRow[], e: string): string | null {
 }
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
 // place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
-// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest; an agent
-// commits before the review alone. The steps that [[factory.rules]] read are steps of the line.
-export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles' | 'tasks' | 'lineError'>): OwnLine {
+// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest. The steps that [[factory.rules]] read are steps of the line.
+export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks' | 'lineError'>): OwnLine {
   if (s.lineError) return { error: s.lineError }
   const f = s.factory,
     steps = f?.steps ?? {},
     scripts = Object.keys(s.scripts?.run ?? {}),
-    roles = Object.keys(s.roles ?? {}),
     tasks = s.tasks
   const bad = (name: string, key: string, what: string): never => {
     throw new Error(`factory.steps.${name}${key && `.${key}`} must be ${what}`)
   }
   const built = (name: string) => LINE.find((s) => s.id === name)
-  const asks = (name: string, ask: string) => {
-    if (ask !== 'human' && !roles.includes(ask.slice(5))) bad(name, 'ask', 'a role of [roles]')
-  }
   try {
     const own = Object.keys(steps).filter((k) => !built(k)),
       at = new Map<string, { before: string[]; after: string[] }>() // Maps: a name may be "constructor"
@@ -416,26 +377,16 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
           if (!SETS[k]?.includes(name as BuiltIn))
             bad(name, k, k === 'off' ? `left out: the line always has ${name}` : `left out: ${name} is a built-in step`)
         if (s.row !== undefined && !Object.hasOwn(taskRows(tasks), s.row)) bad(name, 'row', 'a row of the model matrix')
-        if (name === 'accept' && Object.keys(f?.accept ?? {}).length)
-          bad(name, '', 'left out while [factory.accept] is set')
-        if (s.ask !== undefined) asks(name, s.ask)
         continue
       }
-      const types = (['run', 'ask', 'agent'] as const).filter(
-          (k) => s[k] !== undefined || (k === 'agent' && s.row !== undefined),
-        ),
-        sides = (['after', 'before'] as const).filter((k) => s[k] !== undefined)
-      if (types.length !== 1) bad(name, '', 'a step with one of run, ask and agent')
-      for (const [k, type] of Object.entries(OF) as [keyof typeof OF, StepType][])
-        if (s[k] !== undefined && type !== types[0]) bad(name, k, `left out: a step with ${types[0]} has none`)
-      if (s.skip !== undefined) bad(name, 'skip', 'left out: only review has it')
-      if (types[0] === 'agent') {
-        if (s.agent && s.row !== undefined) bad(name, 'row', 'left out: agent names its model')
-        if (s.row !== undefined && !Object.hasOwn(taskRows(tasks), s.row)) bad(name, 'row', 'a row of the model matrix')
-        if (s.instruction === undefined) bad(name, 'instruction', 'what its agent does')
-        if (!s.write && !stepModels(s, tasks).length)
-          bad(name, s.agent ? 'agent' : 'row', 'an agent that can be held read-only, or the step one with write = true')
-      }
+      const sides = (['after', 'before'] as const).filter((k) => s[k] !== undefined)
+      if (s.run === undefined) bad(name, '', 'a step with run')
+      for (const [k, owner] of [
+        ['skip', 'review'],
+        ['row', 'review'],
+        ['question', 'accept'],
+      ] as const)
+        if (s[k] !== undefined) bad(name, k, `left out: only ${owner} has it`)
       if (sides.length !== 1) bad(name, '', 'a step with one of after and before')
       const side = sides[0]!,
         to = s[side]!
@@ -473,7 +424,6 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
         ...(s?.when && { only: s.when }),
         ...(s?.off && { off: true as const }),
         ...(s?.minutes !== undefined && { minutes: s.minutes }),
-        ...(s?.ask && { ask: s.ask }),
         ...(s?.question && { question: s.question }),
       }
       if (s?.when && i < order.indexOf('build') && readsDiff(s.when))
@@ -512,7 +462,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
       )
     }
     function wordsOf(s: NonNullable<FactorySettings['steps']>[string]) {
-      return [...new Set([...(s.run ? ['pass', 'fail'] : []), ...(s.outcomes ?? (s.run ? [] : ['pass', 'fail']))])]
+      return [...new Set(['pass', 'fail', ...(s.outcomes ?? [])])]
     }
     function ownRow(name: string, i: number): StepRow {
       const s = steps[name]!,
@@ -520,12 +470,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
         base = baseOf(id),
         words = wordsOf(s),
         build = order.indexOf('build')
-      if (s.run && (!s.run.length || s.run.some((x) => !scripts.includes(x))))
-        bad(name, 'run', 'names of [scripts.run]')
-      if (s.ask) asks(name, s.ask)
-      if (s.write && i < build) bad(name, 'write', 'left out before the build: the builder makes the first commit')
-      if (s.write && i > order.indexOf('review'))
-        bad(name, 'write', 'left out after the review: a new commit would void its verdict')
+      if (!s.run!.length || s.run!.some((x) => !scripts.includes(x))) bad(name, 'run', 'names of [scripts.run]')
       const taken = words.find((w) => TAKEN.includes(w))
       if (taken) bad(name, 'outcomes', `without "${taken}": a word of the line's own`)
       const on: Record<string, { to: StepId | EndId | 'hold' }> = {}
@@ -548,21 +493,16 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
           on[word] = { to: ids.get(goal)! }
         }
       }
-      // What else does not go on: a command's fail, and each outcome of a question or an agent but its first. Back to the build, or
-      // the human's where the builder has no commit yet or the work has landed.
-      const back = { to: i < build || base === 'window' ? ('hold' as const) : ('build' as const) }
-      for (const w of s.run ? ['fail'] : words.slice(1)) if (!Object.hasOwn(on, w)) on[w] = back
+      // A fail does not go on: back to the build, or the human's where the builder has no commit yet or the work has landed.
+      if (!Object.hasOwn(on, 'fail')) on.fail = { to: i < build || base === 'window' ? 'hold' : 'build' }
       const { off: toPr, closed } = built('merge')!.on!
-      // an agent's own commit: again the first step that judged the one before, never another agent that commits
-      const judged = s.write ? (order.slice(build + 1, i).find((x) => !steps[x]?.write) ?? name) : null
       return {
         id,
-        type: s.run ? 'run' : s.ask ? 'ask' : 'agent',
+        type: 'run',
         ...(s.title && { title: s.title }),
-        outcomes: [...words, ...(base === 'pr' ? ['merged', 'moved', 'closed', 'off'] : judged ? ['moved'] : [])],
+        outcomes: [...words, ...(base === 'pr' ? ['merged', 'moved', 'closed', 'off'] : [])],
         on: {
           ...on,
-          ...(judged && { moved: { to: ids.get(judged)!, free: true as const } }),
           ...(base === 'pr' && {
             merged: { to: next('merge') },
             moved: { to: next('build'), free: true as const },
@@ -570,19 +510,12 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'roles
             ...(toPr && { off: toPr }),
           }),
         },
-        ...((base === 'pr' || base === 'window' || s.write) && { when: { kind: 'code' as const } }),
+        ...((base === 'pr' || base === 'window') && { when: { kind: 'code' as const } }),
         ...(s.when && { only: s.when }),
         ...(s.off && { off: true as const }),
         ...(s.minutes !== undefined && { minutes: s.minutes }),
-        ...(s.run
-          ? { run: s.run, ...(s.every !== undefined && { every: s.every }) }
-          : s.ask
-            ? { ask: s.ask, ...(s.question && { question: s.question }) }
-            : {
-                ...(s.agent ? { agent: s.agent } : { row: s.row }),
-                instruction: s.instruction,
-                ...(s.write && { write: true as const }),
-              }),
+        run: s.run!,
+        ...(s.every !== undefined && { every: s.every }),
       }
     }
   } catch (e) {
@@ -643,20 +576,17 @@ export function marksOf(
 // names of the project's steps whose outcome is of that commit.
 export type Said = Record<'check' | 'review', boolean | null> & { own: readonly string[] }
 // marksOf for a ticket's path (factory.line): a step behind it that judges a commit passed only if it says so of this
-// one, none: it says nothing of it (the human's To PR goes past them). One before the build judges none, and one that
-// writes makes its own.
+// one, none: it says nothing of it (the human's To PR goes past them). One before the build judges none.
 export const pathMarks = (
-  line: readonly Pick<StepRow, 'id' | 'write'>[],
+  line: readonly Pick<StepRow, 'id'>[],
   i: Standing,
   f: Parameters<typeof marksOf>[2] & { said: Said },
 ): { mark: LineStep['mark'] | 'none'; outcome?: string }[] =>
   marksOf(line, i, f).map((m, k) => {
-    const { id, write } = line[k]!
+    const { id } = line[k]!
     if (m.mark !== 'done') return m
     if (isOwn(id))
-      return write || k < line.findIndex((s) => s.id === 'build') || f.said.own.includes(nameOf(id))
-        ? m
-        : { mark: 'none' }
+      return k < line.findIndex((s) => s.id === 'build') || f.said.own.includes(nameOf(id)) ? m : { mark: 'none' }
     if (id !== 'check' && id !== 'review') return m
     const said = f.said[id]
     return said === null ? { mark: 'none' } : { mark: 'done', outcome: said ? 'pass' : 'fail' }

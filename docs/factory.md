@@ -48,10 +48,12 @@ before = "review"
 run = ["risk-score"]
 outcomes = ["low", "high"]
 
-[factory.steps.legal]
+[scripts.run.scan]
+command = "$HOME/factory/scan.sh"
+
+[factory.steps.scan]
 after = "risk"
-ask = "human"
-question = "Does the lawyer agree?"
+run = ["scan"]
 when = { steps = { risk = "high" } }
 ```
 
@@ -80,48 +82,12 @@ accept. This is a second guard only: the command has already run by then. Your l
 protected = [".github/**", ".duckdock/**", "scripts/**"]
 ```
 
-## A question: `ask`
+### Outcomes
 
-`ask` is `"human"` or `"role:<name>"`. The outcomes become the buttons. The first outcome goes on. Each other
-one goes back to the build, or to the step that `on` names. Before the build and after the merge, each other one gives the
-task to the human, unless `on` gives another goal.
+`outcomes` names the words that the command can write, beside `pass` and `fail`. Each word goes on, but `fail` does not.
+`on` gives a word another goal: a step, `"hold"` or `"end"`. `"hold"` gives the task to the human. `"end"` drops it.
 
-```toml
-[roles.designer]
-agent = "claude"
-brief = "You check the screens against the design."
-
-[factory.steps.design]
-after = "review"
-ask = "role:designer"
-question = "Does the screen match the design?"
-outcomes = ["ok", "redo", "unclear"]
-on = { redo = "build", unclear = "hold" }
-when = { paths = "src/app/**" }
-```
-
-`"hold"` gives the task to the human. `"end"` drops it. A role has 60 minutes to
-answer, unless `minutes` is set. After that the question is the human's. An agent of a step has the same time.
-
-A role answers in a chat of the task.
-
-After a failed push, use To PR to keep the answers.
-
-## An agent: `agent`
-
-The agent gets a chat of its own and does one piece of work. It only reads, unless `write` is true. An agent that writes
-stands after the build and before the review, so the review sees its commit.
-
-```toml
-[factory.steps.docs]
-before = "review"
-agent = { agent = "claude", model = "sonnet" }
-write = true
-instruction = "Update docs/ for this change."
-when = { labels = "api" }
-```
-
-`row = "<row>"` in place of `agent` takes the model from a row of the model matrix.
+After a failed push, use To PR to keep the outcomes.
 
 ## A built-in step
 
@@ -268,7 +234,22 @@ minutes = 45
 - `[factory]` holds names of scripts, never shell text.
 - A new commit goes back to the first step that judges it.
 - Each way back to the build spends an attempt. With no attempt left, the task is the human's.
-- Each step of the project has a time limit. A question to the human has none.
+- Each step of the project has a time limit.
+
+## `ask` and `agent` steps and `[roles]` are gone
+
+duckdock ignores a step with `ask` or `agent`, each `[roles]` table and `accept`. `duckdock factory line` shows
+each one, and exits with 1 for a step and for `accept`. A question and a document now always wait for you.
+
+**While your settings file has such a step, each merge waits for you.** Remove the steps to let the line merge again. To
+keep each merge yours, turn the automatic merge off:
+
+```toml
+[factory.steps.merge]
+off = true
+```
+
+duckdock removes such a step from its own saved settings and writes this same key there. Clear it to let the line merge.
 
 ## `factory.auto` is gone
 

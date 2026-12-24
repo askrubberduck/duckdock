@@ -4,17 +4,7 @@ import { chmodSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import {
-  ACTIVITY,
-  chatKind,
-  DEFAULT_REMOTE,
-  isOwn,
-  ranModel,
-  REPLY,
-  saidOf,
-  WAITING_TYPES,
-  waiting,
-} from '../protocol.ts'
+import { ACTIVITY, chatKind, DEFAULT_REMOTE, ranModel, REPLY, saidOf, WAITING_TYPES, waiting } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -341,7 +331,6 @@ export function openDb(home: string) {
       createdAt: r.created_at,
       kind: chatKind(o),
       ...(o.factoryKey && { factoryKey: o.factoryKey }),
-      ...(o.role && { role: o.role }),
       replySeq: r.reply_seq ?? 0,
       ...(r.active_at != null && { activeAt: r.active_at }),
       ...(r.said != null && { said: saidOf(r.said) }),
@@ -957,8 +946,6 @@ type SessionOpts = {
   factory?: boolean
   factoryKey?: string
   reviewer?: boolean
-  role?: string // a role's name, or a project's step's word (isOwn): its agent's
-  write?: boolean // a step's agent that commits
 
   startedBy?: SessionId
   reviewOf?: SessionId
@@ -971,10 +958,9 @@ type SessionOpts = {
   as?: string
   alone?: boolean // session.start's: it sees no other chat
 }
-// A chat that only reads: a factory role's, a reviewer's, a read-only subchat, the agent of a project's step.
-export const readsOnly = (o: SessionOpts) => !!((o.role && !o.write) || o.reviewOf || o.readOnly)
-// One of them that its agent's own read-only mode holds (AGENT_TRAITS reviews); a role's is held by plan mode.
-export const sandboxed = (o: SessionOpts) => !!(o.reviewOf || o.readOnly || (o.role && isOwn(o.role) && !o.write))
+// A chat that only reads: a workspace review's, a read-only subchat. Its agent's own read-only mode holds it
+// (AGENT_TRAITS reviews).
+export const readsOnly = (o: SessionOpts) => !!(o.reviewOf || o.readOnly)
 // The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules
 // taking effect by themselves), till factory.resume.
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a

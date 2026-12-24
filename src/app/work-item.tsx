@@ -412,11 +412,9 @@ export function Item({
                       <LineQuestion
                         key={`${need.id}/${foreman?.note ?? ''}`}
                         draft={foreman?.note}
-                        to="human"
                         wait={need.id}
                         question={need.text}
                         options={need.options}
-                        unanswered={need.unanswered}
                         live
                         answer={(x) => {
                           const a = doAct(client.call, host, i, { do: 'answer', text: x })
@@ -441,30 +439,19 @@ export function Item({
                           </button>
                         ))}
                       />
-                    ) : need.kind === 'step' || need.kind === 'report' ? (
+                    ) : need.kind === 'step' ? (
                       <DocCard
-                        head={(need.kind === 'step' && need.question) || t(`page.need.${need.kind}`)}
+                        head={need.question || t('page.need.step')}
                         doc={i.result}
-                        foot={
-                          need.kind === 'step' ? (
-                            need.outcomes.toReversed().map((x) => (
-                              <button
-                                key={x}
-                                className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
-                                onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
-                              >
-                                {outcomeText(x)}
-                              </button>
-                            ))
-                          ) : (
-                            <button
-                              className="btn sm solid"
-                              onClick={() => act(doAct(client.call, host, i, { do: 'seen' }))}
-                            >
-                              {t('factory.seen')}
-                            </button>
-                          )
-                        }
+                        foot={need.outcomes.toReversed().map((x) => (
+                          <button
+                            key={x}
+                            className={x === need.outcomes[0] ? 'btn sm solid' : 'btn sm'}
+                            onClick={() => act(doAct(client.call, host, i, { do: 'choose', outcome: x }))}
+                          >
+                            {outcomeText(x)}
+                          </button>
+                        ))}
                       />
                     ) : (
                       <AskCard

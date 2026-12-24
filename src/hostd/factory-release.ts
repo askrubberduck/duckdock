@@ -6,6 +6,7 @@ import { KEY } from '../params-base-schema.ts'
 import {
   originKey,
   because,
+  FACTORY_DEFAULTS as DEFAULTS,
   HostError,
   canMove,
   whyText,
@@ -67,7 +68,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     get,
     gitEnv,
     halted,
-    heldDaysOf,
     log,
     logHere,
     outcomeOf,
@@ -88,6 +88,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
+  const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
   // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
   // The project's forge and a call's context on it in dir, pinned to its repository (settings.forge).
@@ -452,8 +453,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .finally(() => checking.delete(k))
   }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
-  // A held run's outcome, on its item while the item is that run, else on its row in factory_runs. A role-accepted
-  // document's held run only escapes.
+  // A held run's outcome, on its item while the item is that run, else on its row in factory_runs.
   // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
@@ -471,8 +471,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const ended = (r: ItemRow | RunRow) => mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
     if (now && now.run === r.run) {
       if (!decides(placeOf(now))) return
-      if (now.report) logHere(now, 'report closed (escaped)') // nothing left to see
-      raw.transaction(() => (transition(now, to, why, now.report ? { report: 0 } : {}, w), ended(now)))()
+      raw.transaction(() => (transition(now, to, why, {}, w), ended(now)))()
       return void lesson()
     }
     if (!decides(placeOf(r))) return
@@ -868,7 +867,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const r = store.heldOf(it.project, it.key)
         if (!r || r.held_until! <= Date.now())
           throw new Error(
-            `${it.key} is ${r ? 'past its held window' : placeOf(it)}; only a merged run or a document a role accepted, in its held window, escapes`,
+            `${it.key} is ${r ? 'past its held window' : placeOf(it)}; only a merged run in its held window escapes`,
           )
         decide(r, 'escaped', because('other', { text: reason.trim() }), { by: 'the human' })
       },

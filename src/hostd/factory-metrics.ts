@@ -22,7 +22,7 @@ import { nextTag } from './factory-policy-release.ts'
 import { byKind, routeFrom } from './factory-policy-router.ts'
 import { OVER } from './factory-policy-rules.ts'
 import { leadOf, staysOf } from './factory-policy-time.ts'
-import { askingOf, logOf, type LogRow } from './factory-store.ts'
+import { logOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // What the line shows: its list, an item's thread, metrics and router.
@@ -231,7 +231,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 ),
             )
             if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
-            if (human !== null && askingOf(current?.asking)?.to === 'human') humanMin += within(human, now)
+            if (human !== null && current?.asking) humanMin += within(human, now)
           }
           const spent = (x: (typeof all)[number]) => rows.get(x.k)?.spent ?? 0
           const usd = ended.reduce((t, x) => t + spent(x), 0)

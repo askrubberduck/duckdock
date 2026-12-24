@@ -392,7 +392,7 @@ test('a question card off screen keeps its unsent answer; a sent one leaves noth
   // the foreman's draft, cleared by the human: the card drawn again does not bring it back
   const line = async () => {
     function Host() {
-      el = LineQuestion({ to: 'human', question: 'Kept?', options: [], live: true, answer: () => {}, draft: 'Yes.' })
+      el = LineQuestion({ question: 'Kept?', options: [], live: true, answer: () => {}, draft: 'Yes.' })
       return <text>card</text>
     }
     const r = await testRender(<Host />, { width: 20, height: 2 })
@@ -403,7 +403,7 @@ test('a question card off screen keeps its unsent answer; a sent one leaves noth
   expect(field().value).toBe('Yes.')
   await act(() => field().onChange({ target: { value: '' } }))
   gone()
-  await until(() => !!keptAnswer('human/Kept?'), 5_000, 'the cleared field')
+  await until(() => !!keptAnswer('Kept?'), 5_000, 'the cleared field')
   gone = await line()
   expect(field().value).toBe('')
   gone()
