@@ -7,10 +7,12 @@ import { join } from 'node:path'
 import { claude } from '../adapters/claude.ts'
 import { codex } from '../adapters/codex.ts'
 import { fake } from '../adapters/fake.ts'
+import { adapterOf } from '../adapters/index.ts'
 import { opencode } from '../adapters/opencode.ts'
 import type { AdapterFactory, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { git } from './git.ts'
 import {
+  answered,
   chat,
   CL1,
   CL2,
@@ -616,20 +618,35 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
 })
 
 // The real claude adapter on fixtures/fake-claude.ts, its session's transcript in a temp claude config dir.
-test("a claude chat takes claude's name for its session, read from its transcript through the SDK at a turn's end", async () => {
+test("a claude chat takes claude's name for its session from its transcript: in its first turn, after a hostd restart too, and at a turn's end", async () => {
   const home = await temp(),
-    dir = await repo()
-  claudeTranscript(home, CL1, dir, [said('hi'), { type: 'ai-title', aiTitle: 'Greeting the user', sessionId: CL1 }])
+    dir = await repo(),
+    hd = await temp()
+  const at = '00000000-0000-0000-0000-000000000000' // fake-claude's own messages
+  claudeTranscript(home, CL1, dir, [said('hi'), { ...answered({ type: 'text', text: 'yo' }), uuid: at }])
+  const line = (x: object) =>
+    appendFileSync(join(home, `.claude/projects/-x/${CL1}.jsonl`), JSON.stringify({ ...x, sessionId: CL1 }) + '\n')
   await withClaudeDir(home, async () => {
-    const c = await client((await start(await temp(), claude)).path)
+    let server = await start(hd, adapterOf('claude'))
+    let c = await client(server.path)
     await c.call('settings.setHost', {
       patch: { agents: { claude: { binary: await fakeBin('fake-claude.ts'), env: { FAKE_CLAUDE_SESSION: CL1 } } } },
     })
     const s = await chat(c, dir, 'folder')
-    await c.call('session.send', { session: s.id, text: 'hi' })
-    await waitStatus(c, s.id, 'idle')
-    const title = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.title
+    const now = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+    const title = async () => (await now()).title
+    await c.call('session.send', { session: s.id, text: 'talk' })
+    await until(async () => (await now()).agentSessionId === CL1)
+    c.close()
+    await server.stop()
+    line({ type: 'ai-title', aiTitle: 'Greeting the user' }) // named, and hostd gone before it read that
+    server = await start(hd, adapterOf('claude'))
+    c = await client(server.path)
+    await c.call('session.send', { session: s.id, text: 'talk' })
     await until(async () => (await title()) === 'Greeting the user', 5000, 'the title Greeting the user')
+    expect((await now()).status).toBe('working')
+    await c.call('session.interrupt', { session: s.id })
+    await waitStatus(c, s.id, 'idle')
     // A rename in duckdock is claude's too (a custom-title in its transcript); its echo at the next turn's end changes
     // nothing, and a later /rename in claude follows again.
     await c.call('session.rename', { session: s.id, title: 'Mine' })
@@ -638,12 +655,21 @@ test("a claude chat takes claude's name for its session, read from its transcrip
     await waitStatus(c, s.id, 'idle')
     await Bun.sleep(200)
     expect(await title()).toBe('Mine')
-    appendFileSync(
-      join(home, `.claude/projects/-x/${CL1}.jsonl`),
-      JSON.stringify({ type: 'custom-title', customTitle: "Claude's", sessionId: CL1 }) + '\n',
-    )
-    await c.call('session.send', { session: s.id, text: 'more' })
+    line({ type: 'custom-title', customTitle: "Claude's" })
+    await c.call('session.send', { session: s.id, text: 'web pick' })
     await until(async () => (await title()) === "Claude's", 5000, "the title Claude's")
+    // A subchat goes on in a fork of claude's session, which the SDK names after the source: its own name stays.
+    const cut = await until(async () => {
+      const last = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)
+      return last?.type === 'turn_end' && last.native ? last : null
+    })
+    const sub = await c.call<Session>('session.fork', { session: s.id, seq: cut.seq, sub: true })
+    await c.call('session.send', { session: sub.id, text: 'web pick' })
+    await waitStatus(c, sub.id, 'idle')
+    await Bun.sleep(200)
+    const forked = (await c.call<Session[]>('session.list')).find((x) => x.id === sub.id)!
+    expect(customTitles(home, forked.agentSessionId!)).toContain("Claude's (fork)")
+    expect(forked.title).toBe('web pick')
     c.close()
   })
 })

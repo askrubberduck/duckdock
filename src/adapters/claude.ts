@@ -794,16 +794,19 @@ export const claude: AdapterFactory = async (opts) => {
     callOf: taskCalls((task) => (opts.resume && agentSessionId ? savedCall(home, agentSessionId, task) : undefined)),
   }
   // The CLI names the session in its transcript (an ai-title from the first prompt, a custom-title from /rename), not
-  // on the stream: read at each turn's end. A resumed session's name is the one it already had.
-  // ponytail: an ai title written after the first turn ended shows at the next one's end.
-  let named = opts.resume
-    ? getSessionInfo(opts.resume).then(
-        (i) => i?.customTitle,
-        () => undefined,
-      )
-    : Promise.resolve(undefined as string | undefined)
-  const title = (id: string) => {
+  // on the stream: read at the agent's messages until it has one, then at each turn's end. A resumed session's name is
+  // told too: a hostd restart in the first turn may have come before it was. A forked one's is not: the SDK made it from
+  // the source's ("… (fork)"), and the chat has its own.
+  let named =
+    opts.resume && opts.forked
+      ? getSessionInfo(opts.resume).then(
+          (i) => i?.customTitle,
+          () => undefined,
+        )
+      : Promise.resolve(undefined as string | undefined)
+  const title = (id: string, ended: boolean) => {
     named = named.then(async (was) => {
+      if (was && !ended) return was
       const t = await getSessionInfo(id).then(
         (i) => i?.customTitle,
         () => undefined,
@@ -911,7 +914,8 @@ export const claude: AdapterFactory = async (opts) => {
             (c) => opts.emit({ type: 'context', used: c.totalTokens, window, ...compactAt(c) }),
             () => {},
           )
-        if (m.type === 'result' && agentSessionId) title(agentSessionId)
+        if (agentSessionId && (m.type === 'result' || (m.type === 'assistant' && !m.parent_tool_use_id)))
+          title(agentSessionId, m.type === 'result')
       }
       exit('claude exited')
     } catch (err) {
