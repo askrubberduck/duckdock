@@ -117,7 +117,7 @@ interface Conn {
   outBytes: number
   subs: Set<string>
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
-  ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
+  ours?: boolean // the client is a process this hostd started (peer.ts); asked once: a broadcast, or a method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
   here?: boolean // the human is at its computer (host.here)
   agent?: boolean // each method it called is an agent's (src/mcp.ts) or a machine's folders.join: it gets no broadcast
@@ -308,8 +308,9 @@ export async function startServer(
       const id = (params as Notifications['output']).session
       return notify((s) => s.data.subs.has(id), { method, params })
     }
-    // an agent's MCP server reads only its answers and ping (src/mcp.ts)
-    notify((s) => !s.data.agent, { method, params })
+    // an agent's MCP server reads only its answers and ping (src/mcp.ts); nor does a process this hostd started hear
+    // of the host, whatever it called
+    notify((s) => !s.data.agent && !(s.data.ours ??= ours(s.fd)), { method, params })
     // the groups, this host's own one, the members, or its own hub
     if (method === 'kits' || method === 'hub' || method === 'member') folderSync?.push()
     if (clients) return
