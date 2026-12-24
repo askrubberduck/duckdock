@@ -24,7 +24,7 @@ paths:
 - A message to a builder is stored with the move or the act that causes it, in one write (`ItemRow.due`, `sendBack`). Only
   `deliver` (`factory-stage-build.ts`) sends it. Never move an item and then send. What is due belongs to the run and
   its builder. A park keeps it, the human's stop too. What comes next (a rework with its note, an answer, a rule) goes
-  after it, and the builder gets all of it in order. A requeue, a swap, an end, or an item that leaves its build drops it.
+  after it, and the builder gets all of it in order. A requeue (unless its builder is gone: the next one gets it), a swap, an end, or an item that leaves its build drops it.
   One exception: the note on a write batch's result, which no move of the builder's item causes.
 - A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
   (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
@@ -48,7 +48,9 @@ paths:
   document is exempt. A park after a failed review names a criterion that failed rounds in a row (`reviewRepeat`).
 - The human's accept on a commit (`signed`: to PR, or the sign-off) stands for its review at the merge, never for CI (the
   human, 2026-12-22). A red CI that is over sends the PR back to its builder with the failed jobs' names (`M3red`), its
-  turn to merge or not. No chat or no attempt left: it stays with that wait. A cancelled check, or one that waits for an
+  turn to merge or not. No attempt left: it stays with that wait. Work sent back from its PR never waits for a
+  workspace: an archived one is restored, a removed one is made again on the PR's branch with a new builder (the human,
+  2026-12-24). A cancelled check, or one that waits for an
   approval (`PrCheck.unrun`), goes to no builder. A PR with no pass and no accept on its commit waits for the human (M1).
 - The first PR of the queue that is ready merges (the human, 2026-12-24). A PR that waits holds no other. One PR has the
   turn at a time (`mergeHead`): only it takes the base in, runs the base test and merges. CI that is not over after

@@ -195,7 +195,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
   // Back to its builder with text (a conflict, a failed merge test: an attempt; behind: free), then the line checks and
-  // reviews it again. No builder chat or no attempt left: it stays with its PR and why, which
+  // reviews it again. No attempt left: it stays with its PR and why, which
   // the human sees, and holds no other PR (head: whose turn it is).
   async function rework(
     r: ItemRow,
@@ -204,7 +204,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     text: string,
     head?: string,
   ) {
-    if (!mods().chat(r) || leads(r, outcome) === 'hold') return setWait(r, why, head)
+    if (leads(r, outcome) === 'hold') return setWait(r, why, head)
     const f = { merge_why: null, ...(outcome === 'behind' && { stall: r.stall }) }
     await mods().sendBack(r, outcome, why, { note: 'rework', text }, f)
   }

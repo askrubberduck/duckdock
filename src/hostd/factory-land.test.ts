@@ -374,7 +374,8 @@ describe('the merge facts', () => {
       'back to the builder',
     )
     expect(back.reason).toBe(`waits for M3 (CI: mongo (1) failed on ${at})`)
-    expect(a.sends.at(-1)).toContain(`CI failed on your PR ${URL} at ${at}: mongo (1)`)
+    const said = `CI failed on your PR ${URL} at ${at}: mongo (1)`
+    await until(() => a.sends.some((x) => x.includes(said)) || null, 10_000, 'the builder told')
     expect(merges()).toEqual([])
   }, 30_000)
 
@@ -442,12 +443,45 @@ describe('the merge facts', () => {
     30_000,
   )
 
-  test("a rework that cannot reach its builder (an archived workspace) is the human's, never a silent build", async () => {
-    const { c, view, reach, item } = await atPr({})
-    await c.call('workspace.archive', { id: (await item('ENG-1')).workspace, force: true })
-    view({ statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] })
-    expect((await reach('ENG-1', 'hold')).reason).toContain('archived')
-  }, 30_000)
+  test.each(['archive', 'remove'] as const)(
+    'a red PR whose workspace the human took off (%s) goes back to a builder at the head of the PR, told what failed, and to merge again',
+    async (how) => {
+      const { c, p, view, item, reach, a, sha, db, src } = await atPr({})
+      const was = (await item('ENG-1')).workspace
+      const branch = (db.query('SELECT branch FROM workspaces WHERE id = ?').get(was!) as { branch: string }).branch
+      await c.call(`workspace.${how}`, { id: was, force: true })
+      // GitHub took main into the PR's branch, which a local copy of it does not have
+      writeFileSync(join(src, 'other.txt'), 'x\n')
+      await git(src, ['add', 'other.txt'])
+      await commit(src, 'other')
+      await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+      const gh = await temp()
+      await git(gh, ['clone', '-q', '-b', branch, (await git(p.path, ['remote', 'get-url', 'origin'])).trim(), 'x'])
+      const x = join(gh, 'x')
+      await git(x, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'origin/main'])
+      const head = (await git(x, ['rev-parse', 'HEAD'])).trim()
+      await git(x, ['push', '-q', 'origin', `HEAD:refs/heads/${branch}`])
+      if (how === 'remove') await git(p.path, ['branch', branch, sha])
+      const n = a.sends.length
+      view({
+        headRefName: branch,
+        headRefOid: head,
+        statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }],
+      })
+      const told = await until(() => a.sends.slice(n).find((x) => x.includes('CI failed on your PR')), 10_000, 'told')
+      expect(told).toContain('lint')
+      // a new builder hears first that the work is there; the old one only what failed
+      expect(a.sends.slice(n).findIndex((x) => x.includes('Do not start over'))).toBe(how === 'remove' ? 0 : -1)
+      await until(async () => ![sha, head].includes((await item('ENG-1')).sha!), 10_000, 'a new commit')
+      const it = await reach('ENG-1', 'merge')
+      expect(it.workspace === was).toBe(how === 'archive')
+      // its new commits are on the same PR's branch, on top of the old one
+      const pushed = await git(p.path, ['ls-remote', 'origin', `refs/heads/${branch}`])
+      expect(pushed).toStartWith(it.sha!)
+      await git(p.path, ['merge-base', '--is-ancestor', head, it.sha!])
+    },
+    30_000,
+  )
 
   test("test: the project's scripts on the head's sha, after the setup; no checkout merges nothing; a failure that fails again on its rerun goes back to the builder with its output", async () => {
     const { c, p, view, waits, merges, sha, list, a } = await atPr({ test: ['t'] })
@@ -482,20 +516,21 @@ describe('the merge facts', () => {
     )
     expect(back.reason).toBe(`M3: the test on the base failed at ${sha.slice(0, 12)}: t: exit 1`)
     expect(readFileSync(join(t, 'ran'), 'utf8')).toBe('x') // one rerun of the failed file
-    expect(a.sends.at(-1)).toContain(`the merge test failed on your PR at ${sha.slice(0, 12)} (t: exit 1)`)
-    expect(a.sends.at(-1)).toContain('src/x.test.ts:\n(fail) x [1ms]\n\n 1 fail')
+    const said = `the merge test failed on your PR at ${sha.slice(0, 12)} (t: exit 1)`
+    const told = await until(() => a.sends.find((x) => x.includes(said)), 10_000, 'the builder told')
+    expect(told).toContain('src/x.test.ts:\n(fail) x [1ms]\n\n 1 fail')
     expect(merges()).toEqual([])
   }, 30_000)
 
-  test('a failed base test with no builder chat stays in pr, and holds no PR behind it', async () => {
+  test('a failed base test with no attempt left stays in pr, and holds no PR behind it', async () => {
     const { c, p, view, merges, sha, db, item, fresh } = await atPr({ test: ['t'] }, {}, false)
     const script = (command: string) =>
       c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command } } } } })
     await script('exit 4')
     view({ statusCheckRollup: [] }, 7) // before the view of every PR: a poll between the two would read ENG-1 as green
-    // ENG-0 ranks first, has its reviewer's pass and no builder chat (its copy takes no binding); ENG-1 waits for its CI
+    // ENG-0 ranks first, has its reviewer's pass and no attempt left; ENG-1 waits for its CI
     db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
-    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, attempts = 99, reason = 'https://github.com/o/r/pull/8', why = ?", [
       JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
     ])
     db.run('INSERT INTO factory_items SELECT * FROM t')
