@@ -94,8 +94,14 @@
 }
 
 .app {
+  position: relative;
   display: flex;
   height: 100%;
+}
+/* nothing in it makes the page scroll: a stray absolute box is cut off here. On touch it is fixed (style-phone.css),
+   which does the same and leaves a button's touch area whole at the edge. */
+html:not(.phone, .tablet) .app {
+  overflow: clip;
 }
 .host-card .icon-btn.accent {
   color: var(--accent-text);
@@ -789,6 +795,10 @@ input.rename {
   display: flex;
   flex-direction: column;
   container-type: inline-size;
+}
+/* a window too low for the composer scrolls the chat's pane */
+.pane-body > .terms:has(.composer) {
+  overflow: hidden auto;
 }
 .pane-drop {
   position: absolute;
