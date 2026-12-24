@@ -11,6 +11,7 @@ import {
   stepsOf,
 } from '../protocol.ts'
 import { lineFacts, limitsOf } from './factory-policy-line.ts'
+import { windowEnd } from './factory-policy-release.ts'
 import { amendsOf, ownAsked } from './factory-policy-verdict.ts'
 import { inRound, askShown, isDoc } from './factory-policy.ts'
 import { authorOf } from './factory-steps.ts'
@@ -61,7 +62,8 @@ export function createShown(cx: Deps, mods: () => Ctx) {
       },
       cx.stepsIn(r),
     )
-    const i = { ...shown, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
+    const heldUntil = r.merged_at && windowEnd(r.merged_at, c)
+    const i = { ...shown, heldUntil, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
     // the chat at work now: a reviewer's only in its open round

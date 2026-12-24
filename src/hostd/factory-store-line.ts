@@ -2,7 +2,6 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {
   hasPr,
-  hasWindow,
   isBegun,
   isOffLine,
   takesWip,
@@ -259,10 +258,10 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
     // The merged runs held, the items' then the runs' rows.
     held: () => [
       ...raw
-        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'window' AND held_until IS NOT NULL`)
+        .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'window' AND merged_at IS NOT NULL`)
         .all(),
       ...raw
-        .query<RunRow, Bind>(`SELECT * FROM factory_runs WHERE ${RUN_PLACE} = 'window' AND held_until IS NOT NULL`)
+        .query<RunRow, Bind>(`SELECT * FROM factory_runs WHERE ${RUN_PLACE} = 'window' AND merged_at IS NOT NULL`)
         .all(),
     ],
     keptSince: (since: number) =>
@@ -272,26 +271,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
         )
         .all(since),
     inPr: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)})`).all(),
-    // A held window's end moved by heldDays' change (prPoll's): daysOf, each project's heldDays now.
-    reholdAll: (daysOf: (project: ProjectId) => number) => {
-      for (const t of ['factory_items', 'factory_runs']) {
-        for (const { project } of raw
-          .query<{ project: ProjectId }, Bind>(`
-            SELECT DISTINCT project FROM ${t}
-            WHERE ${RUN_PLACE} IN (${inPlaces(hasWindow)}) AND held_days IS NOT NULL
-          `)
-          .all()) {
-          const d = daysOf(project)
-          raw
-            .query(`
-              UPDATE ${t}
-              SET held_until = held_until + (? - held_days) * 86400000, held_days = ?
-              WHERE project = ? AND ${RUN_PLACE} IN (${inPlaces(hasWindow)}) AND held_days IS NOT NULL AND held_days != ?
-            `)
-            .run(d, d, project, d)
-        }
-      }
-    },
     // A new item at the gate (a ticket's, its draft; f: more columns), replacing its key's row. Its ver goes on from
     // the replaced row's: a decision made on that row never matches the new one (factory-machine.ts apply).
     putGate: (
@@ -445,11 +424,10 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       raw
         .query(`
           INSERT INTO factory_runs (
-            project, key, run, phase, step, end, spent, ts, reason, workspace, pr_base, merged_at, held_until, kind,
-            accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec,
-            held_days
+            project, key, run, phase, step, end, spent, ts, reason, workspace, pr_base, merged_at, kind,
+            accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           old.project,
@@ -464,7 +442,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           old.workspace,
           old.pr_base,
           old.merged_at,
-          old.held_until,
           old.kind,
           old.accepted_by,
           old.lessons,
@@ -475,7 +452,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           old.builder_asked,
           old.ticket_at,
           old.spec,
-          old.held_days,
         ),
 
     // factory_log: each move and note of an item's run.

@@ -69,7 +69,7 @@ export const foremanKind = (n: Need | undefined): ForemanKind | null =>
       : n?.kind === 'question' || n?.kind === 'dispute'
         ? n.kind
         : null
-export const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
+const FOREMAN_LEVELS = ['human', 'advise', 'rule'] as const
 export type ForemanLevel = (typeof FOREMAN_LEVELS)[number]
 // A kind's level, and the one it has unset: a failed review goes back by the rule (the human, 2026-12-24), unless the
 // foreman has no model; the rest is advised on.

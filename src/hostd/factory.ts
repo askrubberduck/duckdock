@@ -271,7 +271,6 @@ export type Ctx = Deps & {
   owed(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
-  decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By): void
   headOf(dir: string, o: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
   forge(project: ProjectId, dir: string, env: Record<string, string>): { f: ForgePort; cx: ForgeCx }
   fetchOf(
@@ -450,7 +449,7 @@ export function createFactory({
     const s = id ? db.get(id) : null
     return s && s.workspace.id === ws && is(db.sessionOpts(s.id)) ? s : null
   }
-  const bindings = createBindings({ db, store, sessions, get, ownedChat, send })
+  const bindings = createBindings({ db, store, sessions, get, ownedChat })
   // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
   // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.
   for (const r of store.withAsk()) {
@@ -478,7 +477,7 @@ export function createFactory({
   }
   // The ref goes with its chat: kept, start would judge a chat that is no more, and its id may come back as another.
   const gone = (r: ItemRow) => {
-    bindings.unbind(r, 'builder')
+    bindings.unbind(r)
     hold(r, because('chatRemoved', {}))
   }
   {

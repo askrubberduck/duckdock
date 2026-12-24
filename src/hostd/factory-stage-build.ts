@@ -127,13 +127,13 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           )
         )
           return
-        store.setChats(r, 'builder', { judged: 0 }) // back from the human: its chat judged again as it stands
+        store.rejudge(r) // back from the human: its chat judged again as it stands
         if (!again) mods().ticket(r, 'started')
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes
       if (over) return hold(r, over)
       const was = chat(r)
-      if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r, 'builder') // failed or gone: a new chat, in the same worktree
+      if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r) // failed or gone: a new chat, in the same worktree
       // Stopped (the human's stop) during an await: what was made is kept, and nothing more is done.
       const place = placeOf(r),
         on = () => placeOf(must(r.project, r.key)) === place
@@ -143,7 +143,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const s = chat(r)
         if (s) await sessions.interrupt({ session: s.id }).catch(() => {}) // its chat stays where it was
         patch(r, { workspace: null })
-        bindings.unbind(r, 'builder')
+        bindings.unbind(r)
         if (!on()) return
       }
       const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)

@@ -205,7 +205,7 @@ describe('the merge facts', () => {
     await until(async () => ((await pr.at()) === 'window' ? true : null), 10_000, 'the merge read')
     const held = await again(pr.stop)
     expect(await held.at()).toBe('window')
-    l.db.query('UPDATE factory_items SET reason = NULL, held_until = 1').run()
+    l.db.query('UPDATE factory_items SET reason = NULL, merged_at = 1').run()
     await until(async () => ((await held.at()) === 'kept' ? true : null), 10_000, 'its window over')
   })
 
@@ -582,7 +582,10 @@ describe('the held window', () => {
       await git(l.src, ['push', '-q', 'origin', `HEAD:refs/heads/${to}`])
       return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
     }
-    const end = (ms: number) => openDb(l.home).raw.query('UPDATE factory_items SET held_until = ?').run(ms)
+    const end = (ms: number) =>
+      openDb(l.home)
+        .raw.query('UPDATE factory_items SET merged_at = ?')
+        .run(ms - 7 * DAY)
     return { ...l, it, sha, revert, end }
   }
 
@@ -736,7 +739,7 @@ describe('the held window', () => {
     const item = (key: string, state: Place, cost: number, ask: string | null = null) =>
       db
         .query(
-          'INSERT INTO factory_items (project, key, phase, step, end, hold, prompt, spent, held_until, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)',
+          'INSERT INTO factory_items (project, key, phase, step, end, hold, prompt, spent, merged_at, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)',
         )
         .run(
           p.id,
@@ -745,7 +748,7 @@ describe('the held window', () => {
           Number(state === 'hold'),
           key,
           cost,
-          state === 'window' ? now + DAY : null,
+          state === 'window' ? now : null,
           ask,
         )
     const log = (key: string, moves: [string | null, string, FactoryLogWhy, number][]) => {

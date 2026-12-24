@@ -76,7 +76,7 @@ const report = (name: string, m: FactoryMetrics) =>
   ].join('\n')
 
 // The router's view of a project: by kind, each builder model's share with its interval and $, the best marked.
-export const routeReport = (name: string, r: FactoryRoute) =>
+const routeReport = (name: string, r: FactoryRoute) =>
   [
     `${name}, last ${r.days} days, best at n >= ${r.minN}`,
     ...r.kinds.flatMap((k) => [
@@ -99,7 +99,7 @@ const whyNot = (w: Walk | undefined) =>
     : [w.is === 'no' ? 'passed over' : 'not known yet', [w.by, ...(w.keys ?? [])].filter(Boolean).join(' ')].join(': ')
 // A project's line, and the way of one ticket on it: + the steps it walks, - those it does not, ? not known yet. Each cell
 // cleaned.
-export const lineReport = (name: string, v: FactoryLineView) => {
+const lineReport = (name: string, v: FactoryLineView) => {
   const i = v.item,
     mark = (h: Holds | undefined) => (i ? `${h ? MARK[h.is] : ' '} ` : ''),
     ways = new Map(i?.steps.map((s) => [s.id, s]))

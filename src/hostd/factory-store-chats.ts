@@ -52,18 +52,11 @@ export function chatStore({ raw }: StoreCtx) {
         `)
         .run(r.project, r.key, r.run, role, seat, Date.now(), ...(Object.values(f) as SQLQueryBindings[]))
     },
-    // Each seat's binding of a role (a reviewer's) with its columns f set.
-    setChats: (r: Run, role: ChatRole, f: ChatPatch) => {
-      const ks = Object.keys(f)
-      if (!ks.length) return
+    // The builder's turns, judged again.
+    rejudge: (r: Run) =>
       raw
-        .query(`
-          UPDATE factory_chats
-          SET ${ks.map((k) => `${k} = ?`).join(', ')}
-          WHERE project = ? AND key = ? AND run = ? AND role = ?
-        `)
-        .run(...(Object.values(f) as SQLQueryBindings[]), r.project, r.key, r.run, role)
-    },
+        .query("UPDATE factory_chats SET judged = 0 WHERE project = ? AND key = ? AND run = ? AND role = 'builder'")
+        .run(r.project, r.key, r.run),
     // A removed chat let go of by each binding.
     unbind: (id: SessionId) =>
       raw.query('UPDATE factory_chats SET session = NULL, agent = NULL, fallback = NULL WHERE session = ?').run(id),

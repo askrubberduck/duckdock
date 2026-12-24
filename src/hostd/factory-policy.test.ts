@@ -1186,7 +1186,6 @@ describe('statusText', () => {
     criteria: null,
     sha: null,
     merge_why: null,
-    held_until: null,
     release: null,
     release_why: null,
   }
@@ -1198,6 +1197,7 @@ describe('statusText', () => {
       verdict: undefined,
       pr: null,
       merged: null,
+      heldUntil: null,
       runs: [],
       why: null,
       ...f,
@@ -1224,12 +1224,12 @@ describe('statusText', () => {
     const f: Of = {
       r: {
         ...stand('window'),
-        held_until: Date.UTC(2026, 0, 9),
         release_why: JSON.stringify(because('other', { text: 'waits for R5 (x)' })),
       },
       verdict: verdict(false),
       pr: 'https://github.com/o/r/pull/7',
       merged: SHA,
+      heldUntil: Date.UTC(2026, 0, 9),
       runs: [{ run: 1, ...stand('dropped') }],
       rounds: [round],
     }

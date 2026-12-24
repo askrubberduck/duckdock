@@ -57,8 +57,7 @@ export const agentText = (what: string, text: string) =>
 export const gist = (s: string) => ((s = s.replace(/\s+/g, ' ').trim()).length > 300 ? `${s.slice(0, 299)}…` : s) // a log row's share of a text
 
 // A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
-export const specOf = (kind: string | null | undefined, own: string[]) =>
-  sha256(JSON.stringify([kind, own])).slice(0, 16)
+const specOf = (kind: string | null | undefined, own: string[]) => sha256(JSON.stringify([kind, own])).slice(0, 16)
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
   sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
@@ -191,8 +190,8 @@ export const watchLog = (note: string | null, was: string | null) => {
   return { set: note !== was, log: note !== was && note && kind(note) !== kind(was) ? `watch: ${note}` : null }
 }
 
-// A bound chat's next on its settled chat (factory-bindings.ts ask; v: the answer it owes is in: a verdict, a plan). A
-// turn a restart cut short (no turn_end) counts as one (cut: turns to sent first); an answer settles, one of a cut turn
+// A reviewer's next on its settled chat (factory-stage-review.ts reviewStep; v: the verdict it owes is in). A turn
+// a restart cut short (no turn_end) counts as one (cut: turns to sent first); an answer settles, one of a cut turn
 // too (only its cost is unknown, never charged); two turns without one go to the human; else a turn is sent: the
 // brief, or a reminder to a chat sent one (sent: it has a user message, read only then).
 export const chatNext = (
@@ -236,7 +235,7 @@ export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
   return { kind: v, done: ks[v]!.done }
 }
 // A ticket's kind: its Kind line's, when it is one of the project's (ks); else code.
-export const kindFrom = (ks: Kinds, body: string) => {
+const kindFrom = (ks: Kinds, body: string) => {
   const name = kindOfBody(body)
   return name && Object.hasOwn(ks, name) ? name : 'code'
 }
@@ -338,7 +337,6 @@ export const statusText = (f: {
     | 'criteria'
     | 'sha'
     | 'merge_why'
-    | 'held_until'
     | 'release'
     | 'release_why'
   >
@@ -347,6 +345,7 @@ export const statusText = (f: {
   verdict: FactoryVerdict | undefined
   pr: string | null | undefined
   merged: string | null | undefined
+  heldUntil: number | null
   runs: Pick<RunRow, 'run' | keyof Standing>[]
   why: FactoryWhy | null // r's
 }) => {
@@ -387,8 +386,8 @@ export const statusText = (f: {
       : []),
     ...(hasPr(placeOf(r)) && r.merge_why ? [`Merge: ${whyTextOf(r.merge_why)}`] : []),
     ...(sha && GIT_SHA.test(sha) ? [`Merged: ${sha}`] : []),
-    ...(placeOf(r) === 'window' && r.held_until
-      ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
+    ...(placeOf(r) === 'window' && f.heldUntil
+      ? [`Held till ${day(f.heldUntil)}: escapes if reverted before`]
       : placeOf(r) === 'kept'
         ? ['Kept: not reverted in its held window']
         : placeOf(r) === 'escaped'

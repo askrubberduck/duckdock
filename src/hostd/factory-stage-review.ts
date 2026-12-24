@@ -29,7 +29,7 @@ import {
   goneOf,
   ownOf,
 } from './factory-policy-verdict.ts'
-import { inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
+import { chatNext, inRound, gist, isDoc, type FactoryConfig } from './factory-policy.ts'
 import { createPrompt, REMIND } from './factory-prompt.ts'
 import { claimOf, reviewOf } from './factory-steps.ts'
 import { alreadyOf, askedAt, chainOf, droppedOf, said, whyOf, type ChainStep, type ItemRow } from './factory-store.ts'
@@ -131,7 +131,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       {
         pool,
         out,
-        chat: s && bindings.chatFacts(s),
+        chat: s && {
+          settled: settled(s.status),
+          error: s.status === 'error',
+          limited: !!sessions.limitOf(s.id),
+        },
         verdict: !!v,
         waitUntil: r.wait_until,
       },
@@ -164,18 +168,20 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
     if (act === 'wait') return
-    // a new chat (a fallback's) gets the brief
-    const answered = await bindings.ask(r, s!, {
-      answered: !!v,
-      brief: () => briefOf(r),
-      remind: REMIND,
-      hold: (why) => hold(r, why),
-      sending: () => {
-        patch(r, { wait_until: null })
-        sessions.setCheck(s!.id, { round: r.round, pass: null })
-      },
-    })
-    if (!answered) return
+    // The verdict that the seat owes, asked of its settled chat: the brief (a fallback's new chat too), one reminder,
+    // then hold after two turns without it; a turn a restart cut short counts as one.
+    const { sent = 0, turns = 0 } = bindings.of(r, 'reviewer') ?? {}
+    const n = chatNext({ sent, turns }, !!v, () => !!db.lastEvent(s!.id, 'user'))
+    if ('cut' in n) bindings.put(r, 'reviewer', r.seat, { turns: sent })
+    if (n.to === 'park') return hold(r, n.reason)
+    if (n.to === 'send') {
+      const text = n.text === 'remind' ? REMIND : briefOf(r)
+      patch(r, { wait_until: null })
+      sessions.setCheck(s!.id, { round: r.round, pass: null })
+      bindings.put(r, 'reviewer', r.seat, { sent: sent + 1 }) // before the send: a verdict counts only within a sent turn
+      await send(r, s!.id, text, n.text === 'remind' ? 'remind' : 'review')
+      return
+    }
     if (r.wait_until) patch(r, { wait_until: null })
     if (!v!.pass || r.seat + 1 >= mods().seatsNow(r, c)) return settle(r, v!)
     // passed with a seat left: the next reviewer, the same round, in a binding of its own
@@ -308,7 +314,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         chain: JSON.stringify([...steps, { agent: next.agent, model: next.model ?? null, why } satisfies ChainStep]),
       }
       if (!transition(r, 'build', because('by', { by }), f, { by })) return
-      bindings.unbind(r, 'builder')
+      bindings.unbind(r)
       bindings.round(r, true) // its next round's seat takes the other family of the new builder
       moved = true
     })()
