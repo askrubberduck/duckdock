@@ -34,8 +34,8 @@ user can do to your files: only a separate OS user or a sandbox does.
 - **A new host key.** The client shows the key's fingerprint. When you accept it, the client scans the host again.
   It adds the key only if the host still offers the same one (`src/client/deploy.ts`).
 - **A hub.** The hub has its own SSH key. On a member, that key has `restrict` and a forced command: the bridge. A
-  member's block in the hub's SSH config may hold only the host, the host name, the user and the port. Any other
-  option could run a command on the hub (`src/hostd/hub.ts`).
+  member's block in the hub's SSH config may hold only the host, the host name, the user and the port. Another option
+  could run a command on the hub (`src/hostd/hub.ts`).
 - **The desktop app and the web UI.** `duckdock serve` listens on `127.0.0.1`, on a random port. A random token
   admits a request. A browser page must also be a page of this machine (`src/serve/main.ts`).
 - **A paired device.** [remote.md](remote.md) owns this part: the two ways in, pairing, what a device may do and the
@@ -62,7 +62,8 @@ for agents closes this.
 A chat runs in one of three modes (`src/protocol/session.ts`):
 
 - `bypass`: the agent asks nothing before it runs a tool. **This is the default.**
-- `ask`: a tool call waits for your approval, unless a rule of yours answers it. duckdock's own read tools pass.
+- `ask`: the agent asks before it edits a file or runs a command on the host, unless a rule of yours answers.
+  Reads pass, and so do most of duckdock's own tools. Each agent's CLI decides what counts as a read.
 - `auto`: as `ask`, and the host's reviewer model answers what your rules leave. The rest comes to you.
 
 A project that you marked unsafe starts its chats in `ask`. The factory and a review start in `bypass`, whatever the
@@ -99,14 +100,15 @@ place count the same. duckdock treats the file as a trust boundary (`src/hostd/s
 
 - Its scripts, env and prompt apply only after you approve the file or mark the project trusted. Before that, only a
   valid branch prefix applies.
-- An approval is for a hash of the exact content: an edited file waits again. A trusted project's file applies as
-  it is.
+- An approval is for a hash of the exact content: an edited file waits again. In a trusted project, an edited file
+  applies without a new approval.
 - It cannot allow a tool. Its `allow` rules are dropped and shown as ignored. Its `ask` and `deny` rules stay.
 - It cannot name a secret.
 - It cannot set an env name that runs code or moves network traffic (`PATH`, `NODE_OPTIONS`, `LD_*`, `GIT_*` and
   others: `EXEC_ENV` in `src/settings-schema.ts`), nor a provider's env.
 - It cannot say what the factory's foreman may do.
-- Setup and teardown scripts run unasked, so they run without secrets. A run script that you start gets them.
+- Setup and teardown scripts run unasked, so they run without secrets. A run script gets them, when you
+  start it and when the factory runs it: see [factory.md](factory.md).
 - duckdock lists a project's own MCP servers only when you trust the project.
 
 ## Sandboxes
@@ -160,7 +162,7 @@ An agent's output is untrusted.
 - duckdock checks these downloads against a checksum: `gh`, `glab`, gVisor, the sync agent and a kit's binaries.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The
-  workflows pin each action by its commit.
+  release workflow has one more token, to write the Homebrew tap. The workflows pin each action by its commit.
 
 ## Rules for code
 
