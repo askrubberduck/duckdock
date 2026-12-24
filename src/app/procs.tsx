@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from 'react'
 
 import { byteParts } from '../client/archive-rule.ts'
 import { cpuParts, cpuText, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
-import { sandboxCount, sandboxName, sandboxWord } from '../client/sandbox.ts'
+import { buildName, sandboxCount, sandboxName, sandboxWord } from '../client/sandbox.ts'
 import { useHostLoad } from '../client/scope.ts'
 import { msg, type Client, type HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -175,7 +175,7 @@ function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
     l = e?.sandboxes
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()) // asked to go, till the answer
   const [err, setErr] = useState('')
-  if (!l?.boxes.length) return null
+  if (!l?.boxes.length && !l?.builds.length) return null
   const drop = (workspace: WorkspaceId) => {
     const back = () => setGone((x) => new Set([...x].filter((y) => y !== workspace)))
     setErr('')
@@ -210,7 +210,9 @@ function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
                     className="procs-name"
                     title={`${name} · ${sandboxWord(b.state)}`}
                   >
-                    <span className={b.state === 'run' ? 'ok' : 'muted'}>{up ? '●' : '○'}</span>
+                    <span className={b.state === 'run' ? 'ok' : b.state === 'prepare' ? 'warn' : 'muted'}>
+                      {up ? '●' : '○'}
+                    </span>
                     <span className="leaf procs-label trunc">{name}</span>
                   </span>
                 </td>
@@ -225,6 +227,25 @@ function Sandboxes({ h, call }: { h: HostState; call: Client['call'] }) {
                     onClick={() => drop(b.workspace)}
                   />
                 </td>
+              </tr>
+            )
+          })}
+          {l.builds.map((b) => {
+            const name = `${buildName(b, h)} · ${t('sandbox.building')}`
+            return (
+              <tr key={b.project}>
+                <td className="trunc">
+                  <span
+                    className="procs-name"
+                    title={name}
+                  >
+                    <span className="warn">●</span>
+                    <span className="leaf procs-label trunc">{name}</span>
+                  </span>
+                </td>
+                <td className="num trunc">{cpuText(b.cpu)}</td>
+                <td className="num trunc">{byteParts(b.rss).join(' ')}</td>
+                <td />
               </tr>
             )
           })}

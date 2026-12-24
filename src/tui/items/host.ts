@@ -11,7 +11,7 @@ import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
-import { engineLook, sandboxCount, sandboxName, sandboxWord } from '../../client/sandbox.ts'
+import { buildName, engineLook, sandboxCount, sandboxName, sandboxWord } from '../../client/sandbox.ts'
 import { peekUpdates } from '../../client/scope.ts'
 import { ago, dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
@@ -220,6 +220,15 @@ function sandboxItems(
       C.dim,
     ),
     ...(list?.boxes.length ? [line(sandboxCount(list), C.dim)] : []),
+    ...(list?.builds ?? []).map((b) =>
+      line(
+        `${buildName(
+          b,
+          state.hosts.find((x) => x.name === host),
+        )} · ${t('sandbox.building')}`,
+        C.dim,
+      ),
+    ),
     ...(list?.boxes ?? []).map((b) => ({
       id: `sandbox/${b.workspace}`,
       left: `  ${sandboxName(

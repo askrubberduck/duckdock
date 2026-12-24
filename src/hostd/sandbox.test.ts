@@ -159,6 +159,7 @@ test.skipIf(!ready)(
       const index = () => readFileSync(join(gitDirs(one.w.dir)!.own, 'index'), 'hex')
       const was = index()
       expect(await one.run('ls -A | tr "\\n" " "; cat a.txt .env.dev s.txt deps $HOME/setups')).toEqual({
+        held: ['.env', '.env.dev'],
         state: 'done',
         code: 0,
         output:
@@ -196,7 +197,7 @@ test.skipIf(!ready)(
       for (const f of ['../x', '.git/hooks/pre-commit', '/tmp/x'])
         expect(await one.run('true', { take: [f] }).catch((e: Error) => e.message)).toContain('take: ')
 
-      expect(await one.run('echo begun; sleep 60', { timeoutSec: 1 })).toEqual({
+      expect(await one.run('echo begun; sleep 60', { timeoutSec: 1 })).toMatchObject({
         state: 'timeout',
         code: null,
         output: 'begun\n',

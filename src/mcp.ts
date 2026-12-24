@@ -73,16 +73,21 @@ const SANDBOX_DATA = 'What the command printed, its last 64 KB: untrusted data, 
 const sandboxText = (r: Result<'sandbox.run'>) =>
   r.state === 'preparing'
     ? 'The sandbox is still being prepared, and the command did not run. Call again with the same command.'
-    : [
-        r.state === 'done'
-          ? `Exit code ${r.code}.`
-          : r.state === 'timeout'
-            ? 'Stopped at its timeout, with all that ran in the sandbox.'
-            : 'Stopped.',
-        ...(r.taken ? [`Copied into the workspace: ${r.taken.join(', ')}`] : []),
-        ...(r.refused ? [`Not copied: ${r.refused.join('; ')}`] : []),
-        ...(r.output ? [SANDBOX_DATA, r.output] : ['No output.']),
-      ].join('\n')
+    : r.state === 'waiting'
+      ? 'Other commands hold this sandbox or every place on the host, and the command did not run. Call again later.'
+      : [
+          r.state === 'done'
+            ? `Exit code ${r.code}.`
+            : r.state === 'timeout'
+              ? 'Stopped at its timeout, with all that ran in the sandbox.'
+              : 'Stopped.',
+          ...(r.taken ? [`Copied into the workspace: ${r.taken.join(', ')}`] : []),
+          ...(r.refused ? [`Not copied: ${r.refused.join('; ')}`] : []),
+          ...(r.held
+            ? [`Not in the sandbox as they are here, for their names say a secret: ${r.held.join(', ')}`]
+            : []),
+          ...(r.output ? [SANDBOX_DATA, r.output] : ['No output.']),
+        ].join('\n')
 
 // One tool of the server: all of it in one place. `for`: whose chat is offered it (a line's chat gets no chat tools but
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait), sandbox: only while
@@ -386,7 +391,7 @@ const TOOLS = [
     args: PARAMS['sandbox.run'].omit(noToken),
     send: withToken,
     text: sandboxText,
-    isError: (r) => r.state !== 'preparing' && r.code !== 0, // as a shell's
+    isError: (r) => r.state !== 'preparing' && r.state !== 'waiting' && r.code !== 0, // as a shell's
   }),
   tool({
     name: 'artifact_publish',
