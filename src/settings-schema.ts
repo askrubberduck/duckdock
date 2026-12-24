@@ -327,7 +327,8 @@ const acceptor = rule<FactoryAcceptor>(
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
 // protected: globs over the repo's paths; a built code item whose branch (git diff --name-only <merge-base>..HEAD) touches
-// one goes to the human (held, the paths in its reason) before any reviewer or PR. [] guards none.
+// one waits for the human before its merge (M5). Unreviewed, or with a CI file changed (stopsPush): held before its PR,
+// the paths in its reason. [] guards none.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // weekUsd: the spent of the items that a rule with go passed in the last 7 days, plus the candidate's maxUsd, stays
 // within it, else it waits; false: no cap. A human's go is never capped.

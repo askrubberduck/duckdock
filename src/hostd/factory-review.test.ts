@@ -1013,8 +1013,8 @@ describe('the check script', () => {
   })
 })
 
-// Protected paths (factory.ts touched): a reviewed item whose branch touches one is reviewed first, and a pass goes
-// to the human instead of a PR; an unreviewed one goes to the human at its claim. Scripted agents and a fake gh.
+// Protected paths (factory.ts touched): a reviewed item whose branch touches one gets its PR, and its merge waits for the
+// human (M5), a CI file its push; an unreviewed one goes to the human at its claim. Scripted agents and a fake gh.
 describe('protected paths', () => {
   type Client = Awaited<ReturnType<typeof line>>['c']
   const prs = () => ghCalls().filter((l) => l.startsWith('pr '))
@@ -1058,7 +1058,7 @@ describe('protected paths', () => {
     expect([chat.status, chat.owes]).toEqual(['idle', true])
   })
 
-  test('reviewed: a protected change gets its reviewer; a fail goes back to the builder, the pass waits for the human, whose PR carries the table and merges past M1', async () => {
+  test('reviewed: a protected change gets its reviewer; a fail goes back to the builder, the pass opens the PR with the table, and only its merge waits for the human (M5)', async () => {
     ghReset()
     const { c, p, a, reach, item, list } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
@@ -1068,16 +1068,12 @@ describe('protected paths', () => {
     await until(() => (i.sends.length > 1 ? true : null), 10_000, 'round 2') // the builder committed again
     expect((await list()).log.map((l) => l.to)).not.toContain('hold')
     await answer(c, i)
-    const it = await reach('ENG-2', 'hold')
-    expect(it.reason).toBe('protected paths changed: f1.txt, f2.txt')
-    expect([it.class, it.classBy]).toEqual(['deep', 'protected'])
-    // A9: the class rose for the protected path, so the path adds no seat of its own (one reviewer passed it)
-    expect((await list()).log.filter((l) => l.reason?.startsWith('seats:'))).toEqual([])
-    await aTick()
-    expect(prs()).toEqual([])
-    await act(c, p.id, 'ENG-2', { do: 'toPr' })
     const done = await reach('ENG-2', 'merge')
-    expect([done.verdict?.pass, done.verdict?.sha]).toEqual([true, it.verdict!.sha])
+    expect([done.class, done.classBy]).toEqual(['deep', 'protected'])
+    // A9: the class rose for the protected path, so the path adds no seat of its own (one reviewer passed it)
+    const log = (await list()).log
+    expect(log.filter((l) => l.reason?.startsWith('seats:'))).toEqual([])
+    expect(log.map((l) => l.to)).not.toContain('hold')
     await until(() => (prs().some((l) => l.startsWith('pr comment')) ? true : null), 10_000, 'the comment')
     expect(ghCalls()).toContain('| pass | ok | checked c1 |')
     prIs({
@@ -1087,7 +1083,15 @@ describe('protected paths', () => {
       mergeable: 'MERGEABLE',
       statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
     })
-    await until(() => (prs().some((l) => l.startsWith('pr merge')) ? true : null), 10_000, 'the merge') // M1 met: the verdict is on its sha, M5 by the resolve
+    const wait = await until(
+      async () => (await item('ENG-2')).waits.find((w) => w.kind === 'merge' && w.why?.code === 'M5') ?? null,
+      10_000,
+      'M5',
+    )
+    expect(wait).toMatchObject({ by: 'human', why: { args: { paths: 'f1.txt, f2.txt' } } })
+    expect(prs().some((l) => l.startsWith('pr merge'))).toBe(false)
+    await act(c, p.id, 'ENG-2', { do: 'sign' })
+    await until(() => (prs().some((l) => l.startsWith('pr merge')) ? true : null), 10_000, 'the merge')
   }, 30_000)
 
   test("a protected change never raises the human's class", async () => {

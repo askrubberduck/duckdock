@@ -29,7 +29,7 @@ export const defectOf = (
 }
 
 // The round's verdict against the worktree now (st): void if it moved since the review began (a document's cannot
-// change); a pass gets the PR (pr: its protected check first) or, a document, is delivered; a fail goes back to the
+// change); a pass gets the PR (pr: stopsPush first) or, a document, is delivered; a fail goes back to the
 // builder with what failed.
 export const settleOf = (
   r: Pick<ItemRow, 'done'>,
@@ -46,6 +46,25 @@ export const settleOf = (
   const failed = v.criteria.filter((x) => !x.pass)
   return { to: 'fail', failed, what: because('reviewFailed', { ids: failed.map((x) => x.id).join(', ') }) }
 }
+
+// Whether a reviewed change of protected paths (touched's) is the human's before its push: a pushed branch runs its own
+// CI files with the repository's secrets, and an unlisted diff may hold one. Any other waits for them before its merge.
+const CI_FILES = [
+  '.github/',
+  '.gitlab-ci.yml',
+  '.gitlab/',
+  '.circleci/',
+  '.buildkite/',
+  '.travis.yml',
+  'Jenkinsfile',
+  'azure-pipelines.yml',
+  'bitbucket-pipelines.yml',
+]
+export const stopsPush = (hit: FactoryWhy) =>
+  hit.code !== 'protected'
+  || String(hit.args.paths)
+    .split(', ')
+    .some((p) => CI_FILES.some((x) => p.startsWith(x)))
 
 // A file a reviewer names: a path (at least one /) with an extension, its line if given (src/a.ts:12). No / is no ref
 // (e.g., JSON.parse, example.com, 0.9.x).
