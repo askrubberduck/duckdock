@@ -1069,6 +1069,7 @@ export async function startServer(
     ...folderHandlers({ db, centerOf, folders }),
     ...screenHandlers(screens, raw),
   }
+  hub.start() // it places its kits here through handlers
 
   // A hub's member takes kits, the vault, the shared settings and its open folders from its hub alone: another client's
   // would fight it.
