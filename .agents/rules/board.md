@@ -42,7 +42,8 @@ paths:
 - A builder's wakes wait while the line judges or lands its commit (`boardHold`). Drop a held wake for a reviewer
   whose item left review without its verdict.
 - A turn that a wake started is paid, but it is not a turn of the line's work (`boardTurn`).
-- A chat that comes or goes is a quiet factory post (`CHAT_NOTES`). No agent reads it and no count holds it.
+- A chat that comes or goes is a quiet factory post (`CHAT_NOTES`), but not a workspace review's chat. No agent reads
+  it and no count holds it.
 
 ## Subchats
 
@@ -54,13 +55,17 @@ paths:
 - `anthropicRun` (`src/protocol/board.ts`) tells the model family, for the matrix and for a review.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. A subchat that writes gets a
   workspace of its own. Its permission is its parent's. A plan-mode parent starts only readers. A subchat starts none.
-- A subchat that the human opened goes through the human's Deliver in both directions, whatever the mode.
+- Mode `on` sends a subchat's task at once. Mode `ask` holds each task for the human's Deliver. Mode `off` refuses.
+  A subchat that the human opened goes through the human's Deliver in both directions, whatever the mode.
 - With `alone` (the human, 2026-12-20) a subchat judges on its own. It starts out of the feed, and `peerCaller`
-  refuses it the reads of other chats. The human can put it back in the feed.
+  refuses its `session.peers`, `session.read` and `session.review`. The human can put it back in the feed.
 - A subchat's news (`ChildNews`) goes to its settled parent, framed as untrusted. Only the human answers a subchat's
   ask. The human's message in the subchat ends its automatic news. The human's stop of the parent holds the news till
   the human writes there.
-- With `history`, the parent's history goes to the subchat redacted, without a private channel's turns.
+- `history`, `as` and `session.wait` work only with `spawn.native` not `as-is` (the human, 2026-12-05 and
+  2026-12-17). With `as-is`, hostd refuses them, and the MCP server lists no `session_wait`.
+- With `history`, the parent's history goes to the subchat redacted, without a private channel's turns. The human's
+  requests in that history are context. The subchat does not carry them out.
 - With `as`, hostd refuses a workspace agent file that links out of the agents dir or out of the workspace. The host's
   own links are the human's, trusted.
 - `session.wait` stores the news that it returns as delivered, so the news never comes again as a message. Only an
@@ -70,7 +75,9 @@ paths:
 ## The agent's own subagents
 
 - An agent's own subagents stay native (the human, 2026-12-05). With `spawn.native` `agent` or `duckdock`, the human's
-  bounds hold for them in the human's chats. A factory chat keeps the line's own limits: the check leaves it out.
+  bounds hold for the subagents of claude and codex in the human's chats. opencode, grok and antigravity keep theirs
+  unchecked. A codex chat whose hook is untrusted says that its subagents run unchecked. A factory chat keeps the
+  line's own limits: the check leaves it out.
 - `subagentWhy` (`src/hostd/sessions-subagents.ts`) is the one check. `runningFor` (`src/hostd/sessions-peers.ts`) is
   the one count, for the check and for `session.start`.
 - A model matches the bounds exactly, or as the id that an alias names now. An older id of its family never matches.

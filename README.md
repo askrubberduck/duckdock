@@ -294,9 +294,10 @@ To restart an outdated hostd, use the host's menu in the app. Or use the TUI:
 **Caution:** `~/.duckdock` on each host holds its chats, secrets and worktrees. If you delete it, work that you did not
 push is lost. An uninstall keeps this folder.
 
-1. If you turned on remote access, run `duckdock remote disable`.
+1. If you turned on remote access, run `duckdock remote disable` on the machine that runs the panel.
 2. If you have a hub, run `duckdock host unhub <alias>`.
-3. Run `duckdock host rm <alias>` for each remote host. This erases the shared secrets there. hostd stays on the host.
+3. Run `duckdock host rm <alias>` for each remote host. This erases the shared secrets there, if the host answers.
+   hostd stays on the host.
 4. On each remote host, stop hostd: `kill $(cat ~/.duckdock/hostd.pid)`.
 5. Quit the app. Then run `duckdock host off local`. This stops hostd on this machine.
 6. Run `brew uninstall --cask askrubberduck/tap/duckdock` on macOS, or `brew uninstall askrubberduck/tap/duckdock` on

@@ -175,9 +175,9 @@ An agent's output is untrusted.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The
   workflows pin each action by its commit.
-- Two workflows have one more token. The Homebrew workflow writes the tap, and its token can also write this
-  repository. The page workflow publishes `app.duckdock.dev`, whose code holds the tokens of paired devices. The job
-  with that token runs no code of the repository, only the CLI of the hosting service.
+- Two workflows have one more token. The Homebrew workflow writes the tap. The page workflow publishes
+  `app.duckdock.dev`, whose code holds the tokens of paired devices. The job with that token runs no code of the
+  repository, only the CLI of the hosting service.
 
 **Known limits:**
 

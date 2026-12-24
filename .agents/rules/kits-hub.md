@@ -47,7 +47,8 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
   there is one, else `local`.
 - Each host has one sender. The hub's hostd sends to itself and its members. The Mac sends to the hosts outside the
   hub, and the shared settings to the hub too. A member takes kits, vault files, shared secrets, shared settings and
-  open folders only from its hub (`fromHub`, `src/hostd/server.ts`). Add a new method of that sort there.
+  open folders only from its hub (`fromHub`, `src/hostd/server.ts`). Add a new method of that sort there. The human's
+  Replace of a member's file goes through its hub (`vault.take`).
 - Each path that removes a host uses `removeHost` (`src/client/hub.ts`). It refuses a hub that answers and has
   members.
 - `hub.drop` frees the removed host's tickets at once. The last member stays in the hub's config but is let go:
@@ -74,6 +75,8 @@ The hub is the hostd that connects to the other hosts. A member is a host that j
 
 - Kits and vault entries go to host groups (`src/protocol/groups.ts`, the human, 2026-12-05), never to hosts. Read a
   host's group with `groupOf`. A host with no group, or with a deleted one, is in `main`. `main` is never deleted.
+- A new secret goes to `main`. A secret for one host is that host's own. A secret for one repository goes to its
+  variables.
 - An entry on no group is held: no host gets it till the human sends it. A save of an existing entry keeps its groups.
 - `kept` marks a kit or a file that an older build put on a list of hosts. kit-sync neither places nor drops it till
   the human assigns it.
@@ -125,6 +128,8 @@ to sync one folder (`AllowedFolder`). A pair is one folder on the center and on 
 - Ask what is at a synced folder's path only through `src/hostd/folder-place.ts`. Never call a synchronous file
   function on such a path in a timer, a status, a list or a pass: a dead disk holds all of hostd. A start and an allow
   `ask` for their own path last, then call `now` with no await between.
+- Another directory in a synced folder's place waits for the human.
+- While a move of the library can still be undone (`held`), no stream runs and no pair ends.
 - An inode alone does not name a directory: two new disks give the same one (`Place.dir`).
 - A folder seen away (a disk unplugged) gets a new id at once (`renewed`): the disk can lack its last writes, and the
   old history deletes those files elsewhere. A disk that does not answer keeps its id.

@@ -295,10 +295,10 @@ brew upgrade askrubberduck/tap/duckdock          # Linux
 **Осторожно:** `~/.duckdock` на каждом хосте хранит его чаты, секреты и worktree. Если вы удалите эту папку, пропадёт
 работа, которую вы не отправили на git-сервер. Удаление duckdock её не трогает.
 
-1. Если вы включали удалённый доступ, выполните `duckdock remote disable`.
+1. Если вы включали удалённый доступ, выполните `duckdock remote disable` на машине, где работает пульт.
 2. Если у вас есть хаб, выполните `duckdock host unhub <alias>`.
-3. Для каждого удалённого хоста выполните `duckdock host rm <alias>`. Команда стирает на нём общие секреты. hostd
-   остаётся на хосте.
+3. Для каждого удалённого хоста выполните `duckdock host rm <alias>`. Команда стирает на нём общие секреты, если хост
+   отвечает. hostd остаётся на хосте.
 4. На каждом удалённом хосте остановите hostd: `kill $(cat ~/.duckdock/hostd.pid)`.
 5. Закройте приложение. Затем выполните `duckdock host off local`. Команда останавливает hostd на этой машине.
 6. На macOS выполните `brew uninstall --cask askrubberduck/tap/duckdock`, на Linux —

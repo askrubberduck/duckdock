@@ -20,6 +20,8 @@ paths:
 - Factory SQL and table names live only in `src/hostd/factory-store.ts` and `src/hostd/factory-store-*.ts`. Name a
   query for what it means (`itemsIn`, `keepRun`). The other factory modules keep the decisions and the
   `raw.transaction` boundaries. Only `factory-machine.ts` calls `moveItem`.
+- An item's chats are rows of `factory_chats`, one for each binding (run, role, seat). They are never columns of the
+  item or of its run.
 - A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts` or `factory-policy-*.ts`.
   It takes `now` as a parameter and never calls `Date.now()`. The caller does the effects. What an item does next at
   its stage is decided the same way in `src/hostd/factory-steps.ts`.
@@ -28,7 +30,11 @@ paths:
 - A new reason to wait is a kind in `WAITS` (`src/protocol/factory-waits.ts`) plus its entry in `BRANCH`
   (`src/hostd/factory-waits.ts`). It is never a new item field. `WAITS` is the one order of importance.
 - A new act of the human's on an item is a row in `ACTS` (`src/protocol/factory-acts.ts`), a member of the `act`
-  schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client.
+  schema, and an effect in hostd's and the mock's records. It is never a new method or a predicate in a client. A
+  screen sends an act with `doAct` and the item that it drew.
+- Both frontends draw the thread from `dialogueOf` (`src/client/talk.ts`), the advice from `foremanOf`
+  (`src/client/foreman.ts`) and the factory settings from `foremanTab` (`src/client/foreman-settings.ts`). A key that
+  the trusted project file sets is read-only in `foremanTab`.
 - `factory.line` shows the engine's own verdicts (`pathOf`, `readWhen`). Add a reason there, never in a second
   evaluator.
 
@@ -55,7 +61,9 @@ paths:
 - The builder comes from `taskPick` through `linePick`, in the human's spawn bounds (the human, 2026-12-16). The
   router's best counts only when it is one of the row's models.
 - Another builder after a failed review (`swap`) comes from the matrix row `opinion`, in the row's order (the human,
-  2026-12-16). It is a model that the chain has not used. The row `opinion` picks a builder in no other case.
+  2026-12-16). It is a model that the chain has not used. When the row says `other`, its family is not the family of
+  the chain's last builder. If the row is empty, the builder's row applies, the other family first. The row `opinion`
+  picks a builder in no other case.
 - A class's stages are data in its `FACTORY_CLASSES` row (the human, 2026-12-17). Read the row, never a class's name.
 
 ## Review
@@ -65,11 +73,12 @@ paths:
   the human queued the item, it goes to the human. A rework or a swap gives one more round.
 - From the third round a reviewer judges from its own last verdict on (`sinceOwn`). A new finding in older code goes
   to the notes and fails nothing. A new finding in a document fails a criterion only if it makes a reader decide
-  wrongly or build the wrong thing.
+  wrongly or build the wrong thing. A reviewer that never judged at its seat reads the whole work.
 - A rework by the human needs a new commit (the human, 2026-12-22). After a failed review on criteria still asked, a
   claim of the same commit goes back to the human without a review (`sameWork`). `reviewAgain` still judges that
   commit. A document is exempt.
-- Review seats rise by one for each risk signal and never fall (the human, 2026-12-17). A class with no reviewers
+- Review seats rise by one for each risk signal and never fall (the human, 2026-12-17). Risk seats stop at the free
+  review entries outside the builder's family. A class with no reviewers
   stays unreviewed, whatever its risk. Its check still runs.
 - The human changes a criterion of a parked code item with the act `amend` (2026-12-22). The change holds for the run.
   The ticket keeps its text. Only the task's own criteria change (`ownAsked`), never the two fixed ones or the kind's.
@@ -152,6 +161,8 @@ paths:
 - Only `lineOf` (`src/protocol/factory-steps.ts`) orders and refuses a project's `[factory.steps]`. An error there
   stops new starts only.
 - Read a project step's command from the trusted settings at each run, never from the item's line.
+- A project's step at or past its PR that waits for the human keeps its place (`standsFast`). Its acts are `rerun`
+  and `skip`.
 - A client draws a project's step from its title and its outcomes, as plain text. It has no code for one step.
 
 ## The thread
