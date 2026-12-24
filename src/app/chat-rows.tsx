@@ -295,6 +295,7 @@ export function Row({
 }
 
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
+// compact, running (a closed group's row): who and what, its step now and its age.
 function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact: boolean }) {
   const k = useContext(ChatKey)
   const r = x.result,
@@ -306,19 +307,33 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   const runs = callRuns(r, running, { bg: !!k && taskRuns(k, x.id) }),
     l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false),
-    no = deniedBy(r) // duckdock's check denied its start
+    no = deniedBy(r), // duckdock's check denied its start
+    who = agentWho(x.call?.input),
+    brief = compact && runs
   const head = (
     <>
       <span className="hstack">
         <Mark l={l} />
-        <b className="flex-none">{t('step.agent')}</b>
+        <b className="flex-none">{(brief && who) || t('step.agent')}</b>
         <span className="mono trunc">
-          {agentWho(x.call?.input) && `${agentWho(x.call?.input)} · `}
+          {!brief && who && `${who} · `}
           <TicketText s={summary(x.call?.input)} />
         </span>
       </span>
       {no ? (
         <span className="meta err trunc">{t('sub.denied')}</span>
+      ) : brief ? (
+        <>
+          <span className="meta trunc">{now}</span>
+          {x.call && (
+            <span className="meta">
+              <Elapsed
+                from={since(x.call.ts)}
+                whole
+              />
+            </span>
+          )}
+        </>
       ) : (
         <span className="meta trunc">
           {tn('count.toolUses', uses)}

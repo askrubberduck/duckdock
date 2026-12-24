@@ -1,7 +1,10 @@
 /** @jsxImportSource react */
-import { foldCaption, foldHead } from '../client/steps.ts'
+import { useContext } from 'react'
+
+import { foldHead } from '../client/steps.ts'
+import { taskRuns } from '../client/store.ts'
 import { foldPreview, type Group } from '../client/transcript.ts'
-import { STEP_ICON, ToolRow } from './chat-rows.tsx'
+import { ChatKey, ToolRow } from './chat-rows.tsx'
 import { ItemView } from './item-body.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Stat } from './ui/ui.tsx'
@@ -17,27 +20,19 @@ export function GroupRow({
   toggle: () => void
   running: boolean
 }) {
-  const h = foldHead(g.steps, g.texts)
-  const preview = open ? undefined : foldPreview(g)
+  const k = useContext(ChatKey)
+  const h = foldHead(g.steps)
+  const preview = open ? undefined : foldPreview(g, running, (id) => !!k && taskRuns(k, id))
   return (
     <div>
       <button
         className="fold-row w-full"
         aria-expanded={open}
         onClick={toggle}
-        title={foldCaption(g.steps)}
+        title={h.text}
       >
         <Chev />
-        <span className="xs trunc">{h.count}</span>
-        <span className="hstack gap-1 flex-none">
-          {h.kinds.map((k) => (
-            <Icon
-              key={k}
-              name={STEP_ICON[k]}
-              size={12}
-            />
-          ))}
-        </span>
+        <span className="xs trunc">{h.text}</span>
         {h.failed > 0 && <span className="xs err flex-none">{h.failed} ✕</span>}
         {h.add || h.del ? (
           <Stat
@@ -61,13 +56,14 @@ export function GroupRow({
                   <span className="trunc">{preview.text}</span>
                 </button>
               )}
-              {preview.tool && (
+              {preview.tools.map((x) => (
                 <ToolRow
-                  x={preview.tool}
+                  key={x.seq}
+                  x={x}
                   running={running}
                   compact
                 />
-              )}
+              ))}
             </>
           ) : (
             g.items.map((i) => (

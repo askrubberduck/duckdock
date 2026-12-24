@@ -805,6 +805,9 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 - Tool step (`.tool-line`): one `--t-xs` `--fg-muted` line with a 16px state slot, the verb, the target in `--fg`,
   and meta up to 35% wide. It opens to its input and output, indented by `--indent`. A log is up to 300px. A
   running step pulses in muted grey, not green. A failed step is `--err`.
+- Group of steps (`.fold-row`): what they did in words, the failed count in `--err`, the changed lines. Closed, it shows
+  one line for each step that still runs (`.fold-preview`). A subagent's line has its name in 600, its task, its step
+  now and its age. Subagents' reports back to back fold the same way.
 - Thinking: a fold in muted text.
 - Working line (`.working`): a spinner of text frames (`.turn-spin`) and the turn's time in mono `--fg`; the total in
   `--fg-faint`. When the turn waits for the human, the spinner is a `!` disc in `--warn`. The turn ends as one line at

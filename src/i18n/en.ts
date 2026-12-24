@@ -54,7 +54,6 @@ export const en = {
   'count.turns': '{n} turn|{n} turns',
   'count.turnsShort': '{n}t',
   'count.toolUses': '{n} tool use|{n} tool uses',
-  'count.messages': '{n} message|{n} messages',
 
   'notify.approval': 'needs approval: {tool}',
   'notify.question': 'asks you a question',
@@ -424,6 +423,8 @@ export const en = {
   'fold.search': 'searched {n} time|searched {n} times',
   'fold.edit': '{n} edit|{n} edits',
   'fold.cmd': '{n} command|{n} commands',
+  'fold.agent': '{n} subagent|{n} subagents',
+  'fold.report': '{n} subagent report|{n} subagent reports',
   'chat.running': 'running',
   'chat.turnTip': 'turn {n} · {start} → {end}',
   'chat.interrupted': 'interrupted',

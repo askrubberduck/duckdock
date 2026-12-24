@@ -27,6 +27,7 @@ import {
   type Key,
   timer,
   setInView,
+  taskRuns,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
 import {
@@ -297,9 +298,6 @@ function TurnFooter({
     >
       <span className="meta dots">
         <span>{f.took}</span>
-        <span>{f.at}</span>
-        {f.model && <span>{f.model}</span>}
-        {prefs().showCost && f.cost !== undefined && <span>{f.cost}</span>}
         {f.files > 0 && (
           <span>
             <button
@@ -335,7 +333,12 @@ function TurnFooter({
           </span>
         )}
       </span>
-      <span className="icon-row reveal">
+      <span className="meta dots reveal">
+        <span>{f.at}</span>
+        {f.model && <span>{f.model}</span>}
+        {prefs().showCost && f.cost !== undefined && <span>{f.cost}</span>}
+      </span>
+      <span className="icon-row reveal ml-auto">
         {final?.k === 'text' && (
           <CopyBtn
             className=""
@@ -631,7 +634,12 @@ export function Chat({
   const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
   const groupOpen = (g: Group) => open.get(openKey(g)) ?? false
   // the running turn's rows on screen: their background commands leave the strip above the composer
-  useEffect(() => setInView(k, callsInView(turns.at(-1), groupOpen)))
+  useEffect(() =>
+    setInView(
+      k,
+      callsInView(turns.at(-1), groupOpen, (id) => taskRuns(k, id)),
+    ),
+  )
   useEffect(() => () => setInView(k, new Set()), [k])
   const start = events.findLast((e) => e.type === 'turn_start')
   const wait = !!loading && !events.length // nothing but the spinner: a card drawn now would move once the events come

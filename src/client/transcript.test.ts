@@ -15,8 +15,10 @@ import { recorded } from './recorded-fixture.ts'
 import { foldHead } from './steps.ts'
 import { planMirror } from './tools.ts'
 import {
+  callsInView,
   collapse,
   duration,
+  foldPreview,
   foldThreads,
   groupTurns,
   heldMessages,
@@ -163,7 +165,7 @@ test('approvals: ids are per turn (codex reuses id 0); two pending stay in view;
     )
   expect(ids(codex([]))).toEqual(['q', 'b'])
   const folded = codex([call('c'), res('c')])
-  expect(folded[0]!.k === 'group' && foldHead(folded[0]!.steps).count).toBe('2 tool uses')
+  expect(folded[0]!.k === 'group' && foldHead(folded[0]!.steps).text).toBe('2 commands')
 })
 
 test('fold: steps and their texts between fold from two; the answer, a waiting approval and a running call stay as they belong', () => {
@@ -209,21 +211,59 @@ test('fold: steps and their texts between fold from two; the answer, a waiting a
   expect(g?.k === 'group' && ids(g.items)).toEqual(['1', 'b'])
 })
 
-test('an answer after the steps stays below the fold when the turn ends or is cut; only the last entry previews closed', () => {
+test('an answer after the steps stays below the fold when the turn ends or is cut; a closed fold shows what still runs; reports fold', () => {
   const head: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2')]
   const answer = { type: 'assistant_text', text: 'said' } as const
   const show = (...tail: AgentEvent[]) => collapse(groupTurns(evs(...head, ...tail))[0]!)
   const active = show(answer)
-  expect(active).toMatchObject([
-    { k: 'group', texts: 0 },
-    { k: 'text', e: { text: 'said' } },
-  ])
+  expect(active).toMatchObject([{ k: 'group' }, { k: 'text', e: { text: 'said' } }])
   expect(show(answer, { type: 'turn_end', turn: 1 })).toEqual(active)
   expect(show(answer, { type: 'turn_start', turn: 2 })).toEqual(active)
-  expect(show(answer, call('3'))).toMatchObject([{ k: 'group', texts: 1 }])
+  expect(kinds(show(answer, call('3')))).toEqual(['group'])
   const last = (...tail: AgentEvent[]) => collapse(groupTurns(evs(...head, ...tail))[0]!, [], true)
   expect(last()).toMatchObject([{ k: 'group', tail: true }])
   expect(last(answer)).toMatchObject([{ k: 'group', tail: false }, { k: 'text' }])
+  // a closed group shows each call that still runs, and nothing once its turn ended
+  const agents = ['a1', 'a2', 'a3', 'a4'].map((id) => call(id, 'Agent'))
+  const start: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('sh'), ...agents]
+  const end: AgentEvent[] = [
+    { type: 'assistant_text', text: 'they run' },
+    { type: 'turn_end', turn: 1 },
+  ]
+  const seen = (es: AgentEvent[], live: boolean, bg: string[] = []) => {
+    const [turn] = groupTurns(evs(...es)),
+      shown = collapse(turn!, [], true),
+      runs = (id: string) => bg.includes(id),
+      g = shown[0]!
+    if (g.k !== 'group') throw new Error('no fold')
+    const tools = foldPreview(g, live, runs)?.tools.map((x) => x.id) ?? []
+    if (live) expect([...callsInView({ turn: turn!, shown }, () => false, runs)]).toEqual(tools)
+    return tools
+  }
+  expect(seen([...start, res('a1'), res('sh')], true)).toEqual(['a2', 'a3', 'a4'])
+  const all = [...start, ...['sh', 'a1', 'a2', 'a3', 'a4'].map((id) => res(id))]
+  expect(seen(all, true)).toEqual(['a4']) // none runs: the last one, so the row does not blink between steps
+  // background ones have their placeholder results; past the turn a command shows in the strip, not here
+  expect(seen(all, true, ['sh', 'a2'])).toEqual(['sh', 'a2'])
+  expect(seen([...all, ...end], false, ['sh', 'a2'])).toEqual(['a2'])
+  expect(seen([...all, ...end], false)).toEqual([])
+  const [, back] = groupTurns(
+    evs(
+      ...all,
+      ...end,
+      { type: 'turn_start', turn: 2 },
+      res('a1'),
+      res('a2', true),
+      call('r', 'Read'),
+      call('q', 'Read'),
+    ),
+  )
+  const [reports, steps] = collapse(back!)
+  if (reports?.k !== 'group' || steps?.k !== 'group') throw new Error('no fold')
+  expect([foldHead(reports.steps), ids(steps.items)]).toMatchObject([
+    { text: '2 subagent reports', failed: 1 },
+    ['r', 'q'],
+  ])
 })
 
 test("background ends: an agent's or command's second result is an entry of its own, also turns later, named by its call", () => {
@@ -265,7 +305,7 @@ test("background ends: an agent's or command's second result is an entry of its 
       ['Read', 'r'],
     ],
   ])
-  // a command's end folds among its turn's steps and counts as no tool use; a subagent's report stays a row
+  // a command's end folds among its turn's steps and counts as no tool use; a lone subagent's report stays a row
   const [, t] = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -284,9 +324,9 @@ test("background ends: an agent's or command's second result is an entry of its 
   )
   const shown = collapse(t!)
   expect(kinds(shown)).toEqual(['group', 'done'])
-  expect(shown[0]!.k === 'group' && [shown[0]!.steps.map((s) => s.preview), foldHead(shown[0]!.steps).count]).toEqual([
+  expect(shown[0]!.k === 'group' && [shown[0]!.steps.map((s) => s.preview), foldHead(shown[0]!.steps).text]).toEqual([
     ['r', 'b'],
-    '1 tool use',
+    'read 1 file',
   ])
   // A text after a background command whose end has not come says the agent waits: it folds in while the turn runs.
   // Once the turn ends, its last text is the answer and stays below the group, the command running or not (the

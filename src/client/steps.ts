@@ -207,17 +207,18 @@ export const readNote = (s: Pick<Step, 'kind' | 'isError' | 'fromRead'>, out: st
   return n ? tn('tool.read', n) : ''
 }
 
-// A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), skills, instructions,
-// searches, edits, other tools, then commands ("read 3 files, 1 command", "read DD-1, the board, 2 files", "9 commands, 1 ✕").
-// The ✕ counts every failed step; a success has no mark.
-export function foldCaption(all: Step[]) {
+// What a fold's steps did, in words: what they read (duckdock's reads, then files, each once), skills, instructions,
+// searches, edits, other tools, subagents, commands, subagents' reports ("read 3 files, 1 command", "read DD-1, the
+// board, 2 files"). With only thinking or commands' ends in it: that step's name.
+function foldCaption(all: Step[]) {
   const steps = all.filter((s) => !isEnd(s))
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
-  const failed = steps.filter((s) => s.isError).length,
-    files = new Set(steps.flatMap((s) => s.files ?? [])).size,
+  const files = new Set(steps.flatMap((s) => s.files ?? [])).size,
     skills = new Set(steps.filter((s) => s.kind === 'skill').map((s) => s.title)).size,
     instructions = new Set(steps.flatMap((s) => (s.instruction ? [s.instruction] : []))).size,
     cmds = n('shell'),
+    agents = n('agent'),
+    reports = all.filter((s) => isEnd(s) && s.kind === 'agent').length,
     saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
     other =
       steps.length
@@ -227,36 +228,32 @@ export function foldCaption(all: Step[]) {
       - n('edit')
       - n('think')
       - cmds
+      - agents
       - steps.filter((s) => s.saw).length // a failed read counts as a tool
-  return [
-    saw.length
-      ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
-      : files && tn('fold.read', files),
-    skills && tn('fold.skill', skills),
-    instructions && tn('fold.instruction', instructions),
-    n('search') && tn('fold.search', n('search')),
-    n('edit') && tn('fold.edit', n('edit')),
-    other && tn('chat.tools', other),
-    cmds && tn('fold.cmd', cmds),
-    failed && `${failed} ✕`,
-  ]
-    .filter(Boolean)
-    .join(', ')
+  return (
+    [
+      saw.length
+        ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
+        : files && tn('fold.read', files),
+      skills && tn('fold.skill', skills),
+      instructions && tn('fold.instruction', instructions),
+      n('search') && tn('fold.search', n('search')),
+      n('edit') && tn('fold.edit', n('edit')),
+      other && tn('chat.tools', other),
+      agents && tn('fold.agent', agents),
+      cmds && tn('fold.cmd', cmds),
+      reports && tn('fold.report', reports),
+    ]
+      .filter(Boolean)
+      .join(', ') || t(all.some(isEnd) ? 'step.bg' : 'step.thinking')
+  )
 }
 
 // A run of back-to-back steps (tool calls and thinking) folds into one row from this many on.
 export const FOLD_MIN = 2
-// A fold's head, the app's and the TUI's: "3 tool uses, 1 message" (thinking counts in neither), its steps' kinds
-// (each once, in step order, at most 4), how many failed and the lines they changed; its caption (foldCaption) is its
-// tooltip only.
-export const foldHead = (steps: Step[], texts = 0) => ({
-  count: [
-    tn('count.toolUses', steps.filter((s) => s.kind !== 'think' && !isEnd(s)).length),
-    texts && tn('count.messages', texts),
-  ]
-    .filter(Boolean)
-    .join(', '),
-  kinds: [...new Set(steps.map((s) => s.kind))].slice(0, 4),
+// A fold's head, the app's and the TUI's: what its steps did (foldCaption), how many failed and the lines they changed.
+export const foldHead = (steps: Step[]) => ({
+  text: foldCaption(steps),
   failed: steps.filter((s) => s.isError).length,
   add: steps.reduce((n, s) => n + (s.change?.add ?? 0), 0),
   del: steps.reduce((n, s) => n + (s.change?.del ?? 0), 0),
@@ -272,7 +269,7 @@ export const doneTitle = (name: string) => t(isAgentTool(name) ? 'step.agent' : 
 // A background command's end (a late result, every agent's) as a step: BG_DONE_GLYPH, its command once; a
 // fold counts no step for it (its call counts). A failure keeps its line; a success's output shows only opened.
 export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>): Step => ({
-  kind: 'shell',
+  kind: isAgentTool(call.name) ? 'agent' : 'shell',
   glyph: BG_DONE_GLYPH,
   title: doneTitle(call.name),
   preview: oneLine(
@@ -283,8 +280,8 @@ export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>):
   done: true,
   ...(r.isError && { error: errorLine(r.output) }),
 })
-const isEnd = (s: Pick<Step, 'kind' | 'glyph'>) => s.kind === 'shell' && !!s.glyph
-// A late result that folds as its own step: a command's, not a subagent's (its report is content of its own).
+const isEnd = (s: Pick<Step, 'glyph'>) => s.glyph === BG_DONE_GLYPH
+// A late result that folds among its turn's steps: a command's. A subagent's report folds only with other reports.
 export const bgEnd = (call: CallLike) => !isAgentTool(call.name)
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
 export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'

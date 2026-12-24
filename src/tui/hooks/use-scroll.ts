@@ -10,9 +10,10 @@ import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 import { notify } from '../../client/notices.ts'
-import { pinned, hasOlder, loadOlder, release, state, type Key } from '../../client/store.ts'
-import { openKey, type Group, type Thread } from '../../client/transcript.ts'
+import { pinned, hasOlder, loadOlder, release, state, taskRuns, type Key } from '../../client/store.ts'
+import { foldPreview, openKey, type Group, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
+import { midTurn } from '../../protocol.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
 import { seqAt } from '../transcript.tsx'
 import { C } from '../views.tsx'
@@ -71,13 +72,22 @@ export function useScroll(m: ScrollModel) {
   const { away, cleared, cols, cur, lines, mainRef, turns, opened, r, shownChat, toggleStep, view } = m
   // the entries' seqs, as their boxes' ids (ev-<seq>): items, and each turn's footer
   const seqs = turns.flatMap((x) => [...x.shown.map(seqAt), ...(x.turn.end ? [x.turn.end.seq] : [])])
-  // A new step can move earlier text into its group. Preserve the scroll position across that change.
+  // A new step can move earlier text into its group, and a call that ends leaves the group's preview. Preserve the
+  // scroll position across these changes.
+  const live = !!cur && midTurn(cur.session.status),
+    calls = (g: Group, turn: boolean) =>
+      foldPreview(g, turn, (id) => !!cur && taskRuns(cur.key, id))?.tools.map((x) => x.seq) ?? []
   useKeepTop(
     mainRef,
     shownChat,
     turns
-      .flatMap((x) => x.shown)
-      .flatMap((x) => (x.k === 'group' ? [`${openKey(x)}:${x.items.at(-1)!.seq}`] : []))
+      .flatMap((x, n) =>
+        x.shown.flatMap((g) =>
+          g.k === 'group'
+            ? [`${openKey(g)}:${g.items.at(-1)!.seq}:${calls(g, live && n === turns.length - 1).join('+')}`]
+            : [],
+        ),
+      )
       .join(),
   )
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a

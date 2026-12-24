@@ -422,7 +422,7 @@ test("a thread and its first message's text as the agent got it open apart, as t
   expect(f).toContain('Post on the project feed by chat')
 })
 
-test('a closed group shows the latest message and tool, during and after the turn; a click opens and closes it', async () => {
+test('a closed group shows the latest message and tool while its turn runs, its head alone after; a click opens and closes it', async () => {
   const steps: AgentEvent[] = [
     { type: 'turn_start', turn: 1 },
     { type: 'thinking', text: 'look first' },
@@ -464,7 +464,7 @@ test('a closed group shows the latest message and tool, during and after the tur
         .map((l) => l.trimEnd())
     }
     const click = async () => {
-      const y = (await lines()).findIndex((l) => l.includes('tool uses'))
+      const y = (await lines()).findIndex((l) => l.includes('1 edit'))
       await act(async () => {
         await s.mockMouse.click(2, y)
       })
@@ -480,8 +480,8 @@ test('a closed group shows the latest message and tool, during and after the tur
     const g = await mount(es)
     const closed = async () => {
       const f = (await g.lines()).join('\n')
-      expect(f).toContain('Checking the fix')
-      expect(f).toContain('a.ts')
+      expect(f.includes('Checking the fix')).toBe(es === steps)
+      expect(f.includes('a.ts')).toBe(es === steps)
       expect(f).not.toContain('make')
     }
     await closed()

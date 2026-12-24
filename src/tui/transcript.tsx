@@ -106,7 +106,7 @@ function GroupBody({
   'syntax' | 'width' | 'toggle' | 'turn' | 'go'
 >) {
   const x = useContext(StepsLive)
-  const preview = open ? undefined : foldPreview(group)
+  const preview = open ? undefined : foldPreview(group, !!rest.turn, (id) => !!x?.bg(id))
   if (!open && !preview) return null
   return (
     <box
@@ -128,25 +128,25 @@ function GroupBody({
               </text>
             </Click>
           )}
-          {preview.tool && (
+          {preview.tools.map((k) => (
             <box
-              key={preview.tool.seq}
+              key={k.seq}
               flexDirection="column"
               flexShrink={0}
             >
               <Entry
                 lang={locale()}
-                i={preview.tool}
+                i={k}
                 pending={false}
                 open={false}
                 compact
                 syntax={rest.syntax}
                 width={rest.width}
                 turn={rest.turn}
-                bg={!!x?.bg(preview.tool.id)}
+                bg={!!x?.bg(k.id)}
               />
             </box>
-          )}
+          ))}
         </>
       ) : (
         group.items.map((k) => {
@@ -276,9 +276,10 @@ export const Entry = memo(
       )
     }
     if (i.k === 'group') {
-      // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
-      const h = foldHead(i.steps, i.texts),
-        stat = h.add || h.del ? ` +${h.add} −${h.del}` : ''
+      // back-to-back steps (collapse), one line as a thread: what they did, failures, +/-; open, its steps on a │ line
+      const h = foldHead(i.steps),
+        stat = h.add || h.del ? ` +${h.add} −${h.del}` : '',
+        bad = h.failed ? `  ${h.failed} ✕` : ''
       return (
         <box
           flexDirection="column"
@@ -293,9 +294,8 @@ export const Entry = memo(
               flexShrink={1}
             >
               {open ? '▾ ' : '▸ '}
-              <span fg={C.text}>{h.count}</span>
-              {`  ${h.kinds.map((k) => KIND[k]).join(' ')}`}
-              {h.failed > 0 && <span fg={C.err}>{`  ${h.failed} ✕`}</span>}
+              <span fg={C.text}>{cut(h.text, width - 2 - bad.length - stat.length)}</span>
+              {bad && <span fg={C.err}>{bad}</span>}
             </text>
             {stat && (
               <text
@@ -432,6 +432,33 @@ export const Entry = memo(
           ? t('sub.denied')
           : `${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`)
       if (compact && agent) {
+        if (runs) {
+          const label = `${KIND.agent} ${[whom ?? t('step.agent'), arg].filter(Boolean).join(' · ')}`,
+            did = cut(now, Math.floor(width / 3))
+          return (
+            <box
+              flexDirection="row"
+              flexShrink={0}
+            >
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexGrow={1}
+                flexShrink={1}
+              >
+                {cut(label, width - did.length - 12)}
+              </text>
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                {did}
+              </text>
+              <RunAge from={e.ts} />
+            </box>
+          )
+        }
         const label = [whom, arg].filter(Boolean).join(' · ')
         return (
           <text
