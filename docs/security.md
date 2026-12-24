@@ -150,6 +150,8 @@ An agent's output is untrusted.
   path, which opens in duckdock. An image becomes a link, so nothing remote loads (`src/app/markdown.tsx`).
 - The file viewer shows an HTML file in a frame with an empty `sandbox`: no script, an opaque origin. An SVG goes
   through `<img>` (`src/app/viewer.tsx`).
+- The viewer of the window itself shows a PDF, in a frame without `sandbox`. duckdock sets the file's type from its
+  name, so a PDF cannot load as a page.
 - The web page has a content security policy: its own scripts, inline ones by hash, no framing, no forms
   (`src/serve/page.ts`). The desktop app has its own in `desktop/src-tauri/tauri.conf.json`.
 - An agent's `open_url` opens nothing. It puts a card in the chat for you to click. The link must be `http` or
@@ -157,12 +159,19 @@ An agent's output is untrusted.
 
 ## Updates and the supply chain
 
-- The client installs hostd on a host: it sends its own build over SSH.
+- The client installs hostd on a host: it sends its own build over SSH. SSH protects the transfer, so duckdock adds
+  no checksum of its own.
 - The app updates through Homebrew. The formula and the cask carry a SHA-256.
 - duckdock checks these downloads against a checksum: `gh`, `glab`, gVisor, the sync agent and a kit's binaries.
 - A new npm release waits 7 days before Dependabot or `bun install` takes it.
 - CI scans each PR and `main` for secrets with gitleaks. Each workflow's own token reads the repository only. The
   release workflow has one more token, to write the Homebrew tap. The workflows pin each action by its commit.
+
+**Known limits:**
+
+- An agent's CLI comes from its vendor's install script, over HTTPS and without a checksum: the vendors publish
+  none for the newest version. Tools from npm, uv and pipx have the checks of those tools only.
+- The release tag is not signed, and Apple has not notarized the desktop app. Each release has a `SHA256SUMS` file.
 
 ## Rules for code
 
