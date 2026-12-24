@@ -77,7 +77,6 @@ const PHASE: Record<Exclude<BasePlace, 'hold'>, Phase> = {
   proposed: 'GATE',
   deferred: 'GATE',
   queued: 'QUEUE',
-  plan: 'BUILD',
   build: 'BUILD',
   check: 'CHECK',
   review: 'INSPECT',

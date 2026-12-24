@@ -14,7 +14,6 @@ import {
   nameOf,
   lineConfig,
   linePick,
-  plannerPick,
   rerank,
   reviewerOrder,
   spawnBounds,
@@ -258,65 +257,6 @@ describe('limits', () => {
       rows.map(([name, , , , want]) => [name, want]),
     )
     expect(reviewerOrder(at([]), 'codex').map((e) => e.agent)).toEqual(['claude', 'codex']) // the default reviewers
-  })
-  test("A7: the planner (2026-12-16): a deep run alone, the plan row's models that can be held read-only, in the human's bounds, another family when the row says other", () => {
-    const opus = { agent: 'claude' as const, model: 'opus' },
-      codex = { agent: 'codex' as const }
-    const all = () => true,
-      free = spawnBounds([]),
-      x = { bounds: free, on: all, author: opus }
-    const at = (plan: object) => lineConfig({}, { plan })
-    const rows: [
-      string,
-      ReturnType<typeof at>,
-      string | null,
-      Parameters<typeof plannerPick>[2],
-      ReturnType<typeof plannerPick>,
-    ][] = [
-      ['standard: no plan stage', at({}), 'standard', x, null],
-      ['light: none', at({}), 'light', x, null],
-      ['no class: none', at({}), null, x, null],
-      ['deep, no models: claude, the one held read-only', at({}), 'deep', x, { pick: { agent: 'claude' } }],
-      ['deep: the row first that can be', at({ models: [codex, opus] }), 'deep', x, { pick: opus }],
-      [
-        'deep, none can be: why',
-        at({ models: [codex] }),
-        'deep',
-        x,
-        { why: 'no model of the plan row can be held read-only' },
-      ],
-      [
-        'all out: the first, it waits for its provider',
-        at({ models: [opus] }),
-        'deep',
-        { ...x, out: new Set(['claude']) },
-        { pick: opus },
-      ],
-      [
-        'claude off',
-        at({ models: [opus] }),
-        'deep',
-        { ...x, on: (a) => a !== 'claude' },
-        { why: 'each of its agents is off' },
-      ],
-      [
-        'outside the bounds',
-        at({ models: [opus] }),
-        'deep',
-        { ...x, bounds: spawnBounds([{ agents: [codex] }]) },
-        { why: "none of its models is in the human's bounds" },
-      ],
-      [
-        'other: not of the builder family',
-        at({ models: [opus], other: true }),
-        'deep',
-        x,
-        { why: "none of its models is of another family than this chat's" },
-      ],
-    ]
-    expect(rows.map(([name, cf, cls, y]) => [name, plannerPick(cf, cls, y)])).toEqual(
-      rows.map(([name, , , , want]) => [name, want]),
-    )
   })
   test('DD-104: a seat takes the entries not out in turn, starting over past them; none in: null, the item waits', () => {
     const o = ['a', 'b', 'c']
@@ -1208,7 +1148,7 @@ describe('the gate read', () => {
     )
     expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
     expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
-    // an FP-<n> off the line has no ticket: dead at once, never a tracker read (a killed subtask's next)
+    // an FP-<n> off the line has no ticket: dead at once, never a tracker read
     expect(dead(blockerWhy('FP-2', b('dropped')))).toBe(
       'blocker FP-2 dropped with no ticket: it never lands, so this task needs the human',
     )
@@ -1624,7 +1564,7 @@ test.each<[string, 'build' | 'pr', Run, string, string, string?]>([
   const r = {
       ...stand(place),
       ...({ key: 'ENG-1', kind: 'code', done: 'commits', source: 'human', hold: 0, risk: 0 } as const),
-      ...{ labels: null, parent: null, priority: null, class: null, class_by: null, plan: null, diff: null },
+      ...{ labels: null, parent: null, priority: null, class: null, class_by: null, diff: null },
       ...{ max_usd: null, max_turns: null, reviewers: 2, rules: null },
       went: run.own === undefined ? null : JSON.stringify({ spec: said('ok'), fix: said('pass'), scan: said('pass') }),
       ...{ sha: SHA, round: 1, check_out: run.checked ? '' : null, why: run.why ? JSON.stringify(run.why) : null },

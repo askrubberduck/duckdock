@@ -8,7 +8,6 @@ import { hasPr, isEnd } from './factory-steps.ts'
 
 // Each kind's own data. Agents' text is untrusted: stored redacted, shown, never run. by: as FactoryLog.by.
 interface TalkData {
-  plan: { text: string } // the planner's plan as it handed it in
   ask: { to: string; text: string; options?: AskOption[] } // the builder's question. to: human, or a role
   answer: { by: string; text: string }
   dispute: { criterion: string; text: string; why: string } // the builder's, of a criterion that a review failed

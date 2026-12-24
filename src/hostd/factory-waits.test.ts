@@ -111,9 +111,9 @@ test('waitsOf: each fact, its wait, who holds it and its id; the one the human o
   // every kind has its row
   const seen = new Set(rows.flatMap((r) => r[3].split(', ').map((w) => w.split(' ')[0])).filter(Boolean))
   expect([...seen].toSorted()).toEqual([...WAITS].toSorted())
-  // a planning item's outage is its planner's; none bound yet: no one's
-  const agent = (chats: WaitFacts['chats']) =>
-    waitOf({ waits: waitsOf(facts('plan', { waitUntil: 60, pick: 'claude', chats })) }, 'outage')?.agent
-  expect(agent([{ role: 'planner', seat: 0, agent: 'codex' }])).toBe('codex')
-  expect(agent([])).toBeNull()
+  // an outage at a project's agent step is its agent's; a building one's is its builder's
+  const agent = (at: Place, chats: WaitFacts['chats']) =>
+    waitOf({ waits: waitsOf(facts(at, { waitUntil: 60, pick: 'claude', chats })) }, 'outage')?.agent
+  expect(agent('build/scan', [{ role: 'build/scan', seat: 0, agent: 'codex' }])).toBe('codex')
+  expect(agent('build', [{ role: 'builder', seat: 0, agent: 'grok' }])).toBe('grok')
 })

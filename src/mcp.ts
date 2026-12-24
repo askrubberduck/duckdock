@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat or a step's agent's (DUCKDOCK_MCP_ROLE), factory_plan alone in a deep item's planner chat (DUCKDOCK_MCP_PLANNER). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat or a step's agent's (DUCKDOCK_MCP_ROLE). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -73,7 +73,7 @@ const WAITED = {
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
-type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role' | 'planner'
+type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role'
 function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   name: string
   for: For
@@ -547,16 +547,6 @@ const TOOLS = [
     send: (a, token) => ({ token, text: a.text }),
     text: () => 'Answer sent to the builder. Stop here.',
   }),
-  // Only in a planner chat (DUCKDOCK_MCP_PLANNER): its plan for the builder, as factory.plan.
-  tool({
-    name: 'factory_plan',
-    for: 'planner',
-    method: 'factory.plan',
-    description: `Hand in your plan for the task: one markdown text, up to ${MAX_FACTORY_RESULT} characters. The builder gets it with its task. If the task is too big for one PR, add subtasks instead: each goes to the gate as a new task, and this task ends. Then stop.`,
-    args: PARAMS['factory.plan'].omit(noToken),
-    send: (a, token) => ({ token, plan: a.plan, ...(a.subtasks && { subtasks: a.subtasks }) }),
-    text: () => 'Plan recorded. Stop here.',
-  }),
   // Only in the chat of a role or of a step's agent (DUCKDOCK_MCP_ROLE): its answer at the step, as factory.outcome.
   tool({
     name: 'factory_outcome',
@@ -586,7 +576,6 @@ type ListedFlags = {
   // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
   // for an agent whose MCP client waits long enough (AGENT_TRAITS longMcp)
   subagents?: false | 'start' | 'wait'
-  planner?: boolean // a deep item's planner chat (DUCKDOCK_MCP_PLANNER): factory_plan alone
 }
 export const listed = ({
   write,
@@ -598,9 +587,8 @@ export const listed = ({
   board = false,
   artifacts = false,
   subagents = false,
-  planner = false,
 }: ListedFlags) => {
-  const line = reviewer || builder || role || planner // a line's chat: the board alone (hostd lets a reviewer or role read it only between its calls)
+  const line = reviewer || builder || role // a line's chat: the board alone (hostd lets a reviewer or role read it only between its calls)
   const on: Record<For, boolean> = {
     ticket: tickets,
     chat: true,
@@ -609,7 +597,6 @@ export const listed = ({
     doc: builder && doc,
     code: builder && !doc,
     role,
-    planner,
   }
   return TOOLS.filter(
     (t) =>

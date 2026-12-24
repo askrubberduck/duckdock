@@ -4,7 +4,7 @@ import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
-import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
+import { type FactoryKind, type FactoryWrite, type LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
@@ -14,7 +14,7 @@ import type { FactoryLogCode, FactoryWhy } from './factory-why.ts'
 // session: absent, its chat is gone and only who it was is known. fallback: a reviewer's, the pool entry its seat takes
 // first, out when the chat was made, so it went to agent (absent: none was out).
 export interface ItemChat {
-  role: 'builder' | 'reviewer' | 'planner' | `role:${string}` | OwnStep
+  role: 'builder' | 'reviewer' | `role:${string}` | OwnStep
   seat: number
   session?: SessionId
   agent: AgentKind
@@ -93,11 +93,7 @@ export const stepChatOf = (
   i: Pick<FactoryItem, 'chats' | 'review' | keyof Standing> & { hold?: unknown; waits?: unknown },
 ) => {
   const at = placeOf(i)
-  return at === 'build'
-    ? builderOf(i)
-    : at === 'review'
-      ? reviewerOf(i)
-      : i.chats.find((c) => c.role === (at === 'plan' ? PLANNER_ROLE : i.step))
+  return at === 'build' ? builderOf(i) : at === 'review' ? reviewerOf(i) : i.chats.find((c) => c.role === i.step)
 }
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>

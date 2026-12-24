@@ -445,12 +445,7 @@ export function claudeOptions(
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback), the writes hostd
       // asks the human itself (MCP_HOSTD_ASKS)
       // and a factory role's answer and its step's outcome (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
-      if (
-        opts.mcp
-        && [...MCP_UNASKED, 'factory_answer', 'factory_outcome', 'factory_plan'].some(
-          (t) => tool === `mcp__duckdock__${t}`,
-        )
-      )
+      if (opts.mcp && [...MCP_UNASKED, 'factory_answer', 'factory_outcome'].some((t) => tool === `mcp__duckdock__${t}`))
         return { behavior: 'allow', updatedInput: toolInput }
       const id = toolUseID ?? crypto.randomUUID()
       // The CLI adds "Other" itself, so any typed answer goes; a multi-select's answers are comma-separated.

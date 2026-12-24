@@ -379,7 +379,7 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
 // log, the events DD-36's status comment is made of) as one lane.
 
 // A ticket the line has no item for: its pips by its tracker category, on a plain code item's line.
-const CODE_LINE = walkOf({ doc: false, plan: false, reviewers: 1, check: true, merge: false })
+const CODE_LINE = walkOf({ doc: false, reviewers: 1, check: true, merge: false })
 const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
   const n = x?.category === 'done' ? CODE_LINE.length : x?.category === 'started' ? 0 : -1
   return CODE_LINE.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
@@ -467,8 +467,8 @@ export function blockersOf(
 // the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
 // rounds (factory.reviews), a prReview station each in place of the PR's one review state; its window: the version it
 // was released in.
-// Its steps past build are stations (StepId), its plan and build one: its run.
-type StationKind = Exclude<StepId, 'plan' | 'build'> | 'in' | 'gate' | 'queue' | 'run' | 'prReview' | 'human' | 'ws'
+// Its steps past build are stations (StepId), its build one: its run.
+type StationKind = Exclude<StepId, 'build'> | 'in' | 'gate' | 'queue' | 'run' | 'prReview' | 'human' | 'ws'
 // The station it stands at now: c, or w when it waits for you.
 export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
 // Who took a step: its agent, who decided it, else the line.
@@ -516,7 +516,7 @@ export const stationLabel = (s: Station) =>
 const stationOf = (p: Place): StationKind | undefined =>
   p === 'hold'
     ? 'human'
-    : p === 'plan' || p === 'build'
+    : p === 'build'
       ? undefined
       : isStep(p)
         ? p
@@ -958,7 +958,7 @@ export const pathText = (s: Station, label: (s: Station) => string = stationLabe
   (s.kind === 'gate' ? [label(s), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls] : [label(s), s.by])
     .filter(Boolean)
     .join(' · ')
-// The step a running item is at, the same on both screens: planning, its planner and wait; building, its builder and wait (its last turn failed at the
+// The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
 // provider, till the outage's until) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
 // and the entry that was out; a project's step, its agent and wait.
 export const nowOf = (
@@ -973,8 +973,8 @@ export const nowOf = (
     ? { agent: agentOf(i), ...(wait || ((q?.by === 'human' || waitOf(i, 'approval')) && { mark: 'ask' as const })) }
     : placeOf(i) === 'review'
       ? { agent: at?.agent ?? null, ...wait, fallback: at?.fallback ?? null }
-      : at || placeOf(i) === 'plan'
-        ? { agent: at?.agent ?? null, ...wait }
+      : at
+        ? { agent: at.agent, ...wait }
         : null
 }
 

@@ -121,7 +121,6 @@ export const FACTORY_LOOK: Record<BasePlace, { glyph: string; role: Role }> = {
   proposed: { glyph: '◇', role: 'warn' },
   deferred: { glyph: '◇', role: 'muted' },
   queued: { glyph: '○', role: 'muted' },
-  plan: { glyph: '◌', role: 'ok' },
   build: { glyph: '●', role: 'ok' },
   check: { glyph: '◔', role: 'ok' },
   review: { glyph: '◐', role: 'ok' },

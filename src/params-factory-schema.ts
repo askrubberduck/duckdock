@@ -23,10 +23,10 @@ import {
   ticketKey,
   token,
 } from './params-base-schema.ts'
-import { FACTORY_KINDS, MAX_ASK, MAX_SUBTASKS, type Method } from './protocol.ts'
+import { FACTORY_KINDS, MAX_ASK, type Method } from './protocol.ts'
 import { bool, intRange, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
 
-// A new task's title (factory_propose, a plan's subtask) and its text.
+// A new task's title (factory_propose) and its text.
 const taskTitle = typed(
   (e) => z.string(e),
   'one line of 1 to 200 characters',
@@ -152,26 +152,6 @@ export const FACTORY_PARAMS = {
     evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
   }),
   'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
-  'factory.plan': P({
-    ...token,
-    plan: result.describe('The plan, markdown'),
-    subtasks: z
-      .array(
-        z.object({
-          title: taskTitle,
-          body: taskText
-            .describe('What and why, then an `## Acceptance criteria` heading with a list of checks')
-            .optional(),
-        }),
-        { error: 'a list' },
-      )
-      .min(2, 'at least 2 subtasks')
-      .max(MAX_SUBTASKS, `at most ${MAX_SUBTASKS} subtasks`)
-      .describe(
-        `Only when the task is too big for one PR: 2 to ${MAX_SUBTASKS} smaller tasks, in the order to build them. Each waits for the one before it`,
-      )
-      .optional(),
-  }),
   'factory.dispute_open': P({
     ...token,
     criterion: str.describe('Its id, as the review named it (c2, say)'),

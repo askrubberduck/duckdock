@@ -114,7 +114,7 @@ test("a 0.10.0 database's states become places: each item where it stood, a park
     proposed: 'proposed',
     deferred: 'deferred',
     queued: 'queued',
-    planning: 'plan',
+    planning: 'queued',
     working: 'build',
     claimed: 'check', // its round not open: the line's step opens it
     reviewing: 'review',
@@ -132,7 +132,7 @@ test("a 0.10.0 database's states become places: each item where it stood, a park
   for (const s of Object.keys(states)) row(raw, s, s, { session: `s-${s}`, workspace: 'w', criteria: '[]' })
   const parked: [string, string[], string][] = [
     ['h-queued', ['queued', 'waiting-human'], 'queued'],
-    ['h-planning', ['queued', 'planning', 'waiting-human'], 'plan'],
+    ['h-planning', ['queued', 'planning', 'waiting-human'], 'queued'],
     ['h-working', ['queued', 'working', 'waiting-human', 'waiting-human'], 'build'], // a note on the parked one
     ['h-claimed', ['queued', 'working', 'claimed', 'waiting-human'], 'review'],
     ['h-check', ['working', 'claimed', 'reviewing', 'waiting-human'], 'check'],
@@ -340,6 +340,66 @@ test("a 0.13 database's decide model and late defects go: a disputed item is the
   ).toEqual([])
   expect(await c2.call<unknown[]>('factory.decisions', { project: p.id })).toHaveLength(1)
 }, 30_000)
+
+// Before 0.14.0: an item at the line's plan step goes on, a parked one stays the human's, and the project's own step
+// before the build keeps its place, its journal and its chat.
+test("a 0.13 database's plan step goes: its items are queued again, a project's step before the build keeps its place", async () => {
+  const raw = openDb(await temp()).raw
+  const store = () => createFactoryStore(raw)
+  store()
+  for (const c of ['plan TEXT', 'subtasks TEXT', 'split INTEGER']) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c}`)
+  const steps = (...ids: string[]) => JSON.stringify(ids.map((id) => ({ id })))
+  const old = steps('plan', 'plan/scan', 'build', 'check')
+  for (const [key, phase, step, hold, code] of [
+    ['ENG-1', 'running', 'plan', 0, null],
+    ['ENG-2', 'running', 'plan', 1, 'noPlan'],
+    ['ENG-3', 'running', 'plan/scan', 0, null],
+    ['ENG-4', 'running', 'build', 0, null],
+  ] as const)
+    raw
+      .query(
+        `INSERT INTO factory_items (project, key, prompt, created_at, updated_at, phase, step, hold, line, wait_until, why, reason)
+        VALUES ('p', ?, 'x', 0, 0, ?, ?, ?, ?, 9, ?, 'was')`,
+      )
+      .run(key, phase, step, hold, old, code && JSON.stringify({ code, args: {} }))
+  raw.run("INSERT INTO factory_chats (project, key, run, role, created_at) VALUES ('p', 'ENG-3', 1, 'plan/scan', 0)")
+  raw.run("INSERT INTO factory_talk VALUES ('p', 'ENG-1', 1, 0, 'plan', '{}')")
+  for (const [from, to] of [
+    ['queued', 'plan'],
+    ['plan', 'plan/scan'],
+  ])
+    raw.run("INSERT INTO factory_log (project, key, ts, from_state, to_state) VALUES ('p', 'ENG-3', 0, ?, ?)", [
+      from!,
+      to!,
+    ])
+  const now = () => [
+    raw.query('SELECT key, phase, step, hold, line, wait_until, why FROM factory_items ORDER BY key').values(),
+    raw.query('SELECT role FROM factory_chats').values(),
+    raw.query('SELECT from_state, to_state FROM factory_log').values(),
+    raw.query('SELECT count(*) FROM factory_talk').values(),
+  ]
+  const s = store(),
+    line = steps('build/scan', 'build', 'check'),
+    want = [
+      [
+        ['ENG-1', 'queued', null, 0, null, null, null],
+        ['ENG-2', 'queued', null, 1, null, null, '{"code":"other","args":{"text":"was"}}'],
+        ['ENG-3', 'running', 'build/scan', 0, line, 9, null],
+        ['ENG-4', 'running', 'build', 0, line, 9, null],
+      ],
+      [['build/scan']],
+      [
+        ['queued', 'build/plan'],
+        ['build/plan', 'build/scan'],
+      ],
+      [[0]],
+    ]
+  expect(now()).toEqual(want)
+  const run = { project: asProjectId('p'), key: 'ENG-3', run: 1 }
+  expect([!!s.startedRun(run), s.wasBuilt(run)]).toEqual([true, false]) // its ticket moves once, its step is not over
+  store()
+  expect(now()).toEqual(want)
+})
 
 // Before 0.12.0: an open twin of a race drops, once; its item and the twins of old races stay as they are.
 test("a 0.11 database's open race ends: its item builds on alone", async () => {

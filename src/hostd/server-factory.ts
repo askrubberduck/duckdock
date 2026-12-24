@@ -40,7 +40,6 @@ export function factoryHandlers({ db, sessions, line, review }: FactoryDeps) {
     'factory.ask': line.ask,
     'factory.already': line.already,
     'factory.role_answer': line.roleAnswer,
-    'factory.plan': line.plan,
     'factory.dispute_open': line.disputeOpen,
     'factory.outcome': line.outcome,
     'factory.decisions': line.decisions,

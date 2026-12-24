@@ -957,7 +957,7 @@ type SessionOpts = {
   factory?: boolean
   factoryKey?: string
   reviewer?: boolean
-  role?: string // a role's name, the planner's mark, or a project's step's word (isOwn): its agent's
+  role?: string // a role's name, or a project's step's word (isOwn): its agent's
   write?: boolean // a step's agent that commits
 
   startedBy?: SessionId

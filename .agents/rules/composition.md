@@ -13,7 +13,7 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes twenty-five: `factory-machine.ts` (the only writer of an item's
+- `createFactory` (`src/hostd/factory.ts`) composes twenty-four: `factory-machine.ts` (the only writer of an item's
   state and `ver`: `transition`, `hold`, `patch`, the compare-and-set on `ver` before an act after an await (`apply`), the log, and the
   listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
   scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
@@ -24,8 +24,7 @@ hostd's factory and sessions are context modules that a root composes:
   composed module), `factory-views.ts` (an item's views and
   preview builds), `factory-chats.ts` (the turn router: a line chat's event to its binding's role, a turn's charge,
   outages, a removed chat, the watchdog, a limit's resume),
-  `factory-plan.ts` (the plan stage: a deep item's planner chat, `factory_plan`, the plan in), `factory-seats.ts` (protected paths, risk
-  seats, a seat's review entry), `factory-human.ts` (the human's resolve, stop, rank, halt, the To PR calls under way),
+  `factory-seats.ts` (protected paths, risk seats, a seat's review entry), `factory-human.ts` (the human's resolve, stop, rank, halt, the To PR calls under way),
   `factory-outage.ts` (providers out, probes, waits), `factory-roles.ts` (role chats,
   questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),
   `factory-line.ts` (the line's steps and a ticket's way on them, the readiness card; `factory-path.ts` is its pure part),
@@ -35,7 +34,7 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-metrics.ts`.
   `factory.ts` keeps config, the machine's own listeners (status, chat rows, board wakes) and the startup. The
   machine is part of `Deps`; a module registers its own listener (`on`) as it is created. So are the bindings
-  (`factory-bindings.ts`): an item's chat for each role (builder, reviewer seat, planner, `role:<name>`), its brief,
+  (`factory-bindings.ts`): an item's chat for each role (builder, reviewer seat, `role:<name>`), its brief,
   reminder and hold (`ask`), and the binding of a chat id (`bindingOf`).
 - `createSessions` (`src/hostd/sessions.ts`) composes ten: `sessions-turns.ts` (live chats, their events and turns),
   `sessions-workspaces.ts` (worktrees), `sessions-projects.ts` (projects), `sessions-files.ts` (a workspace's files), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,

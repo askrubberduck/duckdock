@@ -225,7 +225,6 @@ test("factory.line: the project's line with where each part comes from and what 
   const v = await see()
   expect([v.on, v.errors, v.item]).toEqual([true, [], undefined])
   expect(v.steps.map((s) => [s.id, s.from, !!s.off])).toEqual([
-    ['plan', 'built-in', false],
     ['build', 'built-in', false],
     ['check', 'host', true],
     ['review', 'local', false],
@@ -234,7 +233,7 @@ test("factory.line: the project's line with where each part comes from and what 
     ['window', 'built-in', false],
     ['accept', 'built-in', false],
   ])
-  expect(v.steps[3]).toMatchObject({
+  expect(v.steps[2]).toMatchObject({
     when: { paths: 'src/**' },
     outcomes: expect.arrayContaining([{ id: 'pass', to: 'pr' }]),
   })
@@ -302,7 +301,7 @@ test("factory.line: the project's line with where each part comes from and what 
     file: 'untrusted',
     errors: ['unknown setting project.factory.steps.review.when.label'],
   })
-  expect(bad.steps).toHaveLength(8)
+  expect(bad.steps).toHaveLength(7)
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   expect(await see('ENG-1')).toEqual({ on: true, errors: bad.errors, steps: [], rules: [], hooks: [] })
 })
@@ -489,7 +488,7 @@ describe('a command', () => {
     await l.reach('ENG-1', 'hold')
     await set(l, { steps: { triage: null } })
     await act(l.c, l.p.id, 'ENG-1', { do: 'requeue' })
-    expect((await l.reach('ENG-1', 'pr')).steps.map((s) => s.id)).not.toContain('plan/triage')
+    expect((await l.reach('ENG-1', 'pr')).steps.map((s) => s.id)).not.toContain('build/triage')
     expect(l.runs()).toHaveLength(1)
   })
 

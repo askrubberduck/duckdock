@@ -1,5 +1,3 @@
-import type { SQLQueryBindings } from 'bun:sqlite'
-
 import {
   type AgentKind,
   because,
@@ -49,7 +47,7 @@ import {
   unreadUntil,
   FP,
 } from './factory-policy.ts'
-import { keysOf, said, subtasksOf, whyOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { keysOf, said, whyOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 // The human's verdict at the gate with its fields.
@@ -71,7 +69,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     listOf,
     log,
     logHere,
-    advance,
     transition,
     must,
     hold,
@@ -213,63 +210,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     })
   // A line chat's new task at the gate, FP-<n> (from: its item; by: the log's source note); within the caller's
   // transaction. Then the owner's rules (autopass), once the caller's writes are done.
-  const putFp = (
-    from: ItemRow,
-    prompt: string,
-    kind: string,
-    done: string,
-    by: string,
-    f: Record<string, SQLQueryBindings> = {},
-  ) => {
+  const putFp = (from: ItemRow, prompt: string, kind: string, done: string, by: string) => {
     const key = fpKey(from.project)
-    store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now(), f)
+    store.putProposal(from.project, key, prompt, from.key, kind, done, Date.now())
     log({ project: from.project, key, run: 1 }, null, 'proposed', by)
     return key
-  }
-  // A plan's subtasks (factory.plan) as tasks: each its prompt; refused (why) when two are the same, or one is a task on
-  // the line already.
-  type Subtasks = NonNullable<ReturnType<typeof subtasksOf>>
-  const promptsOf = (tasks: Subtasks) =>
-    tasks.map((t) => `${t.title.trim()}${t.body?.trim() ? `\n\n${t.body.trim()}` : ''}`)
-  const subtasksWhy = (r: ItemRow, tasks: Subtasks) => {
-    const prompts = promptsOf(tasks).map(norm),
-      same = prompts.map((x) => sameAs(r.project, x, r.key)).find(Boolean)
-    if (r.split) return `${r.key} came from a split: it is not split again`
-    if (new Set(prompts).size < prompts.length) return 'two subtasks are the same'
-    if (prompts.includes(norm(r.prompt))) return 'a subtask repeats the item itself'
-    return same ? `a subtask is the same task as ${same.key} (${placeOf(same)})` : null
-  }
-  // A planning item's plan split it: each subtask a new task at the gate, as a builder's proposal, blocked by the one
-  // before (the first by none), in one write; the item dropped, as an epic's split. Refused (subtasksWhy, a task put on
-  // since the plan came in): none is put, and why is returned.
-  const splitPlan = (r: ItemRow, tasks: Subtasks) => {
-    const why = subtasksWhy(r, tasks)
-    if (why) return why
-    const prompts = promptsOf(tasks)
-    const keys = raw.transaction(() => {
-      const ks: string[] = []
-      for (const x of prompts) {
-        const before = ks.at(-1),
-          b = before ? JSON.stringify([before]) : null
-        ks.push(
-          putFp(r, x, r.kind, r.done, `plan of ${r.key} run ${r.run}`, {
-            split: 1,
-            ...(b && { blocked_by: b, gate_by: b, blocked: 1 }),
-          }),
-        )
-      }
-      advance(r, 'split', because('planSplit', { keys: ks.join(', ') }))
-      return ks
-    })()
-    mods().status(r.project, r.key) // its status comment names the subtasks (its why)
-    for (const k of keys)
-      try {
-        autopass(must(r.project, k))
-      } catch (e) {
-        const s = must(r.project, k) // still proposed: the human's gate has it
-        logHere(s, `autopass: ${(e as Error)?.message ?? e}`)
-      }
-    return null
   }
   // FP-<n>: the project's next, never one given before; within the caller's transaction.
   const fpKey = (project: ProjectId) => {
@@ -935,7 +880,5 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     recheck,
     sync,
     fpKey,
-    splitPlan,
-    subtasksWhy,
   }
 }

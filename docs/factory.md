@@ -1,6 +1,6 @@
 # Shape the factory line of a project
 
-The factory takes a ticket through a line of steps: plan, build, check, review, PR, merge, window, accept. A project
+The factory takes a ticket through a line of steps: build, check, review, PR, merge, window, accept. A project
 adds its own steps to this line and sets up the built-in ones. It does this in its settings, with no code in duckdock.
 
 Write the settings in `.duckdock/settings.toml` of the project. duckdock reads the file of the project's main checkout,
@@ -128,7 +128,7 @@ when = { labels = "api" }
 You can set up a built-in step, but you cannot move it.
 
 ```toml
-[factory.steps.plan]
+[factory.steps.check]
 off = true
 
 [factory.steps.review]
@@ -136,7 +136,7 @@ skip = ["diverge"]
 minutes = 90
 ```
 
-`off` and `when` work on plan, check, review and merge. `minutes` works on plan, build, check and review.
+`off` and `when` work on check, review and merge. `minutes` works on build, check and review.
 `skip = ["diverge"]` keeps the builder when a review does not converge.
 
 ## A rule: `[[factory.rules]]`

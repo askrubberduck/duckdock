@@ -64,8 +64,7 @@ export const openBlockers = (
 export const DEAD_BLOCKER: readonly string[] = ['blockerDead', 'blockerNoTicket']
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
 // to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
-// the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (a killed subtask's next
-// one goes to the human). A landed document clears; landed code ('landed') only once its SHA is in the base.
+// the human must act (dead). An FP-<n> off the line has no ticket to clear it: dead at once (the human's). A landed document clears; landed code ('landed') only once its SHA is in the base.
 export const blockerWhy = (
   k: string,
   b: Pick<ItemRow, keyof Standing | 'hold' | 'done'> | null | undefined,

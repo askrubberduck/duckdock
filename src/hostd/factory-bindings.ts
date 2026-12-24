@@ -1,5 +1,4 @@
 import {
-  PLANNER_ROLE,
   type AgentConfig,
   type FactoryNote,
   type FactoryWhy,
@@ -30,13 +29,11 @@ const marked = (role: ChatRole, o: ReturnType<Db['sessionOpts']>) =>
     ? !!o.factory
     : role === 'reviewer'
       ? !!o.reviewer
-      : role === 'planner'
-        ? o.role === PLANNER_ROLE
-        : o.role === (role.startsWith('role:') ? role.slice('role:'.length) : role)
+      : o.role === (role.startsWith('role:') ? role.slice('role:'.length) : role)
 
 // The chats of the line's runs, one binding a run, role and seat (factory_chats): each made, counted, judged and let go
 // here, and found by its session (bindingOf: the turn router's one lookup). ask is the one brief, remind and hold
-// path of a chat that owes the line an answer (a reviewer, a planner, a role, a project's step's agent).
+// path of a chat that owes the line an answer (a reviewer, a role, a project's step's agent).
 export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get' | 'ownedChat' | 'send'>) {
   const { db, store, sessions, get, ownedChat } = cx
   // A reviewer's binding is its seat's; every other role has one.
@@ -100,7 +97,7 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
     error: s.status === 'error',
     limited: !!sessions.limitOf(s.id),
   })
-  // The matter a chat owes (a verdict, a plan, an answer) asked of its settled chat s: the brief, one reminder, then
+  // The matter a chat owes (a verdict, an answer) asked of its settled chat s: the brief, one reminder, then
   // hold after two turns without it; a turn a restart cut short counts as one. answered: it is in (true back: settle
   // it). sent+1 before the send: an answer counts only within a sent turn. open:
   // the matter is still the chat's after the brief's await; sending: the item's own writes with sent+1.

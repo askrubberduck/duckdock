@@ -116,8 +116,6 @@ export const foremanFacts = (thread: Talk[]): Quote[] =>
           return x.log.reason ? [{ from: 'line', text: `${x.log.to}: ${x.log.reason}` }] : []
         case 'foreman':
           return x.by === 'human' ? [{ from: 'human', text: x.text }] : [] // its own words prove nothing
-        case 'plan':
-          return []
       }
     })
     .filter((q) => q.text.trim())

@@ -29,7 +29,6 @@ const bare: Partial<Record<Place, ActId[]>> = {
   proposed: [...GATE, 'class'],
   deferred: [...GATE, 'class'],
   queued: ['class', 'rank'],
-  plan: ['stop', 'class'],
   build: ['stop', 'class'],
   check: ['stop', 'class'],
   review: ['stop', 'class'],

@@ -433,12 +433,6 @@ export function seedFactory(
   })
   fTalk.set('ENG-167', [
     {
-      kind: 'plan',
-      run: 1,
-      ts: m(1),
-      text: '1. Add the v2 writer beside v1.\n2. Keep the v1 columns and their order.\n3. Test the header.',
-    },
-    {
       kind: 'ask',
       run: 1,
       ts: m(4),

@@ -54,13 +54,13 @@ test('what each place means, from its position on the line', () => {
     isAfterMerge: at(isAfterMerge),
   }).toEqual({
     notStarted: 'proposed deferred queued',
-    takesWip: 'plan build check review',
-    isBegun: 'plan build',
+    takesWip: 'build check review',
+    isBegun: 'build',
     isJudging: 'check review',
     holdsTree: 'check review pr merge',
     hasPr: 'pr merge',
-    isLive: 'plan build check review pr merge hold',
-    isStarted: 'plan build check review pr merge accept hold',
+    isLive: 'build check review pr merge hold',
+    isStarted: 'build check review pr merge accept hold',
     isEnd: 'kept escaped closed dropped accepted already applied',
     isOffLine: 'window kept escaped closed dropped accepted already applied',
     isDead: 'escaped closed dropped',
@@ -77,10 +77,9 @@ test('each place reads back from its fields, and an ended one moves only by a re
   ])
 })
 
-const code: LineFacts = { doc: false, plan: false, reviewers: 1, check: true, merge: true }
+const code: LineFacts = { doc: false, reviewers: 1, check: true, merge: true }
 test.each<[string, Partial<LineFacts>, string]>([
   ['code, all rules set', {}, 'build check review pr merge window'],
-  ['a deep one', { plan: true }, 'plan build check review pr merge window'],
   ['no check, no merge rule', { check: false, merge: false }, 'build review pr window'],
   ['no reviewer', { reviewers: 0 }, 'build check pr merge window'],
   ['no reviewer, no check', { reviewers: 0, check: false }, 'build pr merge window'],
@@ -96,7 +95,6 @@ test.each<[string, Partial<LineFacts>, string]>([
 // Where each outcome of the built-in line leads. A merge, a close and a moved head leave the line or judge it again; a way
 // back is one of the attempts, or the human's with none left.
 test.each<[string, Partial<LineFacts> & { retryLeft?: boolean }, string]>([
-  ['plan', {}, 'pass:build split:dropped'],
   ['build', {}, 'pass:check already:check'],
   ['build', { check: false }, 'pass:review already:review'],
   ['build', { check: false, reviewers: 0 }, 'pass:pr already:pr'],
@@ -179,17 +177,17 @@ const made = (steps: Steps) => lineOf(project(steps))
 const scan = { run: ['scan'] }
 
 test.each<[string, Steps, string]>([
-  ['no steps of its own', {}, 'plan build check review pr merge window accept'],
+  ['no steps of its own', {}, 'build check review pr merge window accept'],
   [
     'one after each place: its word is the place and its name',
     {
-      a: { after: 'plan', ...scan },
+      a: { before: 'build', ...scan },
       b: { after: 'build', ...scan },
       c: { after: 'review', ...scan },
       d: { after: 'pr', ...scan },
       e: { after: 'merge', ...scan },
     },
-    'plan plan/a build check/b check review review/c pr pr/d merge window/e window accept',
+    'build/a build check/b check review review/c pr pr/d merge window/e window accept',
   ],
   [
     'before, and by another own step, in the order of the settings',
@@ -199,7 +197,7 @@ test.each<[string, Steps, string]>([
       x: { after: 'risk', ...scan },
       y: { before: 'legal', ...scan },
     },
-    'plan build check check/risk check/y check/legal check/x review pr merge window accept',
+    'build check check/risk check/y check/legal check/x review pr merge window accept',
   ],
 ])('the line of a project with %s', (_, steps, want) =>
   expect(
@@ -233,7 +231,7 @@ test.each<[Steps, string]>([
     'docs.agent must be an agent that can be held read-only, or the step one with write = true',
   ],
   [{ docs: { after: 'window', ...scan } }, 'docs.after must be a step up to merge'],
-  [{ docs: { before: 'plan', ...scan } }, 'docs.before must be a step after plan'],
+  [{ docs: { before: 'accept', ...scan } }, 'docs.before must be a step up to window'],
   [
     { a: { after: 'b', ...scan }, b: { after: 'a', ...scan } },
     'a.after must be a step that does not stand by this one',
@@ -266,7 +264,7 @@ test.each<[Steps, string]>([
     'd.outcomes must be without "merged": a word of the line\'s own',
   ],
   [
-    { d: { after: 'plan', ...scan, when: { paths: 'src/**' } } },
+    { d: { before: 'build', ...scan, when: { paths: 'src/**' } } },
     'd.when must be without paths and lines before the build',
   ],
   [
@@ -475,7 +473,6 @@ test('the way on a line: what passes each step over, and what is not known yet',
       .filter((s) => s.is !== 'yes')
       .map((s) => [s.id, s.is, s.by, ...(s.keys ?? [])].join(' '))
   expect(way({ merge: false }, unborn)).toEqual([
-    'plan no class',
     'check/sec no when labels',
     'check no off',
     'check/legal unknown when steps.risk',
@@ -486,7 +483,6 @@ test('the way on a line: what passes each step over, and what is not known yet',
     'accept no work',
   ])
   expect(way({}, { ...unborn, lines: 3, steps: { risk: 'low' } }, 'review')).toEqual([
-    'plan no class',
     'check/sec no when labels',
     'check no off',
     'check/legal no when steps.risk',
@@ -495,7 +491,6 @@ test('the way on a line: what passes each step over, and what is not known yet',
   ])
   // a step that is past was walked, by its word on this commit, or passed over: no diff now leaves neither unknown
   expect(way({}, { ...unborn, labels: ['auth'], steps: { risk: 'high' } }, 'pr')).toEqual([
-    'plan no class',
     'check/sec no went',
     'check no off',
     'check/legal no went',

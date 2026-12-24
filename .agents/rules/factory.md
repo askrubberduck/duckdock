@@ -93,18 +93,9 @@ paths:
   answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
   gate for the human: no rule confirms them. A go covers the criteria that the item showed. Others,
   written since (`unseen`: an edit, a filed proposal), bring it back to the gate.
-- A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17): `plan` (a plan stage
-  before the build) and `rows.build: 'routine'` (`light` builds from the routine
-  row; others `code`). Code reads the row, never a class's name.
-- A `deep` item plans before it is built (the human, 2026-12-16): the step `plan` before `build`. `plannerPick`
-  takes the matrix row `plan`, only its models that enforce read-only (`AGENT_TRAITS` `roles`), in the human's bounds.
-  None fits: the item builds without a plan, and the log says why. The planner is a read-only chat in the item's
-  worktree. Its `factory_plan` goes into the builder's first prompt as another agent's text.
-- A plan may split its item (the human, 2026-12-16): `factory_plan`'s `subtasks` (2 to `MAX_SUBTASKS`, in build order).
-  At the planner's turn's end `splitPlan` puts each on the gate as an FP-<n>, through the path `factory.propose` uses,
-  each blocked by the one before. The item drops (`planSplit`), as an epic's split. The gate admits them as usual.
-  A subtask (`split`) may plan, never split again. An FP-<n> blocker off the line has no ticket: its dependent goes to
-  the human at once (`blockerNoTicket`).
+- A class's stages are data in its `FACTORY_CLASSES` row (engine v2, the human, 2026-12-17):
+  `rows.build: 'routine'` (`light` builds from the routine row; others `code`). Code reads the row, never a class's name.
+- An FP-<n> blocker off the line has no ticket: its dependent goes to the human at once (`blockerNoTicket`).
 - Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
   `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
   not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
@@ -116,7 +107,7 @@ paths:
 - A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
-  else `picked`). The run's start and the planner read `picked`; the review and risk seats, the diverge's
+  else `picked`). The run's start reads `picked`; the review and risk seats, the diverge's
   chain read `wrote`. The wire's `chats` gives each chat's agent
   (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
   only shows the item; no stage reads it.

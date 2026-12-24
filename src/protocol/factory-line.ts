@@ -20,10 +20,6 @@ import type { FactoryWhy } from './factory-why.ts'
 import type { SettingsLayer } from './settings.ts'
 
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
-// A deep item's planner chat's mark (its opts.role): read-only as a role's, never one of [roles]. It hands in its plan
-// with factory_plan, never claude's ExitPlanMode (an approval no one on the line answers).
-export const PLANNER_ROLE = 'planner',
-  PLANNER_DENIED_TOOLS = [...ROLE_DENIED_TOOLS, 'ExitPlanMode']
 export const MAX_ROLE_BRIEF = 4000,
   MAX_ASK = 4000,
   MAX_ASKS = 3,
@@ -141,7 +137,6 @@ export interface FactoryWrite {
 export type FactoryKind = string
 export const FACTORY_KINDS = ['code', 'research', 'analytics', 'experiment', 'plan'] as const // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000 // a document's characters
-export const MAX_SUBTASKS = 6 // a plan's subtasks (factory.plan)
 // A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
 // probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
 // the full usage window's reset); account: the account's id; waits: its outages and failed probes in a row.

@@ -25,12 +25,12 @@ import type { Ctx, Deps } from './factory.ts'
 import { limits } from './limits.ts'
 
 // The scheduler: the tick over the items, the item lock (serial), admission to a wip place, and the step that hands
-// an item to its stage (factory-plan.ts, factory-stage-review.ts). Each stage reads its facts, asks its decide in
+// an item to its stage (factory-stage-review.ts). Each stage reads its facts, asks its decide in
 // factory-steps.ts, and applies it through the machine. A run's start and its builder's judgment are
 // factory-stage-build.ts's, the project's check factory-stage-check.ts's.
 export function createEngine(cx: Deps, mods: () => Ctx) {
   const { advance, bindings, chat, config, db, get, halted, hold, leads, sessions, stepsIn, store, walks } = cx
-  // The item's chats mid-turn (builder, its seat's reviewer, planner, roles): what a stop interrupts.
+  // The item's chats mid-turn (builder, its seat's reviewer, roles): what a stop interrupts.
   const midChats = (r: ItemRow) =>
     store
       .chatsOf(r)
@@ -67,14 +67,13 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
     if (at?.id === 'accept') return mods().roleStep(r) // its acceptor's answer: the role's own limits
     const own = !!at && isOwn(at.id),
       fast = own && standsFast(at.id)
-    if (!at || (!own && !isJudging(at.id) && at.id !== 'plan')) return
+    if (!at || (!own && !isJudging(at.id))) return
     const c = config(r.project)
     const over = fast ? null : overOf(r, c)
     if (over) return hold(r, over)
-    // its plan, its commands and its review wait for the halt to end, its step's time with them
+    // its commands and its review wait for the halt to end, its step's time with them
     if (halted(r.project)) return void (own && store.setStepAt(r, Date.now()))
-    if (fast || (own && baseOf(at.id) === 'plan')) return mods().runStep(r, at)
-    if (at.id === 'plan') return mods().plan(r, c!)
+    if (fast || (own && baseOf(at.id) === 'build')) return mods().runStep(r, at)
     const seats = seatsNow(r, c!),
       due = walks(r, 'check') && r.check_out === null // the project's check, once a round
     // built, its round not open yet; an agent that commits works first: the round opens on its commit
@@ -249,11 +248,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A chat an item on the line works or reviews with: session.archive refuses it.
       onLine: (session: SessionId) =>
-        !!mods().byChat(session)
-        || !!mods().byReviewer(session)
-        || !!mods().byPlanner(session, true)
-        || !!mods().byStep(session),
-      plans: (session: SessionId) => !!mods().byPlanner(session), // a planner chat: its MCP server lists factory_plan alone
+        !!mods().byChat(session) || !!mods().byReviewer(session) || !!mods().byStep(session),
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
       // A workspace an item still on the line works in: session.start never puts a user's chat there, and an archive or a
       // remove of it asks first.

@@ -67,10 +67,10 @@ export function createOutage(cx: Deps, mods: () => Ctx) {
     }
     return maybeOut(store.providersOut(), agent, a?.id)
   }
-  // The chat an item runs on now: the one that works on it (workChat), till its verdict, its plan or its outcome.
+  // The chat an item runs on now: the one that works on it (workChat), till its verdict or its outcome.
   const runsOn = (r: ItemRow) => {
     const at = placeOf(r)
-    const answered = isOwn(at) ? r.outcome : inRound(r) ? verdictOf(r, r.round, r.seat) : at === 'plan' && r.plan
+    const answered = isOwn(at) ? r.outcome : inRound(r) ? verdictOf(r, r.round, r.seat) : null
     return answered ? null : mods().workChat(r)
   }
   // Items whose chat runs on the provider (runsOn).

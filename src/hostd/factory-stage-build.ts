@@ -17,9 +17,10 @@ import {
   isLive,
   isJudging,
   isOwn,
+  walkOf,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { overOf, retryLeft } from './factory-policy-rules.ts'
+import { lineFacts, overOf, retryLeft } from './factory-policy-rules.ts'
 import { defectOf, failedSame, goneOf } from './factory-policy-verdict.ts'
 import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { amendNote, createPrompt } from './factory-prompt.ts'
@@ -29,7 +30,7 @@ import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
 
-// The build stage: a run's start (its worktree, its builder chat, a plan at its first start), its builder's
+// The build stage: a run's start (its worktree, its builder chat), its builder's
 // turns judged (judgeNow: the brief, a claim, a rework), the wait for its provider (resume), and the builder's own
 // tools (factory_result, factory_already).
 export function createBuild(cx: Deps, mods: () => Ctx) {
@@ -45,7 +46,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     advance,
     leads,
     transition,
-    walks,
     must,
     hold,
     judge,
@@ -53,11 +53,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     resultOf,
     send,
     sessions,
+    stepsIn,
     patch,
     settings,
     store,
   } = cx
-  const { blocksOf, planBlock } = createPrompt(cx, mods)
+  const { blocksOf } = createPrompt(cx, mods)
   // A new builder chat's: the router's best for the kind (why: its log note; one with FACTORY_ROUTE.minN finished runs)
   // when it is one of the class's row's models and in the human's bounds; else the row's pick (linePick).
   const builderOf = (
@@ -114,8 +115,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        const built = store.movedSince(r, (p) => p === 'build', 0),
-          p = !walks(r, 'plan') || r.plan || built ? null : await mods().planPick(r, c) // planned once a run, before it builds
         // Its rules and its line as they are now, its run's from here on. Moved, or the settings broken meanwhile: not now.
         const now = must(r.project, r.key)
         if (now.ver !== r.ver || (!now.line && !cx.lineOf(r.project).line)) return
@@ -123,17 +122,15 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           mods().startRules(Object.assign(r, now))
           if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
         }
-        if (p && 'why' in p) logHere(r, `no plan: ${p.why}`)
         // moved during the awaits (the human's stop, a hold): no ticket move, no chat
         if (
           !transition(
             r,
-            p && 'pick' in p ? 'plan' : built ? 'build' : leads(r, 'pass', 'plan'), // a project's step before the build: once
+            store.wasBuilt(r) ? 'build' : walkOf(lineFacts(r, c), null, stepsIn(r))[0]!.id, // a project's step before the build: once
             whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
           )
         )
           return
-        store.setChats(r, 'planner', { sent: 0, turns: 0 }) // a plan again (back from the human): its counts from none
         store.setChats(r, 'builder', { judged: 0 }) // back from the human: its chat judged again as it stands
         if (!again) mods().ticket(r, 'started')
       }
@@ -165,7 +162,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         patch(r, { workspace: w.id })
         if (!on()) return
       }
-      if (place === 'plan') return mods().plan(r, c) // the worktree its builder takes over
       if (isOwn(place)) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
@@ -205,15 +201,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       return void (await send(
         r,
         s.id,
-        b.lessons
-          + b.instruction
-          + b.kind
-          + b.why
-          + planBlock(must(r.project, r.key))
-          + before
-          + r.prompt
-          + amendNote(must(r.project, r.key))
-          + b.similar,
+        b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(must(r.project, r.key)) + b.similar,
         'task',
       ))
     }

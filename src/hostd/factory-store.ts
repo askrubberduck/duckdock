@@ -26,7 +26,6 @@ export {
   answeredAs,
   said,
   stepOf,
-  subtasksOf,
   toItem,
   viewStates,
   wentAt,
