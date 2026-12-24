@@ -417,28 +417,25 @@ export function createFactory({
     )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   const gitEnv = (h = settings.hostEnv()) => netEnv(h.env)
-  // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
-  // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
+  // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved since r (a stop,
+  // a park), also while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
   // interrupts nothing.
-  const moved = (r: ItemRow) => store.lastMove(r)
   const send = (
     r: ItemRow,
     session: SessionId,
     text: string,
     note: FactoryNote,
     extra?: { reply?: string; dispute?: Disputed },
-  ) => {
-    const m = moved(r)
-    return sessions.boardFactory({
+  ) =>
+    sessions.boardFactory({
       to: session,
       text,
       note,
       ticket: r.key,
       reply: extra?.reply,
       dispute: extra?.dispute,
-      still: () => moved(r) === m,
+      still: () => !!machine.current(r),
     }) // a factory post
-  }
   // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
   // as another chat.
   const ownedChat = (

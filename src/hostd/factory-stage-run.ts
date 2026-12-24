@@ -35,7 +35,7 @@ const HUMAN = { by: 'the human' }
 
 // A project's own steps ([factory.steps.<name>]): each one's command run, and where its outcome takes the item.
 export function createStepRun(cx: Deps, mods: () => Ctx) {
-  const { advance, apply, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
+  const { current, advance, apply, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
   const { sessions, settings, stepsIn, store, transition } = cx
   const indexIn = (r: ItemRow, p: Place) => stepsIn(r).findIndex((s) => s.id === p)
   const ahead = (r: ItemRow, at: StepRow, to: Place) => isStep(to) && indexIn(r, to) > indexIn(r, at.id)
@@ -165,8 +165,8 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
       const text = await readOut(file),
         whole = await kept()
       // Moved, halted or carried to another commit meanwhile: this answer is dropped, the step runs again.
-      const stored = get(r.project, r.key)
-      if (cx.down || stored?.ver !== r.ver || stored.sha !== r.sha || halted(r.project)) return
+      const now = current(r)
+      if (!now || now.sha !== r.sha || halted(r.project)) return
       if (takesWip(at.id) && !apply(r)) return
       if (out.failed?.code === NOT_YET) return void later()
       if (out.failed?.code === null) return late()

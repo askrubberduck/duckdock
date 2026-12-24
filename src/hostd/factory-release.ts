@@ -26,7 +26,7 @@ import {
 import { issueTracker } from '../tickets-shared.ts'
 import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
+import { blockerWhy, mergeHead } from './factory-policy-merge.ts'
 import { heldOf, landedOutside, windowEnd } from './factory-policy-release.ts'
 import { tableOf } from './factory-policy-verdict.ts'
 import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
@@ -59,6 +59,7 @@ export type Fetched = Map<string, Promise<{ code: number | null; stderr: string 
 // merge is factory-merge.ts's, the release cut factory-cut.ts's.
 export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
+    current,
     config,
     db,
     get,
@@ -237,9 +238,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (n) (logHere(r, because('released', { tag })), status(r.project, r.key))
   }
   // The review of was's sha holds at head, the same patch: false when the item moved meanwhile.
-  function carry(now: ItemRow, was: ItemRow, head: string) {
-    if (cx.down || !hasPr(placeOf(now)) || now.run !== was.run || halted(was.project) || now.sha !== was.sha)
-      return false
+  function carry(was: ItemRow, head: string) {
+    const now = current(was)
+    if (!now || halted(was.project) || now.sha !== was.sha) return false
     store.carryVerdicts(now, was.sha!, head)
     patch(now, {
       sha: head,
@@ -276,7 +277,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(dir, base, head, env))
     const gone = !!w.archivedAt || !existsSync(w.dir)
-    if (gone && same) return carry(must(r.project, r.key), r, head)
+    if (gone && same) return carry(r, head)
     // no poll clears it: a failed step, so its place goes to the next PR (failed in prPoll)
     if (gone) throw new Error('its workspace is archived: restore it')
     let st = await sessions.workspaceStatus({ id: r.workspace! })
@@ -294,7 +295,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         && (!here || (await gitRun(w.dir, ['merge-base', '--is-ancestor', here, head], env)).code !== 0)
       )
         return no(`the worktree's HEAD ${here?.slice(0, 12) ?? '?'} has commits the PR head lacks`)
-      if (!hasPr(placeOf(must(r.project, r.key))) || halted(r.project)) return false
+      if (!current(r) || halted(r.project)) return false
       const o = await gitRun(w.dir, ['reset', '--quiet', '--keep', head], env)
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
@@ -303,10 +304,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!diff) return no('its changed paths cannot be listed')
     const seats = mods().seatsNow({ ...r, ...diff }, c),
       risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
-    const now = must(r.project, r.key)
-    if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
-      return false
-    if (same && now.sha === r.sha) return carry(now, r, head)
+    const now = current(r)
+    if (!now || halted(r.project) || st.head?.sha !== head || st.dirty) return false
+    if (same && now.sha === r.sha) return carry(r, head)
     patch(now, diff)
     advance(now, 'moved', because('headMoved', { sha: head }), {
       ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
@@ -354,7 +354,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], pinned)
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
-    if (from === 'hold' ? placeOf(must(r.project, r.key)) !== from : !apply(r)) return // the human's: no limit holds it
+    if (from === 'hold' ? !current(r) : !apply(r)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, none created.
     const had = store.prOf(r),
       { cx } = settings.forge(r.project, w.dir, h.env, true)
@@ -619,17 +619,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const v = await read(r.project, k).catch(() => null)
       for (const x of v ? (v.children?.filter(idle) ?? [v.ticket]) : []) off.add(x.key.toUpperCase())
     }
-    let now = get(r.project, r.key)
-    const parked = !!now && placeOf(now) === 'hold' && DEAD_BLOCKER.includes(whyOf(now.why)?.code ?? '')
-    if (
-      cx.down
-      || !now
-      || now.run !== r.run
-      || (placeOf(now) !== 'queued' && !parked)
-      || !now.blocked
-      || now.blocked_by !== r.blocked_by
-    )
-      return
+    let now = current(r)
+    if (!now?.blocked || now.blocked_by !== r.blocked_by) return
+    const parked = placeOf(now) === 'hold' // for a dead blocker (deadBlocked)
     if (dead) return parked ? undefined : hold(now, dead)
     // Parked for a dead blocker that is not dead any more (done or unlinked in the tracker, back on the line): queued
     // again by itself, still blocked; what follows clears it or says what it waits for.
@@ -699,14 +691,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function land(r: ItemRow, l: Exclude<Awaited<ReturnType<typeof landedOf>>, null | 'failed'>, dir: string) {
     if (settings.isMoved(r.project)) return // a set-url since the read: undecided till the human confirms
     const ok = () => {
-      const now = get(r.project, r.key)
-      return !cx.down
-        && !halted(r.project)
-        && now?.run === r.run
-        && canMove(placeOf(now), 'window')
-        && (store.prOf(now) ?? null) === l.url
-        ? now
-        : null
+      const now = current(r)
+      return now && !halted(r.project) && canMove(placeOf(now), 'window') ? now : null
     }
     if (!ok()) return
     if (l.own) {

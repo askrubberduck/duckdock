@@ -26,6 +26,7 @@ import { namedRun, runCheck } from './scripts.ts'
 // The merge step, [factory.merge] on an item with its PR: its facts, the merge queue, the test on the base, and the merge itself.
 export function createMerge(cx: Deps, mods: () => Ctx) {
   const {
+    current,
     advance,
     bindings,
     config,
@@ -35,7 +36,6 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     halted,
     leads,
     logHere,
-    must,
     settings,
     store,
     kindsOf,
@@ -132,9 +132,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     }
     if (mine && !wait && m.test?.length) {
       const t = await baseTest(r, m.test, dir),
-        now = get(r.project, r.key)
-      // the test is long: the item may have moved meanwhile
-      if (!now || !hasPr(placeOf(now)) || now.run !== r.run || now.sha !== r.sha || halted(r.project)) return
+        now = current(r)
+      if (!now || now.sha !== r.sha || halted(r.project)) return // the test is long
       if (t)
         return rework(
           now,
@@ -145,7 +144,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
         )
     }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
-    if (!wait && hasPr(placeOf(must(r.project, r.key))) && !halted(r.project)) {
+    if (!wait && current(r) && !halted(r.project)) {
       try {
         if (v.draft !== false) await f.ready(cx, r.reason!)
         await f.merge(cx, r.reason!, { squash: true, sha: r.sha!, admin: m.admin })
@@ -230,8 +229,8 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
   }
   // Its merge wait (raw) as of a poll, with its step (mergeStepOf, shownWait). head: its project's queue head then.
   const setWait = (r: ItemRow, raw: FactoryWhy | null, head?: string) => {
-    const now = get(r.project, r.key)
-    if (cx.down || !now || !hasPr(placeOf(now)) || now.run !== r.run) return
+    const now = current(r)
+    if (!now || !hasPr(placeOf(now))) return // hasPr: a rework that it moved itself
     const was = whyOf(now.merge_why),
       step = mergeStepOf(stepOf(now.merge_step), r.sha!, raw, head === r.key, Date.now()),
       wait = shownWait(step, raw, was, head === r.key)

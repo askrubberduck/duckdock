@@ -526,14 +526,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           ORDER BY rowid
         `)
         .all(r.project, r.key, r.run),
-    // The rowid of the item's last move: what tells a send it moved meanwhile.
-    lastMove: (r: Pick<ItemRow, 'project' | 'key'>) =>
-      raw
-        .query<{ n: number | null }, Bind>(`
-          SELECT max(rowid) AS n FROM factory_log
-          WHERE project = ? AND key = ? AND from_state IS NOT to_state
-        `)
-        .get(r.project, r.key)!.n,
     startedRun: (r: Run) =>
       raw
         .query(`
