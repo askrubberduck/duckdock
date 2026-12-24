@@ -38,7 +38,7 @@ export interface Quote {
 // of the answer to its question, or of what the ticket's author must clarify.
 // amend: the criterion it would change, by its text shown, and the new words. ask: what the human said to it, which this
 // advice answers in answer. say: the same as one plain question to the human, with the main button's words (label) and the
-// next best act (other; note: as note); none: an advice before 0.12.0, or a model that left it out. ready with a why: it gave no answer, and the advice is the one before.
+// next best act (other; note: as note); none: the model left it out. ready with a why: it gave no answer, and the advice is the one before.
 export interface Advice {
   id: number
   state: 'asked' | 'ready' | 'none'

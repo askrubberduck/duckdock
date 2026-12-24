@@ -56,8 +56,8 @@ export interface FactoryItem extends Standing {
   run: number // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptedBy: who
-  // accepted its document ("human", before 0.14.0 "role:<name>").
-  // class: its class (FACTORY_CLASSES), set once: the default (kind: a kind's, before 0.11.0),
+  // accepted its document ("human").
+  // class: its class (FACTORY_CLASSES), set once: the default,
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. limits: its class's.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
@@ -166,7 +166,6 @@ export interface FactoryMetrics {
   humanMin: number
   inWindow: number
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
-  watchUsd?: number // the journal's dollars then, from before 0.14.0 (absent: none)
   released: number
   reinspects: number
   rounds: { prs: number; n: number }
@@ -306,7 +305,7 @@ export interface FactoryLog {
   reason: string | null
   code?: FactoryLogCode | null // what the reason is; none: a plain note
   // who decided the move: "the human", "rule <n>" (a write rule; "rule merge": [factory.merge];
-  // "rule release": [factory.release]), before 0.14.0 "role:<name>" and "decide:<spec>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
+  // "rule release": [factory.release]); null: the line's own.
   by: string | null
 }
 // One criterion's answer; text: the criterion, as hostd put it to the reviewer.

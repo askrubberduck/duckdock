@@ -172,7 +172,7 @@ const waitsIn = (f: WaitFacts): Wait[] =>
     return w ? [w] : []
   })
 // A clarify is out: the ticket waits for its author's edit, and advice on the text as it is would say the same again.
-export const clarifying = (why: FactoryWhy | null) => why?.code === 'clarify' || why?.code === 'clarifyBy'
+export const clarifying = (why: FactoryWhy | null) => why?.code === 'clarify'
 // The foreman's advice stands on the wait that it was asked on, while that is what the human is asked.
 export const waitsOf = (f: WaitFacts): Wait[] => {
   const waits = waitsIn(f),

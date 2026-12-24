@@ -249,7 +249,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         mods().push(host, s.id, {
           type: 'user',
           text: msg,
-          origin: { kind: 'factory', note: 'answer', ticket: i.key, reply: { by: 'human' }, body },
+          origin: { kind: 'factory', note: 'answer', ticket: i.key, reply: true, body },
         })
         mods().play(host, s.id, mods().turn(host, s.id, msg, false))
       }
@@ -338,7 +338,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!offers(i, 'rework')) throw new Error(`${i.key}'s builder chat is gone: queue it again`)
       fMove(i, 'build', HUMAN, 'the human')
     },
-    swap: (_, i) => fMove(i, 'build', HUMAN, 'the human'),
+    swap: (_, i) => (fMove(i, 'build', HUMAN, 'the human'), (i.attempts = 0)),
     already: (_, i) => {
       if (i.why?.code !== 'already') throw new Error(`${i.key} claims nothing done already`)
       fMove(i, 'already', HUMAN, 'the human')
@@ -368,7 +368,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       said(i, `criterion ${id} changed: ${to}`)
       talk(i, 'amend', { criterion: id, from, to })
     },
-    requeue: (_, i) => fMove(i, 'queued', HUMAN, 'the human'),
+    requeue: (_, i) => (fMove(i, 'queued', HUMAN, 'the human'), (i.attempts = 0)),
     toPr: (_, i) => {
       if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
@@ -897,8 +897,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           (d) =>
             ids.includes(d.project)
             && (!p.project || d.project === p.project)
-            && (!q
-              || [d.key, d.verdict, d.reason, d.matter, d.by, d.outcome].some((x) => x?.toLowerCase().includes(q))),
+            && (!q || [d.key, d.verdict, d.reason, d.matter, d.by].some((x) => x?.toLowerCase().includes(q))),
         )
         .reverse()
     },

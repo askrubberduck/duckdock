@@ -34,8 +34,8 @@ paths:
   last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
   row: the builder's row, the other family first.
 - A run's review converges (the human, 2026-12-22). After `FACTORY_LOOP.rounds` failed rounds since the human queued it,
-  over every builder, it goes to the human (`rounds`); a rework gives one more round. From the third round a reviewer
-  judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
+  over every builder, it goes to the human (`rounds`); a rework or a swap gives one more round. From the third
+  round a reviewer judges from its own last verdict on (`sinceOwn`): the findings of every seat since then, and what changed. A new
   finding in older code goes to the notes and fails nothing. A document has no diff: there a new finding fails a criterion
   only if a reader would decide wrongly or build the wrong thing by it. An agent that never judged at its seat reads the whole work.
 - A rework by the human needs a new commit (the human, 2026-12-22). A claim of the same commit whose review failed on
@@ -86,8 +86,7 @@ paths:
 - A dispute goes straight to the human (the human, 2026-12-24). A rule of the foreman's level may keep the criterion:
   only the human drops it. The row `opinion` picks another builder after a failed review alone.
 - No agent decides for the human: the product role and its watch (the human, 2026-12-22), the line's decide model and the
-  roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's. The journal
-  keeps the old rows for the history and the costs.
+  roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's.
 - A ticket needs no `Kind:` line and no criteria (the human, 2026-12-23). `specTicket` (`factory-foreman.ts`) is the one
   way the line reads a ticket: the foreman's model writes what the text lacks, once a text (`factory_specs`). Without an
   answer the kind is `code`, and no criteria is `not ready`. Criteria that the foreman wrote (`isDrafted`) wait at the
@@ -102,8 +101,7 @@ paths:
   `RISK.escapeMs` touched. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
-- One item, one build (the human, 2026-12-22): the line races no twin. The column `race` marks the old twins, which the
-  history and the metrics leave out.
+- One item, one build (the human, 2026-12-22): the line races no twin.
 - A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,

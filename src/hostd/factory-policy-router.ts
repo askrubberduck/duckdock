@@ -11,7 +11,7 @@ import {
   rankRoute,
 } from '../protocol.ts'
 import { DAY } from './factory-policy.ts'
-import { type LogRow, type RunRow, type ItemRow, whyOf } from './factory-store.ts'
+import { type LogRow, type RunRow } from './factory-store.ts'
 
 // Built-in kinds first, in their order, then the owner's by name.
 const rank = (k: string) => (FACTORY_KINDS as readonly string[]).indexOf(k) + 1 || 99
@@ -19,12 +19,11 @@ export const byKind = (a: string, b: string) => rank(a) - rank(b) || a.localeCom
 
 // The router (protocol.ts FactoryRoute): the runs whose last move (moves, in order) is an end in the days before now
 // (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
-// items. Before 0.12.0 an item could race a twin: one dropped as its race ended (raceOff) is no run of its builder; one that lost (raceLost) kept nothing.
+// items.
 export const routeFrom = (
   project: ProjectId,
   moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
-  rows: (Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>
-    & Partial<Pick<ItemRow, 'why'>>)[],
+  rows: Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>[],
   now: number,
 ): FactoryRoute => {
   const { minN } = FACTORY_ROUTE,
@@ -39,7 +38,7 @@ export const routeFrom = (
   >()
   for (const [id, to] of ends) {
     const r = byId.get(id)
-    if (!r?.builder_agent || whyOf(r.why)?.code === 'raceOff') continue // never built (a proposal dropped at the gate)
+    if (!r?.builder_agent) continue // never built (a proposal dropped at the gate)
     const g = JSON.stringify([r.kind, r.builder_agent, r.builder_model]),
       m =
         by.get(g)

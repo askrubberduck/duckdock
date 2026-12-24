@@ -368,7 +368,7 @@ export type UserOrigin =
       note: FactoryNote
       ticket?: string
       bad?: true
-      reply?: { by: string; product?: true }
+      reply?: true // the human's answer to the chat's question
       dispute?: Disputed // the verdict on the chat's factory_dispute
       body: string
     }

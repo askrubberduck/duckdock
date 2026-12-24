@@ -23,12 +23,7 @@ export function createJournal(cx: Deps) {
     reason: d.reason && settings.redactStored(d.reason),
     text: d.text && settings.redactStored(d.text),
     by: d.by,
-    watch: d.watch ? JSON.parse(d.watch) : null,
-    outcome: d.outcome,
-    watchUsd: d.watch_usd,
     ts: d.ts,
-    updatedAt: d.updated_at,
-    ...(d.revises && { revises: d.revises }),
   })
   // A model's env (decide.ts gateEnv).
   const modelEnv = (project: ProjectId, title: string) => gateEnv(settings, db, raw, project, title)
@@ -44,7 +39,7 @@ export function createJournal(cx: Deps) {
           .filter(
             (d) =>
               !q
-              || [d.key, d.subject, d.verdict, d.reason, d.text, d.matter, d.by, d.outcome, d.watch?.reason].some((x) =>
+              || [d.key, d.subject, d.verdict, d.reason, d.text, d.matter, d.by].some((x) =>
                 x?.toLowerCase().includes(q),
               ),
           )

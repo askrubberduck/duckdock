@@ -21,6 +21,7 @@ export {
   diffOf,
   amendedOf,
   droppedOf,
+  classByOf,
   keysOf,
   logOf,
   said,

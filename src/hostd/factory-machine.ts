@@ -97,7 +97,7 @@ export function createMachine(
     if (!reaches(stepsIn(r), placeOf(r), to, factsOf(r)))
       throw new Error(`factory item ${r.key} cannot go from ${placeOf(r)} to ${to}`)
     const { reason } = said(why)
-    // The log and the move as one: the line reads its log as what happened (wasBuilt, goesSince).
+    // The log and the move as one: the line reads its log as what happened (wasBuilt).
     raw.transaction(() => {
       // Only a working item asks: its question's wait (human minutes) ends with the move, the human's turn now the item's.
       if (now.ask) logHere(r, { code: 'questionDropped', text: `question dropped (${to})` })

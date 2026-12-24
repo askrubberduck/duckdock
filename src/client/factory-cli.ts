@@ -69,7 +69,6 @@ const report = (name: string, m: FactoryMetrics) =>
     `  on a limit ${share(m.limited)}`,
     `  human      ${m.humanMin} min`,
     `  in window  ${m.inWindow}`,
-    ...(m.watchUsd ? [`  decisions  $${m.watchUsd.toFixed(3)}`] : []),
     ...(m.kinds ?? []).map(
       (k) =>
         `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? '-' : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`,

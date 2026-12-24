@@ -520,7 +520,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const f = await fetchOf(dir, rm, fetched, env)
       if (f.code !== 0) return failed('git fetch', f)
       if ('release' in r) await releaseOf(r, dir, env, tags) // the item's row, not factory_runs'
-      // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
+      // The PR's own base; else (GitHub named none) its workspace's, else origin's default branch.
       const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, rm, heads, env))
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.

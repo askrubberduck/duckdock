@@ -22,8 +22,8 @@ waits for them, acts in one step, and loses no work when the client closes.
 
 - Own SSH hosts: hostd lives on each host and keeps sessions, secrets and logins there. Close the client; work goes on.
 - Many agents: five agents in one dock, with handoff between them.
-- Factory with a human in the loop: a ticket line where auto-pass happens only by a rule the human sets, with an
-  acceptor and a weekly cap.
+- Factory with a human in the loop: agents take a ticket from the human's go to its PR and the merge, and the human
+  decides what the line cannot.
 - Three clients, one contract: TUI, desktop app and web UI follow `src/protocol.ts`.
 
 ## Operating Context

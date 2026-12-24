@@ -2,21 +2,15 @@
 import type { FactoryDecision } from '../protocol.ts'
 import type { Client } from './types.ts'
 
-// A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
+// A journal line: id, when, the item, the verdict and who, why.
 export const decisionLine = (d: FactoryDecision) =>
   [
     `#${d.id}`,
     new Date(d.ts).toISOString().slice(0, 16).replace('T', ' '),
     d.key,
     d.subject,
-    `${d.verdict ?? '…'} by ${d.by}${d.revises ? `, revising #${d.revises}` : ''}`,
-    d.outcome,
-    [
-      d.reason,
-      d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`,
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    `${d.verdict ?? '…'} by ${d.by}`,
+    d.reason ?? '',
   ].join('\t')
 
 // A palette row of the journal, for both frontends: the line (tabs as two spaces), its project and host.

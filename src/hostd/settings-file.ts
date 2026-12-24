@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpat
 import { dirname, join } from 'node:path'
 
 import type { ProjectSettings, SettingsSource } from '../protocol.ts'
-import { dropRetired, isObj } from '../settings-schema.ts'
+import { isObj } from '../settings-schema.ts'
 import { inside } from './path.ts'
 import { checkProject, type Obj } from './settings-layers.ts'
 
@@ -130,8 +130,8 @@ export function readProjectFile(dir: string): ProjectFile {
     }
     try {
       const copy = structuredClone(parsed), // a copy: parsed stays as read
-        dropped = dropRetired(copy, 'project')
-      const line: string[] = [],
+        dropped: string[] = [],
+        line: string[] = [],
         settings = checkProject(copy, 'project', dropped, line)
       return {
         settings,

@@ -38,9 +38,6 @@ import {
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
-  dropRetired,
-  isGate,
-  refuseRetired,
   hostSettings,
   mcpName,
   parse,
@@ -90,19 +87,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretLayers(home)
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
-  // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
-  // goes silently, but a step that held the line (isGate) is said.
+  // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); an unknown
+  // key goes silently.
   const gone = new Map<string, string>()
   const badLine = new Map<string, string>() // a stored layer's factory line that does not parse, by scope (dock:<repo>: one repository's of dock.json's), till a write puts it right
   const old = db.settings('host')
   if ('typesafe' in old) db.setSettings('host', typesafeShim(old))
-  // The dock row, not swept (a server name it refuses is said by settings.get): its retired keys alone go.
-  const stored = db.settings('dock'),
-    was = JSON.stringify(stored)
-  const said = dropRetired(stored, 'dock').filter(isGate)
-  if (said.length) gone.set('dock', `dropped from app settings: ${said.join('; ')}`)
-  if (JSON.stringify(stored) !== was) db.setSettings('dock', stored)
-  const { repos, ...all } = stored
+  // The dock row, not swept (a server name it refuses is said by settings.get).
+  const { repos, ...all } = db.settings('dock')
   for (const [scope, v] of [
     ['dock', all],
     ...Object.entries(repos ?? {}).map(([k, x]) => [`dock:${k}`, { repos: { [k]: x } }] as const),
@@ -117,7 +109,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   ] as const) {
     const v = db.settings(scope),
       was = JSON.stringify(v),
-      dropped = dropRetired(v, at).filter(isGate),
+      dropped: string[] = [],
       line: string[] = []
     parse(schema, v, at, dropped, line)
     if (line.length) badLine.set(scope, line[0]!)
@@ -266,9 +258,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       else if (!file.settings) badPrefix = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`
     }
     const warning =
-      [file.warning, badPrefix, gone.get('dock'), gone.get('host'), gone.get(`local:${p.id}`)]
-        .filter(Boolean)
-        .join('; ') || undefined
+      [file.warning, badPrefix, gone.get('host'), gone.get(`local:${p.id}`)].filter(Boolean).join('; ') || undefined
     // The repo layer of its approved origin's repository (a moved copy's too: the one its editor shows, held): the human's
     // own, but for a copy trusted or opted in here, not moved (usesRepo); its env without what names a secret this host
     // lacks (repoEnv).
@@ -607,7 +597,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           { missing } = mcp(),
           run = shared()
         const warning = [
-          gone.get('dock'),
           gone.get('host'),
           secrets.error(),
           ...trackerGaps(),
@@ -658,7 +647,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // before: what must be done first, given the settings as they will be (a kits.dir's copy); it throws, nothing is
     // saved. Its end is told whether the save held.
     setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
-      refuseRetired(p.patch, 'host')
       const { v, saved } = checked('host', p.patch, (line) => checkHost(merge(host(), typesafeShim(p.patch)), line))
       const end = before?.(v)
       try {
@@ -720,7 +708,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           throw new HostError('stale', `factory.${path} changed since it was shown: look again`)
         patch = keyPatch(now, path, 'local', x)
       }
-      refuseRetired(patch, 'local')
       const scope = `local:${id}` as const,
         { v, saved } = checked(scope, patch, (line) =>
           checkProject(merge(db.settings(scope), patch), 'local', undefined, line),

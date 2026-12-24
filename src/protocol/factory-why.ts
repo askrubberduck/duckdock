@@ -12,15 +12,10 @@ export const FACTORY_WHY = {
   unfit: ['text'],
   kindChanged: ['from', 'to'],
   clarify: ['note'],
-  clarifyBy: ['by', 'note'],
   after: ['key'],
   drafted: [],
-  product: ['text'],
-  injected: ['by'],
   by: ['by'],
   byNote: ['by', 'note'],
-  goBy: ['by'],
-  goByNote: ['by', 'note'],
   readyHuman: [],
   blockers: ['keys', 'off'], // off: those of them that nobody put on the line
   blockerDead: ['key', 'state'],
@@ -31,8 +26,6 @@ export const FACTORY_WHY = {
   moved: ['to'],
   split: ['keys'],
   splitSkipped: ['keys', 'skipped'],
-  raceLost: ['to'],
-  raceOff: ['text'],
   deferred: ['by'],
   deferredNote: ['by', 'note'],
   killed: ['by'],
@@ -128,7 +121,7 @@ export type FactoryWhyCode = keyof typeof FACTORY_WHY
 export type FactoryWhy = { code: FactoryWhyCode; args: Record<string, string | number> }
 // What a journal row is (FactoryLog.code): its why's code, or a note's that is read again. A reader asks the code,
 // never the text. toHuman, humanAnswered, askClosed: a builder's ask as it waits for the human; question…: its chat's
-// own question. race, productResearch: an item that the line or the product put on. settled: an escape.
+// own question. settled: an escape.
 export type FactoryLogCode =
   | FactoryWhyCode
   | 'questionAsked'
@@ -138,8 +131,6 @@ export type FactoryLogCode =
   | 'forHuman' // a wait of the human's that begins with no move
   | 'humanAnswered'
   | 'askClosed'
-  | 'race'
-  | 'productResearch'
   | 'settled'
 // A journal row's words: a why, a note with its code, or a plain note.
 export type FactoryLogWhy = FactoryWhy | { code: FactoryLogCode; text: string } | string | null
@@ -172,15 +163,10 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   kindChanged: (a) =>
     `the ticket changed its kind from ${a.from} to ${a.to} since it was put on the line: back at the gate`,
   clarify: (a) => `clarify: ${a.note}`,
-  clarifyBy: (a) => `clarify (${a.by}): ${a.note}`,
   after: (a) => `after ${a.key}`,
   drafted: () => 'the ticket had no criteria: the foreman wrote them, yours to check',
-  product: (a) => `product ${a.text}`,
-  injected: (a) => `${a.by}: instructions to the agent in the ticket: yours to judge`,
   by: (a) => `by ${a.by}`,
   byNote: (a) => `by ${a.by}: ${a.note}`,
-  goBy: (a) => `go by ${a.by}`,
-  goByNote: (a) => `go by ${a.by}: ${a.note}`,
   readyHuman: () => 'ready: by the human',
   blockers: (a) => waitsFor(`${a.keys}`),
   blockerDead: (a) =>
@@ -192,8 +178,6 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   moved: (a) => `moved to ${a.to} by the hub`,
   split: (a) => `split into its tickets: ${a.keys}`,
   splitSkipped: (a) => `split into its tickets: ${a.keys}; not put on: ${a.skipped}`,
-  raceLost: (a) => `lost the race to ${a.to}`,
-  raceOff: (a) => `race over: ${a.text}`,
   deferred: (a) => `deferred by ${a.by}`,
   deferredNote: (a) => `deferred by ${a.by}: ${a.note}`,
   killed: (a) => `killed by ${a.by}`,

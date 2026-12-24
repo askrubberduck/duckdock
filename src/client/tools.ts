@@ -109,10 +109,8 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   factory_result: { act: 'say', glyph: '⚡' },
   factory_dispute: { act: 'say', glyph: '⚡' },
   factory_propose: { act: 'say', glyph: '⚡' },
-  factory_revise: { act: 'say', glyph: '⚡' }, // before 0.12.0, as factory_decide
   factory_already: { act: 'effect', glyph: '≡' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
-  factory_decide: { act: 'effect', glyph: '◇' },
   mcp_relay_put: { act: 'effect', glyph: '⚙' },
   mcp_relay_list: { act: 'read', glyph: '≡' },
 })
@@ -201,11 +199,6 @@ export function duckRow(
       }
     case 'factory_enqueue':
       return { verb: v('act.enqueue', 'act.enqueueLive'), what: key }
-    case 'factory_decide':
-      return {
-        verb: v('act.decide', 'act.decideLive'),
-        what: at(s('subject'), s('verdict'), firstLine(s('reason')) && `· ${firstLine(s('reason'))}`),
-      }
     case 'mcp_relay_list':
       return { verb: v('act.relayList', 'act.relayListLive'), what: '', saw: t('act.saw.relay') }
     case 'mcp_relay_put':
@@ -254,8 +247,6 @@ export function factorySayOf(
     const k = proposedKey(output)
     return { label: t('fsay.propose'), ...(k && { key: k }), ...body(s('prompt'), s('title').trim()) }
   }
-  if (tool === 'factory_revise')
-    return { label: t('fsay.revise', { n: String(o.decision ?? '?'), verdict: s('verdict') }), ...body(s('why')) }
   const criterion = s('criterion'),
     verdict = origins.find((x) => x.seq > c.seq && x.o.dispute?.criterion === criterion)?.o.dispute?.verdict
   return {
@@ -344,10 +335,8 @@ export const lineCall = (events: SessionEvent[]) => {
   )
   return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id))
 }
-// Its answer, the line's next message to the builder (UserOrigin's reply): by "human", a role or, before 0.12.0, the product (an
-// agent's text then: untrusted; product: the product's, on a question to the human).
-export const lineReplyOf = (o: UserOrigin | undefined) =>
-  o?.kind === 'factory' && o.reply ? { ...o.reply, text: o.body } : undefined
+// Its answer, the line's next message to the builder (UserOrigin's reply): the human's text.
+export const lineReplyOf = (o: UserOrigin | undefined) => (o?.kind === 'factory' && o.reply ? o.body : undefined)
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 interface DiffLine {

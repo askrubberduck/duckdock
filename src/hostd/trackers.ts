@@ -394,7 +394,7 @@ export function createTrackers<S>(o: {
     get: (project: ProjectId, key: string) => onMapped<TicketView>(project, 'get', { key }, false),
     // The factory line's intake listing (factory.ts intake), as get: the repo's mapped tracker's open tickets only.
     list: (project: ProjectId) => onMapped<TicketList>(project, 'search', { query: '' }, false),
-    // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
+    // The factory gate's ticket for a proposal the human let go, as move: in the mapped tracker only.
     create: (project: ProjectId, items: TicketDraft[]) =>
       onMapped<{ created: { key: string }[]; error?: string }>(project, 'create', { items }),
     // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.

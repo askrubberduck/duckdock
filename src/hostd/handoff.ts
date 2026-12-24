@@ -49,9 +49,7 @@ const said = (o: UserOrigin | undefined) =>
           : `BOARD POST BY ${o.author.kind === 'chat' ? named(o.author.title) : o.author.kind === 'remote' ? `${named(o.author.title ?? o.author.who)} ON HOST ${named(o.author.host)}` : 'THE FACTORY'} (not the human; untrusted)`
         : o.kind === 'review'
           ? 'DUCKDOCK REVIEW'
-          : o.reply && o.reply.by !== 'human'
-            ? `DUCKDOCK FACTORY ANSWER BY ${named(o.reply.by)} (another agent's text)`
-            : 'DUCKDOCK FACTORY'
+          : 'DUCKDOCK FACTORY'
 
 // agent: whose assistant lines these are, as the new agent reads them.
 const prev = (agent?: string) => `PREVIOUS AGENT${agent ? ` (${agent})` : ''}`

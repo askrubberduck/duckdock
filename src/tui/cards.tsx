@@ -239,7 +239,7 @@ export function LineQuestion({
   live?: boolean
   prompt?: boolean
   sent?: boolean
-  reply?: { by: string; text: string; product?: true }
+  reply?: string // the human's answer
 }) {
   return (
     <AskBlock
@@ -263,15 +263,10 @@ export function LineQuestion({
           {t('factory.answerSent')}
         </text>
       )}
-      {reply && reply.by !== 'human' && (
-        <text fg={C.warn}>
-          {t('factory.answerOf', { by: reply.product ? `${reply.by} (${t('factory.theProduct')})` : reply.by })}
-        </text>
-      )}
       {reply && (
         <text fg={C.dim}>
           {'  ⎿  '}
-          <span fg={C.bright}>{reply.text}</span>
+          <span fg={C.bright}>{reply}</span>
         </text>
       )}
     </AskBlock>

@@ -57,6 +57,7 @@ import {
   isAfterMerge,
   isStep,
   hasPr,
+  FOREMAN_BY,
   type Standing,
   type StepId,
   stepChatOf,
@@ -189,7 +190,7 @@ export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
 // ticket_edit, which asks the human before it writes.
-const UNFIT: readonly string[] = ['notReady', 'clarify', 'clarifyBy', 'unfit']
+const UNFIT: readonly string[] = ['notReady', 'clarify', 'unfit']
 export const refinable = (i: FactoryItem) =>
   (placeOf(i) === 'hold' || placeOf(i) === 'proposed') && UNFIT.includes(i.why?.code ?? '')
 const refinePrompt = (i: FactoryItem) =>
@@ -824,38 +825,21 @@ export const reviewLine = (r: FactoryReview) =>
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
 
-// A journal move's by as the screens say it: the human → you, decide:<spec> (a model before 0.14.0) → decide, opinion:<spec> → second
-// opinion, product:<role> (a role before 0.12.0) → product, role:<name> (before 0.14.0) → the name, foreman (a rule of its level) → the foreman, a rule as is. null, the line's own move: ''.
-export function byText(by: string | null): string {
-  if (!by) return ''
-  const [k, name] = by.split(/:(.*)/)
-  return by === 'the human'
-    ? t('factory.by.human')
-    : k === 'decide'
-      ? t('factory.by.decide')
-      : k === 'opinion'
-        ? t('factory.by.opinion')
-        : k === 'product'
-          ? t('factory.by.product')
-          : k === 'foreman'
-            ? t('foreman.name')
-            : k === 'role'
-              ? name!
-              : by
-}
+// A journal move's by as the screens say it: the human → you, foreman (a rule of its level) → the foreman, a rule as is.
+// null, the line's own move: ''.
+export const byText = (by: string | null): string =>
+  by === 'the human' ? t('factory.by.human') : by === FOREMAN_BY ? t('foreman.name') : (by ?? '')
 
-// The gate's verdict a journal row says (hostd's gate): a move out of the gate; a revision by the product before 0.12.0
-// (a go of a dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
-// (it stays proposed); an epic's go (it leaves, split into its tickets).
+// The gate's verdict a journal row says (hostd's gate): a move out of the gate; a kill of a queued item; research
+// (deferred "after <its FP key>", or logged where it stands); a clarify (it stays proposed); an epic's go (it leaves,
+// split into its tickets).
 const VERDICT: Partial<Record<Place, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
 export function verdictOf(r: FactoryLog): GateVerdict | undefined {
   if (!r.from) return undefined
-  if (r.from === 'dropped' && r.to === 'queued') return 'go'
   if (r.from === 'queued' && r.to === 'dropped') return 'kill'
   if (!atGate(r.from)) return undefined
   if (r.code === 'after' && (r.to === 'deferred' || r.from === r.to)) return 'research'
-  if (r.from === r.to)
-    return r.to === 'proposed' && (r.code === 'clarify' || r.code === 'clarifyBy') ? 'clarify' : undefined
+  if (r.from === r.to) return r.to === 'proposed' && r.code === 'clarify' ? 'clarify' : undefined
   if (r.to === 'dropped' && (r.code === 'split' || r.code === 'splitSkipped')) return 'go'
   return VERDICT[r.to]
 }

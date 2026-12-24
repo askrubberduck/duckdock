@@ -45,6 +45,7 @@ import {
   waitOf,
   placeOf,
   isJudging,
+  isStep,
   holdsTree,
   LINE,
   lineOf,
@@ -93,7 +94,6 @@ import { createWrites } from './factory-writes.ts'
 import { netEnv } from './git.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
-import type { Reply } from './sessions-board.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import type { Views } from './views.ts'
@@ -146,7 +146,7 @@ export type Deps = {
     session: SessionId,
     text: string,
     note: FactoryNote,
-    extra?: { reply?: Reply; dispute?: Disputed },
+    extra?: { reply?: string; dispute?: Disputed },
   ): Promise<{}>
   ownedChat(
     id: SessionId | null | undefined,
@@ -418,8 +418,9 @@ export function createFactory({
     ),
   )
   const ownLine = perPass((project): OwnLine => effectiveOr(project, (s) => lineOf(s), { line: LINE }))
+  // A stored line may hold a step that this build does not have (plan): it is left out.
   const stepsIn = (r: Pick<ItemRow, 'project' | 'line'>): readonly StepRow[] =>
-    r.line ? JSON.parse(r.line) : (ownLine(r.project).line ?? LINE)
+    r.line ? (JSON.parse(r.line) as StepRow[]).filter((s) => isStep(s.id)) : (ownLine(r.project).line ?? LINE)
   const judgesOf: Deps['judgesOf'] = (r, builder) =>
     effectiveOr(
       r.project,
@@ -441,7 +442,7 @@ export function createFactory({
     session: SessionId,
     text: string,
     note: FactoryNote,
-    extra?: { reply?: Reply; dispute?: Disputed },
+    extra?: { reply?: string; dispute?: Disputed },
   ) => {
     const m = moved(r)
     return sessions.boardFactory({

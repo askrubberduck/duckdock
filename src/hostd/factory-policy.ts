@@ -317,7 +317,7 @@ export const prOfWhy = (w: FactoryWhy | null): FactoryItem['pr'] =>
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 // w: its why, decoded.
 export const unready = (r: Pick<ItemRow, keyof Standing | 'hold'>, w: FactoryWhy | null) =>
-  placeOf(r) === 'proposed' && w && (notReady(w) || w.code === 'clarify' || w.code === 'clarifyBy')
+  placeOf(r) === 'proposed' && w && (notReady(w) || w.code === 'clarify')
     ? `${notReady(w) ? '' : 'not ready: '}${whyText(w)}`
     : null
 // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
