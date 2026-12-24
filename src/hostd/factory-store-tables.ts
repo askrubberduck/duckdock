@@ -17,9 +17,9 @@ export function factoryTables(raw: Database) {
   // source, spawnedFrom.
   // file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
-  // a JSON list; blocked: blocked. asking: Asking, JSON; answer: its answer in, not yet sent to the builder
-  // (redacted); asks: questions asked in the attempt asks_attempt (attempts then).
-  // dispute: Dispute, JSON, with the human's verdict on it (verdict, note) till the builder is told; disputes: the
+  // a JSON list; blocked: blocked. asking: Asking, JSON; due: Due[], JSON, the
+  // messages its builder is owed, in order, stored with the move or the act that causes them; dropped when the item leaves its build, not by a park; asks: questions asked in the attempt asks_attempt (attempts then).
+  // dispute: Dispute, JSON; disputes: the
   // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
   // order, from: its words till then).
   // accepted_by: FactoryItem's acceptedBy.
@@ -98,7 +98,7 @@ export function factoryTables(raw: Database) {
       blocked_by TEXT,
       blocked INTEGER NOT NULL DEFAULT 0,
       asking TEXT,
-      answer TEXT,
+      due TEXT,
       asks INTEGER NOT NULL DEFAULT 0,
       asks_attempt INTEGER NOT NULL DEFAULT 0,
       dispute TEXT,

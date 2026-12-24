@@ -74,6 +74,7 @@ describe('stage decide', () => {
       session: asSessionId('s1'),
       asking: null,
       dispute: null,
+      due: null,
       wait_until: null,
       file: 0,
     }
@@ -90,8 +91,9 @@ describe('stage decide', () => {
       ['building with no chat starts (a restart between worktree and chat)', { session: null }, true, 'start'],
       ['building, owed a judgment', {}, true, 'judge'],
       ['building, owed nothing', {}, false, null],
-      ['building, asking: its answer', { asking: '{}' }, true, 'reply'],
-      ['building, disputing: its verdict', { dispute: '{}' }, true, 'reply'],
+      ['building, asking: waits for the human', { asking: '{}' }, true, null],
+      ['building, disputing, a message due: sent', { dispute: '{}', due: '[]' }, false, 'judge'],
+      ['building, a message due in an outage: waits', { due: '[]', wait_until: NOW + 1 }, true, null],
       ['building, its outage wait over', { wait_until: NOW }, true, 'resume'],
       ['building, its outage wait on', { wait_until: NOW + 1 }, true, null],
       ['queued write batch files', { ...stand('queued'), file: 1 }, false, 'file'],
@@ -108,7 +110,6 @@ describe('stage decide', () => {
     const base: Parameters<typeof judgeOf>[0] = {
       defect: 'no commits on the branch',
       bg: false,
-      judged: false,
       retryLeft: true,
       halted: false,
     }
@@ -119,8 +120,6 @@ describe('stage decide', () => {
       ['a retry', {}, 'retry'],
       ['no retry left: the human', { retryLeft: false }, 'hold'],
       ['halted: the human', { halted: true }, 'hold'],
-      ['judged, its message never went: sent again', { judged: true, retryLeft: false }, 'resend'],
-      ['judged and halted: nothing', { judged: true, halted: true }, 'none'],
     ]
     for (const [name, x, want] of cases) expect([name, judgeOf({ ...base, ...x })]).toEqual([name, want])
   })

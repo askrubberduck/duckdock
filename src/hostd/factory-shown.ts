@@ -21,7 +21,8 @@ import {
   askOf,
   toItem,
   whyOf,
-  type Dispute,
+  disputeOf,
+  closing,
   type ItemRow,
   type ShownChat,
 } from './factory-store.ts'
@@ -65,7 +66,7 @@ export function createShown(cx: Deps, mods: () => Ctx) {
     const heldUntil = r.merged_at && windowEnd(r.merged_at, c)
     const i = { ...shown, heldUntil, steps, ...(inRound(r) && { review: { round: r.round, seat: r.seat, seats } }) }
     const q = askingOf(r.asking),
-      d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
+      d = disputeOf(r)
     // the chat at work now: a reviewer's only in its open round
     const at = placeOf(r),
       active = isJudging(at) && !isOwn(at) ? inRound(r) && reviewerOf(i) : at === r.step && stepChatOf(i),
@@ -90,8 +91,13 @@ export function createShown(cx: Deps, mods: () => Ctx) {
         asks: asksOf(r, cx.stepsIn(r)),
         ver: r.ver,
         busy: !!mods().prGoing(r),
-        asking: q && { ...askShown(q, settings.redactStored), answered: r.answer != null },
-        dispute: d && { ...d, why: settings.redactStored(d.why), evidence: settings.redactStored(d.evidence) },
+        asking: q && { ...askShown(q, settings.redactStored), answered: closing(r, q) },
+        dispute: d && {
+          ...d,
+          ruled: closing(r, d),
+          why: settings.redactStored(d.why),
+          evidence: settings.redactStored(d.evidence),
+        },
         ask: askOf(r.ask),
         watch: r.watch,
         blocked: !!r.blocked,

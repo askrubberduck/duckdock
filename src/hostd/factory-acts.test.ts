@@ -43,7 +43,7 @@ const rows: Row[] = [
   ['a question', on('build', { asking: ask }), ['answer', 'stop', 'class']],
   ['one answered', on('build', { asking: { ...ask, answered: true } }), ['stop', 'class']],
   ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
-  ['one ruled', on('build', { dispute: { ...dispute, verdict: 'keep' } }), ['stop', 'class']],
+  ['one ruled', on('build', { dispute: { ...dispute, ruled: true } }), ['stop', 'class']],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
   ['a To PR under way', on('hold', { busy: true }), ['class']],

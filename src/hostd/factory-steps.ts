@@ -17,47 +17,35 @@ import type { ItemRow } from './factory-store.ts'
 
 // The scheduler's act on an item at a tick (factory-engine.ts tick): those judged (isJudging), and one at a project's
 // step before its build with its worktree, step; a built one with no chat, and one at such a step, start (a restart between worktree and chat); a
-// working one whose chat the line owes a judgment (owed, read only then) is judged; one asking or disputing gets its
-// answer; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
+// working one whose chat the line owes a judgment (owed, read only then) is judged; one that owes its builder a message
+// (due) too, and one asking or disputing with none waits for the human; one whose outage wait is over resumes; a queued write batch files. null: nothing to do.
 export const tickOf = (
-  r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'dispute' | 'wait_until' | 'file'> & {
+  r: Pick<ItemRow, keyof Standing | 'hold' | 'workspace' | 'asking' | 'dispute' | 'due' | 'wait_until' | 'file'> & {
     session: SessionId | null
   },
   owed: () => boolean,
   now: number,
-): 'step' | 'start' | 'judge' | 'reply' | 'resume' | 'file' | null => {
+): 'step' | 'start' | 'judge' | 'resume' | 'file' | null => {
   const at = placeOf(r)
   const before = isOwn(at) && baseOf(at) === 'build'
   if (isJudging(at) || (before && r.workspace)) return 'step'
   if (before || (at === 'build' && !r.session)) return 'start'
   if (at === 'queued') return r.file ? 'file' : null
   if (at !== 'build') return null
-  if (r.asking || r.dispute) return 'reply'
+  if ((r.asking || r.dispute) && !r.due) return null
   if (r.wait_until) return r.wait_until <= now ? 'resume' : null
-  return owed() ? 'judge' : null
+  return r.due || owed() ? 'judge' : null
 }
 
 // A builder's idle turn judged (factory-stage-build.ts judgeNow), on its claim's defect: none, claimed; background
-// tasks run, their end judges; a turn judged already (judged: its seq at the mark, the message never went) sent again
-// unless halted; past its retries or halted, the human's; else a retry.
+// tasks run, their end judges; past its retries or halted, the human's; else a retry.
 export const judgeOf = (x: {
   defect: string | null
   bg: boolean
-  judged: boolean
   retryLeft: boolean
   halted: boolean
-}): 'claim' | 'waitBg' | 'none' | 'resend' | 'hold' | 'retry' =>
-  x.defect === null
-    ? 'claim'
-    : x.bg
-      ? 'waitBg'
-      : x.judged
-        ? x.halted
-          ? 'none'
-          : 'resend'
-        : !x.retryLeft || x.halted
-          ? 'hold'
-          : 'retry'
+}): 'claim' | 'waitBg' | 'hold' | 'retry' =>
+  x.defect === null ? 'claim' : x.bg ? 'waitBg' : !x.retryLeft || x.halted ? 'hold' : 'retry'
 
 // What makes a claim the human's (factory-stage-review.ts openRound, unreviewed); null: it goes on. Unreviewed (direct), a
 // protected path or done already: no PR of no commits. A dirty code tree: HEAD names the content that is judged, which a

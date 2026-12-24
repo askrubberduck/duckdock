@@ -64,11 +64,6 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
     withAsk: () => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE ask IS NOT NULL').all(),
     dropAsk: (r: Pick<ItemRow, 'project' | 'key'>) =>
       raw.query('UPDATE factory_items SET ask = NULL WHERE project = ? AND key = ?').run(r.project, r.key),
-    // updated_at alone: the item's first prompt goes now.
-    touch: (r: Pick<ItemRow, 'project' | 'key'>) =>
-      raw
-        .query('UPDATE factory_items SET updated_at = ? WHERE project = ? AND key = ?')
-        .run(Date.now(), r.project, r.key),
     // The columns set without updated_at: the item did not move.
     setBuilderModel: (project: string, key: string, model: string) =>
       raw.query('UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?').run(model, project, key),

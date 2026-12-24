@@ -14,7 +14,6 @@ import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
   because,
-  type Disputed,
   needOf,
   lineConfig,
   lineModels,
@@ -83,6 +82,7 @@ import {
   askOf,
   createFactoryStore,
   type By,
+  type Due,
   type ItemPatch,
   type ItemRow,
   type LessonRow,
@@ -137,13 +137,7 @@ export type Deps = {
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): Record<string, string>
-  send(
-    r: ItemRow,
-    session: SessionId,
-    text: string,
-    note: FactoryNote,
-    extra?: { reply?: string; dispute?: Disputed },
-  ): Promise<{}>
+  send(r: ItemRow, session: SessionId, text: string, note: FactoryNote): Promise<{}>
   ownedChat(
     id: SessionId | null | undefined,
     ws: WorkspaceId | null,
@@ -171,6 +165,7 @@ export type Ctx = Deps & {
   // factory-stage-build.ts: a run's start, its builder's turns judged, its provider's wait.
   start(r: ItemRow): Promise<void>
   judgeNow(r: ItemRow): Promise<void>
+  sendBack(r: ItemRow, outcome: string, why: FactoryWhy, m: Due, f?: ItemPatch, w?: By): Promise<void>
   resume(r: ItemRow): Promise<void>
   bySession(id: SessionId): ItemRow | null
   byChat(id: SessionId): ItemRow | null
@@ -247,7 +242,6 @@ export type Ctx = Deps & {
   }
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): ItemPatch
   // factory-answers.ts: the builder's questions and disputes answered, a document's acceptance.
-  replyStep(at: ItemRow): Promise<void>
   disputeBy(p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string }, by: string): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
@@ -417,23 +411,16 @@ export function createFactory({
     )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   const gitEnv = (h = settings.hostEnv()) => netEnv(h.env)
-  // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved since r (a stop,
+  // The line's message to a reviewer, and a note to a builder that no move causes (a builder's own messages: factory-stage-build.ts
+  // deliver), through the board (sessions-board.ts boardFactory): dropped if the item moved since r (a stop,
   // a park), also while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
   // interrupts nothing.
-  const send = (
-    r: ItemRow,
-    session: SessionId,
-    text: string,
-    note: FactoryNote,
-    extra?: { reply?: string; dispute?: Disputed },
-  ) =>
+  const send = (r: ItemRow, session: SessionId, text: string, note: FactoryNote) =>
     sessions.boardFactory({
       to: session,
       text,
       note,
       ticket: r.key,
-      reply: extra?.reply,
-      dispute: extra?.dispute,
       still: () => !!machine.current(r),
     }) // a factory post
   // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
@@ -582,7 +569,7 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status after a logged move; the chat rows
   // (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'watch', 'signed', 'merge_why']
+  const CHAT_COLS = ['hold', 'asking', 'dispute', 'ask', 'watch', 'signed', 'merge_why']
   machine.on('log', (r) => cx.status(r.project, r.key))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):

@@ -115,6 +115,7 @@ export function createMachine(
       write(
         r,
         {
+          ...(to !== 'hold' && to !== 'build' && { due: null }), // its build is over: its builder is owed nothing
           ...f,
           ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
           ver: now.ver + 1,
@@ -127,7 +128,7 @@ export function createMachine(
           ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
           ...(!fast && now.hold_why && { hold_why: null }),
           ...(now.ask && { ask: null }),
-          ...(now.asking && { asking: null, answer: null }),
+          ...(now.asking && { asking: null }),
           ...(now.dispute && { dispute: null }),
           ...(to === 'build' && now.already && { already: null }), // a claim of done already holds one working stint
         },

@@ -32,7 +32,7 @@ const rows: Row[] = [
   ['a question to the human', 'build', { asking }, 'question human 5', 'question'],
   ['an answered one', 'build', { asking: { ...asking, answered: true } }, 'question line 5', ''],
   ['a dispute', 'build', { dispute }, 'dispute human 6', 'dispute'],
-  ['one ruled, its builder not told yet', 'build', { dispute: { ...dispute, verdict: 'keep' } }, 'dispute line 6', ''],
+  ['one ruled, its builder not told yet', 'build', { dispute: { ...dispute, ruled: true } }, 'dispute line 6', ''],
   ['a question and a dispute', 'build', { asking, dispute }, 'question human 5, dispute human 6', 'question'],
   ["its chat's question", 'build', { ask }, 'approval human q1', 'approval'],
   ['a document', 'accept', { asks: asksOf({ step: 'accept' }, LINE) }, 'step human 3', 'step'],

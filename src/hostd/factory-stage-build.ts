@@ -1,8 +1,11 @@
 import {
   because,
+  midTurn,
   settled,
   type AgentConfig,
   type AgentKind,
+  type FactoryWhy,
+  type Session,
   type Params,
   type Result,
   builderModels,
@@ -25,7 +28,21 @@ import { defectOf, failedSame, goneOf } from './factory-policy-verdict.ts'
 import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { amendNote, createPrompt } from './factory-prompt.ts'
 import { authorOf, judgeOf } from './factory-steps.ts'
-import { alreadyOf, chainOf, said, whyOf, type ChatRole, type ItemRow } from './factory-store.ts'
+import {
+  alreadyOf,
+  chainOf,
+  askingOf,
+  disputeOf,
+  dueAdd,
+  dueOf,
+  said,
+  whyOf,
+  type By,
+  type ChatRole,
+  type Due,
+  type ItemPatch,
+  type ItemRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { gitLimits } from './git.ts'
 import { runFile } from './proc.ts'
@@ -35,6 +52,7 @@ import { runFile } from './proc.ts'
 // tools (factory_result, factory_already).
 export function createBuild(cx: Deps, mods: () => Ctx) {
   const {
+    apply,
     current,
     bindings,
     chat,
@@ -52,7 +70,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     judge,
     raw,
     resultOf,
-    send,
     sessions,
     stepsIn,
     patch,
@@ -173,29 +190,53 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       }
       await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
     })
+  // A new builder chat's first message: made as it goes, on the lessons and the likes of then.
+  const briefOf = (r: ItemRow) => {
+    const b = blocksOf(r),
+      moved = chainOf(r).at(-1)!.why
+    const before = moved
+      ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
+      : ''
+    return b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
+  }
+  // The only sender to a builder: the first message it is owed, once its chat ends its turn or its limit, the line runs
+  // and its provider is in. One that the chat refuses (open in its own CLI, say) parks the item. The chat stores it and due loses it in one transaction, so a restart sends it once; another send of it, or a
+  // move meanwhile, drops this one; a park keeps due.
+  async function deliver(r: ItemRow, s: Session, [m, ...rest]: Due[]) {
+    if (midTurn(s.status) || sessions.limitOf(s.id) || !apply(r) || (await mods().gated(r, s))) return
+    await sessions.boardFactory({
+      ...m!,
+      to: s.id,
+      ticket: r.key,
+      still: () => current(r)?.due === r.due,
+      taken: () =>
+        patch(r, {
+          due: rest.length ? JSON.stringify(rest) : null,
+          ...(m!.closes && m!.closes === askingOf(r.asking)?.ts && { asking: null }),
+          ...(m!.closes && m!.closes === disputeOf(r)?.ts && { dispute: null }),
+        }),
+    })
+  }
+  // Back to its builder with m on an outcome of its step: the move and the message as one, then sent. A document sent
+  // back is never delivered again unrevised.
+  async function sendBack(r: ItemRow, outcome: string, why: FactoryWhy, m: Due, f?: ItemPatch, w?: By) {
+    if (!chat(r)) return (patch(r, { doc: null }), gone(r))
+    if (advance(r, outcome, why, { stall: 0, doc: null, ...f, due: dueAdd(r, m) }, w)) await judgeNow(r)
+  }
   // read: the builder chat's last turn, its worktree and its commits' messages; decide: judgeOf; apply: the claim, the
   // human's hold, or a rework, each with the turn's judged mark (I4).
-  async function judgeNow(r: ItemRow): Promise<void> {
+  async function judgeNow(was: ItemRow): Promise<void> {
+    const r = current(was)
+    if (!r) return
     const s = chat(r)
     if (!s) return gone(r)
-    // A queued message runs: its turn_end judges; a wait, over or not: resume's; a question or dispute open: its answer's.
-    if (s.status !== 'idle' || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return
-    // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
-    if (!db.lastEvent(s.id, 'user')) {
-      if (halted(r.project) || (await mods().gated(r, s))) return
-      const b = blocksOf(r),
-        moved = chainOf(must(r.project, r.key)).at(-1)!.why
-      store.touch(r)
-      const before = moved
-        ? `duckdock factory: another agent worked on this task on this branch before you; its ${isDoc(r) ? 'document is' : 'commits are'} here. Its review loop did not converge: ${moved}\nFind the cause before you change more; do not repeat its attempts.\n\n---\n`
-        : ''
-      return void (await send(
-        r,
-        s.id,
-        b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(must(r.project, r.key)) + b.similar,
-        'task',
-      ))
-    }
+    if (r.wait_until) return // over or not: resume's
+    const due = dueOf(r)
+    if (due.length) return deliver(r, s, due)
+    // A queued message runs: its turn_end judges; a question or dispute open: its answer's.
+    if (s.status !== 'idle' || r.asking || r.dispute) return
+    // Its brief not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
+    if (!db.lastEvent(s.id, 'user')) return deliver(r, s, [{ note: 'task', text: briefOf(r) }])
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       seq = bindings.lastTurn(s.id), // the turns this judgment judges (I4): its mark commits with its act
       mark = bindings.of(r, 'builder')?.judged ?? 0,
@@ -226,12 +267,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
     // judges one that never comes (onSession). A candidate goes on.
     // ponytail: a task that never ends (a dev server) and no commits keep the item working until the human acts.
-    const judged = seq <= mark, // seq judged already: a retry whose message never went, the tree since done by hand
+    const judged = seq <= mark, // seq judged already: a claim cut short
+      once = (f: () => boolean) => (judged ? f() : judge(r, seq, f)),
       act = judgeOf({
         defect,
         bg: defect !== null && !!(bg || sessions.bgOf(now.id)),
-        judged,
-        retryLeft: retryLeft(r),
+        retryLeft: retryLeft(r) && !judged, // a claim cut short, its tree changed since: the human's
         halted: halted(r.project),
       })
     if (act === 'waitBg') return void mods().waitBg(now.id)
@@ -242,10 +283,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         !isDoc(at) && st.ahead && store.sentBack(at)
           ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))
           : null
-      if (same) {
-        const parked = () => transition(r, 'hold', because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') }))
-        return void (judged ? parked() : judge(r, seq, parked))
-      }
+      if (same)
+        return void once(() => transition(r, 'hold', because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') })))
       patch(r, diff)
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
@@ -276,43 +315,38 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       const text = db.lastEvent(now.id, 'assistant_text')?.text ?? '',
         model = db.lastEvent(now.id, 'turn_end')?.model ?? null
       const told = () => claim() && (store.talk(r, 'done', { text, agent: now.agent, model }), true)
-      if (!(judged ? claim() : judge(r, seq, told))) return
+      if (!once(judged ? claim : told)) return
       if (!direct) return mods().step(r)
       return (await mods().unreviewed(r, c, false)) ? mods().onward(r) : undefined
     }
-    if (act === 'none') return
     const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
-    if (act === 'hold') return void judge(r, seq, () => transition(r, 'hold', because('defect', { text: defect! })))
-    if (await mods().gated(r, s)) return
-    // Its retry judged, the message never went (hostd stopped between): it goes once the line runs and the provider is
-    // in, the retry not counted again.
-    if (act === 'resend') return void (await send(r, s.id, rework, 'rework'))
+    if (act === 'hold') return void once(() => transition(r, 'hold', because('defect', { text: defect! })))
+    if (await mods().gated(r, s)) return // no attempt spent while its provider is out
     const retry = because('retry', { text: defect! })
-    if (!judge(r, seq, () => (patch(r, { attempts: r.attempts + 1, ...said(retry) }), true))) return
-    logHere(r, retry)
-    await send(r, s.id, rework, 'rework')
+    const f = { attempts: r.attempts + 1, ...said(retry), due: dueAdd(at, { note: 'rework', text: rework }) }
+    if (!judge(r, seq, () => (patch(r, f), logHere(r, retry), true))) return
+    return judgeNow(r)
   }
   // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send
   // to a failed chat starts its agent again); a turn still running ends and is judged as usual.
-  const resume = (r: ItemRow) =>
-    mods().serial(r, async () => {
-      const s = chat(r)
-      if (!s) return gone(r)
-      if (
-        !settled(s.status)
-        || sessions.limitOf(s.id)
-        || placeOf(must(r.project, r.key)) !== 'build'
-        || halted(r.project)
-      )
-        return
-      const o = await mods().outFor(s.agent, r.project, s.id)
+  const resume = (was: ItemRow) =>
+    mods().serial(was, async () => {
+      const s = chat(was)
+      if (!s) return gone(was)
+      if (!settled(s.status) || sessions.limitOf(s.id) || placeOf(was) !== 'build' || halted(was.project)) return
+      const o = await mods().outFor(s.agent, was.project, s.id),
+        r = current(was)
+      if (!r) return
       if (o) return void patch(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
       const why = whyOf(r.why),
         out = why?.code === 'outage' ? why.args.err : undefined
-      patch(r, { wait_until: null, ...(out !== undefined && said(null)) })
-      if (out === undefined) return judgeNow(r)
-      await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`, 'notice')
+      const on = `duckdock factory: the provider was out (${out}). Carry on with the task.`
+      patch(r, {
+        wait_until: null,
+        ...(out !== undefined && { ...said(null), due: r.due ?? dueAdd(r, { note: 'notice', text: on }) }),
+      })
+      await judgeNow(r)
     })
   // The item whose chat (role) it is now (bindings.bindingOf), at a place where f holds.
   const boundIn = (id: SessionId, role: ChatRole, f: (p: Place) => boolean) => {
@@ -362,6 +396,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     reportedOf,
     start,
     judgeNow,
+    sendBack,
     resume,
     byChat,
     bySession,

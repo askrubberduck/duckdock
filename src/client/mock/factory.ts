@@ -199,7 +199,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     // as hostd's view: a document's at least one
     Object.assign(i, { class: cls, classBy: 'human', limits: { ...l, reviewers: seatsFor(l.reviewers, !!i.doc) } })
   }
-  // The verdict on the dispute: its builder told, the verdict on its user event (hostd's disputeReply).
+  // The verdict on the dispute: its builder told, the verdict on its user event (hostd's disputeBy).
   const ruled = (host: string, i: LineItem, verdict: 'keep' | 'drop', text?: string) => {
     const d = i.dispute!,
       note = text?.trim()
@@ -241,7 +241,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       talk(i, 'answer', { by: 'the human', text: text.trim() })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
-        // its chat's question closed, the answer the builder's next message (hostd's reply)
+        // its chat's question closed, the answer the builder's next message (hostd's answerIn)
         delete s.asking
         const body = text.trim(),
           msg = `duckdock factory: the human's answer to your question:\n\n---\n${body}\n---\n\nCarry on with your task.`
