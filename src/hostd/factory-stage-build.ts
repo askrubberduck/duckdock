@@ -199,6 +199,12 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       : ''
     return b.lessons + b.instruction + b.kind + b.why + before + r.prompt + amendNote(r) + b.similar
   }
+  // The line told the chat its task: its first message (the human may have spoken to it before).
+  const briefed = (id: SessionId) => {
+    let e = db.lastEvent(id, 'user')
+    while (e && e.origin?.kind !== 'factory') e = db.lastEvent(id, 'user', e.seq)
+    return !!e
+  }
   // The only sender to a builder: the first message it is owed, once its chat ends its turn or its limit, the line runs
   // and its provider is in. One that the chat refuses (open in its own CLI, say) parks the item. The chat stores it and due loses it in one transaction, so a restart sends it once; another send of it, or a
   // move meanwhile, drops this one; a park keeps due.
@@ -231,12 +237,11 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     if (!s) return gone(r)
     if (r.wait_until) return // over or not: resume's
-    const due = dueOf(r)
+    // Its brief first, however late (a stop kept it from going): nothing to judge before it.
+    const due = briefed(s.id) ? dueOf(r) : [{ note: 'task' as const, text: briefOf(r) }, ...dueOf(r)]
     if (due.length) return deliver(r, s, due)
     // A queued message runs: its turn_end judges; a question or dispute open: its answer's.
     if (s.status !== 'idle' || r.asking || r.dispute) return
-    // Its brief not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
-    if (!db.lastEvent(s.id, 'user')) return deliver(r, s, [{ note: 'task', text: briefOf(r) }])
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       seq = bindings.lastTurn(s.id), // the turns this judgment judges (I4): its mark commits with its act
       mark = bindings.of(r, 'builder')?.judged ?? 0,
@@ -264,8 +269,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     const c = config(r.project)
     if (!c) return void hold(r, because('noSettings', {}))
     const defect = defectOf(at, st)
-    // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
-    // judges one that never comes (onSession). A candidate goes on.
+    // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; the tick judges
+    // when none comes (owed). A candidate goes on.
     // ponytail: a task that never ends (a dev server) and no commits keep the item working until the human acts.
     const judged = seq <= mark, // seq judged already: a claim cut short
       once = (f: () => boolean) => (judged ? f() : judge(r, seq, f)),
@@ -275,7 +280,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         retryLeft: retryLeft(r) && !judged, // a claim cut short, its tree changed since: the human's
         halted: halted(r.project),
       })
-    if (act === 'waitBg') return void mods().waitBg(now.id)
+    if (act === 'waitBg') return
     if (act === 'claim') {
       if (!diff) return void hold(r, because('unlisted', {}))
       // A rework of a parked item that changed nothing: no review judges the same commit by the same criteria again.
@@ -321,7 +326,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     }
     const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
     if (act === 'hold') return void once(() => transition(r, 'hold', because('defect', { text: defect! })))
-    if (await mods().gated(r, s)) return // no attempt spent while its provider is out
+    if ((await mods().gated(r, s)) || !current(r)) return // no attempt spent while its provider is out
     const retry = because('retry', { text: defect! })
     const f = { attempts: r.attempts + 1, ...said(retry), due: dueAdd(at, { note: 'rework', text: rework }) }
     if (!judge(r, seq, () => (patch(r, f), logHere(r, retry), true))) return

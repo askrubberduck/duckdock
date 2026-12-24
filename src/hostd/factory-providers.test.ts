@@ -20,6 +20,7 @@ import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
+  act,
   agent,
   allBack,
   aTick,
@@ -182,7 +183,7 @@ describe("a chat's provider out", () => {
     expect([outUntil(w), w.reason?.startsWith('provider:')]).toEqual([undefined, false])
   }, 20_000)
 
-  test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted at the next start, not judged', async () => {
+  test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted once its provider is back, a stop and a rework between, not judged', async () => {
     const one = await line('hang', { retries: 0 })
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-1' })
     const id = await until(async () => (await one.item('ENG-1'))?.session ?? null, 10_000, 'its chat')
@@ -190,8 +191,13 @@ describe("a chat's provider out", () => {
     one.c.close()
     await one.s.stop()
     openDb(one.home).raw.query("DELETE FROM events WHERE session_id = ? AND type IN ('user', 'turn_start')").run(id) // as if never sent
+    putOut(one.home, one.p.id)
     const a = agent('hang')
     const c = await client((await start(one.home, a.factory)).path)
+    await aTick()
+    await act(c, one.p.id, 'ENG-1', { do: 'stop' })
+    allBack(one.home)
+    await act(c, one.p.id, 'ENG-1', { do: 'rework' }) // its message goes after the prompt
     await until(() => (a.sends.length ? true : null), 10_000, 'the prompt')
     expect(a.sends[0]).toEndWith(
       '---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok',

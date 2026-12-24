@@ -192,7 +192,6 @@ export type Ctx = Deps & {
   lightView(r: ItemRow): FactoryItem
   listView(rs: ItemRow[], project?: ProjectId, light?: boolean): FactoryItem[] // a list's items, their bindings in one read
   // factory-chats.ts: the line's chats as they run (events, outages, removal, the watchdog).
-  waitBg(id: SessionId): void
   bgWaits(id: SessionId): boolean
   watch(r: ItemRow): void
   workChat(r: ItemRow): Session | null // the one that works on it where it stands

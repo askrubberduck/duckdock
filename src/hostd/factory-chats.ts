@@ -22,8 +22,7 @@ import { limits } from './limits.ts'
 export function createChats(cx: Deps, mods: () => Ctx) {
   const { bindings, chat, config, db, gone, halted, logHere, hold, sessions, patch, store, verdictOf } = cx
   type At = NonNullable<ReturnType<typeof bindings.bindingOf>>
-  const bgWait = new Set<SessionId>() // chats whose judgment waits for their background tasks (judgeNow)
-  const graced = new Map<SessionId, number>() // and those past them: the graces still open, a turn to show (onSession)
+  const quiet = new Map<SessionId, number>() // since when a chat's background tasks are over; Infinity: they run
   // Past its PR the item's limit stops no work: the spend counts for the week alone.
   const overNow = (r: ItemRow) => (standsFast(placeOf(r)) ? null : overOf(r, config(r.project)))
   // The provider's error that ended this turn (cost: its charge) or the chat (error status, 0), if that is what
@@ -62,7 +61,6 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   function onReviewTurn(r: ItemRow, b: ChatRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (owes(r) && outage(r, e.session, chargeOf(e), b)) return
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
-    graced.delete(e.session) // the turn that its background tasks' end started, if any, is over
     const over = overNow(r)
     if (over) return hold(r, over)
     mods().again(r) // after the turn's own end: hostd sets the chat idle right after this event
@@ -177,20 +175,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // at the provider (outage).
   function onSession(s: Session) {
     if (cx.down || !ours(s.id)) return
-    // A judgment held for background tasks whose end started no turn (one stopped, say): judged once a turn had time
-    // to show (claude says turn_started at the model's first answer); one that did is its own turn_end's.
-    if (!s.bg && bgWait.delete(s.id)) {
-      const turn = db.lastEvent(s.id, 'turn_start')?.seq
-      graced.set(s.id, (graced.get(s.id) ?? 0) + 1)
-      setTimeout(() => {
-        const n = graced.get(s.id)! - 1
-        if (n) graced.set(s.id, n)
-        else graced.delete(s.id)
-        if (cx.down) return // stopped within the grace: its database is closed
-        const r = mods().bySession(s.id)
-        if (r && db.lastEvent(s.id, 'turn_start')?.seq === turn) void mods().serial(r, () => mods().judgeNow(r))
-      }, limits.factoryBgGraceMs).unref() // a stopped hostd's exit does not wait out the grace
-    }
+    if (s.bg) quiet.set(s.id, Infinity)
+    else if (quiet.get(s.id) === Infinity) quiet.set(s.id, Date.now())
     const pending = sessions.asks(s.id),
       first = pending.find(([, qs]) => qs)
     const w = mods().bySession(s.id),
@@ -225,7 +211,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     if (cx.down) return
     acts.delete(id)
     marks.delete(id) // its id may come back as another chat
-    bgWait.delete(id)
+    quiet.delete(id)
     const at = bindings.bindingOf(id, false)
     store.unbind(id)
     const r = at?.r
@@ -266,10 +252,12 @@ export function createChats(cx: Deps, mods: () => Ctx) {
         return !!at?.r && (at.b.role === 'builder' ? placeOf(at.r) === 'build' : owes(at.r))
       },
     },
-    // A chat's judgment held for its background tasks (judgeNow): onSession judges it once they end.
-    waitBg: (id: SessionId) => void bgWait.add(id),
-    // Its judgment is the background tasks' end's (onSession), not the tick's.
-    bgWaits: (id: SessionId) => bgWait.has(id) || graced.has(id),
+    // Its background tasks run, or ended just now with no turn's end since: the turn that their end starts may still
+    // show (claude says turn_started at the model's first answer).
+    bgWaits: (id: SessionId) => {
+      const since = quiet.get(id)
+      return !!since && since + limits.factoryTurnMs > Date.now() && (db.lastEvent(id, 'turn_end')?.ts ?? 0) <= since
+    },
     watch,
     workChat,
   }
