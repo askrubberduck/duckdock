@@ -46,8 +46,7 @@ limits sit next to the chat. The desktop app is a Tauri wrapper over the web UI;
 - Voice: sharp, dry, technically credible. No emoji, no exclamation marks.
 - Banned words: AI, smart, magical, powerful, supercharge, unleash, delightful, "excited to announce". "Agent" stays.
 - Duck mark (`assets/logo.svg`): never redrawn, recoloured or cropped.
-- The design system lives outside this repo, in the OpenDesign design system `duckdock` (its `DESIGN.md`).
-  It is the visual authority. Do not create a `DESIGN.md` here; read and update the OpenDesign one.
+- The design system is [DESIGN.md](DESIGN.md). It describes what the code does: the code is its source.
 
 ## Evidence on Hand
 
