@@ -5,8 +5,9 @@
 import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { createContext, memo, useContext, type ReactNode } from 'react'
 
-import { boardRuns, quoteOf, who } from '../client/board.ts'
+import { boardRuns } from '../client/board.ts'
 import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, stepLook, turnFoot } from '../client/look.ts'
+import { factoryNote, postNote } from '../client/note.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
@@ -25,7 +26,7 @@ import {
   stepOf,
 } from '../client/steps.ts'
 import { isAgentTool, key, report, sessionOf, summary } from '../client/store.ts'
-import { changeAt, planDoc, planHead, disputeState, toolArg, toolLabel } from '../client/tools.ts'
+import { changeAt, planDoc, planHead, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
   type Group,
@@ -53,6 +54,7 @@ import {
   KIND,
   Live,
   LiveBlocks,
+  NoteBlock,
   PlanBlock,
   FirstLine,
   RunAge,
@@ -351,96 +353,21 @@ export const Entry = memo(
             notes={verdict.notes}
           />
         )
-      const said = c && ok ? i.said : undefined
-      if (c && said) {
-        const a = said.to?.author
+      const say =
+        c && ok
+          ? (i.told && factoryNote(i.told, item))
+            || (i.said && postNote(i.said, (id) => chatNear(c.session, id)?.title))
+          : undefined
+      if (c && say)
         return (
-          <box
-            flexDirection="column"
-            marginTop={1}
-            flexShrink={0}
-          >
-            <text fg={C.accentText}>
-              ↗ # {t(said.reply ? 'say.reply' : 'say.board')}
-              {a && ` · ${who(a)}`}
-              {said.tags.map((x, j) => (
-                <span key={j}>
-                  {' '}
-                  {x.kind === 'ticket' ? (
-                    <TicketText s={`#${x.ref}`} />
-                  ) : x.kind === 'chat' ? (
-                    `@${chatNear(c.session, x.ref)?.title ?? x.ref}`
-                  ) : (
-                    '@human'
-                  )}
-                </span>
-              ))}
-              <span fg={C.dim}> {fmtTime(c.ts)}</span>
-            </text>
-            {said.to && (
-              <text
-                fg={C.dim}
-                wrapMode="none"
-              >
-                {cut(`  ⎿  ${quoteOf(said.to)}`, width)}
-              </text>
-            )}
-            <Gutter
-              g={said.to ? '     ' : '  ⎿  '}
-              fg={C.dim}
-            >
-              <text fg={C.text}>
-                <TicketText s={said.text} />
-              </text>
-            </Gutter>
-          </box>
-        )
-      }
-      const told = c && ok ? i.told : undefined
-      const state = told && disputeState(told, item)
-      if (c && told)
-        return (
-          <Click
-            flexDirection="column"
-            marginTop={1}
-            flexShrink={0}
-            click={(m) => m.button === MouseButton.LEFT && told.more && toggle?.(own)}
-          >
-            <text fg={C.accentText}>
-              ↗ ⚡ {t('fsay.to')} · {told.label}
-              {told.key && (
-                <>
-                  {' '}
-                  <TicketText s={told.key} />
-                </>
-              )}
-              {state && <span fg={state === 'waits' ? C.warn : C.dim}> {t(`fsay.${state}`)}</span>}
-              <span fg={C.dim}> {fmtTime(c.ts)}</span>
-            </text>
-            <Gutter
-              g="  ⎿  "
-              fg={C.dim}
-            >
-              <box
-                flexDirection="column"
-                flexShrink={0}
-              >
-                {told.title && (
-                  <text fg={C.text}>
-                    <b>
-                      <TicketText s={told.title} />
-                    </b>
-                  </text>
-                )}
-                {(open || told.lines.length > 0) && (
-                  <text fg={C.dim}>
-                    <TicketText s={open ? told.text.trim() : told.lines.join('\n')} />
-                  </text>
-                )}
-                {told.more && !open && <text fg={C.dim}>▸ {tn('fsay.chars', told.text.length)}</text>}
-              </box>
-            </Gutter>
-          </Click>
+          <NoteBlock
+            n={say}
+            ts={c.ts}
+            open={!!open}
+            width={width}
+            toggle={() => toggle?.(own)}
+            go={go}
+          />
         )
       const plan = planItem(i)
       if (plan) {

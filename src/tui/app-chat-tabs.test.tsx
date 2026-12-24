@@ -74,7 +74,7 @@ test("the palette's top / latest move the transcript", async () => {
   // its last message, the factory's: a strip, its text folded to 3 rows (DD-168)
   await h.until(
     'the long chat',
-    (s) => / 1 ● Long refactor, many turns │/.test(s) && s.includes('⚡ factory · check failed'),
+    (s) => / 1 ● Long refactor, many turns │/.test(s) && s.includes('⚡ ← from the factory · check failed'),
   )
   await h.keys('C-k')
   await h.type('/top')

@@ -21,7 +21,6 @@ import {
   type Session,
   type SessionEvent,
   type SessionId,
-  type UserOrigin,
   tagsIn,
   chatNames,
   bareToolName,
@@ -32,7 +31,6 @@ import {
 import { type BoardMarks, type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
 import { useFactoryList } from './factory-reads.ts'
-import { FROM_LOOK } from './look.ts'
 import { clear, notify } from './notices.ts'
 import { labOn, report, scope, useDomainValue } from './scope.ts'
 import { groups } from './sidebar.ts'
@@ -259,66 +257,7 @@ export function postView(p: Post): PostView {
   return { kind: 'text', text: p.text }
 }
 // A factory message that only reminds or informs: a quiet post, a one-line received message.
-const quiet = (n: FactoryNote) => n === 'remind' || n === 'notice' || CHAT_NOTES.includes(n)
-
-// A message hostd sent the chat, not the human's (UserOrigin), as both frontends draw it. strip (V1): it asks for work
-// (a task, a rework, a board post that woke the chat, another chat's message or task, a review brief), its text
-// shown; else (V2) one line: it only reminds or informs. glyph, tone: its source's (FROM_LOOK; a failure's report err);
-// label: the source's word ("·" after it, unless named: it reads on into the sender, "task from chat X · ws"); what:
-// the head's words after the sender; chat: the sending chat, to link; by: a post's other
-// author; ticket: the factory's; text: the message without the agent's frame.
-interface FromView {
-  glyph: string
-  tone: (typeof FROM_LOOK)[keyof typeof FROM_LOOK]['tone'] | 'err'
-  strip: boolean
-  label: string
-  named: boolean
-  what?: string
-  chat?: { id: SessionId; title: string }
-  by?: string
-  ticket?: string
-  text: string
-}
-export function fromOf(o: UserOrigin): FromView {
-  const base = { ...FROM_LOOK[o.kind], text: o.body, strip: true, named: o.kind === 'chat' }
-  switch (o.kind) {
-    case 'factory':
-      return {
-        ...base,
-        ...(o.bad && { tone: 'err' as const }),
-        strip: !quiet(o.note),
-        label: t('msg.factory'),
-        what: t(`board.note.${o.note}`),
-        ticket: o.ticket,
-      }
-    case 'board':
-      return {
-        ...base,
-        label: t('msg.board'),
-        ...(o.author.kind === 'chat'
-          ? { chat: { id: o.author.id, title: who(o.author) }, what: t(o.why === 'tag' ? 'msg.tagged' : 'msg.replied') }
-          : o.author.kind === 'remote'
-            ? { by: who(o.author), what: t(o.why === 'tag' ? 'msg.tagged' : 'msg.replied') }
-            : o.why === 'tag' // the human's or the factory's tag, one phrase ("you tagged this chat")
-              ? { what: t(o.author.kind === 'human' ? 'msg.youTagged' : 'msg.factoryTagged') }
-              : { by: who(o.author), what: t('msg.replied') }),
-      }
-    case 'chat':
-      return {
-        ...base,
-        label: t(o.task ? 'msg.taskFrom' : o.auto ? 'msg.fromSub' : 'msg.fromChat'),
-        what: o.workspace,
-        chat: { id: o.from, title: o.title },
-      }
-    case 'review':
-      return {
-        ...base,
-        strip: !o.remind,
-        label: t('msg.review'),
-        what: t(`board.note.${o.remind ? 'remind' : 'review'}`),
-      }
-  }
-}
+export const quiet = (n: FactoryNote) => n === 'remind' || n === 'notice' || CHAT_NOTES.includes(n)
 
 // The ticket keys a page of posts tags, for the filter chips: most tagged first.
 export function ticketsOf(posts: readonly Post[]): string[] {

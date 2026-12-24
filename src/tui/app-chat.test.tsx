@@ -42,7 +42,8 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
   await h.until(
     'the waiting message',
     (s) =>
-      s.includes('✉ Message from chat clean build dir · app') && s.includes('waiting for you: /deliver or /discard'),
+      s.includes('✉ ← from chat clean build dir · waiting for you')
+      && s.includes('waiting for you: /deliver or /discard'),
   )
   await h.keys('Enter') // the workspaces row: into its composer
   await h.type('/deliver')
@@ -51,8 +52,8 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
   await h.until(
     'delivered',
     (s) =>
-      s.includes('┃ ✉ from chat clean build dir · app') // its From alone (DD-168): no message row, no ⎿ delivered
-      && !s.includes('⎿  delivered')
+      s.includes('┃ ✉ ← from chat clean build dir') // its relay alone (DD-168): no message row, no ⎿ delivered
+      && !s.includes('✉ ← from chat clean build dir · waiting')
       && !s.includes('waiting for you: /deliver'),
   )
   await h.type('/discard')
