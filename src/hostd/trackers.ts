@@ -25,8 +25,10 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { hasTracker, loginHost, sessionTicket, sessionTracker, TRACKERS } from '../tickets-shared.ts'
-import { createTickets, loginsFor, runOp, type TicketList, type TicketView } from '../tickets.ts'
+import { runOp } from '../tickets-acts.ts'
+import { hasTracker, loginHost, loginsFor } from '../tickets-config.ts'
+import { sessionTicket, sessionTracker, TRACKERS } from '../tickets-shared.ts'
+import { createTickets, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
 import type { TodoNotes } from './db.ts'
 import type { Once } from './once.ts'

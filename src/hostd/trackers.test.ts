@@ -14,7 +14,7 @@ import {
   type TodoItem,
   type Workspace,
 } from '../protocol.ts'
-import { loginsFor } from '../tickets.ts'
+import { loginsFor } from '../tickets-config.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'

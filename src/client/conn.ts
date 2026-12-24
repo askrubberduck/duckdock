@@ -34,19 +34,9 @@ import {
   VERSION,
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
-import {
-  createTickets,
-  hasTracker,
-  loginsFor,
-  signsIn,
-  runOp,
-  syncedOf,
-  tokenOf,
-  trackerSecrets,
-  TRACKERS,
-  withoutIssues,
-  type Trackers,
-} from '../tickets.ts'
+import { runOp } from '../tickets-acts.ts'
+import { hasTracker, loginsFor, signsIn, syncedOf, tokenOf, trackerSecrets, withoutIssues } from '../tickets-config.ts'
+import { createTickets, TRACKERS, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'

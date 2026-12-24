@@ -5,17 +5,10 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
 import { originKey } from './protocol.ts'
-import {
-  acceptanceOf,
-  adfOf,
-  adfToMd,
-  createTickets,
-  kindOfBody,
-  patchTrackers,
-  runOp,
-  trackerPace,
-  type Trackers,
-} from './tickets.ts'
+import { runOp } from './tickets-acts.ts'
+import { patchTrackers } from './tickets-config.ts'
+import { trackerPace } from './tickets-port.ts'
+import { acceptanceOf, adfOf, adfToMd, createTickets, kindOfBody, type Trackers } from './tickets.ts'
 
 const LIN = 'lin_api_SECRETSECRET123'
 const JT = 'ATATT3xJIRASECRET456'

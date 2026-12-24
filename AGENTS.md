@@ -114,7 +114,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - A module has one context. Above ~1.5k lines, or with several unrelated state owners, split it by context. Do not
   make it larger. Put new code into the module that owns its context, not into the composition root.
 - An external system is behind a port: an interface with one implementation for each system.
-  - Trackers: `TrackerPort` in `src/tickets.ts`, implemented in `src/tickets-linear.ts` and `src/tickets-jira.ts`.
+  - Trackers: `TrackerPort` in `src/tickets-port.ts`, implemented in `src/tickets-<tracker>.ts`.
   - Agents: `AdapterFactory` in `src/protocol/adapter.ts`, implemented in `src/adapters/`.
   - Shared code (requests, redaction, cache, errors) stays in the module that owns the port.
   - A new operation is a port method in each implementation, never a `tracker === '…'` or `agent === '…'` branch in

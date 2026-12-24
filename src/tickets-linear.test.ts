@@ -15,6 +15,8 @@ import { KEY } from './params-schema.ts'
 import { originKey, type Place } from './protocol.ts'
 import { toServe } from './serve-schema.ts'
 import { parse } from './settings-schema.ts'
+import { runOp, ticketAct } from './tickets-acts.ts'
+import { patchTrackers, trackersView } from './tickets-config.ts'
 import {
   acceptanceOf,
   createTickets,
@@ -23,12 +25,8 @@ import {
   keyOf,
   kindOfBody,
   onLineOf,
-  patchTrackers,
-  runOp,
   slugOf,
   STATUS_HEAD,
-  ticketAct,
-  trackersView,
   type Trackers,
 } from './tickets.ts'
 

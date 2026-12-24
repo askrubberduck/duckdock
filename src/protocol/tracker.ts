@@ -89,7 +89,7 @@ export type McpRelayAsk = { name: string; was?: { layer: McpLayer; command: stri
 )
 // What the adapters let through unasked: the reads, and the writes hostd asks itself.
 export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
-// tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
+// tracker.call's answer by op (tickets-acts.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView
   | TicketList

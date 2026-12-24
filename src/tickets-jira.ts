@@ -1,9 +1,9 @@
 import type { z } from 'zod'
 
 import { jira as JIRA, type Adf, type JiraIssue, type JiraLinks, type JiraType } from './external-tracker-schema.ts'
+// Jira Cloud's side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API v3.
+import type { Kind, Rel, Req, TrackerPort } from './tickets-port.ts'
 import type { Category, Ticket, Trackers } from './tickets-shared.ts'
-// Jira Cloud's side of the tickets' ops (tickets.ts TrackerPort), over its REST API v3.
-import type { Kind, Rel, Req, TrackerPort } from './tickets.ts'
 
 const JIRA_CAT: Record<string, Category> = { new: 'todo', indeterminate: 'started', done: 'done' }
 

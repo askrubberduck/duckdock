@@ -50,7 +50,8 @@ import {
   touchesLine,
   unknownKey,
 } from '../settings-schema.ts'
-import { signsIn, TRACKERS, type Trackers, withTokens } from '../tickets.ts'
+import { signsIn, withTokens } from '../tickets-config.ts'
+import { TRACKERS, type Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin, gitDirs } from './git.ts'
 import { which } from './proc.ts'
