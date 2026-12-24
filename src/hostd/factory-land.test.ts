@@ -19,6 +19,7 @@ import {
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import {
   putAt,
@@ -613,7 +614,7 @@ describe('the held window', () => {
       null,
     ],
     [
-      "its workspace gone, a revert on origin's default branch still escapes it", // a PR base not known (merged before it was kept)
+      "its workspace gone, a revert on origin's default branch still escapes it", // a PR base that GitHub did not name
       {},
       'main', // origin's HEAD
       async (l: Merged) => {
@@ -834,21 +835,19 @@ describe('the held window', () => {
     await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')
   })
 
-  test("the human's decisions and the journal's dollars, the ones of the models before 0.14.0 too", async () => {
+  test("the human's decisions in the period, no rule's", async () => {
     const { c, p, home } = await line('hang')
-    const db = openDb(home).raw,
-      now = Date.now()
-    const d = (key: string, by: string, outcome: string, usd = 0, ago = 0) =>
-      db
-        .query(
-          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, watch_usd, ts, updated_at) VALUES (?, ?, 1, 'gate', 0, 'm', ?, ?, ?, ?, ?)",
-        )
-        .run(p.id, key, by, outcome, usd, now - ago, now - ago)
-    ;(d('A', 'decide:x', 'applied', 0.01), d('B', 'decide:x', 'shadow', 0.01))
-    ;(d('D', 'product:p', 'applied'), d('E', 'product:p', 'confirmed'), d('F', 'human', 'applied'))
-    d('G', 'decide:x', 'applied', 1, 30 * DAY) // before the period
-    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect([x!.you, x!.watchUsd]).toEqual([2, expect.closeTo(0.02, 6)])
+    const store = createFactoryStore(openDb(home).raw),
+      now = Date.now(),
+      of = (key: string) => ({ project: p.id, key, run: 1 })
+    for (const [key, ago] of [
+      ['A', 0],
+      ['B', 30 * DAY],
+    ] as const)
+      // B: before the period
+      store.journalHuman(of(key), 'gate', 'm', 'go', null, null, '', now - ago)
+    store.putWrite(of('C'), 'm', 'r', 'rule 1', now)
+    expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id }))[0]!.you).toBe(1)
   })
 
   test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {

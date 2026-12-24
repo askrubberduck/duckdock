@@ -318,9 +318,7 @@ export function seedFactory(
       by: null,
     },
   )
-  const dec = (
-    o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject' | 'outcome'>,
-  ): FactoryDecision => ({
+  const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject'>): FactoryDecision => ({
     id: 0,
     project: asProjectId('p1'),
     run: 1,
@@ -329,10 +327,7 @@ export function seedFactory(
     reason: null,
     text: null,
     by: 'human',
-    watch: null,
-    watchUsd: 0,
     ts: at,
-    updatedAt: at,
     ...o,
   })
   fDecisions.push(
@@ -340,7 +335,6 @@ export function seedFactory(
       dec({
         key: 'FP-0',
         subject: 'gate',
-        outcome: 'applied',
         matter: 'Cache the session lookup',
         verdict: 'kill',
         reason: "the same as ENG-164's recommendation, done there",
@@ -348,11 +342,10 @@ export function seedFactory(
       dec({
         key: 'ENG-150',
         subject: 'dispute',
-        outcome: 'applied',
         matter: 'c3: the export streams rows',
         verdict: 'keep',
       }),
-    ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })),
+    ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000 })),
   )
   // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
   const lesson = (id: number, state: FactoryLesson['state'], text: string, helped = 0, harmed = 0): FactoryLesson => ({

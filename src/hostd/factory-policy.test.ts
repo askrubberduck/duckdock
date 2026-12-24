@@ -452,14 +452,7 @@ describe('watchdog', () => {
 
 describe('route', () => {
   const now = 100 * DAY
-  const row = (
-    key: string,
-    kind: string,
-    agent: 'claude' | 'codex' | null,
-    spent = 1,
-    done = 'commits',
-    why: string | null = null,
-  ) => ({
+  const row = (key: string, kind: string, agent: 'claude' | 'codex' | null, spent = 1, done = 'commits') => ({
     key,
     run: 1,
     kind,
@@ -467,7 +460,6 @@ describe('route', () => {
     builder_model: null,
     spent,
     done,
-    why,
   })
   test('ends in the window by kind and builder; the best has enough runs and one ok', () => {
     const moves = [
@@ -478,8 +470,7 @@ describe('route', () => {
       { key: 'D', run: 1, to_state: 'queued' as const, ts: now }, // moved on past its end: unfinished
       { key: 'E', run: 1, to_state: 'accepted' as const, ts: now },
       { key: 'F', run: 1, to_state: 'dropped' as const, ts: now }, // never built
-      { key: 'G', run: 1, to_state: 'dropped' as const, ts: now }, // A10: a race's twin that lost: a run that kept nothing
-      { key: 'H', run: 1, to_state: 'dropped' as const, ts: now }, // a twin whose race ended (raceOff): no run of its builder
+      { key: 'G', run: 1, to_state: 'dropped' as const, ts: now },
     ]
     const rows = [
       row('A', 'code', 'claude', 2),
@@ -488,8 +479,7 @@ describe('route', () => {
       row('D', 'code', 'claude'),
       row('E', 'research', 'codex', 3, 'document'),
       row('F', 'code', null),
-      row('G', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceLost', { to: 'claude' }))),
-      row('H', 'code', 'codex', 2, 'commits', JSON.stringify(because('raceOff', { text: 'X is waiting-human' }))),
+      row('G', 'code', 'codex', 2),
     ]
     const r = routeFrom(asProjectId('p'), moves, rows, now)
     expect(r).toMatchObject({ project: 'p', days: 30, minN: 5 })

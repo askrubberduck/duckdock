@@ -203,12 +203,12 @@ describe("a line chat's tracker writes", () => {
     expect(
       ds
         .filter((d) => d.subject === 'write')
-        .map((d) => [d.key, d.matter, d.by, d.outcome])
+        .map((d) => [d.key, d.matter, d.by])
         .reverse(),
     ).toEqual([
-      ['ENG-1', 'commented ENG-1', 'rule 1', 'applied'],
-      ['ENG-1', 'commented ENG-5', 'rule 1', 'applied'],
-      ['ENG-1', 'edited ENG-1', 'rule 2', 'applied'],
+      ['ENG-1', 'commented ENG-1', 'rule 1'],
+      ['ENG-1', 'commented ENG-5', 'rule 1'],
+      ['ENG-1', 'edited ENG-1', 'rule 2'],
     ])
     await expect(
       c.call('settings.setLocal', { project: p.id, patch: { factory: { writes: [{ ops: ['move'], on: 'own' }] } } }),

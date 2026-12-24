@@ -238,7 +238,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return i.release ?? (i.pr ? prN(i) : 'kept')
       default: // DONE
         return placeOf(i) === 'accepted'
-          ? `by ${i.acceptedBy === 'human' ? 'you' : (i.acceptedBy ?? 'human').replace(/^role:/, '')}`
+          ? `by ${i.acceptedBy === 'human' ? 'you' : (i.acceptedBy ?? 'human')}`
           : placeOf(i) === 'applied'
             ? 'applied'
             : placeOf(i) === 'already'

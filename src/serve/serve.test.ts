@@ -790,10 +790,6 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     writeFileSync(dock, ' \n')
     expect([readDock(dock), readDock(dock, true)]).toEqual([undefined, {}]) // blank: nothing to send; a save starts from none
     expect(await c.getDock()).toEqual({ dock: {}, missing: true }) // blank: missing
-    // before 0.12.0: what the product had goes on to the hosts as the human's, never dropped from their copy
-    const of = (factory: object) => ({ repos: { 'github.com/me/x': { factory } } })
-    writeFileSync(dock, JSON.stringify(of({ product: { goal: 'Ship' } })))
-    expect(readDock(dock) as object).toEqual(of({ goal: 'Ship' }))
     writeFileSync(dock, '{}')
     const empty = await c.getDock()
     expect(empty).toEqual({ dock: {} }) // there, empty: not missing

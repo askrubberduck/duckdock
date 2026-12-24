@@ -62,9 +62,6 @@ const toolPost = (method: string, p: object) =>
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
   ].join('\n')
 
-// The factory's answer to a chat's factory_ask (boardFactory): by whom, and its text alone (UserOrigin's reply, body).
-export type Reply = { by: string; product?: true; text: string }
-
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
   const a = p.author
@@ -530,7 +527,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       text: string
       note: FactoryNote
       ticket?: string
-      reply?: Reply
+      reply?: string // the human's answer to the chat's question, its text alone
       dispute?: Disputed
       still?: () => boolean
     }) {
@@ -549,9 +546,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
               note: p.note,
               ...(p.ticket && { ticket: p.ticket }),
               ...((p.note === 'rework' || p.note === 'check') && { bad: true as const }), // a failure's report
-              ...(p.reply && { reply: { by: p.reply.by, ...(p.reply.product && { product: true as const }) } }),
+              ...(p.reply && { reply: true as const }),
               ...(p.dispute && { dispute: p.dispute }),
-              body: p.reply?.text ?? factoryBody(p.text),
+              body: p.reply ?? factoryBody(p.text),
             },
           },
         )

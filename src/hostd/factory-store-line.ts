@@ -1,23 +1,17 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
 import {
-  atGate,
   hasPr,
   hasWindow,
   isBegun,
   isOffLine,
-  isOwn,
-  LINE,
-  isEnd,
   takesWip,
   type FactoryEvent,
   type EndId,
-  type Place,
   baseOf,
   placeOf,
   type Standing,
   type FactoryVerdict,
-  type FactoryLogCode,
   type FactoryLogWhy,
   type FactoryWhy,
   FOREMAN_BY,
@@ -27,10 +21,6 @@ import {
   type SessionId,
   whyText,
   loggedAs,
-  nameOf,
-  type StepId,
-  type StepRow,
-  wordsIn,
 } from '../protocol.ts'
 import { DEAD_BLOCKER } from './factory-policy-merge.ts'
 import { unready } from './factory-policy.ts'
@@ -55,7 +45,7 @@ import {
   whyOf,
   fastSql,
 } from './factory-store-rows.ts'
-import { type Bind, sqlIn } from './schema.ts'
+import type { Bind } from './schema.ts'
 
 // An item's builder binding's chat (factory_chats), the item aliased i.
 const BUILDER = `SELECT session FROM factory_chats c
@@ -66,247 +56,7 @@ const PLACE = placeSql()
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
 // A run in its held window, where a revert still escapes it.
 const HOLDS = `${baseSql('step')} = 'window'`
-// What the week cap counts besides the foreman's acts: before 0.14.0 a go of the decide model, before 0.12.0 an item that the product or a race put on.
-const GONE = sqlIn(['goBy', 'goByNote'] satisfies FactoryLogCode[])
-const PUT_ON = sqlIn(['productResearch', 'race'] satisfies FactoryLogCode[])
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
-
-// The states of 0.10 (before 0.11.0) as places: each open and finished row, and the journal, converted one time, then
-// the state columns dropped. A parked item stands at the step whose outcome parked it: where its last move before the
-// park left it, a claim's at review, a failed check's at check; one with no such move, at build if it has a worktree,
-// else queued. A claimed one stands at its first judging step, its round not open: step opens it (openRound), or passes a
-// check that its project does not have.
-const WAS: Record<string, Place> = {
-  planning: 'queued',
-  working: 'build',
-  claimed: 'check',
-  reviewing: 'review',
-  'waiting-human': 'hold',
-  delivered: 'accept',
-  merged: 'window',
-}
-const placeWas = (c: string) =>
-  `CASE ${c} ${Object.entries(WAS)
-    .map(([a, b]) => `WHEN '${a}' THEN '${b}'`)
-    .join(' ')} ELSE ${c} END`
-export function standingFromState(raw: StoreCtx['raw']) {
-  const has = raw.query<{ n: number }, Bind>(
-    "SELECT count(*) AS n FROM pragma_table_info('factory_items') WHERE name = 'state'",
-  )
-  if (!has.get()!.n) return
-  raw.transaction(() => {
-    raw.run("UPDATE factory_items SET criteria = NULL, check_out = NULL WHERE state = 'claimed'")
-    raw.run(`
-      UPDATE factory_items SET hold = 1, state = coalesce((
-        SELECT CASE from_state
-          WHEN 'claimed' THEN 'reviewing'
-          WHEN 'reviewing' THEN CASE WHEN why LIKE '%"code":"checkFailed"%' THEN 'check' ELSE 'reviewing' END
-          ELSE from_state
-        END
-        FROM factory_log l
-        WHERE l.key = factory_items.key AND l.project = factory_items.project AND l.run = factory_items.run
-          AND l.to_state = 'waiting-human' AND l.from_state != 'waiting-human'
-        ORDER BY l.rowid DESC
-        LIMIT 1
-      ), CASE WHEN workspace IS NULL THEN 'queued' ELSE 'working' END)
-      WHERE state = 'waiting-human'
-    `)
-    const steps = sqlIn(LINE.map((s) => s.id)),
-      ends = inPlaces(isEnd)
-    for (const t of ['factory_items', 'factory_runs']) {
-      raw.run(`UPDATE ${t} SET state = ${placeWas('state')}`)
-      raw.run(`
-        UPDATE ${t} SET
-          phase = CASE WHEN state IN (${steps}) THEN 'running' WHEN state IN (${ends}) THEN 'ended' ELSE state END,
-          step = CASE WHEN state IN (${steps}) THEN state END,
-          end = CASE WHEN state IN (${ends}) THEN state END
-      `)
-      raw.run(`ALTER TABLE ${t} DROP COLUMN state`)
-    }
-    raw.run(`UPDATE factory_log SET from_state = ${placeWas('from_state')}, to_state = ${placeWas('to_state')}`)
-  })()
-}
-
-// The matters that the product had (before 0.12.0), one time: each is the human's now, its question as it was.
-export function productGone(raw: StoreCtx['raw']) {
-  if (!raw.query("SELECT 1 FROM sqlite_master WHERE name = 'factory_product'").get()) return
-  raw.transaction(() => {
-    raw.run("UPDATE factory_decisions SET outcome = 'void' WHERE outcome IN ('asked', 'watching')")
-    raw.run('UPDATE factory_decisions SET pending = 0 WHERE pending = 1')
-    // an answer of its own not told to the builder yet: the human answers instead
-    raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.by') IS NOT NULL")
-    raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.product', '$.by') WHERE asking IS NOT NULL")
-    raw.run("UPDATE factory_items SET dispute = json_remove(dispute, '$.product') WHERE dispute IS NOT NULL")
-    raw.run('DROP TABLE factory_product')
-  })()
-}
-
-// The twins of the races that the line held before 0.12.0: one still under way ends, and its item builds on alone.
-export function racesOver(raw: StoreCtx['raw']) {
-  const why: FactoryWhy = { code: 'raceOff', args: { text: 'duckdock races no builders any more' } }
-  raw
-    .query(`
-      UPDATE factory_items SET
-        phase = 'ended', step = NULL, end = 'dropped', hold = 0, ver = ver + 1, wait_until = NULL, asking = NULL,
-        dispute = NULL, ask = NULL, watch = NULL, why = ?, reason = ?
-      WHERE race IS NOT NULL AND phase != 'ended'
-    `)
-    .run(JSON.stringify(why), whyText(why))
-}
-
-// The line's decide model and its late defects, before 0.14.0, one time: their tables go, and a class that the model
-// set stays as the default's. A matter that the model had is the human's already.
-export function decideGone(raw: StoreCtx['raw']) {
-  if (!raw.query("SELECT 1 FROM sqlite_master WHERE name = 'factory_watch_evals'").get()) return
-  raw.transaction(() => {
-    raw.run("UPDATE factory_items SET class_by = 'default' WHERE class_by = 'decide'")
-    for (const t of ['factory_defects', 'factory_late', 'factory_watch_evals']) raw.run(`DROP TABLE IF EXISTS ${t}`)
-  })()
-}
-
-// The line's plan step and its subtasks, before 0.14.0, one time. An item that stood at the plan, also parked there, is
-// queued again, a parked one still the human's: its next start takes it to its first step. The journal shows a plan as
-// a step of its own before the build, as it shows a project's step that has left the settings.
-export function planGone(raw: StoreCtx['raw']) {
-  const cols = raw.query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_items')").all()
-  if (!cols.some((c) => c.name === 'subtasks')) return
-  raw.transaction(() => {
-    raw.run(`
-      UPDATE factory_items SET
-        phase = 'queued', step = NULL, line = NULL, rules = NULL, wait_until = NULL, watch = NULL, ver = ver + 1
-      WHERE step = 'plan'
-    `)
-    // the steps that a run began with: without the plan, a project's before the build by its new word
-    raw.run(`
-      UPDATE factory_items SET line = replace(
-        json_remove(line, (SELECT fullkey FROM json_each(line) WHERE json_extract(value, '$.id') = 'plan')),
-        '"id":"plan/',
-        '"id":"build/'
-      )
-      WHERE EXISTS (SELECT 1 FROM json_each(line) WHERE json_extract(value, '$.id') = 'plan')
-    `)
-    const own = (c: string) => `${c} = 'build/' || substr(${c}, 6) WHERE ${c} GLOB 'plan/*'`
-    raw.run(`UPDATE factory_items SET ${own('step')}`)
-    for (const c of ['from_state', 'to_state']) {
-      raw.run(`UPDATE factory_log SET ${own(c)}`)
-      raw.run(`UPDATE factory_log SET ${c} = 'build/plan' WHERE ${c} = 'plan'`)
-    }
-    raw.run(`
-      UPDATE factory_items SET why = json_object('code', 'other', 'args', json_object('text', reason))
-      WHERE json_extract(why, '$.code') IN ('planSplit', 'noPlan', 'plannerChat')
-    `)
-    raw.run("DELETE FROM factory_talk WHERE kind = 'plan'")
-    for (const c of ['plan', 'subtasks', 'split']) raw.run(`ALTER TABLE factory_items DROP COLUMN ${c}`)
-  })()
-}
-
-// The roles, and a project's own steps with ask or agent, before 0.14.0, one time. What a role had to answer or accept is
-// the human's now, and an unsent answer of its own is not told. A line that a run began with loses those steps: an outcome
-// that led to one is the human's, and so is the run's merge. An item that
-// stood at one: before its build it is queued, before its PR it stays at the step beside it, both parked; past its PR it
-// goes on. A role's chat stays, read-only, bound to no item's work.
-type StepWas = Omit<StepRow, 'type' | 'on'> & {
-  type: StepRow['type'] | 'agent'
-  on?: Record<string, { to: string; free?: true }>
-}
-export function rolesGone(raw: StoreCtx['raw']) {
-  const cols = raw
-    .query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_items')")
-    .all()
-    .map((c) => c.name)
-  if (!cols.includes('acceptor')) return
-  raw.transaction(() => {
-    raw.run(`
-      UPDATE factory_items SET why = json_object('code', 'other', 'args', json_object('text', reason))
-      WHERE json_extract(why, '$.code') IN (
-        'stepSilent', 'stepChat', 'stepRemoved', 'accepted', 'acceptedNote', 'reverted', 'revertedNote'
-      )
-    `)
-    const rows = raw
-      .query<Pick<ItemRow, 'project' | 'key' | 'step' | 'line'>, Bind>(
-        'SELECT project, key, step, line FROM factory_items WHERE line IS NOT NULL',
-      )
-      .all()
-    for (const r of rows) {
-      const was = JSON.parse(r.line!) as StepWas[],
-        isGone = (s?: StepWas) => !!s && isOwn(s.id) && s.type !== 'run',
-        gone = was.filter(isGone)
-      if (!gone.length) continue
-      const line = was.flatMap((s) => {
-        if (isGone(s)) return []
-        // where the line's own words lead (merged, moved): the next step that is left
-        const on = Object.entries(s.on ?? {}).map(([word, goal]) => {
-          const n = was.findIndex((x) => x.id === goal.to)
-          if (!isGone(was[n])) return [word, goal]
-          const own = isOwn(s.id) && wordsIn(s).includes(word)
-          return [word, own ? { to: 'hold' } : { ...goal, to: was.slice(n).find((x) => !isGone(x))!.id }]
-        })
-        return [{ ...s, ...(s.on && { on: Object.fromEntries(on) }), ...(s.id === 'merge' && { off: true }) }]
-      })
-      const f: Record<string, SQLQueryBindings> = { line: JSON.stringify(line) }
-      if (gone.some((s) => s.id === r.step)) {
-        const base = baseOf(r.step!) as StepId,
-          why: FactoryWhy = { code: 'other', args: { text: `its step ${nameOf(r.step!)} has left the line` } }
-        Object.assign(f, { wait_until: null, watch: null, hold_why: null, hold: 0 })
-        if (base === 'build') Object.assign(f, { phase: 'queued', step: null, line: null, rules: null })
-        else f.step = base
-        if (takesWip(base)) Object.assign(f, { hold: 1, why: JSON.stringify(why), reason: whyText(why) })
-      }
-      raw
-        .query(`
-          UPDATE factory_items SET ${Object.keys(f)
-            .map((k) => `${k} = ?`)
-            .join(', ')}, ver = ver + 1
-          WHERE project = ? AND key = ?
-        `)
-        .run(...Object.values(f), r.project, r.key)
-    }
-    raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.to') != 'human'")
-    raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.to', '$.unanswered') WHERE asking IS NOT NULL")
-    // a document's held window: a role's accept alone had one
-    for (const t of ['factory_items', 'factory_runs'])
-      raw.run(`UPDATE ${t} SET held_until = NULL, held_days = NULL WHERE end = 'accepted'`)
-    raw.run(`
-      UPDATE sessions SET opts = json_set(json_remove(opts, '$.role', '$.write'), '$.reviewer', json('true'), '$.readOnly', json('true'))
-      WHERE json_extract(opts, '$.role') IS NOT NULL
-    `)
-    raw.run("UPDATE chat_kinds SET kind = 'reviewer' WHERE kind = 'role'")
-    for (const c of ['acceptor', 'lowered', 'report', 'asked', 'outcome'])
-      if (cols.includes(c)) raw.run(`ALTER TABLE factory_items DROP COLUMN ${c}`)
-  })()
-}
-
-// The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
-// reader matched. A row that no reader asked about keeps none.
-const CODE_WAS: [FactoryLogCode, string][] = [
-  ['goBy', "reason GLOB 'go by product:*' OR reason GLOB 'go by decide:*'"],
-  ['productResearch', "reason GLOB 'research for * by product:*'"],
-  ['race', "from_state IS NULL AND reason GLOB 'race of *'"],
-  ['pr', "to_state = 'pr' AND reason GLOB 'https://*'"],
-  ['released', "reason GLOB 'released in *'"],
-  ['settled', "reason = 'settled by the human'"],
-  ['turns', "reason GLOB '[0-9]* turns'"],
-  ['usd', "reason GLOB 'over $*'"],
-  ['stall', "reason GLOB '* turns without a file change'"],
-  ['retry', "reason GLOB 'retry:*'"],
-  ['toHuman', "reason GLOB 'to human: *' OR reason GLOB 'asked human[: ]*'"],
-  ['humanAnswered', "reason GLOB 'answered by human *'"],
-  ['askClosed', "reason GLOB 'ask closed *'"],
-  ['questionAsked', "reason = 'question asked'"],
-  ['questionOver', "reason GLOB 'question * after [0-9]*'"],
-  ['questionDropped', "reason GLOB 'question dropped*'"],
-  ['after', "reason GLOB 'after FP-[0-9]*' AND reason NOT GLOB 'after * *'"],
-  ['clarify', "reason GLOB 'clarify*' AND from_state = to_state"],
-  ['split', "reason GLOB 'split into its tickets: *'"],
-]
-export function codesFromReasons(raw: StoreCtx['raw']) {
-  const cols = raw.query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_log')").all()
-  if (!cols.length || cols.some((c) => c.name === 'code')) return
-  raw.transaction(() => {
-    raw.run('ALTER TABLE factory_log ADD COLUMN code TEXT')
-    raw.run(`UPDATE factory_log SET code = CASE ${CODE_WAS.map(([c, w]) => `WHEN ${w} THEN '${c}'`).join(' ')} END`)
-  })()
-}
 
 // The line's rows: items, runs, log, events, verdicts, results and the providers out.
 export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
@@ -662,14 +412,9 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           LIMIT 1
         `)
         .get(project, key),
-    // Without the races' twins (before 0.12.0).
     listItems: (project: string | undefined) => {
       const w = whereOf(project)
-      return raw
-        .query<ItemRow, Bind>(
-          `SELECT * FROM factory_items ${w[0] ? `${w[0]} AND` : 'WHERE'} race IS NULL ORDER BY rank, created_at`,
-        )
-        .all(...w[1])
+      return raw.query<ItemRow, Bind>(`SELECT * FROM factory_items ${w[0]} ORDER BY rank, created_at`).all(...w[1])
     },
 
     // factory_runs: a key's earlier runs, kept as it was enqueued again.
@@ -843,24 +588,14 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND to_state = 'build'
         `)
         .get(r.project, r.key, r.run),
-    // The week cap's runs: those that the foreman sent back since, before 0.14.0 the decide model's, before 0.12.0 the product with
-    // its research and the races' twins.
-    // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
+    // The week cap's runs: those that the foreman sent back since.
     goesSince: (project: string, since: number) =>
       raw
         .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
-          SELECT DISTINCT key, run FROM factory_log NOT INDEXED
-          WHERE project = ?
-            AND ts >= ?
-            AND to_state = 'queued'
-            AND (
-              (from_state IN (${inPlaces((p) => atGate(p) || p === 'dropped')}) AND code IN (${GONE}))
-              OR (from_state IS NULL AND code IN (${PUT_ON}))
-            )
-          UNION
-          SELECT key, run FROM factory_ruled WHERE project = ? AND ts >= ? AND kind = 'review' AND result IS NOT 'failed'
+          SELECT DISTINCT key, run FROM factory_ruled
+          WHERE project = ? AND ts >= ? AND kind = 'review' AND result IS NOT 'failed'
         `)
-        .all(project, since, project, since),
+        .all(project, since),
     // The project's merges (reason: the landed SHA; from pr, or a run's work landed outside the line), a later run's merge or the human's settle of a run, escapes since.
     merges: (project: string) =>
       raw

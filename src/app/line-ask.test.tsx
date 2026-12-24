@@ -26,7 +26,7 @@ const reply = (text: string): AgentEvent[] => [
   {
     type: 'user',
     text: `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`,
-    origin: { kind: 'factory', ticket: 'ENG-1', note: 'answer', reply: { by: 'human' }, body: text },
+    origin: { kind: 'factory', ticket: 'ENG-1', note: 'answer', reply: true, body: text },
   },
   { type: 'turn_start', turn: 2 },
   { type: 'assistant_text', text: 'Carrying on.' },

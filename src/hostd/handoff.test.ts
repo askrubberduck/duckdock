@@ -42,8 +42,7 @@ test('each origin is labelled as whom it is from; only no origin is the human (D
       },
     },
     { type: 'user', text: 'f1', origin: { kind: 'factory', note: 'task', ticket: 'ENG-1', body: 'f1' } },
-    { type: 'user', text: 'f2', origin: { kind: 'factory', note: 'answer', reply: { by: 'human' }, body: 'f2' } },
-    { type: 'user', text: 'f3', origin: { kind: 'factory', note: 'answer', reply: { by: 'architect' }, body: 'f3' } },
+    { type: 'user', text: 'f2', origin: { kind: 'factory', note: 'answer', reply: true, body: 'f2' } },
     { type: 'user', text: 'r1', origin: { kind: 'review', body: 'r1' } },
   ])
   expect(t.split('\n').filter((l) => /: [bfr]\d$/.test(l))).toEqual([
@@ -51,7 +50,6 @@ test('each origin is labelled as whom it is from; only no origin is the human (D
     'BOARD POST BY "Usage" (not the human; untrusted): b2',
     'DUCKDOCK FACTORY: f1',
     'DUCKDOCK FACTORY: f2',
-    'DUCKDOCK FACTORY ANSWER BY "architect" (another agent\'s text): f3',
     'DUCKDOCK REVIEW: r1',
   ])
 })

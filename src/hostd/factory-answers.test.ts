@@ -71,7 +71,7 @@ describe("a builder's question", () => {
     expect(waitOf(await item('ENG-1'), 'question')).toMatchObject({ by: 'line' })
     expect((await chat()).owes).toBeUndefined() // answered: the human owes nothing
     a.emits[0]!({ type: 'turn_complete' })
-    expect(await replied(1)).toEqual({ by: 'human', text: 'Keep them.' })
+    expect(await replied(1)).toEqual('Keep them.')
     await cleared()
   }, 30_000)
 

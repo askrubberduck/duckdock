@@ -1,15 +1,5 @@
 import type { Database } from 'bun:sqlite'
 
-import { chatsFromColumns } from './factory-store-chats.ts'
-import {
-  codesFromReasons,
-  decideGone,
-  planGone,
-  productGone,
-  racesOver,
-  rolesGone,
-  standingFromState,
-} from './factory-store-line.ts'
 import { table } from './schema.ts'
 
 // The factory line's tables and their indexes, in the order the store makes them.
@@ -61,7 +51,6 @@ export function factoryTables(raw: Database) {
   // chain: the builders that a failed review moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
-  // race: a race's twin, before 0.12.0: the key of the item it raced, the same run; its own key <key>-RACE<run>.
   // ver: its transitions so far, on across its runs (factory-machine.ts): a decision made on a row of another ver is
   // dropped (apply, transition).
   table(
@@ -153,7 +142,6 @@ export function factoryTables(raw: Database) {
       already TEXT,
       chain TEXT,
       risk INTEGER NOT NULL DEFAULT 0,
-      race TEXT,
       labels TEXT,
       priority TEXT,
       diff TEXT,
@@ -165,7 +153,6 @@ export function factoryTables(raw: Database) {
     )
   `,
   )
-  codesFromReasons(raw)
   table(
     raw,
     `
@@ -264,8 +251,6 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_chats_session ON factory_chats (session)')
-  chatsFromColumns(raw)
-  standingFromState(raw)
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   table(
     raw,
@@ -283,8 +268,7 @@ export function factoryTables(raw: Database) {
   // FP-<n>'s last n: a key renamed by its ticket is never given again.
   table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)')
   // The journal (FactoryDecision): the decisions on the items' matters, the human's too. at: the
-  // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; pending,
-  // sent, turns: the product's, before 0.12.0.
+  // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   table(
     raw,
@@ -301,24 +285,15 @@ export function factoryTables(raw: Database) {
       reason TEXT,
       text TEXT,
       by TEXT NOT NULL,
-      watch TEXT,
       outcome TEXT NOT NULL,
-      pending INTEGER NOT NULL DEFAULT 0,
-      sent INTEGER NOT NULL DEFAULT 0,
-      turns INTEGER NOT NULL DEFAULT 0,
-      watch_usd REAL NOT NULL DEFAULT 0,
       ts INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      revises INTEGER,
       criterion TEXT NOT NULL DEFAULT ''
     )
   `,
   )
   // A run's matters; its key first, as factory_log_item's: a project's reads keep their scan in id order.
   raw.run('CREATE INDEX IF NOT EXISTS factory_decisions_item ON factory_decisions (key, project, run)')
-  productGone(raw)
-  decideGone(raw)
-  racesOver(raw)
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one.
   table(
@@ -410,8 +385,6 @@ export function factoryTables(raw: Database) {
   `,
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_talk_key ON factory_talk (project, key)')
-  planGone(raw)
-  rolesGone(raw)
   // The foreman's advice (factory-foreman.ts): AdviceRow.
   table(
     raw,

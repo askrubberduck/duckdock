@@ -52,8 +52,7 @@ Claude Code: do not read them. It loads them by itself through the `.claude/rule
 - Compatibility covers the previous minor release only. At 0.9.x, a 0.8.x hostd, client, DB row or setting still
   works. Older versions get no guarantee: delete their shims, and dismiss review findings that rest only on them.
   Rollback gets no support. A shim's comment names its release (`before 0.9.0`), so it goes with that minor.
-  The factory wire (`factory.*`) gets no compatibility at all (the human, 2026-12-18). The migration converts stored
-  items one time.
+  The factory's wire (`factory.*`), rows and settings get no compatibility and no migration (the human, 2026-12-24).
 
 ## Type contracts
 

@@ -134,12 +134,11 @@ export type ItemRow = {
   views: string | null
   view_dir: string | null
   class: string | null
-  class_by: FactoryClassBy | null
+  class_by: FactoryClassBy | 'decide' | null // read through classByOf
   rank: number
   already: string | null
   chain: string | null
   risk: number
-  race: string | null
   labels: string | null
   priority: string | null
   diff: string | null
@@ -248,21 +247,12 @@ export type DecisionRow = {
   key: string
   run: number
   subject: FactoryDecision['subject']
-  at: number
   matter: string
   verdict: string | null
   reason: string | null
   text: string | null
   by: string
-  watch: string | null
-  outcome: FactoryDecision['outcome']
-  pending: number
-  sent: number
-  turns: number
-  watch_usd: number
   ts: number
-  updated_at: number
-  revises: number | null
   criterion: string
 }
 export type SpecRow = {
@@ -416,14 +406,17 @@ export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as
 export const diffOf = (s: string | null | undefined) =>
   s ? (JSON.parse(s) as { paths: string[]; lines: number }) : null
 // The outcomes of the project's steps that its run passed on its sha, by name: their words, and the facts that their commands
-// wrote (redacted). sha: the commit that it was said of, absent in a row from before it was kept.
+// wrote (redacted). sha: the commit that it was said of.
 export const wentOf = (s: string | null | undefined) =>
-  JSON.parse(s ?? '{}') as Record<string, { outcome: string; sha?: string | null; facts?: Record<string, string> }>
+  JSON.parse(s ?? '{}') as Record<string, { outcome: string; sha: string | null; facts?: Record<string, string> }>
 // They hold at to as they did at from: a base update that left the patch as it was.
 export const wentAt = (s: string, from: string | null, to: string) =>
   JSON.stringify(
     Object.fromEntries(Object.entries(wentOf(s)).map(([k, x]) => [k, x.sha && x.sha === from ? { ...x, sha: to } : x])),
   )
+// decide: a stored row may name a model that picked its class; the class stands as the line's own.
+export const classByOf = ({ class_by: by }: Pick<ItemRow, 'class_by'>): FactoryClassBy | null =>
+  by === 'decide' ? 'default' : by
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
@@ -476,7 +469,7 @@ export const toItem = (
     blockedBy: keysOf(r.blocked_by),
     acceptedBy: r.accepted_by ?? null,
     class: r.class ?? null,
-    classBy: r.class_by ?? null,
+    classBy: classByOf(r),
     rank: r.rank,
     ...(r.views && { views: viewStates(r.views) }),
     createdAt: r.created_at,

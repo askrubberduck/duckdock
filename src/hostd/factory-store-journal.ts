@@ -29,8 +29,9 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
     talkOf: (project: string, key: string): Talk[] => {
       const all = <T>(table: string) =>
         raw.query<T, Bind>(`SELECT * FROM ${table} WHERE project = ? AND key = ? ORDER BY rowid`).all(project, key)
-      const said = all<{ run: number; ts: number; kind: TalkSaid; body: string }>('factory_talk').map(
-        (x) => ({ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts }) as Talk,
+      // plan: a kind that a stored thread may hold and no reader knows
+      const said = all<{ run: number; ts: number; kind: TalkSaid | 'plan'; body: string }>('factory_talk').flatMap(
+        (x) => (x.kind === 'plan' ? [] : [{ ...JSON.parse(x.body), kind: x.kind, run: x.run, ts: x.ts } as Talk]),
       )
       const verdicts = all<VerdictRow>('factory_verdicts').map(
         ({ run, ts, round, seat, agent, model, pass, criteria, notes }): Talk => ({
@@ -204,20 +205,13 @@ export function journalStore({ raw, whereOf }: StoreCtx) {
       const w = whereOf(project)
       return raw.query<DecisionRow, Bind>(`SELECT * FROM factory_decisions ${w[0]} ORDER BY id DESC`).all(...w[1])
     },
-    // The human's decisions since (before 0.12.0 a confirm or reject of the product's too).
+    // The human's decisions since.
     humanSince: (project: string, since: number) =>
       raw
         .query<{ n: number }, Bind>(`
           SELECT count(*) AS n FROM factory_decisions
-          WHERE project = ? AND ts >= ? AND (by = 'human' OR outcome IN ('confirmed', 'rejected'))
+          WHERE project = ? AND ts >= ? AND by = 'human'
         `)
-        .get(project, since)!.n,
-    // The journal's dollars since: of the models that decided before 0.14.0.
-    watchUsd: (project: string, since: number) =>
-      raw
-        .query<{ n: number }, Bind>(
-          'SELECT coalesce(sum(watch_usd), 0) AS n FROM factory_decisions WHERE project = ? AND ts >= ?',
-        )
         .get(project, since)!.n,
 
     // factory_advice: the foreman's, one row an answer; the run's latest.

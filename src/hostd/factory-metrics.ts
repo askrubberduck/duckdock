@@ -172,7 +172,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               go = moves[0]?.to_state === 'proposed' ? moves.findIndex((l) => l.to_state === 'queued') : 0
             const real = moves.slice(go),
               row = rows.get(k)
-            return go < 0 || row?.writes || (row && 'race' in row && row.race) // a race's twin, before 0.12.0: its item's run is the one
+            return go < 0 || row?.writes
               ? []
               : [
                   {
@@ -258,7 +258,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               },
             ]
           })
-          const watchUsd = store.watchUsd(project, since)
           const at = (x: (typeof all)[number], to: string) => x.real.filter((l) => l.to_state === to),
             prs = all.filter((x) => at(x, 'pr').some((l) => l.ts >= since))
           return {
@@ -289,7 +288,6 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             humanMin: Math.round(humanMin),
             inWindow: [...rows.values()].filter((r) => baseOf(placeOf(r)) === 'window').length,
             ...(kinds.length && { kinds }),
-            ...(watchUsd > 0 && { watchUsd }),
             released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.code === 'released')).length,
             reinspects: all.reduce((t, x) => t + inspections(x).filter((l, i) => i > 0 && l.ts >= since).length, 0),
             rounds: { prs: prs.length, n: prs.reduce((t, x) => t + inspections(x).length, 0) },

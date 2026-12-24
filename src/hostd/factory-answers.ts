@@ -111,7 +111,7 @@ export function createAnswers(cx: Deps, mods: () => Ctx) {
       s.id,
       `duckdock factory: the human's answer to your question:\n\n---\n${text}\n---\n\nCarry on with your task.`,
       'answer',
-      { reply: { by: 'human', text } },
+      { reply: text },
     )
   }
   // The human's verdict on a delivered document. accept: off the line, its ticket told (the document as a comment, then

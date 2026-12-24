@@ -106,8 +106,7 @@ export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
 // The reviewers' pool as configs, in reviewerOrder's order (FactoryReady.line.reviewers).
 export const reviewerPool = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind): AgentConfig[] =>
   reviewerOrder(c, builder).map(({ off: _, ...e }) => e)
-// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class (an item's from
-// before 0.11.0): the project's.
+// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class: the project's.
 export const classLimits = (cls: string, c: Pick<FactorySettings, 'maxUsd' | 'maxTurns'> | null = null) => {
   const k = FACTORY_CLASSES[cls] ?? {}
   return {
@@ -120,6 +119,6 @@ export const classLimits = (cls: string, c: Pick<FactorySettings, 'maxUsd' | 'ma
 export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
 export const FACTORY_CLASS = 'standard',
   FACTORY_PROTECTED_CLASS = 'deep'
-export type FactoryClassBy = 'default' | 'kind' | 'protected' | 'human'
+export type FactoryClassBy = 'default' | 'protected' | 'human'
 // The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
 export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')

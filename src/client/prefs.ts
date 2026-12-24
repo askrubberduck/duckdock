@@ -9,16 +9,7 @@ import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings-layers.ts'
 import { langOf, t } from '../i18n/index.ts'
 import { steersOn } from '../protocol/turn.ts'
-import {
-  dropRetired,
-  isGate,
-  dockSettings,
-  type DockSettings,
-  isObj,
-  parse,
-  trackersFile,
-  type Trackers,
-} from '../settings-schema.ts'
+import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks, MarksStore } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
 import { LABS, sharedLabs, type Lab } from './labs.ts'
@@ -288,7 +279,7 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     const text = readFileSync(file, 'utf8')
     if (!text.trim()) return refuse ? {} : undefined
     const raw: unknown = JSON.parse(text),
-      dropped = dropRetired(raw, file).filter(isGate)
+      dropped: string[] = []
     const c = parse(dockSettings, raw, file, dropped)
     // a rule dropped alone could be a deny: the hosts keep the copy they have till it is fixed
     // and without the shared variables, whole as they are, every chat would start without them

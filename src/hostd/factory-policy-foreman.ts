@@ -29,7 +29,7 @@ const FACTS = 80, // the newest of a run
   TICKET_CHARS = 20_000,
   AMEND_CHARS = 1000 // the act's own limit
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
-// Not the human's: a rule's, before 0.14.0 a role's.
+// Not the human's: a rule's.
 const who = (by: string): Quote['from'] => (by === 'human' || by === 'the human' ? 'human' : 'line')
 
 // The acts that the foreman's model may pick by itself on a failed review. Past FACTORY_LOOP.rounds none. Words did not

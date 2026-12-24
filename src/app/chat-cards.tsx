@@ -237,7 +237,7 @@ export function LineQuestion({
   live?: boolean
   answer?: (text: string) => unknown
   sent?: boolean
-  reply?: { by: string; text: string; product?: true }
+  reply?: string // the human's answer
   prim?: (send: () => unknown) => unknown
   draft?: string // the foreman's answer, till the human writes: an option's label picks it
   advice?: string // its line, where no card of its own stands beside
@@ -355,14 +355,8 @@ export function LineQuestion({
       {sent && <span className="muted">{t('factory.answerSent')}</span>}
       {reply && (
         <div>
-          {reply.by === 'human' ? (
-            <span className="muted">{t('factory.yourAnswer')}</span>
-          ) : (
-            <span className="fac-untrusted">
-              {t('factory.answerOf', { by: reply.product ? `${reply.by} (${t('factory.theProduct')})` : reply.by })}
-            </span>
-          )}
-          <div className="quote">{reply.text}</div>
+          <span className="muted">{t('factory.yourAnswer')}</span>
+          <div className="quote">{reply}</div>
         </div>
       )}
     </AskCard>
