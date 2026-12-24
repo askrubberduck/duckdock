@@ -58,6 +58,7 @@ type GateCall = { project: ProjectId; key: string; verdict: GateVerdict } & Omit
 // item's class.
 export function createGate(cx: Deps, mods: () => Ctx) {
   const {
+    current,
     config,
     db,
     fileTicket,
@@ -186,8 +187,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     } catch (e) {
       unread = settings.redact(String((e as Error)?.message ?? e)).slice(0, 200)
     }
-    const now = get(r.project, r.key)
-    if (cx.down || !now || now.run !== r.run || placeOf(now) !== 'queued' || halted(r.project)) return false
+    const now = current(r)
+    if (!now || halted(r.project)) return false
     if (unread !== null) {
       const why = because('unreadable', { text: unread })
       if (whyText(why) !== now.reason) log(now, 'queued', 'queued', why)
@@ -477,8 +478,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   async function sync(r: ItemRow, read: typeof ticketOf) {
     if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
     const v = await read(r.project, r.key).catch(() => null),
-      now = get(r.project, r.key)
-    if (cx.down || !v || !now || now.run !== r.run || !notStarted(placeOf(now))) return
+      now = current(r)
+    if (!v || !now) return
     if (blockerCleared(v.ticket))
       transition(now, 'dropped', because('outside', { how: v.ticket.category === 'done' ? 'done' : 'canceled' }))
     else if (whyOf(now.why)?.code === 'unreadable') patch(now, { ...said(null), wait_until: null, waits: 0 })
@@ -493,8 +494,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const v = await mods()
         .specTicket(r.project, r.key, true)
         .catch(() => null),
-      now = get(r.project, r.key)
-    if (cx.down || !v || !now || now.run !== r.run || !unready(now, whyOf(now.why))) return
+      now = current(r)
+    if (!v || !now || !unready(now, whyOf(now.why))) return
     if (v.ticket.updatedAt === now.seen_at) return
     if (!notReady(whyOf(now.why)) && v.desc === now.desc) return void patch(now, { seen_at: v.ticket.updatedAt })
     if (regate(now, v)) return
@@ -562,7 +563,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // a fact failed: the ticket read again first
       const v = await mods().specTicket(r.project, r.key, true)
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
-      if (v.children?.length && placeOf(must(r.project, r.key)) === placeOf(r)) {
+      if (v.children?.length && current(r)) {
         // an epic at the gate: its open tickets go on, it leaves
         const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null)
         if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join('; '))
@@ -582,7 +583,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           )
         return mods().view(must(r.project, r.key))
       }
-      const why = placeOf(must(r.project, r.key)) === placeOf(r) ? regate(r, v) : `${r.key} moved meanwhile`
+      const why = current(r) ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
       if (unseen(at.prompt, must(r.project, r.key).prompt)) {
         if (p.class !== undefined) setClass(r, p.class, 'human')

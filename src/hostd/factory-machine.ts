@@ -55,6 +55,7 @@ export type Machine = {
   walks(r: ItemRow, step: StepId): boolean // its line has the step, on the facts as they are now
   advance<F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   hold(r: ItemRow, why: FactoryWhy): undefined
+  current(r: ItemRow): ItemRow | null
   apply(r: ItemRow): boolean
   judge(r: ItemRow, seq: number, act: () => boolean): boolean
 }
@@ -155,12 +156,18 @@ export function createMachine(
   // The human's: the item waits for them.
   const hold = (r: ItemRow, why: FactoryWhy) =>
     void (canMove(placeOf(must(r.project, r.key)), 'hold') && transition(r, 'hold', brokenOr(r.project, why)))
-  // After an await, before the act that follows it: r as read is the row as stored (its ver: no transition since) and
-  // the line is not halted. Else the decision made on r is dropped (a later step decides again); over a limit, held.
+  // The row as stored, after an await: null when the item moved since r was read (its ver), or hostd stops. A patch
+  // moves nothing: who acts on a patched column compares it too.
+  const current = (r: ItemRow) => {
+    const now = mods().down ? null : store.get(r.project, r.key)
+    return now?.ver === r.ver ? now : null
+  }
+  // After an await, before the act that follows it: r is current and the line is not halted. Else the decision made on
+  // r is dropped (a later step decides again); over a limit, held.
   // An act already under way is not called back (protocol.ts factory.halt).
   const apply = (r: ItemRow) => {
-    const now = must(r.project, r.key)
-    if (now.ver !== r.ver || mods().halted(r.project)) return false
+    const now = current(r)
+    if (!now || mods().halted(r.project)) return false
     const over = overOf(now, mods().config(r.project))
     return over ? (hold(r, over), false) : true
   }
@@ -173,5 +180,5 @@ export function createMachine(
       store.putChat(r, 'builder', 0, { judged: seq })
       return true
     })()
-  return { on, log, logHere, patch, transition, leads, walks, advance, hold, apply, judge }
+  return { on, log, logHere, patch, transition, leads, walks, advance, hold, current, apply, judge }
 }

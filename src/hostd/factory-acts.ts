@@ -40,10 +40,11 @@ export function createActs(cx: Pick<Deps, 'must' | 'store'>, mods: () => Ctx, ef
     },
   }
 }
-// After an await: the row moved since r was read (its ver), or its write batch grew, so the wait that the act answers is closed.
-export const still = (cx: Pick<Deps, 'must'>, r: ItemRow) => {
-  const now = cx.must(r.project, r.key)
-  if (now.ver !== r.ver || now.writes !== r.writes)
-    throw new HostError('stale', `${r.key} moved meanwhile: it is at ${placeOf(now)}`)
+// After an await: the row moved since r was read (current), or its write batch grew, so the wait that the act answers is
+// closed.
+export const still = (cx: Pick<Deps, 'must' | 'current'>, r: ItemRow) => {
+  const now = cx.current(r)
+  if (now?.writes !== r.writes)
+    throw new HostError('stale', `${r.key} moved meanwhile: it is at ${placeOf(cx.must(r.project, r.key))}`)
   return now
 }

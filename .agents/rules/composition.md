@@ -14,7 +14,8 @@ paths:
 
 hostd's factory and sessions are context modules that a root composes:
 - `createFactory` (`src/hostd/factory.ts`) composes twenty-three: `factory-machine.ts` (the only writer of an item's
-  state and `ver`: `transition`, `hold`, `patch`, the compare-and-set on `ver` before an act after an await (`apply`), the log, and the
+  state and `ver`: `transition`, `hold`, `patch`, the one check on `ver` after an await (`current`, and
+  `apply` with the halt and the limits), the log, and the
   listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
   scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
   `factory-stage-build.ts` (a run's start, the builder's judgment, a provider's wait), `factory-stage-check.ts` (the

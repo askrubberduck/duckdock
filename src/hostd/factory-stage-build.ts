@@ -35,6 +35,7 @@ import { runFile } from './proc.ts'
 // tools (factory_result, factory_already).
 export function createBuild(cx: Deps, mods: () => Ctx) {
   const {
+    current,
     bindings,
     chat,
     config,
@@ -114,19 +115,15 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         // Started once a run: back from a park, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
-        if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        // Its line as it is now, its run's from here on. Moved, or the settings broken meanwhile: not now.
-        const now = must(r.project, r.key)
-        if (now.ver !== r.ver || (!now.line && !cx.lineOf(r.project).line)) return
-        // moved during the awaits (the human's stop, a hold): no ticket move, no chat
-        if (
-          !transition(
-            r,
-            store.wasBuilt(r) ? 'build' : walkOf(lineFacts(r, c), null, stepsIn(r))[0]!.id, // a project's step before the build: once
-            whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
-          )
+        // Its line as it is now, its run's from here on. Moved (the human's stop, a hold), or the settings broken
+        // meanwhile: not now, no ticket move, no chat.
+        const now = current(r)
+        if (!now || (!now.line && !cx.lineOf(r.project).line)) return
+        transition(
+          r,
+          store.wasBuilt(r) ? 'build' : walkOf(lineFacts(r, c), null, stepsIn(r))[0]!.id, // a project's step before the build: once
+          whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null,
         )
-          return
         store.rejudge(r) // back from the human: its chat judged again as it stands
         if (!again) mods().ticket(r, 'started')
       }
@@ -134,9 +131,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       if (over) return hold(r, over)
       const was = chat(r)
       if (bindings.of(r, 'builder')?.session && (!was || was.status === 'error')) bindings.unbind(r) // failed or gone: a new chat, in the same worktree
-      // Stopped (the human's stop) during an await: what was made is kept, and nothing more is done.
-      const place = placeOf(r),
-        on = () => placeOf(must(r.project, r.key)) === place
+      // Moved (the human's stop) during an await below: what was made is kept, and nothing more is done.
       // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
       // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
       if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
@@ -144,7 +139,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         if (s) await sessions.interrupt({ session: s.id }).catch(() => {}) // its chat stays where it was
         patch(r, { workspace: null })
         bindings.unbind(r)
-        if (!on()) return
+        if (!current(r)) return
       }
       const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
       if (!r.workspace) {
@@ -156,9 +151,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           ...(label && { label }),
         }) // a run's own branch: an earlier run's may live on
         patch(r, { workspace: w.id })
-        if (!on()) return
+        if (!current(r)) return
       }
-      if (isOwn(place)) return mods().step(r)
+      if (isOwn(placeOf(r))) return mods().step(r)
       if (!bindings.of(r, 'builder')?.session) {
         const { effort, fast } = r.builder_agent ? (was ?? {}) : b
         const s = await bindings.make(
@@ -174,7 +169,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           builder_model: r.builder_model ?? reportedOf(r.project, s.agent, asked),
         })
         if (b.why) logHere(r, b.why)
-        if (!on()) return
+        if (!current(r)) return
       }
       await judgeNow(r) // a new chat, back from a park, or a restart: its chat is idle with whatever it left
     })
@@ -222,8 +217,8 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     const diff = await mods().diffAt(r, st, st.head?.sha) // what its line's when reads
     // Removed or parked meanwhile; or its chat went on (a turn, a question, an outage's wait): that is judged instead.
     const now = chat(r),
-      at = must(r.project, r.key)
-    if (!now || placeOf(at) !== 'build' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
+      at = current(r)
+    if (!now || !at || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
     if (!c) return void hold(r, because('noSettings', {}))
@@ -248,11 +243,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
           ? failedSame(store.verdictsAfter(at, at.round - 1), st.head?.sha ?? null, goneOf(at))
           : null
       if (same) {
-        const parked = () => {
-          const ver = must(r.project, r.key).ver
-          hold(r, because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') }))
-          return must(r.project, r.key).ver !== ver
-        }
+        const parked = () => transition(r, 'hold', because('sameWork', { sha: st.head!.sha!, ids: same.join(', ') }))
         return void (judged ? parked() : judge(r, seq, parked))
       }
       patch(r, diff)
@@ -281,9 +272,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
       // item still builds: the tick judges it again (owed).
       const direct = !isJudging(leads(r, outcome))
       const claim = () =>
-        direct
-          ? at.ver === r.ver && (patch(r, f), judged || log(r, 'build', 'build', why), true)
-          : advance(r, outcome, why, f)
+        direct ? (patch(r, f), judged || log(r, 'build', 'build', why), true) : advance(r, outcome, why, f)
       const text = db.lastEvent(now.id, 'assistant_text')?.text ?? '',
         model = db.lastEvent(now.id, 'turn_end')?.model ?? null
       const told = () => claim() && (store.talk(r, 'done', { text, agent: now.agent, model }), true)
@@ -293,12 +282,7 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
     }
     if (act === 'none') return
     const rework = `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`
-    if (act === 'hold')
-      return void judge(r, seq, () => {
-        const ver = must(r.project, r.key).ver // as stored: a stale r's hold moves nothing
-        hold(r, because('defect', { text: defect! }))
-        return must(r.project, r.key).ver !== ver // a hold that moved nothing marks nothing
-      })
+    if (act === 'hold') return void judge(r, seq, () => transition(r, 'hold', because('defect', { text: defect! })))
     if (await mods().gated(r, s)) return
     // Its retry judged, the message never went (hostd stopped between): it goes once the line runs and the provider is
     // in, the retry not counted again.
