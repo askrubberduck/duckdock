@@ -4067,7 +4067,7 @@ export const ru: Record<keyof typeof en, string> = {
   'lane.subtasks': 'Подзадачи',
   'lane.page': 'Открыть страницу тикета',
   'lane.startDraft': '{key}: {title}\n\nПрочитай тикет {key} инструментом duckdock ticket_get и сделай его.',
-  'settings.page.devices': 'Удалённый доступ',
+  'settings.page.remote': 'Удалённый доступ',
   'devices.cmd': 'Удалённый доступ: привязать устройство, отозвать',
   'devices.add': 'Добавить устройство',
   'devices.code': 'Код',
