@@ -81,6 +81,8 @@ export function Viewer({ file, source, lines }: { file: FileContent; source: boo
     case 'pdf':
     case 'image':
       if (!url) return null
+      // ponytail: no sandbox on the pdf's frame: a sandboxed frame shows no pdf in Chromium. Its type is ours
+      // (byteType, by the name), so the bytes never load as a page.
       return view === 'pdf' ? (
         <iframe
           className="viewer-frame"

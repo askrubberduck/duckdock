@@ -69,7 +69,8 @@ export async function payload(bin: string, zstd: boolean): Promise<{ bytes: Uint
 // Whether the host can unpack zstd; asked only for a .zst.
 const hasZstd = async (alias: string, bin: string) =>
   bin.endsWith('.zst') && (await runFile([...ssh(), alias, 'command -v zstd'], { timeoutMs: 30_000 })).code === 0
-// Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place.
+// Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place. No checksum of
+// ours: ssh keeps the bytes whole, and a stream cut short fails the unpack before the mv.
 export async function upload(alias: string, bin: string, to: string, then = '') {
   const { bytes, unpack } = await payload(bin, await hasZstd(alias, bin))
   return run(

@@ -11,6 +11,8 @@ import type { AgentKind, DistTag, Tool, ToolStatus } from './protocol.ts'
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
 // and runs it. The vendors' `curl … | sh`, but a failed download stops here instead of piping nothing into a shell
 // that then succeeds.
+// ponytail: HTTPS alone vouches for the script. A vendor publishes no checksum for its newest installer, and a pinned
+// one would stop the updates (docs/security.md).
 const RUN_URL = [
   'u=$1; who=$2; run=$3; shift 3',
   `command -v "$run" >/dev/null || { echo "duckdock: $who's installer needs $run"; exit 1; }`,
