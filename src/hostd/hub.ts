@@ -327,8 +327,9 @@ export function createHub(
   )
 
   dropKey()
-  connect()
   return {
+    // Once, when this hostd can take its own calls: the hub places its kits on itself too.
+    start: connect,
     login,
     async set(p: Params<'hub.set'>) {
       const seen = new Set<string>()

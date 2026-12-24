@@ -26,6 +26,7 @@ import {
 } from '../protocol.ts'
 import { setEnv, stopHostd, testHome } from '../test-hostd.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
+import { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 import {
   claudeAs,
@@ -134,9 +135,10 @@ test("the hub places its library's kits on its members, from its own connection"
   writeFileSync(join(dir, 'm3.home'), mhome)
   // the member's agents' dirs: the test's own, never this machine's
   writeFileSync(join(dir, 'm3.env'), `export HOME=${muser}; export CLAUDE_CONFIG_DIR=${muser}/claude\n`)
-  const s = await start(await temp())
-  const c = await client(s.path)
-  const own = await temp() // the hub's own claude dir: it places its kits on itself too
+  const home = await temp()
+  let s = await start(home)
+  let c = await client(s.path)
+  let own = await temp() // the hub's own claude dir: it places its kits on itself too
   await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: own } } })
   const { encodeKit } = await import('../kit.ts')
   const text = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
@@ -155,6 +157,15 @@ test("the hub places its library's kits on its members, from its own connection"
   await c.call('kit.put', { token, groups: [main] })
   await c.call('hub.set', { members: [member('m3')], epoch: 1, self: 'hubbox' })
   await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
+  await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
+  // and on itself at its own start: its claude dir is another one since
+  c.close()
+  await servers.splice(servers.indexOf(s), 1)[0]!.stop()
+  own = await temp()
+  const db = openDb(home)
+  db.setSettings('host', { ...db.settings('host'), env: { CLAUDE_CONFIG_DIR: own } })
+  s = await start(home)
+  c = await client(s.path)
   await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
   // and its vault's secret, in the member's shared layer
   await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok' })
