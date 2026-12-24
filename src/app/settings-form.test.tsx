@@ -54,7 +54,7 @@ const overIn = (els: ReactElement<any>[], name: string) => {
 }
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
-// Regression: a save of one field dropped the run scripts' titles, the layer's permission rules, deny included, and its
+// Regression: a save of one field dropped the project's sandbox, the run scripts' titles, the layer's permission rules, deny included, and its
 // false and [] over a lower layer's values; a stored key order other than the form's kept it dirty.
 test("a save on the project page leaves what it has no field for alone: [factory], [permissions], a run script's title", async () => {
   setLinks({ labs: ['factory'] })
@@ -79,6 +79,7 @@ test("a save on the project page leaves what it has no field for alone: [factory
           },
           setup: 'make',
         },
+        sandbox: { image: 'node:26', setup: 'npm ci' },
         files: [],
       },
       save: (p) => void (saved = p),

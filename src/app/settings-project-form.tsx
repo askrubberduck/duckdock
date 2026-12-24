@@ -16,6 +16,7 @@ import {
   type ProjectLayout,
   STYLES,
   RUN_MODE_DEFAULT,
+  SANDBOX_IMAGE,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { chip } from './settings-host-factory.tsx'
@@ -74,6 +75,8 @@ export function LocalForm({
     setup: cur.scripts?.setup ?? '',
     teardown: cur.scripts?.teardown ?? '',
     runMode: cur.scripts?.runMode ?? '',
+    image: cur.sandbox?.image ?? '',
+    sandboxSetup: cur.sandbox?.setup ?? '',
     branchPrefix: cur.branchPrefix ?? '',
     baseBranch: cur.baseBranch ?? '',
     prompt: cur.prompt ?? '',
@@ -128,6 +131,7 @@ export function LocalForm({
           ]),
       ),
     },
+    sandbox: { image: f.image.trim(), setup: f.sandboxSetup },
     branchPrefix: f.branchPrefix,
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
@@ -473,6 +477,43 @@ export function LocalForm({
             </Sec>
             <small className="muted">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
           </section>
+          {git && (
+            <Sec
+              id="sandbox"
+              title={t('settings.project.sandbox')}
+            >
+              <TextRow
+                id="sandboxImage"
+                title={t('settings.project.sandboxImage')}
+                tag={src('sandbox.image')}
+                hint={t('settings.project.sandboxImageHint')}
+                className="wide"
+              >
+                <input
+                  className="input mono"
+                  aria-label={t('settings.project.sandboxImage')}
+                  value={f.image}
+                  onChange={(e) => s('image')(e.target.value)}
+                  placeholder={below('sandbox.image').sandbox?.image || SANDBOX_IMAGE}
+                />
+              </TextRow>
+              <TextRow
+                id="sandboxSetup"
+                title={t('settings.project.sandboxSetup')}
+                tag={src('sandbox.setup')}
+                hint={t('settings.project.sandboxSetupHint')}
+                className="wide"
+              >
+                <input
+                  className="input mono"
+                  aria-label={t('settings.project.sandboxSetup')}
+                  value={f.sandboxSetup}
+                  onChange={(e) => s('sandboxSetup')(e.target.value)}
+                  placeholder={below('sandbox.setup').sandbox?.setup}
+                />
+              </TextRow>
+            </Sec>
+          )}
           <Sec
             id="variables"
             title={<span title={note}>{t('settings.sec.variables')}</span>}

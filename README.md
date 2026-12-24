@@ -148,8 +148,8 @@ The agent stays on the host. Its `sandbox_run` tool runs the command in a Docker
 - The workspace's files go in as git sees them. `.git`, ignored files and new files with a secret's name stay out.
 - The code can use the internet, so it can send the repository's content out. Turn the internet off if you do not want
   that. The host and its private network are closed always.
-- A project names its image and setup in `.duckdock/settings.toml`. The first sandbox runs the setup. The next ones start
-  from an image that has it, made from the default branch:
+- A project names its image and setup in its settings, under Scripts, or in `.duckdock/settings.toml`. The first
+  sandbox runs the setup. The next ones start from an image that has it, made from the default branch:
 
 ```toml
 [sandbox]
