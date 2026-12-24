@@ -29,15 +29,7 @@ import {
   type AgentUsage,
 } from '../protocol.ts'
 import { type TicketView, kindOfBody, acceptanceOf, ticketOpen, draftOf, STATUS_HEAD } from '../tickets.ts'
-import {
-  type Asking,
-  type ItemRow,
-  type ChatRow,
-  type RunRow,
-  whyTextOf,
-  type Out,
-  type ProviderWas,
-} from './factory-store.ts'
+import { type Asking, type ItemRow, type RunRow, whyTextOf, type Out, type ProviderWas } from './factory-store.ts'
 import { GIT_SHA } from './git.ts'
 import { priceOf } from './prices.ts'
 
@@ -190,23 +182,17 @@ export const watchLog = (note: string | null, was: string | null) => {
   return { set: note !== was, log: note !== was && note && kind(note) !== kind(was) ? `watch: ${note}` : null }
 }
 
-// A reviewer's next on its settled chat (factory-stage-review.ts reviewStep; v: the verdict it owes is in). A turn
-// a restart cut short (no turn_end) counts as one (cut: turns to sent first); an answer settles, one of a cut turn
-// too (only its cost is unknown, never charged); two turns without one go to the human; else a turn is sent: the
-// brief, or a reminder to a chat sent one (sent: it has a user message, read only then).
+// A reviewer's next on its settled chat (factory-stage-review.ts reviewStep; sent: the messages it got this round; v: the
+// verdict it owes is in). A verdict settles; two messages without one go to the human; else one is sent: the brief, or a
+// reminder to a chat that has it (told: it has a user message, read only then). A turn that a restart cut short counts.
 export const chatNext = (
-  b: Pick<ChatRow, 'sent' | 'turns'>,
+  sent: number,
   v: boolean,
-  sent: () => boolean,
-):
-  | { to: 'park'; reason: FactoryWhy; cut?: true }
-  | { to: 'settle'; cut?: true }
-  | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
-  const cut = b.turns < b.sent,
-    c = cut ? { cut: true as const } : {}
-  if (v) return { to: 'settle', ...c }
-  if (b.sent && (cut ? b.sent : b.turns) >= 2) return { to: 'park', reason: because('noVerdict', {}), ...c }
-  return { to: 'send', text: b.sent && sent() ? 'remind' : 'brief', ...c }
+  told: () => boolean,
+): { to: 'park'; reason: FactoryWhy } | { to: 'settle' } | { to: 'send'; text: 'brief' | 'remind' } => {
+  if (v) return { to: 'settle' }
+  if (sent >= 2) return { to: 'park', reason: because('noVerdict', {}) }
+  return { to: 'send', text: sent && told() ? 'remind' : 'brief' }
 }
 
 // The project's kinds (c: its factory settings): the built-in ones (their done fixed) with the owner's additions, and

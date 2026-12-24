@@ -41,7 +41,6 @@ export function createBindings(cx: Pick<Deps, 'db' | 'store' | 'sessions' | 'get
       if (b.role === 'reviewer')
         store.putChat(r, 'reviewer', b.seat, {
           sent: 0,
-          turns: 0,
           ...((fresh || b.seat > 0) && { session: null, agent: null, fallback: null }),
         })
   }

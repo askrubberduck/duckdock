@@ -237,7 +237,6 @@ export function factoryTables(raw: Database) {
       agent TEXT,
       fallback TEXT,
       sent INTEGER NOT NULL DEFAULT 0,
-      turns INTEGER NOT NULL DEFAULT 0,
       judged INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       PRIMARY KEY (project, key, run, role, seat)

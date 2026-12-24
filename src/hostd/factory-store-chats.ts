@@ -7,7 +7,7 @@ import type { Bind } from './schema.ts'
 // A run's binding as its list shows it. own: its chat's agent, null once the chat is gone.
 export type ShownChat = ChatRow & { own: AgentKind | null }
 // A binding's columns that a write sets (putChat); the key's are the binding's own.
-export type ChatPatch = Partial<Pick<ChatRow, 'session' | 'agent' | 'fallback' | 'sent' | 'turns' | 'judged'>>
+export type ChatPatch = Partial<Pick<ChatRow, 'session' | 'agent' | 'fallback' | 'sent' | 'judged'>>
 
 // factory_chats: each chat of a run in one role (factory-bindings.ts), one row a binding.
 export function chatStore({ raw }: StoreCtx) {

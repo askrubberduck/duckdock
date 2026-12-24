@@ -29,8 +29,8 @@ export function createChats(cx: Deps, mods: () => Ctx) {
   // The provider's error that ended this turn (cost: its charge) or the chat (error status, 0), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
-  // rewind: what a reviewer's turn undoes so it is sent again.
-  const outage = (r: ItemRow, id: SessionId, cost: number, rewind?: () => void) => {
+  // b: a reviewer's binding, its message uncounted: it is sent again. A limit's turn goes on by itself.
+  const outage = (r: ItemRow, id: SessionId, cost: number, b?: ChatRow) => {
     const limit = sessions.limitOf(id)
     if (limit?.uncertain) {
       patch(r, paid(r, cost))
@@ -40,7 +40,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
     if (!err || (!limit && !failedAtProvider(err))) return false
     const why = because('outage', { err: err.slice(0, 300) })
-    if (!limit) rewind?.()
+    if (b && !limit) bindings.put(r, b.role, b.seat, { sent: Math.max(b.sent - 1, 0) })
     patch(r, {
       ...paid(r, cost),
       wait_until: limit?.resetAt ?? backoff(0, Date.now()), // till markOut sets the provider's
@@ -55,17 +55,13 @@ export function createChats(cx: Deps, mods: () => Ctx) {
     return true
   }
 
-  // A reviewer's turn an outage cut short: sent again, its binding's sent back by one (never below the turns counted).
-  const rewound = (r: ItemRow, b: ChatRow) => () =>
-    bindings.put(r, b.role, b.seat, { sent: Math.max(b.sent - 1, b.turns) })
   // Its item waits for its verdict.
   const owes = (r: ItemRow) => inRound(r) && !verdictOf(r, r.round, r.seat)
-  // A reviewer's turn, counted on the item (not for stalls) and on its binding while the item waits on
-  // it; then step acts on what it left. An outage's turn is sent again (its sent back by one), once the wait is over.
+  // A reviewer's turn, counted on the item (not for stalls); then step acts on what it left. An outage's turn is
+  // sent again, once the wait is over.
   function onReviewTurn(r: ItemRow, b: ChatRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    if (owes(r) && outage(r, e.session, chargeOf(e), rewound(r, b))) return
+    if (owes(r) && outage(r, e.session, chargeOf(e), b)) return
     patch(r, { turns: r.turns + 1, ...paid(r, chargeOf(e)) })
-    if (inRound(r)) bindings.put(r, b.role, b.seat, { turns: b.turns + 1 })
     graced.delete(e.session) // the turn that its background tasks' end started, if any, is over
     const over = overNow(r)
     if (over) return hold(r, over)
@@ -219,7 +215,7 @@ export function createChats(cx: Deps, mods: () => Ctx) {
       q = at?.r,
       b = at?.b
     if (!q || b?.role !== 'reviewer' || !inRound(q)) return
-    if (!(s.status === 'error' && owes(q) && (q.wait_until || outage(q, s.id, 0, rewound(q, b)))))
+    if (!(s.status === 'error' && owes(q) && (q.wait_until || outage(q, s.id, 0, b))))
       hold(q, because('reviewerChat', { status: s.status }))
   }
 
