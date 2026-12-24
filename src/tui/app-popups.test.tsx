@@ -502,7 +502,7 @@ test('/prefs: the feed and the language write prefs.json, step groups and an art
   // 60 rows: at 40 the subagent's block and the artifact's, streamed in last, push the group above the transcript's view.
   const h = await fresh({ height: 60, prefs: { labs: ['artifacts'], lang: 'en' } })
   const file = (name: string) => JSON.parse(readFileSync(join(PREFS_DIR, name), 'utf8'))
-  const group = /▸ \d+ tool uses/
+  const group = /▸ .*\d+ subagents?/
   await h.until('a group of steps, all streamed', (s) => group.test(s) && s.includes('e2e suite: 48 passed'))
   const open = async () => {
     await h.keys('C-k')

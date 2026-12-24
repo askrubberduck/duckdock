@@ -54,7 +54,6 @@ export const ru: Record<keyof typeof en, string> = {
   'count.turns': '{n} ход|{n} хода|{n} ходов',
   'count.turnsShort': '{n}х',
   'count.toolUses': '{n} вызов инструмента|{n} вызова инструментов|{n} вызовов инструментов',
-  'count.messages': '{n} сообщение|{n} сообщения|{n} сообщений',
 
   'notify.approval': 'ждёт подтверждения: {tool}',
   'notify.question': 'задал вопрос',
@@ -428,6 +427,8 @@ export const ru: Record<keyof typeof en, string> = {
   'fold.search': 'искал {n} раз|искал {n} раза|искал {n} раз',
   'fold.edit': '{n} правка|{n} правки|{n} правок',
   'fold.cmd': '{n} команда|{n} команды|{n} команд',
+  'fold.agent': '{n} субагент|{n} субагента|{n} субагентов',
+  'fold.report': '{n} отчёт субагента|{n} отчёта субагентов|{n} отчётов субагентов',
   'chat.running': 'выполняется',
   'chat.turnTip': 'ход {n} · {start} → {end}',
   'chat.interrupted': 'прервано',

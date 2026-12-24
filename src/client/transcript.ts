@@ -12,6 +12,7 @@ import {
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
 import {
   bgEnd,
+  callRuns,
   doneStep,
   FOLD_MIN,
   hiddenIds,
@@ -92,10 +93,9 @@ export interface Group {
   k: 'group'
   seq: number
   items: Item[]
-  steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
-  texts: number // the agent's texts in it
+  steps: Step[] // its tools' and thinking's, or its subagents' reports (foldHead)
   key: number // its first step's seq: what opens it (openKey)
-  tail: boolean // the transcript's last entry: only it previews closed (foldPreview)
+  tail: boolean // the transcript's last entry: while its turn runs, its closed preview is never empty (foldPreview)
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -362,12 +362,19 @@ const tsOf = (i: Item | Group | Thread): number =>
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
 const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
-export function foldPreview(g: Group) {
-  if (!g.tail) return undefined
-  const message = g.items.findLast((i) => i.k === 'text')
-  const text = message ? firstLine(message.e.text) : ''
-  const tool = g.items.findLast((i): i is Tool & { call: Ev<'tool_call'> } => i.k === 'tool' && !!i.call)
-  return text || tool ? { text, tool } : undefined
+// What a closed group shows under its head: each call in it that still runs. While the turn runs (live), the group that
+// ends the transcript also shows the latest text, and its last call when none runs: the row does not blink between
+// steps. Past the turn a background command shows in the strip above the composer (runningOf), so only subagents stay.
+export function foldPreview(g: Group, live: boolean, bg: (id: string) => boolean) {
+  const calls = g.items.filter((i): i is Tool & { call: Ev<'tool_call'> } => i.k === 'tool' && !!i.call),
+    runs = calls.filter((i) =>
+      callRuns(i.result, live, { bg: (live || !!i.sub || isAgentTool(i.call.name)) && bg(i.id) }),
+    ),
+    now = live && g.tail
+  const message = now ? g.items.findLast((i) => i.k === 'text') : undefined
+  const text = message ? firstLine(message.e.text) : '',
+    tools = runs.length || !now ? runs : calls.slice(-1)
+  return text || tools.length ? { text, tools } : undefined
 }
 
 // The turn line at the transcript's end (app chat.tsx, TUI working.tsx): what it shows; absent, none. It stays after
@@ -399,27 +406,29 @@ export function turnLine(
 export function callsInView(
   latest: { turn: Turn; shown: readonly (Item | Group | Thread)[] } | undefined,
   groupOpen: (g: Group) => boolean,
+  bg: (id: string) => boolean,
 ): Set<string> {
   const shown = latest && !latest.turn.end && !latest.turn.cut ? latest.shown : []
   const rows = shown.flatMap((r) => {
     if (r.k !== 'group') return r.k === 'thread' ? [] : [r]
     if (groupOpen(r)) return r.items
-    const tool = foldPreview(r)?.tool
-    return tool ? [tool] : []
+    return foldPreview(r, true, bg)?.tools ?? []
   })
   return new Set(rows.flatMap((i) => (i.k === 'tool' && i.call ? [i.id] : [])))
 }
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
-// last: the transcript's last turn, where a closed group that ends it keeps its preview.
+// Subagents' reports back to back fold too, apart from steps.
+// last: the transcript's last turn, whose last group is the tail.
 // grouped: the human's groupSteps; off, each step is a row of its own.
 export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped = true): (Item | Group)[] {
+  const report = (i: Item) => i.k === 'done' && !!i.call && !bgEnd(i.call)
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
     || i.k === 'msg'
     || i.k === 'q'
-    || (i.k === 'done' && !(i.call && bgEnd(i.call)))
+    || (i.k === 'done' && !i.call)
     || i.k === 'error'
     || i.k === 'usage_limit'
     || i.k === 'handoff'
@@ -451,7 +460,7 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
           ? stepOf(i.call, i.result)
           : i.k === 'think'
             ? thinkStep(i.e.text)
-            : i.k === 'done' && i.call && bgEnd(i.call)
+            : i.k === 'done' && i.call
               ? doneStep(i.call, i.e)
               : undefined
       if (!step) continue
@@ -470,7 +479,6 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
         key,
         items,
         steps,
-        texts: items.filter((i) => i.k === 'text').length,
         tail: false,
       })
       out.push(...run.slice(end))
@@ -478,7 +486,8 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped 
     run = []
   }
   for (const i of turn.items) {
-    if (run.length && cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))) flush()
+    if (run.length && (report(run[0]!) !== report(i) || cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))))
+      flush()
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
   flush()

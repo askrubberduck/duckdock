@@ -278,7 +278,11 @@ export function transcriptView(m: TranscriptViewModel) {
   if (cur)
     setInView(
       cur.key,
-      callsInView(turns.at(-1), (g) => open || mine(g)),
+      callsInView(
+        turns.at(-1),
+        (g) => open || mine(g),
+        (id) => taskRuns(cur.key, id),
+      ),
     )
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
@@ -401,7 +405,7 @@ export function transcriptView(m: TranscriptViewModel) {
                                 width={mainW - 5}
                                 toggle={toggleStep}
                                 live={cur && id ? outputOf(cur.key, id) : undefined}
-                                turn={i.seq > liveFrom}
+                                turn={(i.k === 'group' ? i.items.at(-1)!.seq : i.seq) > liveFrom} // a background end before turn_start may open a group
                                 bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
                                 sub={subLive(i)}
                                 ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
