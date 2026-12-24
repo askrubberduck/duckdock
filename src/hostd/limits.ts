@@ -37,6 +37,9 @@ export const limits = {
   mutagenRetryMs: 60_000, // a failed install of Mutagen waits so long (mutagen-files.ts); read at start
   sandboxTickMs: 60_000, // how often the sandboxes are looked at (sessions-sandbox.ts); read at start
   sandboxIdleMs: 15 * 60_000, // one without a command so long stops
+  sandboxKeepMs: 7 * 24 * 3_600_000, // and one without a command so long goes
+  sandboxRoomMs: 10_000, // how often the disk under the running ones is looked at; read at start
+  sandboxRoom: 2 * 2 ** 30, // bytes: with less free there, what runs in them ends
   eofMs: 5000, // a gone program's stdout silent this long has ended (splice.ts)
   screenIdleMs: 10 * 60_000, // a screen with no viewer closes after it, and its Chrome with the last one
   termEndMs: 3000, // how long an archive or a remove waits for a killed terminal's program to exit

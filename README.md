@@ -157,7 +157,9 @@ image = "node:26.13.0-trixie"
 setup = "npm ci"
 ```
 
-- A sandbox stops after 15 minutes without a command. It goes when you archive its workspace.
+- A sandbox stops after 15 minutes without a command. It goes after a week without one, or when you archive its
+  workspace. The next command makes a new one.
+- What runs in the sandboxes ends when the disk under them has less than 2 GB free.
 
 ## Privacy
 
