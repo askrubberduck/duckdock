@@ -38,8 +38,7 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
-import { gateChoices, typesafeOf } from '../client/models.ts'
-import { peekTickets, readSettings, useDomainValue } from '../client/scope.ts'
+import { peekTickets, readSettings } from '../client/scope.ts'
 import { msg, state, ticketIdOf } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -85,7 +84,7 @@ import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
-import { lab, loadout } from './models.tsx'
+import { lab } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
@@ -185,10 +184,6 @@ export function Factory({
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
   const up = connected()
   const lists: Lists = useFactoryLists(client, up)
-  // each host's TypeSafe model, for the pickers (its settings.get, read as the screen opens)
-  const typesafe = useDomainValue('hosts', (s) =>
-    Object.fromEntries(up.map((h) => [h, typesafeOf(s.by[h]?.reads.settings?.v?.host ?? {}).provider.model])),
-  )
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
   const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {
     for (const i of r.items) {
@@ -372,8 +367,6 @@ export function Factory({
           ...(!n && { primary: true }),
         })),
       seen: () => [{ label: t('factory.seen'), act: call(x, { do: 'seen' }), primary: true }],
-      defect: () => (own ? [] : [{ label: t('factory.defect'), act: call(x, { do: 'defect' }), primary: true }]),
-      notDefect: () => (own ? [] : [{ label: t('factory.notDefect'), act: call(x, { do: 'notDefect' }) }]),
       go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
       goAll: () => [
         {
@@ -597,7 +590,6 @@ export function Factory({
             hold: card,
             go: () => (i.writes ? card() : { label: t('factory.enqueue'), act: () => verdict(x, 'go') }),
             watch: card,
-            defect: card,
             merge: () => ({ label: t('factory.accept.sha', { sha: short(i.sha!) }), act: call(x, { do: 'sign' }) }),
           },
           n,
@@ -761,15 +753,6 @@ export function Factory({
         halt,
         resumeAuto: (p) => act(p.host, client.call(p.host, 'factory.resume', { project: p.id })),
         setUp,
-        models: (p) => gateChoices(loadout(), p.config?.decide?.model, typesafe[p.host]),
-        setModel: (p, model) =>
-          act(
-            p.host,
-            client.call(p.host, 'settings.setLocal', {
-              project: p.id,
-              patch: { factory: { decide: { model: model ?? false } } },
-            }),
-          ),
       },
     )
   // The backlog: each tracker's open tickets on no line yet, under the projects it may go to.

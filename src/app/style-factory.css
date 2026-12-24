@@ -42,8 +42,7 @@
   color: var(--err);
 }
 .fac-dor li[data-wait] b,
-.fac-dor li[data-wait] .muted,
-.fac-dor li[data-fact="judgment"] b {
+.fac-dor li[data-wait] .muted {
   color: var(--warn);
 }
 
@@ -138,55 +137,6 @@
   background: var(--ok-soft);
 }
 
-/* decide's answers on a matter (factory-parts.tsx Stages) */
-.fac-stages-in {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-3);
-  flex-wrap: wrap;
-  color: var(--fg-muted);
-}
-.fac-stages-in .rg {
-  color: var(--fg);
-  font-weight: 600;
-}
-.fac-stage {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.fac-stage.applied .fac-pb i {
-  background: var(--ok);
-}
-.fac-stage.unsure .fac-pb i {
-  background: var(--warn);
-}
-.fac-stage.shadow {
-  opacity: 0.55;
-}
-/* a shadow answer (not admitted): its bar a dashed ghost */
-.fac-stage.shadow .fac-pb {
-  background: none;
-  outline: 1px dashed var(--border-strong);
-}
-.fac-stage.shadow .fac-pb i {
-  background: none;
-  border: 1px dashed var(--fg-muted);
-}
-.fac-pb {
-  display: inline-block;
-  width: 40px;
-  height: 8px;
-  overflow: visible;
-}
-.fac-pb b {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 1px;
-  background: var(--fg);
-}
-
 @keyframes fac-stamp {
   from {
     opacity: 0;
@@ -213,21 +163,6 @@
 
 /* the Andon board: its label, a light per host (its slots by project, cpu and memory), a cell per provider out, the
    sign; hot yellow, needs you orange; the whole line stopped: a red frame, the sign red */
-
-.fac-lb {
-  position: relative;
-  height: 4px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.fac-lb i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--fg-muted);
-  transition:
-    width 500ms var(--ease),
-    background var(--dur) var(--ease);
-}
 
 /* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
 .pips {

@@ -18,7 +18,7 @@ import {
 export type Seg = [string, Role | 'text']
 
 export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
-  const by = byText(l.by, l.p),
+  const by = byText(l.by),
     r = l.reason === 'by the human' && by ? '' : (l.reason ?? '') // the human's move: its by says it
   const tail = (why = r): Seg[] => [
     ...(why ? [[`  ${why}`, 'muted'] satisfies Seg] : []),

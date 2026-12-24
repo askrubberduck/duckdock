@@ -1,7 +1,8 @@
 // A disputed criterion and a role's acceptance (factory-roles.ts dispute, acceptStep): the human keeps or drops a
 // criterion, a document's acceptor may be a role. Scripted agents (reviewer and role chats apart).
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, mock, test } from 'bun:test'
 
+import * as oneshot from '../adapters/claude-oneshot.ts'
 import { claudeOptions } from '../adapters/claude.ts'
 import {
   type AdapterFactory,
@@ -101,6 +102,73 @@ describe("a dispute and a role's acceptance", () => {
     }
     return { ...l, envs, starts, token, turn, end, sent, work, judge, dispute, decide, role, verdict, reasons, deliver }
   }
+
+  test("the foreman's advice on a dispute and on a question, both the human's at once", async () => {
+    const real = { ...oneshot },
+      cases: string[] = []
+    void mock.module('../adapters/claude-oneshot.ts', () => ({
+      ...real,
+      oneShot: async (o: Parameters<typeof oneshot.oneShot>[0]) => {
+        if (!o.system.startsWith('You are the foreman')) return { text: '{}', usd: 0.001 } // the lesson's words
+        cases.push(o.text)
+        const does = o.text.includes('- answer:') ? { do: 'answer', note: 'Keep them.' } : { do: 'dropCriterion' }
+        return { text: JSON.stringify({ ...does, reason: 'The proxy does it.', facts: [1] }), usd: 0.001 }
+      },
+    }))
+    try {
+      const { c, p, home, item, work, judge, sent, dispute, decide, token } = await on({})
+      await work(0)
+      await judge(1, ['c1'])
+      await sent(1)
+      await c.call('settings.setLocal', {
+        project: p.id,
+        patch: { factory: { foreman: { model: { agent: 'claude' } } } },
+      })
+      const advised = (kind: 'dispute' | 'question') =>
+        until(
+          async () => {
+            const w = waitOf(await item('ENG-1'), kind)
+            expect(w?.by ?? 'human').toBe('human')
+            return w?.advice?.state === 'ready' ? w.advice : null
+          },
+          10_000,
+          `the advice on the ${kind}`,
+        )
+      await dispute('c1', 'the proxy redirects')
+      expect(await advised('dispute')).toMatchObject({ act: 'dropCriterion', quotes: [{}] })
+      expect(cases[0]).toContain('the builder disputes criterion c1')
+      expect(cases[0]).toContain('The builder: the proxy redirects')
+      await decide('drop')
+      expect(openDb(home).raw.query('SELECT act, did FROM factory_advice').all()).toEqual([
+        { act: 'dropCriterion', did: 'dropCriterion' },
+      ])
+      await c.call('factory.ask', { token, to: 'human', question: 'Keep the v1 columns?' })
+      expect(await advised('question')).toMatchObject({ act: 'answer', note: 'Keep them.' })
+      expect(cases[1]).toContain('Keep the v1 columns?')
+    } finally {
+      void mock.module('../adapters/claude-oneshot.ts', () => real) // the worker's next file gets the real one
+    }
+  }, 40_000)
+
+  test("the human's level rule keeps the criterion at the run's first dispute; the next one is theirs", async () => {
+    const { c, p, item, work, judge, sent, end, dispute } = await on({
+      foreman: { model: false, levels: { dispute: 'rule' } },
+    })
+    const ruling = async () =>
+      (await c.call<Talk[]>('factory.talk', { project: p.id, key: 'ENG-1' })).filter((x) => x.kind === 'ruling')
+    await work(0)
+    await judge(1, ['c1'])
+    await sent(1)
+    await dispute('c1', 'the proxy redirects')
+    await until(async () => (await ruling())[0] ?? null, 10_000, 'the ruling')
+    expect(await ruling()).toMatchObject([{ by: 'foreman', criterion: 'c1', verdict: 'keep' }])
+    await end(1) // told once its turn is over
+    expect(await sent(2)).toContain('the factory keeps criterion c1')
+    await dispute('c1', 'it does')
+    await aTick()
+    expect(waitOf(await item('ENG-1'), 'dispute')?.by).toBe('human')
+    expect(await ruling()).toHaveLength(1)
+  }, 30_000)
 
   test("1: a failed criterion disputed waits for the human, the builder's turn unjudged; drop leaves it out of the next round, keep does not; a third, a passed or a fixed one is refused", async () => {
     const { a, c, p, item, end, sent, work, judge, dispute, decide, reasons, token } = await on({})

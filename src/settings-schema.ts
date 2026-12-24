@@ -202,7 +202,7 @@ const decisionName = (v: unknown): v is string =>
   isStr(v)
   && DECISION_NAME.test(v)
   && !([...AGENTS, 'model', 'builder', 'effort', 'fast'] as readonly string[]).includes(v)
-// A gate's model (decide.model): claude or a decision provider by name (typesafe, or the host's
+// A gate's model (permissions.review.model, factory.decide.model): claude or a decision provider by name (typesafe, or the host's
 // [decision.<name>]; nothing checks it on a write: a name the host lacks answers unclear at the call), never an agent with tools (protocol.ts gateSpec);
 // false turns a lower layer's off.
 const gateConfig = agentConfig.extend({
@@ -335,9 +335,6 @@ const acceptor = rule<FactoryAcceptor>(
 // accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
 // else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
 // goal: the project's, in each builder's task.
-// decide.model: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (GateConfig; a provider
-// all in one call), before the human: a proposal at the gate no rule let go (one_task, clear, fits,
-// injected, duplicate), a dispute (keep), a builder's question to the human (route). Its numbers are FACTORY_DECIDE's.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
 // model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
 // levels: by kind of decision, who decides (FOREMAN_LEVELS; levelsOf). The human's layers alone: a repo's file sets none of it
@@ -374,7 +371,7 @@ const plainWhen = table({
 const when = plainWhen.extend({ not: plainWhen.optional() })
 // [[factory.rules]]: what the human decides ahead for the items that when matches; none: every item. The rules are read in their
 // order, a later one wins, and class is read as an earlier rule set it.
-// set: as the item goes on the line. class: over decide's, never over the human's. reviewers: how many pass it in turn, in place of
+// set: as the item goes on the line. class: never over the human's. reviewers: how many pass it in turn, in place of
 // its class's; risk adds its own on top. maxUsd, maxTurns: under its class's. rank: before the rest of the queue.
 // They are read again as its run starts, and the run keeps these: a later edit is for new runs. Each new commit reads the
 // run's rules, with paths, lines, steps and facts known: class and reviewers may then go up, never down.
@@ -511,7 +508,6 @@ const factorySettings = table({
         if (!fixed && x.done === undefined) ctx.addIssue({ code: 'custom', path: [k, 'done'], message: 'set' })
       }
     }),
-  decide: table({ model: gateModel }),
   foreman: table({
     model: foremanModel,
     maxUsd: limitUsd,
@@ -551,6 +547,10 @@ export type FactoryRelease = z.infer<typeof factoryRelease>
 export type FactoryRule = z.infer<typeof factoryRule>
 export type FactoryHook = z.infer<typeof factoryHook>
 export type FactorySettings = z.infer<typeof factorySettings>
+// The app's and a host's [factory]. decide.model: the classifier that names the task of a native subagent start
+// (hostd/sessions-subagents.ts); false: rules only.
+const hostFactory = factorySettings.extend({ decide: table({ model: gateModel }).optional() })
+export type HostFactorySettings = z.infer<typeof hostFactory>
 export type FactoryRole = z.infer<typeof factoryRole>
 
 // A project MCP server's name: an agent's server key (codex's a dotted config key). The duckdock prefix is duckdock's
@@ -604,7 +604,7 @@ export const hostSettings = table({
   ),
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
-  factory: factorySettings,
+  factory: hostFactory,
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
@@ -851,7 +851,7 @@ export const dockSettings = table({
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   spawn, // every host's, under each host's own
   tasks,
-  factory: factorySettings.omit({ on: true, wip: true }),
+  factory: hostFactory.omit({ on: true, wip: true }),
   roles,
   branchPrefix,
   autoArchiveOnMerge: bool,
@@ -876,7 +876,7 @@ export type DockSettings = z.infer<typeof dockSettings>
 export const dockInput = z.preprocess((v) => (dropRetired(v, 'dock'), v), dockSettings.loose())
 // [factory] keys retired, by table (kinds: each kind's): their values are constants or built in now. A shim
 // before 0.11.0: a repo's file or a 0.10 client's dock.json that sets one still parses (dropRetired), a patch that sets
-// one is refused (refuseRetired).
+// one is refused (refuseRetired). project: before 0.14.0, a project's own layers alone (its file, repos, local).
 const RETIRED = {
   factory: [
     'classes',
@@ -890,6 +890,7 @@ const RETIRED = {
     'product',
     'watch',
   ],
+  project: ['decide'],
   decide: ['pass', 'admit', 'admitN', 'votes'],
   kind: ['class', 'builder'],
 }
@@ -901,13 +902,14 @@ const retiredIn = (v: unknown, at: string) => {
     if (isObj(t)) for (const k of ks) if (Object.hasOwn(t, k)) out.push([t, k, `${p}.${k}`])
   }
   const repos = isObj(v.repos) ? Object.entries(v.repos) : []
-  for (const [p, f] of [
-    [`${at}.factory`, v.factory] as const,
-    ...repos.map(([o, r]) => [`${at}.repos.${o}.factory`, isObj(r) && r.factory] as const),
+  for (const [p, f, own] of [
+    [`${at}.factory`, v.factory, at === 'project' || at === 'local'] as const,
+    ...repos.map(([o, r]) => [`${at}.repos.${o}.factory`, isObj(r) && r.factory, true] as const),
   ]) {
     if (!isObj(f)) continue
     scan(f, p, RETIRED.factory)
-    scan(f.decide, `${p}.decide`, RETIRED.decide)
+    if (own) scan(f, p, RETIRED.project)
+    else scan(f.decide, `${p}.decide`, RETIRED.decide)
     for (const [k, x] of isObj(f.kinds) ? Object.entries(f.kinds) : []) scan(x, `${p}.kinds.${k}`, RETIRED.kind)
   }
   return out

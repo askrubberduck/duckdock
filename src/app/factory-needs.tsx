@@ -8,7 +8,6 @@ import { askForeman, foremanOf } from '../client/foreman.ts'
 import {
   chainOf,
   needText,
-  defectText,
   PUSH,
   refinable,
   refine,
@@ -34,7 +33,7 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
-import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
+import { Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { AmendAct, ForemanCard } from './factory-foreman.tsx'
 import { lessonActs } from './factory-lessons.tsx'
@@ -181,27 +180,6 @@ export const inboxOf = (
                 >
                   {t('factory.seen')}
                 </button>
-              }
-            />
-          )}
-          {n?.kind === 'defect' && (
-            <AskCard
-              head={defectText(n)}
-              foot={
-                <>
-                  <button
-                    className="btn sm solid"
-                    onClick={prim(() => send(p.host, i, { do: 'defect' }))}
-                  >
-                    {t('factory.defect')}
-                  </button>
-                  <button
-                    className="btn sm"
-                    onClick={() => send(p.host, i, { do: 'notDefect' })}
-                  >
-                    {t('factory.notDefect')}
-                  </button>
-                </>
               }
             />
           )}

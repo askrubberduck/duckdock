@@ -198,7 +198,6 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       mods().watch(r)
       void serial(r, () => step(r))
     }
-    for (const x of db.projects()) mods().decideTick(x.id)
     for (const r of store.toAdvise()) mods().foreman(r)
     for (const r of items) {
       if (late(r)) continue

@@ -3,14 +3,14 @@ import { AGENT_NAME, CRITERION_LOOK } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
-import { cutCells, FACT_FG, segW, stageLines } from './factory-term.ts'
+import { FACT_FG, segW } from './factory-term.ts'
 import type { Cell } from './pop.ts'
 
 // What the TUI's panel adds to the inspector's sections: the project's goal and where it runs (project · host).
 type InspectHead = { goal?: string; where?: string }
 // The inspector (client/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
-// one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only); the
-// path's matter under its steps (stageLines); with head, the goal and project · host.
+// one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only);
+// with head, the goal and project · host.
 const LW = 11
 export function inspectLines(x: InspectSection[], w: number, head: InspectHead = {}): Cell[][] {
   const fg = (r: InspectRow) => (r.tone ? C[r.tone] : C.text)
@@ -46,8 +46,6 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
     [`${r.mark === CRITERION_LOOK.none.glyph ? '·' : r.mark} `, r.mark === CRITERION_LOOK.none.glyph ? C.faint : fg(r)],
     [cut(r.text, room - 2), r.tone === 'muted' ? C.dim : C.text],
   ]
-  // decide's answers, a line, then what they settled
-  const matter = (st: NonNullable<InspectSection['stages']>): Cell[][] => stageLines(st.s).map((r) => cutCells(r, room))
   const label = (id: InspectSection['id']): Cell => [cut(t(`factory.insp.${id}`), LW - 1).padEnd(LW), C.dim]
   const pad: Cell = [' '.repeat(LW), C.dim]
   return x.flatMap((s) => {
@@ -71,7 +69,6 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
             : s.id === 'kind'
               ? [...(head.where ? [[[head.where, C.text]] satisfies Cell[]] : []), ...rows.map((r) => row(r, room))]
               : rows.map((r) => row(r, room))),
-      ...(s.stages ? matter(s.stages) : []),
     ]
     return lines.map((l, n) => [n ? pad : label(s.id), ...l])
   })

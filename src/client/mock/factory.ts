@@ -26,9 +26,7 @@ import {
   rerank,
   classLimits,
   seatsFor,
-  factoryOf,
   FACTORY_DEFAULTS,
-  FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
   reviewerPool,
@@ -133,7 +131,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       to,
       ...loggedAs(why),
       by,
-      p: null,
     })
     const fast = to === 'hold' && standsFast(placeOf(i)) // its why stays its PR's, or its merge's
     Object.assign(i, {
@@ -198,7 +195,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       to: placeOf(i),
       ...loggedAs(why),
       by,
-      p: null,
     })
   const setClass = (host: string, i: LineItem, cls: string) => {
     classIn(cls)
@@ -284,8 +280,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     seen: (_, i, { note }) => (said(i, `seen by the human${noteText(note)}`), (i.report = false)),
-    defect: (_, i) => (said(i, `a defect, repaired by ${i.defect!.fix}: ${i.defect!.subject}`), (i.defect = null)),
-    notDefect: (_, i) => (said(i, `no defect in ${i.defect!.fix}: ${i.defect!.subject}`), (i.defect = null)),
     go: (host, i, a) => {
       gateKind(i, a)
       if (a.class !== undefined) setClass(host, i, a.class)
@@ -333,7 +327,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         to: 'queued',
         reason: `research for ${i.key}`,
         by: 'the human',
-        p: null,
       })
       if (placeOf(i) === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
     },
@@ -445,13 +438,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               ? 'full'
               : 'empty',
         },
-        decisions: fDecisions.filter(
-          (d) =>
-            ids.includes(d.project)
-            && !!d.question
-            // decide's answers of a gate matter still open (hostd's openOf)
-            && fItems.some((i) => i.project === d.project && i.key === d.key && i.run === d.run && atGate(placeOf(i))),
-        ),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         projects: Object.fromEntries(
@@ -462,7 +448,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             return [
               id,
               {
-                ...(e.factory && { config: factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks)) }),
+                ...(e.factory && { config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks) }),
                 ...(halted && { halted }),
                 ...(fPaused.has(id) && { paused: true }),
                 // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
@@ -494,7 +480,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const s = cx.call(host, 'settings.get', { project: p.project }),
         v = lineView(s),
         f = s.effective.factory,
-        c = factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...f }, s.effective.tasks))
+        c = lineConfig({ ...FACTORY_DEFAULTS, ...f }, s.effective.tasks)
       // an item as hostd's engine reads its row
       const readsOf = (i: LineItem) => ({
         ...i,
@@ -585,7 +571,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         title: v.ticket.title,
         epic: !!v.children,
         rows,
-        judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })),
         line: {
           agent,
           model: model ?? null,
@@ -697,7 +682,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           blockedBy: t.blockers,
           blocked: !!t.blockers.length,
         })
-        const row = (i: LineItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now(), p: null })
+        const row = (i: LineItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now() })
         // at the gate (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
         // change; else the human's go
         if (old && atGate(placeOf(old))) {
@@ -955,7 +940,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       mockOut.splice(n, 1)
       return {}
     },
-    'factory.decide_eval': () => [],
     'factory.lessons': (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
     'factory.lesson': (host, p) => {
       const l = fLessons.find((x) => x.id === p.id && x.project === p.project)

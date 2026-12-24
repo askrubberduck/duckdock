@@ -200,9 +200,8 @@ describe('a proposal through the gate', () => {
     expect((await list()).log.find((l) => l.key === 'FP-1' && l.to === 'queued')).toMatchObject({
       reason: 'go by rule 1',
       by: 'rule 1',
-      p: null,
     })
-    expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'build')).toMatchObject({ by: null, p: null }) // the line's own
+    expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'build')).toMatchObject({ by: null }) // the line's own
     expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'queued')).toMatchObject({
       reason: 'by the human',
       by: 'the human',
@@ -250,9 +249,9 @@ describe('a proposal through the gate', () => {
     expect(await act(c, p.id, 'FP-2', { do: 'go' })).toMatchObject({
       state: 'queued',
     })
-    expect(
-      db.raw.query("SELECT reason, by, p FROM factory_log WHERE key = 'FP-2' AND to_state = 'queued'").get(),
-    ).toEqual({ reason: 'by the human', by: 'the human', p: null })
+    expect(db.raw.query("SELECT reason, by FROM factory_log WHERE key = 'FP-2' AND to_state = 'queued'").get()).toEqual(
+      { reason: 'by the human', by: 'the human' },
+    )
     db.raw.run("UPDATE factory_items SET spent = 9 WHERE key = 'FP-2'") // a human's go is not the rule's spent
     db.raw.run(`UPDATE factory_log SET ts = ts - ${8 * 86_400_000} WHERE key = 'FP-1'`) // out of the window
     expect(await item((await propose('c')).key)).toMatchObject({ state: 'queued', reason: 'go by rule 1' })

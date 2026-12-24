@@ -7,7 +7,6 @@ import {
   type ItemChat,
   type AgentKind,
   type AskOption,
-  type DecideQuestion,
   type FactoryAcceptor,
   type FactoryClassBy,
   type FactoryDecision,
@@ -40,9 +39,6 @@ import {
 } from '../protocol.ts'
 import { prOfWhy, isDoc } from './factory-policy.ts'
 import { sqlIn } from './schema.ts'
-
-// A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
-export const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
 // A row's place (protocol.ts placeOf) in SQL: an item's, t its alias; a run's, which no one parks. STANDING: its columns.
 // A project's step reads as the built-in one that it shares its place with (baseOf).
@@ -227,7 +223,6 @@ export type LogRow = {
   reason: string | null
   run: number
   by: string | null
-  p: number | null
   code: FactoryLogCode | null
 }
 export const logOf = ({
@@ -240,7 +235,6 @@ export const logOf = ({
   code,
   run,
   by,
-  p,
 }: LogRow): FactoryLog => ({
   project,
   key,
@@ -251,10 +245,9 @@ export const logOf = ({
   code,
   run,
   by,
-  p,
 })
-// Who decided a move, and the decide model's confidence (protocol.ts FactoryLog).
-export type By = { by?: string | null; p?: number | null }
+// Who decided a move (protocol.ts FactoryLog).
+export type By = { by?: string | null }
 export type VerdictRow = {
   project: ProjectId
   key: string
@@ -290,11 +283,7 @@ export type DecisionRow = {
   ts: number
   updated_at: number
   revises: number | null
-  journal: string | null
   criterion: string
-  question: DecideQuestion | null
-  p: number | null
-  hash: string | null
 }
 export type SpecRow = {
   project: ProjectId
@@ -304,21 +293,6 @@ export type SpecRow = {
   criteria: string // a JSON list
   usd: number
   ts: number
-}
-export type EvalRow = {
-  project: ProjectId
-  model: string
-  n: number
-  agree: number
-  at: number
-  weekly: number
-  watch_usd: number
-  done: number
-  question: DecideQuestion | ''
-  stops: number | null
-  allow: number | null
-  refuse: number | null
-  undecided: number | null
 }
 export type LessonRow = {
   id: number
@@ -348,21 +322,6 @@ export type SearchRow = {
   text: string
   why: string
   more: string
-}
-// A later commit (fix) that changed lines of a run's landed work: open for the human, a defect, or none; by: who said so
-// (null: nobody yet), usd: the decide model's.
-export type DefectRow = {
-  project: ProjectId
-  key: string
-  run: number
-  fix: string
-  subject: string
-  lines: number
-  state: 'suspect' | 'defect' | 'no'
-  by: string | null
-  usd: number
-  ts: number
-  ruled_at: number | null
 }
 // An act that hostd took by the human's level rule (RULED). about: the criterion's text that a dispute kept.
 // result: whether it helped, once its work was judged (done); none: what came next says nothing of it; failed: the act itself did, and

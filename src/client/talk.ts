@@ -38,7 +38,7 @@ const chatName = (role: FactoryItem['chats'][number]['role'], seat: number, agen
         : role.replace(/^role:/, '')
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const you = () => cap(t('factory.by.human'))
-const byName = (by: string) => (by === 'the human' ? you() : byText(by, null))
+const byName = (by: string) => (by === 'the human' ? you() : byText(by))
 const arrow = (from: string, to: string) => `${from} → ${to}`
 const failsOf = (v: Talk<'verdict'>) => v.criteria.filter((c) => !c.pass)
 

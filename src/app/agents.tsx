@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Agents: a tab per agent (and TypeSafe: the factory's decision model): its sign-in (CLI login, an
+// Settings › Agents: a tab per agent (and TypeSafe: a decision model): its sign-in (CLI login, an
 // API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
 // and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
 // app-wide (models.tsx).

@@ -98,15 +98,9 @@ export function createLessons(cx: Deps) {
       notes: v.notes as string,
       failed: (JSON.parse(v.criteria) as FactoryCriterion[]).filter((x) => !x.pass),
     }))
-    const late = store
-      .defectsOn(r)
-      .filter((d) => d.state === 'defect')
-      .map((d) => `a defect repaired later: ${d.subject}`)
     const why = [
       ...new Set(
-        [reason, ...late, ...vs.flatMap((v) => v.failed.map((x) => `review failed ${x.id}: ${x.text}`))].filter(
-          Boolean,
-        ),
+        [reason, ...vs.flatMap((v) => v.failed.map((x) => `review failed ${x.id}: ${x.text}`))].filter(Boolean),
       ),
     ].join('; ')
     const more = [
@@ -159,7 +153,7 @@ export function createLessons(cx: Deps) {
   // The project's active or proposed lesson closest to text, if close (closestLesson).
   const closest = (project: ProjectId, text: string) =>
     closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
-  // A run's failure (its review's fail, its escape, a late defect) worded as one proposed lesson by the foreman's model
+  // A run's failure (its review's fail, its escape) worded as one proposed lesson by the foreman's model
   // (foremanModel); off, none. The model words it from hostd's facts (agents' text among them: framed as data,
   // redacted); its text redacted too. A close one active or proposed already: none made. A failed
   // call: none.
@@ -193,12 +187,12 @@ export function createLessons(cx: Deps) {
     } catch {} // a failed model or git call: no lesson
   }
   // The lessons the run's builder named (lessons): helped or harmed, with its end; an active one harmed more than it
-  // helped, and at least twice, retired. back: the help that its end gave them taken back (a late defect).
-  const credit = (r: ItemRow | RunRow, k: 'helped' | 'harmed', back = false) => {
+  // helped, and at least twice, retired.
+  const credit = (r: ItemRow | RunRow, k: 'helped' | 'harmed') => {
     for (const id of JSON.parse(r.lessons ?? '[]') as number[]) {
       const l = store.namedLesson(id, r.project)
       if (!l) continue
-      setL(l, { ...(back && { helped: Math.max(0, l.helped - 1) }), [k]: l[k] + 1 })
+      setL(l, { [k]: l[k] + 1 })
       if (l.state === 'active' && l.harmed > l.helped && l.harmed >= 2) setL(l, { state: 'retired' })
     }
   }

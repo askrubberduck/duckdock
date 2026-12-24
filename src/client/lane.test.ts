@@ -4,7 +4,6 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   because,
   landed,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryLogCode,
@@ -33,8 +32,6 @@ import {
   reworkOf,
   runsOf,
   shownNeed,
-  stagesBy,
-  stagesOf,
 } from './lane.ts'
 
 const now = 1_000_000_000
@@ -250,7 +247,6 @@ const step = (m: number, from: Place | null, to: Place, o: Partial<FactoryLog> =
   to,
   reason: null,
   by: null,
-  p: null,
   ...o,
 })
 
@@ -332,50 +328,6 @@ test("the backlog: the tracker's todo tickets not on the line (a dropped item's 
   expect(backlogOf(tickets, items).rows.map((x) => x.key)).toEqual(['DD-6', 'DD-2', 'DD-3', 'DD-1'])
   const b = backlogOf(tickets, items, 2)
   expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
-})
-
-test("stagesOf: the run's decide answers in question order, the latest a question", () => {
-  const p = asProjectId('p1'),
-    i = factoryItem(p, 'FP-1', 'proposed', 0, { run: 2 })
-  let id = 0
-  const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
-    id: ++id,
-    project: p,
-    key: 'FP-1',
-    run: 2,
-    subject: 'gate',
-    matter: '',
-    verdict: 'yes',
-    reason: null,
-    text: null,
-    by: 'decide:typesafe',
-    watch: null,
-    outcome: 'applied',
-    watchUsd: 0,
-    ts: 0,
-    updatedAt: 0,
-    ...o,
-  })
-  const ds = [
-    d({ question: 'duplicate', p: 0.93, outcome: 'shadow' }),
-    d({ question: 'one_task', p: 0.5, outcome: 'unsure' }),
-    d({ question: 'one_task', p: 0.96 }), // asked again: this one stands
-    d({ question: 'clear', p: 0.8, run: 1 }), // another run's
-    d({ question: 'clear', p: 0.8, key: 'FP-2' }), // another item's
-  ]
-  const s = stagesOf(ds, i)
-  expect(s.map((x) => [x.question, x.p])).toEqual([
-    ['one_task', 0.96],
-    ['duplicate', 0.93],
-  ])
-  expect(stagesOf([], i)).toEqual([])
-  // settled only by an answer in effect: a doubt and a drop leave the matter to the human
-  const settled = (o: Partial<FactoryDecision>) => stagesBy(stagesOf([d(o)], i)).settled
-  expect([
-    settled({ question: 'one_task', outcome: 'unsure' }),
-    settled({ question: 'keep', verdict: 'drop' }),
-  ]).toEqual(['', ''])
-  expect(settled({ question: 'keep', verdict: 'keep' })).toStartWith('keep')
 })
 
 // One rule for a key's item over the hosts' lists (the Work page, the TUI's ticket page): its card's own project beats a

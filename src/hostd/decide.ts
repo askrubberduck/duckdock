@@ -1,5 +1,4 @@
-// decide(): a decision model's answer to one question among fixed options, and how sure it is (the factory's watch,
-// protocol.ts FactorySettings.watch). The answer must be {"answer": <an option>, "reason": <text>}; anything else is
+// decide(): a decision model's answer to one question among fixed options, and how sure it is. The answer must be {"answer": <an option>, "reason": <text>}; anything else is
 // unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
 // SDK turn with tools [], a decision provider a decisions API call. No codex: codex exec is an agent, its shell and file tools there
 // whatever the sandbox.
@@ -118,8 +117,8 @@ type BackendEnv = {
 const deadline = (o: BackendEnv) =>
   AbortSignal.any([AbortSignal.timeout(o.timeoutMs ?? 120_000), ...(o.signal ? [o.signal] : [])])
 // A gate model's env on this host (askerOf): the host layers' claude env and secrets; each provider call a usage row
-// of the project, title what asked, its dollars the asker's (its credits). The factory's watch and decide, the
-// approvals' reviewer. ponytail: every provider's rows are agent typesafe; give UsageAgent a provider's name once a
+// of the project, title what asked, its dollars the asker's (its credits). The approvals'
+// reviewer, the subagents' router. ponytail: every provider's rows are agent typesafe; give UsageAgent a provider's name once a
 // second one is in use.
 export const gateEnv = (
   settings: Settings,

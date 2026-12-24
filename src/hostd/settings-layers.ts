@@ -10,7 +10,7 @@ import {
   repoKey,
   type DockSettings,
   type EffectiveSettings,
-  type FactorySettings,
+  type HostFactorySettings,
   type HostSettings,
   type Project,
   type ProjectSettings,
@@ -183,9 +183,9 @@ const hostFactory = (host: HostSettings) => {
   return hf
 }
 // The app's and the host's factory merged, the host's over the app's (false stays: it turns a lower model off): the
-// line's base (effective), and the host's gate model outside the line (sessions-peers.ts taskOf).
+// line's base (effective), and decide.model (sessions-subagents.ts taskOf).
 export const hostLayersFactory = (app: DockSettings = {}, host: HostSettings) =>
-  merge<FactorySettings>(app.factory ?? {}, hostFactory(host))
+  merge<HostFactorySettings>(app.factory ?? {}, hostFactory(host))
 // The repo layer of a project with this origin (Project.origin): the app's for its repository (repoKey).
 export const repoLayer = (app: DockSettings, origin: string | null): ProjectSettings | undefined => {
   const k = repoKey(origin)
@@ -236,7 +236,8 @@ export const effective = (
     (x, l) => merge(x, l ?? {}),
     merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
-  const f = merge(hostLayersFactory(app, host), own ?? {})
+  const { decide: _d, ...base } = hostLayersFactory(app, host)
+  const f = merge(base, own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
   // but a host's every host's (permissionsOf)
   const { common, own: hostOwn } = permissionsOf(app, host)

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { readReady } from '../client/factory-reads.ts'
 import { refusalText, whyLine } from '../client/lane.ts'
-import { briefParts, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
+import { briefParts, fixesOf, fixLine, lineTags, position } from '../client/ready.ts'
 import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
@@ -18,7 +18,7 @@ import { Select } from './ui/menu.tsx'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
 // tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
-// button on), the gate's judgment, the prompt the builder gets (the factory's blocks, labeled so, around the ticket's
+// button on), the prompt the builder gets (the factory's blocks, labeled so, around the ticket's
 // text, untrusted, read again as the run starts) and the line's settings. Put on the line sends the key alone
 // (factory.enqueue by key), disabled while a fact is red. An epic: a row per open ticket with its facts,
 // one button for the ready ones. A project whose line is not set up (by its host's list) offers its setup instead.
@@ -209,22 +209,6 @@ export function EnqueueForm({
               </>
             )
           )}
-          <div>
-            {card.judgments.map((j) => {
-              const x = judgmentText(j)
-              return (
-                <div
-                  key={j.id}
-                  className="crit"
-                  data-judgment={j.id}
-                >
-                  <b>?</b>
-                  <span>{x.label}</span>
-                  <span className="muted">{x.text}</span>
-                </div>
-              )
-            })}
-          </div>
           <div className="section-label">{t('factory.ready.lineTitle')}</div>
           <div className="hrow flex-wrap">
             {lineTags(card, `${o?.p.name ?? ''} · ${o?.h ?? ''}`).map((x) => (

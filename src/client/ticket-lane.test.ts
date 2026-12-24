@@ -42,7 +42,6 @@ const log = (
   to,
   reason,
   by: null,
-  p: null,
 })
 const verdict = (run: number, pass: boolean[]): FactoryVerdict => ({
   run,

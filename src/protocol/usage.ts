@@ -25,7 +25,7 @@ export interface TurnUsage {
   webSearches?: number // claude's server-side web searches
   costUsd?: number
 } // costUsd: the agent's own (opencode)
-// A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).
+// A usage row's maker: an agent, or TypeSafe (a gate model's calls, never a chat).
 export type UsageAgent = AgentKind | 'typesafe'
 export interface Account extends AccountPlan {
   id: string

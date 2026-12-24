@@ -6,7 +6,6 @@ import {
   agentOf,
   reviewerOf,
   type AgentKind,
-  type FactoryDecision,
   type FactoryFact,
   type FactoryItem,
   type FactoryLog,
@@ -37,7 +36,6 @@ import {
   STATION_LOOK,
   RELEASE_FACTS,
   reviewLine,
-  stagesOf,
   standing,
   whyLine,
 } from './lane.ts'
@@ -76,18 +74,16 @@ export interface InspectRow {
   mark?: string
   agent?: AgentKind // drawn in its colour after the text
 }
-// inline: its rows on one line (a scale of facts); note: a line before its rows; stages: the path's matter.
+// inline: its rows on one line (a scale of facts); note: a line before its rows.
 export interface InspectSection {
   id: (typeof INSPECT)[number]
   rows: InspectRow[]
   note?: string
   inline?: true
-  stages?: { s: ReturnType<typeof stagesOf> }
 }
 export interface InspectData {
   items: FactoryItem[]
   log: FactoryLog[]
-  decisions: FactoryDecision[]
   config?: FactorySettings
   facts?: FactoryFact[]
   reviews?: FactoryReview[]
@@ -118,7 +114,6 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const merge = waitOf(i, 'merge')?.why,
     releaseWhy = waitOf(i, 'release')?.why
   const release = isAfterMerge(placeOf(i)) && !!(releaseWhy || i.release)
-  const stages = stagesOf(d.decisions, i)
   const all: InspectSection[] = [
     {
       id: 'why',
@@ -240,10 +235,9 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
         tone: STATION_LOOK[s.mark].role,
         ...(s.agent && { agent: s.agent }),
       })),
-      ...(stages.length > 0 && { stages: { s: stages } }),
     },
   ]
-  return all.filter((x) => x.rows.length || x.note || x.stages)
+  return all.filter((x) => x.rows.length || x.note)
 }
 
 // The inspector's head (the app's): its key · kind → state · its pips, why it exists (its epic, the project's goal),

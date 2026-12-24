@@ -1,7 +1,7 @@
-// The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: the speed and the
-// defects, then the time in each place, a row per project; Outcomes, Spend,
+// The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: the speed,
+// then the time in each place, a row per project; Outcomes, Spend,
 // Quality and Autonomy a row per project shown (factory.metrics) and an all row over them when more than one shows;
-// Router, Reviewers and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
+// Router and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
 // A fact is a code, a value and its tail (an interval, never a bare percent); w: its least width in characters, so a
 // value that changes moves nothing. tone: zero (none: dims), bad (an escape, a closed PR), warn (a host hot, a week
 // near its cap, the place that takes the most time).
@@ -13,14 +13,12 @@ import {
   FACTORY_ROUTE,
   rankRoute,
   type FactoryMetrics,
-  type FactoryReviewer,
   type FactoryRoute,
   type FactorySpread,
   type FactoryRouteModel,
   type HostLoad,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { missesOf } from './decisions.ts'
 import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './lane.ts'
 import { useHostsLoad } from './scope.ts'
@@ -47,7 +45,7 @@ interface MetRow {
   facts: MetFact[]
 }
 export interface MetSection {
-  id: 'main' | 'time' | 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'rev' | 'host'
+  id: 'main' | 'time' | 'out' | 'usd' | 'q' | 'auto' | 'rt' | 'host'
   rows: MetRow[]
   notes: MetFact[][]
 }
@@ -156,11 +154,10 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     usd: number
     week: number
     cap: number | false
-    decideUsd: number
     fpy: { k: number; n: number }
     reinspects: number
     rounds: { prs: number; n: number }
-    by: { decide: number; you: number }
+    you: number
   }
   const numOf = (p: MetProject): Num => ({
     kept: p.m.closed.kept,
@@ -171,11 +168,10 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     usd: p.m.usd,
     week: p.week,
     cap: p.cap ?? FACTORY_DEFAULTS.weekUsd,
-    decideUsd: p.m.decisions.usd,
     fpy: p.m.fpy,
     reinspects: p.m.reinspects,
     rounds: p.m.rounds,
-    by: p.m.decisions,
+    you: p.m.you,
   })
   const all: Num = {
     kept: sum((m) => m.closed.kept),
@@ -186,14 +182,10 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     usd: sum((m) => m.usd), // a project's that kept nothing too
     week: ps.reduce((n, p) => n + p.week, 0),
     cap: ps.map(numOf).every((x) => x.cap !== false) ? ps.reduce((n, p) => n + (numOf(p).cap as number), 0) : false, // a project without a cap: all's has none
-    decideUsd: sum((m) => m.decisions.usd),
     fpy: { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) },
     reinspects: sum((m) => m.reinspects),
     rounds: { prs: sum((m) => m.rounds.prs), n: sum((m) => m.rounds.n) },
-    by: {
-      decide: sum((m) => m.decisions.decide),
-      you: sum((m) => m.decisions.you),
-    },
+    you: sum((m) => m.you),
   }
   const rows = (f: (x: Num, k: string) => MetFact[]): MetRow[] => [
     ...ps.map((p) => ({ key: p.key, label: p.label, ...(p.pc && { pc: p.pc }), facts: f(numOf(p), p.key) })),
@@ -206,7 +198,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     count(`${k}/closed`, 'closed', x.closed, 9, true),
     count(`${k}/released`, 'released', x.released, 11),
   ])
-  // The two numbers to steer by, then where the time goes: medians of a project, which no sum over projects has.
+  // The number to steer by, then where the time goes: medians of a project, which no sum over projects has.
   const main: MetRow[] = ps.map((p) => ({
     key: p.key,
     label: p.label,
@@ -215,10 +207,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
       p.m.lead
         ? { k: `${p.key}/lead`, name: 'go→merge', ...spreadOf(p.m.lead), w: 30 }
         : { k: `${p.key}/lead`, name: 'go→merge', value: '—', tone: 'zero' as const, w: 30 },
-      {
-        ...kn(`${p.key}/defects`, 'defects', p.m.defects.k, p.m.defects.n, 22),
-        ...(p.m.defects.k && { tone: 'bad' as const }),
-      },
     ],
   }))
   const time: MetRow[] = ps.flatMap((p) => {
@@ -256,13 +244,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
         ...(wk.meter !== undefined && { meter: wk.meter }),
         w: 25,
       },
-      {
-        k: `${k}/decide`,
-        name: 'decide',
-        value: trimDollars(x.decideUsd),
-        ...(!x.decideUsd && { tone: 'zero' as const }),
-        w: 12,
-      },
     ]
   })
   const q = rows((x, k) => [
@@ -276,32 +257,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
       w: 13,
     },
   ])
-  const auto = rows((x, k) => [count(`${k}/decide`, 'decide', x.by.decide, 10), count(`${k}/you`, 'you', x.by.you, 7)])
-  // decide's shadow answers over the projects, then each decide model and a line for each question evaluated (a shadow one dims)
-  const shadow = sum((m) => m.decisions.shadow)
-  const autoNotes: MetFact[][] = [
-    [{ ...count('shadow', 'shadow', shadow, 0), ...(tot && { x: t('factory.met.allProjects') }) }],
-    ...ps.flatMap((p) =>
-      p.m.decide
-        ? [
-            [{ k: `${p.key}/model`, name: 'model', value: p.m.decide.model, ...(tot && { x: p.label }) }],
-            ...p.m.decide.questions
-              .filter((x) => x.n)
-              .map((x) => [
-                {
-                  k: `${p.key}/${x.q}`,
-                  name: x.q,
-                  value: `${x.k}/${x.n}`,
-                  x: [interval(x.k, x.n), ...missesOf(x.q, x), ...(x.admitted ? [] : ['shadow'])]
-                    .map((w) => `· ${w}`)
-                    .join(' '),
-                  ...(!x.admitted && { tone: 'zero' as const }),
-                },
-              ]),
-          ]
-        : [],
-    ),
-  ]
+  const auto = rows((x, k) => [count(`${k}/you`, 'you', x.you, 7)])
 
   // The router factory-wide: each kind's builder models pooled over the projects, ranked as hostd ranks them. minN:
   // the smallest of the pooled projects' (FACTORY_ROUTE's; a 0.10 hostd's route.minN): pooled, a model a project would
@@ -342,28 +298,6 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     }
   })
 
-  // The review models, pooled as the router's: what each passed, and the defects among it.
-  const seen = new Map<string, FactoryReviewer>()
-  for (const x of routes.flatMap((r) => r.reviewers)) {
-    const o = seen.get(modelName(x))
-    seen.set(
-      modelName(x),
-      o ? { ...x, judged: o.judged + x.judged, passed: o.passed + x.passed, missed: o.missed + x.missed } : x,
-    )
-  }
-  const rev: MetRow[] = [...seen]
-    .sort(([, a], [, b]) => b.judged - a.judged)
-    .map(([k, x]) => ({
-      key: k,
-      label: x.agent,
-      facts: [
-        { k: `${k}/model`, name: '', value: x.model ?? t('common.default'), w: 22 },
-        count(`${k}/judged`, 'judged', x.judged, 11),
-        count(`${k}/passed`, 'passed', x.passed, 11),
-        count(`${k}/missed`, 'missed', x.missed, 10, true),
-      ],
-    }))
-
   const host: MetRow[] = hosts.flatMap(({ name, hist, check }) => {
     const s = hist.at(-1)
     if (!s) return []
@@ -377,9 +311,8 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
     { id: 'out', rows: out, notes: [] },
     { id: 'usd', rows: usd, notes: [] },
     { id: 'q', rows: q, notes: [] },
-    { id: 'auto', rows: auto, notes: autoNotes },
+    { id: 'auto', rows: auto, notes: [] },
     { id: 'rt', rows: rt, notes: [] },
-    { id: 'rev', rows: rev, notes: [] },
     { id: 'host', rows: host, notes: [] },
   ]
 }

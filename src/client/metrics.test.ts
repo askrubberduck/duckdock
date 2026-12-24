@@ -12,7 +12,6 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   usd: 0,
   usdPerKept: null,
   fpy: { k: 0, n: 0 },
-  defects: { k: 0, n: 0 },
   lead: null,
   stays: [],
   limited: { k: 0, n: 0 },
@@ -21,7 +20,7 @@ const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   released: 0,
   reinspects: 0,
   rounds: { prs: 0, n: 0 },
-  decisions: { decide: 0, you: 0, shadow: 0, usd: 0 },
+  you: 0,
   ...o,
 })
 const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute => ({
@@ -29,7 +28,6 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
   days: 30,
   minN: 5,
   kinds: [{ kind: 'code', models: [{ agent: 'claude', model, k, n, lo: 0, hi: 1, usd, usdPerOk: null }], best: null }],
-  reviewers: [{ agent: 'codex', model: 'x', judged: n, passed: k, missed: 1 }],
 })
 
 test('a row a project, all summed over them; a project with no cap leaves the sum without one; the router pooled', () => {
@@ -44,7 +42,6 @@ test('a row a project, all summed over them; a project with no cap leaves the su
           closed: { kept: 1, escaped: 1, closed: 0, dropped: 0 },
           held: { k: 1, n: 2, lo: 0, hi: 1 },
           usdPerKept: 6,
-          defects: { k: 1, n: 2 },
           lead: { n: 2, median: 95, p90: 200 },
           stays: [
             { place: 'queued', n: 3, median: 30, p90: 120 },
@@ -84,11 +81,7 @@ test('a row a project, all summed over them; a project with no cap leaves the su
       .rows.find((r) => r.label === label)!
       .facts.find((f) => f.name === name)!
   // the speed and the place that takes the most: a project's own, no sum
-  expect(sec('main').rows.map((r) => r.facts.map((f) => f.value))).toEqual([
-    ['1h 35m', '1/2'],
-    ['—', '0/0'],
-    ['—', '0/0'],
-  ])
+  expect(sec('main').rows.map((r) => r.facts.map((f) => f.value))).toEqual([['1h 35m'], ['—'], ['—']])
   expect(sec('time').rows.map((r) => r.facts.map((f) => [f.name, f.value, f.x, f.tone]))).toEqual([
     [
       ['queued', '30m', '· p90 2h', 'warn'],
@@ -103,5 +96,4 @@ test('a row a project, all summed over them; a project with no cap leaves the su
   // the router: one row a kind, its model's runs over the projects
   expect(sec('rt').rows).toHaveLength(1)
   expect(sec('rt').rows[0]!.facts.map((f) => f.value)).toEqual(['claude opus', '3/6', '$1.67'])
-  expect(sec('rev').rows.map((r) => [r.label, ...r.facts.map((f) => f.value)])).toEqual([['codex', 'x', '6', '3', '2']])
 })

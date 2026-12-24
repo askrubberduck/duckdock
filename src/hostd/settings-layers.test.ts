@@ -28,7 +28,16 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, repo, settingsEnv, start, temp } from './hostd-harness.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { checkHost, checkProject, effective, layersFrom, merge, repoLayer, STYLE_TEXT } from './settings-layers.ts'
+import {
+  checkHost,
+  checkProject,
+  effective,
+  hostLayersFactory,
+  layersFrom,
+  merge,
+  repoLayer,
+  STYLE_TEXT,
+} from './settings-layers.ts'
 import { createSettings, readProjectFile } from './settings.ts'
 
 afterEach(cleanup)
@@ -795,16 +804,16 @@ test("decision providers: the host's checked; decide.model takes a claude or a p
     [{ agent: 'respan', model: 'span-02' }, 'respan:span-02'],
   ] as const
   for (const [model, spec] of ok) {
-    expect(checkProject({ factory: { decide: { model } } }, 'local').factory?.decide?.model).toEqual(model)
+    expect(checkHost({ factory: { decide: { model } } }).factory?.decide?.model).toEqual(model)
     expect(gateSpec(model)).toBe(spec)
   }
-  expect(checkProject({ factory: { decide: { model: false } } }, 'local').factory?.decide?.model).toBe(false)
+  expect(checkHost({ factory: { decide: { model: false } } }).factory?.decide?.model).toBe(false)
   for (const [model, err] of [
     [{ agent: 'codex', model: 'gpt-6' }, 'not codex'],
     ['claude:sonnet', 'a table'],
     [{ agent: 'claude', x: 1 }, 'unknown setting'],
   ] as const) {
-    expect(() => checkProject({ factory: { decide: { model } } }, 'local')).toThrow(err)
+    expect(() => checkHost({ factory: { decide: { model } } })).toThrow(err)
   }
 })
 
@@ -864,12 +873,14 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     id = asProjectId('p1')
   const src = await repo({
     '.duckdock/settings.toml':
-      '[factory]\nwip = 1\nretries = 5\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n',
+      '[factory]\nwip = 1\nretries = 5\n[factory.decide.model]\nagent = "typesafe"\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n',
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
   db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
   db.setSettings('dock', { factory: { classes: { light: { reviewers: 0 } }, builder: { agent: 'codex' } } })
-  db.setSettings(`local:${id}`, { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { votes: 3 } } })
+  db.setSettings(`local:${id}`, {
+    factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { votes: 3 } },
+  } as never)
   db.insertProject({ id: asProjectId('p2'), path: join(home, 'p2'), name: 'q', git: true, createdAt: 1 })
   db.setSettings('local:p2', {
     factory: { steps: { look: { ask: 'product' }, review: { skip: ['race'], minutes: 9 } } },
@@ -879,19 +890,22 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
   expect([db.settings('host'), db.settings('dock'), db.settings(`local:${id}`)]).toEqual([
     { factory: { maxUsd: 3 } },
     { factory: {} },
-    { factory: { kinds: { code: {} }, decide: {} } },
+    { factory: { kinds: { code: {} } } },
   ])
   expect(db.settings('local:p2')).toEqual({ factory: { steps: { look: { ask: 'human' }, review: { minutes: 9 } } } })
   const v = s.get({ project: id })
   expect([v.file, v.warning]).toEqual([
     // before 0.12.0: the product's goal is the project's, its step asks the human, and no item races
     { factory: { wip: 1, goal: 'Ship', steps: { look: { ask: 'human' }, review: { skip: ['diverge'] } } } },
-    'ignored project.factory.retries (retired); project.factory.product (retired)',
+    'ignored project.factory.retries (retired); project.factory.product (retired); project.factory.decide (retired)',
   ])
   expect(() => s.setHost({ patch: { factory: { reviewers: 2 } } })).toThrow('host.factory.reviewers is retired')
   expect(() => s.setLocal({ project: id, patch: { factory: { watch: { votes: 3 } } } })).toThrow(
     'local.factory.watch is retired',
   )
+  // before 0.14.0: a project's decide model; a host's stays
+  const decide = { factory: { decide: { model: { agent: 'typesafe' } } } }
+  expect(() => s.setLocal({ project: id, patch: decide })).toThrow('local.factory.decide is retired')
   expect(s.setHost({ patch: { factory: { tasks: null, retries: null } } }).factory).toEqual({ maxUsd: 3 }) // a 0.10 clear
   // a 0.10 client's dock.json at settings.dock's door: taken, the key gone
   expect(parse(dockInput, { repos: { 'github.com/me/x': { factory: { retries: 1, wip: 2 } } } }, 'dock')).toEqual({
@@ -903,8 +917,9 @@ test("an agent config replaces whole across layers and in a patch: a project's a
   const host = checkHost({
     factory: { decide: { model: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } },
   })
-  const project = checkProject({ factory: { decide: { model: { agent: 'typesafe' } } } }, 'local')
-  expect(effective(host, null, project).factory?.decide?.model).toEqual({ agent: 'typesafe' })
+  const app = parse(dockInput, { factory: { decide: { model: { agent: 'typesafe' } } } }, 'dock')
+  expect(hostLayersFactory(app, {}).decide?.model).toEqual({ agent: 'typesafe' })
+  expect(hostLayersFactory(app, host).decide?.model).toEqual(host.factory!.decide!.model!)
   expect(
     merge(host, { factory: { decide: { model: { agent: 'claude', model: 'sonnet' } } } }).factory?.decide?.model,
   ).toEqual({

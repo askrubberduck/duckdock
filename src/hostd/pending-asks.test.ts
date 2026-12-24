@@ -805,7 +805,7 @@ describe("an auto chat's reviewer", () => {
     if (cmd === 'slow') await slow.promise
     const [risk, asked] = RATE[cmd]!
     return {
-      model: 'jev-1',
+      model: 'jev-1 dk-test-key-1', // the key echoed back
       answers: { risk: { type: 'score', probabilities: { [risk]: 0.9 } }, asked: { type: 'noul', noul: asked } },
     }
   })
@@ -838,6 +838,9 @@ describe("an auto chat's reviewer", () => {
       { id: 'a', decision: 'allow', by: 'reviewer', risk: 'low' },
       { id: 'b', decision: 'deny', by: 'reviewer', risk: 'critical' },
     ])
+    const models = openDb(home).raw.query("SELECT DISTINCT model FROM usage WHERE agent = 'typesafe'").values()
+    expect(models).toHaveLength(1)
+    expect(JSON.stringify(models)).not.toContain('dk-test-key-1')
     ask('c', 'push origin main')
     expect((await waitStatus(c, s.id, 'needs-approval')).approval).toMatchObject({ id: 'c', review: { risk: 'high' } })
     await c.call('session.approve', { session: s.id, id: 'c', decision: 'deny' })

@@ -1,15 +1,6 @@
 import { doAct } from '../../client/factory-act.ts'
 import { adviceLine, advisedFirst, askForeman, foremanOf, type Foreman } from '../../client/foreman.ts'
-import {
-  dropAsk,
-  failedReview,
-  needText,
-  titleOf,
-  type PlainAct,
-  type ResolveAct,
-  whyLine,
-  defectText,
-} from '../../client/lane.ts'
+import { dropAsk, failedReview, needText, titleOf, type PlainAct, type ResolveAct, whyLine } from '../../client/lane.ts'
 import { notify } from '../../client/notices.ts'
 import { type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -136,7 +127,7 @@ export function laneAnswer(
   } else if (hasActs(n)) {
     const acts = needActs(i, n),
       f = foremanOf(i),
-      why = n.kind === 'defect' ? defectText(n) : whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
+      why = whyLine(n.kind === 'merge' ? n.why : n.kind === 'go' ? i.why : null)
     open({
       k: 'choose',
       at: now,

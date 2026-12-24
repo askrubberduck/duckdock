@@ -47,7 +47,6 @@ import {
   refine,
   resolveLabel,
   type ResolveAct,
-  defectText,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, state, type Key } from '../../client/store.ts'
@@ -585,7 +584,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
     ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
   const need = needOf(i)
-  if (need?.kind === 'defect') card = defectText(need)
   const f = foremanOf(i) // the foreman's advice
   if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
   if (atGate(placeOf(i)) && i.writes) doc = writesDoc(i.writes, [])
@@ -620,8 +618,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
     dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
     seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
-    defect: () => ['y', t('factory.defect'), send({ do: 'defect' })],
-    notDefect: () => ['n', t('factory.notDefect'), send({ do: 'notDefect' })],
     // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
     go: () => [
       'g',
@@ -729,7 +725,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
                   : inspectOf(i, {
                       items: r.items,
                       log: r.log,
-                      decisions: r.decisions ?? [],
                       config: c,
                       ...v,
                       now: Date.now(),

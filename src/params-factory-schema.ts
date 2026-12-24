@@ -44,8 +44,6 @@ const act = z.discriminatedUnion(
     z.strictObject({ do: z.literal('dropCriterion'), note }),
     z.strictObject({ do: z.literal('choose'), outcome: str, note }),
     z.strictObject({ do: z.literal('seen'), note }),
-    z.strictObject({ do: z.literal('defect') }),
-    z.strictObject({ do: z.literal('notDefect') }),
     // rows: a write batch's checked rows
     z.strictObject({
       do: z.literal('go'),
@@ -188,7 +186,6 @@ export const FACTORY_PARAMS = {
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.resume': P(project),
   'factory.providerResume': P({ key: str }),
-  'factory.decide_eval': P(project),
   'factory.lessons': P(project),
   'factory.lesson': P({ ...project, id: num, verdict: oneOf(['approve', 'reject', 'retire']), text: str.optional() }),
 } satisfies Partial<Record<Method, z.ZodType>>

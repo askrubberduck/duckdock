@@ -6,7 +6,6 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   type AgentKind,
   FACTORY_CLASSES,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   LINE,
@@ -86,7 +85,6 @@ export const logRow = (
   to,
   reason,
   by: null,
-  p: null,
 })
 export const log: FactoryLog[] = [
   logRow(1, 0, null, 'queued'),
@@ -160,7 +158,6 @@ export const shownItem = (
     ask: _k,
     watch: _w,
     report: _r,
-    defect: _f,
     blocked: _l,
     waitUntil: _u,
     limit: _m,
@@ -262,7 +259,6 @@ export const lineItem = (
   acceptor: 'human',
   acceptedBy: null,
   report: false,
-  defect: null,
   maxUsd: null,
   maxTurns: null,
   class: null,
@@ -312,26 +308,6 @@ export const item = (o: Partial<LineItem> = {}): FactoryItem =>
   })
 
 export const lineProject = (o: Partial<LineProject> = {}): LineProject => ({ held: 0, week: 0, mergeQueue: [], ...o })
-
-// A decision on an item's matter (factory.list's decisions): the gate's of DD-1 in p1, run 1, by default.
-export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => ({
-  id: 1,
-  project: asProjectId('p1'),
-  key: 'DD-1',
-  run: 1,
-  subject: 'gate',
-  matter: 'm',
-  verdict: null,
-  reason: null,
-  text: null,
-  by: 'human',
-  watch: null,
-  outcome: 'applied',
-  watchUsd: 0,
-  ts: 0,
-  updatedAt: 0,
-  ...o,
-})
 
 // The line chats' kind lines (DD-173), of DD-29 (item) in project p1, from base (any chat): its builder b1 in review
 // round 2 with a seat of 3 passed, asking the architect; its reviewer 2 (r2); the architect's role chat (a1); a review's

@@ -76,7 +76,6 @@ test('the board: threads, the stream, hidden only under Hidden, what a post is, 
         return {
           items: [{ key: 'DD-148', ...stand('build'), chats: [], prompt: 'DD-148: split' }],
           projects: {},
-          decisions: [],
           lessons: [],
         }
       if (m === 'channel.list') return []
@@ -247,7 +246,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
       calls.push([m, p])
       if (m === 'board.list') return posts.toReversed()
       if (m === 'channel.list') return [ch]
-      if (m === 'factory.list') return { items: [], projects: {}, decisions: [], lessons: [] }
+      if (m === 'factory.list') return { items: [], projects: {}, lessons: [] }
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, channel: p.channel })
       if (m === 'channel.join') return { ...ch, members: [ch.members[0]!, { member: 'human', ts: 1, joined: true }] }
       return {}

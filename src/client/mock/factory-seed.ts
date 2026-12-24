@@ -136,12 +136,10 @@ export function seedFactory(
         ],
       },
     }),
-    // a later commit changed its lines: the human says whether it repaired a defect
     item('ENG-157', 'kept', {
       turns: 5,
       costUsd: 1.2,
       release: 'v0.4.12',
-      defect: { fix: '9d41b7c2e8f0', subject: 'fix(auth): keep the session after a refresh', lines: 6 },
     }),
     // reverted in its window: it blocks the release (R2) till settled
     item('ENG-159', 'escaped', {
@@ -300,7 +298,6 @@ export function seedFactory(
       to: hasPr(placeOf(i)) ? 'pr' : placeOf(i),
       ...loggedAs(i.why),
       by: null,
-      p: null,
     })
   // hostd's journal of what the demo starts with: its merge waits (setWait's notes), the candidate and its wait (cut)
   for (const i of fItems)
@@ -315,7 +312,6 @@ export function seedFactory(
           to: 'merge' as const,
           ...loggedAs(why),
           by: null,
-          p: null,
         })),
       )
   fEvents.push(
@@ -364,18 +360,6 @@ export function seedFactory(
       }),
     ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })),
   )
-  // decide's answers on FP-3: one in effect, one unsure, one shadow (not admitted)
-  fDecisions.push(
-    ...(
-      [
-        ['one_task', 'yes', 0.96, 'applied'],
-        ['clear', 'yes', 0.71, 'unsure'],
-        ['duplicate', 'yes', 0.93, 'shadow'],
-      ] as const
-    ).map(([question, verdict, p, outcome], n) =>
-      dec({ id: 3 + n, key: 'FP-3', subject: 'gate', outcome, verdict, question, p, by: 'decide:typesafe' }),
-    ),
-  )
   // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
   const lesson = (id: number, state: FactoryLesson['state'], text: string, helped = 0, harmed = 0): FactoryLesson => ({
     id,
@@ -407,7 +391,6 @@ export function seedFactory(
       to: 'build' as const,
       reason,
       by: n ? 'role:architect' : null,
-      p: null,
     })),
     ...['asked architect: Should the export keep the v1 CSV columns?', 'to human: role gave no answer'].map(
       (reason, n) => ({
@@ -420,7 +403,6 @@ export function seedFactory(
         reason,
         ...(n && { code: 'toHuman' as const }),
         by: null,
-        p: null,
       }),
     ),
   )

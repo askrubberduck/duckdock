@@ -123,7 +123,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     ...r,
     items: [run],
     projects: {
-      [id]: lineProject({ paused: true, config: { decide: { model: { agent: 'claude', model: 'm1' } } } as never }),
+      [id]: lineProject({ paused: true, config: {} }),
     },
   })
   if (!p) throw new Error('no project')
@@ -132,11 +132,6 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     halt: (ps, on) => void did.push(['halt', ps.map((x) => x.name), on]),
     resumeAuto: (x) => void did.push(['resumeAuto', x.name]),
     setUp: (h, x) => void did.push(['setUp', h, x]),
-    models: () => [
-      { value: null, label: t('factory.modelOff') },
-      { value: { agent: 'claude', model: 'm1' }, label: 'claude m1' },
-    ],
-    setModel: (x, m) => void did.push(['model', x.name, m]),
   }
   const items = lineMenu({ projects: [p], form: true }, acts)
   expect(labels(items)).toEqual([t('factory.putOnGate'), null, 'demo · local'])
@@ -144,18 +139,9 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   press(items, t('factory.putOnGate'))
   const sub = items.at(-1)!.sub!
   press(sub, t('factory.halt'))
-  expect(labels(sub)).toEqual([
-    t('factory.halt'),
-    t('factory.resumeAuto'),
-    t('factory.decideModel'),
-    null,
-    t('factory.settings'),
-  ])
-  const decide = sub.find((x) => x?.label === t('factory.decideModel'))!
-  expect([decide.hint, decide.sub!.map((x) => x?.checked)]).toEqual(['claude m1', [false, true]])
-  decide.sub![0]!.act!()
+  expect(labels(sub)).toEqual([t('factory.halt'), t('factory.resumeAuto'), null, t('factory.settings')])
   press(sub, t('factory.settings'))
-  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', null], ['setUp', 'local', 'p1']])
+  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['setUp', 'local', 'p1']])
 })
 
 test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {

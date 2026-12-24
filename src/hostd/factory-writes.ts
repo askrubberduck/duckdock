@@ -267,7 +267,7 @@ export function createWrites(cx: Deps, mods: () => Ctx) {
       )
     return void setTimeout(mods().tick)
   }
-  // The go on a write batch (gateBy): its checked rows, each ticket as proposed; a changed one refuses the go.
+  // The go on a write batch (factory-gate.ts gate): its checked rows, each ticket as proposed; a changed one refuses the go.
   async function goRows(r: ItemRow, picked: number[] | undefined) {
     const ws = writesOf(r.writes)!,
       rows = picked ?? ws.flatMap((w, n) => (w.changed ? [] : [n]))

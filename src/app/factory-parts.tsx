@@ -1,59 +1,13 @@
 /** @jsxImportSource react */
-// The Factory screen's small pieces: a matter's stages, an item's verdict and view buttons.
+// The Factory screen's small pieces: an item's verdict and view buttons.
 import type { ScreenProject } from '../client/factory-screen.ts'
-import { answerWord, fp, type Stages as Answers, stagesBy } from '../client/lane.ts'
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { FACTORY_DECIDE, type FactoryItem, type Session } from '../protocol.ts'
+import { type FactoryItem, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 
 export const pct = (x: number) => Math.round(x * 100)
-
-// A bar of p with a tick at the pass mark (the app's stage strip).
-const PBar = ({ p, pass }: { p: number; pass: number }) => (
-  <span className="fac-lb fac-pb">
-    <i style={{ width: `${pct(p)}%` }} />
-    <b style={{ left: `${pct(pass)}%` }} />
-  </span>
-)
-// Decide's answers on a matter (stagesOf), each its question, a bar of p with the pass marked, p and the answer when not
-// yes/no/none (a shadow one a dashed ghost, said so); then, with one in effect, settled · verdict · who.
-export function Stages({ s }: { s: Answers }) {
-  const { who, settled } = stagesBy(s)
-  return (
-    <div
-      className="fac-stages-in"
-      data-stages
-    >
-      <span className="muted">{who}</span>
-      {s.map((x) => (
-        <span
-          key={x.question}
-          className={`fac-stage ${x.outcome}`}
-          data-q={x.question}
-        >
-          <span className="mono">{x.question}</span>
-          <PBar
-            p={x.p ?? 0}
-            pass={FACTORY_DECIDE.pass}
-          />
-          <span className="mono">{fp(x.p ?? 0)}</span>
-          {answerWord(x.verdict) && <span>{x.verdict}</span>}
-          {x.outcome === 'shadow' && <span className="muted">{t('factory.outcome.shadow')}</span>}
-        </span>
-      ))}
-      {settled && (
-        <span
-          className="rg"
-          data-tail
-        >
-          {t('factory.st.settled', { what: settled })}
-        </span>
-      )}
-    </div>
-  )
-}
 
 // The run's latest review, with its reviewer chat's agent and model.
 export const ItemVerdict = ({ v, by }: { v: NonNullable<FactoryItem['verdict']>; by?: Session }) => (

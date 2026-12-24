@@ -4,7 +4,6 @@ import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
-import type { DecideQuestion, FACTORY_JUDGMENTS, FactoryMisses } from './factory-decisions.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject, PLANNER_ROLE } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
@@ -59,7 +58,7 @@ export interface FactoryItem extends Standing {
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>").
   // maxUsd, maxTurns: its own limits under its class's (a rule's), null: its class's.
-  // class: its class (FACTORY_CLASSES), set once: by decide at the gate, else the default (kind: a kind's, before 0.11.0),
+  // class: its class (FACTORY_CLASSES), set once: by a rule, else the default (kind: a kind's, before 0.11.0),
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
   // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
@@ -154,11 +153,7 @@ export const counted = (r: {
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 // released: the runs released in a tag then; reinspects: the inspections then past each run's first; rounds: the runs
-// that went to pr then (prs) and their inspections (n). decisions: the journal's then, a decision each: the matters
-// decide settled, the human's (you); decide's answers not admitted on a matter the line
-// decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
-// decide: the decide model and each question's latest eval of it (k agreed of n, its misses; absent: an eval
-// before they were counted), admitted or not (absent: no model).
+// that went to pr then (prs) and their inspections (n). you: the human's decisions in the journal then.
 // Minutes: the middle value of n, and the one that nine of ten do not pass.
 export interface FactorySpread {
   n: number
@@ -173,22 +168,17 @@ export interface FactoryMetrics {
   usd: number // the closed runs' dollars (all of each run's, resolves included)
   usdPerKept: number | null // usd over kept
   fpy: { k: number; n: number }
-  defects: { k: number; n: number } // of the runs merged then, those that a later commit repaired
   lead: FactorySpread | null // from the go to the merge, of the runs merged then
   stays: ({ place: Place } & FactorySpread)[] // of the stays that ended then, a place each, but the window
   limited: { k: number; n: number }
   humanMin: number
   inWindow: number
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
-  watchUsd?: number // the decide model's dollars then (absent: none)
+  watchUsd?: number // the journal's dollars then, from before 0.14.0 (absent: none)
   released: number
   reinspects: number
   rounds: { prs: number; n: number }
-  decisions: { decide: number; you: number; shadow: number; usd: number }
-  decide?: {
-    model: string
-    questions: ({ q: DecideQuestion; k: number; n: number; admitted: boolean } & Partial<FactoryMisses>)[]
-  }
+  you: number
 }
 // The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
 // (kept, a document kind's accepted) of n (ended), the Wilson 95% interval, the ended runs' dollars over ok. best: the
@@ -220,16 +210,6 @@ export interface FactoryRoute {
   days: number
   minN: number
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
-  reviewers: FactoryReviewer[]
-}
-// A review model's verdicts of the router's days, the busiest first: judged, how many of them passed the work, and how
-// many of these let through a defect that the human confirmed later (the pass of a run's last round).
-export interface FactoryReviewer {
-  agent: AgentKind
-  model: string | null
-  judged: number
-  passed: number
-  missed: number
 }
 // A lesson of a project's line (factory.lessons): worded by the foreman's model (factory.foreman.model) from
 // hostd's facts of a review's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
@@ -287,15 +267,6 @@ export interface FactoryFact {
   detail: string
   writes?: true
 }
-// The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else
-// the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
-// none asked; shadow: not admitted, advice only.
-export interface FactoryJudgment {
-  id: (typeof FACTORY_JUDGMENTS)[number]
-  answer: string | null
-  reason: string | null
-  shadow: boolean
-}
 // brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
 // (with why) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
@@ -314,13 +285,12 @@ export interface FactoryReadyRow {
 }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
 // router's best, picked), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, halted,
-// protected (the globs whose paths a change touches need the human's accept). judgments: the gate's on the first row.
+// protected (the globs whose paths a change touches need the human's accept).
 export interface FactoryReady {
   key: string
   title: string
   epic: boolean
   rows: FactoryReadyRow[]
-  judgments: FactoryJudgment[]
   line: {
     agent: AgentKind
     model: string | null
@@ -344,10 +314,8 @@ export interface FactoryLog {
   reason: string | null
   code?: FactoryLogCode | null // what the reason is; none: a plain note
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
-  // "rule release": [factory.release]), "decide:<spec>", "role:<name>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
-  // p: the decide model's confidence (the lowest of the answers it applied), else null.
+  // "rule release": [factory.release]), "role:<name>", before 0.14.0 "decide:<spec>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
   by: string | null
-  p: number | null
 }
 // One criterion's answer; text: the criterion, as hostd put it to the reviewer.
 export interface FactoryCriterion {

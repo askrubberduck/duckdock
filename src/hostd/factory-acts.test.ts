@@ -47,7 +47,6 @@ const rows: Row[] = [
   ['a dispute', on('build', { dispute }), ['keep', 'dropCriterion', 'stop', 'class']],
   ['one ruled', on('build', { dispute: { ...dispute, verdict: 'keep' } }), ['stop', 'class']],
   ['a report', on('accepted', { report: true }), ['seen']],
-  ['a late defect', on('kept', { defect: { fix: 'abc', subject: 'fix: x', lines: 3 } }), ['defect', 'notDefect']],
   ['a PR to sign', on('merge', { sha: 'abc', merges: true }), ['sign', 'drop', 'class']],
   ['one signed', on('merge', { sha: 'abc', signed: 'abc', merges: true }), ['drop', 'class']],
   ['a To PR under way', on('hold', { busy: true }), ['class']],

@@ -75,7 +75,7 @@ wip = 1
 proposals = 6
 maxTurns = 40
 maxUsd = 5
-# Autopass (TypeSafe, rules) has no week cap.
+# Autopass (rules) has no week cap.
 weekUsd = false
 check = ["check"]
 protected = ["src/protocol.ts", "src/protocol/**", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
@@ -95,10 +95,6 @@ test = ["test"]
 test = ["test"]
 recipe = "sh scripts/release.sh"
 signoff = true
-
-# Typed gate judgments on the host's TypeSafe; its key is the host secret TYPESAFE_API_KEY.
-[factory.decide.model]
-agent = "typesafe"
 
 # Open DD tickets in To Do enter the gate by themselves.
 [factory.intake]

@@ -24,7 +24,6 @@ import {
   roundLine,
   stationWord,
   outcomeText,
-  defectText,
 } from '../client/lane.ts'
 import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd, when } from '../client/look.ts'
 import { notify } from '../client/notices.ts'
@@ -494,7 +493,7 @@ export function Item({
                                   </button>
                                 )
                               })}
-                            {(need.kind === 'go' || need.kind === 'merge' || need.kind === 'defect') && (
+                            {(need.kind === 'go' || need.kind === 'merge') && (
                               <NeedActs
                                 key={need.id}
                                 i={i}
@@ -526,8 +525,6 @@ export function Item({
                           <span>{need.questions[0]?.text}</span>
                         ) : need.kind === 'watch' ? (
                           <span>{need.note}</span>
-                        ) : need.kind === 'defect' ? (
-                          <span>{defectText(need)}</span>
                         ) : (need.kind === 'hold' || need.kind === 'merge') && need.why ? (
                           <span>{whyLine(need.why)}</span>
                         ) : need.kind === 'go' && i.why ? (

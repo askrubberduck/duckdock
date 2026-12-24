@@ -792,7 +792,7 @@ export function Loadout({
   )
 }
 
-// A gate's model (gateHead): Off and TypeSafe above claude's models. The factory's gates and the approvals' reviewer.
+// A gate's model (gateHead): Off and TypeSafe above claude's models. The approvals' reviewer.
 // A function, not a component: its ModelMenu stays in the caller's tree.
 export function gateMenu({
   call,

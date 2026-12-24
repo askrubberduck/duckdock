@@ -316,15 +316,3 @@ export const gateHead = <R>(
 ]
 export const gateClaude = (cur: GateConfig | false | null | undefined): AgentConfig | null =>
   cur && cur.agent === 'claude' ? { ...cur, agent: cur.agent } : null
-// The factory line menu's watch and decide choices: off (null), typesafe, the loadout's claude models (none there: the
-// aliases), and cur when it is none of those.
-export function gateChoices(slots: Slot[], cur?: GateConfig | false, typesafe?: string) {
-  const claude = [...new Set(slots.filter((s) => AGENT_TRAITS[s.agent].decides).map((s) => s.model))]
-  const xs: (GateConfig | null)[] = [
-    null,
-    { agent: 'typesafe' },
-    ...(claude.length ? claude : ['opus', 'sonnet', 'haiku']).map((model) => ({ agent: 'claude' as const, model })),
-  ]
-  if (cur && !xs.some((x) => configLabel(x, typesafe) === configLabel(cur, typesafe))) xs.push(cur)
-  return xs.map((value) => ({ value, label: configLabel(value, typesafe) }))
-}
