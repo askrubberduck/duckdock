@@ -256,7 +256,7 @@ test('ticket tools: each one a tracker ask, its answer the tool text', async () 
   // A create that stopped part way: an error, with what was made; its rid goes along.
   const made = await s.call('ticket_create', { items, rid: 'r1' })
   expect([made.content[0].text, made.isError]).toEqual([
-    'e: ENG-9 https://l/ENG-9\nStopped there: linear: 400 nope',
+    'e: ENG-9 https://l/ENG-9\nNot finished: linear: 400 nope',
     true,
   ])
   expect(tk.asks.at(-1)).toMatchObject({ op: 'create', args: { items }, rid: `${me.id}:r1` })

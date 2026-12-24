@@ -52,7 +52,7 @@ export function linearTracker(req: Req): TrackerPort {
   // A mutation answering { <name>: { success } }; fail: what failed, for its refusal.
   const lmut = async (query: string, variables: object, fail: string) => {
     const r = await gql(linearOk, query, variables)
-    if (!Object.values(r).some((x) => x?.success)) throw new Error(`linear: ${fail}`)
+    if (!Object.values(r).some((x) => x?.success)) throw Object.assign(new Error(`linear: ${fail}`), { refused: true })
   }
   const lid = async (key: string): Promise<string> => {
     const d = await gql(LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key })
