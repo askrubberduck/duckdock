@@ -16,7 +16,6 @@ import {
   type Session,
   type SessionEvent,
   type Workspace,
-  placeOf,
   waitOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
@@ -454,18 +453,6 @@ describe("a reviewer's verdict", () => {
       ).reason,
     ).toBe('7 review rounds failed, the last on c2')
     expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  no test in src/file6.ts')
-  }, 30_000)
-
-  test("a reviewer chat open in the human's own TUI: its item is not stuck", async () => {
-    const { c, a, item, enqueue } = await line('commit', ON)
-    await enqueue('ENG-9', BODY)
-    await reviewing(item, 'ENG-9')
-    const i = await until(() => a.revs.find((x) => x.sends.length) ?? null, 10_000, 'the reviewer')
-    const s = (await c.call<Session[]>('session.list')).find((x) => x.agent === 'codex')!
-    await c.call('session.release', { session: s.id })
-    expect(i.sends).toHaveLength(1)
-    for (const _ of [1, 2, 3]) await aTick()
-    expect(placeOf(await item('ENG-9'))).toBe('review')
   }, 30_000)
 
   test("a fail's rework fences the reviewer's notes as another agent's text; a builder open in its own CLI gets it once taken back", async () => {

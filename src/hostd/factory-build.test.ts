@@ -195,14 +195,14 @@ describe('enqueue to a PR and its end', () => {
   })
 
   test('background tasks that end with no turn after them: judged once the grace is over', async () => {
-    const grace = limits.factoryBgGraceMs
-    limits.factoryBgGraceMs = 300
+    const grace = limits.factoryTurnMs
+    limits.factoryTurnMs = 300
     try {
       const { emit, reach } = await bgTurn('ENG-33')
       emit({ type: 'background', live: 0 }) // stopped, say: no turn follows
       expect((await reach('ENG-33', 'hold')).reason).toBe('defect: no commits on the branch')
     } finally {
-      limits.factoryBgGraceMs = grace
+      limits.factoryTurnMs = grace
     }
   })
 
@@ -441,7 +441,7 @@ describe('enqueue to a PR and its end', () => {
     expect(a.sends).toEqual([])
   }, 30_000)
 
-  // The engine's stuck rule (factory-engine.ts unstick): its builder's last message never began a turn, so no event is
+  // The engine's stuck rule (factory-engine.ts lost): its builder's last message never began a turn, so no event is
   // left to move the item.
   test('an item that nothing holds and nobody works on goes to the human', async () => {
     const one = await line('hang')
@@ -456,16 +456,26 @@ describe('enqueue to a PR and its end', () => {
     const raw = openDb(one.home).raw
     const last = (raw.query('SELECT max(seq) AS n FROM events WHERE session_id = ?').get(session) as { n: number }).n
     raw
-      .query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, ?, 0, 'user', '{}')")
-      .run(session, last + 2)
+      .query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, ?, ?, 'user', '{}')")
+      .run(session, last + 2, Date.now())
     raw.query("UPDATE factory_chats SET judged = ? WHERE role = 'builder'").run(last + 1)
     const a = agent('hang')
     const c = await client((await start(one.home, a.factory)).path)
     const item = async () => (await c.call<Result<'factory.list'>>('factory.list', {})).items[0]!
     await aTick()
-    expect(placeOf(await item())).toBe('build') // not at once
-    const held = await until(async () => ((i) => (placeOf(i) === 'hold' ? i : null))(await item()), 10_000, 'the human')
-    expect(held).toMatchObject({ step: 'build', attempts: 0, why: { code: 'stuck' } })
+    expect(placeOf(await item())).toBe('build') // not at once: its turn may still show
+    const turn = limits.factoryTurnMs
+    limits.factoryTurnMs = 0
+    try {
+      const held = await until(
+        async () => ((i) => (placeOf(i) === 'hold' ? i : null))(await item()),
+        10_000,
+        'the human',
+      )
+      expect(held).toMatchObject({ step: 'build', attempts: 0, why: { code: 'stuck' } })
+    } finally {
+      limits.factoryTurnMs = turn
+    }
     expect(a.sends).toEqual([])
   }, 30_000)
 

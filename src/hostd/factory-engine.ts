@@ -1,6 +1,7 @@
 import {
   because,
   midTurn,
+  settled,
   nameOf,
   type FactoryVerdict,
   type ProjectId,
@@ -14,7 +15,6 @@ import {
   readsSteps,
   isOffLine,
   hasPr,
-  takesWip,
 } from '../protocol.ts'
 import { overOf, seatsOf } from './factory-policy-line.ts'
 import { serialHolds } from './factory-policy-merge.ts'
@@ -137,46 +137,25 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   const owed = (r: ItemRow) => {
     const s = chat(r)
     if (!s) return true
-    if (s.status !== 'idle' || sessions.bgOf(s.id) || mods().bgWaits(s.id)) return false // its tasks' end judges it
+    if (s.status !== 'idle' || mods().bgWaits(s.id)) return false
     const judged = bindings.of(r, 'builder')?.judged ?? 0,
       user = db.lastEvent(s.id, 'user')?.seq ?? 0
     return !user || bindings.lastTurn(s.id) > judged || user < judged // user < judged: a claim cut short
   }
-  // An item before its PR that nothing holds and nobody works on, for STUCK ticks' time, goes to the human: no event is
-  // left to move it. By the clock: a tick comes on events too. A provider out holds any item.
-  const STUCK = 3
-  let idle = new Map<string, { at: string; since: number }>()
-  let ticked = 0
-  const idles = (r: ItemRow) => {
+  // An item at its build that nothing holds, nobody works on and the tick has no act for: no event is left to move it, so
+  // it goes to the human. Its last message may still begin its turn.
+  const lost = (r: ItemRow) => {
+    const s = chat(r)
     return (
-      takesWip(placeOf(r))
+      placeOf(r) === 'build'
+      && !!s
+      && settled(s.status) // released: the human has it
       && !busy.has(`${r.project}\n${r.key}`)
       && !halted(r.project)
-      && !r.poll_at // its step's command runs again later
-      && !store.providersOut().length
-      && !mods().midChats(r).length
-      && !store.chatsOf(r).some((b) => bindings.chatOf(r, b.role, b.seat)?.status === 'released') // the human has it
-      && !((s) => s && (sessions.bgOf(s.id) || mods().bgWaits(s.id)))(chat(r))
+      && !mods().bgWaits(s.id)
+      && Date.now() - (db.lastEvent(s.id, 'user')?.ts ?? 0) >= limits.factoryTurnMs
       && !mods().lightView(r).waits.length
     )
-  }
-  // Whether it gave one to the human: the rows read before it are stale then.
-  const unstick = (items: ItemRow[]) => {
-    let held = false
-    const now = Date.now(),
-      was = now - ticked < STUCK * limits.factoryTickMs ? idle : new Map<string, { at: string; since: number }>() // the host slept
-    ticked = now
-    idle = new Map()
-    for (const r of items) {
-      if (!idles(r)) continue
-      const k = `${r.project}\n${r.key}`,
-        at = `${r.ver} ${r.updated_at}`,
-        x = was.get(k),
-        since = x?.at === at ? x.since : now
-      if (now - since < STUCK * limits.factoryTickMs) idle.set(k, { at, since })
-      else ((held = true), hold(r, because('stuck', {})))
-    }
-    return held
   }
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); those judged step (after a halt, a restart).
@@ -184,8 +163,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
   function tick() {
     if (cx.down) return
     mods().probeOuts()
-    let items = store.toTick()
-    if (unstick(items)) items = store.toTick()
+    const items = store.toTick()
     for (const r of store.owingPr()) void serial(r, () => mods().owed(r))
     for (const r of store.pastPr()) {
       if (late(r)) continue
@@ -202,6 +180,7 @@ export function createEngine(cx: Deps, mods: () => Ctx) {
       else if (act === 'judge') void serial(r, () => mods().judgeNow(r))
       else if (act === 'resume') void mods().resume(r)
       else if (act === 'file') void mods().file(r)
+      else if (lost(r)) hold(r, because('stuck', {}))
     }
     // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
     for (const r of picks(items, busy, canStart(), (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))

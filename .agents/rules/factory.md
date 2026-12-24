@@ -144,7 +144,9 @@ paths:
   The human's requeue takes the project's present line.
 - A class with no reviewers stays unreviewed. Its check still runs.
 - A backward move spends an attempt, unless its outcome is `free` in `LINE`.
-- An item before its PR that nothing holds and nobody works on for three ticks goes to the human with the code `stuck`.
+- An item at its build goes to the human with the code `stuck` when the facts say that it is lost: nobody works, nothing
+  is due, no turn is unjudged and no wait is open. One time limit holds it back: a message or the end of background tasks
+  may take `limits.factoryTurnMs` to begin a turn.
 - A project shapes its line in `[factory.steps]`. `lineOf` (`src/protocol/factory-steps.ts`) is the one place that orders
   it and refuses it, as `<path> must be <what>`. A project's step is `<built-in>/<name>`: what its place means comes from
   the built-in part. A settings error stops new starts only.
