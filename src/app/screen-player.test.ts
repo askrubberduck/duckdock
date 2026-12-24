@@ -48,6 +48,7 @@ test('video plays in order: a late frame is waited for, a lost one brings one as
     state: () => {},
     agent: () => {},
     drew: () => {},
+    pins: () => {},
     open: () => (opened = true),
     cut: () => {},
     fail: (e) => expect(e).toBeUndefined(),

@@ -15,6 +15,7 @@ import {
   type LibraryKit,
   createdLine,
   proposedText,
+  quoteFor,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
   MAX_WAIT_SEC,
@@ -49,7 +50,7 @@ const BUILDER_WRITE =
 // A thread as an agent reads it: its id, file and quote, then each note by who wrote it.
 const threadText = (t: ArtifactThread) =>
   [
-    `Thread ${t.id} on ${t.path}${t.quote ? `, at "${t.quote}"` : ''} (${t.state}):`,
+    `Thread ${t.id} on ${t.path}${t.quote ? `, at "${quoteFor(t)}"` : ''} (${t.state}):`,
     ...t.notes.map((n) => `- ${n.by}: ${n.text}`),
   ].join('\n')
 const channelText = (verb: string) => (c: Channel) =>
@@ -111,6 +112,7 @@ function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   sandbox?: true
   screen?: true
   artifact?: true
+  thread?: true
   wait?: true
   line?: true
   isError?: (r: Result<M>) => boolean
@@ -474,10 +476,10 @@ const TOOLS = [
   tool({
     name: 'artifact_threads',
     for: 'chat',
-    artifact: true,
+    thread: true,
     method: 'artifact.threads_of',
     description:
-      "Read the open comment threads the human left on files of this workspace for this chat: each thread's id, file, the quoted place and the notes. A new note of the human's also comes to you as a message.",
+      "Read the open comment threads the human left on this workspace's files and on pages of its screen for this chat: each thread's id, its file or address, the quoted place and the notes. A new note of the human's also comes to you as a message.",
     args: PARAMS['artifact.threads_of'].omit(noToken),
     send: withToken,
     text: (ts) => (ts.length ? ts.map(threadText).join('\n\n') : 'No open threads.'),
@@ -485,10 +487,10 @@ const TOOLS = [
   tool({
     name: 'artifact_reply',
     for: 'chat',
-    artifact: true,
+    thread: true,
     method: 'artifact.reply',
     description:
-      'Answer the human in a comment thread on a file (its id from the message or artifact_threads): your text goes into the thread, where the human reads it beside the file. Set resolve once its point is done.',
+      'Answer the human in a comment thread on a file or a page (its id from the message or artifact_threads): your text goes into the thread, where the human reads it beside that place. Set resolve once its point is done.',
     args: PARAMS['artifact.reply'].omit(noToken),
     send: withToken,
     text: (th) => `Thread ${th.id}: ${th.state}.`,
@@ -681,6 +683,7 @@ export const listed = ({
           && (sandbox || !t.sandbox)
           && (screen || !t.screen)
           && (artifacts || !t.artifact)
+          && (artifacts || screen || !t.thread)
           && (subagents === 'wait' || !t.wait))),
   ).map((t) => ({
     name: t.name,

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { readFile, readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
+import { readFile, threadActs, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { notify, clear } from '../client/notices.ts'
 import { artQuote } from '../client/quotes.ts'
@@ -14,7 +14,7 @@ import { OriginalLink } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
-import { type ThreadActs, Threads } from './threads.tsx'
+import { Threads } from './threads.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Loading } from './ui/ui.tsx'
 import { hasSource, type LineComment, Viewer } from './viewer.tsx'
@@ -71,22 +71,13 @@ export function FileView({
   const threads = useThreads(client, artifact ? host : undefined, ws, active)?.v ?? undefined
   const [commenting, setCommenting] = useState(false)
   const view = useRef<HTMLDivElement>(null)
-  // a thread's call; the threads read again at once (its own note need not wait for an event)
-  const said = (r: Promise<unknown>) =>
-    r.then(
-      () => (void readThreads(client.call, host, ws.id), true),
-      (e) => (notify(e), false),
-    )
+  const tActs = threadActs(client.call, host, ws.id, path)
   const newThread = (quote: string | undefined, text: string) =>
-    said(
-      client.call(host, 'artifact.comment', {
-        id: ws.id,
-        path,
-        session: comment!.session,
-        ...(quote && { quote: quote.slice(0, 2000) }), // hostd's cap: a longer selection keeps its start
-        text,
-      }),
-    )
+    tActs.start({
+      session: comment!.session,
+      ...(quote && { quote: quote.slice(0, 2000) }), // hostd's cap: a longer selection keeps its start
+      text,
+    })
   // A line comment (file-view.html, the gutter "+"): an artifact's to its chat (as a selection's Reply) or a thread
   // on the lines' text, a file's to the chat's draft (as the diff's). Either pins its tab.
   const lines: LineComment | undefined = comment
@@ -95,10 +86,6 @@ export function FileView({
         toThread: (quote, text) => (pin?.(), newThread(quote, text)),
       }
     : lineComment && { toChat: (r, text) => (pin?.(), lineComment(path, r, text)), threads: drafts, focus }
-  const tActs: ThreadActs = {
-    note: (thread, text) => said(client.call(host, 'artifact.comment', { id: ws.id, path, thread, text })),
-    resolve: (thread, open) => said(client.call(host, 'artifact.resolve', { thread, open })),
-  }
   const sel: QuoteActs | undefined = comment && {
     ...(comment.add && { add: (s: string) => comment.add!(artQuote(path, s)) }),
     reply: (s, text) => comment.reply(artQuote(path, s), text),

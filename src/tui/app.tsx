@@ -297,6 +297,7 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     cur,
     on: loadout.artsLab,
+    screen: loadout.screenLab,
     focusOn: nav.focusOn,
     pickChat,
     quoteIn: comp.quoteIn,

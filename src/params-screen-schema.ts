@@ -2,7 +2,7 @@
 import { z } from 'zod'
 
 import { P, chars, int, nonNeg, projectId, token, workspaceId } from './params-base-schema.ts'
-import { type Method, SCREEN_SIZES, type ScreenSizeName } from './protocol.ts'
+import { type Method, SCREEN_PINS_MAX, SCREEN_SIZES, type ScreenSizeName } from './protocol.ts'
 import { bool, isNum, isStr, oneOf, rule, typed } from './settings-schema.ts'
 
 const between = (lo: number, hi: number) =>
@@ -35,6 +35,25 @@ const ref = typed(
   (v) => /^@?e\d+$/.test(v),
 ).transform((v) => v.replace('@', ''))
 const description = chars(1, 200).describe('What you do and why, in a few words. The human reads it.')
+
+// An element of a page, by all that tells it apart (hostd/screen-pins.ts). only: the keys that no other element had when
+// it was picked. kin: how many of its kind stand beside each step of css. part: the marked part of it.
+const PIN_KEYS = ['testid', 'id', 'name', 'text'] as const
+const key = chars(1, 200).optional(),
+  far = between(-1e6, 1e6)
+export const screenPin = P({
+  tag: chars(1, 60),
+  testid: key,
+  id: key,
+  role: chars(1, 40).optional(),
+  name: key,
+  text: key,
+  css: chars(1, 4000),
+  kin: chars(1, 1000),
+  only: z.array(oneOf(PIN_KEYS), { error: 'a list' }).max(PIN_KEYS.length),
+  part: P({ x: far, y: far, width: far, height: far }).optional(),
+})
+export type ScreenPin = z.infer<typeof screenPin>
 
 export const SCREEN_PARAMS = {
   'screen.attach': P({
@@ -92,6 +111,19 @@ export const screenInput = z.discriminatedUnion(
     P({ do: z.literal('ack'), seq: nonNeg }), // this frame and all before it are taken
     P({ do: z.literal('again') }), // a frame got lost: a key frame of what is shown now
     P({ do: z.literal('take') }), // the human takes the screen from the agent; any act of theirs does too
+    // what is at this place, or in this area: a ScreenSpot with this n answers
+    P({
+      do: z.literal('at'),
+      n: nonNeg,
+      ...at,
+      width: between(0, MAX_SIDE).optional(),
+      height: between(0, MAX_SIDE).optional(),
+    }),
+    // the elements to follow from now on: ScreenPins answer
+    P({
+      do: z.literal('pins'),
+      list: z.array(P({ id: chars(1, 64), pin: screenPin }), { error: 'a list' }).max(SCREEN_PINS_MAX),
+    }),
     P({ do: z.literal('open'), url: webUrl }),
     P({ do: z.literal('go'), to: oneOf(['back', 'forward', 'reload']) }),
     P({ do: z.literal('size'), ...size }),
@@ -121,4 +153,5 @@ export const screenInput = z.discriminatedUnion(
   { error: 'a screen input' },
 )
 export type ScreenDo = Omit<z.infer<(typeof SCREEN_PARAMS)['screen.act']>, 'token' | 'description'>
+export type ScreenAt = Extract<z.infer<typeof screenInput>, { do: 'at' }>
 export type ScreenInput = z.infer<typeof screenInput>

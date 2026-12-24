@@ -1,6 +1,15 @@
 // The mock's screen: one still picture, its address, and the pages it was on. Only on the local host: the others have no
 // Chrome.
-import { HostError, SCREEN_FRAME, type ScreenFrameKind, screenFrame, type ScreenState } from '../../protocol.ts'
+import {
+  HostError,
+  PAGE_DATA,
+  SCREEN_FRAME,
+  type ScreenFrameKind,
+  screenFrame,
+  type ScreenPins,
+  type ScreenSpot,
+  type ScreenState,
+} from '../../protocol.ts'
 import type { Screen, ScreenOpts } from '../types.ts'
 
 // A grey JPEG of 8 by 8 pixels: the viewer draws it over the whole page.
@@ -35,9 +44,27 @@ export async function mockScreen({ host, params, data, exit }: ScreenOpts): Prom
     send(SCREEN_FRAME.state, new TextEncoder().encode(JSON.stringify(s)))
     send(SCREEN_FRAME.jpeg, GREY)
   }
+  // the same button wherever the human points
+  const rect = { x: 20, y: 20, width: 100, height: 40 }
+  const said = (kind: ScreenFrameKind, x: ScreenSpot | ScreenPins) =>
+    send(kind, new TextEncoder().encode(JSON.stringify(x)))
   setTimeout(show) // after its answer
   return {
     input(x) {
+      if (x.do === 'at') {
+        const label = 'button «Buy»',
+          pin = {
+            tag: 'button',
+            role: 'button',
+            name: 'Buy',
+            css: 'body > button',
+            kin: '1.1',
+            only: ['name' as const],
+          }
+        const quote = `${label}\n${PAGE_DATA} {"css":"body > button"}`
+        return said(SCREEN_FRAME.at, { n: x.n, found: { pin, rect, label, tip: `${label} · 100×40`, quote } })
+      }
+      if (x.do === 'pins') return said(SCREEN_FRAME.pins, Object.fromEntries(x.list.map((p) => [p.id, rect])))
       if (x.do === 'open') pages.splice(++at, Infinity, x.url)
       else if (x.do === 'go' && x.to !== 'reload')
         at = Math.min(Math.max(at + (x.to === 'back' ? -1 : 1), 0), pages.length - 1)

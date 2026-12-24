@@ -18,6 +18,10 @@
   overflow: hidden;
   background: var(--surface-1);
 }
+.screen-room > canvas,
+.screen-pins {
+  grid-area: 1 / 1;
+}
 .screen-room > canvas {
   touch-action: none;
   cursor: default;
@@ -45,6 +49,89 @@
   padding: var(--sp-2) var(--sp-3);
   background: var(--bg);
   box-shadow: var(--shadow-pop);
+}
+/* over the picture (screen-pins.tsx): the pins alone take the pointer, in the comment mode all of it */
+.screen-pins {
+  position: relative;
+  pointer-events: none;
+}
+.screen-pins > :is(.screen-pin, .sel-pop) {
+  pointer-events: auto;
+}
+.screen-pins.on {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.rolling .screen-pins > .screen-pin {
+  visibility: hidden;
+}
+.screen-pin {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 600 var(--t-xs) / 18px var(--font-sans);
+  text-align: center;
+}
+.screen-pin.answered {
+  background: var(--ok);
+  color: var(--bg);
+}
+.screen-pin.done {
+  background: var(--fg-muted);
+  color: var(--bg);
+}
+.screen-pins > .screen-pin {
+  position: absolute;
+  min-width: 24px;
+  height: 24px;
+  line-height: 24px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.screen-spot {
+  position: absolute;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  pointer-events: none;
+}
+.screen-spot > .mono {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  padding: 2px var(--sp-1);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.screen-spot > .mono.in {
+  top: 2px;
+  bottom: auto;
+}
+.th-on > .th-card {
+  border-color: var(--accent);
+}
+html:is(.phone, .tablet) .screen-pins > .screen-pin {
+  min-width: 28px;
+  height: 28px;
+  line-height: 28px;
+}
+/* a finger's room around it */
+html:is(.phone, .tablet) .screen-pins > .screen-pin::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+/* a phone's comment: at the foot, a finger's size */
+.screen-pins > .sel-pop.screen-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  width: auto;
 }
 /* the keyboard's field: focused for the page, never seen */
 .screen-keys {

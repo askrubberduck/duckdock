@@ -2,8 +2,16 @@
 // (artifacts/<workspace>): read as a reader shows it, again on an artifact event or a turn end of a chat there.
 import { useEffect } from 'react'
 
-import { type ArtifactThread, byteType, type SessionEvent, type Workspace, type WorkspaceId } from '../protocol.ts'
+import {
+  type ArtifactThread,
+  byteType,
+  type Params,
+  type SessionEvent,
+  type Workspace,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { watchEdits } from './changes.ts'
+import { notify } from './notices.ts'
 import { readHost, readKey, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
@@ -68,6 +76,21 @@ export const readFile = (call: Client['call'], host: string, ws: WorkspaceId, pa
   call(host, 'workspace.read', { id: ws, path, ...(byteType(path) && { as: 'bytes' as const }) })
 export const readThreads = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'threads', { ws }).catch(() => {})
+// The human's acts on the threads of a file or a page; the threads read again at once (their own note need not wait for
+// an event). true: the host took it.
+export function threadActs(call: Client['call'], host: string, ws: WorkspaceId, path: string) {
+  const said = (r: Promise<unknown>) =>
+    r.then(
+      () => (void readThreads(call, host, ws), true),
+      (e) => (notify(e), false),
+    )
+  return {
+    start: (p: Omit<Params<'artifact.comment'>, 'id' | 'path' | 'thread'>) =>
+      said(call(host, 'artifact.comment', { id: ws, path, ...p })),
+    note: (thread: string, text: string) => said(call(host, 'artifact.comment', { id: ws, path, thread, text })),
+    resolve: (thread: string, open: boolean) => said(call(host, 'artifact.resolve', { thread, open })),
+  }
+}
 // A file's threads: the open ones first, oldest first; and how many are open on each file.
 export const threadsOn = (all: ArtifactThread[] | undefined, path: string) =>
   (all ?? [])

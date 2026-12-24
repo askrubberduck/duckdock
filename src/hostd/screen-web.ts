@@ -15,6 +15,8 @@ import {
   SCREEN_FRAME,
   SCREEN_SCALE,
   type ScreenFrameKind,
+  type ScreenPin,
+  type ScreenSpot,
   type ScreenState,
   screenTile,
   SCREEN_TILE,
@@ -23,6 +25,7 @@ import { type Cdp, createCdp } from './cdp.ts'
 import { killGroup, quiet, userHome, within } from './proc.ts'
 import { createHands, hushed } from './screen-agent.ts'
 import { AHEAD_IN_PAGE, type Ahead, createAhead } from './screen-ahead.ts'
+import { createPins, PINS_IN_PAGE } from './screen-pins.ts'
 import type { Screen, ScreenAct, ScreenPort, ScreenSize } from './screens.ts'
 
 const RETELL_MS = 100,
@@ -36,6 +39,8 @@ const RETELL_MS = 100,
   AGENT_MS = 20_000, // for what an agent reads or does: a page that hangs answers nothing
   SHOWS_MS = 150, // an act's effect starts by then
   LOAD_MS = 15_000,
+  PINS_MS = 100, // between two looks at where the pins stand
+  PINS_LATE_MS = 300, // before the next look when some were not looked for yet
   SHOT_MS = 4000 // a screenshot can fail or never answer, as the page navigates or changes its size
 
 const FLAGS = [
@@ -145,7 +150,8 @@ const IN_PAGE = `{
   addEventListener('focusout', () => setTimeout(tell), true)
   if (top === self) ${FIELD}('')
 }
-${AHEAD_IN_PAGE}`
+${AHEAD_IN_PAGE}
+${PINS_IN_PAGE}`
 
 type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] }
 type Frame = { data: string; sessionId: number; metadata: { pageScaleFactor: number; timestamp: number } } // sessionId: the frame's own number, for its ack
@@ -167,6 +173,8 @@ type Viewer = {
   rolls: boolean // it scrolls now: no picture till its end
   rolled?: { n: number; at: number } // the end's: a frame after at shows it
   here?: number // that n, to be told
+  pins: { id: string; pin: ScreenPin }[] // it follows
+  pinned: string // where they stood, as told
 }
 interface Browser {
   cdp: Cdp
@@ -499,6 +507,36 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     }
     for (const v of wants) pump(v)
   }
+  // Where the pins stand, for those who follow some: again after each new picture. While a page loads, one that is not
+  // there yet is not gone.
+  let world: number | undefined, // the page's isolated one
+    following: Timer | undefined,
+    followed = true // no look is under way
+  const pins = createPins({ call: (method, params) => cdp.call(method, params, session), world: () => world })
+  const follow = (soon = PINS_MS) => {
+    if (![...views].some((v) => v.pins.length)) return
+    following ??= setTimeout(async () => {
+      following = undefined
+      if (!followed) return follow() // one look at a time: a slow page gets no pile of them
+      followed = false
+      let late = false
+      await Promise.all(
+        [...views].map(async (v) => {
+          const list = v.pins,
+            r = list.length && (await within(pins.pins(list), SHOT_MS, () => undefined))
+          if (!r || v.pins !== list || !views.has(v)) return
+          const at = r.places
+          late ||= r.late
+          const told = JSON.stringify(loading ? Object.fromEntries(Object.entries(at).filter(([, r]) => r)) : at)
+          if (told === v.pinned) return
+          v.pinned = told
+          v.out(SCREEN_FRAME.pins, new TextEncoder().encode(told)) // small, one in PINS_MS: no wait for room
+        }),
+      )
+      followed = true
+      if (late) follow(PINS_LATE_MS)
+    }, soon)
+  }
   const forget = (v: Viewer) => void quiet(b.helper('drop', v.id))
   const show = (f: Frame) => {
     took() // the one passed over
@@ -511,6 +549,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     for (const v of views) v.late = true
     for (const v of views) landed(v) ? arrived(v) : pump(v)
     rest()
+    follow()
   }
   // a screenshot makes frames of what is shown already: Chrome gives the same bytes for the same picture
   const came = (f: Frame) => {
@@ -691,9 +730,14 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     if (method === 'Page.screencastFrame') return came(params as Frame)
     ahead.hear(method, params, target)
     hands.hear(method, params)
+    if (method === 'Runtime.executionContextCreated') {
+      const { context: c } = params as { context: { id: number; name: string; auxData?: { frameId?: string } } }
+      if (c.name === 'duckdock' && c.auxData?.frameId === target) world = c.id
+    }
     if (method === 'Page.frameStartedLoading' || method === 'Page.frameStoppedLoading') {
       if ((params as { frameId: string }).frameId !== target) return // a frame within the page; its own has the tab's id
       loading = method === 'Page.frameStartedLoading'
+      follow()
       void told()
     } else if (method === 'Page.javascriptDialogOpening') {
       // shortcut: nobody is asked; a dialog left open would freeze the page. When the viewer can show one, ask it.
@@ -730,6 +774,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     over = true
     clearTimeout(resting)
     clearTimeout(looks)
+    clearTimeout(following)
     if (ahead.now) uncut()
     cdp.unhear(session)
     ended.resolve()
@@ -749,6 +794,8 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         has: new Set(),
         rolls: false,
         rollsAt: 0,
+        pins: [],
+        pinned: '',
       }
       views.add(v)
       if (views.size === 1) {
@@ -784,6 +831,15 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
             if (landed(v)) return arrived(v)
             setTimeout(() => v.rolled?.n === n && arrived(v), LANDED_MS)
           })
+        },
+        at({ n, do: _, ...a }) {
+          const tell = (found?: ScreenSpot['found']) => views.has(v) && v.out(SCREEN_FRAME.at, json({ n, found }))
+          within(pins.at(a, { ...size, scale }), SHOT_MS, () => undefined).then(tell, () => tell())
+        },
+        pins(list) {
+          v.pins = list
+          v.pinned = ''
+          follow(0)
         },
         end() {
           views.delete(v)

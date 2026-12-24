@@ -507,7 +507,7 @@ export function AttChip({
   x?: ReactNode // in the composer: its remove button
   name: string
   mime?: string
-  bytes: number
+  bytes?: number // none: not known here
   url?: string // a pending image's own
   image?: () => { v: Promise<string>; release: () => void } // a sent one's, loaded on first hover or click
   data?: string // a pending file's bytes (base64): its first lines
@@ -527,7 +527,8 @@ export function AttChip({
   }
   const src = url ?? loaded
   const k = kindOf(name, mime)
-  const meta = `${k.label} · ${kb(bytes)}`
+  const size = bytes === undefined ? '' : kb(bytes)
+  const meta = size ? `${k.label} · ${size}` : k.label
   const head = at && !mime ? headOf(data) : ''
   const up = at && at.top > window.innerHeight / 2
   const acts = !!(mime || save)
@@ -551,7 +552,7 @@ export function AttChip({
         </span>
       )}
       <span className="trunc mono">{name}</span>
-      {mime && x && <span className="meta">{kb(bytes)}</span>}
+      {mime && x && <span className="meta">{size}</span>}
     </>
   )
   return (
@@ -687,6 +688,15 @@ const saveFile = (f: LoadFile, x: FileRef) =>
     },
     (e: Error) => notify(e.message, 'error'),
   )
+
+// An image of a chat's message shown elsewhere, as its chip.
+export const SentImage = ({ k, id, name, f }: { k: string; id: string; name: string; f: LoadImage }) => (
+  <AttChip
+    name={name}
+    mime="image/jpeg"
+    image={() => load(`${k}/${id}`, f, id)}
+  />
+)
 
 // A sent attachment's chip; k: the chat's key.
 const sentChip = (k: string, x: { image: ImageRef } | { file: FileRef }, f: LoadImage, file?: LoadFile, i = 0) =>

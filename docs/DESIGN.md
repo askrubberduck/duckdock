@@ -856,6 +856,11 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
   layer is 500. A layer behind its base is `--warn`. Its acts rebase, sync and retarget each layer.
 - Screen (`.screen`): an address bar over the page. While an agent acts on it, a strip at the foot (`.screen-agent`,
   `--shadow-pop`) says so and has «Take control». A mark flashes where the agent clicks.
+- Screen comments (`.screen-pins`): the comment mode outlines the element under the pointer in `--accent`, with its name
+  and size. A click or a dragged area opens the reply field. On a phone, a finger at rest does it, and the field is at
+  the foot. A thread's pin (`.screen-pin`, 24px, 28px on touch) sits at its element's corner: `--accent` while it waits,
+  `--ok` when answered, `--fg-muted` when resolved. Its number is the card's. A card with no element says so.
+- A phone has the screen's sizes in ⋯.
 - Status pane: rows with a label column of min(35%, 112px).
 
 ### 7.6 Factory

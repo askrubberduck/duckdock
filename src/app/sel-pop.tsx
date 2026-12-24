@@ -268,6 +268,9 @@ export function ReplyBox({
   style,
   init = '',
   to = 'send',
+  add,
+  placeholder = t('chat.replyPh'),
+  className = '',
 }: {
   quote: string
   send: (text: string) => Promise<boolean>
@@ -275,6 +278,9 @@ export function ReplyBox({
   style?: CSSProperties
   init?: string
   to?: 'send' | 'draft' | 'save' // where Enter puts it: sent at once, a chip in the draft, the chip's text saved
+  add?: (text: string) => void // a second button: a chip in the draft
+  placeholder?: string
+  className?: string
 }) {
   const [reply, setReply] = useState(init)
   const [sending, setSending] = useState(false)
@@ -287,7 +293,7 @@ export function ReplyBox({
   }
   return (
     <div
-      className="sel-pop reply"
+      className={`sel-pop reply ${className}`}
       style={style}
     >
       <div
@@ -302,7 +308,7 @@ export function ReplyBox({
           autoFocus
           rows={2}
           value={reply}
-          placeholder={t('chat.replyPh')}
+          placeholder={placeholder}
           onChange={(e) => setReply(e.target.value)}
           onKeyDown={(e) => {
             if (imeKey(e.nativeEvent)) return
@@ -310,6 +316,21 @@ export function ReplyBox({
             else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), go())
           }}
         />
+        {add && (
+          <button
+            type="button"
+            className="btn ghost sm icon-only"
+            disabled={!reply.trim() || sending}
+            title={t('chat.addToChat')}
+            aria-label={t('chat.addToChat')}
+            onClick={() => add(reply)}
+          >
+            <Icon
+              name="plus"
+              size={14}
+            />
+          </button>
+        )}
         <button
           className="btn solid sm icon-only"
           disabled={!reply.trim() || sending}

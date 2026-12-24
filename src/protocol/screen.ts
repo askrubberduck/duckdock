@@ -1,11 +1,13 @@
 // A workspace's screen: a page in the host's own Chrome, shown to each viewer as a stream (rpc-screen.ts screen.attach).
 // Zod- and node-free: the app bundles it.
+import type { ScreenPin } from '../params-schema.ts'
 
 // What a frame carries. state: a ScreenState as JSON. key, delta: H.264 at one pixel a CSS pixel (annex B), a delta only
 // after the frame before it. still: a JPEG at SCREEN_SCALE pixels a CSS pixel, sent once the picture rests; it stands until the next
 // key, delta or jpeg. jpeg: a whole picture at one pixel a CSS pixel, for a viewer without H.264. ahead: a ScreenAhead as
 // JSON, or null: none now. tile: one of its tiles. here: a scroll input's n as JSON; the pictures after it show that place.
-// agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it.
+// agent: a ScreenAgent as JSON while an agent acts on the page, or null: the human has it. at: a ScreenSpot as JSON, an
+// at input's answer. pins: a ScreenPins as JSON, of the last pins input, again as they move.
 export const SCREEN_FRAME = {
   state: 0,
   key: 1,
@@ -16,6 +18,8 @@ export const SCREEN_FRAME = {
   tile: 6,
   here: 7,
   agent: 8,
+  at: 9,
+  pins: 10,
 } as const
 // The page's own device pixel ratio, whatever its viewer's.
 export const SCREEN_SCALE = 2
@@ -53,7 +57,22 @@ export interface ScreenLog {
   text: string
 }
 
-type Rect = { x: number; y: number; width: number; height: number } // CSS pixels
+export type ScreenRect = { x: number; y: number; width: number; height: number } // CSS pixels
+// What the human would comment on at a place (the input at), n its input's; found: none there.
+export interface ScreenSpot {
+  n: number
+  found?: {
+    pin: ScreenPin
+    rect: ScreenRect // of the picture
+    label: string // button «Buy»
+    tip: string // the label, its size, its component
+    quote: string // for artifact.comment: the label, then a line of the page's data for the agent
+  }
+}
+// Where each pinned element stands in the picture, by its thread's id; null: the page has it no more. No width: not
+// shown now.
+export const SCREEN_PINS_MAX = 50 // that a viewer follows at once
+export type ScreenPins = Record<string, ScreenRect | null>
 // What a viewer needs to scroll the page by itself, before the host's pictures: the content some screens around as
 // tiles, each a WebP at one pixel a CSS pixel. A tile frame's data: its name's length (a byte), its name, the WebP. The
 // viewer keeps the tiles that the newest ahead names, and the host sends those it lacks.
@@ -61,9 +80,9 @@ export const SCREEN_TILE = 512 // a tile's height
 export interface ScreenAhead {
   y: number // where the page stands, of max
   max: number
-  view: Rect // of the picture: what scrolls
-  pins: Rect[] // of the picture: what stays in place over it
-  holes: Rect[] // of the content: what takes a finger for itself (a map, a list with a scroll of its own)
+  view: ScreenRect // of the picture: what scrolls
+  pins: ScreenRect[] // of the picture: what stays in place over it
+  holes: ScreenRect[] // of the content: what takes a finger for itself (a map, a list with a scroll of its own)
   first: number // the first tile's number from the content's top
   tiles: string[] // their names, one below another
 }

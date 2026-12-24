@@ -35,8 +35,11 @@ import {
   workspaceId,
   ws,
 } from './params-base-schema.ts'
+import { screenPin } from './params-screen-schema.ts'
 import { FORGE_KINDS, MAX_ASK, MAX_WAIT_SEC, type Method, type SessionEvent, TRUST_MODES, dirName } from './protocol.ts'
 import { bool, HIDDEN, httpsUrl, isObj, isStr, oneOf, rule, str, typed, upTo } from './settings-schema.ts'
+
+const MAX_SHOT = 3 << 20 // base64, of a commented element
 
 // A link an agent asks the human to open (url.ask): http or https only, so no file:, javascript: or app scheme reaches
 // a browser. The length first and a pattern that cannot backtrack, as httpsUrl. Nothing HIDDEN: a bidi override would
@@ -150,6 +153,8 @@ export const WORKSPACE_PARAMS = {
     path: str,
     session: sessionId.optional(), // a new thread's chat; a note in thread goes to that thread's
     quote: chars(1, 2000).optional(),
+    pin: screenPin.optional(), // path is a page of the workspace's screen
+    shot: chars(1, MAX_SHOT).optional(), // its picture, a JPEG in base64
     thread: chars(1, 64).optional(),
     text: chars(1, MAX_ASK),
   }),
@@ -248,7 +253,11 @@ export const WORKSPACE_PARAMS = {
   'sandbox.drop': P({ workspace: workspaceId }),
   'artifact.threads_of': P({
     ...token,
-    path: str.describe("One file's threads, relative to your workspace's root; all open ones if unset").optional(),
+    path: str
+      .describe(
+        "One file's threads, relative to your workspace's root, or one page's, by its address; all open ones if unset",
+      )
+      .optional(),
   }),
   'artifact.reply': P({
     ...token,

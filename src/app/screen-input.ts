@@ -9,6 +9,7 @@ const TEXT_MAX = 20_000 // one text input's
 const WHEEL_MAX = 10_000
 const LINE = 16 // a wheel that counts in lines
 const SLOP = 8 // px before a finger scrolls
+const HELD_MS = 500 // a finger at rest so long
 const FLICK_MS = 100 // a finger's speed is that of its last moves
 type Mods = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
 
@@ -42,6 +43,8 @@ export function screenInput(o: {
   scroll: Pick<ScreenScroll, 'begins' | 'stops' | 'by' | 'end'>
   touched: (e: PointerEvent) => void
   typed: (text: string) => void
+  holds: () => boolean // a finger at rest is held's; else the page keeps it
+  held: (p: { x: number; y: number }) => void // it rested there: the page is told that it left
 }) {
   const { box, keys, send } = o
   const off = new AbortController(),
@@ -91,6 +94,7 @@ export function screenInput(o: {
   }
   // One finger. A touch page gets it as it is; a mouse's page a click, or a wheel once it moves.
   // Where the page can scroll here (screen-scroll.ts), the page is told that the finger no longer touches it.
+  let rests: ReturnType<typeof setTimeout> | undefined
   let finger: { id: number; x: number; y: number; scrolls: boolean; own?: { t: number; y: number }[] } | undefined
   box.addEventListener(
     'pointerdown',
@@ -104,6 +108,14 @@ export function screenInput(o: {
       if (o.scroll.stops()) return void (finger.own = [{ t: e.timeStamp, y: e.clientY }])
       o.touched(e)
       if (o.state()!.touch) now({ do: 'pointer', type: 'down', ...p })
+      clearTimeout(rests)
+      if (o.holds())
+        rests = setTimeout(() => {
+          finger = undefined
+          move = undefined
+          if (o.state()?.touch) now({ do: 'pointer', type: 'cancel', ...p })
+          o.held(p)
+        }, HELD_MS)
     },
     { signal },
   )
@@ -115,6 +127,7 @@ export function screenInput(o: {
       const dx = finger.x - e.clientX,
         dy = finger.y - e.clientY,
         toPage = o.state()!.height / box.clientHeight
+      if (Math.hypot(dx, dy) >= SLOP) clearTimeout(rests)
       if (finger.own) {
         o.scroll.by(-dy * toPage)
         finger.y = e.clientY
@@ -145,6 +158,7 @@ export function screenInput(o: {
       f = finger
     if (f?.id !== e.pointerId) return
     finger = undefined
+    clearTimeout(rests)
     if (f.own) {
       const [first, last] = [f.own[0]!, f.own.at(-1)!],
         still = last.t <= first.t || e.timeStamp - last.t > FLICK_MS / 2
@@ -245,6 +259,7 @@ export function screenInput(o: {
   return () => {
     letGo()
     cancelAnimationFrame(frame)
+    clearTimeout(rests)
     off.abort()
   }
 }

@@ -11,6 +11,7 @@ import {
   SCREEN_FRAME,
   SCREEN_SIZES,
   type ScreenAgent,
+  type ScreenAt,
   type ScreenDo,
   type ScreenFrameKind,
   type ScreenInput,
@@ -25,11 +26,13 @@ import { limits } from './limits.ts'
 import type { End } from './splice.ts'
 
 export type ScreenSize = Pick<Params<'screen.attach'>, 'width' | 'height' | 'touch'>
-export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' | 'take' }>
+export type ScreenAct = Exclude<ScreenInput, { do: 'ack' | 'again' | 'scroll' | 'take' | 'at' | 'pins' }>
 export interface View {
   pump(): void // there is room again
   again(): void // the next frame is a key frame, sent now
   scroll(to: { y: number; n: number; end: boolean }): void // this viewer's own: it takes no picture till its end
+  at(a: ScreenAt): void // what is there: an at frame
+  pins(list: Extract<ScreenInput, { do: 'pins' }>['list']): void // to follow: pins frames
   end(): void
 }
 export type Clean = <T>(v: T) => T
@@ -70,7 +73,7 @@ type At<M extends 'screen.look' | 'screen.logs' | 'screen.open' | 'screen.act'> 
 // network's queue is what makes a click late; two frames always, else a far viewer gets one a round trip.
 const WAY_BYTES = 48 << 10,
   WAY_FRAMES = 30
-const LINE = 256 << 10 // a viewer's longest line
+const LINE = 1 << 20 // a viewer's longest line
 
 export function createScreens(o: {
   port: ScreenPort
@@ -174,6 +177,14 @@ export function createScreens(o: {
             // what was on the way is lost: no ack of it comes
             bytes = way.length = 0
             view.again()
+            continue
+          }
+          if (x.do === 'at') {
+            view.at(x)
+            continue
+          }
+          if (x.do === 'pins') {
+            view.pins(x.list)
             continue
           }
           // a mouse that only passes over the page, and the tab's size, take nothing from an agent

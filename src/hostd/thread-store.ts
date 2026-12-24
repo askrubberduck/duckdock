@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import type { ArtifactThread, SessionId, ThreadNote, WorkspaceId } from '../protocol.ts'
+import type { ArtifactThread, ScreenPin, ThreadNote, WorkspaceId } from '../protocol.ts'
 import { table } from './schema.ts'
 
 type ThreadRow = {
@@ -10,6 +10,8 @@ type ThreadRow = {
   ws: string
   path: string
   quote: string
+  pin: string
+  shot: string
   session: string
   state: string
   at: number
@@ -20,6 +22,8 @@ const thread = (r: ThreadRow): ArtifactThread => ({
   ws: asWorkspaceId(r.ws),
   path: r.path,
   ...(r.quote && { quote: r.quote }),
+  ...(r.pin && { pin: JSON.parse(r.pin) as ScreenPin }),
+  ...(r.shot && { shot: r.shot }),
   session: asSessionId(r.session),
   state: r.state === 'resolved' ? 'resolved' : 'open',
   at: r.at,
@@ -37,6 +41,8 @@ export function createThreadStore(raw: Database) {
       ws TEXT NOT NULL,
       path TEXT NOT NULL,
       quote TEXT NOT NULL DEFAULT '',
+      pin TEXT NOT NULL DEFAULT '',
+      shot TEXT NOT NULL DEFAULT '',
       session TEXT NOT NULL,
       state TEXT NOT NULL DEFAULT 'open',
       at INTEGER NOT NULL,
@@ -59,16 +65,12 @@ export function createThreadStore(raw: Database) {
             .all(ws, path)
       ).map(thread),
     newId: () => randomUUID().slice(0, 8), // the id a new thread's message names before it is stored
-    open(id: string, ws: WorkspaceId, path: string, session: SessionId, quote: string, note: ThreadNote) {
-      raw.run('INSERT INTO artifact_threads (id, ws, path, quote, session, at, notes) VALUES (?, ?, ?, ?, ?, ?, ?)', [
-        id,
-        ws,
-        path,
-        quote,
-        session,
-        note.at,
-        JSON.stringify([note]),
-      ])
+    open(t: Pick<ArtifactThread, 'id' | 'ws' | 'path' | 'session' | 'quote' | 'pin' | 'shot'>, note: ThreadNote) {
+      const { id, ws, path, session, quote = '', pin, shot = '' } = t
+      raw.run(
+        'INSERT INTO artifact_threads (id, ws, path, quote, pin, shot, session, at, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, ws, path, quote, pin ? JSON.stringify(pin) : '', shot, session, note.at, JSON.stringify([note])],
+      )
       return get(id)!
     },
     // A note added; state: set with it (a reply that resolves, a human's note that opens it again).

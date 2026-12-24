@@ -43,6 +43,10 @@ paths:
   act then fails with kind `busy`. An agent calls `go` right before each input: a human who came meanwhile wins.
 - An agent's element has a ref (`src/hostd/screen-agent.ts`). A ref is never another element's: one that went is kind
   `stale`. A click that would hit something else is refused, not aimed anew.
+- A thread on the page (`src/hostd/screen-pins.ts`) keeps a `ScreenPin`, never a ref. A pin finds exactly one element or
+  none: with two alike, or another test id in the place, it is gone. It never jumps to a neighbour.
+- Pins go over the viewer's own stream (`at`, `pins`). They are no control: they do not take the screen from the agent.
+- A thread's `path` is `pageOf(url)`: no query and no sign-in. Its quote names the page's data as untrusted.
 - What an agent reads of a page goes through `redact` and says that it is untrusted data.
 - `screen_look` and `screen_logs` only read (`MCP_READ_TOOLS`). `screen_open` and `screen_act` ask by the chat's mode.
 - hostd keeps no request's body (`Network.enable` with no buffers).
