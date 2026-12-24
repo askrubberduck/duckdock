@@ -138,7 +138,25 @@ describe('blockers and cycles', () => {
     tk.put('ENG-2', 'x', { blockedBy: ['ENG-7'] })
     await c.call('factory.halt', { project: p.id, on: false })
     await why('ENG-2', 'waits for ENG-7 (Todo in the tracker)')
-    expect(await item('ENG-2')).toMatchObject({ waits: [{ kind: 'blockers', keys: ['ENG-7'] }], workspace: null })
+    expect(await item('ENG-2')).toMatchObject({
+      waits: [{ kind: 'blockers', keys: ['ENG-7'], off: ['ENG-7'] }],
+      workspace: null,
+    })
+    // off: only what the human may queue, an epic by its open tickets
+    tk.put('ENG-8', 'x', { children: ['ENG-10'] })
+    tk.put('ENG-2', 'x', {
+      blockedBy: [
+        'ENG-7',
+        'ENG-8',
+        { key: 'ACME/CORE#5', category: 'todo', state: 'Todo' }, // another repository's
+        { key: 'ENG-6', category: 'started', state: 'In Progress' }, // someone works on it
+      ],
+    })
+    await until(
+      async () => (waitOf(await item('ENG-2'), 'blockers')?.off.join() === 'ENG-7,ENG-10' ? true : null),
+      10_000,
+      'the tickets to queue',
+    )
     tk.put('ENG-2', 'x')
     await left('ENG-2')
   }, 30_000)

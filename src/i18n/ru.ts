@@ -3419,6 +3419,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.feed.none': 'От вас ничего не нужно',
   'factory.feed.noneHint': 'Если понадобится решение, вопрос появится здесь.',
   'factory.feed.leads': 'Мастер ведёт сам',
+  'factory.feed.off': 'Очередь ждёт билеты, которые никто не поставил на линию: {keys}',
+  'factory.feed.offAll': 'Поставить все',
   'factory.feed.done': 'Готово сегодня',
   'factory.feed.before': 'Что было',
   'factory.feed.best': 'Советую',

@@ -4,6 +4,7 @@
 // the sidebar's counts. The frontends only render it.
 import { t } from '../i18n/index.ts'
 import {
+  repoKey,
   type FactoryItem,
   type FactoryLesson,
   type Project,
@@ -48,6 +49,7 @@ const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: Sc
   id,
   r,
   name: h.projectsOf(host).find((p) => p.id === id)?.name ?? id,
+  repo: repoKey(h.projectsOf(host).find((p) => p.id === id)?.approvedOrigin ?? null),
   views: h.viewsOf?.(host, id) ?? [],
   week: 0,
   ...r.projects[id],

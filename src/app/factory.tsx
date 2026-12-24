@@ -12,7 +12,7 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { doAct } from '../client/factory-act.ts'
+import { enqueueAll, doAct } from '../client/factory-act.ts'
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { failing, factoryScreen, haltLine, questionOf, signoffText, type ScreenTok } from '../client/factory-screen.ts'
 import { feedQuestion, otherQuestion, signoffQuestion } from '../client/feed.ts'
@@ -1042,6 +1042,7 @@ export function Factory({
               form: feedForm,
               toks,
               open: setOpen,
+              queueAll: ({ p, keys }) => act(p.host, enqueueAll(client.call, p.host, p.id, keys)),
               now: Date.now(),
             })
           ) : fv === 'floor' ? (

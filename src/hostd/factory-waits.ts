@@ -165,7 +165,19 @@ const BRANCH: { [K in WaitKind]: (f: WaitFacts, id: string) => WaitOf<K> | null 
         ?? (isJudging(placeOf(f)) ? (reviewerOf(f)?.agent ?? null) : placeOf(f) === 'plan' ? null : agentOf(f)),
     }
   },
-  blockers: (f, id) => f.blocked && { kind: 'blockers', by: 'items', id, keys: f.blockedBy },
+  blockers: (f, id) =>
+    f.blocked && {
+      kind: 'blockers',
+      by: 'items',
+      id,
+      keys: f.blockedBy,
+      off:
+        f.why?.code === 'blockers'
+          ? String(f.why.args.off ?? '')
+              .split(', ')
+              .filter(Boolean)
+          : [],
+    },
   merge: (f, id) => {
     const sign = f.merges && !!f.sha && f.signed !== f.sha
     if (!hasPr(placeOf(f)) || !(f.mergeWhy || sign)) return null

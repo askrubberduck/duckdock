@@ -28,7 +28,7 @@ interface WaitData {
   watch: { note: string } // the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5")
   // until: not before it; agent null: none is bound yet. limit: that chat's usage limit. by ticket: the tracker's read.
   outage: { agent: AgentKind | null; session?: SessionId; limit?: UsageLimit }
-  blockers: { keys: string[] } // blockedBy, not all cleared yet
+  blockers: { keys: string[]; off: string[] } // blockedBy, not all cleared yet; off: open tickets that nobody put on the line
   // a [factory.merge] fact (M1–M9) or the merge queue, null: none read yet. sign: the human may accept its sha
   merge: { why: FactoryWhy | null; sign?: true }
   // a later commit of the base changed lines that its landed work wrote, and may repair a mistake of it. subject: that

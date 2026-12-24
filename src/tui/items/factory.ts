@@ -1,4 +1,4 @@
-import { doAct } from '../../client/factory-act.ts'
+import { doAct, enqueueAll } from '../../client/factory-act.ts'
 import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
@@ -15,7 +15,17 @@ import {
   type ScreenTok,
   signoffText,
 } from '../../client/factory-screen.ts'
-import { doneToday, feedQuestion, goingOn, otherQuestion, signoffQuestion, type FeedRow } from '../../client/feed.ts'
+import {
+  doneToday,
+  feedQuestion,
+  goingOn,
+  offLine,
+  offText,
+  otherQuestion,
+  signoffQuestion,
+  type FeedRow,
+  type OffLine,
+} from '../../client/feed.ts'
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { adviceLine, foremanOf } from '../../client/foreman.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
@@ -124,10 +134,11 @@ const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
 // ›, its key reversed).
 // release: the project whose release waits for the sign-off, in a ticket's place; other: what waits on no item; more: the strip's fold.
 type Chip = { id: string; cells: Cell[] } & (
-  | { x: Tok; release?: undefined; other?: undefined; more?: undefined }
-  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined }
-  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined }
-  | { x?: undefined; release?: undefined; other?: undefined; more: true }
+  | { x: Tok; release?: undefined; other?: undefined; more?: undefined; off?: undefined }
+  | { x?: undefined; release: ScreenProject; other?: undefined; more?: undefined; off?: undefined }
+  | { x?: undefined; release?: undefined; other: ScreenOther; more?: undefined; off?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more: true; off?: undefined }
+  | { x?: undefined; release?: undefined; other?: undefined; more?: undefined; off: OffLine }
 )
 type Seg = Cell | Chip
 const isChip = (s: Seg): s is Chip => typeof s === 'object' && !Array.isArray(s)
@@ -245,8 +256,16 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
   }
   if (fv === 'feed') {
-    const cards = [...on, ...releases, ...others]
-    order.push(...cards)
+    const cards = [...on, ...releases, ...others],
+      offs = offLine(o.toks).map((x): Chip => ({
+        id: x.k,
+        off: x,
+        cells: [
+          [' ', C.dim],
+          [offText(x), C.text],
+        ],
+      }))
+    order.push(...cards, ...offs)
     const waits = cards.flatMap((c): Seg[][] => {
       const f = c.x && foremanOf(c.x.i),
         best = f?.plain?.answers.find((a) => a.best),
@@ -278,13 +297,14 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
         ],
       ],
       ...waits,
+      ...offs.flatMap((c): Seg[][] => [[], [c]]),
       ...under(t('factory.feed.leads'), goingOn(o.toks)),
       ...under(t('factory.feed.done'), doneToday(o.toks, m.now)),
     ]
     const tall = Math.max(4, h - rows.length - 1),
       at = body.findIndex((l) => l.some((s) => isChip(s) && s.id === m.sel)),
       // the last entry's window goes on to what is under it: no key moves there
-      last = cards.length > 0 && cards.at(-1)!.id === m.sel,
+      last = order.length > 0 && order.at(-1)!.id === m.sel,
       from = Math.max(0, Math.min(body.length - tall, last ? at : at - Math.floor(tall / 2)))
     rows.push([], ...body.slice(from, from + tall))
     return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
@@ -418,7 +438,8 @@ export type FactoryActions = Hosts & {
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
 export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
-  return factoryLayout(m, a).order.map(({ id, x, release, other, more }): Item => {
+  return factoryLayout(m, a).order.map(({ id, x, release, other, more, off }): Item => {
+    if (off) return { id, left: off.p.name, right: '', run: () => a.setPop(offOf(off, a, m.now)) }
     if (release) return { id, left: release.name, right: '', run: () => a.setPop(releaseOf(release, a, m.now)) }
     if (more)
       return {
@@ -463,6 +484,15 @@ const releaseOf = (p: ScreenProject, a: FactoryActions, now: number): Pop => ({
   text: signoffText(p),
   hint: `l ${t('factory.signoff', { sha: short(p.signoff!) })}`,
   opts: { l: () => signOff(p, a) },
+})
+// The tickets that a project's queue waits for off the line: l puts them all on it.
+const offOf = (x: OffLine, a: FactoryActions, now: number): Pop => ({
+  k: 'choose',
+  at: now,
+  title: x.p.name,
+  text: offText(x),
+  hint: `l ${t('factory.feed.offAll')}`,
+  opts: { l: () => a.run(enqueueAll(a.call, x.p.host, x.p.id, x.keys).finally(reload(a, x.p.host))) },
 })
 const signOff = (p: Pick<ScreenProject, 'host' | 'id' | 'signoff'>, a: FactoryActions) =>
   a.run(a.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }).then(reload(a, p.host)))

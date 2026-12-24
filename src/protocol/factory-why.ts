@@ -26,7 +26,7 @@ export const FACTORY_WHY = {
   goBy: ['by'],
   goByNote: ['by', 'note'],
   readyHuman: [],
-  blockers: ['keys'],
+  blockers: ['keys', 'off'], // off: those of them that nobody put on the line
   blockerDead: ['key', 'state'],
   blockerNoTicket: ['key', 'state'],
   blockerBack: ['keys'],

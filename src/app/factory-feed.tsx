@@ -3,7 +3,7 @@
 // with its answer form, and under them what goes on and got done without the human.
 import type { ReactNode } from 'react'
 
-import { doneToday, goingOn, type FeedRow } from '../client/feed.ts'
+import { doneToday, goingOn, offLine, offText, type FeedRow, type OffLine } from '../client/feed.ts'
 import type { Foreman, Plain, PlainAnswer } from '../client/foreman.ts'
 import { whyLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
@@ -165,6 +165,7 @@ export const feedView = ({
   form,
   toks,
   open,
+  queueAll,
   now,
 }: {
   cards: FeedCard[]
@@ -173,6 +174,7 @@ export const feedView = ({
   form: (k: string) => ReactNode // the open card's
   toks: readonly Tok[]
   open: (k: string) => void // a ticket's whole card
+  queueAll: (x: OffLine) => unknown
   now: number
 }) => (
   <div
@@ -237,6 +239,16 @@ export const feedView = ({
         </article>
       )
     })}
+    {offLine(toks).map((x) => (
+      <div
+        key={x.k}
+        className="card spread"
+        data-off={x.keys.join(' ')}
+      >
+        <span>{offText(x)}</span>
+        <button onClick={() => queueAll(x)}>{t('factory.feed.offAll')}</button>
+      </div>
+    ))}
     {rowsOf(t('factory.feed.leads'), goingOn(toks), open)}
     {rowsOf(t('factory.feed.done'), doneToday(toks, now), open)}
   </div>

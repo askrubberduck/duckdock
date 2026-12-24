@@ -148,7 +148,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   // hostd's toLine: the human's go queues it; its reason then its blockers', if any
   const toLine = (i: LineItem) => {
     fMove(i, 'queued', HUMAN, 'the human')
-    i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
+    i.why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', '), off: '' }) : null
   }
   const openPr = (i: LineItem) => {
     if (fHalted.has(i.project)) throw new Error(`the line of ${i.project} is halted: no PR is made`)

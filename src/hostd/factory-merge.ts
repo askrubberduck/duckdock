@@ -87,7 +87,7 @@ export function createMerge(cx: Deps, mods: () => Ctx) {
     }
     const keys = [...new Set([...keysOf(r.blocked_by), ...links.map((x) => x.key.toUpperCase())])]
     const held = mergeBlockers(keys, new Map(keys.map((k) => [k, get(r.project, k)])), links)
-    if (held.length) return because('blockers', { keys: held.join(', ') })
+    if (held.length) return because('blockers', { keys: held.join(', '), off: '' })
     if (v.mergeable !== 'mergeable') return because('M9', { state: v.mergeable ?? 'unknown' })
     return null
   }
