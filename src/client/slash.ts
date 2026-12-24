@@ -15,7 +15,7 @@ const builtins = (btw: boolean): SlashCommand[] => [
 ]
 const BUILTIN = ['compact', 'btw']
 // A frontend's own command named as a lab shows only with that lab on; /labs only once typed whole.
-const LAB_CMDS: Lab[] = ['factory', 'board', 'views']
+const LAB_CMDS: Lab[] = ['factory', 'board']
 export const offLab = (name: string) => LAB_CMDS.some((l) => l === name && !labOn(l))
 export const unlisted = (name: string, q: string) => (name === 'labs' && !labsTyped(q)) || offLab(name)
 

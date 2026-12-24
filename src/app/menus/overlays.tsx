@@ -27,7 +27,7 @@ import type { FileMenus } from '../items/files.tsx'
 import { paletteItems, type Cmd } from '../items/palette.tsx'
 import { Keymap } from '../keymap.tsx'
 import { Labs } from '../labs.tsx'
-import { Notices, InstallLog, ViewLog } from '../log-dialogs.tsx'
+import { Notices, InstallLog } from '../log-dialogs.tsx'
 import { links } from '../markdown.tsx'
 import { lab } from '../models.tsx'
 import { MoveModal } from '../move-modal.tsx'
@@ -363,13 +363,6 @@ export const dialogs = (
     {dialog?.k === 'installLog' && (
       <InstallLog
         id={dialog.key}
-        close={() => setDialog(null)}
-      />
-    )}
-    {dialog?.k === 'viewLog' && (
-      <ViewLog
-        title={dialog.title}
-        log={dialog.log}
         close={() => setDialog(null)}
       />
     )}

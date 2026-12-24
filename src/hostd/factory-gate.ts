@@ -427,7 +427,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   ) => {
     const now = Date.now(),
       old = get(project, key)
-    if (old?.view_dir) void mods().dropDir(project, old.view_dir) // the row replaced: its gate worktree with it
     raw.transaction(() => {
       store.putGate(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, {
         rank: old?.rank ?? rankOf(v.ticket),

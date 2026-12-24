@@ -51,7 +51,6 @@ import { usePanes } from './hooks/use-panes.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { useViews } from './hooks/use-views.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace, type WsRow } from './hooks/use-workspace.ts'
@@ -344,11 +343,10 @@ function App({ client }: { client: WsClient }) {
   const ports = usePorts(gitRow?.host.name, gitRow?.ws.id, !isRemote)
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
-  const { viewsOn, viewFailed, viewsOf } = useViews({ setDialog })
   const { settings, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } = useOpeners(
     { wsRow, facN, setScreen, setDialog, setHostOpen },
   )
-  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab, viewsOn, viewFailed })
+  useWatch({ client, screen, setScreen, leaveScreen, setFacN, connected, facLab })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
     wsRow,
@@ -364,19 +362,18 @@ function App({ client }: { client: WsClient }) {
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
 
-  const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed })
-  const { openTab, restoreTab, closeTab, openView, openFile, pinTab, openPr, openChanges, openEvent, patchTab } =
-    tabActs({
-      ...workspace,
-      nextTab,
-      setView,
-      setTabs,
-      setScreen,
-      leaveScreen,
-      client,
-      call,
-      tabsRef,
-    })
+  const { openEditor } = linkActs({ client })
+  const { openTab, restoreTab, closeTab, openFile, pinTab, openPr, openChanges, openEvent, patchTab } = tabActs({
+    ...workspace,
+    nextTab,
+    setView,
+    setTabs,
+    setScreen,
+    leaveScreen,
+    client,
+    call,
+    tabsRef,
+  })
   const { login, logout, mcpLogin, install, opSteps, kitTerm, selfUpdate, checkUpdate } = toolActs({
     client,
     call,
@@ -468,16 +465,6 @@ function App({ client }: { client: WsClient }) {
     ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => ((clicked = k), go())
     go()
   })
-  // A tab in its workspace's row, opened at once (it builds there), whatever it was opened from. An item's workspace
-  // gone (archived, removed): the open one's row.
-  links.view = (v) => {
-    const ws = state.hosts.find((h) => h.name === v.host)?.workspaces.some((w) => w.id === v.ws && !w.archivedAt)
-      ? v.ws
-      : null
-    setScreen(null)
-    if (ws) pickWs(v.host, ws)
-    openView({ ...v, ws })
-  }
   links.ticket = (item) => setScreen({ k: 'work', item })
   const {
     continueWith,
@@ -736,9 +723,6 @@ function App({ client }: { client: WsClient }) {
       openEditor,
       settings,
       openFactory,
-      wsViewOpen,
-      wsViewRun,
-      viewsOf,
       addProject,
       newWsIn,
       newChat,

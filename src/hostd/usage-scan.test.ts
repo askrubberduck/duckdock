@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test'
 import * as fs from 'node:fs'
 import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 
 import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
 import { keyId } from './accounts.ts'
@@ -913,19 +913,6 @@ test("an outside folder beside a project or in a claude scratchpad of its sessio
       [said1, replied('b', 20, 2)],
     )
     expect((await report(c)).rows.map((x) => [x.state, x.project.id, x.messages])).toEqual([['external', p.id, 2]])
-    // A factory gate's dir (views.gateDir) is its project's, and removed: no session row is ever its.
-    claudeTranscript(
-      home,
-      'e0000000-0000-4000-8000-000000000005',
-      join(home, 'views', `gate-${basename(src)}-aB3dE9`),
-      [said1, replied('c', 30, 3)],
-    )
-    expect(
-      (await report(c)).rows.map((x) => [x.state, x.project.id, x.projectState, x.messages, x.tokens.in]).sort(),
-    ).toEqual([
-      ['external', p.id, 'live', 2, 30],
-      ['removed', p.id, 'live', 1, 30],
-    ])
     c.close()
   })
 })

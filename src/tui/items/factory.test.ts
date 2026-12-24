@@ -51,10 +51,6 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
     sessionsOf: () => [],
     findProject: () => undefined,
     showTicket: async () => {},
-    viewsOf: () => [],
-    openView: none,
-    viewsPop: none,
-    rebuildView: none,
   }
 }
 const txt = (l: Cell[]) => l.map((x) => (x === 'spin' ? '⠋' : x[0])).join('')

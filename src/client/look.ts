@@ -24,7 +24,6 @@ import type {
   SetupState,
   Workspace,
   WorkspaceStatus,
-  ViewState,
   McpTrouble,
   DiffStat,
   ToolStatus,
@@ -150,12 +149,6 @@ export const CRITERION_LOOK = {
   fail: { glyph: '✕', role: 'err' },
   none: { glyph: '○', role: 'muted' },
 } as const satisfies Record<string, { glyph: string; role: Role }>
-// A view's last build: ready, building, failed.
-export const VIEW_LOOK = {
-  ready: { glyph: '◆', role: 'ok' },
-  building: { glyph: '◌', role: 'muted' },
-  failed: { glyph: '✕', role: 'err' },
-} as const satisfies Record<ViewState['state'], { glyph: string; role: Role }>
 // A changed file's status by its role: added, modified, deleted, renamed.
 export const FILE_ROLE = { A: 'ok', M: 'warn', D: 'err', R: 'text' } as const satisfies Record<
   ChangedFile['status'],

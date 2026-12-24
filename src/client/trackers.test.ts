@@ -297,6 +297,7 @@ test("a hub's member gets no app layer from a client; the hub does, and the edit
   const n = [docks.length, labs.length]
   expect(await client.dockChanged!()).toEqual([])
   expect([docks.length, labs.length]).toEqual(n as [number, number])
+  expect(labs.at(-1)).toHaveProperty('views', false) // a hostd before 0.14.0 reads none as on
 
   say('member', { hub: null })
   say('hub', { members: ['m'] })

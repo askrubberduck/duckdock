@@ -16,7 +16,6 @@ import {
   type FactoryWhy,
   FOREMAN_BY,
   type FactoryWrite,
-  type ViewState,
   type ProjectId,
   type SessionId,
   whyText,
@@ -66,26 +65,12 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
     withAsk: () => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE ask IS NOT NULL').all(),
     dropAsk: (r: Pick<ItemRow, 'project' | 'key'>) =>
       raw.query('UPDATE factory_items SET ask = NULL WHERE project = ? AND key = ?').run(r.project, r.key),
-    building: () =>
-      raw
-        .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(
-          `SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`,
-        )
-        .all(),
     // updated_at alone: the item's first prompt goes now.
     touch: (r: Pick<ItemRow, 'project' | 'key'>) =>
       raw
         .query('UPDATE factory_items SET updated_at = ? WHERE project = ? AND key = ?')
         .run(Date.now(), r.project, r.key),
     // The columns set without updated_at: the item did not move.
-    setViews: (project: string, key: string, vs: ViewState[]) =>
-      raw
-        .query('UPDATE factory_items SET views = ? WHERE project = ? AND key = ?')
-        .run(JSON.stringify(vs), project, key),
-    setViewDir: (project: string, key: string, dir: string) =>
-      raw.query('UPDATE factory_items SET view_dir = ? WHERE project = ? AND key = ?').run(dir, project, key),
-    dropViewDir: (project: string, key: string) =>
-      raw.query('UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?').run(project, key),
     setBuilderModel: (project: string, key: string, model: string) =>
       raw.query('UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?').run(model, project, key),
     setPollAt: (r: Pick<ItemRow, 'project' | 'key'>, at: number) =>

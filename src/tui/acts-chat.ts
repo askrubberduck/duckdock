@@ -38,14 +38,12 @@ import { forced, sure, type Item, type TurnsHow } from './items/pop.ts'
 import { subsItems, subsOn } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { type synced } from './synced.ts'
-import { type ViewsLab } from './views-lab.ts'
 
 type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
   & Pick<Chat, 'setOpen' | 'unsent'>
   & Pick<Changes, 'turnLive'>
   & Pick<Away, 'suspended'>
   & Pick<Running, 'openRun'>
-  & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'next'>
   & HandoffDeps
   & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'putBack' | 'setAsideTo' | 'setDraft'> & {
@@ -84,7 +82,6 @@ export function chatActs(m: ChatActsModel) {
     suspended,
     turnLive,
     unsent,
-    wsViews,
   } = m
   // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first. Only a reset
   // waits for the turn's end.
@@ -406,7 +403,6 @@ export function chatActs(m: ChatActsModel) {
         ? void run(call(cur.host.name, 'session.interrupt', { session: cur.session.id }))
         : false,
     native: () => void run(pane.native()),
-    views: () => wsViews(),
     shell: () => pane.open('last'),
     shellNext: () => pane.open('next'),
     shellNew: () => pane.open('new'),

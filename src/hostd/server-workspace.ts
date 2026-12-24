@@ -1,6 +1,5 @@
-import { HostError, type Params, type ProjectId, type Workspace, type WorkspaceId } from '../protocol.ts'
+import { HostError, type Params, type ProjectId } from '../protocol.ts'
 import type { createAgentCatalog } from './agent-catalog.ts'
-import type { Db } from './db.ts'
 import type { createFactory } from './factory.ts'
 import type { createPrs } from './prs.ts'
 import type { createReview } from './review.ts'
@@ -8,32 +7,25 @@ import type { Scripts } from './scripts.ts'
 import type { Handlers } from './server.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
-import type { Views } from './views.ts'
 
 type WorkspaceDeps = Pick<ReturnType<typeof createAgentCatalog>, 'checkModel'> & {
-  db: Db
   settings: Settings
   sessions: Sessions
   scripts: Scripts
-  views: Views
   line: ReturnType<typeof createFactory>
   review: ReturnType<typeof createReview>
   prs: ReturnType<typeof createPrs>
-  withViews: (w: Workspace) => Workspace
   trusted: <T>(project: ProjectId, r: T) => T
 }
 
-// Projects, workspaces and what is in them: artifacts, scripts, views and PRs.
+// Projects, workspaces and what is in them: artifacts, scripts and PRs.
 export function workspaceHandlers({
-  db,
   settings,
   sessions,
   scripts,
-  views,
   line,
   review,
   prs,
-  withViews,
   trusted,
   checkModel,
 }: WorkspaceDeps) {
@@ -41,23 +33,6 @@ export function workspaceHandlers({
   const ofLine = (p: Params<'workspace.archive'> | Params<'workspace.remove'>, to: 'archive' | 'remove') => {
     if (!p.force && !('movedTo' in p && p.movedTo) && line.busy(p.id))
       throw new HostError('busy', `workspace busy: a factory item works in it; pass force to ${to} anyway`)
-  }
-  // A workspace's view: in its dir, stage manual; port its last.
-  const wsView = (id: WorkspaceId) => {
-    const w = db.workspace(id),
-      main = w && db.project(w.projectId)?.path
-    if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`)
-    return {
-      w,
-      main,
-      // its end told once, by the call that started it (one joined is the starter's to tell)
-      build: (name: string) => {
-        let started = false
-        return views
-          .run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }, () => (started = true))
-          .then((v) => (started && views.ended({ at: { workspace: w.id }, v, ws: w.id }), v))
-      },
-    }
   }
   return {
     'project.add': sessions.projectAdd,
@@ -73,7 +48,7 @@ export function workspaceHandlers({
     'project.branches': sessions.projectBranches,
     'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),
     'workspace.create': sessions.workspaceCreate,
-    'workspace.list': async (p) => (await sessions.workspaceList(p)).map(withViews),
+    'workspace.list': sessions.workspaceList,
     'workspace.setTicket': sessions.workspaceSetTicket,
     'workspace.rename': sessions.workspaceRename,
     'workspace.remove': (p) => (ofLine(p, 'remove'), sessions.workspaceRemove(p)),
@@ -102,19 +77,6 @@ export function workspaceHandlers({
     'workspace.review_dismiss': (p) => review.dismiss(p),
     'workspace.git': sessions.workspaceGit,
     'workspace.history': sessions.workspaceHistory,
-    'view.run': (p) =>
-      p.workspace
-        ? wsView(p.workspace).build(p.name)
-        : line.viewRun({ project: p.project!, key: p.key!, name: p.name }),
-    'view.open': async (p) => {
-      if (!p.workspace) return line.viewOpen({ project: p.project!, key: p.key!, name: p.name })
-      const { w, build } = wsView(p.workspace)
-      if (views.state(w.dir, p.name)?.state !== 'ready') {
-        const s = await build(p.name)
-        if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
-      }
-      return { port: await views.serve(w.projectId, w.dir, p.name, w.port !== undefined ? w.port + 9 : undefined) }
-    },
     'script.run': sessions.runScript,
     'script.stop': scripts.stop,
     'script.list': scripts.list,

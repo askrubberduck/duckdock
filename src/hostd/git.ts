@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 import type { DiffCommit, DiffStat, GitSigning } from '../protocol.ts'
 export { originKey } from '../protocol.ts'
@@ -139,6 +139,8 @@ function oneAtATime<T>(repo: string, f: () => Promise<T>) {
   void run.finally(() => reading.get(repo) === run && reading.delete(repo)).catch(() => {})
   return run
 }
+// A repo's directory name, as its worktree dirs start: the leading dots gone.
+export const repoDir = (path: string) => basename(path).replace(/^\.+/, '')
 // Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
 // startRef, tracking it unless track is false, else at HEAD.
 export const worktreeAdd = (repo: string, dir: string, branch: string, startRef?: string, track = true) =>
@@ -163,7 +165,7 @@ export const worktreeList = (repo: string) => oneAtATime(repo, () => git(repo, [
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ['worktree', 'remove', '--force', dir])
 
 // A worktree of ref with no branch (the repo's own checkout untouched), outside worktreeAdd's queue; false: git refused.
-export const worktreeDetach = async (repo: string, dir: string, ref: string, env: Record<string, string> = {}) =>
+const worktreeDetach = async (repo: string, dir: string, ref: string, env: Record<string, string> = {}) =>
   (await tryGit(repo, ['worktree', 'add', '-q', '--detach', dir, ref], env, 120_000)) !== null
 
 // sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.

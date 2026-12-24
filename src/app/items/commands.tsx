@@ -7,7 +7,6 @@ import { wsFeedOff } from '../../client/board.ts'
 import { reviewedOf } from '../../client/children.ts'
 import { placeOf as forkPlace, type Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
-import { wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -89,9 +88,6 @@ type CommandItemsActions = {
   openEditor: LinkActs['openEditor']
   settings: OpenSettings
   openFactory: OpenFactory
-  wsViewOpen: LinkActs['wsViewOpen']
-  wsViewRun: LinkActs['wsViewRun']
-  viewsOf: (h: HostState, projectId: string) => string[]
   addProject: AddProject
   newWsIn: WorkspaceActs['newWsIn']
   newChat: () => void
@@ -154,9 +150,6 @@ export const commandItems = (
     openEditor,
     settings,
     openFactory,
-    wsViewOpen,
-    wsViewRun,
-    viewsOf,
     addProject,
     newWsIn,
     newChat,
@@ -362,22 +355,6 @@ export const commandItems = (
       keywords: 'line queue andon agents',
       off: !lab('factory'),
     },
-    ...(wsRow
-      ? viewsOf(wsRow.host, wsRow.ws.projectId).flatMap((name) => [
-          {
-            id: `view:${name}`,
-            label: t('view.cmd', { name }),
-            run: () => wsViewOpen(wsRow.host.name, wsRow.ws, name),
-            keywords: `views map ${wsLabel(wsRow.ws)}`,
-          },
-          {
-            id: `viewRun:${name}`,
-            label: t('view.cmdRebuild', { name }),
-            run: () => wsViewRun(wsRow.host.name, wsRow.ws, name),
-            keywords: 'views map build',
-          },
-        ])
-      : []),
     {
       id: 'labs',
       label: t('labs.title'),

@@ -27,7 +27,6 @@ export {
   said,
   stepOf,
   toItem,
-  viewStates,
   wentAt,
   wentOf,
   whyOf,

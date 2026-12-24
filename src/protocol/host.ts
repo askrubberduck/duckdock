@@ -8,6 +8,10 @@ import type { HubEpoch } from './hub.ts'
 import type { ProgramStatus } from './osc-status.ts'
 import type { Account, AccountPlan } from './usage.ts'
 
+// Sent with the Labs (settings.labs), by a client and by a hub to its members: a hostd before 0.14.0 reads a missing
+// views as on and starts view agents.
+export const VIEWS_OFF = { views: false } as const
+
 export interface HostInfo {
   workspaceTickets?: true // absent before 0.10.0
   version: string

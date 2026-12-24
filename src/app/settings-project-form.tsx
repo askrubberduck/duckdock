@@ -18,7 +18,6 @@ import {
   RUN_MODE_DEFAULT,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
-import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
 import { chip } from './settings-host-factory.tsx'
 import { Sec, Mark, Row, TextRow, Over, type Save, rowsOf, objOf, patch, KV, empty, Dirty } from './settings-kit.tsx'
 import type { Sub } from './settings-project.tsx'
@@ -44,8 +43,6 @@ export function LocalForm({
   layer,
   origin,
   copy = host,
-  toChats,
-  build,
   from,
   note = t('settings.project.localNote'),
   git = false,
@@ -65,8 +62,6 @@ export function LocalForm({
   layer: keyof NonNullable<SettingsView['under']> // the one this form edits
   origin: boolean // the copy has a repository: its local layer inherits from it
   copy?: string // its name among its project's copies
-  toChats?: () => void // the tab with the views, whose error blocks the save
-  build?: (name: string) => void
   from?: Record<string, SettingsLayer>
   note?: string
   git?: boolean // the copy is a git repository: the layout's default (layoutOf)
@@ -108,8 +103,6 @@ export function LocalForm({
       default: r.default, // a saved false stays, over a lower layer's true
     })),
   )
-  const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)))
-  const fileViews = Object.entries(eff.views ?? {}).filter(([n]) => !cur.views?.[n])
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v })
   const editRun = (i: number, p: Partial<(typeof run)[number]>) =>
     setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)))
@@ -143,7 +136,6 @@ export function LocalForm({
     ...own,
     ...(layout && { layout }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
-    views: viewsNext(views),
     // not edited in this form: kept as they are
     factory: base.factory,
     permissions: base.permissions,
@@ -155,8 +147,7 @@ export function LocalForm({
     clean =
       empty(p)
       && env.every(([k, v]) => k.trim() || !v)
-      && run.every((r) => r.name.trim() || !(r.command || r.title || r.cwd)),
-    viewErr = lab('views') ? viewsBad(views) : undefined
+      && run.every((r) => r.name.trim() || !(r.command || r.title || r.cwd))
   // A read with another's change: a form without edits starts over from it, a draft keeps its base.
   const read = JSON.stringify(cur),
     seen = useRef(read)
@@ -639,15 +630,6 @@ export function LocalForm({
               )}
             </Sec>
           )}
-          {lab('views') && !isRemote && (
-            <ViewsSec
-              views={views}
-              set={setViews}
-              file={fileViews}
-              build={empty(p) ? build : undefined}
-              src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
-            />
-          )}
           <details className="section">
             <summary>
               <b>{t('settings.project.effective')}</b>{' '}
@@ -662,20 +644,7 @@ export function LocalForm({
         s={sv}
         discard={discard}
         save={() => save(p, () => setBase(next))}
-        blocked={off ?? viewErr}
-        at={
-          !off
-          && sub !== 'chats'
-          && toChats && (
-            <button
-              type="button"
-              className="link"
-              onClick={toChats}
-            >
-              {t('settings.repo.chats')}
-            </button>
-          )
-        }
+        blocked={off}
       />
     </>
   )

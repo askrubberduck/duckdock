@@ -90,7 +90,7 @@ export const HOST_PARAMS = {
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockInput }),
-  'settings.labs': P({ board: bool, artifacts: bool, views: bool.optional() }), // views: a client before 0.12.0 sends none
+  'settings.labs': P({ board: bool, artifacts: bool }),
   // The host's group's env and MCP servers (protocol/groups.ts HostGroup), from the kits' source (kit-sync).
   'settings.group': P({
     env: sharedEnvSchema.optional(),

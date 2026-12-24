@@ -1,4 +1,4 @@
-// App's tabs in the main area: open and close, an event's pager, a view's page and a workspace's file. A host's tool
+// App's tabs in the main area: open and close, an event's pager and a workspace's file. A host's tool
 // flows (tools.ts) open theirs through openTab.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
@@ -12,7 +12,6 @@ import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { LeaveScreen, SetScreen } from '../overlay.ts'
-import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
 type TabDeps = Pick<WorkspaceState, 'cur'> & {
@@ -38,17 +37,6 @@ export function tabActs(deps: TabDeps) {
   }
   // The tab that is already open, else a new one.
   const showTab = (had: TermTab | undefined, t: NewTab) => void (had ? deps.setView(`t${had.id}`) : openTab(t))
-  // A view's page (view.tsx) in its workspace's row; opened again: its tab.
-  function openView(v: ShownView) {
-    const had = deps.tabsRef.current.find((x) => x.view && viewKey(x.view) === viewKey(v))
-    showTab(had, {
-      k: null,
-      ws: v.ws && key(v.host, v.ws),
-      host: v.host,
-      title: ['view.cmd', { name: v.name }],
-      view: v,
-    })
-  }
   // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
   // keeps a tab: a double click on its row), else opens one.
@@ -138,10 +126,6 @@ export function tabActs(deps: TabDeps) {
         false,
       )
     }
-    if (kind === 'view') {
-      const v = viewOf(rest)
-      return v && openTab({ k: null, ws: k, host, title: ['view.cmd', { name: v.name }], view: v }, false)
-    }
     return null
   }
   const patchTab = (id: number, p: Partial<TabBase>) =>
@@ -150,7 +134,6 @@ export function tabActs(deps: TabDeps) {
     openTab,
     restoreTab,
     closeTab,
-    openView,
     openFile,
     pinTab,
     openPr,
@@ -167,28 +150,12 @@ export function stableOf(x: TermTab) {
   if (x.changes) return 'changes'
   if (x.file) return x.file.art ? null : `file:${x.file.path}`
   if (x.pr) return `pr:${x.pr.project}:${x.pr.number}`
-  if (x.view) return `view:${JSON.stringify(x.view)}`
   return null
 }
-// A stored view's tab (the app's own storage): each field checked.
-const isStr = (x: unknown): x is string => typeof x === 'string'
-const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
-const isAt = (x: unknown): x is ShownView['at'] =>
-  isObj(x) && (isStr(x.workspace) || (isStr(x.project) && isStr(x.key)))
-const isView = (v: unknown): v is ShownView =>
-  isObj(v) && isStr(v.host) && isStr(v.name) && isStr(v.target) && isAt(v.at) && (v.ws === null || isStr(v.ws))
-function viewOf(s: string): ShownView | null {
-  try {
-    const v: unknown = JSON.parse(s)
-    if (isView(v)) return v
-  } catch {}
-  return null
-}
-
 // A host's command (an agent's login, an install): of no chat and no workspace, so the sidebar's Terminals has it.
 export const isHostTab = (x: NewTab) => !!x.argv && !x.k && !x.ws
 
-// k null: not tied to a chat, shown in every workspace (a view) or as a host's (isHostTab); ws: shown in that workspace only.
+// k null: not tied to a chat, a host's (isHostTab) or its workspace's; ws: shown in that workspace only.
 // title as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>
 
@@ -205,10 +172,9 @@ type TabBase = {
   onExit?: (code: number) => void
   retry?: () => void
 }
-// A tab has exactly one body: a terminal's command, a view's page, a file, a PR or All changes.
+// A tab has exactly one body: a terminal's command, a file, a PR or All changes.
 type Bodies = {
   argv: string[]
-  view: ShownView
   file: TabFile
   pr: { project: ProjectId; number: number }
   changes: true

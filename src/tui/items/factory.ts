@@ -56,11 +56,9 @@ import {
   builderOf,
   type FactoryAct,
   rankable,
-  type Params,
   type Project,
   type ProjectId,
   type Result,
-  type ViewState,
   type WorkspaceId,
   waitOf,
   placeOf,
@@ -426,13 +424,6 @@ export type FactoryActions = Hosts & {
     start?: () => unknown,
     line?: { host: string; project: ProjectId },
   ) => Promise<unknown>
-  viewsOf: (host: string, project: ProjectId) => string[]
-  openView: (host: string, p: Params<'view.open'>) => unknown
-  viewsPop: (
-    title: string,
-    rows: { name: string; state?: ViewState['state']; open: () => unknown; rebuild: () => unknown }[],
-  ) => unknown
-  rebuildView: (host: string, p: Params<'view.run'>) => unknown
 }
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
@@ -565,10 +556,9 @@ function historyLines({ i, p }: Tok): Cell[][] {
 // or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
 export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {
   const {
-      p: { host, r, id: project, name, config: c, signoff: so, halted },
-      i,
-    } = x,
-    base = { project, key: i.key }
+    p: { host, r, id: project, name, config: c, signoff: so, halted },
+    i,
+  } = x
   const { call, run, setPop } = a
   const title = `${i.key} · ${name} · ${kindName(i.kind)}`
   const acts: [string, string, () => unknown][] = []
@@ -677,23 +667,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       t('foreman.ask'),
       () => askOpt(i, { host, setPop, call, after: reload(a, host) }),
     ])
-  // its views: v opens the one, or chooses among several
-  const vns = a.viewsOf(host, project),
-    vopen = (name: string) => a.openView(host, { ...base, name })
-  if (vns.length)
-    act('v', t('view.key'), () =>
-      vns.length === 1
-        ? vopen(vns[0]!)
-        : a.viewsPop(
-            t('view.chooser', { key: i.key }),
-            vns.map((name) => ({
-              name,
-              state: i.views?.find((y) => y.name === name)?.state,
-              open: () => vopen(name),
-              rebuild: () => a.rebuildView(host, { ...base, name }),
-            })),
-          ),
-    )
   if (open) act('o', t('tui.k.open'), open)
   // D: its branch's diff against its base, its workspace's changes (the app's Diff tab), while its host lists it
   const ws = itemWorkspace(host, i)

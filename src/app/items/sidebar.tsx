@@ -144,7 +144,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
   ]
   // The sidebar row's and the header's (by the crumb), as the design draws it: open, rename, pin, move, archive, remove.
   // The rest has its own place: New chat (the tabs' +, ⌘N), the terminal and ports (the dock), changes (the Diff tab),
-  // review, a view and the feed (⌘K), the path and the branch (the header, Open in's Copy path).
+  // review and the feed (⌘K), the path and the branch (the header, Open in's Copy path).
   const wsMenu = (h: HostState, w: HostState['workspaces'][number]): MenuItems => {
     const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id)
     const k = key(h.name, w.id),

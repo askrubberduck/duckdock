@@ -982,7 +982,7 @@ type Scopes = {
   trackers: SyncedTrackers
   hold: { on?: true }
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
-  labs: { board?: boolean; artifacts?: boolean; views?: boolean }
+  labs: { board?: boolean; artifacts?: boolean }
   group: Pick<DockSettings, 'env' | 'mcp'> // the host group's (settings.group)
   folderHub: { alias?: string } // the hub that this machine joins for its folders (folder-link.ts)
   folders: { open?: AllowedFolder[] } // the folders that the human opened to the sync here (folder-host.ts)

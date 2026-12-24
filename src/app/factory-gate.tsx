@@ -10,7 +10,7 @@ import { kindName, t } from '../i18n/index.ts'
 import { waitIdOf, type FactoryItem, type FactoryKind, type GateVerdict } from '../protocol.ts'
 import { WriteRows } from './factory-enqueue.tsx'
 import { ForemanCard } from './factory-foreman.tsx'
-import { ViewButtons, type FactoryProject } from './factory-parts.tsx'
+import { type FactoryProject } from './factory-parts.tsx'
 import { kbd } from './keys.ts'
 import { Link } from './markdown.tsx'
 
@@ -161,11 +161,6 @@ export const gateForm = (
               <kbd>{v === main ? kbd('↵') : v[0]!.toUpperCase()}</kbd>
             </button>
           ))}
-          <ViewButtons
-            host={g.p.host}
-            i={g.i}
-            names={g.p.views}
-          />
           <span className="grow" />
           {g.i.writes && (
             <span className="muted">

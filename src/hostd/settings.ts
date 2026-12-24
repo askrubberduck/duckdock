@@ -34,6 +34,7 @@ import {
   steersOn,
   usesSecret,
   forgeInfo,
+  VIEWS_OFF,
 } from '../protocol.ts'
 import {
   BRANCH_PREFIX,
@@ -157,7 +158,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     hash: file.hash ?? null,
     source: file.source,
   })
-  // Last trustColor, views and origin each project was shown with; any re-read that changes them notifies every client.
+  // Last trustColor and origin each project was shown with; any re-read that changes them notifies every client.
   const colors = new Map<string, string>()
   const feedOff = new Set<ProjectId>() // projects whose feed observe last saw off
   // By project (the app groups projects across hosts by it): its git config, found once, and the origin read when that
@@ -345,11 +346,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       color = trustColor(trustMode, file.source, state)
     const origin = f.origin,
       forgeRepo = repoKey(f.approved)
-    // The gated layers, as layers() gates them (from the same facts); views and layout from them.
+    // The gated layers, as layers() gates them (from the same facts); layout from them.
     const repo = f.repo ? repoLayer(s.layers.app, origin) : undefined,
       gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
       local = s.layers.local
-    const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
     const eff = effective(s.layers.host, gated, local, s.layers.app, repo)
     const layout = layoutOf(p.git, eff.layout)
     const you = board.you(p.id)
@@ -364,7 +364,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       layout,
       ...(eff.subchats && { subchats: true as const }),
       ...(eff.feed === false && { feed: false as const }),
-      ...(views.length && { views }),
       ...(you && { boardYou: you }),
     }
   }
@@ -374,7 +373,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
     s.observed = true
     const v = viewOf(p, s)
-    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats} ${v.feed ?? ''} ${v.forge?.kind ?? ''}`
+    const seen = `${v.trustColor} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats} ${v.feed ?? ''} ${v.forge?.kind ?? ''}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     if (colors.has(p.id) && feedOff.has(p.id) !== (v.feed === false)) board.moved(p.id) // its chats' Session.feedOff
     colors.set(p.id, seen)
@@ -549,8 +548,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     boardOn: () => db.settings('labs').board === true,
     // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
     artifactsOn: () => db.settings('labs').artifacts === true,
-    // The Labs' views: off, the factory builds none by itself. On when the client sent none (before 0.12.0).
-    viewsOn: () => db.settings('labs').views !== false,
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {
@@ -661,7 +658,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
-      put('labs', p)
+      put('labs', { board: p.board, artifacts: p.artifacts }) // not the views that a client sends (VIEWS_OFF)
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
@@ -669,7 +666,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // What a hub's members get from it: each as a client sent it here, absent when none did.
     copy: () => {
       return {
-        ...(db.hasSettings('labs') && { labs: { board: false, artifacts: false, ...db.settings('labs') } }),
+        ...(db.hasSettings('labs') && {
+          labs: { board: false, artifacts: false, ...db.settings('labs'), ...VIEWS_OFF },
+        }),
         ...(db.hasSettings('dock') && { dock: dock() }),
       }
     },
@@ -680,7 +679,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         console.warn(`duckdock hostd: dock.json keys this hostd does not know, left out: ${unknown.join(', ')}`)
       put('dock', dock)
       for (const k of [...badLine.keys()]) if (k.startsWith('dock')) badLine.delete(k)
-      for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
+      for (const row of db.projects()) observe(row) // its layout or feed changed: broadcast
       return {}
     },
     // The host group's env and MCP servers, whole (kit-sync, from the kits' source). An empty one goes, as dock.json
@@ -714,7 +713,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         )
       put(scope, v)
       saved()
-      observe(project(p.project)) // its layout or views changed: broadcast
+      observe(project(p.project)) // its layout or feed changed: broadcast
       return v
     },
     // hash: the one settings.get showed; a file changed since then is refused.
@@ -860,7 +859,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     retentionDays: () => host().retentionDays ?? app().retentionDays ?? RETENTION_DAYS,
     // How long an archived workspace stays, on every host; undefined: for good.
     archivedDays: () => app().archivedDays,
-    // The shell a project's commands run in (scripts, views, the factory's check and release recipe).
+    // The shell a project's commands run in (scripts, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>
       modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,

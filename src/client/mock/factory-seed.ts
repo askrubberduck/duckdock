@@ -66,10 +66,6 @@ export function seedFactory(
   })
   fItems.push(
     item('ENG-160', 'merge', {
-      views: [
-        { name: 'floorplan', state: 'ready', stage: 'accept' },
-        { name: 'graphify', state: 'building', stage: 'accept' },
-      ],
       turns: 6,
       costUsd: 1.84,
       why: because('pr', { url: 'https://github.com/me/demo/pull/48', n: '48' }),
@@ -150,7 +146,6 @@ export function seedFactory(
     }),
     // the gate: a builder's proposal, untrusted text for the human to read
     item('FP-1', 'proposed', {
-      views: [{ name: 'floorplan', state: 'building', stage: 'gate' }],
       source: 'agent',
       spawnedFrom: 'ENG-163',
       advice: {
@@ -261,14 +256,6 @@ export function seedFactory(
     // its second review under way; the first one's verdict stands meanwhile
     item('ENG-169', 'review', {
       review: { round: 2, seat: 1, seats: 2 }, // reviewer 1 passed, reviewer 2 at it
-      views: [
-        {
-          name: 'floorplan',
-          state: 'failed',
-          stage: 'accept',
-          log: 'floorplan: node: command not found\nserve.mjs exited 127',
-        },
-      ],
       parent: 'ENG-150',
       parentTitle: 'Webhooks you can trust',
       turns: 7,

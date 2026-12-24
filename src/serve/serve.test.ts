@@ -403,7 +403,7 @@ test('url.open: http(s) only, argv without a shell (mock never spawns)', async (
   await until(() => c.hosts().some((h) => h.name === 'server-1'))
   expect(await c.openUrl(undefined, { host: 'server-1' })).toEqual({ argv: [] })
   await expect(c.openUrl(undefined, { host: 'local' })).rejects.toThrow('invalid URL')
-  // url.forward (a view's port for the app's iframe): a local one as is; a remote one forwards (forward.test), not in mock
+  // url.forward (a host's port for the app): a local one as is; a remote one forwards (forward.test), not in mock
   expect(await c.forwardPort('local', 4321)).toEqual({ port: 4321 })
   await expect(c.forwardPort('local', 0)).rejects.toThrow('invalid port')
   expect(await c.unforwardPort(1)).toEqual({}) // none held: nothing to close

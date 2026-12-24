@@ -1,17 +1,14 @@
-// The view builds' ends as toasts and the Factory's sidebar counts while it is closed, by every host's line as it
-// changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens its chat or Needs you.
+// The Factory's sidebar counts while it is closed, by every host's line as it changes; a board post tagging the human
+// while its board is closed; a push tapped on a paired device opens its chat or Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { onTagged } from '../../client/board.ts'
 import { useFactoryCounts } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
-import { notify } from '../../client/notices.ts'
 import { type Key, state } from '../../client/store.ts'
-import { useViewEnds, viewCause } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
-import { links } from '../markdown.tsx'
 import type { LeaveScreen, Screen, SetScreen } from '../overlay.ts'
 import { prefs, prefsMarks } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
@@ -24,8 +21,6 @@ export function useWatch({
   setFacN,
   connected,
   facLab,
-  viewsOn,
-  viewFailed,
 }: {
   client: WsClient
   screen: Screen | null
@@ -34,18 +29,7 @@ export function useWatch({
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
   connected: string[]
   facLab: boolean
-  viewsOn: boolean
-  viewFailed: (host: string, name: string, key: string, log: string) => void
 }) {
-  // Each build's end that hostd says, an item's or a workspace's, whichever client started it.
-  useViewEnds(client, viewsOn, ({ host, at, v, target, ws }) =>
-    v.state === 'failed'
-      ? viewFailed(host, v.name, target, v.log ?? '')
-      : notify(t('view.toastReady', { name: v.name, key: target }), 'ok', {
-          act: { label: t('view.open'), run: () => links.view({ host, name: v.name, target, at, ws }) },
-          cause: viewCause(host, target, v.name),
-        }),
-  )
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
   const ov = useRef(screen)

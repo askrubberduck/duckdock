@@ -79,13 +79,11 @@ import { Lessons } from './factory-lessons.tsx'
 import { lineScreen, useLineScreen } from './factory-line.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { formNeed, inboxOf } from './factory-needs.tsx'
-import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
+import { type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useAsk } from './hooks/use-ask.ts'
 import { chipMenu, lineMenu, rankMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
-import { lab } from './models.tsx'
-import { isRemote } from './tauri.ts'
 import { Menu, Popover, Select, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Tabs } from './ui/ui.tsx'
 
@@ -231,9 +229,6 @@ export function Factory({
       connected: up,
       projectsOf: (h) => state.hosts.find((x) => x.name === h)?.projects ?? [],
       sessionsOf: (h) => state.hosts.find((x) => x.name === h)?.sessions ?? [],
-      viewsOf: (h, id) =>
-        (lab('views') && !isRemote && state.hosts.find((x) => x.name === h)?.projects.find((p) => p.id === id)?.views)
-        || [],
     },
     Date.now(),
     { project: proj },
@@ -349,7 +344,7 @@ export function Factory({
   }
 
   // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
-  // form); then its views, ticket, chat and its project's halt.
+  // form); then its ticket, chat and its project's halt.
   const call = (x: Tok, a: FactoryAct) => () => send(x.p.host, x.i, a)
   // own: the open card's own row, where a note's act has its form below it already
   const actsOf = (x: Tok, own = false): InspectAct[] => {
@@ -452,15 +447,6 @@ export function Factory({
       .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y))
     return [
       ...acts,
-      ...p.views.map((name) => {
-        const v = i.views?.find((y) => y.name === name)
-        return {
-          label: name,
-          title: viewTip(v, name),
-          disabled: v?.state === 'building',
-          act: () => openView(p.host, i, name),
-        }
-      }),
       ...(openTicket && i.url
         ? [{ label: t('work.menu.openTicket'), act: () => openTicket(ticketIdOf(p.host, i.project, i.key)) }]
         : []),

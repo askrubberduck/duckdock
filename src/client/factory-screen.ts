@@ -24,12 +24,11 @@ import { factoryCounts, lineProjects, owedOf, needText, queueIn, short, titleOf,
 type Lists = Record<string, Result<'factory.list'>> // by host
 export type ScreenChat = Pick<Session, 'id' | 'status' | 'workspace' | 'title'>
 // What the screen knows of the hosts: the connected ones, each one's projects and chats (Needs you counts a chat
-// awaiting an approval), and the views a project shows.
+// awaiting an approval).
 export type ScreenHosts = {
   connected: readonly string[]
   projectsOf: (host: string) => readonly Project[]
   sessionsOf: (host: string) => readonly ScreenChat[]
-  viewsOf?: (host: string, id: ProjectId) => string[]
 }
 
 // A project on the line: set up, with items or halted (lineProjects); r: its host's list.
@@ -39,7 +38,6 @@ const projectOf = (host: string, r: Result<'factory.list'>, id: ProjectId, h: Sc
   r,
   name: h.projectsOf(host).find((p) => p.id === id)?.name ?? id,
   repo: repoKey(h.projectsOf(host).find((p) => p.id === id)?.approvedOrigin ?? null),
-  views: h.viewsOf?.(host, id) ?? [],
   week: 0,
   ...r.projects[id],
   items: r.items.filter((i) => i.project === id),

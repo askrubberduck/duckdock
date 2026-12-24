@@ -43,7 +43,6 @@ export function factoryTables(raw: Database) {
   // merge_step: its merge wait's step as the queue head's deadline reads it (MergeStep, JSON; setWait).
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
   // (file), never run.
-  // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts toGate).
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
@@ -134,8 +133,6 @@ export function factoryTables(raw: Database) {
       release_why TEXT,
       writes TEXT,
       rows TEXT,
-      views TEXT,
-      view_dir TEXT,
       class TEXT,
       class_by TEXT,
       rank REAL NOT NULL DEFAULT 5,

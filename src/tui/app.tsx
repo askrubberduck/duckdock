@@ -77,7 +77,6 @@ import { statusView } from './screen/status.tsx'
 import { termView } from './screen/term.tsx'
 import { updateBox } from './screen/update.tsx'
 import { type synced } from './synced.ts'
-import { viewsLab } from './views-lab.ts'
 import { C } from './views.tsx'
 
 // What App reads from its boot (main.tsx; app-harness.tsx in tests): the client, the trackers, the shared seen marks and
@@ -139,7 +138,6 @@ export function App({ deps }: { deps: AppDeps }) {
     pickWs: nav.pickWs,
     wsCur: nav.wsCur,
   })
-  const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop, openLink: links.openLink })
   const syntax = useSyntax(r)
   const chat = useChat({ call, client, tickets, cur: nav.cur })
   const away = useAway({
@@ -327,7 +325,7 @@ export function App({ deps }: { deps: AppDeps }) {
     stErr: changes.stErr,
     late: { act: () => act.ACT },
   })
-  const factory = useFactory({ call, client, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
+  const factory = useFactory({ call, client, pop: nav.pop })
   const facSettings = useFactorySettings({ call, client, pop: nav.pop, setPop: nav.setPop })
   const devices = useDevices({
     remotePanel,
@@ -451,7 +449,6 @@ export function App({ deps }: { deps: AppDeps }) {
     suspended: away.suspended,
     turnLive: changes.turnLive,
     openRun: running.openRun,
-    wsViews: views.wsViews,
     approveAt: prompts.approveAt,
     popRef: nav.popRef,
     openForm: form.openForm,
@@ -553,7 +550,6 @@ export function App({ deps }: { deps: AppDeps }) {
     nav,
     act,
     actsChat,
-    views,
     allHits,
     palHits,
     openMsg,

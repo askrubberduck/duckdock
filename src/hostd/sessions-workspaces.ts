@@ -44,6 +44,7 @@ import {
   hasRef,
   refSha,
   removeCheckpoints,
+  repoDir,
   snapshot,
   symRef,
   tryGit,
@@ -55,7 +56,6 @@ import { errorHead } from './redact.ts'
 import { createWorkspaceGit } from './sessions-workspace-git.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { openTerms } from './terms.ts'
-import { repoDir } from './views.ts'
 
 // Workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 export function createWorkspaces(cx: Deps, mods: () => Ctx) {

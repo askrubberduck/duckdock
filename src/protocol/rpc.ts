@@ -10,7 +10,7 @@ import type {
   WorkspaceId,
 } from '../params-schema.ts'
 import type { AgentKind } from './base.ts'
-import type { Channel, Post, ViewAt, ViewState } from './board.ts'
+import type { Channel, Post } from './board.ts'
 import type { AgentUsage, HostLoad, HostOp } from './host.ts'
 import type { HubEpoch } from './hub.ts'
 import type { BoardMethods } from './rpc-board.ts'
@@ -226,9 +226,6 @@ export interface Notifications {
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
   login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client
-  // A view's build ended (ready or failed), to every client. ws: the workspace whose tab row shows it (a card's own;
-  // null: a card without one).
-  view: { at: ViewAt; v: ViewState; ws: WorkspaceId | null }
   notice: { workspace: WorkspaceId; text: string } // what hostd did not do on its own, and why (autoArchiveOnMerge)
   // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
   factory: { project: ProjectId }
