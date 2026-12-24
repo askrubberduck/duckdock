@@ -30,8 +30,28 @@
   color: var(--accent-text);
   font-weight: 600;
 }
+.lane-pin > .btn {
+  flex: none;
+}
 .kind-pin {
   cursor: default;
+}
+/* what it waits for and its Answer: a row of their own on a phone, whole */
+html.phone .lane-pin:has(> .need) {
+  height: auto;
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: var(--sp-1);
+}
+html.phone .lane-pin:has(> .need) > .grow {
+  flex-basis: 100%;
+}
+html.phone .lane-pin > .need {
+  flex: 1;
+}
+/* the foreman's advice under the card: on its text's edge */
+.lane-need > .muted {
+  padding: var(--sp-1) 0 0 calc(var(--sp-3) + 2px);
 }
 .ecard {
   margin: var(--sp-1) 0; /* a run of them reads as one list */

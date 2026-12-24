@@ -15,6 +15,24 @@
   flex: 1;
   min-width: 160px;
 }
+/* facts in a row, a dot between two; at a line's start the dot is cut off, so a wrapped row has none at its edges */
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -1.4em;
+  clip-path: inset(0 0 0 1.4em);
+}
+.dots > * {
+  padding-left: 1.4em;
+  position: relative;
+}
+.dots > *::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: 1.4em;
+  text-align: center;
+}
 /* a card's head muted once it is closed */
 .chat .decision:has(.url-actions) {
   border-left-color: var(--border-strong);
@@ -684,18 +702,4 @@ button.link.omitted {
 .deny-why {
   padding-left: calc(var(--sp-2) + 16px);
   white-space: pre-wrap;
-}
-
-.decision-actions.url-actions {
-  gap: var(--sp-2);
-}
-.url-actions > .btn {
-  min-height: 30px;
-  font-size: 12px;
-}
-html.phone .url-actions > .btn {
-  min-height: 44px;
-}
-html.phone .url-actions > .xs {
-  flex-basis: 100%;
 }

@@ -403,6 +403,13 @@ html:is(.phone, .tablet) .topbar {
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }
+/* a long text wraps in the middle, its rules stay */
+.trans-line > :not(.mono) {
+  max-width: 80%;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .trans-line::before,
 .trans-line::after {
   content: "";
