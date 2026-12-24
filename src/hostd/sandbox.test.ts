@@ -1,4 +1,5 @@
-// A host's sandboxes. The Docker part runs where its engine is ready (gVisor, or Docker Desktop), else it is skipped.
+// A host's sandboxes. The Docker part runs where its engine is ready (gVisor, or Docker Desktop), else it is skipped;
+// with SANDBOX_TESTS (CI) it fails instead.
 import { afterAll, afterEach, expect, test } from 'bun:test'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -62,7 +63,7 @@ const layers = async (host: string) => {
 }
 const id = `test-${process.pid}`
 const engine = dockerEngine({ id, engine: '', home })
-const ready = (await engine.state()).state === 'ready'
+const ready = !!process.env.SANDBOX_TESTS || (await engine.state()).state === 'ready'
 
 test.skipIf(!ready)(
   'a sandbox holds its code, and a timeout ends all of it',

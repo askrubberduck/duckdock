@@ -84,6 +84,16 @@ jobs:
           sudo rm -f /usr/bin/gh
           sudo mv /home/linuxbrew /home/linuxbrew.off
       - run: bun install --frozen-lockfile
+      # The sandboxes' engine, by duckdock's own installer. With SANDBOX_TESTS their tests fail without it, never skip.
+      - if: startsWith(matrix.part, 'hostd')
+        run: |
+          cat >gvisor.ts <<'EOF'
+          import { installCmd } from './src/install-cmd.ts'
+          process.exit(Bun.spawnSync(installCmd('gvisor', { hidden: true }), { stdio: ['ignore', 'inherit', 'inherit'] }).exitCode)
+          EOF
+          bun gvisor.ts
+          rm gvisor.ts
+          echo SANDBOX_TESTS=1 >>"$GITHUB_ENV"
       - env:
           PART: ${{ matrix.part }}
         shell: bash # with pipefail: the pipe's code is the tests'
