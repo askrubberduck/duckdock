@@ -1051,7 +1051,12 @@ export function Sidebar({
               label={t('usage.tab.report')}
               onClick={report.open}
             />
-            {curH && <ProcsButton h={curH} />}
+            {curH && (
+              <ProcsButton
+                h={curH}
+                call={call}
+              />
+            )}
           </span>
           <span className="icon-row">
             <IconButton

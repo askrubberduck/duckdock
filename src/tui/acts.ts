@@ -39,6 +39,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'signin'
     | 'loadSignin'
     | 'keep'
+    | 'sandbox'
     | 'reread'
     | 'group'
     | 'setGroup'
@@ -93,6 +94,7 @@ export function acts(m: ActsModel) {
     setPop,
     reread,
     keep,
+    sandbox,
     group,
     setGroup,
     blocked,
@@ -231,6 +233,7 @@ export function acts(m: ActsModel) {
         sys,
         terms,
         keep,
+        sandbox,
         group,
         blocked,
         missing,

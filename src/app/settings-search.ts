@@ -192,6 +192,8 @@ export const HOST_TERMS: Record<HostTab, () => string[]> = {
     'browser tunnel socks',
     t('settings.adv.tools'),
     'git gh tmux version tools',
+    t('sandbox.title'),
+    'sandbox docker gvisor container',
     t('settings.hosts.missing'),
     t('settings.hosts.disable'),
     t('settings.hosts.remove'),

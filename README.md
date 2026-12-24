@@ -137,6 +137,28 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
 - To protect the vault, encrypt the source's disk and its backups.
 - Setup and teardown scripts run unasked, so they run without secrets.
 
+## Sandboxes
+
+A chat can run code apart from your files, logins and keys. Turn it on for a host in its settings, under Sandboxes.
+The agent stays on the host. Its `sandbox_run` tool runs the command in a Docker container of the chat's workspace.
+
+- The container needs Docker 28 or newer. A Linux host also needs gVisor: the settings install it. A Mac uses the VM of
+  Docker Desktop.
+- `engine` moves the containers to another host over SSH: `ssh://user@build-1`. The chat stays where it is.
+- The workspace's files go in as git sees them. `.git`, ignored files and new files with a secret's name stay out.
+- The code can use the internet, so it can send the repository's content out. Turn the internet off if you do not want
+  that. The host and its private network are closed always.
+- A project names its image and setup in `.duckdock/settings.toml`. The first sandbox runs the setup. The next ones start
+  from an image that has it, made from the default branch:
+
+```toml
+[sandbox]
+image = "node:26.13.0-trixie"
+setup = "npm ci"
+```
+
+- A sandbox stops after 15 minutes without a command. It goes when you archive its workspace.
+
 ## Privacy
 
 There is no duckdock account, no telemetry and no crash reports. Your chats, code and secrets never reach duckdock's
@@ -161,6 +183,7 @@ beside the user's own. It talks to hostd over `hostd.sock` with a token valid wh
 | `session_start` | a subchat of any agent that your settings allow; its answer comes back to the chat | only with Start set to Ask |
 | `session_send` | one more message to a subchat it started | only with Start set to Ask |
 | `session_read` | the state and the last answer of another chat of the same project | no |
+| `sandbox_run` | a command in the workspace's sandbox; listed while the host has sandboxes on | no |
 | `ticket_get` | a Linear or Jira ticket, a GitHub or GitLab issue: title, status, description, latest comments | no |
 | `ticket_search` | my open tickets, filtered by key or title | no |
 | `ticket_comment` | a plain-text comment on a ticket | yes |

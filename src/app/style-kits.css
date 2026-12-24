@@ -259,6 +259,9 @@
 .procs .procs-mem {
   width: 84px;
 }
+.procs .procs-act {
+  width: 32px;
+}
 .procs th {
   height: 24px;
   padding: 0 var(--sp-2);

@@ -4,13 +4,14 @@ import { bytes } from '../../client/archive-rule.ts'
 import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
-import { versionLook } from '../../client/installs.ts'
+import { installKey, installOf, versionLook } from '../../client/installs.ts'
 import { groupList, groupName } from '../../client/kit-look.ts'
 import { AGENT_NAME, daysWord, fmtTime, programWord, termLabel } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { notify, run } from '../../client/notices.ts'
 import { cpuText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
+import { engineLook, sandboxCount, sandboxName, sandboxWord } from '../../client/sandbox.ts'
 import { peekUpdates } from '../../client/scope.ts'
 import { ago, dockHub, hubOf, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
@@ -26,6 +27,7 @@ import {
   type HostTerm,
   type Tool,
   isForgeCli,
+  sandboxLimits,
 } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
@@ -169,6 +171,67 @@ const termItems = (terms: HostTerm[], openTerm: (n?: number) => unknown): Item[]
     run: () => openTerm(x.n),
   })),
 ]
+// The host popup's sandboxes: on or off, their engine (⏎ installs gVisor), the internet, the limits (the app edits them
+// and the engine), each one (⏎ deletes it).
+function sandboxItems(
+  { host, sandbox }: { host: string } & Partial<Pick<HostInfo, 'sandbox'>>,
+  { call, run, reread, install }: { call: Client['call']; run: Run } & Pick<HostInfo, 'reread'> & Pick<Away, 'install'>,
+): Item[] {
+  if (sandbox?.host !== host) return []
+  const { c, list, err } = sandbox,
+    l = sandboxLimits(c)
+  const onOff = (id: string, label: string, on: boolean, patch: object): Item => ({
+    id,
+    left: `${label}: ${t(on ? 'tui.on' : 'tui.off')}`,
+    right: '↻',
+    keep: true,
+    run: () => void run(call(host, 'settings.setHost', { patch: { sandbox: patch } }).then(() => reread(host))),
+  })
+  const head = onOff('sandbox', t('sandbox.on'), !!c?.on, { on: c?.on ? null : true })
+  if (!c?.on) return [head]
+  const look = list && engineLook(list, c),
+    op = look?.install ? installOf(installKey(host, 'gvisor')) : undefined
+  const line = (left: string, fg: string): Item => ({ left: `  ${left}`, right: '', fg, keep: true })
+  return [
+    head,
+    ...(err ? [line(err, C.err)] : !look ? [line(t('common.loading'), C.dim)] : []),
+    ...(look
+      ? [
+          line(look.text, look.role === 'ok' ? C.ok : look.role === 'err' ? C.err : C.warn),
+          ...(look.hint ? [line(look.hint, C.dim)] : []),
+        ]
+      : []),
+    ...(look?.install
+      ? [
+          op && op.code === undefined
+            ? line(op.queued ? t('install.queued') : t('install.installing'), C.dim)
+            : {
+                id: 'sandbox/gvisor',
+                left: `  ${t('sandbox.install')}`,
+                right: '⏎',
+                keep: true,
+                run: () => (op?.sudo ? op.term() : run(install(host, 'gvisor'))),
+              },
+        ]
+      : []),
+    onOff('sandbox/network', `  ${t('sandbox.network')}`, l.network, { network: l.network ? false : null }),
+    line(
+      `${t('sandbox.memory')} ${l.memory} ${t('sandbox.gb')} · ${t('sandbox.cpus')} ${l.cpus} · ${t('sandbox.max')} ${l.max}`,
+      C.dim,
+    ),
+    ...(list?.boxes.length ? [line(sandboxCount(list), C.dim)] : []),
+    ...(list?.boxes ?? []).map((b) => ({
+      id: `sandbox/${b.workspace}`,
+      left: `  ${sandboxName(
+        b,
+        state.hosts.find((x) => x.name === host),
+      )} · ${sandboxWord(b.state)}`,
+      right: `⏎ ${t('sandbox.drop')}`,
+      keep: true,
+      run: () => void run(call(host, 'sandbox.drop', { workspace: b.workspace })),
+    })),
+  ]
+}
 // The host popup's resources row: duckdock vs overall cpu and memory; ⏎ lists the unified load rows and processes
 // below it, a row a process or a group (⏎ folds it), and the view's row (⏎ turns tree / by chat).
 function procItems(
@@ -449,9 +512,10 @@ export function hostItems(
     update,
     procs,
     terms,
+    sandbox,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'group' | 'terms' | 'sandbox'>>,
   {
     call,
     run,
@@ -572,6 +636,7 @@ export function hostItems(
           : []),
       ],
     ],
+    [t('sandbox.title'), sandboxItems({ host, sandbox }, { call, run, reread, install })],
     [
       t('tui.group.updates'),
       [

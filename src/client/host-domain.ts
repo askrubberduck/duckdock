@@ -34,7 +34,7 @@ import { isKind, LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
 import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
-export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms' | 'folders'
+export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms' | 'folders' | 'sandboxes'
 // folders.status. here: local's own openings, which a paired device may not read.
 type FoldersLoad = Result<'folders.status'> & { here?: Result<'folders.allowed'> }
 export type HostEntry = {
@@ -55,6 +55,8 @@ export type HostEntry = {
   termsErr: string
   folders: FoldersLoad | null // readFolders' last answer
   foldersErr: string
+  sandboxes: Result<'sandbox.list'> | null // sandbox.list's last answer; none from a hostd before 0.14.0
+  sandboxesErr: string
   reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
@@ -134,6 +136,7 @@ type HostsActions = {
   ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
   terms: Reduce<{ host: string; terms?: HostTerm[]; err?: string }>
   folders: Reduce<{ host: string; f?: FoldersLoad; err?: string }>
+  sandboxes: Reduce<{ host: string; b?: Result<'sandbox.list'>; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
   answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
@@ -163,12 +166,13 @@ const EVERY: Record<LoadKind, number> = {
   ports: 5000,
   terms: 5000,
   folders: 5000,
+  sandboxes: 5000,
 }
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
-  want: { system: 0, procs: 0, hub: 0, ports: 0, terms: 0, folders: 0 },
+  want: { system: 0, procs: 0, hub: 0, ports: 0, terms: 0, folders: 0, sandboxes: 0 },
   system: null,
   systemErr: '',
   procs: null,
@@ -182,6 +186,8 @@ const BLANK: HostEntry = {
   termsErr: '',
   folders: null,
   foldersErr: '',
+  sandboxes: null,
+  sandboxesErr: '',
   reads: {},
   updates: null,
   usage: {},
@@ -212,6 +218,7 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   ports: { ports: null, portsErr: '' },
   terms: { terms: null, termsErr: '' },
   folders: { folders: null, foldersErr: '' },
+  sandboxes: { sandboxes: null, sandboxesErr: '' },
 }
 
 let call: Client['call'] | undefined // store.connect()'s client
@@ -248,6 +255,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.ports,
           ...NO_LOAD.terms,
           ...NO_LOAD.folders,
+          ...NO_LOAD.sandboxes,
           load: [],
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere
@@ -382,6 +390,17 @@ export const hosts = defineDomain('hosts', [], {
               : { foldersErr: err ?? '' },
       ),
     ),
+    sandboxes: reduce((s, { input: { host, b, err } }) =>
+      put(s, host, (e) =>
+        !live(e, 'sandboxes')
+          ? undefined
+          : b
+            ? !e.sandboxesErr && same(b, e.sandboxes)
+              ? undefined
+              : { sandboxes: b, sandboxesErr: '' }
+            : { sandboxesErr: err ?? '' },
+      ),
+    ),
     ask: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => {
         const a = e.reads[kind] ?? NONE
@@ -475,6 +494,7 @@ export const hosts = defineDomain('hosts', [], {
               ports?: WorkspacePort[]
               terms?: HostTerm[]
               f?: FoldersLoad
+              b?: Result<'sandbox.list'>
               err?: string
             }
             try {
@@ -489,9 +509,11 @@ export const hosts = defineDomain('hosts', [], {
                         ? { ports: (await call(host, 'host.ports', {})).ports }
                         : kind === 'terms'
                           ? { terms: (await call(host, 'host.terms', {})).terms }
-                          : { f: await readFolders(call, host) }
+                          : kind === 'folders'
+                            ? { f: await readFolders(call, host) }
+                            : { b: await call(host, 'sandbox.list', {}) }
             } catch (e) {
-              x = { err: msg(e) }
+              x = kind === 'sandboxes' && isKind(e, 'unknown_method') ? {} : { err: msg(e) } // a hostd before 0.14.0 has none
             }
             // a reply to a pair's earlier timer lands nowhere
             if (timers.get(k) !== id) return
