@@ -1,10 +1,60 @@
 # Shape the factory line of a project
 
-The factory takes a ticket through a line of steps: build, check, review, PR, merge, window, accept. A project
-adds its own steps to this line and sets up the built-in ones. It does this in its settings, with no code in duckdock.
+This page tells how to add your own steps to the factory line of a project and set up the built-in steps. It is for you
+if you write the project's settings.
 
-Write the settings in `.duckdock/settings.toml` of the project. duckdock reads the file of the project's main checkout,
-never of the branch that an agent works on. The file applies after you trust it.
+The factory line takes a ticket through these steps. You change the line in the project's settings, with no code in
+duckdock.
+
+| Step | What happens |
+|---|---|
+| `build` | An agent, the builder, does the ticket in a worktree of its own |
+| `check` | The project's scripts from `check` in `[factory]` run. Without `check`, the line has no such step |
+| `review` | Other agents judge the work: 1 for the class `light`, 2 for `standard`, 3 for `deep`, more with risk |
+| `pr` | The branch goes to a PR |
+| `merge` | duckdock merges the PR. Without `[factory.merge]`, the line has no such step, and you merge the PR |
+| `window` | duckdock watches the merged commit for a revert, for `heldDays` days (7 by default) |
+| `accept` | A task that makes a document has no PR. You accept the document |
+
+## Make a first line
+
+1. In the app, open the command palette, type `Labs` and turn **Factory** on. This shows the factory's screens.
+2. Write `.duckdock/settings.toml` in the project, which must be a git repository:
+
+   ```toml
+   [scripts.run.test]
+   command = "npm test"
+
+   [factory]
+   check = ["test"]
+
+   [factory.merge]      # leave this out if you merge each PR yourself
+   signoff = "always"   # each merge waits for you
+   ```
+
+   With `signoff = "protected"`, the default, only a merge that changes a [protected path](#a-command-run) waits.
+
+3. Check the line with `duckdock factory line <project>`.
+4. Trust the file: the project's settings, **Trust**, **Approve file**. In the TUI, press `p` on a row of the project.
+5. Put a ticket on the line: `duckdock factory enqueue <project> <ticket>`. The project needs a tracker for this
+   (Settings › Trackers).
+
+duckdock reads the file of the project's main checkout. It never reads the file of the branch that an agent works on.
+The file applies after you trust it.
+
+These keys of `[factory]` set the limits of the line:
+
+| Key | What it limits | Default |
+|---|---|---|
+| `wip` | the tasks that run at the same time | 1 |
+| `maxTurns` | the builder's turns on one `standard` task | 30 |
+| `maxUsd` | the cost of one `standard` task, in dollars | 10 |
+| `weekUsd` | the cost of the work that the foreman sends back, in dollars for 7 days; `false`: no limit | 20 |
+
+The classes `light` and `deep` have limits of their own.
+
+The foreman is a model that advises you on a task that waits, and can send failed work back to its builder. The file
+cannot set its rights. Only you set them, in duckdock's settings.
 
 ## Check the line first
 
@@ -13,16 +63,18 @@ duckdock factory line <project>          # the steps and the errors
 duckdock factory line <project> ENG-12   # the way of one ticket: + walks it, - passes it over, ? not known yet
 ```
 
-The command starts nothing and writes nothing. It exits with 1 when the line has an error, or when duckdock ignores a key
-of `[factory]`, so you can use it in a script. An ignored key of another table, such as `[scripts]`, shows as a warning
-only. The command also shows the errors of a file that you do not trust yet.
+For a project on another host, add `--host <alias>` after `factory`. The command starts nothing and writes nothing.
 
-With an error in the line, no new task starts. A task that runs keeps the steps that it started with.
+The command exits with 1 when the line has an error, or when duckdock ignores a key of `[factory]`. You can thus use it
+in a script. An ignored key of another table, such as `[scripts]`, shows as a warning only. The command also shows the
+errors of a file that you do not trust yet.
+
+If the line has an error, no new task starts. A task that runs keeps the steps that it started with.
 
 ## A command: `run`
 
-`run` names the project's own scripts. Between the build and the merge, a failure sends the work back to its builder with
-the output. Before the build and after the merge, a failure gives the task to the human.
+`run` names the project's own scripts. Between the build and the merge, a failure sends the work back to its builder
+with the output. Before the build and after the merge, a failure gives the task to you.
 
 ```toml
 [scripts.run.semgrep]
@@ -35,9 +87,10 @@ run = ["semgrep"]
 when = { paths = "src/auth/**" }
 ```
 
-`after` or `before` gives the place. `title` is the name on the screens.
+`after` or `before` gives the position of the step. `title` is the name on the screens.
 
-A command can also choose the next step. This one writes an outcome and a fact, and the next step reads the outcome:
+A command can also choose the next step. The first command here writes an outcome and a fact. The next step reads the
+outcome:
 
 ```toml
 [scripts.run.risk-score]
@@ -60,22 +113,27 @@ when = { steps = { risk = "high" } }
 `risk.sh` ends with `echo "outcome=high" >> "$DUCKDOCK_OUT"` and `echo "fact.score=82" >> "$DUCKDOCK_OUT"`.
 
 **A command before the merge runs in the task's worktree, with the secrets of the project's scripts.** The builder can
-change each file there. With `./scripts/risk.sh`, it can change the script that judges its work, and that script can read
-the secrets. Keep such a script outside the repository, as above, or read it from the commit that the branch started from:
+change each file there. If the command is `./scripts/risk.sh`, the builder can change the script that judges its work.
+That script can read the secrets. Keep such a script outside the repository, as above. Or read it from the commit that
+the branch started from:
 
 ```toml
 [scripts.run.risk-score]
 command = 'script=$(git show "${DUCKDOCK_BASE}:scripts/risk.sh") && sh -c "$script"'
 ```
 
-The script must not start another file of the worktree. This stops a change in the branch. It does not stop an agent that
-has full access to your host.
+The script must not start another file of the worktree. This stops a change in the branch. It does not stop an agent
+that has full access to your host.
 
-`protected` in `[factory]` lists paths that need you before the merge. A task that changes one gets its review and its pull
-request without you, and the merge waits for you. A CI file on that list, such as one in
-`.github/`, waits for you before the push, because a pushed branch can run its CI files with the repository's secrets. A
-task without a reviewer also waits before the push. A script that your CI runs does not: its push comes before your
-accept. This is a second guard only: the command has already run by then. Your list replaces the default one, so repeat it:
+`protected` in `[factory]` lists paths that need you before the merge. A task that changes one gets its review and its
+PR without you. The merge waits for you.
+
+A CI file on that list, such as one in `.github/`, waits for you before the push. The reason is that a pushed branch can
+run its CI files with the repository's secrets. If a task that changes a listed path has no reviewer, it waits before
+the push too. A script that your CI runs does not wait. Its push comes before your accept.
+
+`protected` is a second guard only. When it acts, the command has already run. Your list replaces the default list, so
+repeat the default paths. The default has no CI file of another service, such as `.gitlab-ci.yml`. Add yours:
 
 ```toml
 [factory]
@@ -84,10 +142,16 @@ protected = [".github/**", ".duckdock/**", "scripts/**"]
 
 ### Outcomes
 
-`outcomes` names the words that the command can write, beside `pass` and `fail`. Each word goes on, but `fail` does not.
-`on` gives a word another goal: a step, `"hold"` or `"end"`. `"hold"` gives the task to the human. `"end"` drops it.
+`outcomes` names the words that the command can write, beside `pass` and `fail`. With each word except `fail`, the
+task goes on. `on` gives a word another goal: a step, `"hold"` or `"end"`. `"hold"` gives the task to you. `"end"` drops
+the task.
 
-After a failed push, use To PR to keep the outcomes.
+A word has 1 to 24 lowercase letters, digits or `-`. A step takes one to six words. The line keeps `merged`, `moved`,
+`closed`, `off`, `kept` and `escaped` for itself. A goal cannot pass over the build, the review, the PR or the merge.
+After the merge, a goal is a later step or `"hold"`.
+
+After a failed push, use **To PR** on the task to keep the outcomes. To PR means that you accept the commit yourself,
+and the line opens its PR.
 
 ## A built-in step
 
@@ -101,7 +165,8 @@ off = true
 minutes = 90
 ```
 
-`off` and `when` work on check, review and merge. `minutes` works on build, check and review.
+`off` and `when` work on check, review and merge. `minutes` works on build, check and review. You cannot turn the review
+off while `[factory.merge]` is set.
 
 ## What `when` reads
 
@@ -120,8 +185,8 @@ All the keys must match. In a list, one match is enough. `not = { … }` holds w
 | `steps` | the outcomes of the project's steps before it | `steps = { risk = "high" }` |
 | `facts` | what their commands wrote | `facts = { score = { over = 50 } }` |
 
-`paths` and `lines` are known after the first commit. Until then they do not match. For a condition that these keys cannot
-say, write a command that gives a fact.
+duckdock knows `paths` and `lines` after the first commit. Until then they do not match. A step before the build cannot
+use them: the line shows an error. If these keys cannot express a condition, write a command that gives a fact.
 
 ## The contract of a command
 
@@ -132,15 +197,15 @@ say, write a command that gives a fact.
 | another | `fail` |
 
 - `$DUCKDOCK_OUT` is a file that the command may write, up to 4 KB. Its lines are `outcome=<word>` and
-  `fact.<name>=<value>`. Any other line gives the task to the human.
-- The names in `run` run in order, and the first failure ends the list. They share `minutes`, 20 by default, with all the
-  repeats after 75. After that the task is the human's.
-- After 75 the whole list runs again from its start. After a restart of hostd it runs again too. For an effect that must
-  happen once, such as a deploy, use `DUCKDOCK_RUN_ID` as its key: it stays the same for these repeats.
-- **When you run a step again, it gets a new `DUCKDOCK_RUN_ID`.** A deploy can then run twice. If it must not, let the
+  `fact.<name>=<value>`. Any other line gives the task to you.
+- The scripts in `run` run in order. The first failure ends the list. The scripts and all the repeats after 75 share
+  `minutes`, 20 by default. After that time, the task goes to you.
+- After 75, the whole list runs again from its start. After a restart of hostd, it runs again too. If an effect must
+  happen one time only, such as a deploy, use `DUCKDOCK_RUN_ID` as its key. The ID stays the same for these repeats.
+- **When you run a step again, it gets a new `DUCKDOCK_RUN_ID`.** A deploy can then run twice. If it must not, make the
   command first check whether `DUCKDOCK_SHA` is already deployed.
-- A command before the merge runs in the task's worktree. It must leave the tree clean. One after the merge runs in a new
-  checkout of the merged commit, after `[scripts.setup]`.
+- A command before the merge runs in the task's worktree. It must leave the worktree clean. A command after the merge
+  runs in a new checkout of the merged commit, after `[scripts.setup]`.
 - The output goes to the builder as data, not as instructions.
 
 | Variable | Value |
@@ -168,12 +233,13 @@ minutes = 45
 
 ## What no setting turns off
 
-- The line merges only a commit that passed its review.
+- The line merges only a commit that passed its review or that you accepted. Your accept never stands in for CI.
 - The line merges one PR of a project at a time. The first one that is ready goes first. A PR with slow checks holds no
   other PR.
 - The build, the PR, the window after the merge and the accept of a document are always on the line.
 - The settings come from the trusted file, never from the branch of the task.
 - `[factory]` holds names of scripts, never shell text.
 - A new commit goes back to the first step that judges it.
-- Each way back to the build spends an attempt. With no attempt left, the task is the human's.
+- A failure that sends the work back to the build spends an attempt. If no attempt is left, the task goes to you.
+  If only the base branch moved, the way back is free.
 - Each step of the project has a time limit.

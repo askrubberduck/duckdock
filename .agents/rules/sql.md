@@ -4,6 +4,8 @@ paths:
   - "src/hostd/*-store.ts"
   - "src/hostd/*-store-*.ts"
   - "src/hostd/db.ts"
+  - "src/hostd/{once,review,usage,vault,kits,hub-feed,hub-line}.ts"
+  - "src/hostd/kit-{bins,plugins,script,tools}.ts"
 ---
 # SQL and schema
 

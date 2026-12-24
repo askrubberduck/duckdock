@@ -176,13 +176,13 @@ fonts:
 # duckdock
 
 > A Conductor-like workbench for coding agents on your own SSH hosts. One window holds every host,
-> every project on it, and every workspace (a git worktree). A workspace has its chats, terminals,
-> diff and pull request. A terminal UI gives the same model.
+> every project on it, and every workspace (a git worktree, a folder, or a task with several repositories).
+> A workspace has its chats, terminals, diff and pull request. The terminal UI (TUI) gives the same model.
 
 The code is the source of truth. This file describes what the code does today.
 
-- `src/app/ui/tokens.css` owns each colour of the interface. The TUI reads its palette from the dark block of this
-  file.
+- `src/app/ui/tokens.css` owns each colour of the interface. The TUI reads its palette from the dark block of
+  `tokens.css`.
 - `src/app/ui/ui.css`, `ui-overlay.css`, `ui-tabs.css`, `ui-content.css` and `ui-components.css` hold the kit: the
   base components.
 - `src/app/style.css` imports the kit, then one `style-*.css` file for each app area.
@@ -190,32 +190,44 @@ The code is the source of truth. This file describes what the code does today.
 - `src/client/look.ts` holds the status glyphs, roles and words that the app and the TUI share.
 - `src/app/ui/tokens.test.ts` checks the contrast of each text token.
 
-A PR that changes a token, a kit component or a status word changes this file too.
+If a PR changes a token, a kit component or a status word, change this file in the same PR.
 
 ## 1. Visual theme
 
-A graphite tool that stays quiet until something needs you. Surfaces are neutral greys with no tint. Type size,
-weight and three text tones make the hierarchy, not boxes. Lines are hairlines. Corners are square in the flow.
-Only floating layers have a shadow. Nothing has a gradient.
+The interface is graphite. It stays quiet until something needs the human. Surfaces are neutral greys with no tint.
+Type size, weight and three text tones make the hierarchy, not boxes.
 
-**Idle reads grey.** Duck orange is for action and attention only:
+Lines are hairlines. Corners are square in the flow. Only floating layers have a deep shadow. A control has a 1px cap
+(`--shadow-cap`, §4). No surface has a decorative gradient. The running sweep and the faded edges are gradients.
+
+**Idle is grey.** Use duck orange for action and attention only:
 
 1. Send and the button that confirms a human decision (`.btn.accent`).
-2. A chat that needs the human: the `!`, `?` or `≡` mark, the `.mk-bang` disc, the approval rule.
-3. The selected sidebar row: a 2px accent bar at its left edge.
+2. What needs the human: the `!`, `?` or `≡` mark, the `.mk-bang` disc, the approval rule, the `.badge-need` count.
+3. The selected rail row: a 2px accent bar at its left edge.
 4. The current chat tab: its underline is `--accent-text`.
 5. Links in chat prose and in the settings content.
-6. Live marks: the switch pip, a gauge's own mark, a gate station, a resize handle under the pointer.
+6. The human's own part: the switch pip, duckdock's share in the host load, a host's own setting (`.scope-own`).
+7. A gate station, the chosen path on the line map, a resize handle under the pointer, a drop line for a model, the
+   update toast's icon, the terminal's text selection.
 
-Green (`--ok`) means running or done. Red (`--err`) means an error or a destructive act, and nothing else.
-Keyboard focus is `--fg`, not orange.
+Green (`--ok`) means running, done or added. Red (`--err`) means an error, a deletion, a destructive act or a spent
+limit. Keyboard focus is `--fg`, not orange. The screen view is the exception.
+
+**One name for each thing.** In this file:
+
+- The **rail** is the app's left column (`.rail.side`). The settings nav and the feed's channel list use its class.
+- The **steps** are a ticket's list of stations (`.lane`). It is not a rail.
+- The **right column** (`.right`) holds the **panel** (`.panel`: changes, files, PR) and the **dock** (`.dock`: run,
+  terminals). "The dock" in the product's texts means duckdock itself.
+- A **token** is a CSS variable. A **factory item** is `.tok`.
 
 **Density.** UI text is 13px on a 20px line. Controls are 30px high. Bars are 42px. Chat prose is 13px on a 1.5
 line, with 24px between turns.
 
 **Logo.** `assets/logo.svg`: a graphite rounded square, a white prompt chevron, an underscore cursor and an orange
 beak from the right edge. Use the file as it is. Do not redraw it, recolour it or separate the beak. The `.logo` tile
-has a 1px `--border-strong` ring and a 13% radius. It is 64px in an empty chat and 40px in About.
+has a 1px `--border-strong` ring and a 13% radius. The app shows it only in About, at 40px.
 
 ## 2. Color
 
@@ -230,13 +242,13 @@ WebKitGTK. A test fails when the two dark blocks differ.
 | `--bg` | chat and content ground, terminal ground, controls | #ffffff | #1c1c1e |
 | `--surface-1` | chrome: rail, right column, composer, code, logs, table heads | #f5f5f7 | #161618 |
 | `--surface-2` | raised or inset: the human's message, focused composer, wells, switch track | #ebebef | #232326 |
-| `--row-selected` | the selected sidebar row | = `--surface-2` | #29292c |
+| `--row-selected` | the selected rail row | = `--surface-2` | #29292c |
 | `--border` | hairlines between regions | #e3e3e8 | #303035 |
 | `--border-strong` | control edges, the logo ring, quote rules | #96969e | #85858d |
 | `--fg` | primary text, the focus ring, solid fills | #1c1c1e | #f5f5f7 |
 | `--fg-hover` / `--fg-active` | a solid button under the pointer / pressed | #333338 / #0c0c0e | #dcdce1 / #ffffff |
 | `--fg-muted` | secondary text, labels, metadata, idle icons | #52525a | #bfbfc7 |
-| `--fg-faint` | decoration, placeholders, disabled; never readable text | #8e8e96 | #9999a1 |
+| `--fg-faint` | decoration, placeholders, disabled, and text that repeats or waits (§2.9) | #8e8e96 | #9999a1 |
 
 In dark mode the chrome (`--surface-1`) is darker than the content (`--bg`), so the chat reads as the lit area. In
 light mode the chrome is a light grey around a white page.
@@ -257,7 +269,8 @@ light mode the chrome is a light grey around a white page.
 
 In dark mode the accent gets lighter on hover and press, so its dark label stays readable.
 
-Derived on `:root` with `color-mix()`. They follow the scheme.
+`:root` derives the soft, hover, selected, active and scrollbar tokens with `color-mix()`, so they follow the scheme.
+`--ring` is an alias. The others are literals.
 
 | Token | Value | Use |
 |---|---|---|
@@ -310,8 +323,9 @@ Pull requests and checks use GitHub's exact Primer colours (`@primer/primitives`
 | `--gh-pending` | #9a6700 | #9e6a03 | fill: pending PR label |
 | `--gh-on-emphasis` | #ffffff | #ffffff | text on any fill above |
 
-**Words go on the fill.** The plain colours fail text contrast in dark mode. They colour glyphs only. A PR number
-or state word is a solid label: the fill with `--gh-on-emphasis` text.
+**Words go on the fill.** The glyph colours fail text contrast in dark mode. Use them for glyphs only. A PR number
+or state word is a solid label: the fill with `--gh-on-emphasis` text. On a Work card, the number is muted
+text without a fill.
 
 ### 2.5 Agent identity
 
@@ -326,9 +340,9 @@ the makers' brand colours (the human, 2026-12-04). So they get the non-text cont
 | Antigravity | `--agent-antigravity` | #00b95c | #00b95c | Antigravity's arch |
 | Grok | `--agent-grok` | #2b2b2f | #d4d4d8 | Grok's mark |
 
-The marks are filled logos from Lobe Icons (`AgentGlyph`, `.agent-glyph.a-<agent>`). In chat the agent is an 8px
-rotated square (`.agent-mark`) in its colour. In lists it is a 6px square (`.prov-dot`, 8px for `.lg`). Put the
-agent's name beside the mark.
+The marks are filled logos from Lobe Icons (`AgentGlyph`, `.agent-glyph.a-<agent>`). The limits and the agents'
+settings show them. In the feed an agent without a duck is an 8px rotated square (`.agent-mark`) in its colour. In
+lists it is a 6px square (`.prov-dot`, 8px for `.lg`). Put the agent's name beside the mark.
 
 ### 2.6 Tags
 
@@ -343,13 +357,13 @@ Six group colours (`.tag`, an 8px square; `.t-1` … `.t-6`). A tag always sits 
 | `--tag-5` pink | #c4417a | #f69bbd |
 | `--tag-6` violet | #7a4fd0 | #b39cf0 |
 
-The tags also mark where a received message came from (`FROM_LOOK`): a board `#` in `--tag-1`, a chat `✉` in
-`--tag-2`, a review `◇` in `--tag-6`, the factory `⚡` in the accent.
+The tags also mark the source of a received message (`FROM_LOOK`). The feed is `#` in `--tag-6`. A chat is `✉` in
+`--tag-2`. A review is `◇` in `--tag-5`. The factory is `⚡` in the accent.
 
 ### 2.7 Chart series
 
-A categorical palette for the usage report and for a project's colour in the all-projects feed. They are marks,
-not text: each reaches APCA Lc 30 on `--bg`.
+This categorical palette colours the usage report and each project's mark (`.pc`) in the factory and the feed. The
+colours are marks, not text. Each one reaches APCA Lc 30 on `--bg`.
 
 | Token | Light | Dark |
 |---|---|---|
@@ -378,7 +392,8 @@ xterm in the dock uses a warm palette (`term.tsx`).
 | 6 cyan | #12737c | #48c2cc | 14 | #1a8d98 | #6fd8e0 |
 | 7 white | #66625a | #b6b1a7 | 15 | #9a948a | #f5f5f7 |
 
-A terminal takes its pane's ground: `--bg` in the main column, `--surface-1` in a side column.
+A terminal takes its pane's ground: `--bg` in the main column, `--surface-1` in a side column. xterm moves a program's
+own colour until it has a WCAG contrast ratio of 4.5 (`minimumContrastRatio`).
 
 ### 2.9 Contrast (APCA)
 
@@ -388,7 +403,8 @@ Contrast is APCA-W3 0.0.98G Lc, not the WCAG 2 ratio. `tokens.test.ts` takes the
 | Use | Floor (abs Lc) | Tokens |
 |---|---|---|
 | primary text | 90, also on `--row-selected` | `--fg` |
-| secondary and coloured words | 60 | `--fg-muted`, `--fg-hover`, `--accent-text`, `--ok`, `--warn`, `--err`, `--mode-plan`, `--mode-shell`, `--syntax-*` |
+| words on the selected rail row | 60 on `--row-selected` | `--fg-muted`, `--fg-hover`, `--accent-text` |
+| secondary and coloured words | 60 | `--fg-muted`, `--accent-text`, `--ok`, `--warn`, `--err`, `--mode-plan`, `--mode-shell`, `--syntax-*` |
 | text on an accent fill | 60 on `--accent`, `--accent-hover`, `--accent-active` | `--accent-fg` |
 | text on a red fill | 60 | `--bg` on `--err` |
 | text on a GitHub fill | 60 | `--gh-on-emphasis` on `--gh-open`, `--gh-closed`, `--gh-merged`, `--gh-draft`, `--gh-pending` |
@@ -402,24 +418,29 @@ Contrast is APCA-W3 0.0.98G Lc, not the WCAG 2 ratio. `tokens.test.ts` takes the
 
 Rules:
 
-- Readable text is `--fg` or `--fg-muted`. Only placeholders and disabled labels use `--fg-faint`.
-- `--accent` is a fill. Orange words use `--accent-text`.
-- A new colour or a changed value passes the test before it ships. Pick the step by APCA, not by eye.
+- Use `--fg` or `--fg-muted` for text that the human must read. Use `--fg-faint` for placeholders, disabled labels,
+  chevrons and idle dots.
+- The code also uses `--fg-faint` for text that repeats or waits: a key beside its act, a turn's total, the tab close,
+  the steps ahead of a ticket.
+- Use `--accent` as a fill. Use `--accent-text` for orange words.
+- Before a new colour or a changed value ships, make it pass the test. Pick the step by APCA, not by eye.
 
 ### 2.10 System settings
 
-The app follows the system's accessibility settings. These blocks come last in `tokens.css`.
+The app follows the system's accessibility settings. The blocks for them come last in `tokens.css`.
 
-- **More contrast:** borders, `--fg-muted`, hover, selected and active fills get stronger. The selected sidebar row
-  gets a 1px `--fg` outline.
-- **Reduced transparency:** `--overlay` becomes solid (#adaba8 light, #090909 dark), and `--scrim` is #000000.
-- **Forced colours:** a selected row, a pressed button, a focused field and a menu's highlight get a 2px system
-  colour outline. Status dots and the `!` disc keep their colours.
+- **More contrast:** `--border` is 70% `--border-strong` over `--bg`. `--fg-muted` is 85% `--fg` over `--bg`. `--hover`
+  is 12%, `--selected` 18%, `--active` 24%. The selected rail row gets a 1px `--fg` outline. A list row under the
+  pointer gets a 1px `--fg-muted` ring.
+- **Reduced transparency:** `--overlay` becomes solid (#adaba8 light, #090909 dark), and `--scrim` is #000000. The
+  chat's edges lose their blur.
+- **Forced colours:** a selected row, a focused field and a menu's highlight get a 2px `Highlight` outline. A pressed
+  button gets `ButtonText`. Status dots, the `!` disc and the limit bars keep their colours.
 - **Reduced motion:** see §4.
 
 ## 3. Typography
 
-System faces only. Nothing loads. On macOS this is SF Pro and SF Mono.
+Use system faces only. The app loads no font. On macOS the faces are SF Pro and SF Mono.
 
 | Token | Stack |
 |---|---|
@@ -435,19 +456,21 @@ System faces only. Nothing loads. On macOS this is SF Pro and SF Mono.
 | `--t-md` / `--lh-md` | 15 / 22 | titles, dialog titles, prose headings, page heads |
 | `--t-lg` / `--lh-lg` | 20 / 26 | large figures |
 
-The phone sets its own sizes: `--t-xs` 12/18, `--t-sm` 16/22, `--t-md` 16/26, `--t-lg` 28/34. Inputs are 16px there.
+The phone sets its own sizes: `--t-xs` 12/18, `--t-sm` 16/22, `--t-md` 16/26, `--t-lg` 28/34. Inputs are 16px on a
+phone and a tablet.
 
-**Weights:** 400 body and buttons, 600 titles, the selected item, a solid or accent button, badges. 700 only for
-project titles in the rail.
+**Weights:** 400 body and buttons. 500 a needs-you title, a stack's head and current layer, the panel's section labels.
+600 titles, the selected item, a solid or accent button, badges. 700 project titles in the rail and the section labels
+of the status and script panes.
 
-**Tracking by size.** Text at or under the midpoint of `--t-xs` and `--t-sm` opens by `--tr-xs` (0.01em). Text at or
-over the midpoint of `--t-md` and `--t-lg` closes by `--tr-lg` (−0.01em). Body text stays at 0. Mono text, code, kbd
-and the terminal stay at 0.
+**Tracking by size.** Text under 12px opens by up to `--tr-xs` (0.01em). Text over 17.5px closes by up to `--tr-lg`
+(−0.01em). Text between them stays at 0. On a phone the limits are 14px and 22px. Mono text, code, kbd and the terminal
+stay at 0.
 
 Numbers that change (ages, counts, diff stats, timers, meters) use tabular figures. `.mono` sets them.
 
-**Two voices.** Sans is for what people read: names, prose, buttons. Mono is for what the machine owns: hosts,
-branches, paths, commands, ids, counts, section labels in the rail. Labels use sentence case, not uppercase.
+**Two voices.** Use sans for what people read: names, prose, buttons. Use mono for what the machine owns: hosts,
+branches, paths, commands, ids, counts, section labels in the rail. Write labels in sentence case, not uppercase.
 
 ## 4. Space, size, radius, elevation, motion
 
@@ -463,26 +486,28 @@ branches, paths, commands, ids, counts, section labels in the rail. Labels use s
 | `--h-md` | 30 | button, input, select, menu item, row, nav item |
 | `--h-lg` | 32 | palette input, list rows, the lane pin |
 | `--h-tab` | 36 | every tab row |
-| `--h-bar` | 42 | main, panel, rail and dock bars |
+| `--h-bar` | 42 | page top bars, the rail's head, the folded right column's width |
 | `--titlebar-h` | 44 / zoom | the desktop title bar; `--titlebar-left` 80 / zoom leaves room for the window buttons |
-| `--rail-w` | 244 | the settings nav; the desktop rail starts at 260 |
-| `--label-w` | 128 | a label column: dialogs, keymap, status, settings, meters |
+| `--rail-w` | 244 | the settings nav, the feed's channel list; the desktop rail starts at 260 |
+| `--label-w` | 128 | the label column of a dialog's fields |
 | `--composer-max` | 780 | the composer, centred at any chat width |
 | `--composer-text-x` | 14 | the composer's text inset; the queue and the work tray align on it |
 
-Sidebar workspace rows are 28px on desktop and 52px on a tablet. Touch targets are at least 44px on a phone.
+Workspace rows in the rail are 28px on desktop and 52px on a tablet. Touch targets are at least 44px (`--touch`) on a
+phone and a tablet. The phone's Send is 36px with a 44px hit area.
 
 **Radius:** `--r-0` 0 for everything in the flow: buttons, fields, cards, rows, messages. `--r-float` 2 for floating
-layers: menus, popovers, dialogs, toasts. `--r-full` 999 only for status dots, spinners and the `!` disc.
+layers: menus, popovers, dialogs, toasts. Round marks are `--r-full` 999 or 50%: status dots, spinners, the `!` disc,
+station nodes, factory pips. Two exceptions: an account card (`.acc`) is 2px in the flow, and the logo is 13%.
 
-**Elevation** is only for layers that float.
+**Elevation:** a deep shadow is only for layers that float.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | (none) | border only | | panels, cards, bars, rows, decisions |
-| `--shadow-cap` | 0 1px 1px at 8% | at 35% | buttons, fields, selects, chips, the on segment |
+| `--shadow-cap` | 0 1px 1px at 8% | at 35% | buttons, selects, combos, chips, the on segment, the switch cap |
 | `--shadow-pop` | 1px `--border-strong` ring + 0 8px 20px at 11% | at 50% | menus, popovers, toasts, hover card, jump button |
-| `--shadow-dialog` | 1px ring + 0 16px 40px at 18% | at 65% | dialogs, sheets, drawers |
+| `--shadow-dialog` | 1px ring + 0 16px 40px at 18% | at 65% | dialogs, sheets, drawers, the factory metrics |
 
 The ring is part of the shadow, so a floating layer needs no border.
 
@@ -492,22 +517,29 @@ The ring is part of the shadow, so a floating layer needs no border.
 
 **Motion:** `--dur` 120ms with `--ease` cubic-bezier(0.2, 0, 0, 1). Motion shows a change of state: a chevron turns
 90°, the switch cap slides, a fill fades. A menu or dialog enters in 100ms from 2px up and 98% scale. A popover
-enters from the side it opens on. Nothing has an exit animation.
+enters from the side it opens on. Menus and dialogs have no exit animation. A phone or tablet drawer slides both ways.
+The factory's toast fades out in 300ms.
 
 | Animation | Meaning |
 |---|---|
 | `spin` (0.7s) | work in progress |
-| `lit` (2.8s, `--ok`) | a chat runs: the mark's dot lights and a ring spreads along the row |
-| `lit-bg` (8.4s, grey) | only background tasks run |
-| `tab-sweep` (1.4s, 2px `--run` bar) | the tab's chat or program runs; `--fg-faint` for background tasks |
-| `pulse` (opacity to 0.3) | liveness; the reduced-motion form of every live mark |
+| `lit` (2.8s, `--ok`) | a chat runs: its dot goes from 0.45 to full opacity and back |
+| `lit-bg` (8.4s, grey) | only background tasks run: the same on a hollow ring |
+| `tab-sweep` (1.4s, a 2px `--run` bar, 40% wide) | the tab's chat or program runs; `--fg-faint` for background tasks |
+| `pulse` (opacity to 0.3; 1.2s on a dot) | liveness |
+| `send-sweep` (1.15s) | a message is on its way |
+| `skel-bar` (1.6s) | a placeholder for text that loads |
+| `chat-loading` (after 150ms) | the chat's loading spinner shows, so a fast load shows none |
 | `flash` (1.6s) | a workspace was just created, pinned or moved |
-| `msg-in` (160ms, 8px up) | a sent message arrives |
+| `head-lit` (1.6s) | the diff file that the human just jumped to |
+| `msg-in` (160ms, 8px up) · `dock-sent` (200ms) | a sent message arrives · the composer lets it go |
+| `ffLift` (900ms) · `ffStamp` (700ms) · `ffDrop` (500ms) | a factory item starts to wait for the human · is new · its chip lands |
+| `ffFill` (2s) | the factory's progress bar (`.lp`) while a stage runs |
 | `splash-*` | the launch logo and word |
 
-`prefers-reduced-motion: reduce` stops every movement. A live mark (spinner, running dot, sweep, progress fill)
-fades slowly in place. Colour and opacity changes still animate. Animations pause while the window is hidden, under
-Settings, and in a closed drawer.
+`prefers-reduced-motion: reduce` stops every movement. A live mark (spinner, running dot, sweep, progress fill,
+skeleton) runs `pulse` in place, 2s a cycle. Colour and opacity changes still animate. Animations pause while
+the window is hidden, under Settings, and in a closed drawer.
 
 ## 5. Layout
 
@@ -515,38 +547,58 @@ Settings, and in a closed drawer.
 ┌ rail (260, 180–480) ┬ main (min 360) ───────────────────────┬ right column (280–440) ┐
 │ host switch    🌐    │ bar: crumb · actions                    │ panel: tabs, head      │
 │ search · ⌘K     [+]  │ tabs: chats · + · history               │  changes · files · PR  │
-│ Work · Board         │ chat column (max --chat-col)            ├────────────────────────┤
+│ Work, Factory, Feed  │ chat column (max --chat-col)            ├────────────────────────┤
 │ Needs you            │   turns, steps, decisions               │ dock group (240, ≥96)  │
 │ projects             │ composer (max 780)                      │  run · terminals       │
 │   workspaces, chats  │                                         │                        │
-│ rail foot: limits    │                                         │                        │
+│ foot: limits, tools  │                                         │                        │
 └──────────────────────┴─────────────────────────────────────────┴────────────────────────┘
 ```
 
 - The rail and the right column sit on `--surface-1`, as one ground. The chat sits on `--bg`.
-- Columns resize with an 8px handle. Under the pointer or focus it shows a 2px `--accent` line.
-- The main column keeps at least `min(360px, 100vw − 460px)`. The right column is `clamp(280px, 34vw, 440px)`, up
-  to 60vw. A subpane beside the chat is 420px (320 to 60vw). At 900px and below it covers the chat.
+- An 8px handle resizes a column. Under the pointer or on focus, the handle shows a 2px `--accent` line.
+- The main column keeps at least `min(360px, 100vw − 460px)`. The right column starts at `clamp(280px, 34vw, 440px)`.
+  The human can drag it to at most 60vw. A subpane beside the chat starts at 420px. The human can drag it from 320px to
+  60vw.
 - The right column folds to a 42px strip of vertical tabs. A dock group folds to its tab row and keeps its terminals.
-- Pane groups split in rows or columns. A tab drags to a half of a group's body to make a new group.
+- Pane groups split in rows or columns. To make a new group, drag a tab to a half of a group's body.
 - Chat width is a setting (`data-chat-width`): narrow 780, medium 1100, or none.
-- The desktop has no status bar. Hosts and marks are in the host popover. Limits are in the rail foot. Only a tablet
-  shows a status bar.
-- The phone (`html.phone`: under 600px wide, or a touch screen under 600px high) is one column with a drawer rail
-  (min(320px, 85vw)). A tablet has a 300px rail and a right drawer of min(480px, 60vw).
+- No client of the app has a status bar. Hosts are in the host popover. Limits, processes, keys and settings are in the
+  rail foot.
+- A phone (`html.phone`) is under 600px wide, or a touch screen under 600px high. It has one column and a drawer rail
+  of min(320px, 85vw). A tablet (`html.tablet`) has a 300px rail and a right drawer of min(480px, 60vw). Under 1024px
+  (`.slim`) the tablet's rail is the phone's drawer.
+
+**Breakpoints** (viewport width; a value is the last width that has the effect):
+
+| px | What changes |
+|---|---|
+| 1180 | a Work item's page is one column |
+| 1100 | the factory floor has three columns; its drawer and metrics are 60vw overlays |
+| 1000 | the host form's address fields get narrower |
+| 960 | the settings nav is 200px; the model builder is one column |
+| 900 | a subpane covers the chat |
+| 720 | the feed's channel list hides and a thread covers the stream; an artifact's threads go under the file |
+| 700 | a ticket's talk rows stack |
+| 600 | the phone layout; the factory is one column with full-width drawers; the report's figures are two columns |
+| 580 | the usage-limit strip wraps |
+| 359 | the phone composer hides its plan controls |
+
+At 600px high and below, the phone also trims its banners. Some blocks follow their container: the PR page (760px), an
+agent's host rows (472px), a split button and a decision's head (360px), the status pane (300px).
 
 ## 6. Iconography
 
-Lucide paths (ISC), 24×24 viewBox, drawn at 14px in `currentColor` with a 1.75 stroke, square caps and miter joins
-(`.icon`). Pass `size` only for a deliberate exception: 12px in rows and chevrons, 10px in tight marks. `play` and
-`stop` are filled shapes.
+Icons (`.icon`) are Lucide paths (ISC) on a 24×24 viewBox. They draw at 14px in `currentColor`, with a 1.75 stroke,
+square caps and miter joins. Pass `size` only for an exception: 12px in rows and chevrons, 10–13px in tight marks.
+`github` and `gitlab` are filled brand logos. `play` and `stop` are outlines. Only the composer's Stop fills its square.
 
 | Group | Icons |
 |---|---|
 | Navigation | `chevronRight` (`Chev`), `chevronDown`, `arrowUp`, `arrowDown`, `arrowLeft`, `arrowUpRight`, `panelLeft`, `panelRight`, `columns2`, `widthNarrow`, `widthMedium`, `widthFull`, `menu` |
-| Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `messageSquare`, `quote` |
-| Git | `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
-| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `shrink`, `eye`, `squareEqual`, `volumeX` |
+| Objects | `server`, `folder`, `file`, `terminal`, `layers`, `archive`, `history`, `pin`, `key`, `lock`, `plug`, `puzzle`, `globe`, `brain`, `chart`, `gauge`, `activity`, `board`, `listChecks`, `paperclip`, `image`, `braces`, `binary`, `phone`, `keyboard`, `messageSquare`, `quote` |
+| Git | `github`, `gitlab`, `pullRequest`, `gitMerge`, `prClosed`, `gitBranch`, `gitFork`, `diff` |
+| Actions | `plus`, `minus`, `pencil`, `copy`, `refresh`, `undo`, `reply`, `forward`, `search`, `listFilter`, `settings`, `more`, `grip`, `play`, `stop`, `x`, `trash`, `zap`, `wrench`, `shrink`, `eye`, `squareEqual`, `volumeX`, `logIn` |
 | Feedback | `check`, `info`, `alert`, `circleX`, `bell`, `circle`, `clock`, `shieldCheck`, `shieldAlert`, `shieldOff` |
 
 `Chev` points right. It turns 90° when its button has `aria-expanded="true"` or its `<details>` is open.
@@ -562,8 +614,11 @@ Do not use emoji as icons.
 ### 7.1 The kit
 
 States apply in this order: default → hover (`--hover`) → pressed (`--active`) → selected or on (`--selected`) →
-focus → disabled. Focus shows only on `:focus-visible`: a 2px `--fg` outline at −2px. A field shows focus by its
-border. Disabled controls are 0.35–0.45 opacity and take no shadow.
+focus → disabled. Focus shows only on `:focus-visible`: a 2px `--fg` outline at −2px. On a button, switch, checkbox and
+the context ring it is 1px at 2px, outside the edge. An icon button's is 1px. A field shows focus by its border.
+
+Disabled controls take no shadow. Their opacity is 0.42 for a button, 0.35 for an icon button, 0.45 for a field and a
+menu row, 0.4 for a switch, checkbox and segment, and 0.5 for a pick-list row.
 
 **Button** (`.btn`): `--h-md`, padding 0 `--sp-3`, 400 `--t-sm`, `--bg` ground, 1px `--border-strong`, `--r-0`,
 `--shadow-cap`. Hover: `--hover` and a `--fg` edge. Pressed: `--surface-2`, no shadow. Focus: 1px `--fg` outline at
@@ -573,7 +628,7 @@ border. Disabled controls are 0.35–0.45 opacity and take no shadow.
 - `.solid`: `--fg` fill, `--bg` text, 600; hover `--fg-hover`, press `--fg-active`.
 - `.danger`: `--err` text on `--bg`. Hover: `--err` edge on `--err-hover`. Press: `--err` fill.
 - `.ghost`: no edge, no shadow, `--fg-muted`, padding 0 `--sp-2`.
-- `.plan`: `--mode-plan` fill, `--bg` text.
+- `.plan`: `--mode-plan` fill, `--bg` text, 600; hover opacity 0.9.
 - `.sm`: `--h-sm`, `--t-xs`. `.sm.icon-only`: a `--h-sm` square.
 - `.on`, `aria-pressed="true"`, an open menu button: `--selected`, no edge.
 - `.split-btn`: one framed control of mono `--t-xs` parts, with a ↗ part on a `--border` divider.
@@ -581,10 +636,10 @@ border. Disabled controls are 0.35–0.45 opacity and take no shadow.
 **Icon button** (`.icon-btn`): a `--h-sm` square, no edge, `--fg-muted`. Hover `--fg` on `--hover`. `.danger`
 turns `--err` on hover.
 
-**Field** (`.input`, `.select`, `.textarea`, `.dd-sel-btn`, `.combo`): `--h-md`, `--bg`, 1px `--border-strong`,
-`--r-0`, 400 `--t-sm`. Hover: `--fg-muted` edge. Focus: `--fg` edge. Invalid: `--err` edge. Placeholder
-`--fg-faint`. A select draws `--chev-svg` at its right. A textarea is 56–180px high. `.combo` adds a unit or a
-26px side button on `--surface-1`.
+**Field** (`.input`, `.textarea`, `.dd-sel-btn`, `.combo`): `--h-md`, `--bg`, 1px `--border-strong`, `--r-0`, 400
+`--t-sm`. Hover: `--fg-muted` edge. Focus: `--fg` edge. Invalid: `--err` edge. Placeholder `--fg-faint`. Only a select
+and a combo have `--shadow-cap`. A select (`Select`, `.dd-sel-btn`) draws `--chev-svg` at its right. It opens a menu, or
+a pick list from 8 options. A textarea is 56–180px high. `.combo` adds a unit or a 26px side button on `--surface-1`.
 
 **Switch** (`.switch`): 36×20, `--surface-2` track, a 14px `--bg` cap. On: the track is `--fg`, the cap slides 16px,
 and a 4px `--accent` pip shows.
@@ -597,21 +652,25 @@ with a `--border-strong` edge, `--shadow-cap` and 600. A segment picks a value. 
 
 **Chip** (`.chip`): `--h-sm`, `--bg`, 1px `--border-strong`, `--shadow-cap`, `--t-xs`. On or open: `--selected`,
 `--fg` edge, 600. `.ok`, `.warn` and `.err` colour the text only. A ticket chip (`.tk-chip`) is `--h-2xs` mono on
-`--surface-2` with a status dot.
+`--surface-2` with an 8px status dot and the state's word. In prose a ticket is a link (`.tk`): mono `--accent-text`
+over a dotted line.
 
 **Menu and popover** (`.pop`, `.menu`, `.mi`): `--bg`, `--r-float`, `--shadow-pop`, 210–360px. Items are `--h-md`
 with padding 0 `--sp-3`. Hover or keyboard target: `--hover`. `.on`: `--selected`, 600. `.danger`: `--err`. `.off`:
-0.45. `.mi-note` adds a muted second line. `.mi-sep` is a 1px `--border` rule. A submenu opens only after the
+opacity 0.45. `.mi-note` adds a muted second line. `.mi-sep` is a 1px `--border` rule. A submenu opens only after the
 pointer moves.
 
-**Palette and pick list** (`.pick`, `.pick-list`, `.palette`): a `--h-lg` search input; rows `--h-md`; group heads
-in mono. A chat, workspace, message or PR takes two lines: its name, then where it lives. A command takes one line
-with its key at the right. A line of the palette's keys sits under the list.
+**Palette and pick list** (`.pick`, `.pick-list`, `.palette`): a `--h-lg` search input; rows `--h-md`; a list up to
+50vh. The palette fills its dialog. Its one-line rows are 28px on desktop, and its group heads are mono 600 12/18. Its
+current row is `--selected` with a 2px inset `--accent-text` edge. A chat, workspace, message or PR takes two lines: its
+name, then where it lives. A command takes one line with its key at the right. A line of the palette's keys sits under
+the list. A phone hides that line.
 
-**Tabs** (`.tabs`, `.tab`): `--h-tab`, gap `--sp-4`, a `--border` bottom edge. A tab is `--fg-muted` `--t-sm`.
-Hover and current are `--fg`. The current tab has a 2px `--fg` underline on the bar's edge and a 0.2px text stroke,
-so its width does not change. A chat tab's underline is `--accent-text`. The close `x` (`.tab-x`, `--h-sm`) shows on
-hover, focus or the current tab. Hidden tabs fade the row's edge over 24px.
+**Tabs** (`.tabs`, `.tab`): `--h-tab`, gap `--sp-4` (`--sp-3` in the right column), a `--border` bottom edge. A tab is
+`--fg-muted` `--t-sm`. Hover and current are `--fg`. The current tab has a 2px `--fg` underline on the bar's edge. Its
+text has a 0.2px stroke, an unread tab's 0.35px, so the width does not change. A chat tab's underline is
+`--accent-text`. The close `x` (`.tab-x`, `--h-sm`) shows on hover, focus or the current tab. When some tabs are hidden,
+the row's edge fades over 24px. The drop line of a dragged tab is 2px `--fg`.
 
 **Badge** (`.badge`): `--h-2xs`, mono 600 `--t-xs`, tabular. `.ok`, `.warn`, `.err` set the colour. `.badge-need`
 is a 16px accent count. `.pr-badge` is a solid GitHub label (§2.4) with an icon and `#N`.
@@ -623,24 +682,29 @@ ring, `.released` a dashed ring, `.pulse` pulses, `.running` lights (§4).
 inside is `--t-code`. `.info-strip` is a framed `--surface-1` line in `--t-xs`.
 
 **Card** (`.card`): `--bg`, 1px `--border`, padding `--sp-3`, `--r-0`. Hover: `--border-strong`. `.on`: `--selected`
-with a `--fg` edge. `.need`: an `--accent` edge. `.ok` and `.bad`: a 2px inset left edge in `--ok` or `--err`.
-`.dashed`: unlinked. A `.section` divides a page by a top `--border`. `.danger-zone` has a 40% `--err` edge.
+with a `--fg` edge. `.need`: an `--accent` edge. `.bad`: a 2px inset left edge in `--err`. `.dashed`: unlinked.
+A `.section` divides a page by a top `--border`. `.danger-zone` has a 40% `--err` edge.
 
 **Decision** (`.decision`): an open human decision in the stream. No box: a 2px left rule and padding `--sp-1` 0
 `--sp-1` `--sp-3`. A head (role word, bold title, aside at the right), the body, the actions, then a muted hint.
-Rule colour by role: approval `--accent`; question, aside and settled `--border-strong`; plan `--mode-plan`; denied
-`--border`. A question's options (`.q-opt`) are plain rows: hover and the pick show as a fill, and the pick fills its
-number key (`.q-key`) in `--fg`. A typed answer has one line under it, 2px `--fg` while focused.
+Rule colour by role: approval `--accent`; plan `--mode-plan`; question, aside, settled and denied `--border-strong`. A
+set of questions shows its steps in one row (`.q-steps`). A question's options (`.q-opt`) are plain rows. Hover and the
+pick show as a fill. The pick also fills its number key (`.q-key`) in `--fg`. A typed answer has one line under it, 2px
+`--fg` while focused.
 `.decision.strip` pins the latest decision over the composer, up to 50vh.
 
 **Dialog** (`.dialog`, `.modal-bg`): min(480px, 92vw), up to 70vh, 12vh from the top over `--overlay`. `--bg`,
 `--r-float`, `--shadow-dialog`, padding `--sp-4`. The title is `--t-md` 600. Fields use a `--label-w` column.
-Actions sit at the right: decline before the act, the act last. Wide dialogs: palette 640, add project 600,
-wizard 760, kit 720.
+Actions sit at the right: decline before the act, the act last. Other widths: labs 440, open link 520, provider 560, add
+project 600, palette 640, kit 720, wizard 760. The kit and the wizard are up to 84vh. On a tablet every dialog is 560px.
+- Focus goes into the dialog when it opens. Tab stays inside. Focus returns when the dialog closes.
+- Esc, a press on the backdrop and `×` close the top dialog, unless it is busy. A changed draft asks first.
+- ⌘Enter presses the solid button. In a confirmation, Cancel comes first and has the focus. `y` and `n` answer it.
 
 **Toast** (`.toast`, via `notify()`): top right under the bar, max 420px, `--bg`, `--r-float`, `--shadow-pop`. A
-leading icon; `.ok` colours it `--ok`. `.error` makes the text `--err`, adds a 45% `--err` ring and stays until
-dismissed.
+leading icon; `.ok` colours it `--ok`. `.error` makes the text `--err` and adds a 45% `--err` ring. A toast goes after
+6s, an error after 15s. An error with a cause or an action stays until the cause ends or the human dismisses it. The
+update toast (`.uptoast`) is 340px, at the bottom right.
 
 **Table** (`.table`): `--t-sm`, tabular. Heads are `--t-xs` `--fg-muted` over a `--border-strong` rule. Cells pad
 `--sp-2` over a `--border` rule. Row hover `--hover`. A head's rule fades in as the body scrolls.
@@ -648,14 +712,19 @@ dismissed.
 **List** (`.ls`, `list.tsx`): a framed grid. A `--h-sm` mono head on `--surface-1`; `--h-lg` rows; an open row is
 `--selected` and shows its body on `--surface-1`. An off row is muted with an italic name.
 
-**Log** (`.log`): mono `--t-code` on `--surface-1`, 1px `--border`, up to 240px, scrolls. A diff line (`.dline`)
-has number columns and a 9% `--ok` or `--err` tint.
+**Log** (`.log`): mono `--t-code` on `--surface-1`, 1px `--border`, up to 240px, scrolls. A diff line in the chat
+(`.diff .add`, `.diff .del`) is on `--ok-soft` or `--err-soft`. `.output` is a step's output: a 26px head and a body up
+to 220px.
 
-**Gauge and LCD** (`gauge.tsx`): `.gauge` is a row of 2px ticks, 8px high (4px `.thin`). An off tick is `--fg` at
-14%. An on tick is its heat colour or `--fg`. The gauge's own mark is `--accent`. `.lcd` is a mono 600 figure with a
-0.72em muted unit.
+**Gauge and LCD** (`host-load.tsx`, `gauge.tsx`): `.segs` is a row of 2px ticks, 8px high, with 4px gaps. An off tick is
+`--fg` at 14%, a half tick at 50%. An on tick goes from `--fg` through `--warn` to `--err` as the load grows. duckdock's
+own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
 
-**Meter**: the context line and the limit bars are 2–5px bars in `--fg-muted`, `--warn` or `--err` by level.
+**Meter**: a flat bar in `--fg-muted`.
+- The context line (`.dock-ctx-line`, 2px) is `--warn` from 80% and `--err` from 95%.
+- A limit (`.lim-bar`, 4px) is on `--fg` at 18%. A 2px `--fg` mark shows how much of the window's time passed. The part
+  that is ahead of that mark is `--warn`. A spent limit is `--err`.
+- The context popover has the same figure as a 5px `.pace-bar`.
 
 **Spinner** (`.spin`): 11px, a 1.5px `currentColor` ring with one open side.
 
@@ -664,74 +733,111 @@ has number columns and a 9% `--ok` or `--err` tint.
 
 **Scrollbars:** thin, 6px, a square `--scroll-thumb` on a clear track. Terminals and logs use the same.
 
+**Loading, empty, failed.** Each state has one form:
+- Loading: `Loading` ("loading…" in an `.empty-note`), a `.spin`, or `.skel-bar` lines where text will come.
+- Empty: a quiet `.empty-note` line in place of the content. It takes no picture.
+- Failed: a `.banner.err` with the cause. A page that cannot render shows its error, Retry and Close (`Boundary`). The
+  rest of the app runs on.
+
+**Structure:**
+- `.topbar`, `.panel-head` (36px), `.toolbar`: the bar over a page, a panel or a list.
+- `.inspector` (`.insp-head`, `.insp-body`): a side pane on `--surface-1` with a left `--border`.
+- `.steps`, `.step-btn`: a wizard's steps as equal parts. The current one has a 2px `--fg` underline.
+- `.acc-item` (`.acc-head`, `.acc-body`): an accordion item. Open: a `--border-strong` edge.
+- `.row`, `.list-row`, `.line-row`: a row of a list or a fact.
+- `.setting-row`, `.scope-ctl`: a setting's label and control (§7.12).
+- `.bulk-bar`: the acts on the picked rows, `--bg` text on `--fg`.
+- `.drop-zone`, `.drop-overlay`, `.drag-handle`: a drop target, its cover while a file is over it, a grip.
+- `.kpis`, `.kpi`, `.fig`: a row of figures (§7.13).
+
+**Content:**
+- `.quote`: a 2px `--border-strong` left rule, muted text. `.thread`: replies behind a 1px `--border-strong` left rule.
+- `.fold-box`: text cut at 4 lines, with a more button. `.fold-row`: a muted line that opens.
+- `.cm-card`, `.inline-cmt`: a review comment, on its own or under its line.
+- `.mention`: a name in a feed post. `.trust`: a project's trust shield. `.proj-ic`: a project's icon.
+- `.word-bar`, `.pword`: a command's words. The human picks how many of them a permission rule keeps.
+- `.ver`: a version with its update ring.
+- `.sheet`: a phone's bottom sheet.
+
 ### 7.2 Rail
 
 - `.rail.side` on `--surface-1` with a `--border` right edge.
 - Head: the host switch and a host browser button. Under Tauri it is the title bar.
-- Search: an input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a workspace
-  or a project.
+- Search: a mono 12px input that opens the palette, with a `›` prompt in `--accent-text`. A `+` beside it adds a
+  workspace or a project.
 - Labels (`.rail-lbl`): mono 400 11/18 `--fg-muted`.
-- Work and Board entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`, 600.
+- Work, Factory and Feed entries are `.nav-it` rows: `--h-md`, padding 0 `--sp-3`. `.on`: `--selected`, 600. Factory and
+  Feed show only when they are on.
 - Needs you (`.needs-row`): two lines. The chat's title in 500, then the reason and the project in 12px muted.
+- Pinned workspaces and the human's groups come before the projects. A dragged row shows where it can drop.
 - Project: a 700 `--t-md` mono title with a chevron. Workspaces and chats indent under it.
 - Workspace row (`.nav-it.ws`): 28px. The mark hangs in the indent left of the name, so a state change never moves
-  the name. An idle row draws no mark. Then factory and todo marks, a host icon when on another host, setup and
-  script state, the unread count, and `.ws-end` with a ticket badge, a PR badge or a diff stat.
+  the name. An idle row draws no mark. After the name: factory and todo marks, a host icon when on another host, setup
+  and script state. The unread count and `.ws-end` come last. `.ws-end` has a ticket badge, a PR badge or a diff stat.
 - Selected: `--row-selected` with a 2px inset `--accent` bar at the left, 400 weight.
 - Unread: 600. Asking: the name in `--accent-text`. Released or off: `--fg-muted`.
-- Row actions (`.ws-acts`: age, pin, archive) cover `.ws-end` from the right on hover or focus. On touch they always
+- Row actions (`.ws-acts`: age, pin, archive) cover `.ws-end` from the right on hover or focus. On touch, they always
   show.
 - Drag a row to reorder. The drop line is 2px `--fg`.
 - Hover card (`.ws-peek`): 280px, `--shadow-pop`, the branch in mono, the name and the last line clamped to two lines.
-- Empty project: "No chats" in muted text. On hover it becomes "New chat".
-- Rail foot (`.limits-bar`): each agent's limit windows as bars. A press opens accounts and limits.
+- Empty project: "No chats" or "No workspaces" in muted text. On hover it becomes the act that adds one.
+- Loading: while the host connects, a line with a spinner and three `.skel-bar` lines (70%, 50% and 60% wide).
+- Rail foot (`.limits-bar`): each agent's limit windows as bars. A press opens a popover (`.limits-tip`, 23rem) with
+  each window. The popover leads to accounts and limits. The foot also has the usage report, the processes, the keys and
+  the settings.
 
 ### 7.3 Chat
 
 - `.chat`: padding `--sp-6` `--sp-4`. The top and bottom edges blur clipped rows. `.chat-col`: max `--chat-col`,
   gap `--sp-6`. A turn's rows gap `--sp-3`.
-- User message (`.user-msg`): right-aligned, max 78%, `--surface-2`, a `--border` edge, `--r-0`. Sending: 0.65 with
-  a 2px accent progress bar. Failed: an `--err` edge.
-- Message that came to the chat or left it (`.note`): on the left, a 2px rule in its source's colour (§2.6). The head is
-  the source's glyph with ← (in) or → (out), the label in 600, the other chat's name, its state and the time. In the head
-  the names alone shrink. The text folds to three lines, then the actions. One that only reminds is one tool line
-  (`.note-line`).
-- Plan (`.decision.plan`, `.plan-head`): two lines. The title in 600 with how it ended at the right, then "Plan" or its
-  source, the steps and who runs it in `--fg-muted`. A denied one has a muted rule.
-- One-line fold (`.fold-line`): the chat's source and context, its ticket, a run's brief. The name in `--fg` shrinks, the
-  facts stay muted, the body opens in `.group-body`.
-- Agent line: the agent's 8px rotated square and its name.
-- Prose (`.prose`): `--t-sm`, line 1.5 on desktop. Headings `--t-md` 600. Links `--accent-text`. Inline code on
-  `--surface-2`. Code blocks and tables sit in frames on `--surface-1`.
+- User message (`.user-msg`): right-aligned, max 78%, `--surface-2`, a `--border` edge, `--r-0`. Sending: opacity 0.65
+  with a 2px accent progress bar.
+- Message that came to the chat or left it (`.note`): on the left, a 2px rule in its source's colour (§2.6). The head
+  starts with the source's glyph and ← (in) or → (out). Then come the label in 600, the other chat's name, its state and
+  the time. In the head, only the names shrink. The text folds to three lines. The actions follow the text. A message
+  that only reminds is one tool line (`.note-line`).
+- Plan (`.decision.plan`, `.plan-head`): two lines. First the title in 600, with how it ended at the right. Then, in
+  `--fg-muted`, "Plan" or its source, the steps and who runs it. A denied plan has a muted rule.
+- One-line fold (`.fold-line`): the chat's source and context, its ticket, a run's brief. The name in `--fg` shrinks.
+  The facts stay muted. The body opens in `.group-body`.
+- Prose (`.prose`): `--t-sm`, line 1.5 on desktop. Headings `--t-md` 600; from the fourth level `--t-sm` muted.
+  Links `--accent-text`. Inline code on `--surface-2`. Code blocks and tables sit in frames on `--surface-1`.
 - Tool step (`.tool-line`): one `--t-xs` `--fg-muted` line with a 16px state slot, the verb, the target in `--fg`,
-  and meta at most 35% wide. It opens to its input and output, indented by `--indent`; a log is up to 300px. A
+  and meta up to 35% wide. It opens to its input and output, indented by `--indent`. A log is up to 300px. A
   running step pulses in muted grey, not green. A failed step is `--err`.
 - Thinking: a fold in muted text.
-- Working line (`.working`): a spinner and the turn's time in mono `--fg`; the total in `--fg-faint`. The turn ends as
-  one line at the end of the chat.
-- Todos (`.todos`): `--surface-2`. Done: an `--ok` glyph and struck text. Current: `--fg`. Pending: `--fg-faint`.
+- Working line (`.working`): a spinner of text frames (`.turn-spin`) and the turn's time in mono `--fg`; the total in
+  `--fg-faint`. When the turn waits for the human, the spinner is a `!` disc in `--warn`. The turn ends as one line at
+  the end of the chat.
+- Todos (`.todos`): `--surface-2`. Done: an `--ok` glyph and struck muted text. Current: `--fg`. Pending: a `--fg-faint`
+  glyph and muted text.
 - Jump to latest (`.jump`): centred, `--sp-3` above the composer, `--shadow-pop`.
-- Empty chat: the 64px logo, a title and one muted line.
+- Loading: a 24px spinner in the middle, after 150ms.
+- Empty chat: the agent's name and the workspace in one bold line, then one muted line that says what to do. No logo.
+- Usage limit (`.usage-limit`): a strip of at least 40px over the composer.
 - Transition line (`.trans-line`): a handoff or a return between two `--border` rules. A fork is a one-line fold.
 - Review card (`.rev-box`): a framed box with a `--surface-1` head and one row per finding with a checkbox.
 
 ### 7.4 Composer
 
-- No outer frame. `.dock-comp` sits on `--surface-1` with a 2px top track. The track is reserved, so a mode change
-  does not move the text.
-- The track shows the context fill (`.dock-ctx-line`) in `--fg-muted`, `--warn` or `--err`.
+- No outer frame. `.dock-comp` sits on `--surface-1` with a 2px top track. The track always keeps its space, so a
+  mode change does not move the text.
+- The track shows the context fill (`.dock-ctx-line`, §7.1 Meter). The rest of the track is `--border`.
 - Focus or sending: `--surface-2`, and the prompt glyph's edge turns `--fg`.
-- Plan mode: a `--mode-plan` track and a 5% tint. Shell mode: the same in `--mode-shell`. A file drag: a `--fg` track.
-- Body: a 24px prompt glyph (`›`; `P` in plan, `!` in shell), then the text in `--t-sm` on a `--lh-md` line, up to
-  40vh. Shell text is mono `--t-code`. Inline attachment chips are 20px on `--surface-2`.
+- Plan mode: a `--mode-plan` track and a 5% tint (4% in focus). Shell mode: the same in `--mode-shell`. A
+  file drag: a `--fg` track.
+- Body: a 24px prompt glyph (`›`; `P` in plan, `!` in shell), then the text. The text is `--t-sm` on a `--lh-md`
+  line, up to 40vh. Shell text is mono `--t-code`. Inline attachment chips are 20px on `--surface-2`.
 - Foot (`.dock-foot`): the add menu, the model chip (max 40ch), the plan badge and chips at the left. The context
   ring (15px) and Send at the right.
-- Send (`.btn.accent.sm.send-btn`): a `--h-sm` accent square with an up arrow, from the start. Empty: the disabled
-  look. Sending: a spinner on the accent.
-- Stop: the plain outlined button with a small filled square.
-- `.dock-note` in `--warn` says that permissions are bypassed.
+- Send (`.btn.accent.sm.send-btn`): a `--h-sm` accent square with an up arrow. Empty: the disabled look. Sending: a
+  spinner on the accent.
+- Stop: the plain outlined button with a small filled square. It takes Send's place while the agent works and the text
+  is empty.
+- `.dock-note` says that a new chat bypasses permissions, or that no reviewer checks its automatic mode.
 - Over the composer: the queue (`.queue`, rows on `--composer-text-x`), the work tray (`.tray`) and a pinned
-  decision. The composer shows no key hints.
+  decision. A press on the tray opens the tasks (`.tasks-pop`, up to `--composer-max` and 60vh).
+- The placeholder says what Enter does now: send, send at once or queue. No other key hint shows.
 
 ### 7.5 Dock, panel and PR
 
@@ -739,65 +845,86 @@ has number columns and a 9% `--ok` or `--err` tint.
 - Run list (`.run-row`): `--h-lg` rows. Scripts come first. A row's run button is an icon.
 - Terminal (`.term`): xterm with `--sp-4` padding, on its pane's ground.
 - Lists in the dock (changes, checks, files, artifacts): the highlight reaches both edges. Text starts at 12px.
-- Changes: one row a file, a state dot (A `--ok`, M `--warn`, D `--err`), the name, the folder cut from its start, a
-  mono `+n −n`.
-- PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet.
+- Changes: one row a file. A row has a state dot (`FILE_ROLE`: A `--ok`, M `--warn`, D `--err`, R `--fg`), the name, the
+  folder and a mono `+n −n`. A long folder is cut at its start. A file's head in the diff is 36px.
+- PR head: tinted 12% by the PR's status colour (§8): green, amber, red or violet. A draft has no tint.
 - PR page (`.pr-page`): a body and a 240px side column; one column under 760px.
-- PR stack (`.stack-block`): under the PR head, one row a layer. The current layer is 500. A layer behind its base is
-  `--warn`. Acts rebase, sync and retarget each layer.
+- PR stack (`.stack-block`): under the PR head, up to 40% of the height, one row a layer. The current
+  layer is 500. A layer behind its base is `--warn`. Its acts rebase, sync and retarget each layer.
 - Status pane: rows with a label column of min(35%, 112px).
 
 ### 7.6 Factory
 
-- **Line** (`.stations`): one column a station, min 150px; three columns at 1100px, one at 600px. A station
-  (`.stn`) has a 2px top rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts.
-  Each state sits at exactly one station.
-- **Token** (`.tok`): an item on the line. `--bg`, 1px `--border`, padding `--sp-2`. Hover `--border-strong`. `.on`:
-  `--selected`, `--fg` edge. A failed item shows only what the human must do.
-- **Inspector** (`.fac-insp`): 420px at the right.
-- **Board** (`.bgrid`): the phases as columns, one row a project in All. Cells on `--surface-1`. A drawer of 340px
-  shows an item; 60vw under 1100px, full width under 600px.
-- **Metrics** (`.ff-met`): a 780px popover at the top right with `--shadow-dialog`. A fact's meter is 44×4px.
-- **Pips** (`lane.ts`): one pip a station. Done `●` `--ok`; current `◉` `--fg` bold; waiting for you `!` accent
-  bold; failed `●` `--err`; held `◐` muted; ahead `○` muted.
+The factory has five views: Foreman, Floor, Board, Lessons and Line.
 
-### 7.7 Ticket lane
+- **Foreman** (`.fac-feed`): what waits for the human, one card each, in a 760px column. A card's title is `--t-lg`. An
+  option (`.fac-opt`) is a framed row. The advised one has an `--accent` edge.
+- **Floor** (`.stations`): six columns, min 150px; three at 1100px, one at 600px. A station (`.stn`) has a 2px top
+  rule: `--border` idle, `--fg` active, `--accent` at the gate, `--err` when the line halts. A halted line is grey at
+  opacity 0.6.
+- **Factory item** (`.tok`): `--bg`, 1px `--border`, padding `--sp-2`. Hover `--border-strong`. `.on`: `--selected`,
+  `--fg` edge. `.bad`: an `--err` edge.
+- **Board** (`.bgrid`): eight columns, one row a project in All. Cells on `--surface-1`. A cell shows four cards, then
+  the count of the others.
+- **Drawer** (`.ff-drawer`): an item opens in it from each view, 340px at the right. It is 60vw over the page at 1100px
+  and full width at 600px.
+- **Line** (`.ln`): a map of the project's steps, then a table of its items.
+  - A step takes 104px on a 2px `--border-strong` path. The path of the chosen item is 3px `--accent`. A path that it
+    may take is dashed `--fg`.
+  - A built-in step is an 18px round mark, a project's own step a square. The current step has an `--accent` edge and a
+    `--fg` ring. A failed step has an `--err` edge. A skipped or later step is dashed.
+  - The table has a 230px column (140px on a phone), then 76px a step. Its rows are 46px. Its head and first column stay
+    in place.
+  - `.ln-alert` is a framed line over the map: `--border-strong`, or `--err` when the line is broken.
+- **Release details** (`.fac-insp`): a 420px popover.
+- **Metrics** (`.ff-met`): a 780px popover at the top right with `--shadow-dialog`. A fact's meter is 44×4px.
+- **Foot** (`.ff-foot`): 28px, with the factory's last message.
+- **Pips** (`.pips`): one 8px circle a station. Done: an `--ok` fill. Current: a fill with a 25% halo. Waiting for you:
+  an `--accent` fill with a `--fg` outline. Failed: an `--err` fill. Held: a ring. Ahead: a `--border-strong` ring.
+  The TUI writes them as `●` `◉` `!` `●` `◐` `○` (`lane.ts`).
+
+### 7.7 Ticket steps
 
 - Pin (`.lane-pin`): `--h-lg` on `--surface-1`, the ticket key and title. A need shows in `--accent-text` 600.
-- Rail (`.lane`): a 12px node a station with a 2px connector. Done, current (a 25% halo), held, waiting (`--accent`
-  with a `--fg` outline), failed, ahead (dashed).
-- Event card (`.ecard`): a 16px round icon, a `--t-md` 600 title and a body.
+- Steps (`.lane`): a 12px node a station with a 2px connector. Done and current are `--ok`; current has a 4px halo at
+  25%. Held is an `--ok` ring. Waiting is `--accent` with a `--fg` outline. Failed is `--err`. Ahead is a dashed ring
+  with `--fg-faint` text. In the side column the nodes are 8px.
+- Event card (`.ecard`): a 16px round icon, a bold title and a body that opens.
 
 ### 7.8 Feed
 
-- A rail of channels, then a column: head, stream, an optional 400px thread, and a composer (max 780).
-- Post (`.post`): the duck mark (28px; 16px small) with a 1.5px ring in the agent's colour, the author, the time and
-  the text. A post that follows the same author has no author line. Acts show on hover, always on touch.
+- A list of channels and chats, then a column: head, stream, an optional 400px thread, and a composer (max 780). At
+  720px the list hides and a thread covers the stream.
+- Post (`.post`): the duck of the chat's breed (`.duck`: a 12px picture in 16px) with a 1.5px ring in the agent's
+  colour, the author, the time and the text. A chat without a duck shows its agent's square (§2.5).
+  A post that follows one by the same author has no author line. Acts show on hover. On touch, they always show.
 - A quiet line (a chat came or left, a reminder) is one muted `--t-xs` row.
-- Channel dot: `--ok` live, `--warn` waiting. A muted channel is 0.45.
+- A chat in the list has a 4px dot: `--ok` while it works, `--warn` while it waits for an approval. A muted channel has
+  opacity 0.45.
 - In All, each project takes a series colour (§2.7).
 
 ### 7.9 Kits
 
 - Settings › Kits lists each kit's tools on a host: name, state, install time (`.kit-tool`).
-- A failed tool shows its cause whole under its row.
-- The kit editor is a list of parts. A part that goes is struck out. Text is mono `--t-code`, at least 40vh.
-- Host load (`HostLoad`) shows CPU and memory as gauges, with a process list (`.procs`, 440px).
+- A failed tool shows its full cause under its row.
+- The kit editor is a list of parts. A part that the human removes is struck out. Text is mono `--t-code`, at least
+  40vh.
 
 ### 7.10 Artifacts
 
-- An artifact view: the file at the left, a 330px threads panel at the right. Under 720px the threads go under the
-  file.
-- Thread card (`.th-card`): its quote, notes, replies under a rule, its state and acts. `.on`: a `--fg` edge. Done:
-  0.7.
+- An artifact view: the file at the left, a 330px threads pane at the right. At 720px the threads go under the file, up
+  to 45% of the height.
+- Thread card (`.th-card`): its quote, notes, replies under a rule, its state and acts. Done: opacity 0.7.
 
 ### 7.11 Work board
 
 - Filters, then columns of cards. A card (`.card`, min 104px) is a title, a state and a foot on its bottom edge.
   A card that needs the human has an inset 2px `--accent` edge.
 - A column folds to a 36px strip.
-- Drop: a dashed outline where it can go, `--fg` with `--selected` over it, 0.4 where it cannot.
-- Item page: two columns (1fr and 1.15fr) up to 1180px; one column below.
+- Drag: a column that accepts the card has a dashed outline. Under the card, its outline is `--fg` on `--selected`. A
+  column that refuses the card has opacity 0.4.
+- Item page: two columns (1fr and 1.15fr); one column at 1180px. What waits for the human is a box with an `--accent`
+  edge on `--selected` (`.needs`).
 
 ### 7.12 Settings
 
@@ -806,34 +933,40 @@ has number columns and a 9% `--ok` or `--err` tint.
 - An inherited value shows its source as text, with one act to set the host's own value. A host's own value has a
   2px `--accent` left rule (`.scope-own`).
 - Agents: a 260px catalog and the model set. Slots show where a model drops: a 2px accent line.
-- Hosts: an add-host wizard (min(760px, 96vw)) and a host prep view.
-- Links in the content are `--accent-text`.
+- Labs: each lab has a tag (`.lab-tag`): a dashed outline, solid for a beta.
 
 ### 7.13 Usage report
 
-- A page up to 1100px. A 200px chart in series colours (§2.7) with a legend.
-- Accounts: one row an account, with 4px limit bars: `--err` when spent, `--warn` when fast.
+- A page up to 1100px. A row of figures (`.kpis`), then a 200px chart in series colours (§2.7) with a legend, then a
+  table. While new data loads, the old report has opacity 0.5.
+- Accounts: a page up to 46rem. One framed card an account (`.acc`), with its limits as meters (§7.1).
 
 ## 8. Status language
 
-A state is a glyph and a word or colour, never colour alone. `look.ts` owns each glyph, role and word. The app and
-the TUI both read it.
+A state is a colour with a glyph or a word. `look.ts` owns each glyph, role and word. The app and the TUI both read it.
+
+In the app, some marks are a dot alone: a working chat, an unread chat, a chat in the feed's list. In the rail the dot
+carries its word as its title and its accessible name (`MarkGlyph`).
 
 **Chat marks** (`MARK_LOOK`, `ASK_GLYPH`):
 
 | Mark | Glyph | Role | App (rail and tabs) | Words |
 |---|---|---|---|---|
 | input | `!` approval · `?` question · `≡` plan | accent | a bare accent glyph; the transcript uses the `.mk-bang` disc | "needs your input", "needs approval" |
-| working | ● | ok | `.dot.running`: the dot lights, a ring spreads; a `--run` sweep under the tab | "working" |
-| bg | ○ | muted | the same mark in grey, slower | "background tasks running" |
+| working | ● | ok | `.dot.running`: the dot lights every 2.8s; a `--run` sweep under the tab | "working" |
+| bg | ○ | muted | a hollow grey ring that lights every 8.4s; a `--fg-faint` sweep | "background tasks running" |
 | error | ✕ | err | an `x` icon in `--err` | "last turn failed" |
 | unread | ● | accent (TUI) | a `--fg` dot; the name in 600 | "new reply" |
 | released | ◌ | muted | a dashed ring; the name muted | |
 
-A chat tab's title is muted when released or its host is away, `--err` after an error, `--fg` when unread.
+A chat tab's title is muted when the chat is released or its host is offline. It is `--err` after an error and `--fg`
+when the chat is unread.
 
-**Hosts:** connected `.dot.ok`; connecting `.dot.pulse`; offline rows and projects muted, their controls off with
-the reason in the title. Messages say "offline".
+An idle chat has no mark in the rail. Elsewhere it is a hollow ring.
+
+**Hosts** (`hostLook`): connected `.dot.ok`; hostd older than the client `.dot.warn`, "hostd outdated"; connecting
+`.dot.warn.pulse`; an error `.dot.err`, "disconnected". The rows and projects of an offline host are muted. Their
+controls are off, with the reason in the title. Messages say "offline".
 
 **Pull request** (`prStatus`). One status colours the badge, the PR head and the hover card, and gives the words
 (`pr.verdict.*`). First match wins.
@@ -856,21 +989,22 @@ Running checks come before a required review: they can still fail. Checks: ✓ `
 
 **Factory places** (`FACTORY_LOOK`): proposed ◇ warn · deferred ◇ muted · queued ○ muted · build ● ok ·
 check ◔ ok · review ◐ ok · hold ! warn · accept ▣ warn · accepted, applied, already ✓ ok · pr, merge ⎇ gh-neutral ·
-window, kept ✓ gh-done · escaped ↩ gh-danger · closed ✕ gh-danger · dropped – muted. A project's own step looks as
+window, kept ✓ gh-done · escaped ↩ gh-danger · closed ✕ gh-danger · dropped – muted. A project's own step looks like
 the built-in place that it shares (`placeLook`).
 
 **Other marks:** criterion ✓ ok, ✕ err, ○ muted. Trust ⛊ ok, ⛉ warn, ⊘ err, ○ muted. Dispute ⚖. Wait ⏸.
 Blocked ⛔. A finished background task ◑.
 
-**Messages between chats** (`msgState`): waiting `--warn`, delivered `--ok`, discarded muted.
+**Messages between chats** (`msgState`): "waiting for you" `--warn`, "delivered" `--ok`, "discarded" muted.
 
-**Diff:** additions `--ok` on `--ok-soft`, deletions `--err` on `--err-soft`, stats `+12 −3` in mono tabular.
+**Diff:** a file is added (A) ok, modified (M) warn, deleted (D) err or renamed (R) text (`FILE_ROLE`).
+Additions are `--ok` on `--ok-soft`, deletions `--err` on `--err-soft`, stats `+12 −3` in mono tabular.
 
 ## 9. The TUI (OpenTUI)
 
 The TUI keeps its own look, but it has no palette of its own. `src/tui/views.tsx` reads `C` from the
-`[data-theme="dark"]` block of `tokens.css` at build time. There is no light TUI. A terminal has no alpha, so the
-soft grounds are mixed over `--bg`.
+`[data-theme="dark"]` block of `tokens.css` at build time. The TUI has no light theme. A terminal has no alpha, so
+the TUI mixes the soft grounds over `--bg`.
 
 | Key | Token (dark) | Value | Use |
 |---|---|---|---|
@@ -879,13 +1013,13 @@ soft grounds are mixed over `--bg`.
 | `bright` | `--ansi-15` | #f5f5f7 | emphasis |
 | `dim` / `muted` | `--tui-dim` | #a1a1aa | secondary text, inactive tabs, keys |
 | `faint` | `--tui-faint` | #6e6e76 | rules and box lines, never text |
-| `accent` | `--accent` | #ff985c | frames, the selection marker, the duck, needs-you |
+| `accent` | `--accent` | #ff985c | frames, the duck, needs-you |
 | `accentText` | `--accent-text` | #ffa26b | orange words |
 | `link` | `--accent` | #ff985c | URLs and paths |
 | `ok` / `warn` / `err` | `--ok` / `--warn` / `--err` | #5fd38d / #f0be52 / #ff99a4 | running / caution / errors |
 | `shell` | `--tag-5` | #f69bbd | shell lines |
-| `plan` | `--tag-1` | #84b9ff | plan mode |
-| `tag-1`, `tag-2`, `tag-6` | the tags | | a received message's source |
+| `plan` | `--mode-plan` | #84b9ff | plan mode |
+| `tag-2`, `tag-5`, `tag-6` | the tags | | a received message's source |
 | `gh-*`, `gh-*-emphasis`, `ghOn` | `--gh-*` | GitHub's dark values | `#N` chip on the fill; check glyphs plain |
 | `agent-*` | `--agent-*` | | an agent's name |
 | `userBg` / `panel` | `--surface-2` | #232326 | the human's message, a panel over the screen |
@@ -896,30 +1030,34 @@ soft grounds are mixed over `--bg`.
 `SERIES` takes `--series-1` … `--series-8` for the all-projects feed. Code uses the colours of Shiki's `pierre-dark`
 theme, as the app's dark theme does.
 
-Conventions: no grounds except the selection, the human's message, panels and diff lines. A selected row has `selBg` and
-an accent marker in the left column. The PR chip is ` #N ` on its GitHub fill. While checks run, a dim `…` follows
-it, because text cannot spin. Keys are `dim` text in brackets: `[enter] open  [a] approve  [d] deny`. The TUI asks
-before a destructive act.
+Conventions: no grounds except the selection, a row under the pointer, the human's message, panels, diff lines and the
+line of a chat that waits. A selected row has a `›` in its own colour in the left column. While its list has the focus,
+it also has `selBg`. The PR chip is ` #N ` on its GitHub fill. While checks run, a dim `…` follows it, because text
+cannot spin. The last line shows the keys as `dim` text, the key before its act: `enter open  n new chat  ? keys`. The
+TUI asks before a destructive act.
 
 ## 10. Keyboard
 
-- Every act is reachable from the keyboard.
-- The rail's search and ⌘K open the palette.
+- The rail's search and ⌘K open the palette. Outside a Mac, ⌘ is Ctrl and ⌥ is Alt.
+- ⌘1…9 picks a workspace. ⌥↑ and ⌥↓ switch the chat. ⌘⌥↓ goes to the next approval. Esc goes back.
+- An approval takes `y`, `n` and `a`. In Settings, ⌘F searches and ⌘S saves.
 - Lists move with the arrow keys and show the target as `--hover` (`.is-hover`).
 - Hover actions (row actions, the tab close, post acts) also show on `:focus-within`.
 - A whole row is one button (`.hit` / `.hit-main`). Its focus ring draws on the row's frame.
-- Keys show as plain text (§7.1 kbd). The keymap dialog lists every binding on a `--label-w` column.
-- Focus is a 2px `--fg` outline. It is never removed, except for mouse focus through `:focus:not(:focus-visible)`.
-- The composer says whether Enter sends now or queues.
+- Keys show as plain text (§7.1 kbd). The keymap dialog has a row a key: the act at the left, the key at the right.
+- Focus is a `--fg` outline (§7.1). Never remove it, except for mouse focus through `:focus:not(:focus-visible)`.
+- A dialog keeps the focus inside and gives it back (§7.1 Dialog). A menu gives it back to its button.
+- The composer's placeholder says whether Enter sends now or queues.
 
 ## 11. Voice and copy
 
-Calm, literal, short. Say what is true now and what the human can do next. Write in Simplified Technical English:
-one idea a sentence, at most 20 words, active voice.
+Write calm, literal, short copy. Say what is true now and what the human can do next. Write in Simplified
+Technical English: one idea a sentence, at most 20 words, active voice.
 
 - Name things by the model: **host**, **project**, **workspace**, **branch**, **chat**, **dock**, **changes**,
   **PR**, **checks**, **script**, **kit**, **feed**, **factory**, **ticket**.
-- Address the human as "you". In the third person, say "the human", never "the user".
+- Address the human as "you". In the third person, say "the human", never "the user" or "the owner".
+- Russian copy uses «вы», «человек» and «» quotes. It follows the same rules for length and case.
 - Buttons, labels and headings use sentence case: "Needs you", "New chat", "Ready to merge".
 - A button has one to three words, four at most, plus a name such as a host or a branch. Details go to the row's
   hint.
@@ -929,7 +1067,8 @@ one idea a sentence, at most 20 words, active voice.
 - Times and counts are exact and short: `4m`, `2h`, `+128 −14`, `12 turns · $3.10`.
 - Never cut a warning about safety or data loss. Make it shorter and keep its condition.
 - The app and the TUI use the same words.
-- No exclamation marks, no emoji. Do not write "AI", "smart", "magical", "powerful" or "supercharge".
+- No exclamation marks, no emoji. Do not write "AI", "smart", "magical", "powerful", "supercharge", "unleash",
+  "delightful" or "excited to announce". "Agent" («агент») stays.
 - The brand is `duckdock by askrubberduck`: lowercase, one word each.
 - Never say that a remote change happened when only local state changed.
 
@@ -937,14 +1076,14 @@ one idea a sentence, at most 20 words, active voice.
 
 | Do | Don't |
 |---|---|
-| Keep idle screens grey; spend orange on action and on "needs you" | Use the accent for decoration, headings or idle states |
+| Keep idle screens grey; use orange for action and for "needs you" | Use the accent for decoration, headings or idle states |
 | Use `.btn.accent` for Send and for confirming a human decision | Put two accent buttons on one decision |
-| Use `--err` for errors and destructive acts only | Use red for warnings |
-| Pair every state colour with a glyph or a word | Show a bare coloured dot as the only cue |
+| Use `--err` for errors, deletions, destructive acts and spent limits only | Use red for warnings |
+| Pair every state colour with a glyph or a word; give a dot its word as its accessible name | Show a dot without a name |
 | Mark agents with their mark or square and their name | Use agent colours to mean status |
 | Keep corners square in the flow; 2px only on floating layers | Round cards, buttons or messages |
-| Float only menus, popovers, toasts, dialogs and drawers | Shadow panels, cards, rows or decisions |
-| Show a decision as a left rule, flat like the chat | Box a decision or its options |
+| Float only menus, popovers, toasts, dialogs and drawers | Give panels, cards, rows or decisions a shadow |
+| Show a chat's decision as a left rule, flat like the chat | Box a decision in the chat |
 | Show a tool step as one quiet line that opens | Frame every tool call in a card |
 | Show keys as plain text | Draw boxes around keys |
 | Hang the chat mark in the indent | Let a state change move the name |
@@ -952,5 +1091,5 @@ one idea a sentence, at most 20 words, active voice.
 | Reveal row actions on hover and on focus | Hide actions from the keyboard |
 | Keep the two dark blocks in `tokens.css` identical | Use `light-dark()` (WebKitGTK) |
 | Add colours to `tokens.css` only, and pass the APCA test | Write a colour literal anywhere else, or judge contrast by eye |
-| Write words in `--fg` or `--fg-muted`; orange words in `--accent-text` | Write readable text in `--fg-faint`, or words in `--accent` |
+| Write words in `--fg` or `--fg-muted`; orange words in `--accent-text` | Write text that the human must read in `--fg-faint`, or words in `--accent` |
 | Use the `--h-*`, `--sp-*`, `--r-*`, `--t-*` and `--z-*` scales | Invent a size, gap, radius, font size or layer |
