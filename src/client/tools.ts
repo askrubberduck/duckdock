@@ -233,19 +233,14 @@ export function duckRow(
   }
 }
 
-// What a line chat says to the factory (factorySayOf, DD-172), as its bubble: what it is (label), the chat's ticket or
-// the one it proposed (key), a title, its text's first FOLD_LINES lines up to FOLD_CHARS (more: the rest folds) and,
-// a dispute's, its criterion and the verdict the factory told the chat (UserOrigin's dispute).
-const FOLD_LINES = 3,
-  FOLD_CHARS = 400,
-  TITLE_CHARS = 160
+// What a line chat says to the factory (factorySayOf, DD-172): what it is (label), the chat's ticket or the one it
+// proposed (key), a title, its text and, a dispute's, its criterion and the verdict the factory told the chat
+// (UserOrigin's dispute).
 export interface FactorySay {
   label: string
   key?: string
   title?: string
   text: string
-  lines: string[]
-  more: boolean
   criterion?: string
   verdict?: Disputed['verdict']
 }
@@ -263,17 +258,7 @@ export function factorySayOf(
     e.type === 'user' && e.origin?.kind === 'factory' ? [{ seq: e.seq, o: e.origin }] : [],
   )
   const key = origins.findLast((x) => x.seq < c.seq && x.o.ticket)?.o.ticket
-  const body = (text: string, title?: string) => {
-    const ls = text.split('\n').filter((l) => l.trim()),
-      head = ls.slice(0, FOLD_LINES).join('\n'),
-      cut = head.length > FOLD_CHARS
-    return {
-      text,
-      lines: (cut ? capped(head, FOLD_CHARS) : head).split('\n').filter(Boolean),
-      more: cut || ls.length > FOLD_LINES || (!!title && title.length > TITLE_CHARS),
-      ...(title && { title: capped(title, TITLE_CHARS) }),
-    }
-  }
+  const body = (text: string, title?: string) => ({ text: text.trim(), ...(title && { title }) })
   if (tool === 'factory_result') {
     const [head = '', ...rest] = s('text').trim().split('\n')
     return { label: t('fsay.result'), ...(key && { key }), ...body(rest.join('\n'), head.replace(/^#+\s*/, '').trim()) }

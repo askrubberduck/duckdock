@@ -7,6 +7,7 @@ import { type ReactNode } from 'react'
 import { artName } from '../client/artifacts.ts'
 import { planName } from '../client/handoff.ts'
 import { AGENT_NAME, ctxSize, msgHead, msgState, stepLook } from '../client/look.ts'
+import { heldNote, originNote, sentNote } from '../client/note.ts'
 import { commentAt, msgSegs } from '../client/quotes.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, thinkStep, TODO_GLYPH, todoCount, withWho } from '../client/steps.ts'
 import { imgExt, kb, noticeLine, report, summary, switchLine } from '../client/store.ts'
@@ -17,11 +18,11 @@ import { QChip, ReviewCard } from './cards.tsx'
 import { cut } from './keys.ts'
 import {
   chatNear,
-  From,
   Gutter,
   FirstLine,
   KIND,
   Live,
+  NoteBlock,
   RunAge,
   RunEndText,
   SHELL,
@@ -29,7 +30,7 @@ import {
   TODO_FG,
   PlanBlock,
 } from './transcript-parts.tsx'
-import { Md, RefText, TicketText } from './transcript-text.tsx'
+import { Md, RefText } from './transcript-text.tsx'
 import type { Shown } from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
@@ -162,13 +163,14 @@ export function eventEntry({
       const parts = e.context ? ctxParts(e.context) : undefined
       if (e.origin && !plan)
         return (
-          <From
-            e={e}
-            o={e.origin}
+          <NoteBlock
+            n={originNote(e.origin)}
+            ts={e.ts}
             open={open === true}
             width={width}
-            toggle={toggle}
+            toggle={() => toggle?.(rowKey(e.seq))}
             go={go}
+            raw={e.text}
           />
         )
       return (
@@ -652,52 +654,28 @@ export function eventEntry({
         )
       }
       return (
-        <box
-          flexDirection="column"
-          marginTop={1}
-          flexShrink={0}
-        >
-          <text fg={C.accentText}>✉ {msgHead(e)}</text>
-          <Gutter
-            g="  ⎿  "
-            fg={C.dim}
-          >
-            <text fg={C.dim}>
-              <TicketText s={e.text} />
-            </text>
-          </Gutter>
-          {pending && (
-            <text fg={C.warn}>
-              {'  ⎿  '}
-              {t('msg.tuiWaiting')}
-            </text>
-          )}
-        </box>
+        <NoteBlock
+          n={heldNote(e)}
+          ts={e.ts}
+          open={open}
+          width={width}
+          toggle={() => toggle?.(rowKey(e.seq))}
+          go={go}
+          foot={<text fg={C.warn}>{t('msg.tuiWaiting')}</text>}
+        />
       )
     case 'review':
       return <ReviewCard v={e.review} />
-    case 'message_sent': {
-      const said = msgState(i.k === 'msg' ? i.end : undefined)
+    case 'message_sent':
       return (
-        <box
-          flexDirection="column"
-          marginTop={1}
-          flexShrink={0}
-        >
-          <text fg={C.dim}>
-            ↗ {t('msg.to')} {e.toTitle}
-            <span fg={C[said.role]}>{` · ${said.text}`}</span>
-          </text>
-          <Gutter
-            g="  ⎿  "
-            fg={C.dim}
-          >
-            <text fg={C.dim}>
-              <TicketText s={e.text} />
-            </text>
-          </Gutter>
-        </box>
+        <NoteBlock
+          n={sentNote(e, i.k === 'msg' ? i.end : undefined)}
+          ts={e.ts}
+          open={open}
+          width={width}
+          toggle={() => toggle?.(rowKey(e.seq))}
+          go={go}
+        />
       )
-    }
   }
 }

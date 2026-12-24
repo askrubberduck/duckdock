@@ -138,111 +138,63 @@
   font-size: var(--t-xs);
   color: var(--fg-muted);
 }
-/* Not the user's words, received (item-body.tsx From): a strip in its source's colour (--c, set from look.ts
-   FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
-   chat outlined. */
-.recv {
+/* A message that came to the chat or left it (chat-note.tsx): a strip in its source's colour (--c, set from look.ts
+   FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.note-line). In the head the
+   names alone shrink. */
+.note {
   --c: var(--fg-muted);
   border-left: 2px solid var(--c);
   padding: 1px 0 1px calc(var(--indent) - 2px); /* the 2px rule, so the text starts on --indent */
   display: grid;
   gap: var(--sp-1);
 }
-.recv .h {
+.note > * {
+  min-width: 0;
+}
+.note-h {
   display: flex;
   gap: var(--sp-2);
-  align-items: center;
+  align-items: baseline;
   color: var(--fg-muted);
   white-space: nowrap;
-  min-width: 0;
 }
-.recv .h > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.recv .h > :is(.t, .g, button:not(.link)) {
+.note-h > * {
   flex: none;
 }
-.recv .g,
-.recv-line .g {
+.note-h > .name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+  color: var(--fg);
+}
+/* beside a name the state stays whole */
+.note-h > .state:not(.name ~ *) {
+  flex: 0 1 auto;
+}
+.note-h b {
+  color: var(--fg);
+}
+.note .g,
+.note-line .g {
   color: var(--c);
   font-family: var(--font-mono);
 }
-.recv .h b,
-.msg-head b {
-  color: var(--fg);
-}
-.recv .h .t,
-.recv-line .t {
-  margin-left: auto;
-  color: var(--fg-muted);
-}
-.recv .b .fold-box.shut {
-  max-height: calc(3 * var(--lh-sm));
-}
-.recv .more {
-  justify-self: start;
-  color: var(--fg-muted);
-}
-.recv-line .g {
-  width: 16px;
-  text-align: center;
+.note-line .g {
   flex: none;
 }
-.msg-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  color: var(--fg-muted);
-  min-width: 0;
-}
-.msg-head > .t {
+.note-h .t,
+.note-line .t {
   margin-left: auto;
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.msg-out {
-  align-self: flex-end;
-  max-width: 80%;
-  background: var(--surface-2);
-  padding: var(--sp-2) var(--sp-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-/* to the factory (DD-172): its ⚡ */
-.msg-out.fac .glyph {
-  color: var(--fg);
-  font-family: var(--font-mono);
-}
-.msg-out.fac > .link {
-  align-self: flex-start;
-}
-.msg-quote {
-  border-left: 2px solid var(--border);
-  padding-left: var(--sp-2);
+  font-size: var(--t-xs);
   color: var(--fg-muted);
 }
-.say-tags {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  gap: var(--sp-1);
-  color: var(--fg);
-  font-family: var(--font-mono);
+.note .fold-box.shut {
+  max-height: calc(3 * var(--lh-sm));
 }
-.msg-body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.msg-head > .pill {
-  margin-left: auto;
-  font: var(--t-xs)/var(--font-extent) var(--font-mono);
-  padding: 0 var(--sp-1);
-  border: 1px solid currentColor;
-  white-space: nowrap;
+.note > .btn {
+  justify-self: start;
+  padding-inline: 0;
 }
 .agent {
   display: flex;
@@ -355,10 +307,6 @@ summary.tool-line:hover {
 }
 .tool-view > .md-view {
   overflow: auto;
-}
-.recv .h > .link {
-  display: block;
-  text-align: left;
 }
 .chat-thread .g {
   color: var(--c);

@@ -1,17 +1,16 @@
-// The transcript's shared parts: the gutter, a message's head (From), a running command's age, end and live output
+// The transcript's shared parts: the gutter, a message (NoteBlock), a running command's age, end and live output
 // (RunAge, RunEndText, Live, LiveBlocks), the step marks and kinds. Entry (transcript.tsx) and the events use them.
 
 import { MouseButton, type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { fromOf } from '../client/board.ts'
 import { useElapsed } from '../client/clock.ts'
 import { fmtTime, stepLook } from '../client/look.ts'
+import { type Note, noteArrow } from '../client/note.ts'
 import { liveLines, runEnd, type StepKind } from '../client/steps.ts'
 import { type liveBlocks, state } from '../client/store.ts'
-import { rowKey, type OpenKey } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
+import { type SessionId } from '../protocol.ts'
 import { cut, spinFrame } from './keys.ts'
 import { Md, TicketText } from './transcript-text.tsx'
 import { C, Click } from './views.tsx'
@@ -37,28 +36,31 @@ export const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; to
     </box>
   </box>
 )
-// A message hostd sent the chat (fromOf). Asking for work: ┃ in its source's colour down its head and its text, 3 rows
-// until open; else one row, a tool's. Open (a click): the text the agent got, frame and all. A click on the sender
-// chat opens it (go).
+// A message that came to the chat or left it (client/note.ts): ┃ in its source's colour down its head and its text, 3
+// rows until open; one that only reminds or informs is one row, a tool's. raw: the text as the agent got it, frame and
+// all, shown open; foot: a line under it. A click on the other chat opens it (go).
 const FOLD = 3
-export function From({
-  e,
-  o,
+export function NoteBlock({
+  n,
+  ts,
   open,
   width,
   toggle,
   go,
+  raw,
+  foot,
 }: {
-  e: Extract<SessionEvent, { type: 'user' }>
-  o: UserOrigin
+  n: Note
+  ts: number
   open: boolean
   width: number
-  toggle?: (key: OpenKey) => void
+  toggle?: () => void
   go?: (id: SessionId) => void
+  raw?: string
+  foot?: ReactNode
 }) {
-  const f = fromOf(o),
-    fg = C[f.tone],
-    at = ` ${fmtTime(e.ts)}`
+  const fg = C[n.tone],
+    click = (m: { button: number }) => m.button === MouseButton.LEFT && toggle?.()
   const head = (
     <box
       flexDirection="row"
@@ -69,19 +71,19 @@ export function From({
         height={1}
         fg={C.dim}
       >
-        <span fg={fg}>{f.glyph}</span> <b>{f.label}</b>
-        {f.named ? ' ' : ' · '}
+        <span fg={fg}>{`${n.glyph} ${noteArrow(n)}`}</span> <b>{n.label}</b>
       </text>
-      {f.chat && (
+      {n.chat && (
         <Click
-          flexShrink={0}
-          click={(m) => void (m.button === MouseButton.LEFT && go?.(f.chat!.id))}
+          flexShrink={1}
+          click={(m) => void (m.button === MouseButton.LEFT && go?.(n.chat!.id))}
         >
           <text
             height={1}
+            wrapMode="none"
             fg={C.link}
           >
-            {f.chat.title}
+            {` ${n.chat.title}`}
           </text>
         </Click>
       )}
@@ -92,28 +94,31 @@ export function From({
         wrapMode="none"
         fg={C.dim}
       >
-        {f.by}
-        {f.what
-          && (f.strip
-            ? `${f.chat || f.by ? (f.named ? ' · ' : ' ') : ''}${f.what}`
-            : `${f.what}: ${f.text.split('\n', 1)[0]}`)}
-        {f.ticket && (
+        {n.by && ` ${n.by}`}
+        {n.ticket && (
           <>
             {' '}
-            <TicketText s={f.ticket} />
+            <TicketText s={n.ticket} />
           </>
         )}
+        {n.state && <span fg={C[n.state.role ?? 'muted']}>{` · ${n.state.text}`}</span>}
+        {n.quiet && `: ${n.text.split('\n', 1)[0]}`}
       </text>
-      <text fg={C.faint}>{at}</text>
+      <text
+        flexShrink={0}
+        fg={C.faint}
+      >
+        {` ${fmtTime(ts)}`}
+      </text>
     </box>
   )
-  const framed = open && <text fg={C.dim}>{e.text}</text>
-  if (!f.strip)
+  const framed = open && raw !== undefined && <text fg={C.dim}>{raw}</text>
+  if (n.quiet)
     return (
       <Click
         flexDirection="column"
         marginTop={1}
-        click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
+        click={click}
       >
         {head}
         {framed && (
@@ -126,8 +131,11 @@ export function From({
         )}
       </Click>
     )
-  // rows the text wraps to at this width, about (a long one folds)
-  const rows = f.text.split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(1, width - 2))), 0)
+  // rows the title and the text wrap to at this width, about (a long one folds)
+  const rows = [...(n.title ? [n.title] : []), ...n.text.split('\n')].reduce(
+    (a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(1, width - 2))),
+    0,
+  )
   return (
     <box
       flexDirection="column"
@@ -139,21 +147,38 @@ export function From({
       paddingLeft={1}
     >
       {head}
+      {n.quote && (
+        <text
+          fg={C.dim}
+          wrapMode="none"
+        >
+          {cut(n.quote, width - 2)}
+        </text>
+      )}
       <text
         fg={C.text}
         {...(!open && rows > FOLD && { height: FOLD })}
       >
-        <TicketText s={f.text} />
+        {n.title && (
+          <b>
+            <TicketText s={n.title} />
+            {n.text && '\n'}
+          </b>
+        )}
+        <TicketText s={n.text} />
       </text>
-      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
-        <text
-          fg={C.dim}
-          height={1}
-        >
-          {open ? '▾' : '▸'} {t('msg.asGot')}
-        </text>
-      </Click>
+      {(raw !== undefined || rows > FOLD) && (
+        <Click click={click}>
+          <text
+            fg={C.dim}
+            height={1}
+          >
+            {open ? '▾' : '▸'} {t(raw !== undefined ? 'msg.asGot' : open ? 'lane.less' : 'lane.more')}
+          </text>
+        </Click>
+      )}
       {framed}
+      {foot}
     </box>
   )
 }

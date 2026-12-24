@@ -18,11 +18,11 @@ import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { ChatHistory } from './chat-history.tsx'
-import { LineItem } from './chat-rows-board.tsx'
 import { Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat, openTool } from './chat.tsx'
 import { all, html, settle } from './factory-harness.tsx'
+import { LineItem } from './item-body.tsx'
 
 const evs = (es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
@@ -318,7 +318,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
     { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
   ])
-  expect(asked).not.toContain('msg-out fac')
+  expect(asked).not.toContain('class="note"')
   expect(asked).toContain('<span class="trunc">to the factory</span>')
 
   const turned = page(

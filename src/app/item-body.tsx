@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 // One feed item as a row: its body by kind, its omitted-event lines, a board thread; and the rows only it shows.
 
-import { type CSSProperties, type ReactNode, useContext, useState } from 'react'
+import { type CSSProperties, type ReactNode, createContext, useContext, useState } from 'react'
 
 import { artName } from '../client/artifacts.ts'
-import { fromOf } from '../client/board.ts'
 import { sentRefs } from '../client/complete.ts'
 import { AGENT_NAME, ctxSize, FROM_LOOK, fmtTime, fullTime, msgHead, msgState, stepLook } from '../client/look.ts'
 import { loopback } from '../client/loopback.ts'
+import { factoryNote, heldNote, originNote, postNote, sentNote } from '../client/note.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../client/store.ts'
 import { planDoc, planHead } from '../client/tools.ts'
@@ -26,11 +26,11 @@ import {
   type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type SessionId } from '../protocol.ts'
+import { type FactoryItem, type SessionId } from '../protocol.ts'
 import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { AskCard, Verdict, HostDown } from './chat-cards.tsx'
 import { type Approve, TodoList, Approval } from './chat-composer.tsx'
-import { FactorySayRow, BoardSayRow } from './chat-rows-board.tsx'
+import { NoteBlock } from './chat-note.tsx'
 import { ReviewCard } from './chat-rows-review.tsx'
 import {
   CopyBtn,
@@ -42,7 +42,6 @@ import {
   Mark,
   Omitted,
   OpenEvent,
-  Opens,
   PlanBlock,
   QuestionBlock,
   Row,
@@ -59,99 +58,6 @@ import { lab, openLinks } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
-import { Fold } from './ui/ui.tsx'
-
-// A message hostd sent the chat (fromOf). Asking for work: a strip in its source's colour, its head and its text folded;
-// else one line, a tool row's. Either shows the text the agent got, frame and all, on a click.
-// Its text's fold opens by its openKey, the text as the agent got it by its ctxKey (it shows no context card).
-function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
-  const e = i.e,
-    o = useContext(Opens),
-    folded = !o.isOpen(openKey(i), false),
-    raw = o.isOpen(ctxKey(i), false)
-  const f = fromOf(e.origin!),
-    go = f.chat && link?.(f.chat.id).open,
-    tone = { '--c': `var(--${f.tone})` } as CSSProperties
-  const glyph = <span className="g">{f.glyph}</span>,
-    time = (
-      <span
-        className="t"
-        title={fullTime(e.ts)}
-      >
-        {fmtTime(e.ts)}
-      </span>
-    ),
-    framed = <pre className="log">{e.text}</pre>
-  if (!f.strip)
-    return (
-      <Row
-        at={openKey(i)}
-        className="tool-step recv-line"
-        style={tone}
-        head={
-          <>
-            <span className="hstack mono">
-              {glyph}
-              <span className="flex-none">{f.label}</span>
-              <b className="trunc">
-                {f.what}: {f.text.split('\n', 1)[0]}
-              </b>
-            </span>
-            <span className="meta">{time}</span>
-          </>
-        }
-      >
-        {framed}
-      </Row>
-    )
-  return (
-    <div
-      className="recv"
-      style={tone}
-    >
-      <div className="h">
-        {glyph}
-        <b>{f.label}</b>
-        {!f.named && '·'}
-        {f.chat
-          && (go ? (
-            <button
-              className="link trunc"
-              onClick={go}
-            >
-              {f.chat.title}
-            </button>
-          ) : (
-            <span>{f.chat.title}</span>
-          ))}
-        {f.by && <span>{f.by}</span>}
-        {f.named && f.what && '·'}
-        {f.what && <span>{f.what}</span>}
-        {f.ticket && <TicketText s={f.ticket} />}
-        {time}
-        <CopyBtn text={f.text} />
-      </div>
-      <div className="b">
-        <Fold
-          open={!folded}
-          toggle={() => o.toggle(openKey(i), !folded)}
-        >
-          <Markdown text={f.text} />
-        </Fold>
-      </div>
-      <button
-        type="button"
-        className="link more"
-        aria-expanded={raw}
-        onClick={() => o.toggle(ctxKey(i), raw)}
-      >
-        <Chev />
-        {t('msg.asGot')}
-      </button>
-      {raw && framed}
-    </div>
-  )
-}
 
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
 // here: one line that follows its resolution.
@@ -165,83 +71,60 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     setBusy(b)
     void Promise.resolve(f()).finally(() => setBusy(null))
   }
-  const e = i.e,
-    { text: said, role } = msgState(i.end)
-  if (e.type === 'message_sent') {
-    const go = link?.(e.to).open,
-      tone = role === 'muted' ? '' : ` ${role}`
+  const e = i.e
+  if (e.type === 'message_sent')
     return (
-      <div className="msg-out">
-        <div className="msg-head">
-          <Icon
-            name="forward"
-            size={12}
-          />
-          <span>
-            {t('msg.to')}{' '}
-            {go ? (
-              <button
-                className="link"
-                onClick={go}
-              >
-                {e.toTitle}
-              </button>
-            ) : (
-              e.toTitle
-            )}
-          </span>
-          <span className={`pill${tone}`}>{said}</span>
-        </div>
-        <div className="msg-body">
-          <TicketText s={e.text} />
-        </div>
-      </div>
+      <NoteBlock
+        n={sentNote(e, i.end)}
+        ts={e.ts}
+        at={openKey(i)}
+        link={link}
+      />
     )
-  }
   const head = msgHead(e)
   if (i.end || e.auto)
     return (
       <LinkRow
-        text={e.auto && !i.end ? head : `${head} · ${said}`}
+        text={e.auto && !i.end ? head : `${head} · ${msgState(i.end).text}`}
         open={link?.(e.from).open}
       />
     )
   return (
-    <div className="decision">
-      <div className="decision-head">
-        <b>{head}</b>
-      </div>
-      <div className="output">
-        <pre>{e.text}</pre>
-      </div>
-      <div className="decision-actions">
-        <button
-          className="btn solid sm"
-          disabled={off || !deliver || !!busy}
-          onClick={() => act('deliver', () => deliver?.act(e.id, true))}
-        >
-          {busy === 'deliver' ? t('msg.delivering') : t('msg.deliver')}
-          {keys && <kbd>y</kbd>}
-        </button>
-        {e.returned && (
+    <NoteBlock
+      n={heldNote(e)}
+      ts={e.ts}
+      at={openKey(i)}
+      link={link}
+      foot={
+        <>
+          <button
+            className="btn solid sm"
+            disabled={off || !deliver || !!busy}
+            onClick={() => act('deliver', () => deliver?.act(e.id, true))}
+          >
+            {busy === 'deliver' ? t('msg.delivering') : t('msg.deliver')}
+            {keys && <kbd>y</kbd>}
+          </button>
+          {e.returned && (
+            <button
+              className="btn sm"
+              disabled={off || !deliver?.edit || !!busy}
+              onClick={() => act('edit', () => deliver?.edit?.(e.id, e.text))}
+            >
+              {t('msg.edit')}
+            </button>
+          )}
           <button
             className="btn sm"
-            disabled={off || !deliver?.edit || !!busy}
-            onClick={() => act('edit', () => deliver?.edit?.(e.id, e.text))}
+            disabled={off || !deliver || !!busy}
+            onClick={() => act('discard', () => deliver?.act(e.id, false))}
           >
-            {t('msg.edit')}
+            {t('msg.discard')}
+            {keys && <kbd>n</kbd>}
           </button>
-        )}
-        <button
-          className="btn sm"
-          disabled={off || !deliver || !!busy}
-          onClick={() => act('discard', () => deliver?.act(e.id, false))}
-        >
-          {t('msg.discard')}
-          {keys && <kbd>n</kbd>}
-        </button>
-      </div>
-    </div>
+        </>
+      }
+    />
   )
 }
 
@@ -454,6 +337,9 @@ function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: 
   )
 }
 
+// The open chat's factory item (its lane's): where a dispute stands.
+export const LineItem = createContext<Pick<FactoryItem, 'waits'> | undefined>(undefined)
+
 // An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
 // (a group's or an agent's steps are never asked about, nor a handoff).
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
@@ -498,13 +384,17 @@ function ItemBody({
   file?: LoadFile
   fresh?: boolean
 }) {
+  const line = useContext(LineItem)
   switch (i.k) {
     case 'user': {
       if (i.e.origin && !i.e.planFrom)
         return (
-          <From
-            i={i}
+          <NoteBlock
+            n={originNote(i.e.origin)}
+            ts={i.e.ts}
+            at={openKey(i)}
             link={link}
+            raw={{ at: ctxKey(i), text: i.e.text }}
           />
         )
       const mirror = i.e.planFrom && (
@@ -763,19 +653,16 @@ function ItemBody({
             open
           />
         )
-      if (i.told && i.call && !asking && !i.result?.isError)
+      const say =
+        asking || i.result?.isError
+          ? undefined
+          : (i.told && factoryNote(i.told, line)) || (i.said && postNote(i.said, (id) => link?.(id).title))
+      if (say && i.call)
         return (
-          <FactorySayRow
-            p={i.told}
+          <NoteBlock
+            n={say}
             ts={i.call.ts}
             at={openKey(i)}
-          />
-        )
-      if (i.said && i.call && !asking && !i.result?.isError)
-        return (
-          <BoardSayRow
-            p={i.said}
-            ts={i.call.ts}
             link={link}
           />
         )
