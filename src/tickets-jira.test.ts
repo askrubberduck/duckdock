@@ -457,13 +457,16 @@ describe('a Jira ticket from the list to its links', () => {
     ])
   })
 
-  test('a link that fails after the creates returns what was made, and the error', async () => {
-    answer = (r) => (r.url.endsWith('/issueLink') ? { errorMessages: ['no link type'] } : jira(r))
-    const r = await tickets(MAPPED).create([{ ref: 'x', title: 'X', body: '', relates: ['OPS-1'] }], ORIGIN)
-    expect(r).toEqual({
-      created: [{ ref: 'x', key: 'API-11', url: `${S}/browse/API-11` }],
-      error: 'jira: 200 no link type',
-    })
+  test('links after the creates: a refused one is named and the rest are made; an outage stops there', async () => {
+    let status = 400
+    const no = () => Response.json({ errorMessages: ['no link type'] }, { status })
+    answer = (r) => (r.url.endsWith('/issueLink') && r.body.type.name === 'Blocks' ? no() : jira(r))
+    const x = { ref: 'x', title: 'X', body: '', blockedBy: ['OPS-1', 'OPS-2'], relates: ['OPS-3'] }
+    const made = { created: [{ ref: 'x', key: 'API-11', url: `${S}/browse/API-11` }] }
+    const refused = 'jira: 400 no link type (not linked: OPS-1 blocks API-11, OPS-2 blocks API-11)'
+    expect(await tickets(MAPPED).create([x], ORIGIN)).toEqual({ ...made, error: refused })
+    expect([calls.at(-1)!.body.type.name, (status = 502)]).toEqual(['Relates', 502])
+    expect((await tickets(MAPPED).create([x], ORIGIN)).error).toBe('jira: 502 no link type')
   })
 
   test('a reply with a null or empty body: a 2xx is success, any other status an error naming it', async () => {

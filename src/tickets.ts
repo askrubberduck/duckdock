@@ -203,6 +203,11 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 // readMs or writeMs it fails unsent: whoever asked gives up at 30 s (trackerLimits.askMs), and a write must not run then.
 // mutable for tests
 export const trackerPace = { atOnce: 4, readMs: 20_000, writeMs: 8000, retries: 2, unsaidMs: 2000 }
+// The tracker's no to this one request (refused: its port's, unsent): the next may pass. Not a bad login, a rate limit or an outage.
+const refusal = (e: unknown) => {
+  const x = e as { absent?: boolean; refused?: boolean; limited?: boolean; status?: number }
+  return !!x.absent || !!x.refused || (!x.limited && !!x.status && x.status < 500 && x.status !== 401)
+}
 const limited = (ms: number) => new Error(`429 rate-limited: again in ${Math.ceil(ms / 1000)} s`)
 function pace() {
   let busy = 0,
@@ -288,6 +293,7 @@ export function createTickets(
     const secrets = trackerSecrets(c),
       own = paces[p.name],
       by = Date.now() + (read ? trackerPace.readMs : trackerPace.writeMs)
+    let held = false // the last answer was a rate limit
     // A read that a 429 refused goes again after the pause; a write's refusal is its caller's.
     const send = async (left: number): Promise<Response> => {
       await own.clear(by)
@@ -305,6 +311,7 @@ export function createTickets(
             signal: AbortSignal.timeout(20_000),
           }))
       const after = p.limited?.(r.status, r.headers) ?? (r.status === 429 ? r.headers.get('retry-after') : undefined)
+      held = after !== undefined
       if (after === undefined) return r
       own.refused(after)
       return left && read ? send(left - 1) : r
@@ -332,6 +339,7 @@ export function createTickets(
       throw Object.assign(new Error(redact(`${p.name}: ${(e as Error)?.message ?? e}`, secrets)), {
         absent: !!(e as { absent?: boolean } | null)?.absent,
         status: (e as { status?: number } | null)?.status,
+        limited: held,
       })
     }
   }
@@ -380,20 +388,24 @@ export function createTickets(
   }
 
   // Creates items in order (parents first), each parent an earlier item's ref or an existing key. Then the relations,
-  // a pair once (relates named from both sides too). A failure stops there and returns what was created: no rollback,
-  // deleting in a tracker is worse than leaving.
+  // a pair once (relates named from both sides too). A relation the tracker refuses is named in error and the rest go on;
+  // any other failure stops there. What was created is returned: no rollback, deleting in a tracker is worse than leaving.
   async function create(
     p: TrackerPort,
     items: TicketDraft[],
     m?: RepoMap,
   ): Promise<{ created: Created[]; error?: string }> {
     const created: Created[] = [],
-      ids = new Map<string, string>() // ref -> Linear id or Jira key
+      ids = new Map<string, string>(), // ref -> Linear id or Jira key
+      unmade = new Map<string, string[]>() // a refusal's text -> the relations it refused
+    const error = (last?: string) =>
+      [...[...unmade].map(([text, xs]) => `${text} (not linked: ${xs.join(', ')})`), ...(last ? [last] : [])].join('; ')
     const ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x))
     try {
       await p.create(items, m, ext, ids, created)
       const done = new Set<string>(),
-        idOf = async (n: string) => ids.get(n) ?? p.issueId(n)
+        idOf = async (n: string) => ids.get(n) ?? p.issueId(n),
+        keyOf = (n: string) => created.find((x) => x.ref === n)?.key ?? n
       for (const x of items)
         for (const [kind, ns] of [
           ['blocks', x.blockedBy],
@@ -404,13 +416,22 @@ export function createTickets(
               pair = `${kind} ${kind === 'blocks' ? [from, to] : [from, to].sort()}`
             if (done.has(pair)) continue
             done.add(pair)
-            await p.relate(kind, await idOf(from), await idOf(to))
+            try {
+              await p.relate(kind, await idOf(from), await idOf(to))
+            } catch (e) {
+              if (!refusal(e)) throw e
+              const text = (e as Error).message
+              unmade.set(text, [
+                ...(unmade.get(text) ?? []),
+                `${keyOf(from)} ${kind === 'blocks' ? 'blocks' : 'relates to'} ${keyOf(to)}`,
+              ])
+            }
           }
     } catch (e) {
       if (!created.length) throw e
-      return { created, error: String((e as Error)?.message ?? e) }
+      return { created, error: error(String((e as Error)?.message ?? e)) }
     }
-    return { created }
+    return { created, ...(unmade.size && { error: error() }) }
   }
 
   async function view(p: TrackerPort, key: string): Promise<TicketView> {

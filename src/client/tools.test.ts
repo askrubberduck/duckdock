@@ -44,7 +44,7 @@ test("duckdock's dispatcher asks its own question, under each agent's name for t
 })
 
 test("a ticket_create's result: the keys the clients read back are the lines mcp.ts writes (DD-171)", () => {
-  const out = [createdLine({ ref: 'a b', key: 'DD-170', url: 'https://x/DD-170' }), 'Stopped there: no'].join('\n')
+  const out = [createdLine({ ref: 'a b', key: 'DD-170', url: 'https://x/DD-170' }), 'Not finished: no'].join('\n')
   expect([...createdKeys(out)]).toEqual([['a b', 'DD-170']])
 })
 

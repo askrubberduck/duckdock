@@ -55,8 +55,7 @@ export function gitlabTracker(c: Trackers, req: Req, origin: string | undefined)
       target_issue_iid,
       link_type: kind === 'blocks' ? 'blocks' : 'relates_to',
     }).catch((e: Error & { status?: number }) => {
-      if (kind === 'blocks' && e.status === 403)
-        throw new Error(`${e.message} ("blocks" links need GitLab Premium or Ultimate)`)
+      if (kind === 'blocks' && e.status === 403) e.message += ' ("blocks" links need GitLab Premium or Ultimate)'
       throw e
     })
   }

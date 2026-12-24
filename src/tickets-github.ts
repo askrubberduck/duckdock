@@ -192,7 +192,10 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
     },
     issueId: async (key) => idOf(key, await issue(key)),
     async relate(kind, from, to) {
-      if (kind === 'related') throw new Error('github: issues have no "relates to" link; name the issue in the text')
+      if (kind === 'related')
+        throw Object.assign(new Error('github: issues have no "relates to" link; name the issue in the text'), {
+          refused: true,
+        })
       await gh(GH.unread, `${two(to)[0]}/dependencies/blocked_by`, 'POST', { issue_id: Number(two(from)[1]) })
     },
     async unrelate(id) {
@@ -200,11 +203,9 @@ export function githubTracker(c: Trackers, req: Req, origin: string | undefined)
       await gh(GH.unread, `${path}/dependencies/blocked_by/${blocker}`, 'DELETE')
     },
 
-    // A parent takes sub-issues; an epic is any issue. No "relates to": refused before the first write.
+    // A parent takes sub-issues; an epic is any issue.
     async create(items, _m, ext, ids, created) {
       const repo = keys.repo()
-      if (items.some((x) => x.relates?.length))
-        throw new Error('github: issues have no "relates to" link; name the issue in the text')
       if (ext) ids.set(ext, idOf(ext, await issue(ext)))
       for (const x of items) {
         const i = await gh(GH.issue, `/repos/${repo}/issues`, 'POST', { title: x.title, body: x.body }),

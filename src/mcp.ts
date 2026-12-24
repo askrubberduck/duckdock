@@ -750,7 +750,7 @@ function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
   if (op === 'create') {
     if (!r || !('created' in r)) throw new Error('no created tickets in the answer')
     const { created, error } = r
-    return [...created.map(createdLine), ...(error ? [`Stopped there: ${error}`] : [])].join('\n')
+    return [...created.map(createdLine), ...(error ? [`Not finished: ${error}`] : [])].join('\n')
   }
   if (op === 'move') return `Moved to ${String((r && 'state' in r ? r.state : undefined) ?? 'the new status')}.`
   if (op === 'link') return 'Links updated.'
