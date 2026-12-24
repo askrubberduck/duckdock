@@ -12,6 +12,8 @@ const side = int.refine((n) => n >= 200 && n <= MAX_SIDE, { error: `200 to ${MAX
   size = { width: side, height: side, touch: bool },
   at = { x: between(0, MAX_SIDE), y: between(0, MAX_SIDE) },
   mods = int.refine((n) => n >= 0 && n <= 15, { error: '0 to 15' }).optional() // 1 Alt, 2 Ctrl, 4 Meta, 8 Shift
+// As typed: a space or an Enter alone is text too.
+const typing = (hi: number) => rule<string>(`1 to ${hi} characters`, (v) => isStr(v) && v.length > 0 && v.length <= hi)
 // No file:, no chrome:, no javascript:.
 const webUrl = rule<string>('an http or https address', (v) => {
   const u = isStr(v) && v.length <= 8192 ? URL.parse(v) : null
@@ -43,13 +45,13 @@ export const screenInput = z.discriminatedUnion(
     P({
       do: z.literal('key'),
       type: oneOf(['down', 'up']),
-      key: chars(1, 50),
+      key: typing(50),
       code: chars(0, 50),
       keyCode: nonNeg,
-      text: chars(1, 10).optional(),
+      text: typing(10).optional(),
       mods,
     }),
-    P({ do: z.literal('text'), text: chars(1, 20_000) }), // a phone's keyboard, a paste
+    P({ do: z.literal('text'), text: typing(20_000) }), // a phone's keyboard, a paste
   ],
   { error: 'a screen input' },
 )

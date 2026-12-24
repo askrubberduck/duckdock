@@ -46,6 +46,7 @@ import { hubPlaced } from './kit-look.ts'
 import { sharedLabs } from './labs.ts'
 import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
 import { ALIVE_OPTS, memberBridge, mux, routeOf } from './route.ts'
+import { hostScreen } from './screens.ts'
 import { hostTerm } from './terms.ts'
 import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
@@ -798,6 +799,7 @@ export function createClient(
         )) ?? -1
       ) // -1: exit event lost
     },
+    screen: hostScreen,
     terminal: (o) => hostTerm(o, async () => byName(o.host).call('host.terms', {})),
     // No terminal (its own session: /dev/tty opens nothing) and stdin closed: stdout and stderr go to onData.
     async hidden(host, argv, onData) {

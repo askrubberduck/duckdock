@@ -21,7 +21,7 @@ type Wire = {
   kill: () => void
   ends: () => Promise<boolean> // whether the terminal itself is gone; a rejection: not known
 }
-const spawnWire = (argv: string[], env?: Record<string, string | undefined>, cwd?: string) => {
+export const spawnWire = (argv: string[], env?: Record<string, string | undefined>, cwd?: string) => {
   const p = Bun.spawn(argv, { cwd, ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
   return {
     write: (s: string) => void pipeWrite(p, s),

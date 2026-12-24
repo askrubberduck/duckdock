@@ -310,7 +310,7 @@ export type RpcResponse = {
 // or does not answer (host names it, or 'unknown'; the human confirms).
 // behind: a move of the hub while a machine lacks the newest files of a synced folder: the human waits, or confirms.
 // installing: what the call needs installs on this machine now; the same call works later.
-// browser: a screen needs Chrome, and this host has none, or it does not start.
+// browser: a screen needs Chrome, and this host has none. sandbox: it has one that may not start its sandbox.
 // done: a ONCE call's retry whose first run ended past ONCE_MS, its row still kept: it ran, its result is gone; nothing
 // runs.
 export type ErrorKind =
@@ -330,6 +330,7 @@ export type ErrorKind =
   | 'behind'
   | 'installing'
   | 'browser'
+  | 'sandbox'
   // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a factory key's edit that
   // another write made unsafe: keyMoved; a plan's hand-off whose plan no longer waits, or whose chat is not the one its
   // hand-off made: handOffOk)

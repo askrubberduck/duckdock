@@ -14,7 +14,8 @@ paths:
   What a screen is stays behind `ScreenPort`. `src/hostd/screen-web.ts` is a page in Chrome.
 - Chrome runs on the host, with a profile for each project (`<home>/screens/<project>`), never the human's own. hostd
   never turns its sandbox off and opens no port: CDP goes over a pipe, and hostd itself answers the helper page's
-  request. A Chrome that does not start is kind `browser`.
+  request. A host with no Chrome is kind `browser`. One whose
+  sandbox cannot start is kind `sandbox`.
 - A viewer has a raw connection of its own (`screen.attach`). It sends nothing before the answer: hostd cuts a
   connection that does. It acks each frame. Past the limit on the way, only the newest picture waits.
 - Each viewer has its own encoder, so a slow viewer never breaks another one's chain of delta frames.

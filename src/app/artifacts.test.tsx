@@ -147,6 +147,7 @@ const fileBodies = (
       drafts: { diff: [], file: [] },
       prThreads: [],
       focus: null,
+      ports: [],
     },
     {
       comment: () => {},
