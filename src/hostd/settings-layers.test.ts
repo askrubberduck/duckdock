@@ -505,6 +505,12 @@ test('layers: each value from its highest layer, and from names that layer; a re
       factory: { maxUsd: 1, maxTurns: 1, proposals: 1, heldDays: 1 },
     }
     const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, proposals: 2, heldDays: 2 } })
+    // the host's sandbox is no project layer, and a repo's file sets no engine, limit or network
+    expect(effective({ sandbox: { on: true, memory: 8 } }, { sandbox: { image: 'node:26' } }).sandbox).toEqual({
+      image: 'node:26',
+    })
+    for (const k of ['on', 'engine', 'memory', 'network'])
+      expect(() => checkProject({ sandbox: { [k]: 1 } })).toThrow(`unknown setting project.sandbox.${k}`)
     const file = { branchPrefix: 'file/', factory: { proposals: 3, heldDays: 3 } },
       local = { factory: { heldDays: 4 } }
     expect(effective({}).branchPrefix).toBe('duckdock/')

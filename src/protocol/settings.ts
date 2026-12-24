@@ -11,7 +11,8 @@ export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
 // lineError: a layer's factory line does not parse (settings-schema.ts parse): lineOf says it, and none of its tables
 // counts.
-export type EffectiveSettings = Omit<HostSettings, 'factory'>
+// sandbox: the project's; the host's is the human's alone, no project layer (hostd/sessions-sandbox.ts)
+export type EffectiveSettings = Omit<HostSettings, 'factory' | 'sandbox'>
   & ProjectSettings & { branchPrefix: string; lineError?: string }
 // The project settings whose inherited value a client shows (SettingsView.under), each with its default filled in.
 export type Inherited = Required<

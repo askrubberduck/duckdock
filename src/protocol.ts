@@ -34,6 +34,7 @@ export * from './protocol/groups.ts'
 export * from './protocol/archive.ts'
 export * from './protocol/hub.ts'
 export * from './protocol/screen.ts'
+export * from './protocol/sandbox.ts'
 export * from './protocol/adapter.ts'
 
 export type {

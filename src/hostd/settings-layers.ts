@@ -225,7 +225,7 @@ export const effective = (
   app: DockSettings = {},
   repo?: ProjectSettings,
 ): EffectiveSettings & { pushUpstream: boolean } => {
-  const { factory: _, spawn: _s, ...h } = host
+  const { factory: _, spawn: _s, sandbox: _b, ...h } = host // sandbox: the project's own is another table
   // the app's mcp: the host's servers (createSettings mcp); its agents: hostd's alone (channelOf)
   const { factory: _f, mcp: _m, repos: _r, spawn: _a, agents: _g, ...a } = app
   const {
