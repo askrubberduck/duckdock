@@ -5,11 +5,11 @@ import { landRepos, taskRepos, type Project, type ProjectId, type PullRequest, t
 import type { GhRole } from './look.ts'
 import { prOf } from './prs.ts'
 import { peekPrs } from './scope.ts'
-import type { HostState } from './types.ts'
+import type { Client, HostState } from './types.ts'
 
-// path: the repository's folder in the task's, as its chats name it ("api", "services/web").
 // Whether a workspace's row has a changes view: a git one's, and a task's (its chat's turns over its repositories).
 export const hasChanges = (p: Pick<Project, 'git'>, w?: Pick<Workspace, 'mode'>) => p.git || w?.mode === 'task'
+// path: the repository's folder in the task's, as its chats name it ("api", "services/web").
 export type TaskRepo = { w: Workspace; path: string; pr?: PullRequest }
 type Trees = Pick<HostState, 'name' | 'workspaces'>
 export const taskTrees = (h: Trees, task: Workspace): TaskRepo[] =>
@@ -46,15 +46,19 @@ export function checksSum(trees: TaskRepo[]) {
 export const reposIn = (h: Pick<HostState, 'projects'> | undefined, p: Pick<Project, 'path' | 'git'>) =>
   taskRepos(p, h?.projects ?? [])
 export const repoPath = (p: Pick<Project, 'path'>, repo: Pick<Project, 'path'>) => repo.path.slice(p.path.length + 1)
-// Where a task can move: to's plain folders with a repository for each of its (protocol landRepos).
-export function moveFolders(from: HostState, task: Workspace, to: Pick<HostState, 'projects'> | undefined) {
-  const trees = taskTrees(from, task).map(({ w, path }) => ({
+// The projects of another host (to) that a workspace can move into: those of its project's approved origin (never an
+// agent's set-url); a task's, the plain folders with a repository for each of its (protocol landRepos). repos: those, as text.
+export async function moveTargets(call: Client['call'], from: HostState, w: Workspace, to: HostState) {
+  if (w.mode !== 'task') {
+    const origin = from.projects.find((p) => p.id === w.projectId)?.approvedOrigin
+    return { projects: origin ? await call(to.name, 'project.match', { origin }) : [], repos: '' }
+  }
+  const trees = taskTrees(from, w).map(({ w, path }) => ({
     path,
     origin: from.projects.find((p) => p.id === w.projectId)?.approvedOrigin ?? null,
   }))
-  const all = to?.projects ?? []
   return {
-    folders: all.filter((p) => !p.git && landRepos(p, all, trees).every(Boolean)),
+    projects: to.projects.filter((p) => !p.git && landRepos(p, to.projects, trees).every(Boolean)),
     repos: trees.map((x) => x.path).join(', '),
   }
 }

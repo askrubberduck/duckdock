@@ -10,7 +10,7 @@ import { gitBusyOf, keepWsStatus, readHost, runGit } from '../../client/scope.ts
 import { offLab } from '../../client/slash.ts'
 import { syncKey, syncList, syncOn, syncSaid, syncStack, syncSteps } from '../../client/stack-sync.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, state, key } from '../../client/store.ts'
-import { moveFolders } from '../../client/task-folder.ts'
+import { moveTargets } from '../../client/task-folder.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
@@ -189,15 +189,15 @@ export function useWsOps(m: WsOpsModel) {
     const go = (to: string) =>
       run(
         (async () => {
-          const dest = moveFolders(
+          const { projects: ps, repos } = await moveTargets(
+            call,
             from,
             ws,
-            state.hosts.find((h) => h.name === to),
+            state.hosts.find((h) => h.name === to)!,
           )
-          const ps = task ? dest.folders : origin ? await call(to, 'project.match', { origin }) : []
           if (ps.length !== 1)
             return notify(
-              `✕ ${task ? t('tui.moveNoFolder', { repos: dest.repos, host: to }) : t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`,
+              `✕ ${task ? t('tui.moveNoFolder', { repos, host: to }) : t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`,
             )
           const o = { workspace: ws.id, project: ps[0]!.id, ...(task && { task }) }
           const r = await moveWorkspace(call, host, to, o, (l) => notify(l))

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { readHost } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { state, wsLabel, msg, tilde } from '../client/store.ts'
-import { moveFolders, taskTrees } from '../client/task-folder.ts'
+import { moveTargets, taskTrees } from '../client/task-folder.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
 import type { WsClient } from './app-types.ts'
@@ -36,9 +36,13 @@ export function MoveModal({
     src = state.hosts.find((x) => x.name === host)
   const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name)
   const [to, setTo] = useState(init ?? others[0] ?? '')
-  const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(
-    null,
-  )
+  const [info, setInfo] = useState<{
+    to: string
+    origin: string | null
+    matches: Project[]
+    repos: string // a task's
+    missing: string[]
+  } | null>(null)
   const [how, setHow] = useState<'match' | 'clone' | 'add'>('match')
   const [pick, setPick] = useState<ProjectId | ''>('')
   const [url, setUrl] = useState('')
@@ -50,14 +54,6 @@ export function MoveModal({
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
   const [diverged, setDiverged] = useState<string | null>(null)
-  const folders =
-    src && task
-      ? moveFolders(
-          src,
-          w,
-          state.hosts.find((x) => x.name === to),
-        )
-      : { folders: [], repos: '' }
   useEffect(() => {
     let live = true
     setInfo(null)
@@ -80,13 +76,12 @@ export function MoveModal({
         (): string[] => [],
       ),
     ]).then(async ([origin, names, have]) => {
-      const matches = task
-        ? folders.folders
-        : origin
-          ? await client.call(to, 'project.match', { origin }).catch((): Project[] => [])
-          : []
+      const dest = state.hosts.find((x) => x.name === to),
+        none = { projects: [], repos: '' }
+      const { projects: matches, repos } =
+        src && dest ? await moveTargets(client.call, src, w, dest).catch(() => none) : none
       if (!live) return
-      setInfo({ to, origin, matches, missing: names.filter((n) => !have.includes(n)) })
+      setInfo({ to, origin, matches, repos, missing: names.filter((n) => !have.includes(n)) })
       setHow(task || matches.length ? 'match' : origin ? 'clone' : 'add')
       setPick(matches.length === 1 ? matches[0]!.id : '')
       setUrl(origin ?? '')
@@ -184,7 +179,7 @@ export function MoveModal({
               {!cur.matches.length && (
                 <span className="xs muted">
                   {task
-                    ? t('move.noFolder', { host: to, repos: folders.repos })
+                    ? t('move.noFolder', { host: to, repos: cur.repos })
                     : cur.origin
                       ? t('move.noMatch', { host: to, origin: cur.origin })
                       : t('move.noOrigin', { host: to })}
