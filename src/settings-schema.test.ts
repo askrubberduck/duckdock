@@ -78,6 +78,10 @@ test('strict: the first issue, as <at> must be <what>', () => {
     expect(strict({ retentionDays: d })).toThrow(
       'host.retentionDays must be a whole number of days, 30 or more, or "off"',
     )
+  // the engine goes into ssh's argv: never an option, a path or another scheme
+  for (const engine of ['ssh://-oProxyCommand=x', 'ssh://a@-x', 'ssh://h/x', 'ssh://h x', 'tcp://h:2375', 'h'])
+    expect(strict({ sandbox: { engine } })).toThrow('host.sandbox.engine must be ssh://host or ssh://user@host:port')
+  expect(strict({ sandbox: { engine: 'ssh://me@build-1:22' } })).not.toThrow()
 })
 
 test('remote.addr: an https origin, lowercase, without a path; null unsets', () => {

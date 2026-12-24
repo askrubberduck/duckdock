@@ -479,6 +479,28 @@ const retentionDays = rule<number | 'off'>(
   'a whole number of days, 30 or more, or "off"',
   (v) => v === 'off' || (whole(v) && v >= 30),
 )
+// Where a chat's sandbox_run runs code (hostd/sessions-sandbox.ts), the human's alone: a repo's file sets no limit, no
+// network and no engine. engine: the Docker of another host over ssh; unset, this host's. memory: GB of one sandbox; cpus:
+// its cores; max: how many run at one time. network: the internet through duckdock's proxy, never a private address.
+const sandbox = table({
+  on: bool,
+  engine: rule<string>(
+    'ssh://host or ssh://user@host:port',
+    (v) => isStr(v) && /^ssh:\/\/(?:[A-Za-z0-9_][\w.-]*@)?[A-Za-z0-9_][\w.-]*(?::\d{1,5})?$/.test(v),
+  ),
+  memory: intRange(1, 1024),
+  cpus: intRange(1, 512),
+  max: intRange(1, 30),
+  network: bool,
+})
+// A project's sandbox: its image, and the command that installs its dependencies there (never on the host).
+const projectSandbox = table({
+  image: rule<string>(
+    'an image name such as node:26 or ghcr.io/owner/name:tag',
+    (v) => isStr(v) && v.length <= 300 && /^[a-z0-9][\w./:@-]*$/i.test(v),
+  ),
+  setup: str,
+})
 // A host group's id (protocol/groups.ts): a uuid the source mints (group.put), a brand of its own.
 export const groupId = rule<string>('a group id', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)).brand<'GroupId'>()
 export type GroupId = z.infer<typeof groupId>
@@ -526,6 +548,7 @@ export const hostSettings = table({
   // Over every host's (dockSettings), whole: a host's checkpoints replace the app's, key by key merging none.
   checkpoints,
   retentionDays,
+  sandbox,
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
   spawn, // over every host's, key by key
@@ -660,6 +683,7 @@ export const projectSettings = table({
   factory: factorySettings,
   permissions, // rules over the host's: a repo's file may only ask or deny
   tasks, // over the host's
+  sandbox: projectSandbox,
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
 })
 export type ProjectSettings = z.infer<typeof projectSettings>
