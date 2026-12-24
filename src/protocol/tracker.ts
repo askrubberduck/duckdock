@@ -89,11 +89,14 @@ export type McpRelayAsk = { name: string; was?: { layer: McpLayer; command: stri
 )
 // What the adapters let through unasked: the reads, and the writes hostd asks itself.
 export const MCP_UNASKED = [...MCP_READ_TOOLS, ...MCP_HOSTD_ASKS] as const
+// A create's answer: the tickets made. unlinked: it did all else, and error names only the links the tracker refused;
+// without it an error stopped the create where it stood.
+export type CreateReply = { created: Created[]; error?: string; unlinked?: true }
 // tracker.call's answer by op (tickets-acts.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
 export type TrackerReply =
   | TicketView
   | TicketList
-  | { created: Created[]; error?: string }
+  | CreateReply
   | { proposed: string; why: string }
   | { id: string }
   | { state: string }

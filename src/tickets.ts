@@ -2,7 +2,7 @@ import { ttlCache } from './cache.ts'
 // Linear and Jira Cloud tickets, GitHub and GitLab issues, for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts, tickets-config.ts). No UI imports: hostd uses it too.
-import { originKey, type TicketDraft } from './protocol.ts'
+import { originKey, type CreateReply, type TicketDraft } from './protocol.ts'
 import { configured } from './tickets-config.ts'
 import { githubTracker } from './tickets-github.ts'
 import { gitlabTracker } from './tickets-gitlab.ts'
@@ -114,11 +114,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
   // Creates items in order (parents first), each parent an earlier item's ref or an existing key. Then the relations,
   // a pair once (relates named from both sides too). A relation the tracker refuses is named in error and the rest go on;
   // any other failure stops there. What was created is returned: no rollback, deleting in a tracker is worse than leaving.
-  async function create(
-    p: TrackerPort,
-    items: TicketDraft[],
-    m?: RepoMap,
-  ): Promise<{ created: Created[]; error?: string }> {
+  async function create(p: TrackerPort, items: TicketDraft[], m?: RepoMap): Promise<CreateReply> {
     const created: Created[] = [],
       ids = new Map<string, string>(), // ref -> Linear id or Jira key
       unmade = new Map<string, string[]>() // a refusal's text -> the relations it refused
@@ -155,7 +151,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
       if (!created.length) throw e
       return { created, error: error(String((e as Error)?.message ?? e)) }
     }
-    return { created, ...(unmade.size && { error: error() }) }
+    return { created, ...(unmade.size && { error: error(), unlinked: true as const }) }
   }
 
   async function view(p: TrackerPort, key: string): Promise<TicketView> {
@@ -340,11 +336,7 @@ export function createTickets(read: () => Trackers, f: Fetch = (url, init) => fe
     // first that has it, Linear then Jira (hostd keeps one client while its synced trackers hold: listings cached there too).
     // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
     // mapped (the factory line's): only the repo's mapped tracker; unmapped, nothing is created.
-    async create(
-      items: TicketDraft[],
-      origin?: string,
-      mapped?: boolean,
-    ): Promise<{ created: Created[]; error?: string }> {
+    async create(items: TicketDraft[], origin?: string, mapped?: boolean): Promise<CreateReply> {
       const c = read(),
         m = repo(c, origin),
         ext = outerParent(items)
