@@ -242,7 +242,7 @@ export function TaskCard({ task, item, heading }: { heading?: string; task: Task
         <span className="ic">#</span>
         <b>{t('lane.task')}</b>
         <span
-          className="muted"
+          className="muted trunc"
           title={fullTime(task.read)}
         >
           {t('lane.read', { key: task.key, at: fmtTime(task.read) })}

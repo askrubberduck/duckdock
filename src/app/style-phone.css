@@ -472,7 +472,7 @@ html.phone .msg-out {
 html.phone .chat .decision-head > .meta {
   max-width: 100%;
 }
-html.phone .chat .decision-actions :is(.btn:not(.ghost), .art-orig) {
+html.phone .chat .decision-actions :is(.btn:not(.ghost), .input, .art-orig) {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch);

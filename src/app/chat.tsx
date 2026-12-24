@@ -295,14 +295,13 @@ function TurnFooter({
       className="spread"
       title={t('chat.turnTip', { n: end.turn, start: fullTime(turn.start), end: fullTime(end.ts) })}
     >
-      <span className="meta">
-        {f.took} · {f.at}
-        {f.model && ` · ${f.model}`}
-        {prefs().showCost && f.cost !== undefined && ` · ${f.cost}`}
+      <span className="meta dots">
+        <span>{f.took}</span>
+        <span>{f.at}</span>
+        {f.model && <span>{f.model}</span>}
+        {prefs().showCost && f.cost !== undefined && <span>{f.cost}</span>}
         {f.files > 0 && (
-          <>
-            {' '}
-            ·{' '}
+          <span>
             <button
               className="link"
               title={f.paths.join('\n')}
@@ -314,12 +313,10 @@ function TurnFooter({
                 del={f.del}
               />
             </button>
-          </>
+          </span>
         )}
         {final?.k === 'text' && fork?.back && final.seq > since && (
-          <>
-            {' '}
-            ·{' '}
+          <span>
             <button
               className="link"
               disabled={off}
@@ -327,12 +324,16 @@ function TurnFooter({
             >
               {t('sub.back')}
             </button>
-          </>
+          </span>
         )}
-        <Omitted
-          evs={omittedOf(end)}
-          open={open}
-        />
+        {omittedOf(end).length > 0 && (
+          <span>
+            <Omitted
+              evs={omittedOf(end)}
+              open={open}
+            />
+          </span>
+        )}
       </span>
       <span className="icon-row reveal">
         {final?.k === 'text' && (
