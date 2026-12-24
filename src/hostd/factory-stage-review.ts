@@ -26,6 +26,7 @@ import {
   failedRounds,
   repeatOf,
   settleOf,
+  stopsPush,
   criteriaOf,
   goneOf,
   ownOf,
@@ -74,7 +75,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const st = await sessions.workspaceStatus({ id: r.workspace! })
     if (!apply(r)) return null
     // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
-    // human here, a reviewed item after its pass (settle)
+    // human here, a reviewed item before its merge (M5), or its push (settle)
     const hit = isDoc(r)
       ? null
       : await mods().touched(r, st.baseSha ?? st.baseBranch, r.sha, c.protected ?? FACTORY_PROTECTED)
@@ -215,10 +216,11 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     if (o.to === 'park') return hold(r, o.reason)
     if (o.to === 'deliver') return mods().onward(r)
     if (o.to === 'pr') {
-      // a protected path: reviewed, then the human's (resolve to pr carries this verdict)
+      // a protected path: reviewed, its PR opens and its merge waits for the human (M5); one that stops its push is the
+      // human's first (resolve to pr carries this verdict)
       const hit = await mods().touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
       if (!apply(r)) return
-      if (hit) return hold(r, hit)
+      if (hit && (alreadyOf(r) || stopsPush(hit))) return hold(r, hit)
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o

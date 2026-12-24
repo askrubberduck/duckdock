@@ -3421,6 +3421,7 @@ export const en = {
   'factory.feed.q.go': 'Start work on this ticket?',
   'factory.feed.q.defect': 'Did this later change repair an error of the ticket: {subject}',
   'factory.feed.q.merge': 'Merge this work into the main branch?',
+  'factory.feed.q.mergePaths': 'The work changes protected files. Merge it?',
   'factory.feed.q.signoff': 'Release {tag}?',
   'factory.feed.q.lesson': 'Keep this new rule for the agents?',
   'factory.feed.on.halted': 'The line is stopped.',

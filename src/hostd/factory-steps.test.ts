@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { stand } from '../client/lane-fixture.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type AgentKind } from '../protocol.ts'
+import { stopsPush } from './factory-policy-verdict.ts'
 import { authorOf, claimOf, judgeOf, outOf, planOf, reviewOf, tickOf } from './factory-steps.ts'
 
 describe('stage decide', () => {
@@ -141,7 +142,7 @@ describe('stage decide', () => {
     const base: Parameters<typeof claimOf>[0] = { direct: false, hit: null, already: null, dirty: 0, doc: false }
     const cases: [string, Partial<typeof base>, ReturnType<typeof claimOf>][] = [
       ['reviewed', {}, null],
-      ['reviewed, a protected path: its pass goes to the human', { hit }, null],
+      ['reviewed, a protected path: its PR or its merge waits for the human', { hit }, null],
       ['a dirty tree: the human', { dirty: 2 }, because('dirty', { n: 2 })],
       ['a dirty document: reviewed', { dirty: 2, doc: true }, null],
       ['unreviewed: its check or its PR', { direct: true }, null],
@@ -153,6 +154,14 @@ describe('stage decide', () => {
       ],
     ]
     for (const [name, x, want] of cases) expect([name, claimOf({ ...base, ...x })]).toEqual([name, want])
+    // reviewed: a CI file (its push runs it with the secrets) and an unlisted diff stop the push, the rest only the merge
+    const at = (paths: string) => because('protected', { paths })
+    expect([hit, at('a.ts, .gitlab-ci.yml'), because('unlisted', {}), at('a.ts, infra/x.tf')].map(stopsPush)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ])
   })
   test("a seat's step at its review", () => {
     const idle = { settled: true, error: false, limited: false }

@@ -31,7 +31,7 @@ export function feedQuestion(i: FactoryItem): string {
             go: () => t('factory.feed.q.go'),
             watch: (n) => n.note,
             defect: (n) => t('factory.feed.q.defect', { subject: n.subject }),
-            merge: () => t('factory.feed.q.merge'),
+            merge: ({ why }) => t(why?.code === 'M5' ? 'factory.feed.q.mergePaths' : 'factory.feed.q.merge'),
           },
           n,
         )

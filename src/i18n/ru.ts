@@ -3436,6 +3436,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.feed.q.go': 'Начать работу по этому билету?',
   'factory.feed.q.defect': 'Исправляла ли эта поздняя правка ошибку билета: {subject}',
   'factory.feed.q.merge': 'Влить эту работу в основную ветку?',
+  'factory.feed.q.mergePaths': 'Работа меняет защищённые файлы. Влить её?',
   'factory.feed.q.signoff': 'Выпустить {tag}?',
   'factory.feed.q.lesson': 'Принять новое правило для агентов?',
   'factory.feed.on.halted': 'Линия остановлена.',

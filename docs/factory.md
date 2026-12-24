@@ -69,8 +69,11 @@ command = 'script=$(git show "${DUCKDOCK_BASE}:scripts/risk.sh") && sh -c "$scri
 The script must not start another file of the worktree. This stops a change in the branch. It does not stop an agent that
 has full access to your host.
 
-`protected` in `[factory]` lists paths that need you before the merge. A task that changes one waits for you after its
-review. This is a second guard only: the command has already run by then. Your list replaces the default one, so repeat it:
+`protected` in `[factory]` lists paths that need you before the merge. A task that changes one gets its review and its pull
+request without you, and the merge waits for you. A CI file on that list, such as one in
+`.github/`, waits for you before the push, because a pushed branch can run its CI files with the repository's secrets. A
+task without a reviewer also waits before the push. A script that your CI runs does not: its push comes before your
+accept. This is a second guard only: the command has already run by then. Your list replaces the default one, so repeat it:
 
 ```toml
 [factory]
