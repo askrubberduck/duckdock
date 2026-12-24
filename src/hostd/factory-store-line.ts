@@ -126,11 +126,11 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
       raw
         .query(`
           INSERT OR REPLACE INTO factory_providers (
-            key, agent, account, label, until, reason, waits, project, back_at
+            key, agent, account, label, until, reason, waits, project, reset_at, back_at
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
         `)
-        .run(e.key, e.agent, e.account, e.label ?? null, e.until, e.reason, e.waits, e.project),
+        .run(e.key, e.agent, e.account, e.label ?? null, e.until, e.reason, e.waits, e.project, e.reset_at),
     providerBack: (key: string, at: number) =>
       raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
     // The items at work (takesWip): those a provider outage holds.

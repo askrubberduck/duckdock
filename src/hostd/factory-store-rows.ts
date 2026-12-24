@@ -338,8 +338,9 @@ export const adviceOf = (a: AdviceRow): Advice & { wait: string } => ({
   ...(a.say && { say: JSON.parse(a.say) }),
 })
 export type SeqRow = { project: ProjectId; n: number }
-// A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads).
-export type Out = ProviderOut & { project: ProjectId }
+// A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads;
+// reset_at: when the usage limit that a chat hit resets, null for another outage).
+export type Out = ProviderOut & { project: ProjectId; reset_at: number | null }
 // Its row, kept once back (until null, back_at then): one out again soon backs off from its waits.
 export type ProviderRow = Omit<Out, 'label' | 'until'> & {
   label: string | null

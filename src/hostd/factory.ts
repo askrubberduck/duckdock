@@ -231,6 +231,7 @@ export type Ctx = Deps & {
   clearOut(key: string, by?: string | null): Promise<void>
   probeOuts(): void
   gated(r: ItemRow, s: Session): Promise<boolean>
+  pastLimit(r: ItemRow, s: Session): Promise<void>
   builderOf(r: Pick<ItemRow, 'project' | 'kind' | 'class'>, c: FactoryConfig): (AgentConfig & { why?: string }) | null
   blocksOf(r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>): {
     lessons: string

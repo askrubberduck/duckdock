@@ -138,7 +138,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           log: moves.map((l, i) => ({ ...l, reason: reasons[i]! })),
           events: said.map((e, i) => ({ ...e, text: texts[i]! })),
           lessons: store.listLessons(p.project).map(mods().lessonOf),
-          providers: store.providersOut().map(({ project: _, ...x }) => x),
+          providers: store.providersOut().map(({ project: _, reset_at: __, ...x }) => x),
         }
       },
       talk: (p: Params<'factory.talk'>): Result<'factory.talk'> =>
