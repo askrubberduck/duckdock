@@ -285,8 +285,8 @@ test("a process hostd started (an agent's shell) gets only its chat token's meth
     `let buf = "", n = 0;
 const s = await Bun.connect({ unix: ${JSON.stringify(s.path)}, socket: { data(c, d) { process.stdout.write(d); const ls = (buf += d).split("\\n"); buf = ls.pop(); for (const l of ls) if (JSON.parse(l).id) n++; if (n === 5) c.end(); } } });
 s.write(JSON.stringify({ id: 1, method: "factory.act", params: { project: "p", key: "ENG-1", act: { do: "requeue" } } }) + "\\n" + JSON.stringify({ id: 2, method: "session.send", params: { session: "s", text: "as the user" } }) + "\\n" + JSON.stringify({ id: 3, method: "session.peers", params: { token: "t" } }) + "\\n" + JSON.stringify({ id: 4, method: "board.say", params: { project: "p", text: "as the human" } }) + "\\n");
-for await (const _ of Bun.stdin.stream()) { s.write(JSON.stringify({ id: 5, method: "session.peers", params: { token: "t" } }) + "\\n"); break; }
 setTimeout(() => process.exit(1), 10_000).unref(); // the answers never came
+for await (const _ of Bun.stdin.stream()) { s.write(JSON.stringify({ id: 5, method: "session.peers", params: { token: "t" } }) + "\\n"); break; }
 `,
   )
   // Through a shell, so the caller's parent is not hostd itself; "; true" keeps sh from exec'ing bun.
