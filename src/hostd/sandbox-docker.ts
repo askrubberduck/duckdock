@@ -48,6 +48,8 @@ export type SandboxEngine = {
   up(name: string, l: SandboxLimits): Promise<Record<string, string>>
   down(name: string): Promise<void>
   remove(name: string): Promise<void>
+  // Bytes free on the disk under it; null: no answer. It runs.
+  room(name: string): Promise<number | null>
   commit(name: string, image: string, labels: Record<string, string>): Promise<void>
   // The images with this label pair go, but keep and those a sandbox still uses.
   prune(label: [string, string], keep: string): Promise<void>
@@ -227,9 +229,18 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
     },
     async stats(names) {
       if (!names.length) return new Map()
-      const out = await docker(['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}', ...names])
+      const read = (l: string[]) =>
+        cli(['stats', '--no-stream', '--format', '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}', ...l])
+      let r = await read(names)
+      if (r.code !== 0) {
+        // One that went meanwhile fails it for all: again, with those that are there.
+        const there = new Set((await self.boxes()).map((b) => b.name))
+        const left = names.filter((n) => there.has(n))
+        if (!left.length) return new Map()
+        r = await read(left)
+      }
       return new Map(
-        out.split('\n').map((l) => {
+        r.stdout.split('\n').map((l) => {
           const [name = '', cpu = '', mem = ''] = l.split('\t')
           return [name, { cpu: Number.parseFloat(cpu) || 0, rss: bytesOf(mem) }]
         }),
@@ -316,6 +327,11 @@ export function dockerEngine({ id, engine, home }: { id: string; engine: string;
       await quietly(['rm', '-f', '-v', name], GONE)
       await quietly(['network', 'disconnect', '-f', name, EGRESS], GONE)
       await quietly(['network', 'rm', name], GONE)
+    },
+    async room(name) {
+      const r = await cli(['exec', name, 'df', '-Pk', '/'])
+      const free = Number(r.stdout.trim().split('\n').at(-1)?.split(/\s+/)[3])
+      return r.code === 0 && Number.isFinite(free) ? free * 1024 : null
     },
     async commit(name, image, labels) {
       const change = Object.entries({ ...labels, 'duckdock.host': id }).flatMap(([k, v]) => [

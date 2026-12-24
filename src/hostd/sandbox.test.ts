@@ -13,6 +13,7 @@ import type { Result, Session, Workspace } from '../protocol.ts'
 import { egress } from './egress.ts'
 import { git, gitDirs } from './git.ts'
 import { agent, cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 import { dockerEngine } from './sandbox-docker.ts'
 
@@ -110,6 +111,7 @@ test.skipIf(!ready)(
 test.skipIf(!ready)(
   'sandbox_run: a workspace’s files go in without its secrets, setup is shared, take is safe',
   async () => {
+    const keep = { ...limits }
     const src = await repo({
       'a.txt': '1\n',
       'gone.txt': 'x\n',
@@ -204,12 +206,28 @@ test.skipIf(!ready)(
       })
       const list = () => c.call<Result<'sandbox.list'>>('sandbox.list', {}).then((r) => r.boxes.map((b) => b.workspace))
       expect((await list()).sort()).toEqual([one.w.id, two.w.id, three.w.id].sort())
+      // A disk almost full: what runs ends, and nothing starts until there is room.
+      limits.sandboxRoom = Infinity
+      for (const cmd of ['sleep 60', 'true'])
+        expect(await two.run(cmd).catch((e: Error) => e.message)).toContain('almost full')
+      limits.sandboxRoom = keep.sandboxRoom
+      expect((await two.run('cat deps; sleep 300 >/dev/null 2>&1 &')).state).toBe('done')
+      limits.sandboxRoom = Infinity
+      const up = async () => (await mine.boxes()).filter((b) => b.up).length
+      await until(async () => !(await up()), 30_000, 'the idle ones stopped, with what they left running')
+      limits.sandboxRoom = keep.sandboxRoom
+      expect((await two.run('cat deps')).output).toBe('evil\n')
       await c.call('workspace.archive', { id: one.w.id, force: true })
       await until(async () => (await list()).length === 2, 20_000, 'the sandbox gone with its workspace')
+      limits.sandboxKeepMs = 0
+      await until(async () => !(await list()).length, 20_000, 'the idle ones gone')
+      limits.sandboxKeepMs = keep.sandboxKeepMs
+      expect((await two.run('cat deps')).output).toBe('evil\n')
       // Off: nothing of this hostd stays on the engine.
       await c.call('settings.setHost', { patch: { sandbox: { on: false } } })
       await until(async () => !(await mine.boxes()).length && !(await layers(id)), 20_000, 'all gone')
     } finally {
+      Object.assign(limits, keep)
       await dockerEngine({ id: readFileSync(join(dir, 'sandbox/id'), 'utf8'), engine: '', home }).clear()
     }
   },

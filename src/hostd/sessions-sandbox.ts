@@ -2,7 +2,7 @@
 // a time, so many at once, stopped when idle, gone with its workspace. Its files are sandbox-files.ts', the containers
 // sandbox-docker.ts'. What a command changes in there stays in there until fresh.
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
@@ -106,9 +106,9 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   const phase = (id: WorkspaceId) => [...runs].flatMap((r) => (r.ws === id && r.at !== 'queue' ? [r.at] : []))[0]
   const busy = new Set<WorkspaceId>()
   const freed = new Set<() => void>()
-  const lastUse = new Map<WorkspaceId, number>()
   const boot = Date.now()
-  const usedAt = (id: WorkspaceId) => lastUse.get(id) ?? boot
+  // Its state file's time, which leave sets: a restart of hostd forgets no idle sandbox.
+  const usedAt = (id: WorkspaceId) => statSync(stateFile(nameOf(id)), { throwIfNoEntry: false })?.mtimeMs ?? boot
 
   // p, or signal's abort before it: what p does goes on.
   const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
@@ -141,7 +141,9 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   }
   const leave = (id: WorkspaceId) => {
     busy.delete(id)
-    lastUse.set(id, Date.now())
+    const f = stateFile(nameOf(id)),
+      now = new Date()
+    if (existsSync(f)) utimesSync(f, now, now)
     for (const f of freed) f()
     freed.clear()
   }
@@ -197,6 +199,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         const r = await setupIn(e, name, '', setup, env, signal)
         signal.throwIfAborted()
         if (r.code !== 0) return void failed.set(key, true)
+        if (await low(e, name)) throw noRoom() // docker pauses it from here on: guard cannot ask it
         await e.commit(name, tag, { 'duckdock.project': w.projectId, 'duckdock.tree': tree })
         await e.prune(['duckdock.project', w.projectId], tag)
       } finally {
@@ -225,6 +228,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     signal: AbortSignal,
   ) {
     if (!used().includes(e.url)) setUsed([...used(), e.url])
+    awake.add(e.url)
     const name = nameOf(w.id)
     const image = settings.effective(w.projectId).sandbox?.image ?? SANDBOX_IMAGE
     const parts: SetPart[] = [],
@@ -254,6 +258,13 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       saveState(name, st)
     }
     const env = await e.up(name, l)
+    if (full.has(e.url)) {
+      if (await low(e, name)) {
+        await e.down(name)
+        throw noRoom()
+      }
+      full.delete(e.url)
+    }
     const { trees = {}, ...rest } = st
     if (parts.some((p) => trees[p.at] !== p.tree)) {
       saveState(name, rest) // cut from here on: the next call makes a new one
@@ -292,7 +303,6 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     await inTurn(id, async () => {
       await e.remove(nameOf(id))
       rmSync(stateFile(nameOf(id)), { force: true })
-      lastUse.delete(id)
     })
   }
 
@@ -315,7 +325,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       const told = why.get(w.id)
       if (told) {
         why.delete(w.id)
-        throw new Error(told)
+        if (!p.fresh) throw new Error(told) // fresh may be what it asked for
       }
 
       const e = engine(),
@@ -336,6 +346,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
           run.at = 'run'
           const left = Math.min(ms, began + CALL_MS - Date.now())
           const r = await e.exec(name, shell(p.command), { env, ms: left, signal })
+          if (signal.reason instanceof HostError) throw signal.reason // no room
           const taken: string[] = [],
             refused: string[] = []
           if (r.code !== null)
@@ -359,7 +370,10 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       const none = (state: 'preparing' | 'waiting' | 'stopped') => ({ state, code: null, output: '' })
       // Behind a call that prepares the sandbox, this one waits for the same preparation.
       const waits = () => run.at === 'queue' && phase(w.id) !== 'prepare'
-      const stopped = () => none(signal.aborted ? 'stopped' : waits() ? 'waiting' : 'preparing')
+      const stopped = () => {
+        if (signal.reason instanceof HostError) throw signal.reason
+        return none(signal.aborted ? 'stopped' : waits() ? 'waiting' : 'preparing')
+      }
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<null>((done) => {
         const end = () => {
@@ -429,12 +443,52 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       return
     }
     for (const b of await e.boxes()) {
-      const w = b.workspace && db.workspace(b.workspace)
+      if (b.up) awake.add(url)
+      const w = b.workspace && db.workspace(b.workspace),
+        idle = w && !busy.has(w.id) ? Date.now() - usedAt(w.id) : 0
       if (!b.workspace) {
         if (!building.size) await e.remove(b.name) // a layer that a stop of hostd cut
-      } else if (!w || w.archivedAt) await drop(b.workspace, e)
-      else if (b.up && !busy.has(w.id) && Date.now() - usedAt(w.id) > limits.sandboxIdleMs)
-        await inTurn(w.id, () => e.down(b.name))
+      } else if (!w || w.archivedAt || idle > limits.sandboxKeepMs) await drop(b.workspace, e)
+      else if (b.up && idle > limits.sandboxIdleMs) await inTurn(w.id, () => e.down(b.name))
+    }
+  }
+  // The engines whose disk is almost full. No limit of Docker's holds what a container writes on each filesystem, so
+  // this looks while a sandbox is up, stops them all in time, and lets nothing start until there is room. An idle one
+  // counts: what a command left in the background still writes.
+  const full = new Set<string>()
+  const awake = new Set<string>() // the engines that may have one up
+  const low = async (e: SandboxEngine, name: string) => ((await e.room(name)) ?? Infinity) < limits.sandboxRoom
+  const noRoom = () =>
+    new HostError(
+      'refused',
+      "the disk under the sandboxes is almost full: pass fresh to drop this sandbox's files, or ask the human to free space",
+    )
+  async function guardOne(url: string) {
+    const e = engineOf(url)
+    const under = () => [...runs, ...building.values()].filter((x) => x.url === url)
+    const up = (await e.boxes()).filter((b) => b.up)
+    if (!up.length && !under().length) return void awake.delete(url)
+    // One disk under all: the first that answers tells it.
+    let room: number | null = null
+    for (const b of up) if ((room ??= await e.room(b.name)) !== null) break
+    if ((room ?? Infinity) >= limits.sandboxRoom) return
+    full.add(url)
+    for (const x of under()) x.ctl.abort(noRoom())
+    // Not awaited: a turn may hold an image's pull for minutes, and the next look must not wait for it.
+    for (const b of up) if (b.workspace) inTurn(b.workspace, () => e.down(b.name)).catch(complain)
+  }
+  const guarding = new Set<string>()
+  function guard() {
+    if (cx.down) return
+    for (const url of awake) {
+      if (guarding.has(url)) continue
+      guarding.add(url)
+      void guardOne(url)
+        .catch((err) => {
+          awake.delete(url) // no answer: the sweep brings it back
+          complain(err)
+        })
+        .finally(() => guarding.delete(url))
     }
   }
   // Each engine on its own: one that does not answer holds no other up.
@@ -454,6 +508,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     api,
     sandboxSweep: (life: Lifetime) => {
       life.every(limits.sandboxTickMs, sweep, { name: 'sandboxes' })
+      life.every(limits.sandboxRoomMs, guard, { name: 'sandboxes disk' })
       life.add(() => {
         for (const x of [...runs, ...building.values()]) x.ctl.abort()
       })
