@@ -1275,6 +1275,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     liveSecrets,
     bgOf,
     dropFiles,
+    imageOf: (id: SessionId, image: string) => images.read(id, image),
     nativeRunning,
     holdSub,
     shellsOf,

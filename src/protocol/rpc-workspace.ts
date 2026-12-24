@@ -119,7 +119,8 @@ export interface WorkspaceMethods {
   'artifact.threads': ArtifactThread[]
   // The human's note: a new thread on path (quote: the selection; none, the whole file) for session, or one more in
   // thread. Its chat gets it as a message (threadMessage): at once, or after its turn by the commentWake setting.
-  'artifact.comment': ArtifactThread
+  // missed: the chats of an @<name> that did not take it, each with why.
+  'artifact.comment': ArtifactThread & { missed?: string[] }
   // The human closes a thread, or opens it again (open).
   'artifact.resolve': ArtifactThread
   'workspace.status': WorkspaceStatus
@@ -218,7 +219,8 @@ export interface WorkspaceMethods {
   // nothing; the human's click on its card does, by the Links setting.
   'url.ask': {}
   // The MCP server's artifact_threads: the open threads of the caller's workspace (path: one file's).
-  'artifact.threads_of': ArtifactThread[]
+  // workspace: its name, when it is another one's than the caller's.
+  'artifact.threads_of': (ArtifactThread & { workspace?: string })[]
   // The MCP server's artifact_reply: the agent's answer in a thread of its own chat; resolve closes it.
   'artifact.reply': ArtifactThread
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or

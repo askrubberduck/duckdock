@@ -2,17 +2,21 @@
 // (artifacts/<workspace>): read as a reader shows it, again on an artifact event or a turn end of a chat there.
 import { useEffect } from 'react'
 
+import { t as tr } from '../i18n/index.ts'
 import {
   type ArtifactThread,
   byteType,
   type Params,
   type SessionEvent,
+  type SessionId,
+  type ThreadNote,
+  canThread,
   type Workspace,
   type WorkspaceId,
 } from '../protocol.ts'
 import { watchEdits } from './changes.ts'
 import { notify } from './notices.ts'
-import { readHost, readKey, useDomainValue } from './scope.ts'
+import { readHost, readKey, scope, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -46,8 +50,17 @@ function useWsRead<K extends 'artifacts' | 'threads'>(
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () => void readHost(client.call, host, kind, { ws: id }).catch(() => {})
     read()
+    // a chat called into a thread may be of another workspace
+    const called = (session: string) =>
+      kind === 'threads'
+      && !!scope
+        .read('hosts')
+        .by[host]?.reads[readKey('threads', { ws: id })]?.v?.some(
+          (t) => t.session === session || t.chats?.some((c) => c === session),
+        )
     const here = (session: string) =>
-      client
+      called(session)
+      || client
         .hosts()
         .find((h) => h.name === host)
         ?.sessions.some((s) => s.id === session && s.workspace.id === id)
@@ -76,19 +89,28 @@ export const readFile = (call: Client['call'], host: string, ws: WorkspaceId, pa
   call(host, 'workspace.read', { id: ws, path, ...(byteType(path) && { as: 'bytes' as const }) })
 export const readThreads = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'threads', { ws }).catch(() => {})
+// The human's note, in the app and the TUI: said, though some of the chats that it calls did not take it.
+export const comment = async (call: Client['call'], host: string, p: Params<'artifact.comment'>) => {
+  const { missed, id } = await call(host, 'artifact.comment', p)
+  if (missed) notify(tr('thread.missed', { why: missed.join('; ') }), 'error')
+  return id
+}
 // The human's acts on the threads of a file or a page; the threads read again at once (their own note need not wait for
 // an event). true: the host took it.
 export function threadActs(call: Client['call'], host: string, ws: WorkspaceId, path: string) {
-  const said = (r: Promise<unknown>) =>
+  const said = <T>(r: Promise<T>) =>
     r.then(
-      () => (void readThreads(call, host, ws), true),
-      (e) => (notify(e), false),
+      (x) => (void readThreads(call, host, ws), x),
+      (e) => (notify(e), undefined),
     )
+  // the new thread's id; none: refused
+  const open = (p: Omit<Params<'artifact.comment'>, 'id' | 'path' | 'thread'>) =>
+    said(comment(call, host, { id: ws, path, ...p }))
   return {
-    start: (p: Omit<Params<'artifact.comment'>, 'id' | 'path' | 'thread'>) =>
-      said(call(host, 'artifact.comment', { id: ws, path, ...p })),
-    note: (thread: string, text: string) => said(call(host, 'artifact.comment', { id: ws, path, thread, text })),
-    resolve: (thread: string, open: boolean) => said(call(host, 'artifact.resolve', { thread, open })),
+    open,
+    start: (p: Parameters<typeof open>[0]) => open(p).then(Boolean),
+    note: (thread: string, text: string) => said(comment(call, host, { id: ws, path, thread, text })).then(Boolean),
+    resolve: (thread: string, open: boolean) => said(call(host, 'artifact.resolve', { thread, open })).then(Boolean),
   }
 }
 // A file's threads: the open ones first, oldest first; and how many are open on each file.
@@ -98,5 +120,19 @@ export const threadsOn = (all: ArtifactThread[] | undefined, path: string) =>
     .sort((a, b) => +(a.state === 'resolved') - +(b.state === 'resolved') || a.at - b.at)
 export const openThreads = (all: ArtifactThread[] | undefined, path: string) =>
   (all ?? []).filter((t) => t.path === path && t.state === 'open').length
+// The chats that an @<name> in a note calls: of the project of chat id. And a chat's name in a thread.
+export const callable = (id: SessionId) => {
+  const h = state.hosts.find((x) => x.sessions.some((c) => c.id === id)),
+    project = h?.sessions.find((c) => c.id === id)!.workspace.projectId
+  return (project && h?.sessions.filter((c) => canThread(c, project))) || []
+}
+// Who wrote a note: a chat by its name once the thread has more than its own.
+export const noteBy = (n: ThreadNote, t: ArtifactThread) => {
+  if (n.by === 'human') return tr('thread.you')
+  const id = n.session ?? t.session
+  if (!t.chats?.length) return tr('thread.agent')
+  const c = state.hosts.flatMap((h) => h.sessions).find((x) => x.id === id)
+  return c?.handle ? `@${c.handle}` : (c?.title ?? tr('thread.agent'))
+}
 // A thread waits for the agent while the human's note is its last.
 export const waitsAgent = (t: ArtifactThread) => t.state === 'open' && t.notes.at(-1)?.by === 'human'

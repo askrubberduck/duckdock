@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { openThreads, readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
+import { comment, openThreads, readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
 import { notify, run } from '../../client/notices.ts'
 import { artQuote } from '../../client/quotes.ts'
 import { key as chatKey } from '../../client/store.ts'
@@ -127,8 +127,8 @@ export function useArtView(m: ArtViewModel) {
           ...(a?.url && { original: () => openLink(a.url!, 'host', host) }),
           chat: () => (pickChat(chatKey(host, to)), quoteIn(artQuote(path), 'reply', chatKey(host, to))),
           write: (title, send) => setPop({ k: 'rename', text: title, q: '', save: send }),
-          open: (text) => said(call(host, 'artifact.comment', { id: w.id, path, session: to, text })),
-          note: (thread, text) => said(call(host, 'artifact.comment', { id: w.id, path, thread, text })),
+          open: (text) => said(comment(call, host, { id: w.id, path, session: to, text })),
+          note: (thread, text) => said(comment(call, host, { id: w.id, path, thread, text })),
           resolve: (thread) => run(said(call(host, 'artifact.resolve', { thread }))),
         },
       ),

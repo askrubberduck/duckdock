@@ -13,6 +13,7 @@ import type {
   PostId,
   Project,
   ProjectId,
+  Post,
   Result,
   Session,
   SessionEvent,
@@ -154,6 +155,7 @@ export type Ctx = Deps & {
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
   dropFiles(s: Session): void // a chat's images and attachments
+  imageOf(id: SessionId, image: string): Result<'session.image'>
   nativeRunning(id: SessionId, but?: string): number // the agent's own subagents that run now (sessions-peers' check)
   holdSub(id: SessionId, call: string): void // an allowed one, counted as running till its result
   shellsOf(id: SessionId): number
@@ -230,6 +232,7 @@ export type Ctx = Deps & {
   boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
   boardOrigin(project: ProjectId): string | undefined // the origin its posts and handles share with other hosts
   boardPrivate(post: PostId, reader: SessionId): boolean // sessions-peers.ts: a channel's post the reader is not in
+  boardAs(me: Session, text: string): Post // a chat's post that hostd writes for it
   boardRemote(project: ProjectId): BoardChat[] // sessions-refs.ts: the origin's chats on other hosts
   peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
   refsText(s: Session, text: string): Promise<string> // sessions-turns.ts send: the snapshots of a message's tags

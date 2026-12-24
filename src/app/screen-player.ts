@@ -14,6 +14,7 @@ import {
   type ScreenFrame,
   screenFrames,
   type ScreenInput,
+  type ScreenLogs,
   type ScreenPins,
   type ScreenSpot,
   type ScreenState,
@@ -44,6 +45,7 @@ export function screenPlayer(o: {
   agent: (a: ScreenAgent | null) => void // an agent has the screen; null: the human
   drew: () => void // a picture came
   pins: (at: ScreenPins) => void // where the followed elements stand
+  logs: (x: ScreenLogs) => void
   open: () => void // it takes input
   cut: () => void // the connection went; the player opens it again
   fail: (e: unknown) => void // it does not open
@@ -135,6 +137,7 @@ export function screenPlayer(o: {
     if (f.kind === SCREEN_FRAME.agent)
       return o.agent(JSON.parse(new TextDecoder().decode(f.data)) as ScreenAgent | null)
     if (f.kind === SCREEN_FRAME.pins) return o.pins(JSON.parse(new TextDecoder().decode(f.data)) as ScreenPins)
+    if (f.kind === SCREEN_FRAME.logs) return o.logs(JSON.parse(new TextDecoder().decode(f.data)) as ScreenLogs)
     if (f.kind === SCREEN_FRAME.at) {
       const { n, found } = JSON.parse(new TextDecoder().decode(f.data)) as ScreenSpot
       spots.get(n)?.(found)

@@ -6,6 +6,7 @@ import {
   SCREEN_FRAME,
   type ScreenFrameKind,
   screenFrame,
+  type ScreenLogs,
   type ScreenPins,
   type ScreenSpot,
   type ScreenState,
@@ -46,7 +47,7 @@ export async function mockScreen({ host, params, data, exit }: ScreenOpts): Prom
   }
   // the same button wherever the human points
   const rect = { x: 20, y: 20, width: 100, height: 40 }
-  const said = (kind: ScreenFrameKind, x: ScreenSpot | ScreenPins) =>
+  const said = (kind: ScreenFrameKind, x: ScreenSpot | ScreenPins | ScreenLogs) =>
     send(kind, new TextEncoder().encode(JSON.stringify(x)))
   setTimeout(show) // after its answer
   return {
@@ -64,6 +65,8 @@ export async function mockScreen({ host, params, data, exit }: ScreenOpts): Prom
         const quote = `${label}\n${PAGE_DATA} {"css":"body > button"}`
         return said(SCREEN_FRAME.at, { n: x.n, found: { pin, rect, label, tip: `${label} · 100×40`, quote } })
       }
+      if (x.do === 'logs')
+        return x.on && said(SCREEN_FRAME.logs, { errors: 1, all: true, lines: [{ kind: 'error', text: 'bad egg' }] })
       if (x.do === 'pins') return said(SCREEN_FRAME.pins, Object.fromEntries(x.list.map((p) => [p.id, rect])))
       if (x.do === 'open') pages.splice(++at, Infinity, x.url)
       else if (x.do === 'go' && x.to !== 'reload')

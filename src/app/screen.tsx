@@ -3,7 +3,7 @@
 // shows; a hidden one holds no stream, and the host keeps the page for a while.
 import { useEffect, useRef, useState } from 'react'
 
-import { threadActs, threadsOn, useThreads } from '../client/artifacts.ts'
+import { callable, threadActs, threadsOn, useThreads } from '../client/artifacts.ts'
 import { msg } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -12,6 +12,7 @@ import {
   quoteFor,
   SCREEN_PINS_MAX,
   type ProjectId,
+  type ScreenLog,
   SCREEN_SIZES,
   type ScreenSizeName,
   type ScreenState,
@@ -22,6 +23,7 @@ import {
 import type { WsClient } from './app-types.ts'
 import { SentImage } from './attach.tsx'
 import { isPhone, touch } from './phone.tsx'
+import { ScreenConsole } from './screen-console.tsx'
 import { useEcho } from './screen-echo.tsx'
 import { barAddress, screenInput, shortAddress, webAddress } from './screen-input.ts'
 import { marksOf, ScreenPins } from './screen-pins.tsx'
@@ -41,6 +43,7 @@ const taken = new WeakSet<ScreenAsk>()
 const ownSize = (): ScreenSizeName => (isPhone() ? 'phone' : touch() ? 'tablet' : 'computer')
 const side = (n: number) => Math.min(Math.max(Math.round(n), 200), 2560) // hostd's limits (params-screen-schema.ts)
 const RESIZE_MS = 200
+const LOGS_MAX = 300 // lines of the console
 
 const INSTALL: Record<string, string> = {
   'linux-x64':
@@ -94,6 +97,8 @@ export function ScreenPane({
     acts = threadActs(client.call, host, workspace.id, path)
   const [commenting, setCommenting] = useState(false),
     [held, setHeld] = useState<{ x: number; y: number }>(),
+    [logs, setLogs] = useState<ScreenLog[]>(), // the console; undefined: closed
+    [errors, setErrors] = useState(0), // of the page
     [places, setPlaces] = useState<Places>({}),
     [rolling, setRolling] = useState(false), // a finger scrolls the page here: the pins are behind it
     [listed, setListed] = useState(own === 'computer'),
@@ -101,8 +106,8 @@ export function ScreenPane({
   const followed = threads.flatMap(({ id, pin }) => (pin ? [{ id, pin }] : [])).slice(0, SCREEN_PINS_MAX)
   const marks = marksOf(threads, places),
     opened = threads.filter((x) => x.state === 'open').length
-  const cur = useRef({ size, platform, ask, comments: !!comment, followed })
-  cur.current = { size, platform, ask, comments: !!comment, followed }
+  const cur = useRef({ size, platform, ask, comments: !!comment, followed, console: !!logs })
+  cur.current = { size, platform, ask, comments: !!comment, followed, console: !!logs }
 
   const look = () => {
     const s = cur.current.size,
@@ -161,12 +166,17 @@ export function ScreenPane({
       },
       drew: () => (echo.drew(), setRolling(false)),
       pins: setPlaces,
+      logs: (x) => {
+        setErrors(x.errors)
+        if (x.lines) setLogs((had) => had && [...(x.all ? [] : had), ...x.lines!].slice(-LOGS_MAX))
+      },
       open: () => {
         up.current = true
         setPhase('open')
         const now = look() // it may have changed while the stream opened
         if (now.width !== asked!.width || now.height !== asked!.height) p.input({ do: 'size', ...now })
         p.input({ do: 'pins', list: cur.current.followed }) // the host follows them; a new connection knows none
+        if (cur.current.console) p.input({ do: 'logs', on: true })
         openAsk()
       },
       cut: () => ((up.current = false), (fresh = true), setAgent(false), setPhase('cut')),
@@ -228,6 +238,11 @@ export function ScreenPane({
     named(shortAddress(url))
   }, [url])
 
+  const showLogs = (on: boolean) => {
+    setLogs(on ? [] : undefined)
+    player.current?.input({ do: 'logs', on })
+  }
+  const showThread = (id: string) => (setListed(true), setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 })))
   const pick = (s: ScreenSizeName) => {
     setSize(s)
     cur.current.size = s
@@ -311,6 +326,17 @@ export function ScreenPane({
               onClick={() => setCommenting((x) => !x)}
             />
           )}
+        {own !== 'phone' && (
+          <button
+            type="button"
+            className="btn sm flex-none"
+            aria-pressed={!!logs}
+            onClick={() => showLogs(!logs)}
+          >
+            {t('screen.console')}
+            {errors > 0 && <span className="err">{errors}</span>}
+          </button>
+        )}
         {threads.length > 0 && (
           <button
             type="button"
@@ -350,7 +376,16 @@ export function ScreenPane({
                     act: () => pick(s.value),
                   }))
                 : []),
-              ...(own === 'phone' && !isRemote ? [null] : []),
+              ...(own === 'phone'
+                ? [
+                    null,
+                    {
+                      label: t('screen.console'),
+                      ...(errors > 0 && { hint: String(errors) }),
+                      act: () => showLogs(!logs),
+                    },
+                  ]
+                : []),
               ...(isRemote ? [] : [{ label: t('screen.clear'), danger: true, act: () => setClearing(true) }]),
             ]}
           >
@@ -396,7 +431,8 @@ export function ScreenPane({
                 took={() => setHeld(undefined)}
                 sheet={own === 'phone'}
                 close={() => setCommenting(false)}
-                open={(id) => (setListed(true), setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 })))}
+                chats={comment ? callable(comment.session) : []}
+                open={showThread}
                 send={async (at, shot, text) =>
                   !!comment
                   && acts.start({ session: comment.session, text, quote: at.quote, pin: at.pin, ...(shot && { shot }) })
@@ -480,6 +516,15 @@ export function ScreenPane({
           />
         )}
       </div>
+      {logs && (
+        <ScreenConsole
+          logs={logs}
+          threads={threads}
+          send={comment && ((quote) => acts.open({ session: comment.session, text: t('screen.toChatNote'), quote }))}
+          open={showThread}
+          close={() => showLogs(false)}
+        />
+      )}
     </div>
   )
 }

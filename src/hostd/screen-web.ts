@@ -15,6 +15,7 @@ import {
   SCREEN_FRAME,
   SCREEN_SCALE,
   type ScreenFrameKind,
+  type ScreenLogs,
   type ScreenPin,
   type ScreenSpot,
   type ScreenState,
@@ -40,6 +41,7 @@ const RETELL_MS = 100,
   SHOWS_MS = 150, // an act's effect starts by then
   LOAD_MS = 15_000,
   PINS_MS = 100, // between two looks at where the pins stand
+  LOGS_MS = 300, // between two logs frames
   PINS_LATE_MS = 300, // before the next look when some were not looked for yet
   SHOT_MS = 4000 // a screenshot can fail or never answer, as the page navigates or changes its size
 
@@ -174,6 +176,9 @@ type Viewer = {
   rolled?: { n: number; at: number } // the end's: a frame after at shows it
   here?: number // that n, to be told
   pins: { id: string; pin: ScreenPin }[] // it follows
+  line?: number // the next line of the log for it; undefined: it shows none
+  errors: number // that it was told of
+  unsaid: boolean // the log has news for it, and had no room
   pinned: string // where they stood, as told
 }
 interface Browser {
@@ -422,6 +427,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
   const json = (x: unknown) => new TextEncoder().encode(JSON.stringify(x))
   const pump = (v: Viewer) => {
     if (over || !views.has(v) || !v.room()) return
+    if (v.unsaid) logged()
     if (v.here !== undefined && !v.busy) {
       // a picture that its encoder still has is of the place before
       v.out(SCREEN_FRAME.here, json(v.here))
@@ -537,6 +543,24 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       if (late) follow(PINS_LATE_MS)
     }, soon)
   }
+  let logging: Timer | undefined
+  const logged = (soon = LOGS_MS) => {
+    if (!views.size) return
+    logging ??= setTimeout(() => {
+      logging = undefined
+      const errors = hands.errors()
+      for (const v of views) {
+        if ((v.unsaid = !v.room())) continue // pump asks again
+        const first = v.line === 0,
+          r = v.line === undefined ? undefined : hands.linesFrom(v.line)
+        if (errors === v.errors && !first && !r?.lines.length) continue
+        v.errors = errors
+        if (r) v.line = r.next || -1 // -1: told that there is none yet
+        const x: ScreenLogs = { errors, ...(r && { lines: r.lines, ...(first && { all: true }) }) }
+        v.out(SCREEN_FRAME.logs, json(x))
+      }
+    }, soon)
+  }
   const forget = (v: Viewer) => void quiet(b.helper('drop', v.id))
   const show = (f: Frame) => {
     took() // the one passed over
@@ -570,15 +594,9 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     const at = version
     gapMs = Math.min(gapMs * 2, GAP_MAX_MS)
     nextAt = Date.now() + gapMs
-    const shot = await within(
-      cdp.call<{ data: string }>(
-        'Page.captureScreenshot',
-        { format: 'jpeg', quality: 60, optimizeForSpeed: true },
-        session,
-      ),
-      SHOT_MS,
+    const shot = await within(capture({ quality: 60, optimizeForSpeed: true }), SHOT_MS, () => undefined).catch(
       () => undefined,
-    ).catch(() => undefined)
+    )
     taking = false
     if (!shot || at !== version) return rest()
     still = Buffer.from(shot.data, 'base64')
@@ -586,12 +604,20 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     void look()
   }
 
+  let casts = 0
   const cast = () => {
+    const n = ++casts
     tell('Page.stopScreencast') // Chrome refuses a second one, and the first keeps the size it began with
-    tell('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height })
+    const start = { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height }
+    // refused while a page takes another's place: without a new try no frame would come any more
+    cdp.call('Page.startScreencast', start, session).catch(() => {
+      setTimeout(() => void (!over && views.size && n === casts && cast()), RETELL_MS)
+    })
   }
+  let sizings = 0
   const resize = (s: ScreenSize) => {
     size = s
+    sizings++
     ahead.forget()
     if (!s.touch) scale = 1
     tell('Emulation.setDeviceMetricsOverride', {
@@ -604,6 +630,15 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     tell('Emulation.resetPageScaleFactor') // else a page with no layout for a phone may stay cut, not shown smaller
     if (views.size) cast()
     void told()
+  }
+
+  // Chrome keeps the size a screenshot began with and puts it back after it: a size set meanwhile is set again.
+  let taken: Promise<unknown> = Promise.resolve()
+  const capture = (o: { quality: number; optimizeForSpeed?: true }) => {
+    const was = sizings,
+      shot = cdp.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', ...o }, session)
+    taken = shot.catch(() => undefined).then(() => void (!over && sizings !== was && resize(size)))
+    return shot
   }
 
   const history = () => cdp.call<History>('Page.getNavigationHistory', {}, session)
@@ -720,6 +755,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     act: (a) => act(a),
     picture: (p) => ({ x: p.x * scale, y: p.y * scale }),
     middle: () => ({ x: size.width / 2, y: size.height / 2 }),
+    logged: () => logged(),
   })
   const answered = <T>(p: Promise<T>) =>
     within(p, AGENT_MS, () => {
@@ -775,6 +811,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     clearTimeout(resting)
     clearTimeout(looks)
     clearTimeout(following)
+    clearTimeout(logging)
     if (ahead.now) uncut()
     cdp.unhear(session)
     ended.resolve()
@@ -796,8 +833,11 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
         rollsAt: 0,
         pins: [],
         pinned: '',
+        errors: -1, // a viewer that comes again may still show the last page's
+        unsaid: false,
       }
       views.add(v)
+      logged(0)
       if (views.size === 1) {
         // nobody saw what came since: the first frame of a new screencast is the page as it is
         shown = still = undefined
@@ -836,6 +876,10 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
           const tell = (found?: ScreenSpot['found']) => views.has(v) && v.out(SCREEN_FRAME.at, json({ n, found }))
           within(pins.at(a, { ...size, scale }), SHOT_MS, () => undefined).then(tell, () => tell())
         },
+        logs(on) {
+          v.line = on ? 0 : undefined
+          if (on) logged(0)
+        },
         pins(list) {
           v.pins = list
           v.pinned = ''
@@ -872,8 +916,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
       await answered(act()).finally(() => (late = true))
     },
     async shot() {
-      const ask = cdp.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 80 }, session)
-      const shot = await within(ask, SHOT_MS, () => undefined).catch(() => undefined)
+      const shot = await within(capture({ quality: 80 }), SHOT_MS, () => undefined).catch(() => undefined)
       if (!shot) return
       return new Bun.Image(Buffer.from(shot.data, 'base64'))
         .resize(size.width, size.height)
@@ -892,6 +935,7 @@ function createTab(b: Browser, target: string, session: string, first: ScreenSiz
     async settled() {
       await Bun.sleep(SHOWS_MS)
       for (const end = Date.now() + LOAD_MS; loading && !over && Date.now() < end;) await Bun.sleep(50)
+      await within(taken, SHOT_MS, () => undefined)
       const h = await answered(history()),
         now = h.entries[h.currentIndex],
         { width, height, touch } = size

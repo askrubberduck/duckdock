@@ -860,7 +860,10 @@ own share is `--accent`. `.lcd` is a mono 600 figure with a 0.72em muted unit.
   and size. A click or a dragged area opens the reply field. On a phone, a finger at rest does it, and the field is at
   the foot. A thread's pin (`.screen-pin`, 24px, 28px on touch) sits at its element's corner: `--accent` while it waits,
   `--ok` when answered, `--fg-muted` when resolved. Its number is the card's. A card with no element says so.
-- A phone has the screen's sizes in ⋯.
+- Screen console (`.screen-console`): the page's log at the foot, up to 35% of the height. Its button counts the page's
+  errors in `--err`. An error or a failed request has «Send to chat», then «Thread» while that thread is open.
+- A phone has the screen's sizes and its console in ⋯.
+- A thread with more chats than its own names each answer's author. An `@` in a reply lists the project's chats.
 - Status pane: rows with a label column of min(35%, 112px).
 
 ### 7.6 Factory

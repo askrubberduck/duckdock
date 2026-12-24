@@ -4,8 +4,11 @@ import { join, relative, resolve } from 'node:path'
 
 import { sha256 } from '../kit.ts'
 import {
+  type ArtifactThread,
   ARTIFACT_COPY,
   ARTIFACT_DIR,
+  canThread,
+  chatNames,
   COMMENT_WAKE,
   isDoc,
   isPage,
@@ -15,14 +18,18 @@ import {
   type Result,
   type ScreenPin,
   type Session,
+  type SessionId,
+  tagsIn,
   threadMessage,
   type Workspace,
 } from '../protocol.ts'
 import { gitDirs, gitNames } from './git.ts'
+import { unfence } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { createThreadStore } from './thread-store.ts'
 
-const MAX_NOTES = 200 // a thread's notes: an agent in a loop stops here
+const MAX_NOTES = 200, // a thread's notes: an agent in a loop stops here
+  BEFORE_MAX = 8000 // characters of the notes that a chat called in gets
 
 // A chat's results for the human: artifact.publish, url.ask, workspace.artifacts and the files' comment threads.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
@@ -49,6 +56,36 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
     const t = threads.get(id)
     if (!t) throw new Error(`no thread ${id}`)
     return t
+  }
+  // The chats of s's project that text calls by @<name>, but not.
+  const called = (text: string, s: Session, not?: SessionId) => {
+    const project = s.workspace.projectId
+    const names = chatNames(db.inProject(project).filter((c) => canThread(c, project) && c.id !== not))
+    return tagsIn(text, names).flatMap((x) => (x.kind === 'chat' ? [x.ref] : []))
+  }
+  const who = (id: SessionId) => ((c) => (c?.handle ? `@${c.handle}` : id))(db.get(id))
+  const isIn = (t: ArtifactThread, id: SessionId) => t.session === id || !!t.chats?.includes(id)
+  // The picture of a thread, while its chat still has it.
+  const picture = (t: ArtifactThread) => {
+    try {
+      return t.shot && mods().imageOf(t.session, t.shot).data
+    } catch {
+      return undefined
+    }
+  }
+  // w's name for a chat of another workspace; '' for one of its own.
+  const elsewhere = (w: Workspace, s: Session) => (s.workspace.id === w.id ? '' : (w.label ?? w.name))
+  // The notes as a chat that comes later gets them, the newest whole. Other agents wrote some: fenced as untrusted, and
+  // a line of a note never looks like a note of its own.
+  const before = (t: ArtifactThread) => {
+    const out: string[] = []
+    let size = 0
+    for (const n of t.notes.toReversed()) {
+      const line = `- ${n.by === 'human' ? 'the human' : who(n.session ?? t.session)}: ${n.text.replaceAll('\n', '\n  ')}`
+      if ((size += line.length) > BEFORE_MAX) break
+      out.unshift(line)
+    }
+    return `<duckdock-message>\n${unfence(out.join('\n'))}\n</duckdock-message>`
   }
   // A file of w as git names it (./a.md is a.md; a link in the tree keeps its own); fileIn refuses one out of the tree.
   const inTree = (w: Workspace, path: string) => {
@@ -138,54 +175,101 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
       const was = p.thread ? mustThread(p.thread) : undefined
       if (was && (was.ws !== w.id || was.path !== path)) throw new Error(`thread ${p.thread} is not on ${path}`)
       if (was && was.notes.length >= MAX_NOTES) throw new Error(`thread ${was.id} is full (${MAX_NOTES} notes)`)
-      const to = was?.session ?? p.session
-      if (!to) throw new Error('a new thread needs its chat (session)')
-      const s = must(to)
-      if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
-      // an agent reads no secret of the chat off a page
-      const secrets = mods().liveSecrets(s.id) ?? {},
+      const from = was?.session ?? p.session
+      if (!from) throw new Error('a new thread needs its chat (session)')
+      const own = must(from)
+      if (!was && own.workspace.id !== w.id) throw new Error(`chat ${own.id} is not in workspace ${w.name}`)
+      // @<name> sends the note to those chats alone; a new thread is then the first one's that takes it
+      const tags = called(p.text, own),
+        to = tags.length ? tags : [own.id]
+      // an agent reads no secret of its chat off a page
+      const secrets: Record<string, string> = Object.assign({}, ...to.map((id) => mods().liveSecrets(id))),
         quote = page && p.quote ? redact(p.quote, secrets) : p.quote,
         shot = was || !page ? undefined : p.shot
       const t = was ?? {
         id: threads.newId(),
         ws: w.id,
         path,
-        session: s.id,
         ...(quote && { quote }),
         ...(page && p.pin && { pin: cleanPin(p.pin, secrets) }),
         ...(shot && { shot: sha256(Buffer.from(shot, 'base64')) }), // the id that the chat keeps it by (images.ts)
       }
       const calm = (settings.effective(w.projectId).commentWake ?? COMMENT_WAKE) === 'idle'
-      await mods().api.send(
-        {
-          session: s.id,
-          text: threadMessage(t, p.text),
-          ...(shot && { images: [{ mime: 'image/jpeg' as const, data: shot }] }),
-        },
-        { queue: true, ...(calm && { calm }) },
-      )
-      return was ? threads.note(was, note, 'open') : threads.open(t, note)
+      let stored: ArtifactThread | undefined
+      const missed: { chat: SessionId; why: unknown }[] = []
+      for (const id of to) {
+        const late = !!was && !isIn(was, id)
+        try {
+          const pic = shot ?? (late ? picture(was) : undefined),
+            from = elsewhere(w, must(id))
+          await mods().api.send(
+            {
+              session: id,
+              text: threadMessage(
+                { ...t, path: from && !page ? `${path} (workspace ${from})` : path },
+                p.text,
+                late ? before(was) : '',
+              ),
+              ...(pic && { images: [{ mime: 'image/jpeg' as const, data: pic }] }),
+            },
+            { queue: true, ...(calm && { calm }) },
+          )
+        } catch (why) {
+          missed.push({ chat: id, why })
+          continue
+        }
+        // at once, on the thread as it is by now: its agent may answer before the next chat has the note
+        if (!stored)
+          stored = was ? threads.note(mustThread(was.id), note, 'open') : threads.open({ ...t, session: id }, note)
+        threads.call(mustThread(t.id), [id])
+      }
+      if (!stored) throw missed[0]!.why
+      return {
+        ...mustThread(t.id),
+        ...(missed.length && {
+          missed: missed.map((m) => `${who(m.chat)}: ${m.why instanceof Error ? m.why.message : String(m.why)}`),
+        }),
+      }
     },
 
     artifactResolve: (p: Params<'artifact.resolve'>): Result<'artifact.resolve'> =>
       threads.note(mustThread(p.thread), null, p.open ? 'open' : 'resolved'),
 
-    // The agent's: its own chat's open threads, and its answer in one of them.
+    // The agent's: the open threads its chat is in, and its answer in one of them. An @<name> in it calls that chat by a
+    // post of the feed, whose limits hold: who wakes whom is the feed's rule alone.
     artifactThreadsOf(p: Params<'artifact.threads_of'>): Result<'artifact.threads_of'> {
       threadsOn(p.path)
       const s = must(mods().chatCaller(p.token))
       const w = mods().mustWs(s.workspace.id)
       const path = p.path === undefined ? undefined : named(w, p.path)
-      return threads.list(w.id, path).filter((t) => t.session === s.id && t.state === 'open' && onHere(t.path))
+      return threads
+        .openOf(s.id)
+        .filter((t) => (path === undefined || t.path === path) && onHere(t.path))
+        .map((t) => {
+          const from = t.ws !== w.id && db.workspace(t.ws)
+          return from ? { ...t, workspace: from.label ?? from.name } : t
+        })
     },
     artifactReply(p: Params<'artifact.reply'>): Result<'artifact.reply'> {
       const s = must(mods().chatCaller(p.token))
       const t = mustThread(p.thread)
       threadsOn(t.path)
-      if (t.session !== s.id) throw new Error(`thread ${p.thread} belongs to another chat`)
+      if (!isIn(t, s.id)) throw new Error(`thread ${p.thread} belongs to another chat`)
       if (!p.text && !p.resolve) throw new Error('give text, resolve or both')
       if (p.text && t.notes.length >= MAX_NOTES) throw new Error(`thread ${t.id} is full (${MAX_NOTES} notes)`)
-      const note = p.text ? { by: 'agent' as const, text: p.text, at: Date.now() } : null
+      // other chats read it: without the secrets of this one
+      const text = p.text && redact(p.text, mods().liveSecrets(s.id))
+      const note = text ? { by: 'agent' as const, session: s.id, text, at: Date.now() } : null
+      const calls = text ? called(text, s, s.id) : []
+      if (text && calls.length) {
+        const ws = db.workspace(t.ws)
+        // its refusal says why (the feed is off): the note then stays unsaid too
+        mods().boardAs(
+          s,
+          `${text}\n\n[duckdock: comment thread ${t.id} on ${t.path}${ws && !isPage(t.path) ? ` (workspace ${ws.label ?? ws.name})` : ''}; artifact_threads shows it, answer in it with artifact_reply]`,
+        )
+        threads.call(t, calls)
+      }
       return threads.note(t, note, p.resolve ? 'resolved' : t.state)
     },
 

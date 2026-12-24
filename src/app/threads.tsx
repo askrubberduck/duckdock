@@ -4,7 +4,8 @@
 // artifact_reply. LineThreadCard is the one card of a thread on lines too (diff.tsx).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { waitsAgent } from '../client/artifacts.ts'
+import { callable, noteBy, waitsAgent } from '../client/artifacts.ts'
+import type { MentionSrc } from '../client/complete.ts'
 import type { LineThread } from '../client/line-threads.ts'
 import { ago } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -26,6 +27,7 @@ export function LineThreadCard({
   head,
   aside,
   shot,
+  chats,
   quote,
   editing,
 }: {
@@ -33,6 +35,7 @@ export function LineThreadCard({
   head: ReactNode
   aside: ReactNode
   shot?: ReactNode // the place as it was
+  chats?: MentionSrc['chats'] // that an @<name> in a reply calls
   quote: string
   editing?: boolean
 }) {
@@ -80,6 +83,7 @@ export function LineThreadCard({
           key={box}
           quote={quote}
           send={send}
+          chats={chats}
           close={() => setBox(null)}
           style={{ position: 'relative', width: 'auto' }}
           init={box === 'edit' ? th.notes.at(-1)?.text : undefined}
@@ -153,7 +157,7 @@ function Thread({ th, acts, page }: { th: ArtifactThread; acts: ThreadActs; page
         th={{
           state: th.state,
           notes: th.notes.map((n) => ({
-            by: t(n.by === 'human' ? 'thread.you' : 'thread.agent'),
+            by: noteBy(n, th),
             text: n.text,
             at: n.at,
           })),
@@ -168,6 +172,7 @@ function Thread({ th, acts, page }: { th: ArtifactThread; acts: ThreadActs; page
             head
           )
         }
+        chats={callable(th.session)}
         shot={th.shot && page?.shot(th)}
         aside={
           <span className="meta">

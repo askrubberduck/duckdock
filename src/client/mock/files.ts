@@ -1,5 +1,15 @@
 // A workspace's files: its diff, what it reads, and its documents with their threads.
-import { byteType, isDoc, isPage, mergeArtifacts, pageOf, threadMessage } from '../../protocol.ts'
+import {
+  byteType,
+  canThread,
+  chatNames,
+  isDoc,
+  isPage,
+  mergeArtifacts,
+  pageOf,
+  tagsIn,
+  threadMessage,
+} from '../../protocol.ts'
 import type { Artifact, ArtifactThread } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { expand, FILES, OUTSIDE, PATCH_BRANCH, PATCH_TURN, stat } from './seed.ts'
@@ -83,20 +93,28 @@ export function createFiles(cx: Deps, mods: () => Ctx, { chatsIn }: Rows) {
       const s = H(host).sessions.find((x) => x.id === to)
       if (!s) throw new Error(`no session ${to}`)
       if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
+      const project = s.workspace.projectId,
+        names = chatNames(H(host).sessions.filter((c) => canThread(c, project))),
+        tags = tagsIn(p.text, names).flatMap((x) => (x.kind === 'chat' ? [x.ref] : [])),
+        own = was?.session ?? tags[0] ?? s.id,
+        chats = [...new Set([...(was?.chats ?? []), ...tags])].filter((id) => id !== own),
+        called = chats.length ? { chats } : {}
       const t: ArtifactThread = was
-        ? { ...was, state: 'open', notes: [...was.notes, note] }
+        ? { ...was, ...called, state: 'open', notes: [...was.notes, note] }
         : {
             id: `t${threads.size + 1}`,
             ws: w.id,
             path,
             ...(p.quote && { quote: p.quote }),
             ...(p.pin && { pin: p.pin }),
-            session: s.id,
+            session: own,
+            ...called,
             state: 'open',
             at: note.at,
             notes: [note],
           }
-      cx.call(host, 'session.send', { session: t.session, text: threadMessage(t, p.text) })
+      for (const session of tags.length ? tags : [own])
+        cx.call(host, 'session.send', { session, text: threadMessage(t, p.text) })
       threads.set(t.id, t)
       return t
     },

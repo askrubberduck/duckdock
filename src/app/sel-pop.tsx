@@ -1,9 +1,11 @@
 /** @jsxImportSource react */
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 
+import type { MentionSrc } from '../client/complete.ts'
 import type { Chip, Replied } from '../client/quotes.ts'
 import { t } from '../i18n/index.ts'
 import { imeKey, MAC, MOD } from './keys.ts'
+import { useMentionList } from './mention-list.tsx'
 import { Icon } from './ui/icons.tsx'
 
 // reply: the quote and the text typed under it as a chip in the chat's draft (at: where it stands, for its mark).
@@ -269,6 +271,7 @@ export function ReplyBox({
   init = '',
   to = 'send',
   add,
+  chats = [],
   placeholder = t('chat.replyPh'),
   className = '',
 }: {
@@ -279,11 +282,14 @@ export function ReplyBox({
   init?: string
   to?: 'send' | 'draft' | 'save' // where Enter puts it: sent at once, a chip in the draft, the chip's text saved
   add?: (text: string) => void // a second button: a chip in the draft
+  chats?: MentionSrc['chats'] // that an @<name> calls
   placeholder?: string
   className?: string
 }) {
   const [reply, setReply] = useState(init)
   const [sending, setSending] = useState(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const mention = useMentionList({ box: field, text: reply, setText: setReply, src: { chats, tickets: [] } })
   const go = () => {
     if (!reply.trim() || sending) return
     setSending(true)
@@ -302,16 +308,20 @@ export function ReplyBox({
       >
         {quote.split('\n').find((l) => l.trim()) ?? quote}
       </div>
+      {mention.list}
       <div className="hrow">
         <textarea
+          ref={field}
           className="textarea grow"
           autoFocus
           rows={2}
           value={reply}
           placeholder={placeholder}
-          onChange={(e) => setReply(e.target.value)}
+          onChange={(e) => (setReply(e.target.value), mention.setCaret(e.target.selectionStart))}
+          onSelect={(e) => mention.setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (imeKey(e.nativeEvent)) return
+            if (mention.onKey(e)) return
             if (e.key === 'Escape') close()
             else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), go())
           }}
