@@ -61,7 +61,6 @@ export const FACTORY_WHY = {
   reviewFailed: ['ids'],
   reviewRepeat: ['ids', 'id', 'n'], // reviewFailed, the criterion id failed in the last n rounds, one after another
   sameWork: ['sha', 'ids'], // sent back by the human, claimed again with the commit that failed
-  diverge: ['criterion', 'rounds', 'models'],
   rounds: ['n', 'ids'],
   worktreeMoved: [],
   noVerdict: [],
@@ -223,8 +222,6 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   reviewFailed: (a) => `review failed: ${a.ids}`,
   reviewRepeat: (a) => `review failed: ${a.ids}; ${a.id} failed ${a.n} rounds in a row`,
   sameWork: (a) => `the builder changed nothing: ${String(a.sha).slice(0, 12)} failed its review on ${a.ids}`,
-  diverge: (a) =>
-    `review loop diverged: ${a.criterion} failed ${a.rounds} rounds in a row, new evidence each time; models: ${a.models}`,
   rounds: (a) => `${a.n} review rounds failed, the last on ${a.ids}`,
   worktreeMoved: () => 'worktree changed during review',
   noVerdict: () => 'the reviewer gave no verdict',

@@ -104,7 +104,7 @@ export const reviewOf = (
 // chat of the run takes, the run's builder, else the human's pick at enqueue. wrote: the agent that wrote the work, its
 // chat's, else the run's builder, its model as its builder reported it (else as asked), else picked. null: none of
 // these, the line's pick (factory-stage-build.ts builderOf). A review seat takes the other family
-// of wrote, the diverge's chain ends with it.
+// of wrote, the builder chain ends with it.
 export const authorOf = (
   r: Pick<ItemRow, 'builder_agent' | 'builder_model' | 'builder_asked' | 'pick_agent' | 'pick_model'>,
   rule: 'picked' | 'wrote',

@@ -29,7 +29,7 @@ paths:
   from `taskPick` through `linePick` (the human, 2026-12-16): a `light` item takes the row `routine` (empty: `code`'s),
   any other class `code`, in the human's spawn bounds. The router's best counts only when it is one of the row's models.
   `reviewerOrder` takes `review`. Of these rows the line reads only their models.
-- A diverged review loop takes its next builder from the matrix row `opinion` (the human, 2026-12-16): through
+- Another builder after a failed review (`swap`, the foreman's or the human's) comes from the matrix row `opinion` (the human, 2026-12-16): through
   `lineConfig` and `taskPick`, in the row's order, a model the chain has not used, of another family than the chain's
   last builder when the row says `other`. Every fit out: the first waits for its provider (`pickOrWait`). An empty
   row: the builder's row, the other family first.
@@ -84,7 +84,7 @@ paths:
 - A screen draws the advice from `foremanOf` (`src/client/foreman.ts`): one main button, the other acts under "Other"
   (`act`). The gate, a question and a dispute keep their own form: it takes the advised button (`pick`) or the draft (`note`).
 - A dispute goes straight to the human (the human, 2026-12-24). A rule of the foreman's level may keep the criterion:
-  only the human drops it. The row `opinion` picks a diverged run's next builder alone.
+  only the human drops it. The row `opinion` picks another builder after a failed review alone.
 - No agent decides for the human: the product role and its watch (the human, 2026-12-22), the line's decide model and the
   roles (the human, 2026-12-24) are gone. A question, a dispute and a document are the human's. The journal
   keeps the old rows for the history and the costs.
@@ -99,7 +99,7 @@ paths:
 - Review seats rise by one a risk signal, never fall (the human, 2026-12-17): `seatsOf` is the class's seats plus the item's
   `risk`, the most signals of its rounds (`risksOf`). The signals: a protected path (or an unlisted diff) its class did
   not already rise for, a diff over `RISK.lines`, a directory (a root file: the file) that an escape of the last
-  `RISK.escapeMs` touched, a diverged run. `riskOf` counts them for each round, and the log says
+  `RISK.escapeMs` touched. `riskOf` counts them for each round, and the log says
   `seats: n (class k + …)`. Risk seats stop at the free review entries outside the builder's family; the log names the
   capped ones. A class with no reviewers stays unreviewed.
 - One item, one build (the human, 2026-12-22): the line races no twin. The column `race` marks the old twins, which the
@@ -107,7 +107,7 @@ paths:
 - A stage reads the builder identity by its rule through one resolver, `authorOf` (engine v2, the human, 2026-12-17):
   `picked` is the builder a new chat of the run takes (the run's builder, else the human's pick, else the line's with
   the router); `wrote` is the agent that wrote the work (its chat's, else the run's builder with its reported model,
-  else `picked`). The run's start reads `picked`; the review and risk seats, the diverge's
+  else `picked`). The run's start reads `picked`; the review and risk seats, the builder
   chain read `wrote`. The wire's `chats` gives each chat's agent
   (the builder's by `authorOf`, `picked`), and `pick` the human's pick. `agentOf` (the run's builder, else the pick)
   only shows the item; no stage reads it.

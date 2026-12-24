@@ -58,7 +58,7 @@ export function factoryTables(raw: Database) {
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts toGate).
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
   // the base, a pass ends the item already.
-  // chain: the builders a diverged review loop moved the run through (ChainStep[], JSON), the first one's first; none:
+  // chain: the builders that a failed review moved the run through (ChainStep[], JSON), the first one's first; none:
   // its first builder still.
   // risk: the seats its review rounds' risk signals added (risksOf), the highest of its rounds.
   // race: a race's twin, before 0.12.0: the key of the item it raced, the same run; its own key <key>-RACE<run>.

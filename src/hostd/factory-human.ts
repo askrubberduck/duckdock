@@ -47,8 +47,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   const { reworkText } = createPrompt(cx, mods)
   // The user's To PR under way, by project/key: a repeat click gets the same call (push and gh pr create once).
   const toPr = new Map<string, Promise<void>>()
-  // The chain with a new divergence window from the human's requeue or review again: the rounds before it count no more
-  // (divergeOf). A mark names no builder: whoever builds then (diverge).
+  // The chain with a mark of the human's requeue or review again: the rounds before it count no more (askedAt). A mark
+  // names no builder: whoever builds then (otherBuilder).
   const chainMark = (r: ItemRow) => JSON.stringify([...chainOf(r), { round: r.round } satisfies ChainStep])
   // The item's builder chat, unless it failed for good: the human's rework goes to it.
   const live = (r: ItemRow) => ((s) => (s?.status === 'error' ? null : s))(chat(r))

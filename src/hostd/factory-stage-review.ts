@@ -12,7 +12,6 @@ import {
   type AgentConfig,
   type AgentKind,
   type FactoryVerdict,
-  type FactoryWhy,
   type Params,
   type Result,
   type Session,
@@ -22,7 +21,6 @@ import {
 } from '../protocol.ts'
 import {
   checkCriteria,
-  divergeOf,
   failedRounds,
   repeatOf,
   settleOf,
@@ -39,7 +37,7 @@ import type { Ctx, Deps } from './factory.ts'
 
 // The review stage: a claimed item's way to its reviewers (protected paths, risk seats, its first round), each seat's
 // reviewer chat asked for its verdict, the round's verdict settled (a pass to its PR or delivery, a fail back to the
-// builder), a review loop that diverged handed to the next builder, and the reviewer's own tool (factory_verdict).
+// builder), a failed review handed to another builder (swap), and the reviewer's own tool (factory_verdict).
 export function createReview(cx: Deps, mods: () => Ctx) {
   const {
     bindings,
@@ -50,11 +48,9 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     advance,
     transition,
     leads,
-    halted,
     kindsOf,
     log,
     logHere,
-    must,
     hold,
     raw,
     send,
@@ -222,36 +218,17 @@ export function createReview(cx: Deps, mods: () => Ctx) {
       return alreadyOf(r) ? mods().doneAlready(r) : mods().onward(r, v)
     }
     const { failed, what } = o
-    // Its lesson from the item as it failed, asked once: a diverge that a halt drops (false) settles this verdict
-    // again, and asks then.
-    const was = { ...r },
-      lesson = () =>
-        void mods().lessonFrom(
-          was,
-          whyText(what),
-          `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
-          isDoc(was)
-            ? null
-            : { dir: db.workspace(was.workspace!)?.dir, args: ['diff', '--shortstat', `${was.base}...${v.sha}`] },
-        )
+    // its lesson, from the item as it failed
+    void mods().lessonFrom(
+      { ...r },
+      whyText(what),
+      `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
+      isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
+    )
     patch(r, { doc: null }) // failed: never judged again, parked and queued again or not
     // The cap over every builder: past it each failed round is the human's, so a rework gives one more.
     const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
-    if (n >= FACTORY_LOOP.rounds) {
-      lesson()
-      return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
-    }
-    const chain = chainOf(r),
-      d = divergeOf(store.verdictsAfter(r, chain.at(-1)!.round))
-    if (
-      d
-      && !cx
-        .stepsIn(r)
-        .find((s) => s.id === 'review')
-        ?.skip?.includes('diverge')
-    )
-      return void ((await diverge(r, config(r.project)!, chain, d, what)) && lesson())
-    lesson()
+    if (n >= FACTORY_LOOP.rounds) return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
     if (leads(r, 'fail') === 'hold') {
       const again = repeatOf(store.verdictsAfter(r, 0))
       return hold(r, again ? because('reviewRepeat', { ids: failed.map((x) => x.id).join(', '), ...again }) : what)
@@ -261,42 +238,14 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     advance(r, 'fail', what, { stall: 0 })
     await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
-  // A review loop that diverged (divergeOf) goes to the next model the chain has not used of the matrix row opinion (the
-  // human, 2026-12-16), of another family than the builder's when the row says other; an empty row: of the item's
-  // builder row, the other family first. A new chat on the same branch, told the failures (not the history), with
-  // retries of its own; every fit out: the first, which waits for its provider. None left, or every entry off: the human's. The old builder's chat is archived: no post wakes it, the human may restore it.
-  // The old reviewer is stopped; a reviewer off its round is retired already (boardHold). The chain's limits (overOf)
-  // hold for it whole.
-  const diverge = async (
-    r: ItemRow,
-    c: FactoryConfig,
-    chain: ChainStep[],
-    d: NonNullable<ReturnType<typeof divergeOf>>,
-    what: FactoryWhy,
-  ) => {
-    const { next, steps, real } = await otherBuilder(r, c, chain)
-    // Moved, held over a limit or halted during the providers' look: nothing is stopped yet. Only the halt's end
-    // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
-    // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
-    if (!apply(r)) return !halted(r.project)
-    if (!next) return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
-    await handTo(
-      r,
-      steps,
-      next,
-      `${d.id} failed ${d.rounds} review rounds in a row, each time with new evidence:\n${d.evidence.map((e) => `- ${gist(e) || '(no evidence given)'}`).join('\n')}`,
-      (f) => advance(r, 'diverge', what, f),
-      `diverged on ${d.id}`,
-    )
-    return true
-  }
-  const models = (xs: { agent: string; model?: string | null }[]) =>
-    [...new Set(xs.map((x) => `${x.agent} ${x.model ?? 'default'}`))].join(', ')
-  // The builder that would go on in place of r's, if one is left (next); steps: its chain, the last window's builder
-  // named; real: those of it that built.
-  const otherBuilder = async (r: ItemRow, c: FactoryConfig, chain: ChainStep[]) => {
-    // the last window's builder is the one at work now (a mark names none): the one that wrote the work (authorOf)
-    const w = mods().author(r, 'wrote', c),
+  // Another builder takes the next model the chain has not used of the matrix row opinion (the human, 2026-12-16), of
+  // another family than the builder's when the row says other; an empty row: of the item's builder row, the other family
+  // first. Every fit out: the first, which waits for its provider.
+  // next: the one that would go on in place of r's builder, if one is left; steps: r's chain, its last builder named.
+  const otherBuilder = async (r: ItemRow, c: FactoryConfig) => {
+    // the last step's builder is the one at work now (a mark names none): the one that wrote the work (authorOf)
+    const chain = chainOf(r),
+      w = mods().author(r, 'wrote', c),
       now = w?.agent,
       steps = w ? [...chain.slice(0, -1), { ...chain.at(-1)!, agent: w.agent, model: w.model ?? null }] : chain,
       real = steps.flatMap((u) => (u.agent ? [{ agent: u.agent, model: u.model ?? null }] : [])),
@@ -339,62 +288,45 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         out,
       ),
       next = order.length > 0 && 'pick' in p && p.pick
-    return { next: row && next ? next : null, steps, real }
+    return { next: row && next ? next : null, steps }
   }
-  // Hands r's branch to the builder next, told why; its old chats stop. move: the way it leaves its place. A parked item
-  // moves first: its chats are idle, and no button of the human's may come between.
-  async function handTo(
-    r: ItemRow,
-    steps: ChainStep[],
-    next: AgentConfig,
-    why: string,
-    move: (f: Partial<ItemRow>) => boolean,
-    said: string,
-  ) {
+  // Hands the branch of r, parked, to the builder next, told why, with attempts of its own: a new chat on it. r moves
+  // first: its chats are idle, and no button of the human's may come between. Then they stop: the old builder's is
+  // archived, so no post wakes it, and the human may restore it.
+  async function handTo(r: ItemRow, steps: ChainStep[], next: AgentConfig, why: string, by: string) {
     const rev = bindings.of(r, 'reviewer')?.session,
-      was = bindings.of(r, 'builder')?.session,
-      idle = !!r.hold
-    const stop = async () => {
-      if (rev) await sessions.interrupt({ session: rev }).catch(() => {})
-      if (was) await sessions.archive({ session: was }).catch(() => {})
-    }
-    if (!idle) {
-      await stop() // while the item holds them: a turn cut short charges the item still
-      if (must(r.project, r.key).ver !== r.ver) return // moved meanwhile (the human's stop, say)
-    }
+      was = bindings.of(r, 'builder')?.session
     let moved = false
     raw.transaction(() => {
-      if (
-        !move({
-          attempts: 0,
-          stall: 0,
-          builder_agent: next.agent,
-          builder_model: next.model ?? null,
-          builder_asked: null,
-          chain: JSON.stringify([
-            ...steps,
-            { agent: next.agent, model: next.model ?? null, round: r.round, why } satisfies ChainStep,
-          ]),
-        })
-      )
-        return
+      const f = {
+        attempts: 0,
+        stall: 0,
+        turns: 0,
+        cost_usd: 0,
+        builder_agent: next.agent,
+        builder_model: next.model ?? null,
+        builder_asked: null,
+        chain: JSON.stringify([...steps, { agent: next.agent, model: next.model ?? null, why } satisfies ChainStep]),
+      }
+      if (!transition(r, 'build', because('by', { by }), f, { by })) return
       bindings.unbind(r, 'builder')
       bindings.round(r, true) // its next round's seat takes the other family of the new builder
       moved = true
     })()
     if (!moved) return
-    if (idle) await stop()
-    log(r, 'build', 'build', `${said}: to ${models([next])}`)
+    if (rev) await sessions.interrupt({ session: rev }).catch(() => {})
+    if (was) await sessions.archive({ session: was }).catch(() => {})
+    log(r, 'build', 'build', `another builder: to ${next.agent} ${next.model ?? 'default'}`)
     setTimeout(mods().tick) // its new chat (start)
   }
-  const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c, chainOf(r))).next
+  const canSwap = async (r: ItemRow, c: FactoryConfig) => !!(await otherBuilder(r, c)).next
   // A failed review's park goes on with another builder (the act swap). by, note, may: as reworkBy's.
   async function swapBy(r: ItemRow, note: string | undefined, by: string, may = () => true): Promise<void> {
     const c = config(r.project)
     if (!c) throw new Error(`${r.key}'s project has no factory settings`)
     if (!r.workspace || !(await sessions.workspaceRevive(r.workspace)))
       throw new Error(`${r.key}'s workspace is gone: queue it again`)
-    const { next, steps } = await otherBuilder(r, c, chainOf(r)),
+    const { next, steps } = await otherBuilder(r, c),
       now = mods().parked(r),
       why = whyOf(now.why),
       gone = goneOf(now),
@@ -410,8 +342,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
         ...left.map((x) => `- ${x.id}: ${gist(x.evidence) || '(no evidence given)'}`),
         ...(note?.trim() ? [`The ${by === FOREMAN_BY ? "foreman's" : "human's"} note: ${note.trim()}`] : []),
       ].join('\n'),
-      (f) => transition(now, 'build', because('by', { by }), { ...f, turns: 0, cost_usd: 0 }, { by }),
-      'another builder',
+      by,
     )
   }
   // The judged item whose reviewer of its seat the chat is.

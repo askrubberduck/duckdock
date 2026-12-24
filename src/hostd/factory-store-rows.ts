@@ -167,10 +167,10 @@ export type ChatRow = {
   judged: number
   created_at: number
 }
-// A step of a run's builder chain (ItemRow.chain): the round before its window, and its builder's agent and model, set
-// once its window ends in a divergence (none: the first window, or a mark of the human's queue: whoever builds then);
-// why: the summary of the failures that moved the run to it.
-export type ChainStep = { round: number; agent?: AgentKind; model?: string | null; why?: string }
+// A step of a run's builder chain (ItemRow.chain): its builder's agent and model (none yet: whoever builds then); why: the
+// summary of the failures that moved the run to it. One with no why is the human's queue or review again, after round
+// (none: the run's start).
+export type ChainStep = { round?: number; agent?: AgentKind; model?: string | null; why?: string }
 export type RunRow = Pick<
   ItemRow,
   | 'project'
@@ -429,9 +429,9 @@ export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]'
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 export const amendedOf = (s: string | null | undefined) =>
   JSON.parse(s ?? '[]') as { id: string; from: string; to: string }[] // amended
-// The run's builder chain (ItemRow.chain): its first window alone till a loop diverged or the human queued it again.
-export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{ round: 0 }])
-// The round after which the human last queued the run or asked for its review: a step with no why (a divergence has one).
+// The run's builder chain (ItemRow.chain): its first step alone till another builder took it or the human queued it again.
+export const chainOf = (r: Pick<ItemRow, 'chain'>): ChainStep[] => (r.chain ? JSON.parse(r.chain) : [{}])
+// The round after which the human last queued the run or asked for its review.
 export const askedAt = (r: Pick<ItemRow, 'chain'>) => chainOf(r).findLast((x) => x.why === undefined)?.round ?? 0
 // chats: the run's as the wire has them (factory-views.ts chatsShown).
 export const toItem = (

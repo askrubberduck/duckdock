@@ -5,7 +5,7 @@ import type { Changes } from 'bun:sqlite'
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only factory-machine.ts moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
 // factory_ask are checked like any input. A proposal waits in the gate (proposed) for the
-// human's go, or the owner's rule's. A document kind's done is its builder's factory_result (stored, judged by the
+// human's go. A document kind's done is its builder's factory_result (stored, judged by the
 // reviewer, accepted by the human). A builder's question goes to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute).
@@ -189,7 +189,7 @@ export type Ctx = Deps & {
   check(r: ItemRow, names: string[]): Promise<void>
   // factory-stage-run.ts: a project's own step (its command run).
   runStep(r: ItemRow, at: StepRow): Promise<void>
-  // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
+  // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, another builder.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
   unreviewed(r: ItemRow, c: FactoryConfig, check: boolean, refuse?: boolean): Promise<boolean>

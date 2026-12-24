@@ -270,6 +270,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
         text: clean(q.text),
       })),
       c = config(r.project),
+      cap = c && limitsOf(r, c).maxUsd,
       open = all.includes('swap') && !(c && (await mods().canSwap(r, c))) ? all.filter((x) => x !== 'swap') : all,
       leads = kind === 'review' && leadsOn(r.project) ? leadsBy(whyOf(r.why)).filter((x) => open.includes(x)) : []
     const text = foremanCase({
@@ -280,7 +281,7 @@ export function createForeman(cx: Deps, mods: () => Ctx) {
       shas: [...new Map(vs.map((v) => [v.round, { round: v.round, sha: v.sha }])).values()],
       repeat: repeatOf(vs),
       stop: clean(stopText(n, whyOf(r.why))),
-      spent: `Spent $${r.spent.toFixed(2)} in this run${c?.maxUsd ? `; one attempt may cost $${c.maxUsd}` : ''}.`,
+      spent: `Spent $${r.spent.toFixed(2)} in this run${cap ? `; one attempt may cost $${cap}` : ''}.`,
       open,
       leads,
       own,

@@ -359,8 +359,8 @@ const plainWhen = table({
 const when = plainWhen.extend({ not: plainWhen.optional() })
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with run. off: the line passes over it. minutes:
-// how long an item may stand there before it is the human's. skip, row: the review's: no other builder for a
-// diverged loop, the matrix row of its reviewers.
+// how long an item may stand there before it is the human's. row: the review's: the matrix
+// row of its reviewers.
 // question: the accept's words for the human (data: plain text).
 // An own one's: title, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
 // between two asks of a command that says not yet (exit 75: the whole run list runs again). outcomes: its words for how it went, on:
@@ -377,7 +377,6 @@ const factoryStep = table({
   when,
   title: line1(40),
   minutes,
-  skip: among(['diverge']),
   row: str,
   use: str,
   run: scriptNames,

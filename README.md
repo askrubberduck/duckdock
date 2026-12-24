@@ -209,7 +209,7 @@ stop; the chats resume afterwards.
 ## Read next
 
 - [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
-- [docs/factory.md](docs/factory.md): the steps, the rules and the hooks that a project adds to the factory line.
+- [docs/factory.md](docs/factory.md): the steps that a project adds to the factory line.
 - [docs/remote.md](docs/remote.md): the remote panel for a phone, Remote Control on claude.ai, what a paired device may do, and
   what the panel does not protect against.
 - [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.

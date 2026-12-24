@@ -71,21 +71,18 @@ export const RISK = { lines: 500, escapeMs: 30 * 86_400_000 }
 // A path's area: its directory; a file at the root is its own.
 const areaOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : path)
 // A review round's risk signals, a seat each: a protected path (or a diff git could not list) its class did not already
-// rise for (raiseClass), a diff over RISK.lines, an area an escape of the last RISK.escapeMs touched, a run whose review
-// loop diverged.
+// rise for (raiseClass), a diff over RISK.lines, an area an escape of the last RISK.escapeMs touched.
 export const risksOf = (x: {
   hit: 'protected' | 'unlisted' | null
   lines: number
   paths: string[]
   escaped: string[]
-  diverged: boolean
 }) => {
   const hot = new Set(x.escaped.map(areaOf))
   return [
     x.hit ?? false,
     x.lines > RISK.lines && `${x.lines} lines`,
     x.paths.some((p) => hot.has(areaOf(p))) && 'escape',
-    x.diverged && 'diverged',
   ].filter((s) => s !== false)
 }
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:
