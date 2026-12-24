@@ -1,22 +1,9 @@
-// A workspace's sandbox: one for all its chats, made at the first sandbox_run. This module owns what goes into it (the
-// workspace's files as git sees them, never a login, a key or .git), what comes out (take), and its life: one command
-// at a time, so many at once, stopped when idle, gone with its workspace. The containers are sandbox-docker.ts'.
-//
-// Files go in as the difference of two git trees: the one it has (its state file) and a snapshot of now. What a command
-// changes in there stays in there until fresh.
-import { createHash, randomBytes } from 'node:crypto'
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+// A workspace's sandbox: one for all its chats, made at the first sandbox_run. This module owns its life: one command at
+// a time, so many at once, stopped when idle, gone with its workspace. Its files are sandbox-files.ts', the containers
+// sandbox-docker.ts'. What a command changes in there stays in there until fresh.
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import type { Lifetime } from '../lifetime.ts'
@@ -34,39 +21,26 @@ import {
 } from '../protocol.ts'
 import { quote } from '../shell-words.ts'
 import { readsOnly } from './db.ts'
-import { git, gitDirs, gitLimits, hasRef, snapshot, symRef, tryGit } from './git.ts'
+import { gitDirs, hasRef, symRef, tryGit } from './git.ts'
 import { limits } from './limits.ts'
 import { treePath } from './path.ts'
-import { runFile } from './proc.ts'
 import { errorHead } from './redact.ts'
-import { dockerEngine, type SandboxEngine } from './sandbox-docker.ts'
+import { dockerEngine, type SandboxEngine, sha } from './sandbox-docker.ts'
+import { hasTree, locksOf, type Part, send, take, treeOf } from './sandbox-files.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const CALL_MS = 630_000 // one call in all: inside what an agent's MCP client waits (MCP_CALL_SEC)
 const PREP_MS = 45_000 // a call waits this long at least for the sandbox, whatever its command's timeout
 const TIMEOUT_SEC = 120
 const SETUP_MS = 20 * 60_000
-const SEND_MS = 10 * 60_000
-const MAX_TAKE = 5 << 20 // bytes of one file taken out
-
-// Files that hold a secret by their name. One that HEAD has goes in as HEAD has it: the repository shows that already.
-const SECRET =
-  /^(\.env(\..*)?|.*\.env|\.envrc|\.npmrc|\.pypirc|\.netrc|\.git-credentials|credentials.*\.json|.*\.tfvars|.*\.tfstate.*|.*\.(pem|key|p8|p12|pfx|jks|keystore)|id_(rsa|ed25519).*)$/i
-const secret = (path: string) =>
-  SECRET.test(basename(path)) || /(^|\/)(\.(aws|ssh)\/|\.docker\/config\.json$|\.kube\/config$)/i.test(path)
-// What the project's setup installs from: another one of them runs setup again.
-const LOCKS =
-  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|deno\.lock|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Pipfile\.lock|requirements[^/]*\.txt|Gemfile\.lock|composer\.lock|mix\.lock|gradle\.lockfile|packages\.lock\.json|pubspec\.lock|Package\.resolved)$/
 
 // One stream, so the output keeps its order.
 const shell = (cmd: string) => ['sh', '-c', 'exec sh -c "$1" 2>&1', 'sh', cmd]
 
-const sha = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 24)
-
 // A sandbox's state, a file on this host: the git tree each repository in it has, by its folder ('' the workspace's
 // own), and the lock files its setup ran for. key: the image and setups it was made with. No trees: a send was cut.
 type State = { key: string; trees?: Record<string, string>; locks: Record<string, string> }
-type Part = { dir: string; at: string; tree: string; setup?: string }
+type SetPart = Part & { setup?: string }
 
 export function createSandbox(cx: Deps, mods: () => Ctx) {
   const { db, home, must, settings, redact } = cx
@@ -116,18 +90,17 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     return next
   }
 
-  // A call under way in a workspace: whose, and what ends it. busy: those past their turn, one a workspace.
-  // url: the engine it is on.
+  // A call under way in a workspace: whose, on which engine, and what ends it. on: its command runs. busy: those past
+  // their turn, one a workspace.
   type Run = { by: SessionId; ws: WorkspaceId; url: string; ctl: AbortController; on: boolean; late: boolean }
   const runs = new Set<Run>()
+  const running = (id: WorkspaceId) => [...runs].some((r) => r.ws === id && r.on) // SandboxRow run
   const busy = new Set<WorkspaceId>()
-  const commands = new Set<WorkspaceId>() // a command runs in there now (SandboxRow run)
   const freed = new Set<() => void>()
   const lastUse = new Map<WorkspaceId, number>()
   const boot = Date.now()
   const usedAt = (id: WorkspaceId) => lastUse.get(id) ?? boot
 
-  // A place among the max that run: an idle sandbox stops for it, else it waits for a busy one's end.
   // p, or signal's abort before it: what p does goes on.
   const orAbort = <T>(p: Promise<T>, signal: AbortSignal) =>
     new Promise<T>((done, fail) => {
@@ -136,6 +109,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
       signal.addEventListener('abort', end, { once: true })
       p.then(done, fail).finally(() => signal.removeEventListener('abort', end))
     })
+  // A place among the max that run: an idle sandbox stops for it, else it waits for a busy one's end.
   // One at a time: a sandbox that place stops is not one that another call has just taken.
   let placing: Promise<unknown> = Promise.resolve()
   function place(id: WorkspaceId, max: number, e: SandboxEngine, signal: AbortSignal) {
@@ -161,72 +135,6 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     freed.clear()
   }
 
-  // The lock files of a tree, as one word.
-  async function locksOf(repo: string, tree: string) {
-    const all = await git(repo, ['ls-tree', '-r', '-z', tree], {}, gitLimits.callMs)
-    return sha(all.split('\0').filter((l) => LOCKS.test(l.slice(l.indexOf('\t') + 1))))
-  }
-  // What the repository keeps encrypted (git-crypt) stays so: of its filters only LFS's runs.
-  async function noFilters(repo: string) {
-    const all =
-      (await tryGit(repo, ['config', '--name-only', '--get-regexp', '^filter\\..*\\.(smudge|process)$'])) ?? ''
-    const names = new Set(all.split('\n').flatMap((l) => /^filter\.(.+)\.\w+$/.exec(l)?.[1] ?? []))
-    names.delete('lfs')
-    return [...names].flatMap((n) =>
-      ['smudge=', 'process=', 'required=false'].flatMap((x) => ['-c', `filter.${n}.${x}`]),
-    )
-  }
-  const hasTree = async (repo: string, tree: string) => (await tryGit(repo, ['cat-file', '-t', tree])) === 'tree'
-
-  // A repository's files in the sandbox go from one tree to another; from null: it has none.
-  async function send(
-    e: SandboxEngine,
-    name: string,
-    p: Omit<Part, 'setup'>,
-    from: string | null,
-    signal: AbortSignal,
-  ) {
-    const base = from ?? (await git(p.dir, ['hash-object', '-t', 'tree', '/dev/null'])).trim()
-    if (base === p.tree) return
-    const raw = await git(p.dir, ['diff-tree', '-r', '-z', '--raw', '--no-renames', base, p.tree], {}, gitLimits.callMs)
-    const f = raw.split('\0')
-    const all: string[] = [],
-      put: string[] = []
-    for (let i = 0; i + 1 < f.length; i += 2) {
-      const mode = f[i]!.split(' ')[1],
-        path = f[i + 1]!
-      all.push(path)
-      if (mode !== '000000' && mode !== '160000') put.push(path) // gone, or a submodule: it has a repository of its own
-    }
-    const into = async (what: string, argv: string[], stdin: Blob) => {
-      const r = await e.exec(name, argv, { stdin, ms: SEND_MS, signal })
-      if (r.code !== 0) throw new Error(`the workspace's files did not get into the sandbox (${what}): ${r.output}`)
-    }
-    if (from !== null)
-      await into('rm', ['sh', '-c', 'xargs -0 rm -rf --'], new Blob([all.map((x) => `${p.at}${x}\0`).join('')]))
-    if (!put.length) return
-    const t = await mkdtemp(join(tmp, 'sandbox-'))
-    try {
-      const files = join(t, 'files'),
-        env = { GIT_INDEX_FILE: join(t, 'index') }
-      mkdirSync(join(files, p.at), { recursive: true })
-      await git(p.dir, ['read-tree', p.tree], env, gitLimits.callMs)
-      const only = await noFilters(p.dir)
-      const argv = ['git', ...only, 'checkout-index', '-f', '-q', '-z', '--stdin', `--prefix=${join(files, p.at)}/`]
-      const stdin = new Blob([put.map((x) => `${x}\0`).join('')])
-      const out = await runFile(argv, { cwd: p.dir, env, stdin, timeoutMs: gitLimits.longMs })
-      if (out.code !== 0) throw new Error(`git checkout-index: ${out.stderr}`)
-      // Each top name, not ".": the sandbox's user may not change its own root folder.
-      const tar = await runFile(
-        ['tar', '--no-xattrs', '-cf', join(t, 'files.tar'), '-C', files, ...readdirSync(files).map((n) => `./${n}`)],
-        { env: { COPYFILE_DISABLE: '1' }, timeoutMs: gitLimits.longMs },
-      )
-      if (tar.code !== 0) throw new Error(`tar: ${tar.stderr}`)
-      await into('tar', ['tar', '-xf', '-'], Bun.file(join(t, 'files.tar')))
-    } finally {
-      await rm(t, { recursive: true, force: true })
-    }
-  }
   const setupIn = (
     e: SandboxEngine,
     name: string,
@@ -245,7 +153,6 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   const failed = ttlCache<true>(60 * 60_000, Infinity) // a setup that fails there is not tried for each sandbox
   async function layerOf(
     e: SandboxEngine,
-    url: string,
     w: Workspace,
     image: string,
     setup: string,
@@ -266,7 +173,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     }
     const had = await there()
     if (had) return { layer: { image: tag, tree: had, locks } }
-    const key = `${url} ${tag}`
+    const key = `${e.url} ${tag}`
     const make = async (signal: AbortSignal) => {
       if (signal.aborted || (await there())) return // another sandbox's build ended meanwhile
       const name = nameOf(w.id).replace(/[^-]+$/, `layer-${tag.slice(-12)}`)
@@ -274,7 +181,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         await e.create(name, image, null, l)
         signal.throwIfAborted()
         const env = await e.up(name, l)
-        await send(e, name, { dir: w.dir, at: '', tree }, null, signal)
+        await send(e, name, { dir: w.dir, at: '', tree }, null, tmp, signal)
         const r = await setupIn(e, name, '', setup, env, signal)
         signal.throwIfAborted()
         if (r.code !== 0) return void failed.set(key, true)
@@ -287,7 +194,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     const build = () => {
       if (cx.down || failed.get(key) || building.has(key)) return
       const ctl = new AbortController()
-      building.set(key, { url, ctl })
+      building.set(key, { url: e.url, ctl })
       builds = builds
         .then(() => make(ctl.signal))
         .catch((err) => ctl.signal.aborted || complain(err))
@@ -297,25 +204,19 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
   }
 
   // The workspace's sandbox, up and with the workspace's files as they are now. Its processes' env.
-  async function prepare(
-    e: SandboxEngine,
-    url: string,
-    w: Workspace,
-    l: SandboxLimits,
-    fresh: boolean,
-    signal: AbortSignal,
-  ) {
-    if (!used().includes(url)) setUsed([...used(), url])
+  async function prepare(e: SandboxEngine, w: Workspace, l: SandboxLimits, fresh: boolean, signal: AbortSignal) {
+    if (!used().includes(e.url)) setUsed([...used(), e.url])
     const name = nameOf(w.id)
     const image = settings.effective(w.projectId).sandbox?.image ?? SANDBOX_IMAGE
-    const parts: Part[] = []
+    const parts: SetPart[] = []
     for (const x of mods().partsOf(w)) {
-      const s = await snapshot(x.w.dir, tmp, gitLimits.longMs, secret)
-      if (!s) throw new HostError('busy', `a merge or a rebase is under way${x.at && ` in ${x.at}`}: finish it first`)
+      const tree = await treeOf(x.w.dir, tmp)
+      if (!tree)
+        throw new HostError('busy', `a merge or a rebase is under way${x.at && ` in ${x.at}`}: finish it first`)
       const setup = settings.effective(x.w.projectId).sandbox?.setup
-      parts.push({ dir: x.w.dir, at: x.at, tree: s.tree, ...(setup && { setup }) })
+      parts.push({ dir: x.w.dir, at: x.at, tree, ...(setup && { setup }) })
     }
-    const key = sha(url, image, ...parts.map((p) => [p.at, p.setup]))
+    const key = sha(e.url, image, ...parts.map((p) => [p.at, p.setup]))
     let st = fresh ? null : readState(name)
     if (st && (st.key !== key || !st.trees || !(await e.boxes()).some((b) => b.name === name))) st = null
     for (const p of parts) if (st?.trees?.[p.at] && !(await hasTree(p.dir, st.trees[p.at]!))) st = null // git's gc took it
@@ -323,7 +224,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     let build: (() => void) | undefined
     if (!st) {
       const one = w.mode !== 'task' && parts[0]?.setup
-      const x = one ? await layerOf(e, url, w, image, one, l) : {},
+      const x = one ? await layerOf(e, w, image, one, l) : {},
         { layer } = x
       build = x.build
       signal.throwIfAborted()
@@ -336,7 +237,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     const { trees = {}, ...rest } = st
     if (parts.some((p) => trees[p.at] !== p.tree)) {
       saveState(name, rest) // cut from here on: the next call makes a new one
-      for (const p of parts) await send(e, name, p, trees[p.at] ?? null, signal)
+      for (const p of parts) await send(e, name, p, trees[p.at] ?? null, tmp, signal)
       st = { ...rest, trees: Object.fromEntries(parts.map((p) => [p.at, p.tree])) }
       saveState(name, st)
     }
@@ -356,38 +257,6 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
     return { name, env }
   }
 
-  // A file that the command made, into the workspace. The sandbox's word is not trusted: its bytes alone are used.
-  async function take(e: SandboxEngine, name: string, w: Workspace, path: string) {
-    const root = realpathSync(mods().dirOf(w)),
-      to = join(root, path)
-    const lst = (f: string) => {
-      try {
-        return lstatSync(f)
-      } catch {
-        return null
-      }
-    }
-    const was = lst(to)
-    if (was && !was.isFile()) throw new Error(`${path} is a link or a folder here`)
-    // No link on the way: it may lead out of the workspace, or into .git.
-    for (let up = dirname(to); up !== root; up = dirname(up))
-      if (lst(up)?.isDirectory() === false) throw new Error(`${path} is behind a link or a file here`)
-    const script =
-      '[ ! -L "$1" ] && [ -f "$1" ] || { echo "no such file"; exit 1; }; [ "$(wc -c <"$1")" -le "$2" ] || { echo "too large"; exit 1; }; echo ok; base64 "$1"'
-    const r = await e.exec(name, ['sh', '-c', script, 'sh', path, String(MAX_TAKE)], { ms: 60_000, keep: MAX_TAKE * 2 })
-    if (r.code !== 0 || !r.output.startsWith('ok\n')) throw new Error(`${path}: ${r.output.trim() || 'not read'}`)
-    await mkdir(dirname(to), { recursive: true })
-    const half = `${to}.${randomBytes(4).toString('hex')}.tmp`
-    try {
-      await writeFile(half, Buffer.from(r.output.slice(3), 'base64'), {
-        flag: 'wx',
-        mode: (was?.mode ?? 0o644) & 0o777,
-      })
-      await rename(half, to)
-    } finally {
-      await rm(half, { force: true })
-    }
-  }
   // take writes to the workspace with no ask: only for a chat whose own edits need none.
   const noTake = (s: Session) => {
     const o = db.sessionOpts(s.id)
@@ -429,12 +298,11 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         throw new Error(told)
       }
 
-      const url = c.engine ?? '',
-        e = engineOf(url),
+      const e = engine(),
         l = sandboxLimits(c)
       const began = Date.now(),
         ms = (p.timeoutSec ?? TIMEOUT_SEC) * 1000
-      const run: Run = { by: s.id, ws: w.id, url, ctl: new AbortController(), on: false, late: false }
+      const run: Run = { by: s.id, ws: w.id, url: e.url, ctl: new AbortController(), on: false, late: false }
       runs.add(run)
       const { signal } = run.ctl
       const clean = (x: string) => redact(x, mods().liveSecrets(s.id))
@@ -442,17 +310,16 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         if (run.late || signal.aborted) return null
         try {
           await place(w.id, l.max, e, signal)
-          const { name, env } = await prepare(e, url, w, l, !!p.fresh, signal)
+          const { name, env } = await prepare(e, w, l, !!p.fresh, signal)
           if (run.late || signal.aborted) return null
           run.on = true
-          commands.add(w.id)
           const left = Math.min(ms, began + CALL_MS - Date.now())
           const r = await e.exec(name, shell(p.command), { env, ms: left, signal })
           const taken: string[] = [],
             refused: string[] = []
           if (r.code !== null)
             for (const x of names)
-              await take(e, name, w, x).then(
+              await Promise.try(() => take(e, name, mods().dirOf(w), x)).then(
                 () => taken.push(x),
                 (err: Error) => refused.push(err.message),
               )
@@ -464,7 +331,6 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
             ...(refused.length && { refused: refused.map(clean) }),
           }
         } finally {
-          commands.delete(w.id)
           leave(w.id)
         }
       }).finally(() => runs.delete(run))
@@ -507,7 +373,7 @@ export function createSandbox(cx: Deps, mods: () => Ctx) {
         max,
         boxes: boxes.map((b) => ({
           workspace: b.workspace!,
-          state: !b.up ? ('stopped' as const) : commands.has(b.workspace!) ? ('run' as const) : ('idle' as const),
+          state: !b.up ? ('stopped' as const) : running(b.workspace!) ? ('run' as const) : ('idle' as const),
           ...(stats.get(b.name) ?? { cpu: 0, rss: 0 }),
         })),
       }
