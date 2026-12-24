@@ -44,6 +44,12 @@ Run the tests of the zone that you edited, not the full set:
 Codex: before you read or edit a file, run `head -20 .agents/rules/*.md` and read each rule whose `paths` match it.
 Claude Code: do not read them. It loads them by itself through the `.claude/rules` link to `.agents/rules`.
 
+## Product and design
+
+- [docs/PRODUCT.md](docs/PRODUCT.md) says who duckdock is for and what it must do. Only the human changes it.
+- [docs/DESIGN.md](docs/DESIGN.md) is the design system. It describes what the code does: the code is its source.
+  Read it before UI work. A PR that changes a token, a kit component or a status word changes it too.
+
 ## Code rules
 
 - `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users. A type with a schema changes in its
