@@ -13,7 +13,7 @@ paths:
 # Composition roots
 
 hostd's factory and sessions are context modules that a root composes:
-- `createFactory` (`src/hostd/factory.ts`) composes twenty-four: `factory-machine.ts` (the only writer of an item's
+- `createFactory` (`src/hostd/factory.ts`) composes twenty-three: `factory-machine.ts` (the only writer of an item's
   state and `ver`: `transition`, `hold`, `patch`, the compare-and-set on `ver` before an act after an await (`apply`), the log, and the
   listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
   scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
@@ -28,7 +28,7 @@ hostd's factory and sessions are context modules that a root composes:
   `factory-outage.ts` (providers out, probes, waits), `factory-answers.ts` (the human's answers:
   questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's verdicts, class),
   `factory-line.ts` (the line's steps and a ticket's way on them, the readiness card; `factory-path.ts` is its pure part),
-  `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-hooks.ts` (a project's command on an event), `factory-journal.ts` (the decision journal, the week's autopass cap, the gate's pause),
+  `factory-writes.ts` (a line chat's tracker writes, the write batch), `factory-journal.ts` (the decision journal, the week cap's count),
   `factory-release.ts` (PR, status comment, held windows), `factory-cut.ts` (`[factory.release]`'s cut, sign-off, settle), `factory-merge.ts` (`[factory.merge]`'s facts,
   the merge queue, the merge), `factory-lessons.ts`, `factory-foreman.ts` (the advice on a parked item),
   `factory-metrics.ts`.

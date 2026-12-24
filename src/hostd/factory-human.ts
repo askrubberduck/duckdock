@@ -33,7 +33,6 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     halted,
     leads,
     logHere,
-    outcomeOf,
     transition,
     must,
     hold,
@@ -73,10 +72,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
   }
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
-    const { ref } = alreadyOf(r)!,
-      was = { ...r }
+    const { ref } = alreadyOf(r)!
     if (!transition(r, 'already', because('already', { ref }), {}, w)) return
-    if (was.step === 'review' && !was.hold) outcomeOf(was, 'review', 'already')
     const c = config(r.project)
     if (!c || c.tracker === false) return
     const at = { ...r }
@@ -108,7 +105,6 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
     if (!diff) throw new Error(`${r.key}'s changed paths cannot be listed`)
     const now = parked(r)
     patch(now, diff)
-    mods().raise(now)
     const to = leads(now, 'pass', 'build'), // judged as its builder's claim is
       f = {
         sha: st.head?.sha ?? null,

@@ -3,7 +3,6 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import {
   because,
   canMove,
-  isOwn,
   isStep,
   nameOf,
   standsFast,
@@ -19,7 +18,7 @@ import {
   standingAt,
   walksTo,
 } from '../protocol.ts'
-import { lineFacts, overOf, retryLeft } from './factory-policy-rules.ts'
+import { lineFacts, overOf, retryLeft } from './factory-policy-line.ts'
 import { said, wentOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -30,8 +29,6 @@ type Named<F> = string extends keyof F ? never : F
 type Listeners = {
   // a logged move (from is not to) of an item or a run, after this call's writes; not once hostd stops
   log: (r: Run, from: Place | null, to: Place) => void
-  // an outcome of a step of the item's, r as it was with it; not once hostd stops
-  outcome: (r: ItemRow, step: StepId, outcome: string) => void
   // any write of the item's columns, a transition's too
   patch: (r: ItemRow, f: Record<string, SQLQueryBindings>) => void
   // an item's end, before its row is written: its run as it ended
@@ -52,8 +49,6 @@ export type Machine = {
   on<K extends keyof Listeners>(k: K, f: Listeners[K]): void
   log(r: Run, from: Place | null, to: Place, why: FactoryLogWhy, w?: By): void
   logHere(r: Run & Parameters<typeof placeOf>[0], why: FactoryLogWhy, w?: By): void // no move: a note where r stands
-  // A step's outcome to the listeners: advance tells a built-in step's itself; who takes an outcome another way calls it.
-  outcomeOf(r: ItemRow, step: StepId, outcome: string): void
   patch<F extends ItemPatch>(r: ItemRow, f: Named<F>): void
   transition<F extends ItemPatch>(r: ItemRow, to: Place, why: FactoryWhy | null, f?: Named<F>, w?: By): boolean
   leads(r: ItemRow, outcome: string, step?: StepId): Place
@@ -72,7 +67,7 @@ export function createMachine(
 ): Machine {
   const { store, settings, raw, moveItem, stepsIn } = cx,
     { must } = store
-  const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], outcome: [], patch: [], ending: [], move: [] }
+  const ls: { [K in keyof Listeners]: Listeners[K][] } = { log: [], patch: [], ending: [], move: [] }
   const on = <K extends keyof Listeners>(k: K, f: Listeners[K]) => void ls[k].push(f)
   const log = (r: Run, from: Place | null, to: Place, why: FactoryLogWhy, w?: By) => {
     store.log(r, from, to, why, w)
@@ -83,12 +78,6 @@ export function createMachine(
       })
   }
   const logHere: Machine['logHere'] = (r, why, w) => log(r, placeOf(r), placeOf(r), why, w)
-  const outcomeOf = (r: ItemRow, step: StepId, outcome: string) => {
-    const at = { ...r }
-    setTimeout(() => {
-      if (!mods().down) for (const f of ls.outcome) f(at, step, outcome)
-    })
-  }
   const write = (
     r: ItemRow,
     f: Record<string, SQLQueryBindings>,
@@ -128,13 +117,9 @@ export function createMachine(
           ...f,
           ...(to === 'hold' ? { hold: 1 } : { ...standingAt(to), hold: 0 }),
           ver: now.ver + 1,
-          // Its line and its rules from its run's start: none while it is queued, also again.
-          ...(to === 'queued' && { line: null, rules: null }),
-          ...(isStep(to)
-            && !now.line && {
-              line: JSON.stringify(stepsIn({ project: now.project, line: null })),
-              rules: JSON.stringify(mods().config(now.project)?.rules ?? []),
-            }),
+          // Its line from its run's start: none while it is queued, also again.
+          ...(to === 'queued' && { line: null }),
+          ...(isStep(to) && !now.line && { line: JSON.stringify(stepsIn({ project: now.project, line: null })) }),
           step_at: Date.now(), // also at the step it stands at: its minutes start again
           ...(now.poll_at && { poll_at: null }),
           ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
@@ -154,11 +139,8 @@ export function createMachine(
   const walks = (r: ItemRow, step: StepId) => walksTo(stepsIn(r), step, lineFacts(r, mods().config(r.project)))
   const leads = (r: ItemRow, outcome: string, step?: StepId) => goalOf(r, outcome, step).to
   const advance = <F extends ItemPatch>(r: ItemRow, outcome: string, why: FactoryWhy | null, f?: Named<F>, w?: By) => {
-    const { to, spends } = goalOf(r, outcome),
-      was = { ...r },
-      moved = transition(r, to, why, { ...f, ...(spends && { attempts: r.attempts + 1 }) }, w)
-    if (moved && !isOwn(was.step!)) outcomeOf({ ...was, ...f, reason: r.reason }, was.step!, outcome) // a merge's: its SHA
-    return moved
+    const { to, spends } = goalOf(r, outcome)
+    return transition(r, to, why, { ...f, ...(spends && { attempts: r.attempts + 1 }) }, w)
   }
   // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
   const brokenOr = (project: ProjectId, why: FactoryWhy) => {
@@ -191,5 +173,5 @@ export function createMachine(
       store.putChat(r, 'builder', 0, { judged: seq })
       return true
     })()
-  return { on, log, logHere, outcomeOf, patch, transition, leads, walks, advance, hold, apply, judge }
+  return { on, log, logHere, patch, transition, leads, walks, advance, hold, apply, judge }
 }

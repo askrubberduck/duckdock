@@ -7,8 +7,6 @@ import {
   AGENTS,
   DECISION_PROTOCOLS,
   CHANNEL_PICKS,
-  FACTORY_CLASSES,
-  FACTORY_GO_FROM,
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
@@ -322,8 +320,8 @@ const factoryWriteRule = z.strictObject(
 // one waits for the human before its merge (M5). Unreviewed, or with a CI file changed (stopsPush): held before its PR,
 // the paths in its reason. [] guards none.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
-// weekUsd: the spent of the items that a rule with go passed in the last 7 days, plus the candidate's maxUsd, stays
-// within it, else it waits; false: no cap. A human's go is never capped.
+// weekUsd: the spent of the items that the foreman's rule sent back in the last 7 days, plus the candidate's maxUsd, stays
+// within it, else it waits; false: no cap. The human's acts are never capped.
 // goal: the project's, in each builder's task.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
 // model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
@@ -359,50 +357,6 @@ const plainWhen = table({
   facts: z.record(z.string(), z.union([range, words]), TABLE),
 })
 const when = plainWhen.extend({ not: plainWhen.optional() })
-// [[factory.rules]]: what the human decides ahead for the items that when matches; none: every item. The rules are read in their
-// order, a later one wins, and class is read as an earlier rule set it.
-// set: as the item goes on the line. class: never over the human's. reviewers: how many pass it in turn, in place of
-// its class's; risk adds its own on top. maxUsd, maxTurns: under its class's. rank: before the rest of the queue.
-// They are read again as its run starts, and the run keeps these: a later edit is for new runs. Each new commit reads the
-// run's rules, with paths, lines, steps and facts known: class and reviewers may then go up, never down.
-// go: a proposal passes the gate by itself, within weekUsd. None: every proposal waits for the human. source names whose
-// (FACTORY_GO_FROM); what the gate cannot know yet (the class, the work) decides no go.
-const factoryRule = table({
-  when,
-  set: table({
-    class: oneOf(Object.keys(FACTORY_CLASSES)),
-    reviewers: turns,
-    maxUsd: limitUsd,
-    maxTurns: turns,
-    rank: oneOf(['first']),
-  }),
-  go: rule<true>('true or left out', (v) => v === true),
-}).superRefine((r, ctx) => {
-  const no = (path: string[], message: string) => ctx.addIssue({ code: 'custom', path, message })
-  if (!r.go) return Object.keys(r.set ?? {}).length ? undefined : no([], 'a rule with set or go')
-  const from = [r.when?.source ?? []].flat()
-  if (!from.length || !from.every((x) => (FACTORY_GO_FROM as readonly string[]).includes(x)))
-    no(['when', 'source'], `${FACTORY_GO_FROM.map((x) => `"${x}"`).join(', ')} in a rule with go`)
-  for (const k of ['class', 'paths', 'lines', 'steps', 'facts'] as const)
-    for (const at of [['when'], ['when', 'not']])
-      if ((at[1] ? r.when?.not : r.when)?.[k] !== undefined)
-        no([...at, k], 'left out in a rule with go: the gate does not know it yet')
-})
-// A command on an event of the line: run ([scripts.run] names, in order, a minute for all) in the project's own checkout,
-// beside the human's uncommitted work, never in the item's worktree; with a run step's env, DUCKDOCK_EVENT and
-// DUCKDOCK_WHY (the code of the move's reason, FACTORY_WHY; empty for none, and with a step's outcome). on: held, queued,
-// started, pr (its PR is out; again after a new commit), merged, ended, "ended:<end>", "step:<step>" (it got there),
-// "step:<step>:<outcome>" (lineOf checks them); several at one move: one run, for the first in on. It runs
-// beside the line, after the move: it holds and moves no item, and a failure is a line of the item's log alone. At most
-// once an event: one that hostd's stop cut off, or that came while it was down or the line was halted, is never made up
-// for. Two of a project's run at one time and 50 wait, more are left out.
-const factoryHook = z.strictObject(
-  {
-    on: rule<string[]>('a list of events', (v) => Array.isArray(v) && !!v.length && v.every(isStr)),
-    run: scriptNames,
-  },
-  TABLE,
-)
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
 // a built-in step (LINE) set up, or the project's own, with run. off: the line passes over it. minutes:
 // how long an item may stand there before it is the human's. skip, row: the review's: no other builder for a
@@ -452,9 +406,6 @@ const factorySettings = table({
   ),
   merge: factoryMerge,
   release: factoryRelease,
-  rules: z.array(factoryRule, { error: 'a list of rules' }),
-  hooks: z.array(factoryHook, { error: 'a list of hooks' }),
-  auto: rule<never>('left out: use [[factory.rules]] with when = { source = "<from>" } and go = true', () => false),
   writes: z.array(factoryWriteRule, { error: 'a list of rules' }),
   protected: globs,
   weekUsd: rule<number | false>('a number, 0 or more', (v) => v === false || (isNum(v) && v >= 0)),
@@ -503,8 +454,6 @@ const factorySettings = table({
 export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
-export type FactoryRule = z.infer<typeof factoryRule>
-export type FactoryHook = z.infer<typeof factoryHook>
 export type FactorySettings = z.infer<typeof factorySettings>
 // The app's and a host's [factory]. decide.model: the classifier that names the task of a native subagent start
 // (hostd/sessions-subagents.ts); false: rules only.
@@ -1018,20 +967,19 @@ const say = (at: string, { path, message }: Issue) => {
         ? `${p} must be ${message}`
         : message
 }
-// The [factory] tables that make the line (lineOf), a repository's of dock.json too: an issue's table, by its path.
-const LINE_TABLES: readonly PropertyKey[] = ['steps', 'rules', 'hooks']
+// [factory.steps], the table that makes the line (lineOf), a repository's of dock.json too, by an issue's path in it.
 const lineTable = (path: PropertyKey[]) => {
   const n = path[0] === 'repos' ? 2 : 0
-  return path[n] === 'factory' && LINE_TABLES.includes(path[n + 1]!) ? path.slice(0, n + 2) : null
+  return path[n] === 'factory' && path[n + 1] === 'steps' ? path.slice(0, n + 2) : null
 }
-// Whether a settings patch sets any of them: what it writes must parse then.
+// Whether a settings patch sets it: what it writes must parse then.
 export const touchesLine = (patch: unknown) =>
-  isObj(patch) && isObj(patch.factory) && Object.keys(patch.factory).some((k) => LINE_TABLES.includes(k))
+  isObj(patch) && isObj(patch.factory) && Object.hasOwn(patch.factory, 'steps')
 // Returns v itself, as written. Strict: throws the first issue. dropped (the project file's lenient read): each issue's deepest table key
 // there is deleted from v (inside an array's item, else the array's field whole; a missing key's table) and its message
-// kept, until v parses. A table that makes the factory's line (LINE_TABLES) is never repaired so: a key less could let
+// kept, until v parses. [factory.steps] is never repaired so: a key less could let
 // more through. It stays in v as written, not checked past that, and its issues go to line (EffectiveSettings.lineError:
-// no reader of the tables goes past it); none given: the first throws. line alone: strict but for those tables.
+// no reader of the table goes past it); none given: the first throws. line alone: strict but for that table.
 export function parse<S extends z.ZodType>(
   schema: S,
   v: unknown,

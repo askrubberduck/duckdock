@@ -1,7 +1,7 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
 import { lineView, pathView, ticketReads, waysView } from '../../hostd/factory-path.ts'
-import { retryLeft } from '../../hostd/factory-policy-rules.ts'
+import { retryLeft } from '../../hostd/factory-policy-line.ts'
 import { wentSo } from '../../hostd/factory-policy-verdict.ts'
 import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
@@ -98,7 +98,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fLog: FactoryLog[] = [],
     fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
-    fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fLessons: FactoryLesson[] = [],
     fTalk = new Map<string, Talk[]>() // by key
@@ -440,7 +439,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               {
                 ...(e.factory && { config: lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks) }),
                 ...(halted && { halted }),
-                ...(fPaused.has(id) && { paused: true }),
                 // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
                 held: its.filter((i) => (takesWip(placeOf(i)) || i.hold) && holds(i, new Set())).length,
                 week: weekOf(id),
@@ -479,13 +477,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         labels: null,
         priority: null,
         class_by: i.classBy,
-        max_usd: i.maxUsd,
-        max_turns: i.maxTurns,
-        reviewers: i.limits.reviewers,
         risk: 0,
         diff: null,
         went: null,
-        rules: JSON.stringify(c.rules ?? []),
       })
       // it keeps no check's result, and one verdict a run
       const went = (i: LineItem) =>
@@ -520,8 +514,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             ...ticketReads(mockView(key, originAt(host, p.project)), kindsFrom(c), c),
             ...(old && { class: old.class, class_by: old.classBy }),
           }
-      const cap = { paused: fPaused.has(p.project), weekSpent: () => weekOf(p.project) }
-      return { ...v, item: pathView(key, r, !!i, c, cap, lineOf(s.effective).line, i && went(i)) }
+      return { ...v, item: pathView(key, r, !!i, c, lineOf(s.effective).line, i && went(i)) }
     },
     'factory.ready': (host, p) => {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},
@@ -909,7 +902,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         )
         .reverse()
     },
-    'factory.resume': (host, p) => (fPaused.delete(p.project), {}),
     'factory.providerResume': (host, p) => {
       const n = mockOut.findIndex((x) => x.host === host && x.out.key === p.key)
       if (n < 0) throw new Error(`no provider ${p.key.slice(0, 100)} out`) // as hostd: none of that key is

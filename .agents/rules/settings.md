@@ -13,7 +13,7 @@ paths:
 - Only the human's layers set `factory.foreman`. `checkProject` drops it from a repo's file and shows it as ignored: an
   agent can edit that file.
 - An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in `src/settings-schema.ts`).
-  This applies to a task's model, a kind's builder, a role, the loadout's `Slot`, and a gate's model
+  This applies to a task's model, a kind's builder, the loadout's `Slot`, and a gate's model
   (`gateConfig`: claude or a decision provider). A layer and a patch replace it whole (`merge`'s `ATOMIC` in
   `src/hostd/settings-layers.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
 - `envOver` (`src/env-over.ts`) owns the order of the env layers. The later one wins: process, shared

@@ -749,7 +749,6 @@ export function Factory({
       {
         toggleForm: () => setForm((f) => !f),
         halt,
-        resumeAuto: (p) => act(p.host, client.call(p.host, 'factory.resume', { project: p.id })),
         setUp,
       },
     )

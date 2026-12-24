@@ -1,6 +1,6 @@
 // A project's factory line: its config, defaults and limits, the queue order, tracker writes, kinds, events and providers out. Free of zod and node imports: the app bundles it.
 import type { ProjectId, TrackerArgs } from '../params-schema.ts'
-import type { FactoryHook, FactoryRule, FactorySettings } from '../settings-schema.ts'
+import type { FactorySettings } from '../settings-schema.ts'
 import type { AgentKind } from './base.ts'
 import type { FactoryClassBy } from './factory-models.ts'
 import {
@@ -15,8 +15,7 @@ import {
   type Walk,
 } from './factory-steps.ts'
 import { type Wait, waitOf } from './factory-waits.ts'
-import type { Holds, When } from './factory-when.ts'
-import type { FactoryWhy } from './factory-why.ts'
+import type { When } from './factory-when.ts'
 import type { SettingsLayer } from './settings.ts'
 
 export const READ_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a read-only chat's
@@ -120,8 +119,6 @@ export const FACTORY_WRITE_OPS = ['edit', 'comment', 'link', 'move', 'create'] a
 export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number]
 export const FACTORY_WRITE_PARTS = ['kind', 'criteria', 'title', 'body'] as const
 export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number]
-// Where a proposal comes from, as a rule with go ([[factory.rules]]) names it.
-export const FACTORY_GO_FROM = ['agent', 'chat', 'tracker'] as const
 export interface FactoryWrite {
   op: FactoryWriteOp
   args: TrackerArgs
@@ -177,16 +174,14 @@ export type FactoryReleases = {
 // (halted, waiting, blocked, the provider out); empty: none queued.
 export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 // A project's line facts (factory.list projects, each of the host's projects). config: its settings with the defaults,
-// absent: not set up. settingsError: why its settings do not read (a broken trusted file). paused: its autopass
-// (factory.resume). held: its wip places held now. week: the spent of its runs let go without the human in the last 7
-// days (a rule: the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
+// absent: not set up. settingsError: why its settings do not read (a broken trusted file). held: its wip places held now. week: the spent of its runs that went on without the human in the last 7
+// days (the week cap's). mergeQueue: with a [factory.merge] rule, its pr keys in
 // merge order (mergeQueueOf). signoff: the release candidate's sha waiting for the
 // human's factory.release_signoff (R5). releases: with a [factory.release] rule.
 export interface LineProject {
   config?: FactorySettings
   settingsError?: string
   halted?: FactoryHalt
-  paused?: true
   held: number
   week: number
   mergeQueue: string[]
@@ -212,12 +207,8 @@ export interface FactoryLineView {
     when?: When
     outcomes: { id: string; to: StepId | EndId | 'hold'; spends?: true }[]
   })[]
-  rules: (FactoryRule & { from: SettingsLayer | 'built-in' })[]
-  hooks: (FactoryHook & { from: SettingsLayer | 'built-in' })[]
-  // With a key. at: where it is on the line, null not there. source: its own, or the one it would come by. class, limits:
-  // as the rules set them, while it has not started; go, rank: what a rule gives it then (go: the rule's 1-based number).
-  // waits: why that go does not let it go now. rules: what each one's when says of it. rules, steps: those that its run
-  // started with, else these.
+  // With a key. at: where it is on the line, null not there. source: its own, or the one it would come by. steps: those that
+  // its run started with, else these.
   item?: {
     key: string
     at: Place | null
@@ -226,10 +217,6 @@ export interface FactoryLineView {
     class: string
     classBy: FactoryClassBy
     limits: { reviewers: number; maxUsd: number; maxTurns: number }
-    rank?: 'first'
-    go?: number
-    waits?: FactoryWhy
-    rules: (Holds & { rule: FactoryRule })[]
     steps: WayStep[]
   }
   ways?: { key: string; steps: WayStep[] }[]

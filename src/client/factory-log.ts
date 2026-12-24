@@ -81,14 +81,11 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (back) return [[`${REWORK_GLYPH} ${t(`factory.path.back.${back}`)}`, REWORK_ROLE[back]], ...tail()]
     const v = verdictOf(l)
     if (v) {
-      const { glyph, role } = CRITERION_LOOK[v === 'kill' || v === 'clarify' ? 'fail' : 'pass'],
-        rule = !!l.by?.startsWith('rule ')
+      const { glyph, role } = CRITERION_LOOK[v === 'kill' || v === 'clarify' ? 'fail' : 'pass']
       return [
-        // a rule's go: the rule's (») ; else the gate's verdict, ✓ or ✕
-        [rule ? `» ${t('factory.ways.auto')} · ` : `${glyph} `, role],
+        [`${glyph} `, role],
         [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }, () => t('factory.term.st.gate')), role],
-        // pathText says who; a rule's reason (goByRule) says it again
-        ...(r && l.code !== 'goByRule' ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
+        ...(r ? [[`  ${r}`, 'muted'] satisfies Seg] : []),
       ]
     }
     if (l.to === 'pr' && !(l.from && baseOf(l.from) === 'pr') && /^https?:\/\//.test(r))

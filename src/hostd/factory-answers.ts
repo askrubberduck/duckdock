@@ -13,7 +13,7 @@ import {
 } from '../protocol.ts'
 import { COMMENT_MAX } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
-import { overOf } from './factory-policy-rules.ts'
+import { overOf } from './factory-policy-line.ts'
 import { fixedCriterion } from './factory-policy-verdict.ts'
 import { gist } from './factory-policy.ts'
 import { askingOf, droppedOf, type Dispute, type ItemRow } from './factory-store.ts'

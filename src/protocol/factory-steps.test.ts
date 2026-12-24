@@ -248,35 +248,6 @@ test.each<[Steps, string]>([
   ],
 ])('a line that cannot be: %j', (steps, want) => expect(made(steps).error).toBe(`factory.steps.${want}`))
 
-test('a rule reads the outcomes of the steps of the line alone', () => {
-  const rule = (steps: Record<string, string>) => {
-    const s = project({ risk: { after: 'review', run: ['risk'], outcomes: ['low', 'high'] } })
-    return lineOf({ ...s, factory: { ...s.factory, rules: [{ set: {} }, { when: { not: { steps } } }] } }).error
-  }
-  expect([rule({ risk: 'high' }), rule({ risk: 'mid' }), rule({ scan: 'pass' })]).toEqual([
-    undefined,
-    'factory.rules[1].when.steps.risk must be one of pass, fail, low, high',
-    "factory.rules[1].when.steps.scan must be left out: no step of the project's has this name",
-  ])
-})
-
-test("a hook names events and scripts of the project's line", () => {
-  const hook = (on: string, run = ['risk']) => {
-    const s = project({ risk: { after: 'review', run: ['risk'], outcomes: ['low', 'high'] } })
-    return lineOf({ ...s, factory: { ...s.factory, hooks: [{ on: [on], run }] } }).error
-  }
-  for (const ok of ['held', 'ended:escaped', 'step:review', 'step:review:fail', 'step:risk:high'])
-    expect([ok, hook(ok)]).toEqual([ok, undefined])
-  expect(hook('step:risk:mid')).toBe(
-    'factory.hooks[0].on must be step:risk, or it with one of :pass, :fail, :low, :high',
-  )
-  // the forge's outcomes are events of their own
-  for (const no of ['step:merge:merged', 'step:review:pass:x']) expect(hook(no)).toContain('or it with one of')
-  for (const no of ['ended:gone', 'step:scan', 'step', 'merge'])
-    expect(hook(no)).toEndWith('or step:<step> with a step of the line')
-  expect(hook('held', ['nope'])).toBe('factory.hooks[0].run must be names of [scripts.run]')
-})
-
 test("a project's steps on the way: an outcome's goal, a step passed over, the attempts and the forge", () => {
   const { line } = made({
     sec: { after: 'build', ...scan, when: { labels: 'auth' } },

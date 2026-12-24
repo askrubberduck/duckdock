@@ -48,7 +48,6 @@ import {
   holdsTree,
   LINE,
   lineOf,
-  type EndId,
   type OwnLine,
   type StepRow,
 } from '../protocol.ts'
@@ -63,7 +62,6 @@ import { createCut } from './factory-cut.ts'
 import { createEngine } from './factory-engine.ts'
 import { createForeman } from './factory-foreman.ts'
 import { createGate } from './factory-gate.ts'
-import { createHooks } from './factory-hooks.ts'
 import { createHuman } from './factory-human.ts'
 import { createJournal } from './factory-journal.ts'
 import { createLessons } from './factory-lessons.ts'
@@ -133,7 +131,6 @@ export type Deps = {
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
   halted(project: ProjectId): boolean
-  paused(project: ProjectId): boolean
   effectiveOr<T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T
   config(project: ProjectId): FactoryConfig | null
   lineOf(project: ProjectId): OwnLine // its line as its settings make it now, or what is wrong with them
@@ -263,8 +260,6 @@ export type Ctx = Deps & {
   readTicket(project: ProjectId, k: string): Promise<TicketView> // refused: no ticket of the mapped tracker here
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
-  startRules(r: ItemRow): void // the project's, as its run starts
-  raise(r: ItemRow): void // by its rules, on its work as it is now
   raiseClass(r: ItemRow): void
   cycleOf(project: ProjectId, key: string, ks: string[]): void
   intakePoll(project: ProjectId, status: string): Promise<void>
@@ -299,8 +294,6 @@ export type Ctx = Deps & {
   mergeStep(r: ItemRow, m: FactoryMerge, v: ForgePr, dir: string, fetched: Fetched, head?: string): Promise<void>
   setWait(r: ItemRow, wait: FactoryWhy | null, head?: string): void
   mergeQueue(): Partial<Record<ProjectId, string[]>>
-  // factory-hooks.ts: the project's commands on an event of the line.
-  runEnded(r: ItemRow | RunRow, to: EndId, why: FactoryWhy | null): void
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
@@ -403,7 +396,6 @@ export function createFactory({
     return r
   }
   const halted = (project: ProjectId) => !!switches(project).halted
-  const paused = (project: ProjectId) => !!switches(project).paused
   // From the gated layers each time, none from a broken trusted file.
   const effectiveOr = <T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T => {
     try {
@@ -412,14 +404,14 @@ export function createFactory({
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on. No steps and no
-  // rules of a line with an error: none decides by half of what the human wrote, and an item that runs has its own.
+  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on. No steps
+  // of a line with an error: none decides by half of what the human wrote, and an item that runs has its own.
   const config = perPass((project): FactoryConfig | null =>
     effectiveOr(
       project,
       (s) => {
-        const { steps, rules, ...f } = { ...DEFAULTS, ...s.factory },
-          line = !ownLine(project).error && { ...(steps && { steps }), ...(rules && { rules }) }
+        const { steps, ...f } = { ...DEFAULTS, ...s.factory },
+          line = !ownLine(project).error && steps && { steps }
         return s.factory ? lineConfig({ ...f, ...line }, s.tasks) : null
       },
       null,
@@ -542,7 +534,6 @@ export function createFactory({
     switches,
     flip,
     halted,
-    paused,
     effectiveOr,
     config,
     lineOf: ownLine,
@@ -577,7 +568,6 @@ export function createFactory({
   const mg = createMerge(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const hk = createHooks(deps)
   const { api: foreman, ...fm } = createForeman(deps, mods)
   const acts = createActs(deps, mods, {
     ...humanActs,
@@ -607,7 +597,6 @@ export function createFactory({
     ...mg,
     ...ls,
     ...m,
-    ...hk,
     ...fm,
   }
   const cx: Ctx = Object.assign(deps, helpers)

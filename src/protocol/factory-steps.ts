@@ -343,20 +343,9 @@ const SETS: Record<string, readonly BuiltIn[]> = {
   question: ['accept'],
   use: LINE.map((s) => s.id),
 }
-// What is wrong with an event that a hook names (hostd's factory-hooks.ts eventsOf tells them); null: nothing.
-const EVENTS = ['held', 'queued', 'started', 'pr', 'merged', 'ended', ...Object.keys(ENDS).map((x) => `ended:${x}`)]
-function notEvent(line: readonly StepRow[], e: string): string | null {
-  if (EVENTS.includes(e)) return null
-  const [kind, name, word] = e.split(':'),
-    s = kind === 'step' && line.find((s) => nameOf(s.id) === name)
-  if (!s) return `${EVENTS.join(', ')}, or step:<step> with a step of the line`
-  return e === `step:${name}` || (e === `step:${name}:${word}` && wordsIn(s).includes(word!))
-    ? null
-    : `step:${name}, or it with one of :${wordsIn(s).join(', :')}`
-}
 // A project's line: the built-in one with [factory.steps] put in, in the order that after and before say (several at one
 // place: as the settings list them), or what is wrong with it, as "<path> must be <what>". Its locks: the build and the PR stay; nothing goes on past the build, the review, the PR
-// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest. The steps that [[factory.rules]] read are steps of the line.
+// or the merge; the line merges no work that its review is off for; a way back goes to the build at the earliest.
 export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks' | 'lineError'>): OwnLine {
   if (s.lineError) return { error: s.lineError }
   const f = s.factory,
@@ -428,7 +417,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks
       }
       if (s?.when && i < order.indexOf('build') && readsDiff(s.when))
         bad(name, 'when', 'without paths and lines before the build')
-      for (const [k, what] of stepWords(s?.when, i, 'earlier ')) bad(name, `when.steps.${k}`, what)
+      for (const [k, what] of stepWords(s?.when, i)) bad(name, `when.steps.${k}`, what)
       if (b) {
         // A merge leads to the first step after it, a moved head to the first one that judges.
         const on =
@@ -439,23 +428,14 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks
       }
       return ownRow(name, i)
     })
-    for (const [i, x] of (f?.rules ?? []).entries())
-      for (const [k, what] of stepWords(x.when, order.length, ''))
-        throw new Error(`factory.rules[${i}].when.steps.${k} must be ${what}`)
-    for (const [i, x] of (f?.hooks ?? []).entries()) {
-      const wrong = x.on.map((e) => notEvent(line, e)).find(Boolean)
-      if (wrong) throw new Error(`factory.hooks[${i}].on must be ${wrong}`)
-      if (!x.run.length || x.run.some((s) => !scripts.includes(s)))
-        throw new Error(`factory.hooks[${i}].run must be names of [scripts.run]`)
-    }
     return { line }
 
     // What is wrong with the steps that a when reads, of those before the place n: a name, or a word of one.
-    function stepWords(when: When | undefined, n: number, earlier: string) {
+    function stepWords(when: When | undefined, n: number) {
       return [when, when?.not].flatMap((w) =>
         Object.entries(w?.steps ?? {}).flatMap(([k, v]): [string, string][] => {
           if (!own.includes(k) || order.indexOf(k) >= n)
-            return [[k, `left out: no ${earlier}step of the project's has this name`]]
+            return [[k, "left out: no earlier step of the project's has this name"]]
           const words = wordsOf(steps[k]!)
           return [v].flat().some((x) => !words.includes(x)) ? [[k, `one of ${words.join(', ')}`]] : []
         }),

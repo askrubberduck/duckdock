@@ -10,7 +10,7 @@ import {
   standsFast,
 } from '../protocol.ts'
 import { human } from './approval-review.ts'
-import { overOf } from './factory-policy-rules.ts'
+import { overOf } from './factory-policy-line.ts'
 import { inRound, actAfter, backoff, chargeOf, isDoc, paid, watchLog, watchNote, type Act } from './factory-policy.ts'
 import { askOf, said, whyOf, type ChatRow, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'

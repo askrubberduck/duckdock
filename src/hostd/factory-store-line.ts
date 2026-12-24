@@ -66,8 +66,8 @@ const PLACE = placeSql()
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
 // A run in its held window, where a revert still escapes it.
 const HOLDS = `${baseSql('step')} = 'window'`
-// What the week cap counts: a go that is not the human's, and before 0.12.0 an item that the product or a race put on.
-const GONE = sqlIn(['goByRule', 'goBy', 'goByNote'] satisfies FactoryLogCode[])
+// What the week cap counts besides the foreman's acts: before 0.14.0 a go of the decide model, before 0.12.0 an item that the product or a race put on.
+const GONE = sqlIn(['goBy', 'goByNote'] satisfies FactoryLogCode[])
 const PUT_ON = sqlIn(['productResearch', 'race'] satisfies FactoryLogCode[])
 type Stood = Pick<ItemRow, keyof Standing | 'hold'>
 
@@ -279,7 +279,6 @@ export function rolesGone(raw: StoreCtx['raw']) {
 // The journal's codes (FactoryLog.code) of the rows before them (before 0.11.0), one time: each from the text that its
 // reader matched. A row that no reader asked about keeps none.
 const CODE_WAS: [FactoryLogCode, string][] = [
-  ['goByRule', "reason GLOB 'go by rule *'"],
   ['goBy', "reason GLOB 'go by product:*' OR reason GLOB 'go by decide:*'"],
   ['productResearch', "reason GLOB 'research for * by product:*'"],
   ['race', "from_state IS NULL AND reason GLOB 'race of *'"],
@@ -844,7 +843,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND to_state = 'build'
         `)
         .get(r.project, r.key, r.run),
-    // The week cap's runs: those a rule let go since, before 0.14.0 the decide model, before 0.12.0 the product with
+    // The week cap's runs: those that the foreman sent back since, before 0.14.0 the decide model's, before 0.12.0 the product with
     // its research and the races' twins.
     // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
     goesSince: (project: string, since: number) =>

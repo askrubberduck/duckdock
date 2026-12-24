@@ -16,8 +16,8 @@ import {
   hasPr,
   takesWip,
 } from '../protocol.ts'
+import { overOf, seatsOf } from './factory-policy-line.ts'
 import { serialHolds } from './factory-policy-merge.ts'
-import { overOf, seatsOf } from './factory-policy-rules.ts'
 import { buildersIn, holds, isDoc, nextStart, picks, type FactoryConfig } from './factory-policy.ts'
 import { tickOf } from './factory-steps.ts'
 import { whyOf, type ItemRow } from './factory-store.ts'

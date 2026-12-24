@@ -31,7 +31,7 @@ paths:
   2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
 - The agent's own subagents (claude's Agent, Task and Workflow, codex's `spawn_agent`) stay native (the human,
   2026-12-05): fork, the human's own agents and skills work as before. With `spawn.native`
-  `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer, role)
+  `agent`, the same bounds hold for them in the human's chats. A factory chat (builder, reviewer)
   keeps the line's own limits: the check leaves it out. `subagentWhy` (`sessions-peers.ts`) is the one check, and its count
   (`nativeRunning`, `sessions-turns.ts`) is the one place that counts them: the starts it allowed, held from the check
   to their result, the agent tasks that run, one each, and the `session.start` calls under way. `session.start`

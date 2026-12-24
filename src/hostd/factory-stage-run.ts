@@ -36,7 +36,7 @@ const HUMAN = { by: 'the human' }
 // A project's own steps ([factory.steps.<name>]): each one's command run, and where its outcome takes the item.
 export function createStepRun(cx: Deps, mods: () => Ctx) {
   const { advance, apply, chat, config, db, get, gitEnv, gone, halted, hold, leads, log, patch, send } = cx
-  const { outcomeOf, sessions, settings, stepsIn, store, transition } = cx
+  const { sessions, settings, stepsIn, store, transition } = cx
   const indexIn = (r: ItemRow, p: Place) => stepsIn(r).findIndex((s) => s.id === p)
   const ahead = (r: ItemRow, at: StepRow, to: Place) => isStep(to) && indexIn(r, to) > indexIn(r, at.id)
   // $DUCKDOCK_OUT as its command left it: never past OUT_MAX; '' none, null no plain file (a link, a pipe that would
@@ -76,8 +76,6 @@ export function createStepRun(cx: Deps, mods: () => Ctx) {
     patch(r, {
       went: JSON.stringify({ ...wentOf(r.went), [name]: { outcome, sha: r.sha, ...(o.facts && { facts: o.facts }) } }),
     })
-    outcomeOf(r, at.id, outcome)
-    if (indexIn(r, at.id) < indexIn(r, 'review')) mods().raise(r) // its rules read the new commit, and what the step said
     const to = leads(r, outcome),
       facts = Object.entries(o.facts ?? {}).map(([k, v]) => `${k}=${v}`)
     if (outcome !== 'pass' || facts.length || o.by)

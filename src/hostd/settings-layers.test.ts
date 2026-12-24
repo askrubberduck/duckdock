@@ -918,14 +918,6 @@ on = { odd = "legal" }
 when = { labels = "ui", not = { steps = { legal = "redo" } } }
 [factory.steps.merge]
 when = { labels = "ui" }
-[[factory.rules]]
-when = { steps = { legal = "redo" } }
-set = { class = "deep" }
-[[factory.rules]]
-set = { maxUsd = 2 }
-[[factory.hooks]]
-on = ["held", "step:legal", "step:docs:pass"]
-run = ["r"]
 `,
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
@@ -943,10 +935,8 @@ run = ["r"]
       scan: { after: 'review', run: ['r'], outcomes: ['ok', 'odd'], on: { odd: 'hold' }, when: { labels: 'ui' } },
       merge: { off: true },
     },
-    rules: [{ set: { maxUsd: 2 } }],
-    hooks: [{ on: ['held'], run: ['r'] }],
   })
-  for (const x of ['steps.legal', 'steps.docs', 'steps.scan.when', 'rules[0]'])
+  for (const x of ['steps.legal', 'steps.docs', 'steps.scan.when'])
     expect(v.warning).toContain(`project.factory.${x} ${gate}remove them)`)
   expect(v.warning).toContain(`local.factory.steps.ask ${gate}clear factory.steps.merge.off)`)
   // a saved step beside one that the repo's file has lost: the error names it

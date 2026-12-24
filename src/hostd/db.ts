@@ -961,15 +961,13 @@ type SessionOpts = {
 // A chat that only reads: a workspace review's, a read-only subchat. Its agent's own read-only mode holds it
 // (AGENT_TRAITS reviews).
 export const readsOnly = (o: SessionOpts) => !!(o.reviewOf || o.readOnly)
-// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules
-// taking effect by themselves), till factory.resume.
+// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
 // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff); rel: the
 // candidate line runs join (null: none) and the last version tags (factory.list releases).
 export type FactorySwitches = {
   halted?: FactoryHalt
-  paused?: boolean
   signed?: string
   blocking?: string[]
   awaiting?: string

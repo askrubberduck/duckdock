@@ -18,7 +18,6 @@ paths:
   `agent === '…'` branch.
 - A table of every agent is a full `Record<AgentKind, …>`, with `null` for "none". Never `Partial`: a new agent
   must get a type error there.
-- A role's agent stays `claude` in `src/settings-schema.ts` (`factoryRole`). Its type is that literal.
 - A subagent has one call: the call that started it. Its steps and progress (`parent`), its task (`tool`) and its end
   name that call, also after it gets more work. The conformance suite checks this (`resub`).
 

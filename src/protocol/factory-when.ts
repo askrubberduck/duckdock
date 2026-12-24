@@ -93,7 +93,4 @@ export function readWhen(w: When | undefined, f: WhenFacts | undefined): Holds &
 export const whenOf = (w: When | undefined, f: WhenFacts | undefined) => readWhen(w, f).now
 // Whether it reads the branch's diff.
 export const readsDiff = (w: When | undefined) => !!w && [w, w.not].some((x) => x?.paths ?? x?.lines)
-// Whether the item's work may change its answer: the diff, or what the project's steps said of it.
-export const readsWork = (w: When | undefined) => readsDiff(w) || readsSteps(w)
-export const readsTicket = (w: Plain | undefined) => !!w && (w.labels ?? w.parent ?? w.priority) !== undefined
 export const readsSteps = (w: When | undefined) => !!w && [w, w.not].some((x) => x?.steps ?? x?.facts)

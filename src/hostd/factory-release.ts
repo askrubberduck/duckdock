@@ -19,8 +19,6 @@ import {
   placeOf,
   notStarted,
   hasPr,
-  isOwn,
-  isStep,
   hasWindow,
   isJudging,
   type Place,
@@ -31,7 +29,6 @@ import { blockerCleared, COMMENT_MAX, type Ticket } from '../tickets.ts'
 import type { Effects } from './factory-acts.ts'
 import { blockerWhy, mergeHead, DEAD_BLOCKER } from './factory-policy-merge.ts'
 import { heldOf, heldUntil, landedOutside } from './factory-policy-release.ts'
-import { raiseOf } from './factory-policy-rules.ts'
 import { tableOf } from './factory-policy-verdict.ts'
 import { descOf, statusText, unready, isDoc, FP } from './factory-policy.ts'
 import { keysOf, said, wentAt, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
@@ -70,7 +67,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     halted,
     log,
     logHere,
-    outcomeOf,
     advance,
     leads,
     transition,
@@ -287,7 +283,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     let st = await sessions.workspaceStatus({ id: r.workspace! })
     // Nothing on its line judges the new lines, by the new head's own paths.
     const then = { ...r, ...(await mods().diffAt(r, st, head)) }
-    if (!same && !isJudging(leads({ ...then, ...raiseOf(then, c) }, 'moved'))) return false
+    if (!same && !isJudging(leads(then, 'moved'))) return false
     if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`)
     const here = st.head?.sha ?? null
     if (here !== head) {
@@ -306,15 +302,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     const diff = await mods().diffAt(r, st, head)
     if (!diff) return no('its changed paths cannot be listed')
-    const next = { ...r, ...diff },
-      seats = mods().seatsNow({ ...next, ...raiseOf(next, c) }, c),
+    const seats = mods().seatsNow({ ...r, ...diff }, c),
       risk = same || !seats ? {} : await mods().riskOf(r, c, st, head)
     const now = must(r.project, r.key)
     if (cx.down || !hasPr(placeOf(now)) || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
     if (same && now.sha === r.sha) return carry(now, r, head)
     patch(now, diff)
-    mods().raise(now)
     advance(now, 'moved', because('headMoved', { sha: head }), {
       ...(seats ? mods().roundOf(now, c, st) : { sha: head, criteria: null, check_out: null }),
       ...risk,
@@ -328,8 +322,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
   // park during the push stops it short of the PR; step tries again once the item is back.
   async function pr(r: ItemRow, v?: FactoryVerdict) {
-    const from = placeOf(r),
-      was = { ...r }
+    const from = placeOf(r)
     const w = db.workspace(r.workspace!)
     if (!w?.branch) return hold(r, because('noBranch', {}))
     if (!r.sha) return hold(r, because('noSha', {}))
@@ -385,7 +378,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (from === 'hold') throw new Error(`${r.key} moved meanwhile: its PR is made, the item is not moved`)
       return
     }
-    if (isStep(from) && !isOwn(from)) outcomeOf(was, from, 'pass')
     mergeBy(r)
     mods().soon(r, () => owed(r)) // a new act: the halt is looked at again first
   }
@@ -484,7 +476,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return true
       })()
     )
-      (mods().runEnded(r, to, why), lesson())
+      lesson()
   }
   // A project's remote fetched, and its default branch read, once a poll (fetched, heads: by dir).
   // o: the project's remote (settings.remote).

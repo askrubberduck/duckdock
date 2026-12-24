@@ -2,7 +2,7 @@ import { ASK_IDLE, ASK_MS, type SessionEvent } from '../protocol.ts'
 
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-// prPollMs, factoryTickMs (the line's tick), hubLeaveMs (the hub's joins and leaves): read at start. factoryCheckMs: a factory check's cap ([factory] check); factoryReleaseMs: a release recipe's; factoryHookMs: a hook's ([[factory.hooks]]), its whole run list.
+// prPollMs, factoryTickMs (the line's tick), hubLeaveMs (the hub's joins and leaves): read at start. factoryCheckMs: a factory check's cap ([factory] check); factoryReleaseMs: a release recipe's.
 // inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
 // diffFileBytes, diffBytes: one file's part of a workspace.diff patch, and all of it; a file past either is sent
 // as its header alone (DiffStat.cut), so a generated file or a lockfile neither stalls a client nor nears outBytes.
@@ -26,7 +26,6 @@ export const limits = {
   diffBytes: 4 << 20,
   factoryCheckMs: 20 * 60_000,
   factoryReleaseMs: 60 * 60_000,
-  factoryHookMs: 60_000,
   askIdleMs: ASK_IDLE, // a kit run's output still this long, its last line not ended: a question (host-ops.ts execPty)
   askMs: ASK_MS, // how long it waits for the answer
   folderDialMs: 20_000, // how long a machine has to open a folder's stream once asked (folder-link.ts)

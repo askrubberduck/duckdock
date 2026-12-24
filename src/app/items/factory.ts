@@ -1,4 +1,4 @@
-// The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume, autopass,
+// The Factory's menu (⋯ in its bar): the enqueue form, then a submenu a project (Halt or Resume,
 // its settings).
 import { haltText, queueIn, rankBefore } from '../../client/lane.ts'
 import { t } from '../../i18n/index.ts'
@@ -13,13 +13,12 @@ type LineMenuModel = {
 export type LineMenuActions = {
   toggleForm: () => void
   halt: (ps: FactoryProject[], on: boolean) => void
-  resumeAuto: (p: FactoryProject) => void
   setUp: (host: string, id: string) => void
 }
 
 export const lineMenu = (
   { projects, form }: LineMenuModel,
-  { toggleForm, halt, resumeAuto, setUp }: LineMenuActions,
+  { toggleForm, halt, setUp }: LineMenuActions,
 ): MenuItems => {
   return [
     { label: t('factory.putOnGate'), kbd: 'G', checked: form, act: toggleForm },
@@ -27,12 +26,11 @@ export const lineMenu = (
     ...projects.map((p) => {
       return {
         label: `${p.name} · ${p.host}`,
-        hint: p.halted ? t('factory.halted') : p.paused ? t('factory.paused') : undefined,
+        hint: p.halted ? t('factory.halted') : undefined,
         sub: [
           p.halted
             ? { label: t('factory.resume'), hint: haltText(p.halted), act: () => halt([p], false) }
             : { label: t('factory.halt'), act: () => halt([p], true) },
-          ...(p.paused ? [{ label: t('factory.resumeAuto'), act: () => resumeAuto(p) }] : []),
           ...(p.config ? [] : [{ label: t('factory.notSetUp'), disabled: true }]),
           null,
           { label: t('factory.settings'), act: () => setUp(p.host, p.id) },

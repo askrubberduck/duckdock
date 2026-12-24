@@ -50,7 +50,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     advance,
     transition,
     leads,
-    outcomeOf,
     halted,
     kindsOf,
     log,
@@ -240,7 +239,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     const n = failedRounds(store.verdictsAfter(r, askedAt(r)))
     if (n >= FACTORY_LOOP.rounds) {
       lesson()
-      outcomeOf(r, 'review', 'fail')
       return hold(r, because('rounds', { n, ids: failed.map((x) => x.id).join(', ') }))
     }
     const chain = chainOf(r),
@@ -256,7 +254,6 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     lesson()
     if (leads(r, 'fail') === 'hold') {
       const again = repeatOf(store.verdictsAfter(r, 0))
-      outcomeOf(r, 'review', 'fail')
       return hold(r, again ? because('reviewRepeat', { ids: failed.map((x) => x.id).join(', '), ...again }) : what)
     }
     const s = chat(r)
@@ -282,12 +279,7 @@ export function createReview(cx: Deps, mods: () => Ctx) {
     // settles this verdict again, so only a halt returns false (its lesson is asked then, once). Once its chats are
     // stopped the diverge goes on, a halt or not: the new builder's start waits for the halt.
     if (!apply(r)) return !halted(r.project)
-    if (!next)
-      return (
-        outcomeOf(r, 'review', 'diverge'),
-        hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })),
-        true
-      )
+    if (!next) return (hold(r, because('diverge', { criterion: d.id, rounds: d.rounds, models: models(real) })), true)
     await handTo(
       r,
       steps,

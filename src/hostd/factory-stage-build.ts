@@ -20,7 +20,7 @@ import {
   walkOf,
 } from '../protocol.ts'
 import { lessonIds } from './factory-lessons.ts'
-import { lineFacts, overOf, retryLeft } from './factory-policy-rules.ts'
+import { lineFacts, overOf, retryLeft } from './factory-policy-line.ts'
 import { defectOf, failedSame, goneOf } from './factory-policy-verdict.ts'
 import { isDoc, type FactoryConfig, FP } from './factory-policy.ts'
 import { amendNote, createPrompt } from './factory-prompt.ts'
@@ -115,13 +115,9 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         if (placeOf(must(r.project, r.key)) !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
-        // Its rules and its line as they are now, its run's from here on. Moved, or the settings broken meanwhile: not now.
+        // Its line as it is now, its run's from here on. Moved, or the settings broken meanwhile: not now.
         const now = must(r.project, r.key)
         if (now.ver !== r.ver || (!now.line && !cx.lineOf(r.project).line)) return
-        if (!again && !now.line) {
-          mods().startRules(Object.assign(r, now))
-          if (r.class !== now.class) return void setTimeout(mods().tick) // the picks above were for another class
-        }
         // moved during the awaits (the human's stop, a hold): no ticket move, no chat
         if (
           !transition(
@@ -260,7 +256,6 @@ export function createBuild(cx: Deps, mods: () => Ctx) {
         return void (judged ? parked() : judge(r, seq, parked))
       }
       patch(r, diff)
-      mods().raise(r)
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
       // done already (factory_already, no commits): the base is the candidate; commits made it a usual one

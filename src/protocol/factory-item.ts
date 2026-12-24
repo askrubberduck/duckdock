@@ -57,10 +57,9 @@ export interface FactoryItem extends Standing {
   // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptedBy: who
   // accepted its document ("human", before 0.14.0 "role:<name>").
-  // maxUsd, maxTurns: its own limits under its class's (a rule's), null: its class's.
-  // class: its class (FACTORY_CLASSES), set once: by a rule, else the default (kind: a kind's, before 0.11.0),
+  // class: its class (FACTORY_CLASSES), set once: the default (kind: a kind's, before 0.11.0),
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
-  // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.
+  // is never changed by the line. null: not set yet. limits: its class's.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
   spawnedFrom: string | null
   parent: string | null // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
@@ -73,8 +72,6 @@ export interface FactoryItem extends Standing {
   blockedBy: string[]
   acceptedBy: string | null
   amended?: { id: string; from: string; to: string }[] // the ticket's criteria that the human changed for the run
-  maxUsd: number | null
-  maxTurns: number | null
   class: string | null
   classBy: FactoryClassBy | null
   rank: number // its place among its project's queued items: lower starts first, then createdAt (the act rank)
@@ -308,7 +305,7 @@ export interface FactoryLog {
   to: Place
   reason: string | null
   code?: FactoryLogCode | null // what the reason is; none: a plain note
-  // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
+  // who decided the move: "the human", "rule <n>" (a write rule; "rule merge": [factory.merge];
   // "rule release": [factory.release]), before 0.14.0 "role:<name>" and "decide:<spec>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
   by: string | null
 }
