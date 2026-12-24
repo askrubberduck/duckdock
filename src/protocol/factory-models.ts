@@ -53,7 +53,7 @@ export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSett
     code: lineModels({ factory: f, tasks }, 'code'),
     review: lineModels({ factory: f, tasks }, 'review'),
     routine: lineModels({ factory: f, tasks }, 'routine'),
-    opinion: rowOf(taskRows(tasks).opinion!), // a diverged run's next builder (factory-stage-review.ts diverge)
+    opinion: rowOf(taskRows(tasks).opinion!), // another builder after a failed review (factory-stage-review.ts otherBuilder)
   },
 })
 // The models a builder of an item of class cls comes from, not off: its class's rows.build (light: routine), else the code row's.

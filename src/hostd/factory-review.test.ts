@@ -15,13 +15,11 @@ import {
   type Post,
   type Session,
   type SessionEvent,
-  type SessionId,
   type Workspace,
   placeOf,
   waitOf,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { accountProbe, resetAccounts } from './accounts.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-policy-verdict.ts'
@@ -367,7 +365,7 @@ describe("a reviewer's verdict", () => {
     ])
   }, 20_000)
 
-  test("a review loop that diverges goes to the opinion row's next model over the code row's, in a new chat; at the chain's end, the human", async () => {
+  test("swap: the opinion row's next model over the code row's, in a new chat; none left, refused; the cap on rounds holds over both builders", async () => {
     const starts: string[] = []
     const { c, p, a, reach, item, list, enqueue } = await line(
       'commit',
@@ -408,13 +406,15 @@ describe("a reviewer's verdict", () => {
     const builder = (await reviewing(item, 'ENG-9')).session,
       old = await fail(3),
       first = old.token
+    await reach('ENG-9', 'hold')
+    await act(c, p.id, 'ENG-9', { do: 'swap', note: 'Start from the router.' })
     await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
     expect(starts).toEqual(['c-m', 'o-m'])
     const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
     expect(was?.archivedAt).toBeTruthy() // the old builder archived: no post wakes it on the branch
     await until(() => (a.sends.some((x) => x.includes('did not converge')) ? true : null), 10_000, 'its prompt')
     expect(a.sends.find((x) => x.includes('did not converge'))).toContain(
-      'c2 failed 3 review rounds in a row, each time with new evidence:\n- no test in src/file1.ts\n- no test in src/file2.ts\n- no test in src/file3.ts',
+      "- c2: no test in src/file3.ts\nThe human's note: Start from the router.",
     )
     const it = await reviewing(item, 'ENG-9')
     expect(it.attempts).toBe(0) // its own retries
@@ -423,7 +423,7 @@ describe("a reviewer's verdict", () => {
       'codex',
       'claude',
     ])
-    // the row's one model left is of the builder's family, and the row says other: the human's, never x-m
+    // the row's one model left is of the builder's family, and the row says other: none, never x-m
     await c.call('settings.setLocal', {
       project: p.id,
       patch: { tasks: { opinion: { models: [{ agent: 'codex', model: 'x-m' }] } } },
@@ -438,11 +438,9 @@ describe("a reviewer's verdict", () => {
     // six failed rounds over both builders: the human's, whatever the chain has left
     const end6 = await reach('ENG-9', 'hold')
     expect(end6.reason).toBe('6 review rounds failed, the last on c2')
-    expect(end6.costUsd).toBe(3) // six builder turns: the chain's dollars are one count
+    await expect(act(c, p.id, 'ENG-9', { do: 'swap' })).rejects.toThrow('no other builder is left')
     expect(starts).toEqual(['c-m', 'o-m'])
-    expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
-      'diverged on c2: to codex o-m',
-    ])
+    expect((await list()).log.map((l) => l.reason)).toContain('another builder: to codex o-m')
     // the human's rework gives one more round, told what failed
     await act(c, p.id, 'ENG-9', { do: 'rework' })
     await fail(7)
@@ -457,74 +455,6 @@ describe("a reviewer's verdict", () => {
     ).toBe('7 review rounds failed, the last on c2')
     expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  no test in src/file6.ts')
   }, 30_000)
-
-  // I3: a halt that came while a diverge looked at the providers did not stop it: the old chats were stopped and the
-  // item moved to its next builder under the halt.
-  test("a halt during a diverge's provider look holds it; it goes on once the halt ends", async () => {
-    const starts: string[] = [],
-      status = accountProbe.claudeStatus
-    let asked = false,
-      go = () => {}
-    try {
-      const { home, c, p, a, item, list, enqueue } = await line(
-        'commit',
-        { ...ON, tasks: { code: [{ agent: 'claude', model: 'c-m' }] } },
-        undefined,
-        (f) => async (o) => (!o.mcp?.env.DUCKDOCK_MCP_REVIEWER && starts.push(o.model!), f(o)),
-      )
-      await c.call('settings.setLocal', {
-        project: p.id,
-        patch: { tasks: { opinion: { models: [{ agent: 'claude', model: 'q-m' }], other: false } } }, // a claude after a claude
-      })
-      await enqueue('ENG-9', BODY)
-      let builder: SessionId | null = null
-      for (const n of [1, 2, 3]) {
-        const it = await reviewing(item, 'ENG-9')
-        builder = it.session
-        const i = await until(
-          () => (a.revs.reduce((k, x) => k + x.sends.length, 0) >= n ? a.revs.at(-1)! : null),
-          10_000,
-          `round ${n}'s brief`,
-        )
-        if (n === 3) {
-          // another claude account out: the diverge looks up this host's login, and the lookup waits here
-          putOut(home, p.id, { key: 'claude:other@example.com', account: 'other@example.com' })
-          const gate = new Promise<void>((f) => (go = f))
-          accountProbe.claudeStatus = async () => (
-            (asked = true),
-            await gate,
-            { loggedIn: true, authMethod: 'claude.ai', email: 'me@example.com' }
-          )
-          resetAccounts()
-        }
-        await c.call('factory.verdict', {
-          token: i.token,
-          criteria: ids(i.sends.at(-1)!).map((id) => ({
-            id,
-            pass: id !== 'c2',
-            evidence: `no test in src/file${n}.ts`,
-          })),
-        })
-        end(i)
-      }
-      await until(() => (asked ? true : null), 10_000, 'the login lookup')
-      await c.call('factory.halt', { project: p.id, on: true })
-      go()
-      await aTick() // a tick past it
-      const was = (await c.call<Session[]>('session.list')).find((x) => x.id === builder)
-      expect([(await item('ENG-9')).state, starts, was?.archivedAt ?? null]).toEqual(['review', ['c-m'], null])
-      await c.call('factory.halt', { project: p.id, on: false })
-      await until(() => (starts.length > 1 ? true : null), 10_000, "the next model's chat")
-      expect(starts).toEqual(['c-m', 'q-m'])
-      expect((await list()).log.filter((l) => l.reason?.startsWith('diverged')).map((l) => l.reason)).toEqual([
-        'diverged on c2: to claude q-m',
-      ])
-    } finally {
-      go()
-      accountProbe.claudeStatus = status
-      resetAccounts()
-    }
-  }, 40_000)
 
   test("a reviewer chat open in the human's own TUI: its item is not stuck", async () => {
     const { c, a, item, enqueue } = await line('commit', ON)

@@ -275,7 +275,13 @@ describe('a document kind', () => {
     await expect(gate('FP-1', 'research', { kind: 'code' })).rejects.toThrow('unknown setting act.kind')
     expect(await gate('FP-1', 'research')).toMatchObject({ state: 'deferred', reason: 'after FP-2', kind: 'plan' })
     const r = await l.item('FP-2')
-    expect(r).toMatchObject({ state: 'queued', kind: 'research', spawnedFrom: 'FP-1', source: 'human' })
+    expect(r).toMatchObject({
+      state: 'queued',
+      kind: 'research',
+      class: 'standard',
+      spawnedFrom: 'FP-1',
+      source: 'human',
+    })
     expect(r.prompt).toStartWith('Research: Split the store\n\n')
     expect(r.prompt).toContain('> Split the store\n> \n> do it') // the task, quoted: context
     // its own criteria, not the task's

@@ -98,8 +98,8 @@ test.each<[string, Partial<LineFacts> & { retryLeft?: boolean }, string]>([
   ['build', { doc: true }, 'pass:review already:review'],
   ['check', {}, 'pass:review fail:build!'],
   ['check', { reviewers: 0, retryLeft: false }, 'pass:pr fail:hold'],
-  ['review', {}, 'pass:pr fail:build! diverge:build already:already unchecked:check'],
-  ['review', { doc: true, retryLeft: false }, 'pass:accept fail:hold diverge:build already:already unchecked:review'],
+  ['review', {}, 'pass:pr fail:build! already:already unchecked:check'],
+  ['review', { doc: true, retryLeft: false }, 'pass:accept fail:hold already:already unchecked:review'],
   ['pr', {}, 'pass:merge merged:window moved:check closed:closed'],
   ['pr', { merge: false, check: false }, 'pass:window merged:window moved:review closed:closed'],
   ['merge', {}, 'merged:window moved:check conflict:build! behind:build fail:build! off:pr closed:closed'],
@@ -131,7 +131,7 @@ test('no step is skipped: an item reaches a place only by its line', () => {
   expect(to('build')).toBe('check window hold dropped')
   expect(to('build', { check: false, reviewers: 0 })).toBe('pr window hold dropped')
   expect(to('check')).toBe('build review window hold dropped')
-  expect(to('review', { retryLeft: false })).toBe('build check pr window hold dropped already')
+  expect(to('review', { retryLeft: false })).toBe('check pr window hold dropped already')
   // A document comes to the human only from its review.
   expect(to('build', { doc: true })).toBe('review window hold dropped')
   expect(to('review', { doc: true })).toBe('build review window accept hold dropped already')

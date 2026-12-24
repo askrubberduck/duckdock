@@ -98,12 +98,10 @@ You can set up a built-in step, but you cannot move it.
 off = true
 
 [factory.steps.review]
-skip = ["diverge"]
 minutes = 90
 ```
 
 `off` and `when` work on check, review and merge. `minutes` works on build, check and review.
-`skip = ["diverge"]` keeps the builder when a review does not converge.
 
 ## What `when` reads
 

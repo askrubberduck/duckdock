@@ -31,11 +31,10 @@ export interface StepRow {
   // class: at least one reviewer. rule: [factory] check, [factory.merge].
   when?: { kind?: 'code' | 'doc'; class?: 'reviewers'; rule?: 'check' | 'merge' }
   // As [factory.steps] sets it (lineOf). only: its when, with the one above. off: passed over. minutes: how long an item
-  // may stand there before it is the human's. skip: the review's.
+  // may stand there before it is the human's.
   only?: When
   off?: true
   minutes?: number
-  skip?: readonly 'diverge'[]
   // A project's run: its [scripts.run] names, their commands read from the settings at each run; every: the seconds
   // between two runs of one that says not yet.
   run?: readonly string[]
@@ -48,7 +47,7 @@ export interface StepRow {
 // [factory.merge]. window: merged, its revert watched for heldDays (D4). accept: the human's word on a document (the
 // act choose).
 // already: its task was done on the base (factory.already), as its builder claims,
-// then as its review agrees. diverge: a review loop that goes to another builder, with retries of its own. unchecked: a
+// then as its review agrees. unchecked: a
 // check set since the round began. merged, closed: as the forge has its PR; moved: the PR's head is past the judged
 // commit; behind: its builder merges the moved base in, with no conflict (each round needs a move of the
 // base); off: no rule merges it any more.
@@ -64,10 +63,9 @@ export const LINE: readonly (StepRow & { id: BuiltIn })[] = [
   {
     id: 'review',
     type: 'use',
-    outcomes: ['pass', 'fail', 'diverge', 'already', 'unchecked'],
+    outcomes: ['pass', 'fail', 'already', 'unchecked'],
     on: {
       fail: { to: 'build' },
-      diverge: { to: 'build', free: true },
       already: { to: 'already' },
       unchecked: { to: 'check', free: true },
     },
@@ -338,7 +336,6 @@ const SETS: Record<string, readonly BuiltIn[]> = {
   off: ['check', 'review', 'merge'],
   when: ['check', 'review', 'merge'],
   minutes: ['build', 'check', 'review'],
-  skip: ['review'],
   row: ['review'],
   question: ['accept'],
   use: LINE.map((s) => s.id),
@@ -371,7 +368,6 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks
       const sides = (['after', 'before'] as const).filter((k) => s[k] !== undefined)
       if (s.run === undefined) bad(name, '', 'a step with run')
       for (const [k, owner] of [
-        ['skip', 'review'],
         ['row', 'review'],
         ['question', 'accept'],
       ] as const)
@@ -424,7 +420,7 @@ export function lineOf(s: Pick<EffectiveSettings, 'factory' | 'scripts' | 'tasks
           b.id === 'pr' || b.id === 'merge'
             ? { ...b.on, merged: { to: next('merge') }, moved: { to: next('build'), free: true as const } }
             : b.on
-        return { ...b, ...(on && { on }), ...set, ...(s?.skip && { skip: s.skip }), ...(s?.row && { row: s.row }) }
+        return { ...b, ...(on && { on }), ...set, ...(s?.row && { row: s.row }) }
       }
       return ownRow(name, i)
     })

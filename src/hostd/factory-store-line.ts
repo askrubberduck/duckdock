@@ -983,7 +983,7 @@ export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
           WHERE project = ? AND key = ? AND run = ? AND pass = 0
         `)
         .all(r.project, r.key, r.run),
-    // The run's verdicts of the rounds after from, in round order (divergeOf).
+    // The run's verdicts of the rounds after from, in round order.
     verdictsAfter: (r: Run, from: number) =>
       raw
         .query<Pick<VerdictRow, 'round' | 'seat' | 'sha' | 'agent' | 'criteria' | 'ts'>, Bind>(`

@@ -331,15 +331,13 @@ const TOOLS = [
     for: 'chat',
     method: 'factory.submit',
     description:
-      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or by a rule the human set. The ticket is its spec: its description, with the list under its `Acceptance criteria` heading, and its blocked-by links (edit the ticket to change them). A `Kind: <kind>` line is optional: the factory reads the kind from the text. Asks the human first.",
+      "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go. The ticket is its spec: its description, with the list under its `Acceptance criteria` heading, and its blocked-by links (edit the ticket to change them). A `Kind: <kind>` line is optional: the factory reads the kind from the text. Asks the human first.",
     args: PARAMS['factory.submit'].omit(noToken),
     send: (a, token) => ({ token, key: a.key }),
     text: (r) =>
       r.notReady
         ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
-        : r.at === 'proposed'
-          ? `${r.key} is proposed: it waits at the gate for the human's go.`
-          : `${r.key} is ${r.at}: a rule the human set let it go.`,
+        : `${r.key} is proposed: it waits at the gate for the human's go.`,
   }),
   tool({
     name: 'review_request',

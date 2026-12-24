@@ -4194,8 +4194,6 @@ export const en = {
   'factory.why.reviewFailed': 'review failed: {ids}',
   'factory.why.reviewRepeat': 'review failed: {ids}. Rounds in a row that {id} failed: {n}',
   'factory.why.sameWork': 'the builder changed nothing: this commit failed its review on {ids}',
-  'factory.why.diverge':
-    'review loop diverged: {criterion} failed {rounds} rounds in a row, new evidence each time; models: {models}',
   'factory.why.rounds': '{n} review rounds failed, the last on {ids}',
   'factory.why.worktreeMoved': 'worktree changed during review',
   'factory.why.noVerdict': 'the reviewer gave no verdict',

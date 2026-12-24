@@ -847,7 +847,7 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
     id = asProjectId('p1')
   const src = await repo({
     '.duckdock/settings.toml':
-      '[factory]\nwip = 1\nretries = 5\n[factory.decide.model]\nagent = "typesafe"\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race", "diverge"]\n[roles.pm]\nagent = "claude"\nbrief = "b"\n',
+      '[factory]\nwip = 1\nretries = 5\n[factory.decide.model]\nagent = "typesafe"\n[factory.product]\nrole = "pm"\ngoal = "Ship"\n[factory.steps.look]\nask = "product"\n[factory.steps.review]\nskip = ["race"]\n[roles.pm]\nagent = "claude"\nbrief = "b"\n',
   })
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
   db.setSettings('host', { factory: { maxUsd: 3, stallTurns: 9, route: { auto: true } } })
@@ -870,7 +870,7 @@ test('before 0.11.0: a retired [factory] key parses: a saved layer drops it sile
   const v = s.get({ project: id })
   expect([v.file, v.warning]).toEqual([
     // before 0.12.0: the product's goal is the project's, and no item races
-    { factory: { wip: 1, goal: 'Ship', steps: { review: { skip: ['diverge'] }, merge: { off: true } } } },
+    { factory: { wip: 1, goal: 'Ship', steps: { review: {}, merge: { off: true } } } },
     'ignored project.factory.steps.look (retired: the line has no ask or agent steps, each merge waits for you until you remove them); project.roles (retired); project.factory.retries (retired); project.factory.product (retired); project.factory.decide (retired)',
   ])
   // before 0.14.0: the built-in step plan; a step of the project's by that name stays

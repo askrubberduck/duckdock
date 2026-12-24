@@ -62,7 +62,7 @@ export const mayRule = <K extends RuledKind>(
 // limits did not; a kept criterion is judged by itself. Any other end or park, and what the human does after it, says
 // nothing of the rule. leads: the foreman's model reads the next failure too, so one failure judges nothing yet; a builder
 // that changed nothing does.
-const SPENT: readonly FactoryWhy['code'][] = ['checkFailed', 'turns', 'usd', 'stall', 'diverge']
+const SPENT: readonly FactoryWhy['code'][] = ['checkFailed', 'turns', 'usd', 'stall']
 export const ruledWent = (
   x: Pick<RuledRow, 'kind' | 'about'>,
   to: Place,

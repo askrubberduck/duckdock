@@ -626,6 +626,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           const key = fpKey(r.project),
             now = Date.now()
           store.putResearch(r.project, key, prompt, r.key, now)
+          fixClass(must(r.project, key))
           log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}`, w)
           const after = because('after', { key })
           if (placeOf(r) === 'proposed') transition(r, 'deferred', after, {}, w)

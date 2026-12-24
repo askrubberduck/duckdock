@@ -11,7 +11,7 @@ import {
 } from '../protocol.ts'
 import { fallbackOf, RISK, risksOf, seatOf, seatsOf } from './factory-policy-line.ts'
 import { isDoc, type FactoryConfig } from './factory-policy.ts'
-import { chainOf, type diffOf, type ItemRow } from './factory-store.ts'
+import { type diffOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { GIT_SHA, git, gitLimits, gitNames, tryGit } from './git.ts'
 
@@ -103,7 +103,6 @@ export function createSeats(cx: Deps, mods: () => Ctx) {
         lines,
         paths,
         escaped,
-        diverged: chainOf(r).some((x) => x.why),
       })
     const builder = AGENT_TRAITS[builtBy(r, c)].anthropic,
       pool = judgesOf(r, 'claude').filter((e) => AGENT_TRAITS[e.agent].anthropic !== builder),

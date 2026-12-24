@@ -2,7 +2,7 @@
 // Settings › Factory: one policy for all projects (the human's, 2026-12-15), in three blocks. Run and gate write the app
 // layer (app: serve's dock.json, every host's); a client without it (a phone) writes the shown host's layer. on and the
 // slots are each host's own (the app layer has neither): capacity writes a host group's to each connected host of the
-// group. A project's own factory keys, merge, auto-pass rules and the rest of the pools are the repo settings
+// group. A project's own factory keys, merge and the rest of the pools are the repo settings
 // file's alone.
 import { type From, OWN_CLEAR, policyOf } from '../client/factory-keys.ts'
 import { FAC_ON, type FacOn, putHosts, setOnHosts, useCapacity, useOwnPolicy } from '../client/factory-reads.ts'

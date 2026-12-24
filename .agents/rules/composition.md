@@ -18,7 +18,7 @@ hostd's factory and sessions are context modules that a root composes:
   listeners that act on a write, `judge`: a binding's `judged` mark in the act's transaction), `factory-engine.ts` (the
   scheduler: tick, the item lock `serial`, admission to a wip place, `step` to the item's stage), the stage modules
   `factory-stage-build.ts` (a run's start, the builder's judgment, a provider's wait), `factory-stage-check.ts` (the
-  project's check), `factory-stage-review.ts` (the way to review, the seats' steps, settle, diverge) and
+  project's check), `factory-stage-review.ts` (the way to review, the seats' steps, settle, swap) and
   `factory-stage-run.ts` (a project's own step),
   each one `read → decide → apply` with its decide in `factory-steps.ts` (pure, not a
   composed module), `factory-views.ts` (an item's views and
