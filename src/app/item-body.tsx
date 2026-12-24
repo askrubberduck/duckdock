@@ -10,7 +10,6 @@ import { loopback } from '../client/loopback.ts'
 import { factoryNote, heldNote, originNote, postNote, sentNote } from '../client/note.ts'
 import { agentWho, bgEnd, doneStep, doneTitle, quietOut, todoCount } from '../client/steps.ts'
 import { isAgentTool, noticeLine, key, report, switchLine, sessionOf, summary, type Key } from '../client/store.ts'
-import { planDoc, planHead } from '../client/tools.ts'
 import {
   type Item,
   type Ev,
@@ -308,29 +307,35 @@ function CtxCard({
   )
 }
 
+// A chat named inside a folded row's head: a link when it opens (the click does not fold the row).
+const ChatName = ({ title, open }: { title: string; open?: () => void }) =>
+  open ? (
+    <button
+      className="link"
+      onClick={(ev) => (ev.preventDefault(), open())}
+    >
+      {title}
+    </button>
+  ) : (
+    title
+  )
+
 // The mirror of a handed-off plan (a user event's planFrom): folded, its chat a link here; a copy's source on another
 // host is named by the title it had then (i.plan.title), no link.
 function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: SessionId; link?: Link }) {
   const l = i.plan?.title ? undefined : link?.(from),
-    title = `«${i.plan?.title || l?.title || from}»`,
-    open = l?.open
+    title = i.plan?.title || l?.title || from
   return (
     <PlanBlock
       at={openKey(i)}
-      text={i.plan?.text ?? i.e.text}
-      head={
+      plan={i.plan?.text ?? i.e.text}
+      from={
         <>
           {`${t('ap.planFrom')} `}
-          {open ? (
-            <button
-              className="link"
-              onClick={(ev) => (ev.preventDefault(), open())}
-            >
-              {title}
-            </button>
-          ) : (
-            title
-          )}
+          <ChatName
+            title={title}
+            open={l?.open}
+          />
         </>
       }
     />
@@ -676,10 +681,25 @@ function ItemBody({
         return (
           <PlanBlock
             at={openKey(i)}
-            state={!i.decision ? 'plan' : i.decision === 'deny' && !to ? 'denied' : 'plan-done'}
+            denied={i.decision === 'deny' && !to}
             dflt={!i.decision}
-            head={planHead(plan, i.ans)}
-            text={planDoc(plan).body}
+            plan={plan}
+            ans={i.ans}
+            run={
+              to && (
+                <>
+                  <span>
+                    {`${t('ap.planRunBy')} `}
+                    <ChatName
+                      title={(l && l.title) || to}
+                      open={l ? l.open : undefined}
+                    />
+                  </span>
+                  {l && l.status && <span>{t(`status.${l.status}`)}</span>}
+                </>
+              )
+            }
+            say={i.ans?.message}
             tools={
               <div className="icon-row reveal">
                 <CopyBtn
@@ -699,27 +719,6 @@ function ItemBody({
                   />
                 )}
               </div>
-            }
-            notes={
-              <>
-                {to && (
-                  <div className="plan-note">
-                    {`${t('ap.planRunBy')} `}
-                    {l && l.open ? (
-                      <button
-                        className="link"
-                        onClick={l.open}
-                      >
-                        {l.title}
-                      </button>
-                    ) : (
-                      (l && l.title) || to
-                    )}
-                    {l && l.status && <span className="muted">{` · ${t(`status.${l.status}`)}`}</span>}
-                  </div>
-                )}
-                {i.ans?.message && <div className="plan-note">{`«${i.ans.message}»`}</div>}
-              </>
             }
           />
         )

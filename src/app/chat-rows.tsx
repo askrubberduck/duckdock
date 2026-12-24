@@ -27,6 +27,7 @@ import {
   thinkStep,
 } from '../client/steps.ts'
 import { isAgentTool, liveBlocks, outputOf, report, summary, taskRuns, type Key, timer } from '../client/store.ts'
+import { planHead } from '../client/tools.ts'
 import { type Item, type Ev, type Tool, lineAsk, callOf, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { locale, t, tn } from '../i18n/index.ts'
 import { type AgentKind, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
@@ -658,29 +659,36 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
-// A plan in the stream, its rule coloured by state: plan (awaiting an answer, or handed here), plan-done, denied.
-// The head is one text flow, so a long title wraps by words. cancel: the new-chat form's ×, it cancels the hand-off.
+// A plan in the stream, two lines (planHead), its rule coloured by state: plan (awaiting an answer, handed here or run)
+// or denied. from: where it came from, said in place of "Plan"; run: who runs it; say: the refusal's comment. cancel:
+// the new-chat form's ×, it cancels the hand-off.
 export function PlanBlock({
   at,
-  state = 'plan',
+  denied,
   dflt,
-  head,
-  text,
+  plan,
+  ans,
+  from,
+  run: runs,
+  say,
   tools,
-  notes,
   cancel,
 }: {
   at: OpenKey
-  state?: 'plan' | 'plan-done' | 'denied'
+  denied?: boolean
   dflt?: boolean
-  head: ReactNode
-  text: string
+  plan: string
+  ans?: Parameters<typeof planHead>[1]
+  from?: ReactNode
+  run?: ReactNode
+  say?: string
   tools?: ReactNode
-  notes?: ReactNode
   cancel?: () => void
 }) {
+  const h = planHead(plan, ans),
+    kind = from ?? h.kind
   return (
-    <div className={`decision ${state}`}>
+    <div className={`decision ${denied ? 'denied' : 'plan'}`}>
       <Row
         at={at}
         dflt={dflt}
@@ -688,11 +696,25 @@ export function PlanBlock({
         head={
           <>
             <Chev />
-            <span className="plan-head">{head}</span>
+            <div className="plan-head">
+              <div className="hstack">
+                <b>{h.title}</b>
+                {h.outcome && (
+                  <span className={`flex-none ${h.outcome.role}`}>{`${h.outcome.glyph} ${h.outcome.text}`}</span>
+                )}
+              </div>
+              {(kind || h.steps || runs) && (
+                <div className="dots">
+                  {kind && <span>{kind}</span>}
+                  {h.steps && <span>{h.steps}</span>}
+                  {runs}
+                </div>
+              )}
+              {say && <div>{`«${say}»`}</div>}
+            </div>
             {cancel && (
               <IconButton
                 icon="x"
-                className="ml-auto"
                 label={t('ap.handoffCancel')}
                 onClick={(ev) => (ev.preventDefault(), cancel())}
               />
@@ -700,10 +722,9 @@ export function PlanBlock({
           </>
         }
       >
-        <Markdown text={text} />
+        <Markdown text={h.body} />
         {tools}
       </Row>
-      {notes}
     </div>
   )
 }

@@ -890,8 +890,7 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 }
 
 /* An open human decision in the stream: no box, no fill, one 2px left rule in its role's colour:
-   approval --accent, question --fg, plan --mode-plan, aside (/btw) and settled --border-strong. A plan approved or
-   handed off keeps --mode-plan; one denied and handed to nobody goes --border. */
+   approval --accent, question --fg, plan --mode-plan, aside (/btw), settled and a plan denied --border-strong. */
 .decision {
   display: flex;
   flex-direction: column;
@@ -907,15 +906,8 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 .decision.plan {
   border-left-color: var(--mode-plan);
 }
-.decision.aside,
-.decision.settled {
+.decision:is(.aside, .settled, .denied) {
   border-left-color: var(--border-strong);
-}
-.decision.denied {
-  border-left-color: var(--border);
-}
-.decision.plan-done {
-  border-left-color: var(--mode-plan);
 }
 .decision details {
   display: flex;
@@ -934,6 +926,9 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 .decision details > summary::-webkit-details-marker {
   display: none;
 }
+.decision details:not([open]) {
+  gap: 0;
+}
 .decision details:not([open]) > summary {
   color: var(--fg-muted);
   font-weight: 400;
@@ -946,17 +941,31 @@ html:is(.phone, .tablet) .output-head > .btn[aria-expanded] {
 .decision details[open] > summary .chev {
   transform: rotate(90deg);
 }
-/* a plan (PlanBlock): answered it folds to its head, its outcome under it; one awaiting an answer or handed here
-   stays in its role's colour when folded */
-.decision.plan details:not([open]) > summary {
-  color: var(--fg);
+/* a plan (PlanBlock): its title and outcome, then its facts */
+.decision details > summary:has(> .plan-head) {
+  align-items: flex-start;
+  font-weight: 400;
 }
-/* the head is one text flow: a long title wraps by words after its label, from the left */
-.plan-head {
+.decision details > summary:has(> .plan-head) > .chev {
+  height: 1lh;
+  align-items: center;
+}
+summary > .plan-head {
   flex: 1;
   min-width: 0;
+  color: var(--fg-muted);
 }
-:is(.plan-head, .plan-note) button.link {
+.plan-head > .hstack {
+  display: flex;
+  align-items: baseline;
+}
+.plan-head b {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.plan-head button.link {
   text-align: inherit;
 }
 .decision-head {

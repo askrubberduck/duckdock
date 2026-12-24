@@ -24,6 +24,7 @@ import {
 } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import { uploaded } from './attach.ts'
+import type { Role } from './look.ts'
 import { rows, summary } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -656,7 +657,7 @@ export { planOf } from '../protocol.ts'
 const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan's leading # heading goes to its head (planHead), so the body drops it; its "Plan:" goes, as the head says it.
 // A ## or lower heading is a section, and stays.
-export function planDoc(plan: string): { title?: string; body: string } {
+function planDoc(plan: string): { title?: string; body: string } {
   const m = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(plan)
   if (!m) return { body: plan }
   const title = m[1]!
@@ -665,24 +666,37 @@ export function planDoc(plan: string): { title?: string; body: string } {
     .replace(/(`+)(.+?)\1|(\*\*?|~~)(.+?)\3|(?<![\p{L}\d])(__?)(.+?)\5(?![\p{L}\d])/gu, (...g) => g[2] ?? g[4] ?? g[6])
   return { ...(title && { title }), body: plan.slice(m[0].length) }
 }
-// A plan block's head: "Plan · its title · 3 steps", once answered with its outcome: "· approved" (this chat runs it),
-// "· handed off" (the chat of the approval_resolved's to runs it) or "· denied".
-export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId; by?: string }) {
+// A plan block's two lines: its title (none: the word "Plan", else said by kind) with its outcome once answered (approved:
+// this chat runs it; handed off: the chat of the approval_resolved's to does; denied), then its step count. body: the
+// plan less the title.
+interface PlanHead {
+  title: string
+  kind?: string
+  steps?: string
+  outcome?: { glyph: string; text: string; role: Role }
+  body: string
+}
+export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId; by?: string }): PlanHead {
   const n = planSteps(plan),
-    title = planDoc(plan).title,
-    deny = ans?.decision === 'deny',
-    how =
-      ans
-      && t(
-        ans.to
-          ? 'ap.planHanded'
-          : deny && ans.by === 'agent'
-            ? 'perm.withdrawn'
-            : deny
-              ? 'ap.planDenied'
-              : 'ap.planApproved',
-      )
-  return `${t('ap.planTitle')}${title ? ` · ${title}` : ''}${n ? ` · ${tn('count.steps', n)}` : ''}${how ? ` · ${how}` : ''}`
+    { title, body } = planDoc(plan)
+  const outcome = !ans
+    ? undefined
+    : ans.to
+      ? { glyph: '↗', text: t('ap.planHanded'), role: 'text' as const }
+      : ans.decision !== 'deny'
+        ? { glyph: '✓', text: t('ap.planApproved'), role: 'ok' as const }
+        : {
+            glyph: '✕',
+            text: t(ans.by === 'agent' ? 'perm.withdrawn' : 'ap.planDenied'),
+            role: 'muted' as const,
+          }
+  return {
+    title: title ?? t('ap.planTitle'),
+    ...(title && { kind: t('ap.planTitle') }),
+    ...(n && { steps: tn('count.steps', n) }),
+    ...(outcome && { outcome }),
+    body,
+  }
 }
 // The chats this one's plans were handed off to: their handoff events show on the plan's block, not as rows.
 export const handedTo = (es: readonly SessionEvent[]) =>

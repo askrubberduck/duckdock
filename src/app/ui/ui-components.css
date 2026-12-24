@@ -471,10 +471,6 @@ html:is(.phone, .tablet) .topbar {
   padding: 2px calc(var(--composer-text-x) - var(--sp-2));
   font-size: var(--t-xs);
 }
-.plan-note {
-  font-size: var(--t-xs);
-  color: var(--fg-muted);
-}
 .q-steps {
   display: flex;
   align-items: center;

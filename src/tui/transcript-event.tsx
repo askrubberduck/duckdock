@@ -219,8 +219,8 @@ export function eventEntry({
             // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
             // another host by the title it had then
             <PlanBlock
-              head={planName({ title: plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom })}
-              body={plan.text}
+              from={planName({ title: plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom })}
+              plan={plan.text}
               open={!!planOpen}
               toggle={() => toggle?.(planKey(i))}
               width={width}
