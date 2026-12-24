@@ -124,7 +124,32 @@ const GRAPHIFY = `${GRAPHIFY_PKG}; exec graphify install`
 const FLOORPLAN =
   'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
 
-export type Installable = Tool
+// gVisor for the sandboxes (hostd/sandbox-docker.ts): Google's release archive, checked against its sha512, into
+// /usr/local/bin, and a Docker runtime of duckdock's own name. overlay2=none: with gVisor's default, what a sandbox
+// writes is lost at its stop and is not in `docker commit`. Docker reloads its settings: no container stops. A runsc
+// that is there already is used as it is. All of it but the download needs root.
+export const SANDBOX_RUNTIME = 'duckdock-runsc'
+const GVISOR = (hidden?: boolean) =>
+  [
+    'set -e',
+    '[ "$(uname -s)" = Linux ] || { echo "duckdock: gVisor runs on Linux only"; exit 1; }',
+    'command -v docker >/dev/null || { echo "duckdock: install Docker first"; exit 1; }',
+    'case $(uname -m) in x86_64|amd64) a=x86_64 ;; arm64|aarch64) a=aarch64 ;; *) echo "duckdock: no gVisor build for $(uname -m)"; exit 1 ;; esac',
+    'if [ "$(id -u)" = 0 ]; then s=; else command -v sudo >/dev/null || { echo "duckdock: installing gVisor needs root and there is no sudo here"; exit 1; }; s=sudo; fi',
+    ...(hidden
+      ? [
+          `if [ -n "$s" ]; then sudo -n true 2>/dev/null || { echo "duckdock: installing gVisor needs an admin password"; exit ${SUDO_EXIT}; }; s="sudo -n"; fi`,
+        ]
+      : []),
+    'r=$(PATH=$PATH:/usr/local/bin command -v runsc || true)',
+    'if [ -z "$r" ]; then command -v curl >/dev/null || { echo "duckdock: installing gVisor needs curl"; exit 1; }; if command -v zstd >/dev/null; then f=gvisor.tar.zstd; else f=gvisor.tar.bz2; fi; u=https://storage.googleapis.com/gvisor/releases/release/latest/$a; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cd "$d"; echo "duckdock: gVisor ($f) into /usr/local/bin"; curl -fsSLO "$u/$f"; curl -fsSLO "$u/$f.sha512"; sha512sum -c "$f.sha512"; $s tar --no-same-owner -xaf "$f" -C /usr/local/bin; r=/usr/local/bin/runsc; fi',
+    `$s "$r" install --runtime ${SANDBOX_RUNTIME} -- --overlay2=none`,
+    'if command -v systemctl >/dev/null; then $s systemctl reload docker; else $s kill -HUP "$(cat /var/run/docker.pid)"; fi',
+    '"$r" --version',
+  ].join('; ')
+
+// Not a Tool: host.status does not look for it, its state is the sandbox engine's (sandbox.list).
+export type Installable = Tool | 'gvisor'
 export const INSTALLABLE = [
   'claude',
   'codex',
@@ -138,8 +163,9 @@ export const INSTALLABLE = [
   'codegraph',
   'graphify',
   'floorplan',
-] as const satisfies readonly Installable[]
-export const installable = (t: string): t is Installable => (INSTALLABLE as readonly string[]).includes(t)
+] as const satisfies readonly Tool[]
+export const INSTALLS = [...INSTALLABLE, 'gvisor'] as const satisfies readonly Installable[]
+export const installable = (t: string): t is Tool => (INSTALLABLE as readonly string[]).includes(t)
 
 // An agent's install (AgentTraits.install): its cask with Homebrew there, else its vendor's script.
 // One that must be v2 (needsV2) warns over a v1 first.
@@ -170,7 +196,9 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
               ? ['sh', '-c', GRAPHIFY]
               : t === 'floorplan'
                 ? ['sh', '-c', FLOORPLAN]
-                : ['sh', '-c', PKG(hidden), 'sh', t],
+                : t === 'gvisor'
+                  ? ['sh', '-c', GVISOR(hidden)]
+                  : ['sh', '-c', PKG(hidden), 'sh', t],
     hidden,
   )
 }

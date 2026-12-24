@@ -86,6 +86,7 @@ import { errorHead } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
+import { dockerEngine } from './sandbox-docker.ts'
 import { createWebScreens } from './screen-web.ts'
 import { createScreens } from './screens.ts'
 import { createScripts } from './scripts.ts'
@@ -447,10 +448,14 @@ export async function startServer(
     changed: (l) => broadcast('hostOps', { ops: l }),
     lines: () => settings.secretLines(),
     env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
-    status: async (t) => (await findTools(settings.get({}).host, true))[t],
+    status: async (t) => {
+      if (t !== 'gvisor') return (await findTools(settings.get({}).host, true))[t]
+      const s = await dockerEngine({ id: '', engine: '', home }).state()
+      return s.state === 'ready' ? { path: 'docker', version: s.version ?? null } : null
+    },
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
-    tag: async (t) => (await tagOf(t)).channel,
+    tag: async (t) => (t === 'gvisor' ? 'latest' : (await tagOf(t)).channel),
   })
   const markets = createMarketplaces({
     home,

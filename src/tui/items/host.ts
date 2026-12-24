@@ -17,7 +17,6 @@ import { loadRows, systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
-import { type Installable } from '../../install-cmd.ts'
 import {
   AGENTS,
   RETENTION_DAYS,
@@ -25,6 +24,7 @@ import {
   secretRef,
   type HostSettings,
   type HostTerm,
+  type Tool,
   isForgeCli,
 } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
@@ -361,7 +361,7 @@ function signinItems(
 }
 function installRow(
   host: string,
-  tool: Installable,
+  tool: Tool,
   x: { version?: string | null } | null | undefined,
   go: () => unknown,
 ): Item {
@@ -575,10 +575,10 @@ export function hostItems(
     [
       t('tui.group.updates'),
       [
-        ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
+        ...(missing?.host === host ? (missing.tools as Tool[]) : []).map((tool) =>
           installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
         ),
-        ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Installable, string][]) : [])
+        ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Tool, string][]) : [])
           .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
           .map(([tool]) =>
             installRow(host, tool, missing!.st.tools[tool], () =>
