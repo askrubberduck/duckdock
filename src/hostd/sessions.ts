@@ -198,6 +198,7 @@ export type Ctx = Deps & {
   baseOf(w: Workspace): Promise<Base | null>
   ownBase(w: Workspace, b?: string | null, base?: Base | null): Promise<string | null>
   turnDiff(w: Workspace, id: SessionId, n: number): Promise<{ patch: string; stat: DiffStat[] }>
+  partsOf(w: Workspace): { w: Workspace; at: string }[] // the trees its chats edit; at: a repository's folder in its task
   checkpointAll(w: Workspace, name: string): Promise<string | null> // of its tree, or of each repository of a task
   turnEdited(id: SessionId, n: number): void // the agent edited in turn n: Session.turnStat is read again
   runningTurn(id: SessionId): number | undefined // sessions-turns: the turn its live agent runs now

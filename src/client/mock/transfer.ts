@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { asWorkspaceId } from '../../ids.ts'
 import { AGENTS, agentOn, HostError, landRepos, liveEvents, originKey, secretNames } from '../../protocol.ts'
-import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, Workspace } from '../../protocol.ts'
+import type { AgentKind, BlobInfo, MovedChat, Session, SessionEvent, TaskMeta, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { rid, session, workspace } from './seed.ts'
 import { isWorktree, notArchived, type Rows } from './workspaces-core.ts'
@@ -51,6 +51,23 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
     tree: '0123abc',
     ownsBranch: true,
     origin,
+  })
+  // An export's meta of the workspace itself.
+  const metaOut = (host: string, w: Workspace) => ({
+    workspace: w.id,
+    name: w.name,
+    ...(w.ticket && { ticket: w.ticket }),
+    ...(w.label && { label: w.label }),
+    secretNames: secretNames(mods().hostOf(host) ?? {}),
+    envDropped: [],
+    lastSeqs: Object.fromEntries(chatsIn(host, w.id).map((s) => [s.id, s.lastSeq])),
+  })
+  // What an imported row takes from it.
+  const rowIn = (m: TaskMeta, fromHost: string) => ({
+    name: m.name,
+    ticket: m.ticket ?? null,
+    ...(m.label && { label: m.label }),
+    movedFrom: { host: fromHost, workspace: m.workspace },
   })
   const movedChat = (
     s: Session,
@@ -116,14 +133,9 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
         bundle: made('bundle'),
         chats: made(JSON.stringify(moved)),
         meta: {
-          workspace: w.id,
-          name: w.name,
-          ...(w.ticket && { ticket: w.ticket }),
-          ...(w.label && { label: w.label }),
+          ...metaOut(host, w),
           ...gitOut(w, proj(host, w.projectId).origin),
-          secretNames: secretNames(mods().hostOf(host) ?? {}),
-          envDropped: [],
-          lastSeqs: src ? {} : Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
+          ...(src && { lastSeqs: {} }),
           ...(src
             && copied && {
               fork: {
@@ -207,10 +219,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
       if (there && p.onDiverged === 'rename') branch = `${branch}-moved-1`
       const w: Workspace = {
         ...workspace(rid(), x, branch),
-        name: p.meta.name,
-        ticket: p.meta.ticket ?? null,
-        ...(p.meta.label && { label: p.meta.label }),
-        movedFrom: { host: p.fromHost, workspace: p.meta.workspace },
+        ...rowIn(p.meta, p.fromHost),
       }
       h.workspaces.push(w)
       landChats(host, w, chats, p.fromHost)
@@ -233,15 +242,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
           ...gitOut(x, proj(host, x.projectId).origin),
         })),
         chats: made(JSON.stringify(chats.map((s) => movedChat(s)))),
-        meta: {
-          workspace: w.id,
-          name: w.name,
-          ...(w.ticket && { ticket: w.ticket }),
-          ...(w.label && { label: w.label }),
-          secretNames: secretNames(mods().hostOf(host) ?? {}),
-          envDropped: [],
-          lastSeqs: Object.fromEntries(chatsIn(host, w.id).map((s) => [s.id, s.lastSeq])),
-        },
+        meta: metaOut(host, w),
       }
     },
     // hostd's refusals; no revive.
@@ -256,17 +257,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx, { chatsIn, treesOf, ws
           `project ${x.name} here has no repository for ${none.map((t) => (t.origin ? `${t.path} (${t.origin})` : t.path)).join(', ')}; add it there first`,
         )
       const id = asWorkspaceId(rid()),
-        dir = `${x.path}/.duckdock/${id}`,
-        movedFrom = { host: p.fromHost, workspace: p.meta.workspace }
-      const task: Workspace = {
-        ...workspace(id, x, null),
-        name: p.meta.name,
-        dir,
-        mode: 'task',
-        ticket: p.meta.ticket ?? null,
-        ...(p.meta.label && { label: p.meta.label }),
-        movedFrom,
-      }
+        dir = `${x.path}/.duckdock/${id}`
+      const task: Workspace = { ...workspace(id, x, null), ...rowIn(p.meta, p.fromHost), dir, mode: 'task' }
       const trees = p.trees.map((t, i): Workspace => {
         const y = at[i]!,
           there = h.workspaces.find((w) => w.projectId === y.id && w.branch === t.branch)

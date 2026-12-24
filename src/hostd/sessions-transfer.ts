@@ -258,20 +258,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace))
       throw new Error('invalid move meta')
   }
-  async function intact(list: BlobInfo[]) {
-    for (const b of list)
-      if ((await blobs.info(b.token)).sha256 !== b.sha256)
-        throw new Error('a blob does not match its checksum; retry the move')
-  }
-  const readChats = (b: BlobInfo) => parse(movedChats, JSON.parse(readFileSync(blobs.path(b.token), 'utf8')), 'chats')
   const tmpRef = (b: BlobInfo) => `refs/duckdock-move/${b.token}`
-  // The blobs' files go whatever the import's end.
-  function dropBlobs(list: BlobInfo[]) {
-    for (const b of list)
-      try {
-        blobs.remove(b.token)
-      } catch {} // an invalid token: nothing was written for it
-  }
   // The bundle's commits into proj's repository, under tmpRef.
   async function fetchBundle(proj: ProjectRow, b: BlobInfo, m: Pick<MoveMeta, 'workspace' | 'checkpoint' | 'headSha'>) {
     const repo = proj.path,
@@ -409,8 +396,10 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const label = m.label === undefined ? '' : redact(m.label).replace(/\s+/g, ' ').trim().slice(0, 100)
     if (label) db.setLabel(id, label)
   }
-  // Chats: new ones under new ids; one that came from a chat still in w (a revive) gets only the events it lacks.
-  function landChats(w: Workspace, chats: MovedChat[], fromHost: string) {
+  // Chats: new ones under new ids; one that came from a chat still in the workspace (revived) gets only the events it
+  // lacks. Gives the import's result.
+  function landChats(ws: WorkspaceId, chats: MovedChat[], fromHost: string, revived: boolean) {
+    const w = db.workspace(ws)!
     const ids = new Map(
       chats.map((c) => [
         c.id,
@@ -461,9 +450,46 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       broadcast('session', must(id))
       void mods().syncHandle(id)
     }
+    return { ...db.workspace(ws)!, ...(revived && { revived: true as const }) }
   }
-  // One import of a branch into a project at a time: landTree's checks of the branch hold until it is done.
-  const importKey = (proj: ProjectRow, branch: string) => `import:${proj.id}:${branch}`
+  // What an import takes in, for land: the chats, and each bundle's commits in its project's repository. One import of a
+  // branch into a project at a time: landTree's checks of the branch hold until it is done. The blobs go whatever its end.
+  // path: a task's worktree, its repository named in an error.
+  type Incoming = {
+    proj: ProjectRow
+    t: Pick<MoveMeta, 'workspace' | 'branch' | 'headSha' | 'checkpoint' | 'origin'> & {
+      bundle: BlobInfo
+      path?: string
+    }
+  }
+  function receive<T>(trees: Incoming[], chats: BlobInfo, land: (chats: MovedChat[]) => Promise<T>): Promise<T> {
+    for (const x of trees) sameOrigin(x.proj, x.t)
+    const all = [...trees.map((x) => x.t.bundle), chats]
+    const run = async () => {
+      try {
+        for (const x of trees) await checkBranch(x.proj.path, x.t.branch)
+        for (const b of all)
+          if ((await blobs.info(b.token)).sha256 !== b.sha256)
+            throw new Error('a blob does not match its checksum; retry the move')
+        const moved = parse(movedChats, JSON.parse(readFileSync(blobs.path(chats.token), 'utf8')), 'chats')
+        for (const { proj, t } of trees) {
+          const fetched = fetchBundle(proj, t.bundle, t)
+          await (t.path === undefined ? fetched : inRepo({ repoPath: proj.path }, fetched))
+        }
+        return await land(moved)
+      } finally {
+        for (const x of trees) await git(x.proj.path, ['update-ref', '-d', tmpRef(x.t.bundle)]).catch(() => {})
+        for (const b of all)
+          try {
+            blobs.remove(b.token)
+          } catch {} // an invalid token: nothing was written for it
+      }
+    }
+    // Every branch's lock, in one order for all imports: none waits for one that waits for it.
+    return [...new Set(trees.map((x) => `import:${x.proj.id}:${x.t.branch}`))]
+      .sort()
+      .reduce((next, k) => () => mods().serial(k, next), run)()
+  }
 
   // workspace.import, see protocol.ts.
   async function importWorkspace(
@@ -473,35 +499,21 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const proj = mods().liveProject(p.project)
     if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
     const { meta: m } = p
-    sameOrigin(proj, m)
-    const repo = proj.path
-    return mods().serial(importKey(proj, m.branch), async () => {
+    return receive([{ proj, t: { ...m, bundle: p.bundle } }], p.chats, async (chats) => {
+      if (m.fork) return copyIn(proj, m, chats, p.fromHost, check)
+      const old = leftFrom(m, proj, 'worktree')
+      const { id, undo } = await landTree(proj, m, old, p, (id) => ({
+        name: nameIn(m.name),
+        dir: mods().wtDir(proj.path, id),
+      }))
       try {
-        await checkBranch(repo, m.branch)
-        await intact([p.bundle, p.chats])
-        const chats = readChats(p.chats)
-        await fetchBundle(proj, p.bundle, m)
-        if (m.fork) return await copyIn(proj, m, chats, p.fromHost, check)
-
-        const old = leftFrom(m, proj, 'worktree')
-        const { id, undo } = await landTree(proj, m, old, p, (id) => ({
-          name: nameIn(m.name),
-          dir: mods().wtDir(repo, id),
-        }))
-        try {
-          rowIn(id, m)
-          await mods().restoreWorkspace({ id })
-        } catch (e) {
-          await undo()
-          throw e
-        }
-        landChats(db.workspace(id)!, chats, p.fromHost)
-        const out = db.workspace(id)!
-        return old ? { ...out, revived: true as const } : out
-      } finally {
-        await git(repo, ['update-ref', '-d', tmpRef(p.bundle)]).catch(() => {})
-        dropBlobs([p.bundle, p.chats])
+        rowIn(id, m)
+        await mods().restoreWorkspace({ id })
+      } catch (e) {
+        await undo()
+        throw e
       }
+      return landChats(id, chats, p.fromHost, !!old)
     })
   }
   // workspace.importTask, see protocol.ts.
@@ -520,72 +532,55 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         `project ${folder.name} here has no repository for ${none.map((t) => (t.origin ? `${t.path} (${t.origin})` : t.path)).join(', ')}; add it there first`,
       )
     const trees = p.trees.map((t, i) => ({ t, proj: mods().liveProject(at[i]!.id) }))
-    for (const x of trees) sameOrigin(x.proj, x.t)
-    const land = async (): Promise<Result<'workspace.importTask'>> => {
+    return receive(trees, p.chats, async (chats) => {
+      // The task it left from, if its worktrees are the ones that come back.
+      const prev = leftFrom(m, folder, 'task'),
+        had = prev ? db.treesOf(prev.id) : []
+      const olds = trees.map((x) =>
+        had.find((w) => w.id === x.t.movedFrom?.workspace && w.projectId === x.proj.id && w.archivedAt),
+      )
+      const old = prev && had.length === olds.length && olds.every(Boolean) ? prev : null
+      const id = old?.id ?? newWorkspaceId(),
+        dir = old?.dir ?? mods().wtDir(folder.path, id),
+        name = old?.name ?? nameIn(m.name)
+      const undos: (() => Promise<void>)[] = []
       try {
-        for (const x of trees) await checkBranch(x.proj.path, x.t.branch)
-        await intact([...p.trees.map((t) => t.bundle), p.chats])
-        const chats = readChats(p.chats)
-        for (const x of trees) await inRepo({ repoPath: x.proj.path }, fetchBundle(x.proj, x.t.bundle, x.t))
-
-        // The task it left from, if its worktrees are the ones that come back.
-        const prev = leftFrom(m, folder, 'task'),
-          had = prev ? db.treesOf(prev.id) : []
-        const olds = trees.map((x) =>
-          had.find((w) => w.id === x.t.movedFrom?.workspace && w.projectId === x.proj.id && w.archivedAt),
-        )
-        const old = prev && had.length === olds.length && olds.every(Boolean) ? prev : null
-        const id = old?.id ?? newWorkspaceId(),
-          dir = old?.dir ?? mods().wtDir(folder.path, id),
-          name = old?.name ?? nameIn(m.name)
-        const undos: (() => Promise<void>)[] = []
-        try {
-          if (!old) {
-            mods().liveProject(folder.id)
-            db.insertWorkspace(
-              {
-                id,
-                projectId: folder.id,
-                name,
-                repoPath: folder.path,
-                dir,
-                mode: 'task',
-                branch: null,
-                baseBranch: null,
-                movedFrom: { host: p.fromHost, workspace: m.workspace },
-              },
-              false,
-            )
-            db.setArchived(id, Date.now())
-          }
-          mkdirSync(dir, { recursive: true })
-          for (const [i, x] of trees.entries()) {
-            const row = () => ({ name, dir: join(dir, relative(folder.path, x.proj.path)), parent: id })
-            const landed = landTree(x.proj, x.t, old ? olds[i]! : null, p, row)
-            undos.push((await inRepo({ repoPath: x.proj.path }, landed)).undo)
-          }
-          rowIn(id, m)
-          const w = await mods().restoreWorkspace({ id })
-          if (!old) mods().taskGuides(w)
-        } catch (e) {
-          if (old) {
-            for (const w of db.treesOf(id)) if (!w.archivedAt) await mods().archiveWorkspace({ id: w.id, force: true })
-            for (const undo of undos) await undo()
-          } else await mods().removeWorkspace(id, true, true) // undoImport: its branches go back
-          throw e
+        if (!old) {
+          mods().liveProject(folder.id)
+          db.insertWorkspace(
+            {
+              id,
+              projectId: folder.id,
+              name,
+              repoPath: folder.path,
+              dir,
+              mode: 'task',
+              branch: null,
+              baseBranch: null,
+              movedFrom: { host: p.fromHost, workspace: m.workspace },
+            },
+            false,
+          )
+          db.setArchived(id, Date.now())
         }
-        landChats(db.workspace(id)!, chats, p.fromHost)
-        const out = db.workspace(id)!
-        return old ? { ...out, revived: true as const } : out
-      } finally {
-        for (const x of trees) await git(x.proj.path, ['update-ref', '-d', tmpRef(x.t.bundle)]).catch(() => {})
-        dropBlobs([...p.trees.map((t) => t.bundle), p.chats])
+        mkdirSync(dir, { recursive: true })
+        for (const [i, x] of trees.entries()) {
+          const row = () => ({ name, dir: join(dir, relative(folder.path, x.proj.path)), parent: id })
+          const landed = landTree(x.proj, x.t, old ? olds[i]! : null, p, row)
+          undos.push((await inRepo({ repoPath: x.proj.path }, landed)).undo)
+        }
+        rowIn(id, m)
+        const w = await mods().restoreWorkspace({ id })
+        if (!old) mods().taskGuides(w)
+      } catch (e) {
+        if (old) {
+          for (const w of db.treesOf(id)) if (!w.archivedAt) await mods().archiveWorkspace({ id: w.id, force: true })
+          for (const undo of undos) await undo()
+        } else await mods().removeWorkspace(id, true, true) // undoImport: its branches go back
+        throw e
       }
-    }
-    // Every branch's lock, in one order for all imports: none waits for one that waits for it.
-    return [...new Set(trees.map((x) => importKey(x.proj, x.t.branch)))]
-      .sort()
-      .reduce((run, k) => () => mods().serial(k, run), land)()
+      return landChats(id, chats, p.fromHost, !!old)
+    })
   }
 
   // workspace.import of a copy: a new workspace at the checkpoint (fetched to tmpRef).

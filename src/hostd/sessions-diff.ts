@@ -497,6 +497,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     baseOf,
     turnDiff,
     checkpointAll,
+    partsOf,
     turnEdited,
     turnEnded,
     turnStatOf,

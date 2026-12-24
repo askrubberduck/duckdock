@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import {
@@ -698,17 +698,17 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (s.workspace.projectId !== me.workspace.projectId)
         throw new Error(`no session ${p.session} in this chat's project`)
       // a task's: its repositories', each path under its folder there
-      const trees = db.treesOf(s.workspace.id),
-        at = (w: Workspace) => (w.parent ? `${relative(s.workspace.dir, w.dir)}/` : '')
       const stat = await Promise.all(
-        (trees.length ? trees : [s.workspace]).map(async (w) =>
-          (await mods().workspaceDiff({ id: w.id })).stat.map(({ path, added, removed, from }) => ({
-            path: at(w) + path,
-            added,
-            removed,
-            ...(from && { from: at(w) + from }),
-          })),
-        ),
+        mods()
+          .partsOf(s.workspace)
+          .map(async ({ w, at }) =>
+            (await mods().workspaceDiff({ id: w.id })).stat.map(({ path, added, removed, from }) => ({
+              path: at + path,
+              added,
+              removed,
+              ...(from && { from: at + from }),
+            })),
+          ),
       ).then(
         (all) => all.flat(),
         () => null,
