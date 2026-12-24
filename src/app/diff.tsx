@@ -6,7 +6,7 @@
 // @pierre/diffs' CodeView owns the list: it sizes every file from its line counts before rendering any, renders only
 // what is on screen, keeps the headers sticky and scrolls to a file with its own spring (and keeps it there while
 // files above it are measured).
-import { parsePatchFiles, type FileDiffMetadata } from '@pierre/diffs'
+import { type ExpandedHunksMap, type FileDiffMetadata, hydratePartialDiff, parsePatchFiles } from '@pierre/diffs'
 import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContext } from '@pierre/diffs/react'
 import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker'
 // shiki in workers: a file coming on screen is highlighted off the main thread, so a scroll does not stall on it (the
@@ -14,10 +14,12 @@ import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker'
 // @ts-expect-error: a file import is its URL (bun), not the module the package types
 import worker from '@pierre/diffs/worker/worker-portable.js' with { type: 'file' }
 import { type ReactNode, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 
 import { type ChangedFile, fileNote as note } from '../client/changes.ts'
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { t, tn } from '../i18n/index.ts'
+import type { DiffSides } from '../protocol.ts'
 import { BaseChip, type Changes, FileName, rangeLabel } from './changes.tsx'
 import { MOD } from './keys.ts'
 import { usePhone } from './phone.tsx'
@@ -146,6 +148,39 @@ function toDiff(f: ChangedFile): FileDiffMetadata {
   )
 }
 
+// The unchanged lines before each hunk and after the last, as [start, end) of the old side: the agent's edits do not
+// move those.
+function gaps(hunks: FileDiffMetadata['hunks']) {
+  let from = 0
+  return [...hunks, null].map((h) => {
+    const at = h ? h.deletionStart - (h.deletionCount ? 1 : 0) : Infinity,
+      gap = [from, at] as const
+    if (h) from = at + h.deletionCount
+    return gap
+  })
+}
+// The library keeps what is expanded by the gap's index, which a hunk more or less moves: the same lines in the new
+// hunks' gaps. A gap opens from its ends only, so lines now in its middle (their hunk is gone) open to the nearer end.
+function carry(was: FileDiffMetadata['hunks'], open: ExpandedHunksMap, now: FileDiffMetadata['hunks']) {
+  const shown = gaps(was).flatMap(([s, e], i) => {
+    const { fromStart = 0, fromEnd = 0 } = open.get(i) ?? {}
+    return [[s, Math.min(s + fromStart, e)] as const, ...(e < Infinity ? [[Math.max(e - fromEnd, s), e] as const] : [])]
+  })
+  const next: ExpandedHunksMap = new Map()
+  for (const [i, [s, e]] of gaps(now).entries()) {
+    const r = { fromStart: 0, fromEnd: 0 }
+    for (const [a, b] of shown) {
+      const top = Math.min(b, e) - s,
+        bottom = e - Math.max(a, s)
+      if (Math.max(a, s) >= Math.min(b, e)) continue
+      if (top <= bottom) r.fromStart = Math.max(r.fromStart, top)
+      else r.fromEnd = Math.max(r.fromEnd, bottom)
+    }
+    if (r.fromStart || r.fromEnd) next.set(i, r)
+  }
+  return next
+}
+
 // comment: a comment's text for the file's lines, appended to the chat's draft; none: no gutter "+" (the factory card's).
 // threads: cards on their lines; keep each thread's object while it stays the same (a new one draws its file again).
 export default function ChangesView({
@@ -179,24 +214,71 @@ export default function ChangesView({
   const lines = lineThreads(threads, box, acts, focus)
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
-  // A file's diff keeps its object while its patch and the diff's trees stay: CodeView holds an expanded file's whole
-  // text on that object, so a refresh while the agent edits other files leaves it expanded.
+  // Both sides' text. Without its trees (DiffSides: hostd outside git, the mock) a diff does not expand, nor does a side
+  // that is binary or too large.
   const sides = c.res?.sides,
     trees = sides ? `${sides.from}:${sides.to}` : ''
-  const made = useRef(new Map<string, { patch: string; trees: string; d: FileDiffMetadata }>())
+  const blob = useRef(c.blob)
+  blob.current = c.blob
+  const load = async ({ from, to }: DiffSides, d: FileDiffMetadata) => {
+    const was = d.prevName ?? d.name
+    const [a, b] = await Promise.all([blob.current(from, was), blob.current(to, d.name)])
+    if (a.text === null || b.text === null) throw new Error(`${d.name}: too large or binary to expand`)
+    // cacheKey: what a diff needs to be highlighted before it shows
+    return {
+      oldFile: { name: was, contents: a.text, cacheKey: `${from}:${was}` },
+      newFile: { name: d.name, contents: b.text, cacheKey: `${to}:${d.name}` },
+    }
+  }
+  // A file's diff keeps its object while its patch stays (its index line names both blobs): CodeView holds an expanded
+  // file's whole text on that object. An expanded file whose patch changed keeps the old one until the new has its text.
+  const made = useRef(new Map<string, { patch: string; d: FileDiffMetadata }>())
+  const [loaded, setLoaded] = useState(0)
   const diffs = useMemo(() => {
-    const next = new Map(
+    made.current = new Map(
       files.map((f) => {
-        const was = made.current.get(f.path)
-        return [
-          f.path,
-          was && was.patch === f.patch && was.trees === trees ? was : { patch: f.patch, trees, d: toDiff(f) },
-        ]
+        const was = made.current.get(f.path),
+          keep = was && (was.patch === f.patch || (sides && !was.d.isPartial))
+        return [f.path, keep ? was : { patch: f.patch, d: toDiff(f) }]
       }),
     )
-    made.current = next
-    return new Map([...next].map(([path, x]) => [path, x.d]))
-  }, [files, trees])
+    return new Map([...made.current].map(([path, x]) => [path, x.d]))
+  }, [files, loaded])
+  useEffect(() => {
+    if (!sides) return
+    let live = true
+    for (const f of files) {
+      const was = made.current.get(f.path)
+      if (!was || was.patch === f.patch) continue
+      const d = toDiff(f)
+      const swap = async () => {
+        await load(sides, d).then(
+          (x) => live && hydratePartialDiff('merge', d, x),
+          () => {}, // no text: it shows closed
+        )
+        const it = view.current
+          ?.getInstance()
+          ?.getRenderedItems()
+          .find((x) => x.id === f.path)
+        if (live && it?.type === 'diff') {
+          // CodeView draws the old diff until the new one is highlighted, but opens it by the new map at once
+          await it.instance.primeHighlightCache(d)
+          // not public in the library: its next layout takes it, with the item's new diff
+          if (live)
+            it.instance['pendingExpandedHunks'] = carry(
+              was.d.hunks,
+              it.instance['pendingExpandedHunks'] ?? it.instance['hunksRenderer'].getExpandedHunksMap(),
+              d.hunks,
+            )
+        }
+        if (!live) return
+        made.current.set(f.path, { patch: f.patch, d })
+        flushSync(() => setLoaded((n) => n + 1)) // no frame between the map and its diff
+      }
+      void swap()
+    }
+    return () => void (live = false)
+  }, [files])
   const isOpen = (f: ChangedFile) => !!f.hunks && !(folded.get(f.path) ?? (!f.cut && f.added + f.removed > BIG))
   // A header click picks its file and folds or unfolds it. A file folded while its header is stuck (scrolled inside it)
   // keeps its header where it is, not the next file's code.
@@ -232,21 +314,13 @@ export default function ChangesView({
       version: ver(f.path, [fileDiff, collapsed, b, lines.focused(f.path), ...lines.on(f.path)]),
     }
   })
-  // The lines around a change (file-view.html 4): both sides' text, read at a file's first expand. A diff without its
-  // trees (DiffSides: hostd outside git, the mock) or a side that is binary or too large does not expand.
-  const blob = useRef(c.blob)
-  blob.current = c.blob
+  // The lines around a change (file-view.html 4): both sides' text, read at a file's first expand.
   const options = useMemo(
     () =>
       ({
         ...(sides && {
           expansionLineCount: 20,
-          loadDiffFiles: async (d: FileDiffMetadata) => {
-            const was = d.prevName ?? d.name
-            const [a, b] = await Promise.all([blob.current(sides.from, was), blob.current(sides.to, d.name)])
-            if (a.text === null || b.text === null) throw new Error(`${d.name}: too large or binary to expand`)
-            return { oldFile: { name: was, contents: a.text }, newFile: { name: d.name, contents: b.text } }
-          },
+          loadDiffFiles: (d: FileDiffMetadata) => load(sides, d),
         }),
         ...VIEW,
         theme: THEME,

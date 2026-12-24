@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
+import { hydratePartialDiff } from '@pierre/diffs'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
@@ -145,10 +146,12 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
   let calls = 0
   const asked: unknown[] = []
   const client = {
-    call: async (_h: string, m: string, p: unknown) => (
-      m === 'workspace.diff' && (calls++, asked.push(p)),
-      { patch: patch(), stat, commits }
-    ),
+    call: async (_h: string, m: string, p: any) => {
+      if (m === 'workspace.blob') return { text: p.tree === 'from' ? 'a\nb\nz\n' : `a\n${p.tree}\nz\n` }
+      if (m === 'workspace.diff') (calls++, asked.push(p))
+      const to = patch().match(/^ a\n-b\n\+(.*)$/m)?.[1] ?? 'to'
+      return { patch: patch(), stat, commits, sides: { from: 'from', to } }
+    },
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)),
   } as never
   let el: ReactNode, c!: Changes
@@ -268,28 +271,43 @@ const sel = (html: string) =>
     html,
   )?.[1]
 
-test("Changes: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked", async () => {
-  let more = ''
+test("Changes: an edit in one of the workspace's chats asks for the diff again, mid-turn; the file picked stays picked, an expanded one expanded", async () => {
+  let more = '',
+    now = 'c'
   state.hosts = [
     { name: 'box', connected: true, projects: [], workspaces: [], sessions: [{ id: 's1', workspace: { id: 'w1' } }] },
   ] as never
-  const v = await mount(() => PATCH(more))
+  const v = await mount(() => PATCH(more).replace('+c', `+${now}`))
   expect(v.calls()).toBe(1)
+  const main = () => view(v).items.find((x: any) => x.id === 'src/app/main.ts').fileDiff
+  const expanded = main() // as CodeView does it: the whole text on the diff's object
+  hydratePartialDiff('merge', expanded, {
+    oldFile: { name: 'main.ts', contents: 'a\nb\nz\n' },
+    newFile: { name: 'main.ts', contents: 'a\nc\nz\n' },
+  })
   await act(async () => v.c().show('README.md'))
   await v.frame()
   expect(sel(v.html())).toBe('README.md')
+  const edit = async (n: number) => {
+    v.emit({
+      type: 'event',
+      host: 'box',
+      event: { type: 'tool_result', id: 't1', output: 'ok', isError: false, session: asSessionId('s1'), seq: 9, ts: 0 },
+    })
+    for (let i = 0; i < 30 && v.calls() < n; i++) await act(async () => void (await Bun.sleep(50)))
+    await v.frame()
+  }
   more = NOTES
-  v.emit({
-    type: 'event',
-    host: 'box',
-    event: { type: 'tool_result', id: 't1', output: 'ok', isError: false, session: asSessionId('s1'), seq: 9, ts: 0 },
-  })
-  for (let i = 0; i < 30 && v.calls() < 2; i++) await act(async () => void (await Bun.sleep(50)))
-  await v.frame()
+  await edit(2)
   expect(v.calls()).toBe(2)
   expect(v.html()).toContain('notes.md')
   expect(v.html().indexOf('notes.md')).toBeLessThan(v.html().indexOf('README.md')) // listed before it
   expect(sel(v.html())).toBe('README.md')
+  expect(main()).toBe(expanded) // another file's edit
+  now = 'd'
+  await edit(3)
+  await v.frame()
+  expect(main()).toMatchObject({ isPartial: false, additionLines: ['a\n', 'd\n', 'z\n'] }) // its own
   v.done()
   state.hosts = []
 })
