@@ -678,7 +678,7 @@ test('the ops check each param before any write: one table of refusals', async (
 })
 
 test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate's and a finished one's free", () => {
-  const of = (p: Place, report = false) => onLineOf({ ...stand(p), report })
+  const of = (p: Place) => onLineOf(stand(p))
   expect([of('build'), of('pr'), of('accept'), of('hold'), of('queued')]).toEqual([
     'build',
     'pr',
@@ -694,7 +694,6 @@ test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate
     '',
     '',
   ])
-  expect(of('accepted', true)).toBe('report') // a role's acceptance the human has yet to see
 })
 
 test('keyOf, KEY and slugOf: a branch names its key, a title makes a branch name that git takes, one key shape everywhere', () => {

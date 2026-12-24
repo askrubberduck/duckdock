@@ -54,7 +54,7 @@ test("mcp.agent_put: a bypass chat's put waits for the human, lands in the host 
   await c.call('session.review', { token })
   const rev = await until(() => a.revs[0], 10_000, 'the reviewer')
   await expect(c.call('mcp.agent_put', { token: rev.token, name: 'x', command: 'echo' })).rejects.toThrow(
-    "a reviewer's or a role's chat has no MCP relay tools",
+    "a reviewer's chat has no MCP relay tools",
   )
 }, 30_000)
 

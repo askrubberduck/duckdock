@@ -68,8 +68,6 @@ test('strict: the first issue, as <at> must be <what>', () => {
   )
   // a step's keys alone: what makes no line is lineOf's to refuse (protocol/factory-steps.test.ts)
   const step = (x: object) => strict({ factory: { steps: { docs: x } } })
-  expect(step({ agent: { agent: 'x' } })).toThrow('host.factory.steps.docs.agent.agent must be claude, codex,')
-  expect(step({ ask: 'role:' })).toThrow('host.factory.steps.docs.ask must be "human" or "role:<name>"')
   expect(step({ question: 'Ship \u202egnihton?' })).toThrow('docs.question must be one line of 1 to 500 characters')
   expect(step({ when: { path: 'src/**' } })).toThrow('unknown setting host.factory.steps.docs.when.path')
   expect(step({ when: { not: { lines: { over: 'x' } } } })).toThrow('docs.when.not.lines.over must be a number')

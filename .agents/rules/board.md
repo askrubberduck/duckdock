@@ -96,7 +96,7 @@ paths:
   `factory_*` call goes on the board as its post.
 - Each chat of the project tags and wakes each other chat, line chats and the human's chats alike (2026-11-17). The
   instructions of each chat carry the board's rules (`boardRules`).
-- A reviewer or role chat judges on its own. Before its first call, and while the factory's latest message
+- A reviewer's chat judges on its own. Before its first call, and while the factory's latest message
   to it has no call of its after it, it reads no board and wakes for none. Between its calls it reads only its
   ticket's posts. A judge of no ticket reads none.
 - A builder's wakes wait while the line judges or lands its commit (`holdsTree`, `boardHold`). Drop a held wake for a

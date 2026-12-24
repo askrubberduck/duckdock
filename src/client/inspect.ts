@@ -18,7 +18,6 @@ import {
 } from '../protocol.ts'
 import { stopsReady } from '../tickets-shared.ts'
 import {
-  acceptorText,
   blockersOf,
   classTip,
   critsOf,
@@ -129,7 +128,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       id: 'kind',
       rows: [
         {
-          text: `${kindName(i.kind)} · ${i.doc ? t('factory.insp.doc', { acceptor: acceptorText(i.acceptor) }) : t('factory.insp.commits')}`,
+          text: `${kindName(i.kind)} · ${i.doc ? t('factory.insp.doc') : t('factory.insp.commits')}`,
         },
         {
           text: [src, i.spawnedFrom && t('factory.insp.from', { key: i.spawnedFrom })].filter(Boolean).join(' · '),
@@ -244,7 +243,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
 // then a fact a row: where it stands now, its class with its limits, who builds it (model: its chat's), who inspects
 // it (read-only) and the reviewers' pool with its fallback, where it runs, its attempts (its $ and turns: the card's
 // Limits, client/lane.ts limitsOf), where it came in, what
-// blocks it, who accepts it (its PR, its sha) and its release; a row without data left out.
+// blocks it, its PR with its sha, and its release; a row without data left out.
 export function inspectHead(
   i: FactoryItem,
   d: InspectData & { where: string; goal?: string; model?: string | null },
@@ -299,9 +298,9 @@ export function inspectHead(
       text: bl.map((b) => `${b.key} ${t(b.open ? 'factory.insp.isOpen' : 'factory.insp.cleared')}`).join(' · '),
       ...(bl.some((b) => b.open) && { tone: 'err' as const }),
     },
-    {
-      label: t('factory.insp.acceptor'),
-      text: [acceptorText(i.acceptor), pr, i.sha && short(i.sha)].filter(Boolean).join(' · '),
+    !!(pr || i.sha) && {
+      label: t('factory.insp.work'),
+      text: [pr, i.sha && short(i.sha)].filter(Boolean).join(' · '),
     },
     (!!i.release || !!releaseWhy) && {
       label: t('factory.insp.release'),

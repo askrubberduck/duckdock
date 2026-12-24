@@ -161,7 +161,8 @@ export const relayChat = z.object({
   handle: handle.optional(),
   agent,
   title: upTo(500),
-  kind: z.enum(BOARD_CHAT_KINDS),
+  // role: a 0.13 host's
+  kind: z.preprocess((k) => (k === 'role' ? 'reviewer' : k), z.enum(BOARD_CHAT_KINDS)),
   branch: upTo(300).optional(),
 })
 export type RelayChat = z.infer<typeof relayChat>

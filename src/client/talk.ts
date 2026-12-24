@@ -29,7 +29,7 @@ const TABLE_FROM = 3 // rounds
 const seatName = (n: number, agent: AgentKind | null) =>
   t('talk.seat', { n: n + 1, agent: agent ? AGENT_NAME[agent] : '' }).replace(/ · $/, '')
 const chatName = (role: FactoryItem['chats'][number]['role'], seat: number, agent: AgentKind | null) =>
-  role === 'builder' ? t('talk.builder') : role === 'reviewer' ? seatName(seat, agent) : role.replace(/^role:/, '')
+  role === 'builder' ? t('talk.builder') : seatName(seat, agent)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const you = () => cap(t('factory.by.human'))
 const byName = (by: string) => (by === 'the human' ? you() : byText(by))
@@ -61,7 +61,7 @@ function entryOf(x: Talk, all: readonly Talk[], chats: FactoryItem['chats']): Om
       return { who: builder, text: x.text, md: true }
     case 'ask':
       return {
-        who: arrow(builder, x.to === 'human' ? you() : x.to),
+        who: arrow(builder, you()),
         text: [x.text, ...(x.options ?? []).map((o, n) => `${n + 1}. ${o.label}`)].join('\n'),
       }
     case 'answer':

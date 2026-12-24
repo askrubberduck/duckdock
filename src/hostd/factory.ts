@@ -4,12 +4,11 @@ import type { Changes } from 'bun:sqlite'
 // [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
 // Only factory-machine.ts moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
-// factory_ask, and a role's factory_answer, are checked like any input. A proposal waits in the gate (proposed) for the
+// factory_ask are checked like any input. A proposal waits in the gate (proposed) for the
 // human's go, or the owner's rule's. A document kind's done is its builder's factory_result (stored, judged by the
-// reviewer, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
+// reviewer, accepted by the human). A builder's question goes to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
-// disputes (factory_dispute). A document's acceptor may be a role: the same read-only role chat, its verdict
-// factory_outcome.
+// disputes (factory_dispute).
 import type { ForgeCx, ForgePort, ForgePr } from '../forges.ts'
 import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
@@ -25,13 +24,11 @@ import {
   type AgentConfig,
   type AgentKind,
   type AgentUsage,
-  type FactoryAcceptor,
   type FactoryItem,
   type FactoryLesson,
   type FactoryNext,
   type FactoryNote,
   type FactoryRelease,
-  type FactoryRole,
   type FactoryRoute,
   type FactoryVerdict,
   type FactoryMerge,
@@ -40,7 +37,6 @@ import {
   type LineModel,
   type Result,
   type Session,
-  type SessionEvent,
   type TicketDraft,
   type TrackerArgs,
   type SessionId,
@@ -60,6 +56,7 @@ import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
 import type { gateEnv } from './decide.ts'
 import { createActs } from './factory-acts.ts'
+import { createAnswers } from './factory-answers.ts'
 import { createBindings, type Bindings } from './factory-bindings.ts'
 import { createChats } from './factory-chats.ts'
 import { createCut } from './factory-cut.ts'
@@ -77,7 +74,6 @@ import { createMetrics } from './factory-metrics.ts'
 import { createOutage } from './factory-outage.ts'
 import { inRound, kindsFrom, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createRelease, type Fetched } from './factory-release.ts'
-import { createRoles } from './factory-roles.ts'
 import { createSeats } from './factory-seats.ts'
 import { createBuild } from './factory-stage-build.ts'
 import { createCheck } from './factory-stage-check.ts'
@@ -134,7 +130,6 @@ export type Deps = {
   get(project: ProjectId, key: string): ItemRow | null
   must(project: ProjectId, key: string): ItemRow
   resultOf(r: ItemRow): string | null
-  heldDaysOf(project: ProjectId): number
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
   halted(project: ProjectId): boolean
@@ -147,7 +142,6 @@ export type Deps = {
   // The review entries of an item (reviewerOrder), from the matrix row that its own line names.
   judgesOf(r: Pick<ItemRow, 'project' | 'line'>, builder: AgentKind): LineModel[]
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
-  rolesOf(project: ProjectId): Record<string, FactoryRole>
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): Record<string, string>
   send(
@@ -166,7 +160,6 @@ export type Deps = {
   bindings: Bindings
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 } & Machine
-type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
 // others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.
 export type Ctx = Deps & {
@@ -197,17 +190,8 @@ export type Ctx = Deps & {
   reportedOf(project: ProjectId, agent: string, asked: string | null): string | null
   // factory-stage-check.ts: the project's check before a round's reviewers.
   check(r: ItemRow, names: string[]): Promise<void>
-  // factory-stage-run.ts: a project's own step (its command run, its ask put, its agent's chat), and where a project's step's outcome takes the item.
+  // factory-stage-run.ts: a project's own step (its command run).
   runStep(r: ItemRow, at: StepRow): Promise<void>
-  take(
-    r: ItemRow,
-    at: StepRow,
-    outcome: string,
-    o: { facts?: Record<string, string>; how: string; text: string; by?: By; moved?: boolean },
-  ): Promise<void>
-  stepChat(r: ItemRow): Session | null // the agent's of the project's step that it stands at
-  byStep(id: SessionId): ItemRow | null
-  said(id: SessionId, wordOf: (at: StepRow) => string, note: string): Promise<void>
   // factory-stage-review.ts: a claimed item's round, each seat's reviewer, the verdict settled, diverge.
   openRound(r: ItemRow, c: FactoryConfig): Promise<void>
   reviewStep(r: ItemRow, c: FactoryConfig): Promise<void>
@@ -271,15 +255,8 @@ export type Ctx = Deps & {
   roundOf(r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>): ItemPatch
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
   dropDir(project: ProjectId, dir: string): Promise<void>
-  // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
-  roleOf(r: ItemRow | RunRow, name: string): Session | null
-  roleStep(at: ItemRow): Promise<void>
-  onRoleTurn(r: ItemRow, name: string, e: TurnEnd): void
-  onRoleSession(s: Session): void
-  deliver(r: ItemRow, outcome?: string): void
-  accepting(r: ItemRow): string | null
-  roleOwes(r: ItemRow, name: string): boolean
-  acceptorOf(r: ItemRow): FactoryAcceptor
+  // factory-answers.ts: the builder's questions and disputes answered, a document's acceptance.
+  replyStep(at: ItemRow): Promise<void>
   disputeBy(p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string }, by: string): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class.
@@ -392,9 +369,7 @@ export function createFactory({
       ? 'held'
       : db.sessionOpts(id).reviewer && !(at?.b.role === 'reviewer' && at.r && inRound(at.r))
         ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
-        : db.sessionOpts(id).write && !cx.byStep(id)
-          ? 'retired' // a step's agent past its step: a wake would change the tree that the line judges
-          : null
+        : null
   })
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
@@ -409,7 +384,6 @@ export function createFactory({
     )
     store.setViews(r.project, r.key, vs)
   }
-  const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // A project's value read once per synchronous pass (a microtask clears it): a tick and factory.list ask for every
   // item, and each read costs queries or files.
   const perPass = <V>(read: (p: ProjectId) => V) => {
@@ -529,7 +503,6 @@ export function createFactory({
     bindings.unbind(r, 'builder')
     hold(r, because('chatRemoved', {}))
   }
-  const rolesOf = (project: ProjectId): Record<string, FactoryRole> => effectiveOr(project, (s) => s.roles ?? {}, {})
   {
     const [t0, f0, c0, r0] = [track, fileTicket, tell, released]
     track = (project, key, state) => mine(project, [key], () => t0(project, key, state))
@@ -566,7 +539,6 @@ export function createFactory({
     must,
     resultOf,
     ...machine,
-    heldDaysOf,
     switches,
     flip,
     halted,
@@ -577,7 +549,6 @@ export function createFactory({
     stepsIn,
     judgesOf,
     kindsOf,
-    rolesOf,
     gone,
     gitEnv,
     send,
@@ -596,7 +567,7 @@ export function createFactory({
   const st = createSeats(deps, mods)
   const { api: human, acts: humanActs, ...hu } = createHuman(deps, mods)
   const out = createOutage(deps, mods)
-  const { api: roles, acts: roleActs, ...o } = createRoles(deps, mods)
+  const { api: answers, acts: answerActs, ...an } = createAnswers(deps, mods)
   const { api: gate, acts: gateActs, ...g } = createGate(deps, mods)
   const { api: line } = createLine(deps, mods)
   const { api: writes, mine, ...wr } = createWrites(deps, mods)
@@ -611,7 +582,7 @@ export function createFactory({
   const acts = createActs(deps, mods, {
     ...humanActs,
     ...stepActs,
-    ...roleActs,
+    ...answerActs,
     ...gateActs,
     ...releaseActs,
     ...cutActs,
@@ -627,7 +598,7 @@ export function createFactory({
     ...st,
     ...hu,
     ...out,
-    ...o,
+    ...an,
     ...g,
     ...wr,
     ...jn,
@@ -642,19 +613,7 @@ export function createFactory({
   const cx: Ctx = Object.assign(deps, helpers)
   // The machine's listeners that the root owns: the ticket's status and the gate's views after a logged move; the
   // chat rows (sessions.onItem below) after a write of what they show; the board wakes that boardHold above held.
-  const CHAT_COLS = [
-    'hold',
-    'asking',
-    'answer',
-    'dispute',
-    'ask',
-    'acceptor',
-    'asked',
-    'report',
-    'watch',
-    'signed',
-    'merge_why',
-  ]
+  const CHAT_COLS = ['hold', 'asking', 'answer', 'dispute', 'ask', 'watch', 'signed', 'merge_why']
   machine.on('log', (r, from, to) => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   machine.on('patch', (r, f) => {
     // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
@@ -702,7 +661,7 @@ export function createFactory({
     ...chats,
     ...human,
     ...acts,
-    ...roles,
+    ...answers,
     ...gate,
     ...line,
     ...writes,

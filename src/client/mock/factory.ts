@@ -51,7 +51,6 @@ import {
   isOffLine,
   hasWindow,
   takesWip,
-  isOwn,
   nameOf,
   wordsIn,
 } from '../../protocol.ts'
@@ -262,15 +261,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     choose: (_, i, a) => {
       if (fHalted.has(i.project)) throw new Error(`the line is halted: ${i.key} waits for it to run again`)
       const note = a.note?.trim() ?? ''
-      const own = isOwn(i.step!) && nextOf(stepsIn(i), i.step!, a.outcome, factsOf(i))
-      if (own) {
-        said(i, `${nameOf(i.step!)}: ${a.outcome}${noteText(note)}`)
-        const back = own.spends || own.to === 'hold'
-        if (own.to === 'pr') openPr(i)
-        else
-          fMove(i, own.to, back ? because('stepFailed', { step: nameOf(i.step!), how: a.outcome }) : i.why, 'the human')
-        if (own.spends) i.attempts++
-      } else if (a.outcome === 'accept') {
+      if (a.outcome === 'accept') {
         fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human')
         i.acceptedBy = 'human'
       } else {
@@ -279,7 +270,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         if (spends) i.attempts++
       }
     },
-    seen: (_, i, { note }) => (said(i, `seen by the human${noteText(note)}`), (i.report = false)),
     go: (host, i, a) => {
       gateKind(i, a)
       if (a.class !== undefined) setClass(host, i, a.class)
@@ -381,7 +371,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     requeue: (_, i) => fMove(i, 'queued', HUMAN, 'the human'),
     toPr: (_, i) => {
-      if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document goes to its acceptor, not to a PR`)
+      if (i.doc) throw new Error(`${i.key} is a ${i.kind} item: its document waits for your accept, not for a PR`)
       if (!i.workspace) throw new Error(`${i.key} has no workspace branch`)
       openPr(i)
     },
@@ -395,7 +385,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     escape: (_, i, { reason }) => {
       if (!inWindow(i, Date.now()))
         throw new Error(
-          `${i.key} is ${hasWindow(placeOf(i)) ? 'past its held window' : placeOf(i)}; only a merged run or a document a role accepted, in its held window, escapes`,
+          `${i.key} is ${hasWindow(placeOf(i)) ? 'past its held window' : placeOf(i)}; only a merged run in its held window escapes`,
         )
       fMove(i, 'escaped', because('other', { text: reason }), 'the human')
     },
@@ -695,10 +685,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           return place(old)
         }
         if (old && !isOffLine(placeOf(old))) throw new Error(`${p.key} is on the line already`)
-        if (old?.report)
-          throw new Error(
-            `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
-          )
         const run = (old?.run ?? 0) + 1,
           rank = old?.rank ?? rankOf(v.ticket) // hostd's atGate
         // hostd's put and regate: at the gate; a fact failed, with why, journaled; else the human's go (toLine)
@@ -907,13 +893,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.already': () => {
       throw new Error('no line agents in the demo')
     },
-    'factory.role_answer': () => {
-      throw new Error('no line agents in the demo')
-    },
     'factory.dispute_open': () => {
-      throw new Error('no line agents in the demo')
-    },
-    'factory.outcome': () => {
       throw new Error('no line agents in the demo')
     },
     'factory.decisions': (host, p) => {
@@ -987,7 +967,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           question: string
           options?: { label: string; description?: string }[]
         },
-        asking = { to: 'human', question, ...(options && { options }), ts: Date.now() }
+        asking = { question, ...(options && { options }), ts: Date.now() }
       const key = `ENG-${170 + fItems.length}`
       fItems.push({
         ...fItems.find((x) => x.key === 'ENG-166')!,

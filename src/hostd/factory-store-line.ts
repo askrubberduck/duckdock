@@ -6,6 +6,7 @@ import {
   hasWindow,
   isBegun,
   isOffLine,
+  isOwn,
   LINE,
   isEnd,
   takesWip,
@@ -26,6 +27,10 @@ import {
   type SessionId,
   whyText,
   loggedAs,
+  nameOf,
+  type StepId,
+  type StepRow,
+  wordsIn,
 } from '../protocol.ts'
 import { DEAD_BLOCKER } from './factory-policy-merge.ts'
 import { unready } from './factory-policy.ts'
@@ -59,6 +64,8 @@ const BUILDER = `SELECT session FROM factory_chats c
 const PLACE = placeSql()
 // A journal's move that landed its work: into the window, or into the first step after the merge.
 const LANDED = `${baseSql('to_state')} = 'window' AND ${baseSql('from_state')} IS NOT 'window'`
+// A run in its held window, where a revert still escapes it.
+const HOLDS = `${baseSql('step')} = 'window'`
 // What the week cap counts: a go that is not the human's, and before 0.12.0 an item that the product or a race put on.
 const GONE = sqlIn(['goByRule', 'goBy', 'goByNote'] satisfies FactoryLogCode[])
 const PUT_ON = sqlIn(['productResearch', 'race'] satisfies FactoryLogCode[])
@@ -126,19 +133,9 @@ export function productGone(raw: StoreCtx['raw']) {
   raw.transaction(() => {
     raw.run("UPDATE factory_decisions SET outcome = 'void' WHERE outcome IN ('asked', 'watching')")
     raw.run('UPDATE factory_decisions SET pending = 0 WHERE pending = 1')
-    raw.run("UPDATE factory_items SET asked = 'human' WHERE asked GLOB 'product:*'")
     // an answer of its own not told to the builder yet: the human answers instead
     raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.by') IS NOT NULL")
     raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.product', '$.by') WHERE asking IS NOT NULL")
-    // the steps that a run began with, and the acceptor of a document that waits at one
-    raw.run(`
-      UPDATE factory_items SET acceptor = 'human'
-      WHERE accepted_by IS NULL AND EXISTS (
-        SELECT 1 FROM json_each(line) s
-        WHERE json_extract(s.value, '$.id') = 'accept' AND json_extract(s.value, '$.ask') = 'product'
-      )
-    `)
-    raw.run(`UPDATE factory_items SET line = replace(line, '"ask":"product"', '"ask":"human"') WHERE line IS NOT NULL`)
     raw.run("UPDATE factory_items SET dispute = json_remove(dispute, '$.product') WHERE dispute IS NOT NULL")
     raw.run('DROP TABLE factory_product')
   })()
@@ -190,7 +187,6 @@ export function planGone(raw: StoreCtx['raw']) {
     `)
     const own = (c: string) => `${c} = 'build/' || substr(${c}, 6) WHERE ${c} GLOB 'plan/*'`
     raw.run(`UPDATE factory_items SET ${own('step')}`)
-    raw.run(`UPDATE factory_chats SET ${own('role')}`)
     for (const c of ['from_state', 'to_state']) {
       raw.run(`UPDATE factory_log SET ${own(c)}`)
       raw.run(`UPDATE factory_log SET ${c} = 'build/plan' WHERE ${c} = 'plan'`)
@@ -201,6 +197,82 @@ export function planGone(raw: StoreCtx['raw']) {
     `)
     raw.run("DELETE FROM factory_talk WHERE kind = 'plan'")
     for (const c of ['plan', 'subtasks', 'split']) raw.run(`ALTER TABLE factory_items DROP COLUMN ${c}`)
+  })()
+}
+
+// The roles, and a project's own steps with ask or agent, before 0.14.0, one time. What a role had to answer or accept is
+// the human's now, and an unsent answer of its own is not told. A line that a run began with loses those steps: an outcome
+// that led to one is the human's, and so is the run's merge. An item that
+// stood at one: before its build it is queued, before its PR it stays at the step beside it, both parked; past its PR it
+// goes on. A role's chat stays, read-only, bound to no item's work.
+type StepWas = Omit<StepRow, 'type' | 'on'> & {
+  type: StepRow['type'] | 'agent'
+  on?: Record<string, { to: string; free?: true }>
+}
+export function rolesGone(raw: StoreCtx['raw']) {
+  const cols = raw
+    .query<{ name: string }, Bind>("SELECT name FROM pragma_table_info('factory_items')")
+    .all()
+    .map((c) => c.name)
+  if (!cols.includes('acceptor')) return
+  raw.transaction(() => {
+    raw.run(`
+      UPDATE factory_items SET why = json_object('code', 'other', 'args', json_object('text', reason))
+      WHERE json_extract(why, '$.code') IN (
+        'stepSilent', 'stepChat', 'stepRemoved', 'accepted', 'acceptedNote', 'reverted', 'revertedNote'
+      )
+    `)
+    const rows = raw
+      .query<Pick<ItemRow, 'project' | 'key' | 'step' | 'line'>, Bind>(
+        'SELECT project, key, step, line FROM factory_items WHERE line IS NOT NULL',
+      )
+      .all()
+    for (const r of rows) {
+      const was = JSON.parse(r.line!) as StepWas[],
+        isGone = (s?: StepWas) => !!s && isOwn(s.id) && s.type !== 'run',
+        gone = was.filter(isGone)
+      if (!gone.length) continue
+      const line = was.flatMap((s) => {
+        if (isGone(s)) return []
+        // where the line's own words lead (merged, moved): the next step that is left
+        const on = Object.entries(s.on ?? {}).map(([word, goal]) => {
+          const n = was.findIndex((x) => x.id === goal.to)
+          if (!isGone(was[n])) return [word, goal]
+          const own = isOwn(s.id) && wordsIn(s).includes(word)
+          return [word, own ? { to: 'hold' } : { ...goal, to: was.slice(n).find((x) => !isGone(x))!.id }]
+        })
+        return [{ ...s, ...(s.on && { on: Object.fromEntries(on) }), ...(s.id === 'merge' && { off: true }) }]
+      })
+      const f: Record<string, SQLQueryBindings> = { line: JSON.stringify(line) }
+      if (gone.some((s) => s.id === r.step)) {
+        const base = baseOf(r.step!) as StepId,
+          why: FactoryWhy = { code: 'other', args: { text: `its step ${nameOf(r.step!)} has left the line` } }
+        Object.assign(f, { wait_until: null, watch: null, hold_why: null, hold: 0 })
+        if (base === 'build') Object.assign(f, { phase: 'queued', step: null, line: null, rules: null })
+        else f.step = base
+        if (takesWip(base)) Object.assign(f, { hold: 1, why: JSON.stringify(why), reason: whyText(why) })
+      }
+      raw
+        .query(`
+          UPDATE factory_items SET ${Object.keys(f)
+            .map((k) => `${k} = ?`)
+            .join(', ')}, ver = ver + 1
+          WHERE project = ? AND key = ?
+        `)
+        .run(...Object.values(f), r.project, r.key)
+    }
+    raw.run("UPDATE factory_items SET answer = NULL WHERE json_extract(asking, '$.to') != 'human'")
+    raw.run("UPDATE factory_items SET asking = json_remove(asking, '$.to', '$.unanswered') WHERE asking IS NOT NULL")
+    // a document's held window: a role's accept alone had one
+    for (const t of ['factory_items', 'factory_runs'])
+      raw.run(`UPDATE ${t} SET held_until = NULL, held_days = NULL WHERE end = 'accepted'`)
+    raw.run(`
+      UPDATE sessions SET opts = json_set(json_remove(opts, '$.role', '$.write'), '$.reviewer', json('true'), '$.readOnly', json('true'))
+      WHERE json_extract(opts, '$.role') IS NOT NULL
+    `)
+    raw.run("UPDATE chat_kinds SET kind = 'reviewer' WHERE kind = 'role'")
+    for (const c of ['acceptor', 'lowered', 'report', 'asked', 'outcome'])
+      if (cols.includes(c)) raw.run(`ALTER TABLE factory_items DROP COLUMN ${c}`)
   })()
 }
 
@@ -238,7 +310,7 @@ export function codesFromReasons(raw: StoreCtx['raw']) {
 }
 
 // The line's rows: items, runs, log, events, verdicts, results and the providers out.
-export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
+export function lineStore({ raw, whereOf, PENDING }: StoreCtx) {
   return {
     itemsIn: (project: string) =>
       raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE project = ?').all(project),
@@ -436,8 +508,6 @@ export function lineStore({ raw, whereOf, PENDING, HOLDS }: StoreCtx) {
           `SELECT * FROM factory_items WHERE ${PLACE} IN (${inPlaces(hasPr)}) AND (comment IS NOT NULL OR closes = 1)`,
         )
         .all(),
-    roleAccepts: () =>
-      raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE ${PLACE} = 'accept' AND acceptor LIKE 'role%'`).all(),
     // Proposals a fact or the gate's clarify holds (factory-policy unready): prPoll reads their tickets again.
     unready: () =>
       raw

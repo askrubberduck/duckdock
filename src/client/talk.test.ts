@@ -24,8 +24,8 @@ test('the dialogue of a disputed ticket: rounds in order, a late finding told, t
     )
   const d = await read(true)
   expect(said(d)).toEqual([
-    'Builder → architect',
-    'architect → Builder',
+    'Builder → You',
+    'You → Builder',
     'Builder',
     '= 1',
     'Seat 1 · Codex | ✕ Failed c2, c3 | 2',

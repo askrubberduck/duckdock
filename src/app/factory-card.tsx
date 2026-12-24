@@ -135,7 +135,7 @@ export function ticketCard({
   tab: CardTab
   setTab: (tab: CardTab) => void
 }) {
-  // the chat a step opens: its run's builder, its review's reviewer, the agent of the project's step it stands at (the current run's; an earlier one's is gone)
+  // the chat a step opens: its run's builder, its review's reviewer (the current run's; an earlier one's is gone)
   const chatOf = (s: Station) =>
     s.run === i.run
       ? s.kind === 'run'

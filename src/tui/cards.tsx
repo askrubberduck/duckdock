@@ -224,38 +224,28 @@ export const Approval = ({ e }: { e: Extract<SessionEvent, { type: 'approval_req
   </AskBlock>
 )
 // A factory line builder's question (factory_ask), in its chat and in /factory alike, as the agent's questions' block:
-// whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
+// its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
 // open; prompt: the human's, answered from the prompt. options: the builder's choices, numbered (askAnswer).
 export function LineQuestion({
-  to,
   question,
   options,
-  unanswered,
   live,
   prompt,
   sent,
   reply,
 }: {
-  to: string
   question: string
   options?: AskOption[]
-  unanswered?: string
   live?: boolean
   prompt?: boolean
   sent?: boolean
   reply?: { by: string; text: string; product?: true }
 }) {
-  const who = to === 'human' ? t('factory.human') : to
   return (
     <AskBlock
       live={live}
-      head={`? ${t(prompt ? 'factory.asksTo' : 'factory.asked', { to: who })}`}
-      aside={
-        <>
-          {unanswered && <span fg={C.dim}>{`  ${t('factory.unanswered', { role: unanswered })}`}</span>}
-          {prompt && <span fg={C.dim}>{`  ${t('q.below')}`}</span>}
-        </>
-      }
+      head={`? ${t(prompt ? 'factory.asksYou' : 'factory.askedYou')}`}
+      aside={prompt && <span fg={C.dim}>{`  ${t('q.below')}`}</span>}
     >
       <text fg={C.warn}>{t('factory.question')}</text>
       <text fg={live ? C.text : C.dim}>{question}</text>

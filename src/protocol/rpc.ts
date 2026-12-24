@@ -77,9 +77,7 @@ export const AGENT_METHODS = [
   'factory.result',
   'factory.ask',
   'factory.already',
-  'factory.role_answer',
   'factory.dispute_open',
-  'factory.outcome',
 ] as const satisfies readonly Method[]
 export type AgentMethod = (typeof AGENT_METHODS)[number]
 const AGENT_SET: ReadonlySet<string> = new Set(AGENT_METHODS)

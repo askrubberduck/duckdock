@@ -102,7 +102,7 @@ export interface AdapterStart {
   fast?: boolean
   options?: Record<string, string>
   plan?: boolean
-  disallowedTools?: string[] // tools the agent never gets (claude): a factory role chat's writes
+  disallowedTools?: string[] // tools the agent never gets (claude): a read-only chat's writes
   readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
   shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
   instructions?: string // project prompt

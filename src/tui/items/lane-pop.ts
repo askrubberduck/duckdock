@@ -143,7 +143,6 @@ export function lanePop(
         }),
         ...(need.kind === 'step'
           && Object.fromEntries(stepKeys(need).map(([k, , outcome]) => [k, send({ do: 'choose', outcome })]))),
-        ...(need.kind === 'report' && { n: send({ do: 'seen' }) }),
         ...(need.kind === 'hold' && resolveOpts(i!, resolveActs(i!), cx)),
         ...(askKey(i!) && { w: () => askOpt(i!, cx) }),
         ...(hasActs(need) && needOpts(i!, needActs(i!, need), cx)),

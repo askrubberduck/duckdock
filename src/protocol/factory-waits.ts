@@ -5,22 +5,20 @@ import type { Advice } from './factory-foreman.ts'
 import type { FactoryWhy } from './factory-why.ts'
 import type { Question, UsageLimit } from './session.ts'
 
-// Who holds a wait: the human; a project's role; the ticket's author; a
-// provider; other items; GitHub; the line itself.
-export type WaitBy = 'human' | 'role' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
+// Who holds a wait: the human; the ticket's author; a provider; other items; GitHub; the line itself.
+export type WaitBy = 'human' | 'ticket' | 'provider' | 'items' | 'forge' | 'line'
 // Each kind's own data. Agents' text (a question, a dispute) is untrusted. advice: the foreman's on this very wait.
 interface WaitData {
   push: object // the human's To PR under way (push, gh pr create): the only wait while it runs
-  // the builder's open factory_ask: it stays working, its turns not judged meanwhile. unanswered: the role that gave no
-  // answer. by line: its answer is in, on its way to the builder.
-  question: { since: number; text: string; options?: AskOption[]; unanswered?: string; advice?: Advice }
+  // the builder's open factory_ask: it stays working, its turns not judged meanwhile. by line: its answer is in, on its
+  // way to the builder.
+  question: { since: number; text: string; options?: AskOption[]; advice?: Advice }
   // the builder's open factory_dispute of a criterion the latest verdict failed. by line: it is ruled, on its way to the builder
   dispute: { since: number; criterion: string; text: string; why: string; evidence: string; advice?: Advice }
   approval: { since: number; ask: string; questions: Question[] } // the builder's question in its chat (session.answer takes ask)
-  // A step that asks: who answers it picks one of its outcomes, the first goes on. question: the project's words, or its
-  // step's title (data); none: a delivered document to accept.
+  // A delivered document to accept: the human picks one of the outcomes, the first goes on. question: the project's words
+  // for it (data).
   step: { outcomes: string[]; question?: string }
-  report: object // accepted by a role+report acceptor, not yet seen by the human
   // parked at its step. by line: the foreman reads its failed review, or sends the work on. criteria: after a failed review, the task's own that the
   // human may change (the act amend)
   hold: { why: FactoryWhy | null; advice?: Advice; criteria?: { id: string; text: string }[] }
@@ -42,7 +40,6 @@ export const WAITS = [
   'dispute',
   'approval',
   'step',
-  'report',
   'hold',
   'go',
   'watch',
@@ -55,14 +52,13 @@ export type WaitKind = (typeof WAITS)[number]
 type Others = 'push' | 'outage' | 'blockers' | 'release'
 // id: the wait the human acts on: a question's and a dispute's time, an approval's ask, a
 // ruling's decision, a merge's sha, else the item's ver. since, until:
-// absent when nothing says it. who: the role's name.
+// absent when nothing says it.
 export type WaitOf<K extends WaitKind> = {
   kind: K
   by: K extends Others ? Exclude<WaitBy, 'human'> : WaitBy
   id: string
   since?: number
   until?: number
-  who?: string
 } & WaitData[K]
 export type Wait = { [K in WaitKind]: WaitOf<K> }[WaitKind]
 type Waiting = { waits: readonly Wait[] }

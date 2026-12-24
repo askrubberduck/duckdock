@@ -16,7 +16,7 @@ test('a project line on the mock: the map, a ticket by its click and by its key,
   const project = asProjectId('p1'),
     steps = {
       shots: { after: 'build', run: ['shots'], title: 'Screenshots', when: { paths: 'src/app/**' } },
-      audit: { after: 'shots', ask: 'human', question: 'Good?', when: { labels: 'ui' } },
+      audit: { after: 'shots', run: ['shots'], when: { labels: 'ui' } },
     }
   const set = (factory: object) =>
     mock.call('local', 'settings.setLocal', {

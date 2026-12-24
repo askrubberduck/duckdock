@@ -134,7 +134,6 @@ export function createTurns(cx: Deps, c: Core) {
                         id: `fa${n}`,
                         name: 'mcp__duckdock__factory_ask',
                         input: {
-                          to: 'human',
                           question: 'Keep the v1 CSV columns?',
                           ...(text === 'line pick' && {
                             options: [
@@ -154,7 +153,7 @@ export function createTurns(cx: Deps, c: Core) {
                               type: 'tool_call',
                               id: `fb${n}`,
                               name: 'mcp__duckdock__factory_ask',
-                              input: { to: 'human', question: 'Or drop them?' },
+                              input: { question: 'Or drop them?' },
                             },
                           ],
                           [

@@ -47,7 +47,7 @@ test("a review round's line: a click unfolds its findings at file:line, a click 
 })
 
 // DD-173: a line chat's kind line on one row; a click on a chat it names opens that chat.
-test("the kind line of a builder, a factory reviewer, a role and a review's reviewer: a click on a chat named opens it", async () => {
+test("the kind line of a builder, a factory reviewer and a review's reviewer: a click on a chat named opens it", async () => {
   const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
   const opened: string[] = []
   const click = async (s: Session, name: string) => {
@@ -63,6 +63,6 @@ test("the kind line of a builder, a factory reviewer, a role and a review's revi
     r.renderer.destroy()
   }
   await click(k.builder, 'review r1')
-  for (const s of [k.reviewer, k.role, k.check]) await click(s, 'DD-29')
-  expect(opened).toEqual(['c1', 'b1', 'b1', 'b1'])
+  for (const s of [k.reviewer, k.check]) await click(s, 'DD-29')
+  expect(opened).toEqual(['c1', 'b1', 'b1'])
 })

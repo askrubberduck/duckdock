@@ -227,22 +227,18 @@ export const LineAsk = createContext<{
 export function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAsk>> }) {
   const { asking, answer, last, advised } = useContext(LineAsk)
   const open = !x.reply && x.id === last ? asking : undefined
-  const human = !!open && !open.who,
-    f = open?.by === 'human' ? advised : null
-  // answered by the product (before 0.12.0): it was the human's question (the product answers no other), the product on the answer
+  const f = open?.by === 'human' ? advised : null
   return (
     <LineQuestion
       key={`${open?.id ?? ''}/${f?.note ?? ''}`} // the foreman's draft comes later
       draft={f?.note}
       advice={f ? adviceLine(f) : undefined}
-      to={open ? (open.who ?? 'human') : x.reply ? (x.reply.product ? 'human' : x.reply.by) : q.to}
       wait={open?.id}
       question={q.question}
       options={q.options}
-      unanswered={open?.unanswered}
       live={!!open && open.by !== 'line'}
       answer={open?.by === 'human' ? answer : undefined}
-      sent={human && open.by === 'line'}
+      sent={open?.by === 'line'}
       reply={x.reply}
     />
   )

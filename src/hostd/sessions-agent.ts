@@ -6,7 +6,7 @@ import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, keepWarmCheck } from '../agents.ts'
 import { sha256 } from '../kit.ts'
 import {
-  ROLE_DENIED_TOOLS,
+  READ_DENIED_TOOLS,
   HostError,
   HOOK_MS,
   ROUTE_MS,
@@ -29,7 +29,7 @@ import {
 import { quoted } from '../shell-words.ts'
 import { resolveAccount } from './accounts.ts'
 import { self } from './bridge.ts'
-import { readsOnly, sandboxed } from './db.ts'
+import { readsOnly } from './db.ts'
 import { nativeCut } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import { bgCount, knownAccounts, ref, type Live } from './sessions-live.ts'
@@ -199,8 +199,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       const plain = (l.opts = {
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...(readsOnly(o) && { disallowedTools: ROLE_DENIED_TOOLS }),
-        ...(sandboxed(o) && { readOnly: true }),
+        ...(readsOnly(o) && { disallowedTools: READ_DENIED_TOOLS, readOnly: true }),
         ...(shared && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
@@ -212,7 +211,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
       return factory(s.agent)({
         ...plain,
         resume: resumed ?? undefined,
-        // a paid suggestion only where the human writes: no role's, reviewer's, read-only or factory chat
+        // a paid suggestion only where the human writes: no reviewer's, read-only or factory chat
         ...(AGENT_TRAITS[s.agent].suggest === 'paid'
           && !readsOnly(o)
           && !o.factoryKey && { suggest: settings.suggest }),

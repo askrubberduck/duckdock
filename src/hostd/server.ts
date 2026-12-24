@@ -372,7 +372,6 @@ export async function startServer(
 
     builder: (id) => chatKind(db.sessionOpts(id)) === 'builder',
     doc: (id) => !!line?.documents(id),
-    role: (id) => chatKind(db.sessionOpts(id)) === 'role',
 
     once,
     login: (host) => (host ? hub.login(host) : (p) => issuesApi(p, settings.hostEnv().env)),
@@ -386,7 +385,7 @@ export async function startServer(
     home,
     settings.redact,
   )
-  // A chat that gets the relay's servers and tools: no reviewer's, role's or read-only (they only read)
+  // A chat that gets the relay's servers and tools: no reviewer's or read-only (they only read)
   const relayAllowed = (id: SessionId) => !readsOnly(db.sessionOpts(id))
   const chatOrigin = (id: SessionId) => {
     const s = db.get(id),

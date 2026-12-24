@@ -7,6 +7,7 @@ import {
   planGone,
   productGone,
   racesOver,
+  rolesGone,
   standingFromState,
 } from './factory-store-line.ts'
 import { table } from './schema.ts'
@@ -16,12 +17,12 @@ export function factoryTables(raw: Database) {
   // phase, step, end, hold: where it stands (ItemRow).
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: the round (one per
   // claim), dirty and base at its start, the criteria (null from a claim till its round opens). Its chats (builder,
-  // reviewers, roles): factory_chats.
+  // reviewers): factory_chats.
   // comment: the verdict table its PR is still owed (posted by step, never under a halt).
   // closes: 1 while its PR's body is still owed "Closes #n". watch, ask, wait_until:
   // its waits' facts (factory-waits.ts); waits: a queued one's unreadable ticket reads in a row (fresh's wait).
   // held_until: heldUntil. spent: the run's dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
-  // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
+  // GitHub's merge time, the held window's start. source, spawned_from, max_usd, max_turns: FactoryItem's
   // (source, spawnedFrom, ...). reviewers: as many as a rule of the project wants (rulesOn, raiseOf), null: its class's.
   // file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
@@ -29,17 +30,14 @@ export function factoryTables(raw: Database) {
   // (redacted); asks: questions asked in the attempt asks_attempt (attempts then).
   // dispute: Dispute, JSON, with the human's verdict on it (verdict, note) till the builder is told; disputes: the
   // run's; dropped_criteria: the texts the human dropped for the run, JSON; amended: those they changed (JSON, in
-  // order, from: its words till then). lowered: enqueued with acceptor human.
-  // acceptor: the delivered document's (acceptorOf then); accepted_by: FactoryItem's acceptedBy; report: the human
-  // has yet to see it.
+  // order, from: its words till then).
+  // accepted_by: FactoryItem's acceptedBy.
   // line: the steps of its line (StepRow[], JSON) as they were at its run's start (stepsIn). rules: its project's
   // [[factory.rules]] of that moment (FactoryRule[], JSON), which raise it (rulesOn).
   // step_at: when its time at its step began ([factory.steps] minutes). labels (JSON), priority: its ticket's, as it was
   // put on the line and as its run's first start read them. diff: its sha's changed paths and lines (diffOf, JSON), read
   // only for a line whose when asks for them. went: the outcomes of the project's steps (wentOf, JSON), one gone once the
   // item stands at it or before it again. poll_at: not before it does its step's command run again (it said not yet).
-  // asked: who the project's step that asks was put to (human, role:<name>), null: not put yet.
-  // outcome: what the agent of the project's step answered (StepOutcome, JSON), till its turn's end.
   // hold_why: why the human has it at a step past the PR, where why stays its PR's or its merge's (standsFast).
   // lessons: the lesson ids its builder named (lessonIds), as of its last claim, JSON. done: its kind's ("commits",
   // "document") as it was put on the line or its kind set. pick_agent, pick_model: the human's builder at enqueue.
@@ -109,7 +107,6 @@ export function factoryTables(raw: Database) {
       merged_at INTEGER,
       source TEXT NOT NULL DEFAULT 'human',
       spawned_from TEXT,
-      acceptor TEXT NOT NULL DEFAULT 'human',
       max_usd REAL,
       max_turns INTEGER,
       reviewers INTEGER,
@@ -126,9 +123,7 @@ export function factoryTables(raw: Database) {
       disputes INTEGER NOT NULL DEFAULT 0,
       dropped_criteria TEXT,
       amended TEXT,
-      lowered INTEGER NOT NULL DEFAULT 0,
       accepted_by TEXT,
-      report INTEGER NOT NULL DEFAULT 0,
       lessons TEXT,
       done TEXT NOT NULL DEFAULT 'commits',
       builder_agent TEXT,
@@ -170,8 +165,6 @@ export function factoryTables(raw: Database) {
       went TEXT,
       poll_at INTEGER,
       hold_why TEXT,
-      asked TEXT,
-      outcome TEXT,
       ver INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project, key)
     )
@@ -423,6 +416,7 @@ export function factoryTables(raw: Database) {
   )
   raw.run('CREATE INDEX IF NOT EXISTS factory_talk_key ON factory_talk (project, key)')
   planGone(raw)
+  rolesGone(raw)
   // The foreman's advice (factory-foreman.ts): AdviceRow.
   table(
     raw,

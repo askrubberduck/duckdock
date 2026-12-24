@@ -28,14 +28,14 @@ export function createMcpAgent(o: {
   db: Db
   settings: Settings
   chat: (token: string) => SessionId // the token's chat; throws for none, or a line's
-  allowed: (session: SessionId) => boolean // the relay's: no reviewer's, role's or read-only chat
+  allowed: (session: SessionId) => boolean // the relay's: no reviewer's or read-only chat
   origin: (session: SessionId) => string | null | undefined // the chat's project's approved origin
   ask: (session: SessionId, input: McpRelayAsk) => Promise<string | undefined> // the human's answer (sessions hostAsk)
   setHost: (patch: unknown) => unknown // settings.setHost's handler
 }) {
   const chat = (token: string) => {
     const s = o.chat(token)
-    if (!o.allowed(s)) throw new Error("a reviewer's or a role's chat has no MCP relay tools")
+    if (!o.allowed(s)) throw new Error("a reviewer's chat has no MCP relay tools")
     return s
   }
   const line = (d: Def) => ({

@@ -11,6 +11,7 @@ import { langOf, t } from '../i18n/index.ts'
 import { steersOn } from '../protocol/turn.ts'
 import {
   dropRetired,
+  isGate,
   dockSettings,
   type DockSettings,
   isObj,
@@ -286,9 +287,8 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
   try {
     const text = readFileSync(file, 'utf8')
     if (!text.trim()) return refuse ? {} : undefined
-    const dropped: string[] = [],
-      raw: unknown = JSON.parse(text)
-    dropRetired(raw, file) // before 0.12.0, as hostd reads it: what the product had goes to the human
+    const raw: unknown = JSON.parse(text),
+      dropped = dropRetired(raw, file).filter(isGate)
     const c = parse(dockSettings, raw, file, dropped)
     // a rule dropped alone could be a deny: the hosts keep the copy they have till it is fixed
     // and without the shared variables, whole as they are, every chat would start without them

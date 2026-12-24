@@ -335,15 +335,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       mine: ItemPatch = {
         pick_agent: pick,
         pick_model: p.model?.trim() ?? null,
-        lowered: p.acceptor ? 1 : 0,
       }
     const gated = !!old && !FP.test(key) && atGate(placeOf(old)) // an FP-<n> has no ticket: the gate's
     if (!gated) {
       free(project, key)
-      if (old?.report)
-        throw new Error(
-          `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
-        ) // its report is on the item alone
       if (old?.step && isOwn(old.step) && baseOf(old.step) === 'window')
         throw new Error(
           `${key} is still at its step ${nameOf(old.step)} after the merge: let it end, or run it again or skip it`,

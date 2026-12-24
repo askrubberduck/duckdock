@@ -7,7 +7,7 @@ export interface BoardMethods {
   // the board's rules. host: the writer, as the hub names it. chat: a hatch's or gone's chat (feed_read's list).
   'board.relay': {}
   // The project board. post: an agent's (its token), say: the human's (a project; never an agent's method, so no agent
-  // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), and its live chats; a line's reviewer, role or product reads only between its calls, only its ticket's posts; at most
+  // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), and its live chats; a line's reviewer reads only between its calls, only its ticket's posts; at most
   // BOARD_PAGE, hidden ones left out; moves the cursor. list: the human's page, newest first, hidden ones too, before a
   // ts. hide, mute: the human's; a hidden post, or one by a muted chat, wakes nobody.
   'board.post': Post

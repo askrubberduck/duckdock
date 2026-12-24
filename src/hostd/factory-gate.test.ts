@@ -98,7 +98,6 @@ describe('a proposal through the gate', () => {
       state: 'proposed',
       spawnedFrom: 'ENG-1',
       source: 'agent',
-      acceptor: 'human',
       reason: 'no rule lets it go',
       prompt: 'a\n\ndo a',
     })

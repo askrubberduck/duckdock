@@ -193,13 +193,13 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       return who ? [{ role, seat, agent: who, ...(session && { session }), ...(fallback && { fallback }) }] : []
     })
   }
-  // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
+  // The item as shown: agents' text redacted again.
   // light: no verdict and no document result, a query each (factory.counts reads neither).
   const view = (r: ItemRow, light = false, cs = store.chatsOf(r)): FactoryItem => {
     const c = config(r.project) ?? DEFAULTS,
       seats = mods().seatsNow(r, c)
     const shown = toItem(
-      { ...r, acceptor: placeOf(r) === 'accept' || placeOf(r) === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
+      r,
       chatsShown(r, cs),
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
@@ -218,13 +218,11 @@ export function createViews(cx: Deps, mods: () => Ctx) {
       d = r.dispute ? (JSON.parse(r.dispute) as Dispute) : null
     // the chat at work now: a reviewer's only in its open round
     const at = placeOf(r),
-      active = isJudging(at) && !isOwn(at) ? inRound(r) && reviewerOf(i) : at === r.step && stepChatOf(i)
-    const role = q && r.answer == null ? q.to : mods().accepting(r)
-    const limit = [active && active.session, role && mods().roleOf(r, role)?.id].flatMap((id) => {
-      const limit = id && sessions.limitOf(id)
-      const s = limit && id ? db.get(id) : null
-      return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
-    })[0]
+      active = isJudging(at) && !isOwn(at) ? inRound(r) && reviewerOf(i) : at === r.step && stepChatOf(i),
+      busy = (active && active.session) || null,
+      limited = busy && sessions.limitOf(busy),
+      s = limited ? db.get(busy) : null,
+      limit = s && limited ? { ...limited, session: s.id, agent: s.agent } : null
     const gate = at === 'proposed' && !q && !d,
       said = r.hold || q || d || gate ? store.adviceOn(r) : null,
       advice = gate && said?.did ? null : said // clarified: it was on the text before
@@ -246,10 +244,9 @@ export function createViews(cx: Deps, mods: () => Ctx) {
         dispute: d && { ...d, why: settings.redactStored(d.why), evidence: settings.redactStored(d.evidence) },
         ask: askOf(r.ask),
         watch: r.watch,
-        report: !!r.report,
         blocked: !!r.blocked,
         waitUntil: r.wait_until,
-        limit: limit ?? null,
+        limit,
         merges: cx.walks(r, 'merge'),
         mergeWhy: whyOf(r.merge_why),
         releaseWhy: whyOf(r.release_why),

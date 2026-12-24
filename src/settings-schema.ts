@@ -18,7 +18,8 @@ import {
   MAX_KIND_CRITERIA,
   MAX_KIND_CRITERION,
   MAX_KIND_INSTRUCTION,
-  MAX_ROLE_BRIEF,
+  LINE,
+  MAX_GOAL,
   PERMISSIONS,
   STYLES,
   VIEW_NAME,
@@ -32,7 +33,6 @@ import { AGENTS_MODES, TRACKERS } from './tickets-shared.ts'
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
 export const BRANCH_PREFIX_RULE = 'letters, digits, . _ / - (not leading -)'
-const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/
 
 // A message is "<at> must be <what>"; one starting with :, . or a space follows <at>; at the root with no <at>, it is
 // itself; UNKNOWN is "unknown setting <at>".
@@ -308,14 +308,6 @@ const factoryWriteRule = z.strictObject(
   },
   TABLE,
 )
-// human; role:<name>: that role's read-only chat accepts or rejects (factory_outcome); role+report:<name>: as
-// role:, and what it accepted waits in Needs you till the human has seen it (the act seen).
-export type FactoryAcceptor = 'human' | `role:${string}` | `role+report:${string}`
-const acceptor = rule<FactoryAcceptor>(
-  `"human", "role:<name>" or "role+report:<name>"`,
-  (v) => isStr(v) && /^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v),
-)
-
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // tasks: the line's own models over the matrix's rows (TaskRow) code and review, in order, off: one left out; none: the
@@ -332,8 +324,6 @@ const acceptor = rule<FactoryAcceptor>(
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // weekUsd: the spent of the items that a rule with go passed in the last 7 days, plus the candidate's maxUsd, stays
 // within it, else it waits; false: no cap. A human's go is never capped.
-// accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
-// else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
 // goal: the project's, in each builder's task.
 // foreman: a model without tools that advises the human on an item stopped by a failed review (factory-foreman.ts);
 // model: unset, claude's default (it words the lessons of failed runs too); maxUsd: its dollars a day in the project (FOREMAN_USD), past them it gives no advice;
@@ -414,13 +404,13 @@ const factoryHook = z.strictObject(
   TABLE,
 )
 // steps: the project's line, by name (protocol/factory-steps.ts lineOf puts them in order and refuses what makes no line):
-// a built-in step (LINE) set up, or the project's own, with one of run, ask and agent (or row). off: the line passes over it. minutes:
-// how long an item may stand there before it is the human's (a role or an agent of a project's step: 60 unless set). skip, row: the review's: no other builder for a
+// a built-in step (LINE) set up, or the project's own, with run. off: the line passes over it. minutes:
+// how long an item may stand there before it is the human's. skip, row: the review's: no other builder for a
 // diverged loop, the matrix row of its reviewers.
-// An own one's: title and question, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
-// between two asks of a command that says not yet (exit 75: the whole run list runs again). ask: who answers (accept's too, in place of [factory.accept]). outcomes: its words for how it went, on:
-// where each leads, a step's name, "hold" or "end". agent: the model of its chat, or row, the matrix row it comes from;
-// instruction: what the chat does; write: it may commit (else it only reads).
+// question: the accept's words for the human (data: plain text).
+// An own one's: title, its words on the screens (data: plain text). run: [scripts.run] names; every: seconds
+// between two asks of a command that says not yet (exit 75: the whole run list runs again). outcomes: its words for how it went, on:
+// where each leads, a step's name, "hold" or "end".
 const STEP_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // What hides or turns text on a screen (\p{Cf}: a bidi override): no text of a project or an agent holds it.
 export const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
@@ -438,10 +428,6 @@ const factoryStep = table({
   use: str,
   run: scriptNames,
   every: rule<number>('a number of seconds, 1 or more', (v) => isNum(v) && v >= 1),
-  ask: rule<'human' | `role:${string}`>(
-    '"human" or "role:<name>"',
-    (v) => isStr(v) && /^(human|role:[a-z][a-z0-9-]{0,39})$/.test(v),
-  ),
   question: line1(500),
   outcomes: rule<string[]>(
     'a list of 1 to 6 different words in lower case letters, digits and -, up to 24 characters each',
@@ -453,9 +439,6 @@ const factoryStep = table({
       && v.every((x) => isStr(x) && /^[a-z][a-z0-9-]{0,23}$/.test(x)),
   ),
   on: z.record(z.string(), str, TABLE),
-  agent: agentConfig,
-  instruction: filled(MAX_KIND_INSTRUCTION),
-  write: bool,
 })
 const factorySettings = table({
   on: bool,
@@ -483,14 +466,7 @@ const factorySettings = table({
   tracker: bool,
   check: scriptNames,
   tasks: table({ code: lineModels, review: lineModels }),
-  // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
-  // [roles] names one.
-  accept: z.record(
-    rule<string>(UNKNOWN, (k) => k === 'default' || (FACTORY_KIND.test(k as string) && k !== 'code')),
-    acceptor,
-    TABLE,
-  ),
-  goal: upTo(MAX_ROLE_BRIEF),
+  goal: upTo(MAX_GOAL),
   // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
   kinds: z
     .record(
@@ -524,23 +500,6 @@ const factorySettings = table({
     TABLE,
   ),
 })
-// A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
-const factoryRole = agentConfig.extend({
-  agent: rule<'claude'>(
-    `"claude" (a codex role could write: its plan mode is not enforced)`,
-    (v) => v === 'claude',
-    'set',
-  ),
-  brief: filled(MAX_ROLE_BRIEF, 'set'),
-})
-const roles = z.record(
-  rule<string>(
-    `: a role is named in lower case letters, digits and -, not "human"`,
-    (k) => ROLE_NAME.test(k as string) && k !== 'human',
-  ),
-  factoryRole,
-  { error: 'a table of roles' },
-)
 export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
@@ -551,7 +510,6 @@ export type FactorySettings = z.infer<typeof factorySettings>
 // (hostd/sessions-subagents.ts); false: rules only.
 const hostFactory = factorySettings.extend({ decide: table({ model: gateModel }).optional() })
 export type HostFactorySettings = z.infer<typeof hostFactory>
-export type FactoryRole = z.infer<typeof factoryRole>
 
 // A project MCP server's name: an agent's server key (codex's a dotted config key). The duckdock prefix is duckdock's
 // own: opencode names a tool <server>_<tool>, and a duckdock… server would match the allow rules of duckdock's tools.
@@ -605,8 +563,6 @@ export const hostSettings = table({
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
   factory: hostFactory,
-  // Roles for every project's line; a project role of the same name merges over the host's.
-  roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
   // The forge of each repository host that knownForge (protocol/forge.ts) does not name, by its host in lowercase: a
   // GitLab or a GHES of one's own.
@@ -783,11 +739,6 @@ export const projectSettings = table({
   // editing its limits stops the line), or local settings (outside the repo). wip: items running before their PR or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns and maxUsd
   // hold an item.
   factory: factorySettings,
-  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
-  // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode
-  // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
-  // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
-  roles,
   permissions, // rules over the host's: a repo's file may only ask or deny
   tasks, // over the host's
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
@@ -832,7 +783,7 @@ const archiveSettings = table({
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
-// layer (hostd/settings-layers.ts effective). Its factory holds limits, roles' and gates' picks: no on (a line is turned
+// layer (hostd/settings-layers.ts effective). Its factory holds limits and gates' picks: no on (a line is turned
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
@@ -852,7 +803,6 @@ export const dockSettings = table({
   spawn, // every host's, under each host's own
   tasks,
   factory: hostFactory.omit({ on: true, wip: true }),
-  roles,
   branchPrefix,
   autoArchiveOnMerge: bool,
   deleteBranchOnArchive: bool,
@@ -877,7 +827,8 @@ export const dockInput = z.preprocess((v) => (dropRetired(v, 'dock'), v), dockSe
 // [factory] keys retired, by table (kinds: each kind's): their values are constants or built in now. A shim
 // before 0.11.0: a repo's file or a 0.10 client's dock.json that sets one still parses (dropRetired), a patch that sets
 // one is refused (refuseRetired). project: before 0.14.0, a project's own layers alone (its file, repos, local);
-// the built-in step plan too, in each layer (setsPlan).
+// before 0.14.0 in each layer too: accept, the table [roles], the built-in step plan (setsPlan), steps.accept.ask, and a
+// project's own steps with ask or agent (gatesIn).
 const RETIRED = {
   factory: [
     'classes',
@@ -890,6 +841,7 @@ const RETIRED = {
     'reviewers',
     'product',
     'watch',
+    'accept',
   ],
   project: ['decide'],
   decide: ['pass', 'admit', 'admitN', 'votes'],
@@ -898,32 +850,55 @@ const RETIRED = {
 // [factory.steps.plan] as a built-in step's settings: a project's own step of that name says what it is.
 const setsPlan = (steps: Record<PropertyKey, unknown>) =>
   isObj(steps.plan) && Object.keys(steps.plan).every((k) => ['off', 'when', 'minutes', 'use'].includes(k))
-// Each retired key of v's [factory] tables (repos.<origin>.factory too): its table and its path from at.
+// The project's own steps with ask or agent, by name: their gates are gone. LINE's row and question are its own steps'.
+const gatesIn = (steps: unknown) =>
+  isObj(steps)
+    ? Object.entries(steps).flatMap(([k, s]) =>
+        !LINE.some((x) => x.id === k)
+        && isObj(s)
+        && s.run === undefined
+        && ['ask', 'agent', 'row', 'instruction', 'write'].some((x) => Object.hasOwn(s, x))
+          ? [k]
+          : [],
+      )
+    : []
+// v and its repos.<origin>, each with its path from at; own: a project's own layer.
+const layersIn = (v: unknown, at: string): [Record<PropertyKey, unknown>, string, boolean][] =>
+  isObj(v)
+    ? [
+        [v, at, at === 'project' || at === 'local'],
+        ...(isObj(v.repos) ? Object.entries(v.repos) : []).flatMap(
+          ([o, r]): [Record<PropertyKey, unknown>, string, boolean][] =>
+            isObj(r) ? [[r, `${at}.repos.${o}`, true]] : [],
+        ),
+      ]
+    : []
+// Each retired key of v's [factory] tables and [roles] (repos.<origin>'s too): its table and its path from at.
 const retiredIn = (v: unknown, at: string) => {
   const out: [Record<PropertyKey, unknown>, string, string][] = []
-  if (!isObj(v)) return out
   const scan = (t: unknown, p: string, ks: string[]) => {
     if (isObj(t)) for (const k of ks) if (Object.hasOwn(t, k)) out.push([t, k, `${p}.${k}`])
   }
-  const repos = isObj(v.repos) ? Object.entries(v.repos) : []
-  for (const [p, f, own] of [
-    [`${at}.factory`, v.factory, at === 'project' || at === 'local'] as const,
-    ...repos.map(([o, r]) => [`${at}.repos.${o}.factory`, isObj(r) && r.factory, true] as const),
-  ]) {
+  for (const [l, a, own] of layersIn(v, at)) {
+    scan(l, a, ['roles'])
+    const f = l.factory,
+      p = `${a}.factory`
     if (!isObj(f)) continue
     scan(f, p, RETIRED.factory)
-    if (isObj(f.steps) && setsPlan(f.steps)) scan(f.steps, `${p}.steps`, ['plan'])
+    if (isObj(f.steps)) {
+      scan(f.steps, `${p}.steps`, [...(setsPlan(f.steps) ? ['plan'] : []), ...gatesIn(f.steps)])
+      scan(f.steps.accept, `${p}.steps.accept`, ['ask'])
+    }
     if (own) scan(f, p, RETIRED.project)
     else scan(f.decide, `${p}.decide`, RETIRED.decide)
     for (const [k, x] of isObj(f.kinds) ? Object.entries(f.kinds) : []) scan(x, `${p}.kinds.${k}`, RETIRED.kind)
   }
   return out
 }
-// [factory.product] before 0.12.0: its goal is factory.goal now, and a step that asked it asks the human.
+// [factory.product] before 0.12.0: its goal is factory.goal now.
 const fromProduct = (f: Record<PropertyKey, unknown>) => {
   const goal = isObj(f.product) && f.product.goal
   if (goal && f.goal === undefined) f.goal = goal
-  for (const s of isObj(f.steps) ? Object.values(f.steps) : []) if (isObj(s) && s.ask === 'product') s.ask = 'human'
 }
 // steps.review.skip's "race" before 0.12.0: no item races any more.
 const fromRace = (f: Record<PropertyKey, unknown>) => {
@@ -931,6 +906,16 @@ const fromRace = (f: Record<PropertyKey, unknown>) => {
   if (!isObj(s) || !Array.isArray(s.skip) || !s.skip.includes('race')) return
   s.skip = s.skip.filter((x) => x !== 'race')
   if (!(s.skip as unknown[]).length) delete s.skip // a list is never empty
+}
+// The hooks without the events that are gone.
+const unhook = (f: Record<PropertyKey, unknown>, isGone: (e: string) => boolean) => {
+  if (!Array.isArray(f.hooks)) return
+  f.hooks = f.hooks.filter((x) => {
+    if (!isObj(x) || !Array.isArray(x.on)) return true
+    const was = x.on.length
+    x.on = x.on.filter((e) => !isGone(String(e)))
+    return !was || (x.on as unknown[]).length > 0 // a list is never empty
+  })
 }
 // The built-in step plan before 0.14.0: a step after it stands before the build, and no hook hears of it.
 const fromPlan = (f: Record<PropertyKey, unknown>) => {
@@ -941,20 +926,62 @@ const fromPlan = (f: Record<PropertyKey, unknown>) => {
       delete s.after
       s.before = 'build'
     }
-  if (!Array.isArray(f.hooks)) return
-  f.hooks = f.hooks.filter((x) => {
-    if (!isObj(x) || !Array.isArray(x.on)) return true
-    const was = x.on.length
-    x.on = x.on.filter((e) => !/^step:plan(:|$)/.test(String(e)))
-    return !was || (x.on as unknown[]).length > 0 // a list is never empty
-  })
+  unhook(f, (e) => /^step:plan(:|$)/.test(e))
 }
+// A project's own steps with ask or agent, before 0.14.0: they go, and each merge of the layer's waits for the human
+// instead. A step beside one takes its side, an outcome that led to one is the human's, a condition loses what read it (the
+// step runs more, never less), a rule goes, no hook hears of it. What went, by path.
+const fromGates = (f: Record<PropertyKey, unknown>): string[] => {
+  const steps = isObj(f.steps) ? f.steps : {},
+    gone = gatesIn(steps),
+    said: string[] = []
+  if (!gone.length) return said
+  const { when: _, ...merge } = isObj(steps.merge) ? steps.merge : {}
+  steps.merge = { ...merge, off: true }
+  const isGone = (k: unknown) => gone.includes(k as string)
+  const reads = (w: unknown): boolean =>
+    isObj(w) && ((isObj(w.steps) && Object.keys(w.steps).some(isGone)) || reads(w.not))
+  for (const [k, s] of Object.entries(steps)) {
+    if (!isObj(s) || isGone(k)) continue
+    // one may stand beside another; past their number they stand in a circle, which lineOf refuses
+    for (const _ of gone) {
+      const side = ['after', 'before'].find((x) => isGone(s[x]))
+      if (!side) break
+      const to = steps[s[side] as string] as Record<PropertyKey, unknown>
+      delete s[side]
+      for (const x of ['after', 'before']) if (to[x] !== undefined) s[x] = to[x]
+    }
+    if (isObj(s.on)) for (const [w, goal] of Object.entries(s.on)) if (isGone(goal)) s.on[w] = 'hold'
+    if (!isObj(s.when) || !reads(s.when)) continue
+    said.push(`steps.${k}.when`)
+    if (reads(s.when.not)) delete s.when.not
+    const read = s.when.steps
+    if (isObj(read)) {
+      for (const x of Object.keys(read)) if (isGone(x)) delete read[x]
+      if (!Object.keys(read).length) delete s.when.steps
+    }
+    if (!Object.keys(s.when).length) delete s.when
+  }
+  for (const k of gone) (delete steps[k], said.push(`steps.${k}`))
+  if (Array.isArray(f.rules))
+    f.rules = f.rules.filter((x, i) => !(isObj(x) && reads(x.when)) || (said.push(`rules[${i}]`), false))
+  unhook(f, (e) => gone.some((k) => e === `step:${k}` || e.startsWith(`step:${k}:`)))
+  return said
+}
+const GATE = '(retired: the line has no ask or agent steps, each merge waits for you until you '
+export const isGate = (dropped: string) => dropped.includes(GATE)
 // Deletes each from v; their paths, said as retired.
 export const dropRetired = (v: unknown, at: string) => {
-  if (isObj(v))
-    for (const x of [v, ...(isObj(v.repos) ? Object.values(v.repos) : [])])
-      if (isObj(x) && isObj(x.factory)) (fromProduct(x.factory), fromRace(x.factory), fromPlan(x.factory))
-  return retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))
+  const gates = layersIn(v, at).flatMap(([{ factory: f }, p]) => {
+    if (!isObj(f)) return []
+    fromProduct(f)
+    fromRace(f)
+    fromPlan(f)
+    // hostd takes the steps out of its own layers itself, and merge.off stays there
+    const until = at === 'host' || at === 'local' ? 'clear factory.steps.merge.off)' : 'remove them)'
+    return fromGates(f).map((x) => `${p}.factory.${x} ${GATE}${until}`)
+  })
+  return [...gates, ...retiredIn(v, at).map(([t, k, p]) => (delete t[k], `${p} (retired)`))]
 }
 // A patch's: one set (not null, which a 0.10 client's clear sends) refuses it.
 export const refuseRetired = (patch: unknown, at: string) => {

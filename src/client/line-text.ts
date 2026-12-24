@@ -49,8 +49,7 @@ export const whenText = (w: When, of: Titled, keys?: readonly string[]): string 
     .join(', ')
 
 // What a step of the line does.
-export const stepAbout = (id: StepId, type?: string) =>
-  isOwn(id) ? (type ? t(`line.type.${type}` as MsgKey) : '') : t(`line.about.${id}` as MsgKey)
+export const stepAbout = (id: StepId) => t(isOwn(id) ? 'line.about.own' : (`line.about.${id}` as MsgKey))
 
 // Why a ticket walks the step, passes it over, or why that is not known yet.
 export function stepWhy(s: WayStep, of: readonly WayStep[]): string {
@@ -62,7 +61,11 @@ export function stepWhy(s: WayStep, of: readonly WayStep[]): string {
   const what = s.when && s.by === 'when' ? whenText(s.when, of, s.keys) : ''
   if (s.when && (s.mark === 'done' || s.mark === 'none')) return whenText(s.when, of) // past: it may not hold now
   if (s.is === 'yes')
-    return s.when ? t('line.why.holds', { what: whenText(s.when, of) }) : stepAbout(s.id) || t('line.why.always')
+    return s.when
+      ? t('line.why.holds', { what: whenText(s.when, of) })
+      : isOwn(s.id)
+        ? t('line.why.always')
+        : stepAbout(s.id)
   if (s.is === 'unknown') return s.by === 'class' ? t('line.why.seats') : t('line.why.later', { what })
   if (s.by === 'when') return t('line.why.unmet', { what })
   if (s.by === 'class') return t('line.why.review')

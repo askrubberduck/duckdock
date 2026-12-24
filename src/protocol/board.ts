@@ -153,8 +153,8 @@ export const humanIn = (c: Pick<Channel, 'members'>): 'in' | 'called' | 'reads' 
 // A live chat of the board's project, as board.read lists it to an agent: whom it may tag. host: a chat of another
 // host of the origin (DD-236), known from its relayed hatch; its status is not live there.
 export type BoardChat = RelayChat & { status?: SessionStatus; host?: string }
-export const BOARD_CHAT_KINDS = ['chat', 'builder', 'reviewer', 'role'] as const
-// task: a builder's task; review: a reviewer's brief; ask: a matter put to a role; remind: no answer
+export const BOARD_CHAT_KINDS = ['chat', 'builder', 'reviewer'] as const
+// task: a builder's task; review: a reviewer's brief; ask: a matter put to a role, before 0.14.0; remind: no answer
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
 // check: the project's check failed; notice: anything else (tracker writes, an outage); hatch: a chat of the project
 // came, its handle and title, quiet; gone: a chat left (archived or removed), quiet.

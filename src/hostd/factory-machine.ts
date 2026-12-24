@@ -20,7 +20,7 @@ import {
   walksTo,
 } from '../protocol.ts'
 import { lineFacts, overOf, retryLeft } from './factory-policy-rules.ts'
-import { askingOf, said, wentOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
+import { said, wentOf, type By, type ItemPatch, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
@@ -116,18 +116,11 @@ export function createMachine(
       if (now.dispute) logHere(r, `dispute closed (${to})`) // a drop already made stands
       log(r, placeOf(r), to, why, w)
       if (isEnd(to)) for (const l of ls.ending) l(r, to, reason)
-      // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4). An agent
-      // that commits works once for each build: its word holds till the builder works again.
+      // A new commit, or a step again: what the project's steps said from there on is of another commit (Z4).
       const went = Object.entries(wentOf(now.went)),
         line = stepsIn(now),
         at = isStep(to) ? line.findIndex((s) => s.id === to) : -1,
-        built = at > line.findIndex((s) => s.id === 'build'),
-        kept =
-          at < 0
-            ? went
-            : went.filter(([k]) =>
-                ((n) => n < at || (built && line[n]?.write))(line.findIndex((s) => nameOf(s.id) === k)),
-              )
+        kept = at < 0 ? went : went.filter(([k]) => line.findIndex((s) => nameOf(s.id) === k) < at)
       const fast = to === 'hold' && standsFast(placeOf(now)) // its why stays its PR's, or its merge's
       write(
         r,
@@ -144,8 +137,6 @@ export function createMachine(
             }),
           step_at: Date.now(), // also at the step it stands at: its minutes start again
           ...(now.poll_at && { poll_at: null }),
-          ...(now.asked && { asked: null }),
-          ...(now.outcome && { outcome: null }),
           ...(kept.length < went.length && { went: JSON.stringify(Object.fromEntries(kept)) }),
           ...(fast ? { hold_why: JSON.stringify(why) } : said(why)),
           ...(!fast && now.hold_why && { hold_why: null }),
@@ -154,12 +145,7 @@ export function createMachine(
           ...(now.dispute && { dispute: null }),
           ...(to === 'build' && now.already && { already: null }), // a claim of done already holds one working stint
         },
-        (f) => {
-          moveItem(r, f)
-          const asked = askingOf(now.asking)?.to // its question's role: its next matter starts its counts again
-          if (asked) store.setChats(r, `role:${asked}`, { sent: 0, turns: 0 })
-          if (isOwn(to)) store.setChats(r, to, { sent: 0, turns: 0 }) // its agent's: asked anew
-        },
+        (f) => moveItem(r, f),
       )
     })()
     for (const l of ls.move) l(r, now, to, reason)

@@ -107,12 +107,10 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   session_read: { act: 'read', glyph: '≡' },
   review_read: { act: 'read', glyph: '≡' },
   factory_result: { act: 'say', glyph: '⚡' },
-  factory_answer: { act: 'say', glyph: '⚡' },
   factory_dispute: { act: 'say', glyph: '⚡' },
   factory_propose: { act: 'say', glyph: '⚡' },
   factory_revise: { act: 'say', glyph: '⚡' }, // before 0.12.0, as factory_decide
   factory_already: { act: 'effect', glyph: '≡' },
-  factory_outcome: { act: 'effect', glyph: '✓' },
   factory_enqueue: { act: 'effect', glyph: '⚙' },
   factory_decide: { act: 'effect', glyph: '◇' },
   mcp_relay_put: { act: 'effect', glyph: '⚙' },
@@ -201,18 +199,6 @@ export function duckRow(
         verb: v('act.already', 'act.alreadyLive'),
         what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`),
       }
-    case 'factory_outcome':
-      return {
-        verb:
-          o.revert === true
-            ? v('act.revert', 'act.revertLive')
-            : o.outcome === 'reject'
-              ? v('act.sendBack', 'act.sendBackLive')
-              : o.outcome === 'accept'
-                ? v('act.accept', 'act.acceptLive')
-                : v('act.outcome', 'act.outcomeLive'),
-        what: at(o.outcome === 'accept' || o.outcome === 'reject' ? '' : s('outcome'), firstLine(s('note'))),
-      }
     case 'factory_enqueue':
       return { verb: v('act.enqueue', 'act.enqueueLive'), what: key }
     case 'factory_decide':
@@ -264,7 +250,6 @@ export function factorySayOf(
     const [head = '', ...rest] = s('text').trim().split('\n')
     return { label: t('fsay.result'), ...(key && { key }), ...body(rest.join('\n'), head.replace(/^#+\s*/, '').trim()) }
   }
-  if (tool === 'factory_answer') return { label: t('fsay.answer'), ...(key && { key }), ...body(s('text')) }
   if (tool === 'factory_propose') {
     const k = proposedKey(output)
     return { label: t('fsay.propose'), ...(k && { key: k }), ...body(s('prompt'), s('title').trim()) }
@@ -303,12 +288,12 @@ export const toolArg = (name: string, input: unknown) =>
         .replace(/^(.{60}).+/s, '$1…')
     : summary(input)
 
-// A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): whom it asks, and what (the
+// A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): what it asks (the
 // agent's text: untrusted), its options too.
 export const lineAskOf = (name: string, input: unknown) => {
   const x =
     bareToolName(name) === 'factory_ask' && input && typeof input === 'object'
-      ? (input as { to?: unknown; question?: unknown; options?: unknown })
+      ? (input as { question?: unknown; options?: unknown })
       : undefined
   const options = Array.isArray(x?.options)
     ? (x.options as { label?: unknown; description?: unknown }[])
@@ -318,9 +303,7 @@ export const lineAskOf = (name: string, input: unknown) => {
           ...(typeof o.description === 'string' && { description: o.description }),
         }))
     : []
-  return x && typeof x.question === 'string'
-    ? { to: typeof x.to === 'string' ? x.to : 'human', question: x.question, ...(options.length && { options }) }
-    : undefined
+  return x && typeof x.question === 'string' ? { question: x.question, ...(options.length && { options }) } : undefined
 }
 // A reviewer's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
 export const verdictCallOf = (name: string, input: unknown) => {

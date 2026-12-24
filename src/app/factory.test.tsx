@@ -12,7 +12,7 @@ import { connect, loadTickets, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { because, type ActId, type Result, needOf, waitIdOf, placeOf } from '../protocol.ts'
-import { DocCard, LineQuestion } from './chat-cards.tsx'
+import { LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { QuestionForm } from './factory-feed.tsx'
@@ -207,7 +207,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
         'ENG-164',
         'ENG-166',
         'ENG-167',
-        'ENG-168',
         'FP-2',
         'L3',
       ]),
@@ -340,7 +339,7 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       )
       await m.settle()
       await m.press('Reject', need('ENG-164'))
-      expect(did('choose', 'seen')).toEqual([
+      expect(did('choose')).toEqual([
         {
           project: 'p1',
           key: 'ENG-164',
@@ -398,23 +397,6 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       await gone('ENG-167')
     })
 
-    // a document a role accepted under role+report: Seen, then done by its role
-    await step("a role's report", async () => {
-      await m.open('ENG-168')
-      expect(all(need('ENG-168')).some((e) => e.type === DocCard && e.props.doc?.includes('Add the v2 writer'))).toBe(
-        true,
-      )
-      await m.press('Seen', need('ENG-168'))
-      expect(did('choose', 'seen').at(-1)).toEqual({
-        project: 'p1',
-        key: 'ENG-168',
-        wait: expect.any(String),
-        act: { do: 'seen' },
-      })
-      expect(need('ENG-168')).toBeUndefined()
-      await gone('ENG-168')
-    })
-
     // a proposed lesson: ⌘↵ in a field outside the Factory is not its; the text edited, ⌘↵ approves it with the edit;
     // the other rejected; the project's Lessons by state
     await step('the lessons', async () => {
@@ -466,13 +448,13 @@ test('the YOU strip walk: each kind is acted on with its wait, and is gone every
       expect(m.drawer()).toBeUndefined()
     })
 
-    // where they went: the gate's go queued on hostd's list; on the board, the seen
-    // document done by its role
+    // where they went: the gate's go queued on hostd's list; on the board, the
+    // document that the human accepted
     await step('where they went', async () => {
       const { items } = await mock.call('local', 'factory.list', {})
       expect(items.filter((i) => i.key === 'FP-1').map(placeOf)).toEqual(['queued'])
       await m.view('board')
-      expect(html(m.card('ENG-168'))).toContain('by architect')
+      expect(html(m.card('ENG-168'))).toContain('by you')
     })
 
     // the form puts a ticket on the line by its key alone: the ticket's Kind is a fact, the form has none of its own
@@ -939,8 +921,7 @@ test("the foreman's feed: one card open with its form, kept as another comes; th
   const p1 = asProjectId('p1'),
     sent: any[] = [],
     queued: string[] = []
-  const ask = (key: string, ts: number) =>
-    factoryItem(p1, key, 'build', ts, { asking: { to: 'human', question: `${key}?`, ts } })
+  const ask = (key: string, ts: number) => factoryItem(p1, key, 'build', ts, { asking: { question: `${key}?`, ts } })
   const others = ['DD-7', 'DD-8'].map((k) => factoryItem(p1, k, 'window', 1, { prompt: `${k} done` }))
   let items = [
     ask('DD-1', 5),

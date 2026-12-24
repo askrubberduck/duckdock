@@ -425,7 +425,7 @@ describe('MCP server relay', () => {
     }
   }
 
-  test('a server of repos ["*"] reaches a chat of any origin, never a reviewer or role chat', () => {
+  test('a server of repos ["*"] reaches a chat of any origin, never a reviewer chat', () => {
     const cases: [origin: string, allowed: boolean, servers: string[] | undefined][] = [
       ['https://github.com/acme/app.git', true, ['all', 'app']],
       ['git@gitlab.com:other/repo.git', true, ['all']],

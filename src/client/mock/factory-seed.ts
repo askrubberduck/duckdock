@@ -183,17 +183,15 @@ export function seedFactory(
       blocked: true,
       why: because('blockers', { keys: 'ENG-160 (pr)', off: '' }),
     }),
-    // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
+    // a builder's question to the human (factory.ask); its builder: chat f00e (the
     // chat's ticket lane: pin, task card, the answer)
     item('ENG-166', 'build', {
       turns: 4,
       costUsd: 0.8,
       session: asSessionId('f00e'),
       asking: {
-        to: 'human',
         question: 'Should the export keep the v1 CSV columns, or may it drop `legacy_id`?',
         ts: at + 30 * 60_000,
-        unanswered: 'architect',
       },
       advice: {
         id: 3,
@@ -239,17 +237,14 @@ export function seedFactory(
         quotes: [{ from: 'review', round: 1, id: 'c2', text: 'timed 1.8 s on the fixture' }],
       },
     }),
-    // a document a role accepted under role+report: the human sees it
+    // a document that the human accepted
     item('ENG-168', 'accepted', {
       kind: 'plan',
       doc: true,
       turns: 3,
       costUsd: 0.7,
-      acceptor: 'role+report:architect',
-      acceptedBy: 'role:architect',
-      report: true,
-      heldUntil: at + 7 * 86_400_000,
-      why: because('acceptedNote', { by: 'role:architect', note: 'covers the migration' }),
+      acceptedBy: 'human',
+      why: because('byNote', { by: 'the human', note: 'covers the migration' }),
       prompt: 'ENG-168: plan the v2 export',
       result: '## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release.',
     }),
@@ -380,8 +375,8 @@ export function seedFactory(
   )
   fLog.push(
     ...[
-      'asked architect: Keep the old /login route as a redirect, or drop it?',
-      'answered by architect after 3m: Keep it one release as a 301; clients cache the old URL.',
+      'asked human: Keep the old /login route as a redirect, or drop it?',
+      'answered by human after 3m: Keep it one release as a 301; clients cache the old URL.',
     ].map((reason, n) => ({
       project: asProjectId('p1'),
       key: 'ENG-163',
@@ -390,23 +385,21 @@ export function seedFactory(
       from: 'build' as const,
       to: 'build' as const,
       reason,
-      by: n ? 'role:architect' : null,
+      by: n ? 'the human' : null,
     })),
-    ...['asked architect: Should the export keep the v1 CSV columns?', 'to human: role gave no answer'].map(
-      (reason, n) => ({
-        project: asProjectId('p1'),
-        key: 'ENG-166',
-        run: 1,
-        ts: at + (n + 1) * 15 * 60_000,
-        from: 'build' as const,
-        to: 'build' as const,
-        reason,
-        ...(n && { code: 'toHuman' as const }),
-        by: null,
-      }),
-    ),
+    {
+      project: asProjectId('p1'),
+      key: 'ENG-166',
+      run: 1,
+      ts: at + 30 * 60_000,
+      from: 'build',
+      to: 'build',
+      reason: 'asked human: Should the export keep the v1 CSV columns?',
+      code: 'toHuman',
+      by: null,
+    },
   )
-  // ENG-167's thread: a plan, a question its architect answered, three rounds of two reviewers, the open dispute last
+  // ENG-167's thread: a plan, a question that the human answered, three rounds of two reviewers, the open dispute last
   const m = (n: number) => at + (n - 60) * 60_000
   const round = (n: number, seat: number, ts: number, fails: Record<string, string>, notes = ''): Talk => ({
     kind: 'verdict',
@@ -436,10 +429,9 @@ export function seedFactory(
       kind: 'ask',
       run: 1,
       ts: m(4),
-      to: 'architect',
       text: 'May the export drop `legacy_id`?',
     },
-    { kind: 'answer', run: 1, ts: m(6), by: 'role:architect', text: 'No. Two customers still import it.' },
+    { kind: 'answer', run: 1, ts: m(6), by: 'the human', text: 'No. Two customers still import it.' },
     done(m(18), 'The v2 writer is in. It keeps the v1 columns.'),
     round(1, 0, m(23), { c2: 'timed 2.4 s on the fixture', c3: 'legacy_id is missing from src/export.ts:41' }),
     round(1, 1, m(26), { c3: 'the header test does not cover legacy_id' }),

@@ -80,7 +80,7 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       h,
       0,
     )
-  const asking = { to: 'human', question: 'which?', ts: 0 },
+  const asking = { question: 'which?', ts: 0 },
     failed = { run: 1, round: 1, sha: 'a', pass: false, criteria: [], notes: '', ts: 0 }
   // kind, where, its facts, the board's detail, the strip's question, a failure's entry
   const rows: [NeedKind, Parameters<typeof factoryItem>[2], Partial<LineItem>, string, string, boolean][] = [
@@ -96,18 +96,9 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
     ],
     ['approval', 'build', { ask: { id: 'q', questions: [{ text: 'ok?' }] as never, ts: 0 } }, 'answer', 'ok?', false],
     ['step', 'accept', {}, 'accept code', 'Accept the document “fix it”?', false],
-    ['report', 'accepted', { report: true }, 'seen code', 'a report to see', false],
     ['hold', 'hold', { why: because('stopped', {}) }, 'resolve', 'stopped by you', true],
     ['go', 'proposed', {}, 'put on line?', 'Put “fix it” on the line?', false],
     ['watch', 'build', { watch: 'silent 15m' }, 'watch silent 15m', 'silent 15m', false],
-    [
-      'watch',
-      'build',
-      { watch: 'silent 15m', asking: { ...asking, to: 'architect' } },
-      'watch silent 15m',
-      'silent 15m',
-      false,
-    ],
     [
       'merge',
       'pr',
@@ -128,10 +119,10 @@ test('each kind of need: the pips, the line, the board, the strip and the count 
       standing(i, [i]).tone,
       you && [you.f.detail, questionOf(you), failing(you.i)],
     ]).toEqual([kind, 1, 'YOU 1', 'need', [detail, q, fails]])
-    // at the gate no step is begun, past the line none is the current one
-    if (at !== 'proposed' && at !== 'accepted') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
+    // at the gate no step is begun
+    if (at !== 'proposed') expect([kind, pipsOf(i).includes('w')]).toEqual([kind, true])
   }
-  expect(new Set(rows.map(([k]) => k)).size).toBe(9)
+  expect(new Set(rows.map(([k]) => k)).size).toBe(8)
   const rel = ['DD-1', 'DD-2'].map((k) =>
     factoryItem(p1, k, 'window', 0, { releaseWhy: because('R5', { sha: 'abc1234' }) }),
   )

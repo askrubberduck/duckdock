@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
-import { type AdapterStart, ROLE_DENIED_TOOLS, type Session, type SessionEvent } from '../protocol.ts'
+import { type AdapterStart, READ_DENIED_TOOLS, type Session, type SessionEvent } from '../protocol.ts'
 import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -33,7 +33,7 @@ test("a subchat is its parent's read-only fork in its workspace; it leaves its p
   await c.call('session.send', { session: sub.id, text: 'why?' })
   await waitStatus(c, sub.id, 'idle')
   const st = starts.at(-1)!
-  expect([st.readOnly, st.disallowedTools, st.servers]).toEqual([true, ROLE_DENIED_TOOLS, undefined])
+  expect([st.readOnly, st.disallowedTools, st.servers]).toEqual([true, READ_DENIED_TOOLS, undefined])
 
   const n = starts.length
   const up = await c.call<Session>('session.configure', { session: sub.id, readOnly: false })

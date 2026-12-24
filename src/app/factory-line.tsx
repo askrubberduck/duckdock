@@ -605,7 +605,7 @@ function detail(x: ReturnType<typeof drawn>[number], steps: ReturnType<typeof dr
   return (
     <section data-step-read={x.id}>
       <h2 className="title">{stepTitle(x)}</h2>
-      <p>{stepAbout(x.id, 'type' in x ? x.type : undefined)}</p>
+      <p>{stepAbout(x.id)}</p>
       <p className="muted">
         {[
           'off' in x && x.off

@@ -58,7 +58,7 @@ export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) 
         {line.ticket && <TicketText s={line.ticket} />}
         {line.round && ` · ${line.round}`}
       </text>
-      {line.of && chat(line.of, `${t(`kind.${line.of.how}`)} `, 1)}
+      {line.of && chat(line.of, `${t('kind.checks')} `, 1)}
       {line.state && (
         <text
           wrapMode="none"

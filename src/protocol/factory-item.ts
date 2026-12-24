@@ -1,20 +1,20 @@
 // A factory item as hostd puts it on the wire, its counts, metrics, reviews and logs. Free of zod and node imports: the app bundles it.
 import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
+import type { AgentConfig } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
 import { type FactoryKind, type FactoryWrite, type LineProject } from './factory-line.ts'
 import type { FactoryClassBy } from './factory-models.ts'
-import { type LineStep, type OwnStep, type Place, placeOf, type Standing } from './factory-steps.ts'
+import { type LineStep, type Place, placeOf, type Standing } from './factory-steps.ts'
 import type { Wait } from './factory-waits.ts'
 import type { FactoryLogCode, FactoryWhy } from './factory-why.ts'
 
-// A chat of an item's run, one a role and seat. role: a project's step's word is its agent's. seat: a reviewer's place in its round, from 0; every other role's is 0.
+// A chat of an item's run, one a role and seat. seat: a reviewer's place in its round, from 0; the builder's is 0.
 // session: absent, its chat is gone and only who it was is known. fallback: a reviewer's, the pool entry its seat takes
 // first, out when the chat was made, so it went to agent (absent: none was out).
 export interface ItemChat {
-  role: 'builder' | 'reviewer' | `role:${string}` | OwnStep
+  role: 'builder' | 'reviewer'
   seat: number
   session?: SessionId
   agent: AgentKind
@@ -55,8 +55,8 @@ export interface FactoryItem extends Standing {
   heldUntil: number | null // merged: its window's end
   run: number // 1, then one more each time the key is enqueued again
   // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
-  // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
-  // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>").
+  // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptedBy: who
+  // accepted its document ("human", before 0.14.0 "role:<name>").
   // maxUsd, maxTurns: its own limits under its class's (a rule's), null: its class's.
   // class: its class (FACTORY_CLASSES), set once: by a rule, else the default (kind: a kind's, before 0.11.0),
   // and raised to FACTORY_PROTECTED_CLASS when its branch touches a protected path; classBy says which. The human's (the acts go and class)
@@ -71,7 +71,6 @@ export interface FactoryItem extends Standing {
   // one never clears (the item is held). Queued and not all cleared yet, it waits (blockers): it neither
   // starts nor holds a wip place (checked with the PR poll).
   blockedBy: string[]
-  acceptor: FactoryAcceptor
   acceptedBy: string | null
   amended?: { id: string; from: string; to: string }[] // the ticket's criteria that the human changed for the run
   maxUsd: number | null
@@ -88,12 +87,12 @@ export interface FactoryItem extends Standing {
 export const builderOf = (i: Pick<FactoryItem, 'chats'>) => i.chats.find((c) => c.role === 'builder')
 export const reviewerOf = (i: Pick<FactoryItem, 'chats' | 'review'>) =>
   i.chats.findLast((c) => c.role === 'reviewer' && (!i.review || c.seat === i.review.seat))
-// The chat of the step it stands at: a project's step's has the step's id as its role, and keeps it while parked.
+// The chat of the step it stands at: none at a project's step.
 export const stepChatOf = (
   i: Pick<FactoryItem, 'chats' | 'review' | keyof Standing> & { hold?: unknown; waits?: unknown },
 ) => {
   const at = placeOf(i)
-  return at === 'build' ? builderOf(i) : at === 'review' ? reviewerOf(i) : i.chats.find((c) => c.role === i.step)
+  return at === 'build' ? builderOf(i) : at === 'review' ? reviewerOf(i) : undefined
 }
 // The agent it is shown with: its run's builder, else the human's pick.
 export const agentOf = (i: Pick<FactoryItem, 'chats' | 'pick'>): AgentKind | null =>
@@ -147,7 +146,7 @@ export const counted = (r: {
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
 // a hold or on their builder's questions, pending ones up to now; inWindow: at their window now. All of these count
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
-// acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
+// human's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 // released: the runs released in a tag then; reinspects: the inspections then past each run's first; rounds: the runs
 // that went to pr then (prs) and their inspections (n). you: the human's decisions in the journal then.
 // Minutes: the middle value of n, and the one that nine of ten do not pass.
@@ -255,7 +254,7 @@ export interface FactoryReview {
 // "Acceptance criteria" heading; detail: how many), kind (E4: its "Kind: <name>" line names a kind of the project;
 // detail: the name, "" none), blockers (E5: each blocked-by link's ticket done or canceled; detail: the open ones, "KEY
 // state" comma-separated; not ready only by these, it is taken in and waits queued, checked again before it starts),
-// line (E6: no item of its key on the line; detail: its state on the line, or "report"), epic (E7: no tickets under it;
+// line (E6: no item of its key on the line; detail: its state on the line), epic (E7: no tickets under it;
 // detail: how many). writes: red, and the foreman writes them. An unread ticket's row has the first two alone. detail is data: the client words it.
 export interface FactoryFact {
   id: 'tracker' | 'factory' | 'open' | 'criteria' | 'kind' | 'blockers' | 'line' | 'epic'
@@ -310,7 +309,7 @@ export interface FactoryLog {
   reason: string | null
   code?: FactoryLogCode | null // what the reason is; none: a plain note
   // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
-  // "rule release": [factory.release]), "role:<name>", before 0.14.0 "decide:<spec>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
+  // "rule release": [factory.release]), before 0.14.0 "role:<name>" and "decide:<spec>", before 0.12.0 "opinion:<spec>" and "product:<name>"; null: the line's own.
   by: string | null
 }
 // One criterion's answer; text: the criterion, as hostd put it to the reviewer.

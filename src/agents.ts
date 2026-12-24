@@ -21,11 +21,7 @@ export interface AgentTraits {
   anthropic: boolean
   // It has a plan mode: it reads and plans, and changes nothing until it ends.
   plan: boolean
-  // Its chat can be a factory role's: read-only by its plan mode and denied tools (settings refuse
-  // any other).
-  roles: boolean
-  // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item, or do a
-  // project's step that does not commit.
+  // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
   reviews: boolean
   // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
   transcripts: boolean
@@ -122,7 +118,6 @@ export const AGENT_TRAITS = {
     homeDir: '.claude',
     anthropic: true,
     plan: true,
-    roles: true,
     reviews: true,
     transcripts: true,
     commands: true,
@@ -182,7 +177,6 @@ export const AGENT_TRAITS = {
     homeDir: '.codex',
     anthropic: false,
     plan: true,
-    roles: false,
     reviews: true,
     transcripts: true,
     commands: true,
@@ -240,7 +234,6 @@ export const AGENT_TRAITS = {
     homeDir: null,
     anthropic: false,
     plan: false,
-    roles: false,
     reviews: false,
     transcripts: false,
     commands: true,
@@ -293,7 +286,6 @@ export const AGENT_TRAITS = {
     homeDir: null,
     anthropic: false,
     plan: true,
-    roles: false,
     reviews: false,
     transcripts: false,
     commands: false,
@@ -342,7 +334,6 @@ export const AGENT_TRAITS = {
     homeDir: '.grok',
     anthropic: false,
     plan: true,
-    roles: false,
     reviews: false,
     transcripts: false,
     commands: true,

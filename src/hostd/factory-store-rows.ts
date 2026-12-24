@@ -7,7 +7,6 @@ import {
   type ItemChat,
   type AgentKind,
   type AskOption,
-  type FactoryAcceptor,
   type FactoryClassBy,
   type FactoryDecision,
   type FactoryItem,
@@ -22,9 +21,7 @@ import {
   type FactoryVerdict,
   type FactoryWhy,
   type FactoryWrite,
-  isOwn,
   LINE,
-  nameOf,
   type ProviderOut,
   type Question,
   type ViewState,
@@ -101,7 +98,6 @@ export type ItemRow = {
   merged_at: number | null
   source: FactoryItem['source']
   spawned_from: string | null
-  acceptor: FactoryAcceptor
   max_usd: number | null
   max_turns: number | null
   reviewers: number | null
@@ -118,9 +114,7 @@ export type ItemRow = {
   disputes: number
   dropped_criteria: string | null
   amended: string | null
-  lowered: number
   accepted_by: string | null
-  report: number
   lessons: string | null
   done: string
   builder_agent: AgentKind | null
@@ -158,16 +152,12 @@ export type ItemRow = {
   went: string | null
   poll_at: number | null
   hold_why: string | null
-  asked: string | null
-  outcome: string | null // StepOutcome, JSON
 }
-// What the agent of a project's step answered (factory_outcome), till its turn's end takes the item on.
-export type StepOutcome = { outcome: string; note: string }
-// A chat binding (factory_chats): one chat of a run in one role. role: builder, reviewer (one a seat), or
-// role:<name> (a role of [roles]). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
+// A chat binding (factory_chats): one chat of a run in one role. role: builder, or reviewer (one a
+// seat). session: its chat (null: none yet, or let go). agent, fallback: a reviewer's
 // (ItemChat's). sent, turns: the messages the line sent it for the matter open now, and its
 // turns counted (fewer turns than messages: a turn a restart cut short). judged: a builder's, the seq of the chat's last
-// turn event the line judged (the human's engine v2 design, 2026-12-17, I4); other roles' answers are counted instead.
+// turn event the line judged (the human's engine v2 design, 2026-12-17, I4); a reviewer's answers are counted instead.
 export type ChatRole = ItemChat['role']
 export type ChatRow = {
   project: ProjectId
@@ -387,14 +377,10 @@ export const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => (
   until: until!,
 })
 // factory_items' asking and dispute as written; dispute with the human's verdict on it (the acts keep, dropCriterion).
-// asking's to: a role's name or 'human'; unanswered: the role that gave no answer.
 export type Asking = {
-  to: string
   question: string
   options?: AskOption[]
   ts: number
-  unanswered?: string
-  by?: string
 }
 export type Dispute = {
   criterion: string
@@ -444,9 +430,6 @@ export const wentAt = (s: string, from: string | null, to: string) =>
   JSON.stringify(
     Object.fromEntries(Object.entries(wentOf(s)).map(([k, x]) => [k, x.sha && x.sha === from ? { ...x, sha: to } : x])),
   )
-// The outcome of the project's step that the item stands at, while the item has yet to move on from it.
-export const answeredAs = (r: { step: StepId | null; went?: string | null }) =>
-  r.step && isOwn(r.step) ? wentOf(r.went)[nameOf(r.step)]?.outcome : undefined
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
@@ -497,7 +480,6 @@ export const toItem = (
     parent: r.parent ?? null,
     parentTitle: r.parent_title ?? null,
     blockedBy: keysOf(r.blocked_by),
-    acceptor: r.acceptor,
     acceptedBy: r.accepted_by ?? null,
     maxUsd: r.max_usd ?? null,
     maxTurns: r.max_turns ?? null,
@@ -517,5 +499,4 @@ export type StoreCtx = {
   raw: Database
   whereOf: (project: string | undefined) => readonly [string, readonly string[]]
   PENDING: string
-  HOLDS: string
 }

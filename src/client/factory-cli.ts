@@ -27,14 +27,14 @@ import { decisionLine } from './decisions.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] line <project> [KEY-1]
-       duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
+       duckdock factory [--host H] enqueue [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already|rerun|skip
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> ${GATE_VERDICTS.join('|')} [note...]
-       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject|seen|OUTCOME [note...]
+       duckdock factory [--host H] accept --wait ID <project> <KEY-1> accept|reject [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
        duckdock factory [--host H] answer <project> <KEY-1> <text...>
        duckdock factory [--host H] decisions [project] [search...]
@@ -169,11 +169,10 @@ export async function main(argv: string[]) {
   let host = 'local'
   if (argv[0] === '--host') [, host = fail(), ...argv] = argv
   else if (argv[0] === 'line' && argv[1] === '--host') host = argv.splice(1, 2)[1] ?? fail()
-  let acceptor: 'human' | undefined, agent: AgentKind | undefined, model: string | undefined
-  while (argv[0] === 'enqueue' && ['--acceptor', '--agent', '--model'].includes(argv[1]!)) {
+  let agent: AgentKind | undefined, model: string | undefined
+  while (argv[0] === 'enqueue' && ['--agent', '--model'].includes(argv[1]!)) {
     const [, flag, v = fail()] = argv.splice(0, 3, 'enqueue')
-    if (flag === '--acceptor') acceptor = v === 'human' ? v : fail()
-    else if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
+    if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
     else model = v
   }
   const answers = ['resolve', 'gate', 'accept', 'dispute', 'answer'].includes(argv[0]!)
@@ -203,8 +202,7 @@ export async function main(argv: string[]) {
       ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []),
       [
         dispute && `disputes ${dispute.criterion}`,
-        q && `asks ${q.who ?? 'human'}`,
-        waitOf(i, 'report') && `seen? ${i.acceptedBy}`,
+        q && 'asks human',
         i.why && whyText(i.why),
         ...i.waits
           .filter((w) => w.by === 'human')
@@ -251,7 +249,6 @@ export async function main(argv: string[]) {
     const r = await call('factory.enqueue', {
       project: pid(project),
       key: rest[0]!,
-      ...(acceptor && { acceptor }),
       ...(agent && { agent }),
       ...(model && { model }),
     })
@@ -266,8 +263,7 @@ export async function main(argv: string[]) {
   else if (cmd === 'gate' && rest.length >= 2 && gateVerdict(rest[1]!)) {
     const verdict = gateVerdict(rest[1]!)!
     await act(rest[0]!, { do: verdict, ...noted })
-  } else if (cmd === 'accept' && rest.length >= 2 && rest[1] === 'seen') await act(rest[0]!, { do: 'seen', ...noted })
-  else if (cmd === 'accept' && rest.length >= 2) {
+  } else if (cmd === 'accept' && rest.length >= 2) {
     const outcome = rest[1]!
     // an accept of one with its PR open signs its sha
     await act(rest[0]!, (i) =>

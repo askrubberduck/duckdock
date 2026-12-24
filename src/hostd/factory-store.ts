@@ -4,7 +4,7 @@ import { notStarted } from '../protocol.ts'
 import { chatStore } from './factory-store-chats.ts'
 import { journalStore } from './factory-store-journal.ts'
 import { lineStore } from './factory-store-line.ts'
-import { baseSql, inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
+import { inPlaces, type ItemPatch, type ItemRow } from './factory-store-rows.ts'
 import { factoryTables } from './factory-store-tables.ts'
 import type { Bind } from './schema.ts'
 
@@ -23,7 +23,6 @@ export {
   droppedOf,
   keysOf,
   logOf,
-  answeredAs,
   said,
   stepOf,
   toItem,
@@ -49,7 +48,6 @@ export {
   type Out,
   type ProviderWas,
   type RunRow,
-  type StepOutcome,
   type TicketRow,
   type SpecRow,
   whyTextOf,
@@ -99,8 +97,6 @@ export function createFactoryStore(conn: Database) {
     project === undefined ? (['', []] as const) : (['WHERE project = ?', [project]] as const)
   // The writes waiting at the gate or queued (mine's): their keys' versions move with the line's own writes.
   const PENDING = inPlaces(notStarted)
-  // A run in its held window, where a revert still escapes it: merged code, or a document a role accepted (held_until set).
-  const HOLDS = `(${baseSql('step')} = 'window' OR (end = 'accepted' AND held_until IS NOT NULL))`
 
   // A row's columns f set, updated_at now; where's ? bound to keys.
   const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: Bind) => {
@@ -116,7 +112,7 @@ export function createFactoryStore(conn: Database) {
       .run(...Object.values(f), Date.now(), ...keys)
   }
 
-  const ctx = { raw, whereOf, PENDING, HOLDS }
+  const ctx = { raw, whereOf, PENDING }
 
   return {
     // Where an item stands and its ver, with its other columns f: the machine's alone (factory.ts passes it to createMachine

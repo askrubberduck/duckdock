@@ -198,7 +198,8 @@ export function createHuman(cx: Deps, mods: () => Ctx) {
       // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
       toPr(r) {
         return going(r, async () => {
-          if (isDoc(r)) throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`)
+          if (isDoc(r))
+            throw new Error(`${r.key} is a ${r.kind} item: its document waits for your accept, not for a PR`)
           if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
           const w = r.workspace ? db.workspace(r.workspace) : null
           if (!w?.branch) throw new Error(`${r.key} has no workspace branch`)

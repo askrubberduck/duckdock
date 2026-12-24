@@ -35,7 +35,6 @@ export async function main() {
     reviewer = process.env.DUCKDOCK_MCP_REVIEWER === '1',
     builder = process.env.DUCKDOCK_MCP_BUILDER === '1',
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
-    role = process.env.DUCKDOCK_MCP_ROLE === '1',
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
     labs = process.env.DUCKDOCK_MCP_SUBAGENTS,
     subagents: false | 'start' | 'wait' = labs === 'wait' || labs === 'start' ? labs : false,
@@ -43,7 +42,7 @@ export async function main() {
     artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1' && { ...(copy && { copy }) }
   const home = process.env.DUCKDOCK_HOME ?? duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
-  const flags = { write, tickets, reviewer, builder, doc, role, board, artifacts, subagents }
+  const flags = { write, tickets, reviewer, builder, doc, board, artifacts, subagents }
   const out = (m: object) => process.stdout.write(rpcLine({ jsonrpc: '2.0', ...m }))
   // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.
   const at = process.argv.indexOf('--relay'),

@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its linked ticket (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_outcome in a role's chat or a step's agent's (DUCKDOCK_MCP_ROLE). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other. MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 
@@ -73,7 +73,7 @@ const WAITED = {
 // the `line` ones: it talks to the line alone, its builder through factory_ask). board, artifact, wait (session_wait): only while
 // that Labs feature is on. send: the call's params; text: what the agent reads of the answer. Whether it only reads is
 // MCP_READ_TOOLS' (adapters gate by it too).
-type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code' | 'role'
+type For = 'ticket' | 'chat' | 'reviewer' | 'builder' | 'doc' | 'code'
 function tool<M extends AgentMethod, A extends z.ZodType>(t: {
   name: string
   for: For
@@ -491,16 +491,15 @@ const TOOLS = [
     }),
     text: (r) => proposedText(r.key),
   }),
-  // Only in a builder chat (DUCKDOCK_MCP_BUILDER): a question to a role or the human, as factory.ask.
+  // Only in a builder chat (DUCKDOCK_MCP_BUILDER): a question to the human, as factory.ask.
   tool({
     name: 'factory_ask',
     for: 'builder',
     method: 'factory.ask',
-    description: `Ask one of the project's roles (an architect, say) or the human a question you cannot settle from the code and the task. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking. Word the question in short, plain sentences: the fact you lack and why it blocks you, no preamble. Offer choices as options, not as lettered prose in the question; the human can always type their own answer.`,
+    description: `Ask the human a question you cannot settle from the code and the task. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking. Word the question in short, plain sentences: the fact you lack and why it blocks you, no preamble. Offer choices as options, not as lettered prose in the question; the human can always type their own answer.`,
     args: PARAMS['factory.ask'].omit(noToken),
     send: (a, token) => ({
       token,
-      to: a.to,
       question: a.question,
       ...(a.options !== undefined && { options: a.options }),
     }),
@@ -537,32 +536,6 @@ const TOOLS = [
     send: (a, token) => ({ token, ref: a.ref, evidence: a.evidence }),
     text: () => 'Recorded. Stop here: a reviewer checks it once your turn ends.',
   }),
-  // Only in a role's chat (DUCKDOCK_MCP_ROLE): its answer to the builder's question, as factory.role_answer.
-  tool({
-    name: 'factory_answer',
-    for: 'role',
-    method: 'factory.role_answer',
-    description: "Answer the builder's question you were asked: the answer goes to it as its next message. Then stop.",
-    args: PARAMS['factory.role_answer'].omit(noToken),
-    send: (a, token) => ({ token, text: a.text }),
-    text: () => 'Answer sent to the builder. Stop here.',
-  }),
-  // Only in the chat of a role or of a step's agent (DUCKDOCK_MCP_ROLE): its answer at the step, as factory.outcome.
-  tool({
-    name: 'factory_outcome',
-    for: 'role',
-    method: 'factory.outcome',
-    description:
-      'Answer the step of the factory line that you are asked or do: outcome is one of the words the step names (a document: accept or reject), with a note saying why. revert: true, with no outcome, takes back a document you accepted, within its held window. Then stop.',
-    args: PARAMS['factory.outcome'].omit(noToken),
-    send: (a, token) => ({
-      token,
-      ...(a.outcome !== undefined && { outcome: a.outcome }),
-      ...(a.note !== undefined && { note: a.note }),
-      ...(a.revert !== undefined && { revert: a.revert }),
-    }),
-    text: () => 'Recorded. Stop here.',
-  }),
 ]
 type ListedFlags = {
   write: boolean
@@ -570,7 +543,6 @@ type ListedFlags = {
   reviewer?: boolean
   builder?: boolean
   doc?: boolean
-  role?: boolean
   board?: boolean // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
   artifacts?: false | { copy?: string } // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
   // built-in subagents (DUCKDOCK_MCP_SUBAGENTS, spawn.native): off, none of session_start's history and as; wait: session_wait too,
@@ -583,12 +555,11 @@ export const listed = ({
   reviewer = false,
   builder = false,
   doc = false,
-  role = false,
   board = false,
   artifacts = false,
   subagents = false,
 }: ListedFlags) => {
-  const line = reviewer || builder || role // a line's chat: the board alone (hostd lets a reviewer or role read it only between its calls)
+  const line = reviewer || builder // a line's chat: the board alone (hostd lets a reviewer read it only between its calls)
   const on: Record<For, boolean> = {
     ticket: tickets,
     chat: true,
@@ -596,7 +567,6 @@ export const listed = ({
     builder,
     doc: builder && doc,
     code: builder && !doc,
-    role,
   }
   return TOOLS.filter(
     (t) =>

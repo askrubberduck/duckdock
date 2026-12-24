@@ -166,7 +166,6 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
       ...m.v.lane!.item!,
       waits: [need],
       ...stand('accept'),
-      acceptor: 'human' as const,
       result: 'Cache the lookup per request.',
     },
     pin: { ...m.v.lane!.pin, need },
@@ -242,7 +241,7 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
 })
 
 // DD-173: a line chat's kind line, the chats it names, archived or gone too; the human's chat no one checks: none.
-test("the kind line: a builder, a factory reviewer, a role and a review's reviewer name their chats", () => {
+test("the kind line: a builder, a factory reviewer and a review's reviewer name their chats", () => {
   const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
   const pin = (l: KindLine) =>
     html(
@@ -258,13 +257,9 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     return { l, text: pin(l).replace(/<[^>]+>/g, '') }
   }
   expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
-  expect([line(k.reviewer).l.of?.id, line(k.role).l.of?.id, line(k.check).l.of?.id]).toEqual([
-    'b1',
-    'b1',
-    'b1',
-  ] as never)
+  expect([line(k.reviewer).l.of?.id, line(k.check).l.of?.id]).toEqual(['b1', 'b1'] as never)
   expect(pin(line(k.check).l)).toContain('<button class="link">DD-29 Flakes under load</button>')
-  expect(kindLine({ ...k.role, kind: 'chat' }, k.all)).toBeNull()
+  expect(kindLine({ ...k.builder, kind: 'chat' }, [])).toBeNull()
   // in the pin's place: its needs-you and Answer ride on the line
   const parked = {
     ...line(k.builder).l,

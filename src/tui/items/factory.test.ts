@@ -63,7 +63,7 @@ const screen = (fac: Record<string, Result<'factory.list'>>, cols = 160, fv: Fac
   return { ...l, text: l.rows.map((r) => txt(paint(r, sel))) }
 }
 const asking = (q: string): Partial<LineItem> => ({
-  asking: { to: 'human', question: q, ts: 0 },
+  asking: { question: q, ts: 0 },
 })
 
 const line = () =>
@@ -184,7 +184,7 @@ test("the card's answer: a typed one, to the question that the card shows, not o
   await pick(c, 'a')
   const r = pops.at(-1)!
   expect(r.k).toBe('rename')
-  const next = { to: 'human', question: 'drop it?', ts: 9 }
+  const next = { question: 'drop it?', ts: 9 }
   fac.box = list([factoryItem(p1, 'DD-1', 'build', 0, { asking: next })])
   if (r.k === 'rename') await r.save('keep them')
   expect(calls[0]).toEqual([
@@ -385,16 +385,8 @@ test("the rows: enter opens a ticket's card, a queued one's shift reranks it", (
   expect(items.find((x) => x.id === 'box/p1/DD-1')!.shift).toBeUndefined()
 })
 
-test('the card: seen and settle on keys of their own', async () => {
-  const seen = card(factoryItem(p1, 'DD-1', 'accepted', 0, { report: true, acceptedBy: 'role:architect' }))
-  await pick(seen.c, 's')
-  expect(seen.calls[0]).toEqual([
-    'box',
-    'factory.act',
-    { project: p1, key: 'DD-1', wait: expect.any(String), act: { do: 'seen' } },
-  ])
+test('the card: settle on a key of its own', async () => {
   const settle = card(factoryItem(p1, 'DD-2', 'escaped', 0, { unsettled: true } as Partial<FactoryItem>))
-  expect(Object.keys(settle.c.opts)).not.toContain('s')
   await pick(settle.c, 'u')
   expect(settle.calls[0]).toEqual(['box', 'factory.act', { project: p1, key: 'DD-2', act: { do: 'settle' } }])
 })

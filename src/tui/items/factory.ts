@@ -579,10 +579,10 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const q = waitOf(i, 'question'),
     dispute = waitOf(i, 'dispute')
   let doc: string | undefined, card: string | undefined
-  // its document or matter on top: a delivered one's or a report's result, a write batch's rows
+  // its document or matter on top: a delivered one's result, a write batch's rows
   // as the agent wrote them (shown, never rendered)
-  if (waitOf(i, 'step')?.by === 'human' || waitOf(i, 'report'))
-    ((doc = i.result ?? ''), (card = waitOf(i, 'step')?.question ?? titleOf(i)))
+  const step = waitOf(i, 'step')
+  if (step) ((doc = i.result ?? ''), (card = step.question ?? titleOf(i)))
   const need = needOf(i)
   const f = foremanOf(i) // the foreman's advice
   if (f?.reason || f?.talk.length) ((card = headOf(f)), (doc = foremanDoc(f)))
@@ -617,7 +617,6 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ],
     keep: () => ['k', t('factory.keep'), send({ do: 'keep' })],
     dropCriterion: () => ['d', t('factory.dropCriterion'), send({ do: 'dropCriterion' })],
-    seen: () => ['s', t('factory.seen'), send({ do: 'seen' })],
     // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
     go: () => [
       'g',

@@ -148,14 +148,12 @@ export const shownItem = (
     led: _led,
     own: _n,
     holdWhy: _y,
-    asked: _q,
     ver: _v,
     busy: _b,
     asking: _a,
     dispute: _d,
     ask: _k,
     watch: _w,
-    report: _r,
     blocked: _l,
     waitUntil: _u,
     limit: _m,
@@ -254,9 +252,7 @@ export const lineItem = (
   url: null,
   blockedBy: [],
   blocked: false,
-  acceptor: 'human',
   acceptedBy: null,
-  report: false,
   maxUsd: null,
   maxTurns: null,
   class: null,
@@ -299,7 +295,7 @@ export const item = (o: Partial<LineItem> = {}): FactoryItem =>
         },
       ],
     },
-    asking: { to: 'human', question: 'Fork the harness or patch bun?', ts: T0 + 91 * 60_000 },
+    asking: { question: 'Fork the harness or patch bun?', ts: T0 + 91 * 60_000 },
     blockedBy: ['DD-27', 'DD-28'],
     updatedAt: T0 + 91 * 60_000,
     ...o,
@@ -308,7 +304,7 @@ export const item = (o: Partial<LineItem> = {}): FactoryItem =>
 export const lineProject = (o: Partial<LineProject> = {}): LineProject => ({ held: 0, week: 0, mergeQueue: [], ...o })
 
 // The line chats' kind lines (DD-173), of DD-29 (item) in project p1, from base (any chat): its builder b1 in review
-// round 2 with a seat of 3 passed, asking the architect; its reviewer 2 (r2); the architect's role chat (a1); a review's
+// round 2 with a seat of 3 passed, asking the human; its reviewer 2 (r2); a review's
 // reviewer of b1 (c1).
 export function kindChats(base: Session) {
   const ws = { ...base.workspace, projectId: asProjectId('p1'), branch: 'dd-29-flakes' },
@@ -320,8 +316,7 @@ export function kindChats(base: Session) {
     title,
     asking: {
       kind: 'question',
-      by: 'role',
-      who: 'architect',
+      by: 'human',
       id: String(T0),
       since: T0,
       text: 'v1 columns?',
@@ -335,7 +330,6 @@ export function kindChats(base: Session) {
     title: `reviewer 2: ${title}`,
     check: { round: 2, pass: null },
   })
-  const role = chat('a1', { kind: 'role', role: 'architect', title: 'architect' })
   const check = chat('c1', {
     kind: 'reviewer',
     reviewOf: b1,
@@ -345,9 +339,8 @@ export function kindChats(base: Session) {
   return {
     builder,
     reviewer,
-    role,
     check,
-    all: [builder, reviewer, role, check],
+    all: [builder, reviewer, check],
     item: item({ ...stand('review'), session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
   }
 }
