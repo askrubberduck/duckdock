@@ -321,10 +321,11 @@ html:is(.phone, .tablet) .topbar {
 .empty-chat {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-6) 0;
-  border-top: 1px solid var(--border);
+  margin-block: auto;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 /* a row of icon buttons (a turn's copy, fork) */
 .icon-row {
