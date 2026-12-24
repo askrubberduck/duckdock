@@ -49,6 +49,8 @@ Run `bun run check` (format, lint, types) and the tests of the part that you edi
   (`scripts/test-budget.json`), and `bun run check` holds it.
 - Interface text is in English and Russian. Add each key to `src/i18n/en.ts` and `src/i18n/ru.ts`. If you do not
   know Russian, say so in the PR.
+- A change of what an agent, a device or a project's own file may do changes [docs/security.md](docs/security.md)
+  too.
 
 ## Open the PR
 
