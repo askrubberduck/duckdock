@@ -3,7 +3,9 @@
 import { expect, test } from 'bun:test'
 
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
-import { createTickets, patchTrackers, trackerPace, type Trackers } from './tickets.ts'
+import { patchTrackers } from './tickets-config.ts'
+import { trackerPace } from './tickets-port.ts'
+import { createTickets, type Trackers } from './tickets.ts'
 
 const T = 'tok_SECRETSECRET123'
 const ON: Trackers = {

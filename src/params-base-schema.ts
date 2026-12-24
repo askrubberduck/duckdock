@@ -286,7 +286,7 @@ export const keys30 = rule<string[]>(
   'up to 30 ticket keys',
   (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)),
 )
-// tracker.call's args, as an agent's ticket tools give them (mcp.ts): shape only. Each op's own checks (tickets.ts runOp,
+// tracker.call's args, as an agent's ticket tools give them (mcp.ts): shape only. Each op's own checks (tickets-acts.ts runOp,
 // drafts; factory.ts checkWrite) run where the op runs, on the client's side of a relay too.
 const keys = (what: string, e = { error: what }) => z.array(z.string(e), e).max(30, e)
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
@@ -340,7 +340,7 @@ export const trackerArgs = z.object(
 )
 export type TrackerArgs = z.infer<typeof trackerArgs>
 
-// Each tracker op's own args (tickets.ts runOp, ticketAct, drafts), parsed where the op runs. Semantic checks (refs
+// Each tracker op's own args (tickets-acts.ts runOp, ticketAct, drafts), parsed where the op runs. Semantic checks (refs
 // unique, a parent earlier, a key not its own relation) stay in drafts and runOp.
 const T = { error: 'a table' }
 // draft, refined: TicketDraft is its shape.
@@ -377,7 +377,7 @@ export const OP_ARGS = {
   edit: z.object({ ...edit, mapped }, T),
   link: z.object({ ...link, mapped }, T),
 } satisfies Record<TrackerOp, z.ZodType>
-// The app's ticket acts (serve's wire, tickets.ts ticketAct). create's title, body and parent: drafts'.
+// The app's ticket acts (serve's wire, tickets-acts.ts ticketAct). create's title, body and parent: drafts'.
 export const ticketActs = z.discriminatedUnion(
   'op',
   [

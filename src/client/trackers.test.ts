@@ -8,7 +8,7 @@ import type { Socket } from 'bun'
 
 import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
-import { syncedOf } from '../tickets-shared.ts'
+import { syncedOf } from '../tickets-config.ts'
 import type { Trackers } from '../tickets.ts'
 import { createClient } from './conn.ts'
 

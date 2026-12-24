@@ -1,18 +1,17 @@
 /** @jsxImportSource react */
-// The forges' sign-in (on Settings › Git): the CLIs' on every host, the tokens' in a host's row, and Settings › Trackers: Linear's and Jira's tokens, GitHub's and GitLab's Issues by a host's login or a token, then the
+// Settings › Trackers: Linear's and Jira's tokens, GitHub's and GitLab's Issues by a host's login or a token, then the
 // trackers' agents mode and the repos mapped to their projects.
 import { useState } from 'react'
 
-import { usePageRead } from '../client/scope.ts'
 import { loadTickets, state } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
-import type { Client, HostState } from '../client/types.ts'
+import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { FORGE_CLI, FORGE_CLIS, FORGE_TOKENS, FORGES, originKey, secretRef, TOKEN_FORGES } from '../protocol.ts'
+import { FORGE_CLI, FORGE_CLIS, originKey } from '../protocol.ts'
 import { repoOn } from '../tickets-issues.ts'
 import {
   AGENTS_MODES,
-  ISSUE_PREFIX,
+  isIssueTracker,
   ISSUE_SITE,
   ISSUE_TRACKERS,
   type IssueTracker,
@@ -24,113 +23,13 @@ import {
   type TrackersPatch,
   type TrackersView,
 } from '../tickets-shared.ts'
-import { KeyField } from './agent-providers.tsx'
-import { HostsTable } from './agents-hosts.tsx'
-import { type AgentsPage } from './agents.tsx'
 import type { WsClient } from './app-types.ts'
 import { useHostStatuses } from './hooks/use-host-statuses.ts'
-import { useHostSettings } from './settings-host.tsx'
-import { AutoField, useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
+import { useLoad, useSave, Row, Sec, Mark, Err, type Save } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg, Select } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
-
-// Each forge CLI's sign-in on every host (FORGE_CLIS): one table a forge.
-export function ForgeSignin({
-  client,
-  login,
-  logout,
-  install,
-}: { client: Client } & Pick<Parameters<typeof AgentsPage>[0], 'login' | 'logout' | 'install'>) {
-  const { sts, ask } = useHostStatuses(client)
-  return (
-    state.hosts.length > 0
-    && FORGE_CLIS.map((cli) => (
-      <HostsTable
-        key={cli}
-        id={cli}
-        hosts={state.hosts}
-        sts={sts}
-        recheck={(n) => void ask(n, true)}
-        login={(on, device) => login(on, cli, device)}
-        logout={(on) => logout(on, cli)}
-        install={install}
-      />
-    ))
-  )
-}
-
-// One host's tokens of the forges with no CLI (FORGE_TOKENS): each a secret that the host's env names; the rest of such
-// a forge's variables (an organization, an email) is plain env. Never the shared list: its copy comes to the host later or
-// not at all, and a reference with no secret fails the whole host env.
-export function ForgeTokens({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, setHost } = useHostSettings(client, h)
-  const { v: secrets, err: secretsErr, reload } = usePageRead(client.call, h.name, 'secrets')
-  const s = useSave(),
-    key = useSave()
-  const setEnv = (k: string, v: string | null) => setHost({ env: { [k]: v } })
-  // the reference goes before its secret does: the env never names a deleted one
-  const save = (k: string) => (value: string | null | undefined, use: boolean) =>
-    key.go(async () => {
-      if (value) await client.call(h.name, 'secret.set', { name: k, value })
-      const ref = use ? secretRef(k) : null
-      if (ref !== (hs?.env?.[k] ?? null)) await setEnv(k, ref)
-      if (value === null) await client.call(h.name, 'secret.delete', { name: k })
-      await reload()
-    })
-  return (
-    <Sec
-      id="forgeTokens"
-      title={t('settings.git.tokens')}
-      head={
-        <>
-          <span className="grow" />
-          <Mark s={key} />
-          <Mark s={s} />
-        </>
-      }
-    >
-      <small className="muted">{t('settings.git.tokensNote')}</small>
-      <Err e={err || secretsErr || key.err || s.err} />
-      {hs
-        && TOKEN_FORGES.map((f) => {
-          const [token, ...rest] = FORGE_TOKENS[f].env
-          return (
-            <div key={f}>
-              <b>{FORGES[f].name}</b>
-              {/* one token action at a time: a token in removal may not be used again */}
-              <fieldset
-                className="host-page"
-                disabled={key.busy}
-              >
-                <KeyField
-                  name={token}
-                  envVar={token}
-                  secrets={secrets}
-                  own
-                  used={hs.env?.[token] === secretRef(token)}
-                  save={save(token)}
-                />
-              </fieldset>
-              {rest.map((k) => (
-                <AutoField
-                  key={k}
-                  label={k}
-                  value={hs.env?.[k] ?? ''}
-                  save={(v) => s.go(() => setEnv(k, v || null))}
-                  hint={t(`settings.git.tokenEnv.${k}`)}
-                  className="mono"
-                  name={k}
-                  disabled={isRemote}
-                />
-              ))}
-            </div>
-          )
-        })}
-    </Sec>
-  )
-}
 
 // An issue tracker's access: the gh or glab login of a host, or a token. Keyed by what is saved: a save resets the draft.
 export function IssueAccess({
@@ -506,10 +405,7 @@ function RepoRow({
   save: (k: string, m: RepoMap | null) => void
 }) {
   // an issue tracker has the repos of its site only
-  const has = (x: Tracker) => {
-    const i = ISSUE_TRACKERS.find((y) => y === x)
-    return x === m?.tracker || !i || !!repoOn(v[i]?.site ?? ISSUE_SITE[i], k)
-  }
+  const has = (x: Tracker) => x === m?.tracker || !isIssueTracker(x) || !!repoOn(v[x]?.site ?? ISSUE_SITE[x], k)
   const own = (x: Tracker | '') => (x && x === m?.tracker ? partOf(x, m) : '') ?? ''
   const [tr, setTr] = useState<Tracker | ''>(m?.tracker ?? '')
   const [key, setKey] = useState(own(tr))
@@ -546,7 +442,7 @@ function RepoRow({
             setTr(x)
             setKey(own(x))
             // an issue often has no assignee: the human's own alone would show few
-            setScope(x === m?.tracker ? (m.scope ?? '') : x && ISSUE_PREFIX[x] ? 'free' : '')
+            setScope(x === m?.tracker ? (m.scope ?? '') : x && isIssueTracker(x) ? 'free' : '')
           }}
           options={[
             { value: '' as const, label: t('trackers.allTrackers') },

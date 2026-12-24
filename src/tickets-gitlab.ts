@@ -11,9 +11,9 @@ import {
   progressLabels,
   repoOn,
 } from './tickets-issues.ts'
+// GitLab Issues' side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API v4: gitlab.com or your own server.
+import type { Kind, Rel, Req, TrackerPort } from './tickets-port.ts'
 import type { Ticket, Trackers } from './tickets-shared.ts'
-// GitLab Issues' side of the tickets' ops (tickets.ts TrackerPort), over its REST API v4: gitlab.com or your own server.
-import type { Kind, Rel, Req, TrackerPort } from './tickets.ts'
 
 // Its web_url is <site>/<group>/<project>/-/issues/12 (or /-/work_items/12).
 const pathOf = (i: GitlabIssue) => decodeURIComponent(new URL(i.web_url).pathname.split('/-/')[0]!.slice(1))

@@ -11,9 +11,9 @@ import {
   progressLabels,
   repoOn,
 } from './tickets-issues.ts'
+// GitHub Issues' side of the tickets' ops (tickets-port.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
+import type { Rel, Req, TrackerPort } from './tickets-port.ts'
 import { otherRepo, type Ticket, type Trackers } from './tickets-shared.ts'
-// GitHub Issues' side of the tickets' ops (tickets.ts TrackerPort), over its REST API: github.com or an Enterprise Server.
-import type { Rel, Req, TrackerPort } from './tickets.ts'
 
 const label = (x: GithubIssue['labels'][number]) => (typeof x === 'string' ? x : (x.name ?? ''))
 const pathOf = (i: GithubIssue) => new URL(i.html_url).pathname.split('/').slice(1, 3).join('/')

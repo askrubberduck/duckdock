@@ -64,6 +64,9 @@ export interface Created {
   key: string
   url: string
 }
+// The parent of a create's items that is none of them: a ticket there already.
+export const outerParent = (items: { ref: string; parent?: string }[]) =>
+  items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x))
 // A status a ticket can move to (statuses): id is the tracker's own (Linear's state, Jira's transition).
 export interface Status {
   id: string
@@ -98,67 +101,6 @@ export type TrackersView = {
   agents: AgentsMode
 }
 
-const siteView = (x: { site: string; host?: string }) => ({
-  site: x.site,
-  ...(x.host !== undefined && { host: x.host }),
-})
-export const trackersView = (c: Trackers): TrackersView => ({
-  ...(c.linear && { linear: { set: true } }),
-  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email, set: true } }),
-  ...(c.github && { github: { ...siteView(c.github), set: true } }),
-  ...(c.gitlab && { gitlab: { ...siteView(c.gitlab), set: true } }),
-  repos: c.repos ?? {},
-  agents: c.agents ?? 'relay',
-})
-
-export const hasTracker = (c: Trackers | SyncedTrackers) => TRACKERS.some((x) => c[x])
-const loginAt = (x: { site: string; host?: string }, name: string) => {
-  const v = siteView(x)
-  if (v.host === name) return { ...v, host: '' }
-  return v.host === '' ? { ...v, host: 'the hub' } : v // a hub's own login, as its member is told: not the member's
-}
-// The host whose login a tracker goes through ('': this one); undefined: its own key or token.
-export const loginHost = (c: Trackers | SyncedTrackers, x: Tracker): string | undefined => {
-  const t = c[x]
-  return t && 'host' in t ? t.host : undefined
-}
-export const signsIn = (c: Trackers | SyncedTrackers, x: Tracker) => loginHost(c, x) !== undefined
-// What a host keeps of the client's trackers (tracker.sync): no token. tokenOf's go apart, as secrets (TRACKER_SECRETS).
-// name: the host's; one that signs in there has host '' (its own login), one that signs in elsewhere that host's name.
-export const syncedOf = (c: Trackers, name: string): SyncedTrackers => ({
-  ...(c.linear && { linear: {} }),
-  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
-  ...(c.github && { github: loginAt(c.github, name) }),
-  ...(c.gitlab && { gitlab: loginAt(c.gitlab, name) }),
-  ...(c.repos && Object.keys(c.repos).length && { repos: c.repos }),
-})
-// before 0.13.0: c for a hostd without the issue trackers; undefined: it has none.
-export const withoutIssues = (c: Trackers): Trackers | undefined => {
-  const { github, gitlab, repos, ...rest } = c,
-    own = Object.entries(repos ?? {}),
-    kept = own.filter(([, m]) => !ISSUE_PREFIX[m.tracker])
-  return github || gitlab || kept.length < own.length ? { ...rest, repos: Object.fromEntries(kept) } : undefined
-}
-export const tokenOf = (c: Trackers): Record<Tracker, string | undefined> => ({
-  linear: c.linear?.apiKey,
-  jira: c.jira?.token,
-  github: c.github?.token,
-  gitlab: c.gitlab?.token,
-})
-// The two back in one, on the host: a tracker without its token is left out.
-export const withTokens = (t: SyncedTrackers, token: (x: Tracker) => string | undefined): Trackers => {
-  const of = (x: Tracker) => (t[x] ? token(x) : undefined),
-    [linear, jira, github, gitlab] = [of('linear'), of('jira'), of('github'), of('gitlab')]
-  return {
-    ...(linear && { linear: { apiKey: linear } }),
-    ...(t.jira && jira && { jira: { ...t.jira, token: jira } }),
-    ...(t.github
-      && (t.github.host !== undefined ? { github: t.github } : github && { github: { ...t.github, token: github } })),
-    ...(t.gitlab
-      && (t.gitlab.host !== undefined ? { gitlab: t.gitlab } : gitlab && { gitlab: { ...t.gitlab, token: gitlab } })),
-    ...(t.repos && { repos: t.repos }),
-  }
-}
 export const TRACKER_NAME: Record<Tracker, string> = {
   linear: 'Linear',
   jira: 'Jira',
@@ -175,6 +117,7 @@ export const prefixOf = (key: string) => key.split('-')[0]!
 // A tracker whose issues are numbered in each repo: the prefix duckdock gives their keys. The others' keys are unique.
 export const ISSUE_TRACKERS = ['github', 'gitlab'] as const satisfies readonly Tracker[]
 export type IssueTracker = (typeof ISSUE_TRACKERS)[number]
+export const isIssueTracker = (x: Tracker): x is IssueTracker => ISSUE_TRACKERS.some((y) => y === x)
 export const ISSUE_PREFIX: Partial<Record<Tracker, string>> = { github: 'GH', gitlab: 'GL' }
 // The site each is on unless the human names another.
 export const ISSUE_SITE: Record<IssueTracker, string> = { github: 'https://github.com', gitlab: 'https://gitlab.com' }
@@ -186,7 +129,7 @@ export const prefixOfMap = (m: RepoMap) => {
   return ISSUE_PREFIX[m.tracker] ?? (f && m[f]?.toUpperCase())
 }
 // The issue tracker whose keys have key's prefix.
-export const issueTracker = (key: string) => TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
+export const issueTracker = (key: string) => ISSUE_TRACKERS.find((x) => ISSUE_PREFIX[x] === prefixOf(key))
 // A key with the repo it needs, and the two as one id: what tells tickets apart wherever several repos' meet.
 export type TicketAt = Pick<Ticket, 'key' | 'repo'>
 export const ticketId = (t: TicketAt) => (t.repo ? `${t.repo}#${t.key}` : t.key)

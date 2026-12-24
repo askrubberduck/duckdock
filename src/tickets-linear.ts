@@ -1,9 +1,9 @@
 import type { z } from 'zod'
 
 import { linear as LIN, linearOk, type LinearNode, type LinearRelations } from './external-tracker-schema.ts'
+// Linear's side of the tickets' ops (tickets-port.ts TrackerPort), over its GraphQL API.
+import type { Kind, Rel, Req, TrackerPort } from './tickets-port.ts'
 import type { Category, Ticket } from './tickets-shared.ts'
-// Linear's side of the tickets' ops (tickets.ts TrackerPort), over its GraphQL API.
-import type { Kind, Rel, Req, TrackerPort } from './tickets.ts'
 
 const LINEAR = 'https://api.linear.app/graphql'
 const linearCat = (type?: string | null): Category =>

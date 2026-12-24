@@ -1,7 +1,7 @@
 // What the issue trackers share (tickets-github.ts, tickets-gitlab.ts): an issue has no status but open and closed, so
 // under way is a label, and its number is its repo's alone, so a port serves the one repo of its call (Project.origin).
 import { originKey } from './protocol.ts'
-import { ISSUE_PREFIX, ticketAt, type Category, type Status, type Ticket, type Tracker } from './tickets-shared.ts'
+import { ISSUE_PREFIX, ticketAt, type Category, type Status, type Ticket, type IssueTracker } from './tickets-shared.ts'
 
 export const IN_PROGRESS = 'in progress' // the label's name; read in any case
 
@@ -25,7 +25,7 @@ export const ISSUE_STATUS = {
   done: { id: 'done', name: 'Closed', category: 'done', type: 'done' },
   not_planned: { id: 'not_planned', name: 'Not planned', category: 'canceled', type: 'canceled' },
 } as const satisfies Record<string, Status & { type: string }>
-export type IssueStatus = keyof typeof ISSUE_STATUS
+type IssueStatus = keyof typeof ISSUE_STATUS
 export const issueStatus = (id: string): IssueStatus => {
   if (Object.hasOwn(ISSUE_STATUS, id)) return id as IssueStatus // checked: tsc does not narrow a string by hasOwn
   throw new Error(`no status ${id}`)
@@ -37,7 +37,7 @@ export const issueState = (s: IssueStatus): { state: string; category: Category 
 export const progressLabels = (labels: readonly string[]) => labels.filter((x) => x.toLowerCase() === IN_PROGRESS)
 
 // One tracker's keys in one repo. path: the repo's, undefined on another server.
-export function issueKeys(tracker: Tracker, site: string, path: string | undefined) {
+export function issueKeys(tracker: IssueTracker, site: string, path: string | undefined) {
   const host = new URL(site).hostname,
     prefix = `${ISSUE_PREFIX[tracker]}-`,
     moved = (to: string) => new Error(`${tracker}: moved to ${to}: set the project's origin to it`),

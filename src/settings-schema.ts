@@ -681,7 +681,7 @@ export const trackersFile = table({
   agents: agentsMode,
 })
 export type Trackers = z.infer<typeof trackersFile>
-// trackers.set's patch, whatever the UI sent (tickets.ts patchTrackers): null clears an entry; a patch of a tracker with
+// trackers.set's patch, whatever the UI sent (tickets-config.ts patchTrackers): null clears an entry; a patch of a tracker with
 // a site merges into the saved one (a new email keeps the token), checked whole once merged.
 const nonEmpty = rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 2000)
 export const trackersPatch = z
